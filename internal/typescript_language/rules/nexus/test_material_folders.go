@@ -14,9 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
-// testMaterialTestsFolder is the one name a folder of test material takes.
-const testMaterialTestsFolder = "tests"
-
 // testMaterialFileKind is what a file of the program is to the rule: a test, a file only tests import, a tool's
 // configuration, or anything else, which is the product's.
 type testMaterialFileKind uint8
@@ -28,14 +25,19 @@ const (
 	testMaterialConfiguration
 )
 
-// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute, and
-// the files of test support kept outside them and outside any `tests` folder.
+// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute, the
+// files of test support kept outside them and outside any `tests` folder, and the tests and scenes files kept outside
+// one.
 type testMaterialFolders struct {
 	reported []string
 	set      map[string]bool
 	// files are the test support files reported alone, absolute, in order (testMaterialSupportFilesOf).
 	files   []string
 	fileSet map[string]bool
+	// misplaced are the tests and scenes files kept outside a `tests` folder, absolute, in order
+	// (testMaterialMisplacedOf).
+	misplaced    []string
+	misplacedSet map[string]bool
 	// reaches are each test's reaches, kept from the build so a test's walk reads them rather than finding them
 	// again: the build read every test's whole tree for them.
 	reaches map[string][]testMaterialReach
@@ -134,8 +136,9 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 			importers[reach.target] = append(importers[reach.target], fileName)
 		}
 		if stems, isTest := source_name.TestFileStems(fileName); isTest {
+			// A test's subject sits where its `tests` folder does, `Run.ts` beside the `tests/` holding `Run.Test.ts`.
 			for _, stem := range stems {
-				besideStems[tspath.CombinePaths(tspath.GetDirectoryPath(fileName), stem)] = true
+				besideStems[tspath.CombinePaths(testSubjectDirectory(survey.projectRoot, fileName), stem)] = true
 			}
 			for _, target := range survey.imports[fileName] {
 				if slices.Contains(stems, source_name.SubjectFileStem(target)) {
@@ -337,7 +340,12 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		}
 	}
 
-	folders := &testMaterialFolders{set: map[string]bool{}, fileSet: map[string]bool{}, reaches: testReaches}
+	folders := &testMaterialFolders{
+		set:          map[string]bool{},
+		fileSet:      map[string]bool{},
+		misplacedSet: map[string]bool{},
+		reaches:      testReaches,
+	}
 	for _, candidate := range slices.Sorted(maps.Keys(candidates)) {
 		if _, inside := folders.folderOf(candidate); inside {
 			continue
@@ -345,15 +353,55 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		folders.reported = append(folders.reported, candidate)
 		folders.set[candidate] = true
 	}
+	folders.misplaced = testMaterialMisplacedOf(survey, folders)
+	for _, fileName := range folders.misplaced {
+		folders.misplacedSet[fileName] = true
+	}
 	// A library's files are imported by other projects too, so its own program holds only some of their importers,
-	// and a file only its tests import here may be another project's: the file half is an application's alone.
+	// and a file only its tests import here may be another project's: the file half is an application's alone. A
+	// scenes file only tests import is test support too, and is reported once, as the scenes file it is.
 	if options.ProjectKind != project_kind.Library {
-		folders.files = testMaterialSupportFilesOf(survey, folders)
+		folders.files = slices.DeleteFunc(testMaterialSupportFilesOf(survey, folders), func(fileName string) bool {
+			return folders.misplacedSet[fileName]
+		})
 	}
 	for _, fileName := range folders.files {
 		folders.fileSet[fileName] = true
 	}
 	return folders
+}
+
+// testMaterialMisplacedOf is the tests and scenes files kept outside a `tests` folder (Kirk's ruling of Dec 18), each
+// reported alone, at its start. A file is reported when all of these hold:
+//
+//   - It is a test (source_name.IsTestFile) or a scenes file (source_name.IsScenesFile), by its name alone: unlike
+//     test support, nothing about who imports it decides, so a library's are judged as an application's are.
+//   - It sits in the project, in no `tests` folder, and outside the folders the rule never judges
+//     (isTestMaterialName): node_modules, a folder a tool names with a dot, and Go's `testdata`.
+//   - It sits outside every reported folder, which moves whole and is reported once as a folder.
+//   - It sits in no other repository kept inside the project (inOtherRepository), whose tests are that repository's
+//     to move.
+func testMaterialMisplacedOf(survey *testMaterialSurvey, folders *testMaterialFolders) []string {
+	var misplaced []string
+	for _, sourceFile := range survey.files {
+		fileName := sourceFile.FileName().AsString()
+		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) ||
+			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
+			continue
+		}
+		directory := tspath.GetDirectoryPath(fileName)
+		// isTestMaterialName says no to a `tests` folder and everything inside one. A file at the project's root sits
+		// in no folder, so in no `tests` folder either.
+		if survey.isInsideProject(directory) && !survey.isTestMaterialName(directory) {
+			continue
+		}
+		if _, inside := folders.folderOf(fileName); inside || survey.inOtherRepository(directory) {
+			continue
+		}
+		misplaced = append(misplaced, fileName)
+	}
+	slices.Sort(misplaced)
+	return misplaced
 }
 
 // testMaterialPathCallWords are the words a call's name holds when it takes a path: `join`, `projectPath`,

@@ -46,12 +46,12 @@ func (survey *testMaterialSurvey) contains(folder string, path string) bool {
 	return path == folder || strings.HasPrefix(path, folder+"/")
 }
 
-// hasSubjectBeside reports whether a file of one of a test's stems sits in the test's folder: `Run.ts` beside
-// `Run.Test.ts`, whatever its extension, a program file or not. A test's stems end before its marker, so another test
-// is never one: `Run.Node.Test.ts` has the stem `Run.node.test`. Each folder's stems are read once, since a folder of
-// tests is asked once for each of them.
+// hasSubjectBeside reports whether a file of one of a test's stems sits where the test's subject does
+// (testSubjectDirectory): `Run.ts` beside the `tests/` holding `tests/Run.Test.ts`, whatever its extension, a program
+// file or not. A test's stems end before its marker, so another test is never one: `Run.Node.Test.ts` has the stem
+// `Run.node.test`. Each folder's stems are read once, since a folder of tests is asked once for each of them.
 func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []string) bool {
-	directory := tspath.GetDirectoryPath(testFile)
+	directory := testSubjectDirectory(survey.projectRoot, testFile)
 	besideStems, read := survey.stemsByFolder[directory]
 	if !read {
 		besideStems = map[string]bool{}

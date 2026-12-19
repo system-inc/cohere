@@ -1,10 +1,10 @@
 package nexus
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -12,8 +12,22 @@ import (
 // root, where a module keeps what its tests read. A root inside a `tests` folder makes nothing below it one, and a
 // folder whose name only holds the word, `contests`, is not one.
 func isInTestsFolder(projectRoot string, directory string) bool {
-	relative, under := strings.CutPrefix(directory+"/", strings.TrimSuffix(projectRoot, "/")+"/")
-	return under && slices.Contains(strings.Split(relative, "/"), testMaterialTestsFolder)
+	return source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, directory) + "/")
+}
+
+// testSubjectDirectory is the absolute folder holding the file a test is named for, the parent of the `tests` folder
+// holding the test (source_name.TestSubjectFolder), read from the project root so a root under a folder named `tests`
+// is never taken for one. A test outside the root has no path from it, and is asked about its own folder.
+func testSubjectDirectory(projectRoot string, testFile string) string {
+	root := strings.TrimSuffix(projectRoot, "/")
+	folder := source_name.TestSubjectFolder(rule.PathFromRoot(root, testFile))
+	switch folder {
+	case "":
+		return tspath.GetDirectoryPath(testFile)
+	case "/":
+		return root
+	}
+	return root + folder
 }
 
 // isToolConfigurationFileName reports whether a file configures a tool rather than holding product or test code:

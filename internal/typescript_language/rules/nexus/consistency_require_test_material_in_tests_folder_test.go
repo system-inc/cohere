@@ -28,8 +28,17 @@ func testMaterialOptionsAtFixture(directory string) TestMaterialOptions {
 	}
 }
 
-// runTestMaterial runs the rule on one file of a fixture tree written to disk, so the folders it lists are there.
+// runTestMaterial runs the rule on one file of a fixture tree written to disk, so the folders it lists are there,
+// and keeps the findings on folders and on test support (withoutTestPlacement). Its fixtures keep a test beside its
+// subject, the layout the folder judgment still meets in a project moving to `tests/` folders, so each would also
+// read the test's own placement finding; runTestPlacement's fixtures prove that one.
 func runTestMaterial(test *testing.T, files map[string]string, subject string) rule_testing.Result {
+	test.Helper()
+	return withoutTestPlacement(runTestPlacement(test, files, subject))
+}
+
+// runTestPlacement runs the rule on one file of a fixture tree written to disk, every finding kept.
+func runTestPlacement(test *testing.T, files map[string]string, subject string) rule_testing.Result {
 	test.Helper()
 	return rule_testing.RunTypedFilesWithOptionsFor(
 		test,
@@ -38,6 +47,19 @@ func runTestMaterial(test *testing.T, files map[string]string, subject string) r
 		subject,
 		testMaterialOptionsAtFixture,
 	)
+}
+
+// withoutTestPlacement is a result with the findings on a test or a scenes file kept outside a `tests` folder left
+// out, for runTestMaterial's reason. A result that lost one is built anew, which leaves the docs capture behind, so
+// the website never shows as clean a test the rule reports.
+func withoutTestPlacement(result rule_testing.Result) rule_testing.Result {
+	kept := slices.DeleteFunc(slices.Clone(result.Diagnostics), func(diagnostic rule.Diagnostic) bool {
+		return diagnostic.Message.Id == consistencyRequireTestInTestsFolderText.Id
+	})
+	if len(kept) == len(result.Diagnostics) {
+		return result
+	}
+	return rule_testing.Result{Diagnostics: kept, SourceFile: result.SourceFile, Notes: result.Notes}
 }
 
 // testMaterialReportedOf is the run's reported folders over a fixture, relative to its root, read through the
@@ -170,8 +192,9 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesTheSameWhereverTheProj
 	for _, folder := range folders {
 		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedFilesUnderFolderGivenFor(test, ConsistencyRequireTestMaterialInTestsFolder,
-				folder, codecModule("fixtures"), "codec/Codec.Test.ts", optionsFor)
+			result := withoutTestPlacement(rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				ConsistencyRequireTestMaterialInTestsFolder, folder, codecModule("fixtures"), "codec/Codec.Test.ts",
+				optionsFor))
 			expectTestMaterialFindings(test, result,
 				[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
 		})
@@ -1212,8 +1235,8 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnAp
 	library := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
 		"codec/Vectors.ts", asLibrary)
 	rule_testing.ExpectClean(test, library)
-	folders := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
-		"codec/Codec.Read.Test.ts", asLibrary)
+	folders := withoutTestPlacement(rule_testing.RunTypedFilesWithOptionsFor(test,
+		ConsistencyRequireTestMaterialInTestsFolder, files, "codec/Codec.Read.Test.ts", asLibrary))
 	expectTestMaterialFindings(test, folders,
 		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
 }
