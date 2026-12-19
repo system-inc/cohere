@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -95,7 +96,7 @@ func baseFoldersNest(modulesFolder string, workersFolder string) bool {
 // Only an import the bundle keeps, as wrangler's esbuild decides it (imports.EsbuildKeeps): a value import, a
 // side-effect import, a re-export not written `type`, and `import()`. An `import type`, an `export type`, and an
 // import whose bindings are used only as types are erased from the bundle and drag nothing. Test material, a
-// test, a scenes file or a file in a `tests` folder (source_name.IsTestMaterial), is in no worker's bundle, so it is
+// test, a scenes file or a file in a `tests` folder (test_material.IsTestMaterial), is in no worker's bundle, so it is
 // never judged.
 //
 // # Which programs
@@ -125,7 +126,11 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
 		if !strings.HasPrefix(fileName, settings.ModulesFolder+"/") ||
-			ruleContext.IsTestMaterial() ||
+			test_material.IsTestMaterial(
+				ruleContext.SourceFile.FileName().AsString(),
+				ruleContext.FilePathFromRoot(),
+				ruleContext.TestsRoutes(),
+			) ||
 			baseFoldersNest(settings.ModulesFolder, settings.WorkersFolder) {
 			return nil
 		}

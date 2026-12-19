@@ -5,6 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -73,7 +74,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 //
 // # Test material
 //
-// Test material (source_name.IsTestMaterial): a `.Test` name before a script extension, a scenes file, or any file
+// Test material (test_material.IsTestMaterial): a `.Test` name before a script extension, a scenes file, or any file
 // under a folder named `tests` below the project root, fixtures and helpers alike, the same readings the test-folder
 // rules use. A folder whose name only holds the word, `contests`, is not one.
 //
@@ -85,7 +86,7 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
 	NeedsTypeChecker: true,
 	// Whether the file is test material reads its path from the project root and the `tests` folders Next serves as
-	// routes, both the program's compiler options (rule.Context.IsTestMaterial).
+	// routes, both the program's compiler options (test_material.IsTestMaterial).
 	ProgramReads: rule.ReadsCompilerOptions,
 	// Reads other files only through shape readers: rule.ExportNameIn, and the parameter names of a resolved
 	// signature, which a declaration's shape holds.
@@ -98,7 +99,11 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 			// No root was handed in, so a `tests` folder of the project cannot be told from one above it.
 			return nil
 		}
-		if ruleContext.IsTestMaterial() {
+		if test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			return nil
 		}
 		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")

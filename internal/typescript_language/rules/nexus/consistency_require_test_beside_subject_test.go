@@ -52,7 +52,7 @@ func TestConsistencyRequireTestBesideSubjectReportsAMirroredTest(test *testing.T
 	result := runTestBesideSubject(test, files, "test/FeedRoute.Node.Test.ts")
 	rule_testing.ExpectFindings(test, result, "testApartFromSubject")
 
-	// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
+	// A test is test_material.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
 	// helper name no subject and are silent.
 	for _, name := range []string{"test/FeedRoute.spec.ts", "test/FeedRoute.test.helpers.ts"} {
 		files[name] = files["test/FeedRoute.Test.ts"]

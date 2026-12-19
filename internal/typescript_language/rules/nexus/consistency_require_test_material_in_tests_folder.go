@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -53,7 +54,7 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 //   - F is not named `tests` and sits inside no `tests` folder, nor inside node_modules or a folder whose name a
 //     tool gives with a dot (`.github`, `.next`), nor inside another repository kept in the project, a folder holding
 //     its own `.git` or one the project's `.gitmodules` declares, which is that repository's to move.
-//   - A test reaches F. A test is a `.test` name before a script extension (source_name.IsTestFile); it reaches a
+//   - A test reaches F. A test is a `.test` name before a script extension (test_material.IsTestFile); it reaches a
 //     file by an import, `import()` or
 //     `require` the program's module resolution resolves into F, or by a path it writes that resolves into F
 //     (testMaterialReachesOf lists the forms). A path that resolves to a folder reads the folder whole, unless the
@@ -94,7 +95,7 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 // an application: a project whose own settings declare `"project": "Library"` has its files imported by projects its
 // program never holds, so its run judges its folders alone and says it left the files to the cross-repository census.
 //
-// A test or a scenes file, `Page.WebBrowser.Scenes.tsx` (source_name.IsScenesFile), kept outside a `tests` folder is
+// A test or a scenes file, `Page.WebBrowser.Scenes.tsx` (test_material.IsScenesFile), kept outside a `tests` folder is
 // reported once, at its start, by its name alone (testMaterialMisplacedOf), in a library as in an application. One
 // in another repository kept in the project is that repository's.
 //
@@ -165,7 +166,7 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 				}),
 			})
 		}
-		if !source_name.IsTestFile(fileName) || len(folders.reported) == 0 {
+		if !test_material.IsTestFile(fileName) || len(folders.reported) == 0 {
 			return nil
 		}
 		message := func(folder string) rule.Message {

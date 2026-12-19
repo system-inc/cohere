@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -102,7 +103,7 @@ func decodeConsistencyNoRepeatedModulePathNameOptions(
 // a domain root passes for the same reason, the root being the first word of every path in it.
 //
 // Only a production module is judged: the files the other file-name rules judge (typeScriptFileNameWords), written in
-// TypeScript, under a domain root, and none of test material (source_name.IsTestMaterial), a test, a
+// TypeScript, under a domain root, and none of test material (test_material.IsTestMaterial), a test, a
 // scenes file or a file inside a `tests` folder, nor a declaration file, since no caller imports those by a path a
 // person chose.
 //
@@ -112,7 +113,7 @@ var ConsistencyNoRepeatedModulePathName = rule.Rule[ConsistencyNoRepeatedModuleP
 	Name:       "nexus/consistency-no-repeated-module-path-name",
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 	// Whether the file is test material reads its path from the project root and the `tests` folders Next serves as
-	// routes, both the program's compiler options (rule.Context.IsTestMaterial).
+	// routes, both the program's compiler options (test_material.IsTestMaterial).
 	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(
 		ruleContext rule.Context,
@@ -128,7 +129,11 @@ var ConsistencyNoRepeatedModulePathName = rule.Rule[ConsistencyNoRepeatedModuleP
 			return nil
 		}
 		// Test material is no production module, read before the path, since it reads the program's routes.
-		if ruleContext.IsTestMaterial() {
+		if test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			return nil
 		}
 		values, repeated := repeatedModulePathName(settings, ruleContext.SourceFile.FileName().AsString())

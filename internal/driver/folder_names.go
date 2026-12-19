@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // A folder's name spells its words out (#zyq63kk). Kirk, Nov 13: "has a folder called docs, i want it to be
@@ -158,7 +159,7 @@ const testsFileNameMessageId = "testsFileNotPascalCase"
 // judgeTestsFile is the finding for one file the walk listed in a directory, relative to the root, and false when the
 // directory is no `tests` folder, the file is not the project's to judge, or its name passes. The second judgment of
 // the folder check (Kirk, Dec 18): every file directly in a `tests` folder, a folder named exactly `tests` on the path
-// from the root that Next does not serve as a route (source_name.IsTestsFolder over routes), is named in PascalCase,
+// from the root that Next does not serve as a route (test_material.IsTestsFolder over routes), is named in PascalCase,
 // whatever its extension, by the test nexus/consistency-require-pascal-case-file-name asks of a TypeScript file
 // (file_name_words.ReadPascalCaseFileName), so `VerdictCases.json` and `WebBrowserPage.html` pass and
 // `verdict-cases.json` and `stack_gift.golden` do not. A file in a subfolder of `tests`, named for its contents in
@@ -177,7 +178,7 @@ func judgeTestsFile(
 	routes source_name.TestsRoutes,
 ) (folderFinding, bool) {
 	segments := strings.Split(relative, "/")
-	if !source_name.IsTestsFolder("/"+relative, routes) || takenWhole(relative) ||
+	if !test_material.IsTestsFolder("/"+relative, routes) || takenWhole(relative) ||
 		slices.ContainsFunc(segments, isForeignToFolders) || strings.HasPrefix(name, ".") {
 		return folderFinding{}, false
 	}

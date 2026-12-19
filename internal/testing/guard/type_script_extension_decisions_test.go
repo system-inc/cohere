@@ -22,6 +22,9 @@ import (
 var tsDecisionsAllowed = map[string]string{
 	// A table keyed by extension, which its one reader looks up with the name source_name.TreatedAs gives.
 	"internal/edit/write.go: .ts": "TypeScriptParsable reads its list with source_name.TreatedAs(fileName)",
+	// The script extensions a test's `.Test` marker stands before, matched only against the name source_name.TreatedAs
+	// gives, so `Dog.Test.a` reads as `Dog.Test.ts`.
+	"internal/typescript_language/test_material/test_material.go: .ts": "IsTestFile and IsScenesFile match testFileExtensions against source_name.TreatedAs(name)",
 
 	// A tool's disk walk with no program to ask, so it cannot tell Adamic source from a static library.
 	"internal/typescript_language/rules/tailwind/collapse/readings_population.go: .ts":  "the readings oracle's corpus walk of a test tree, which readings.mjs repeats in Node and refuses unless the two agree, so it reads what that walk reads",

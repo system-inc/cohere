@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -24,8 +25,8 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 // without a search, and a move of one carries the other.
 //
 // A test names its subject by its stem: `Run.Test.ts`, `Run.Node.Test.ts` and `Run.Test.tsx` test `Run`, and
-// `Run.Node.Test.ts` tests a `Run.node.ts` first (source_name.TestFileStems). Its subject sits in the parent of the
-// nearest `tests` folder holding the test, read from the project root (source_name.TestSubjectFolder), so
+// `Run.Node.Test.ts` tests a `Run.node.ts` first (test_material.TestFileStems). Its subject sits in the parent of the
+// nearest `tests` folder holding the test, read from the project root (test_material.TestSubjectFolder), so
 // `source/tests/Run.Test.ts` is beside `source/Run.ts`; a test in no `tests` folder, which
 // nexus/consistency-require-test-material-in-tests-folder reports, is asked about its own folder. The test is reported
 // on an import that the program's module resolution resolves to a file of its stem in another folder, unless another
@@ -57,13 +58,13 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		stems, isTest := source_name.TestFileStems(fileName)
+		stems, isTest := test_material.TestFileStems(fileName)
 		projectRoot := strings.TrimSuffix(settings.ProjectRoot, "/") + "/"
 		if !isTest || !strings.HasPrefix(fileName, projectRoot) {
 			return nil
 		}
 		// Where the test's subject sits, read from the root: the parent of the `tests` folder holding the test.
-		subjectFolder := source_name.TestSubjectFolder(rule.PathFromRoot(projectRoot, fileName))
+		subjectFolder := test_material.TestSubjectFolder(rule.PathFromRoot(projectRoot, fileName))
 		type apart struct {
 			specifier *ast.Node
 			subject   string
@@ -78,14 +79,14 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 				continue
 			}
 			target := tspath.NormalizePath(resolved.ResolvedFileName)
-			if target == fileName || !slices.Contains(stems, source_name.SubjectFileStem(target)) {
+			if target == fileName || !slices.Contains(stems, test_material.SubjectFileStem(target)) {
 				continue
 			}
 			// A file in a `tests` folder, the test's own or any other, is test material, a fixture named like the
 			// test, and never its subject. The rule reads only module resolution, so it does not ask which `tests`
 			// folders Next serves as routes: a test importing a file of its stem from a route named `tests` is left
 			// alone, the one way this can err, toward silence.
-			if source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, target), nil) {
+			if test_material.IsInTestsFolder(rule.PathFromRoot(projectRoot, target), nil) {
 				continue
 			}
 			if tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, target)) == subjectFolder {

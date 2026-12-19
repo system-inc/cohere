@@ -53,7 +53,7 @@ Pinned by `a look-alike provider's addNotification` and `a notification handed b
 file, so a project with no translations to read a word from isn't judged. The files that name maps to are the
 rule's program fingerprint. Pinned by the gate rows.
 
-**A test isn't judged.** A test file, by the one notion every rule asks (`source_name.IsTestFile`: `Slot.Test.tsx`,
+**A test isn't judged.** A test file, by the one notion every rule asks (`test_material.IsTestFile`: `Slot.Test.tsx`,
 a tier's `Dialog.WebBrowser.Test.tsx`), holds fixtures the test runner renders and the test
 asserts on, and no person reads them, so putting their words behind keys would tie each test to a locale file and
 protect no reader. A name holding the marker in its middle, `Order.Test.Helpers.tsx`, or in lowercase, `Slot.test.tsx`, is no test and is

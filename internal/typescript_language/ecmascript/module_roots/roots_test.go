@@ -78,7 +78,7 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		// Structure's own theme module keeps the old name, and the root Tailwind.ts imports it, so it
 		// is judged by its importers like any other module.
 		"/repo/libraries/structure/source/theme/TailwindConfiguration.ts",
-		// A test is source_name.IsTestFile's: a `.spec` name and a test's helper, `.test.` in the
+		// A test is test_material.IsTestFile's: a `.spec` name and a test's helper, `.test.` in the
 		// middle of its name, are modules a runner never loads by glob.
 		"/repo/modules/Thing.spec.tsx",
 		"/repo/modules/Thing.spec.ts",

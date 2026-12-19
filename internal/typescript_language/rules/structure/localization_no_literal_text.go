@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -129,10 +130,10 @@ var (
 // `@structure/source/localization/hooks/useTranslations` to a file in the program. A project without it has no
 // translations to read a word from, and isn't judged. Only `.tsx` and `.jsx` files hold the positions.
 //
-// Test material, by source_name.IsTestMaterial, the one notion every rule asks, isn't judged: a test (`Slot.Test.tsx`,
-// a tier's `Dialog.WebBrowser.Test.tsx`), a web browser test's scenes file (`Dialog.WebBrowser.Scenes.tsx`), and any
-// file in a `tests` folder below the project root (#bkzsp8p, Kirk, Dec 18). Its JSX is a fixture the test runner
-// renders and the test asserts on, and no person reads it.
+// Test material, by test_material.IsTestMaterial, the one notion every rule asks, isn't judged: a test
+// (`Slot.Test.tsx`, a tier's `Dialog.WebBrowser.Test.tsx`), a web browser test's scenes file
+// (`Dialog.WebBrowser.Scenes.tsx`), and any file in a `tests` folder below the project root (#bkzsp8p, Kirk, Dec 18).
+// Its JSX is a fixture the test runner renders and the test asserts on, and no person reads it.
 //
 // # Not a port of react/jsx-no-literals
 //
@@ -166,7 +167,11 @@ var LocalizationNoLiteralText = rule.Rule[LocalizationNoLiteralTextOptions]{
 		}
 		// Test material's JSX is a fixture the runner renders and the test asserts on, and no person reads it, so it
 		// costs its path test and nothing more.
-		if ruleContext.IsTestMaterial() {
+		if test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			return nil
 		}
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {

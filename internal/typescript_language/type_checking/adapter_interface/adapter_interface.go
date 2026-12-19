@@ -24,6 +24,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -269,17 +270,17 @@ const nexusAdapterTestFileKey = "adapter_interface.IsNexusAdapterTestFile"
 // against the very primitive it wraps, `Assert.near(ClockNativeAdapter.nowInMilliseconds(), Date.now(), 1000)`, so
 // a rule that sends that primitive to a capability has nothing to ask of it.
 //
-// It is a nexus test file named for its subject (source_name.TestFileStems, which reads a test as the house's one
-// notion, source_name.IsTestFile, its `.test` marker right before its extension), so
+// It is a nexus test file named for its subject (test_material.TestFileStems, which reads a test as the house's one
+// notion, test_material.IsTestFile, its `.test` marker right before its extension), so
 // `ClockNativeAdapter.test.helpers.ts`, support for a test rather than a test, is never one. One of its imports
 // resolves, through the checker, to that subject:
-// a nexus module whose file has one of the test's stems (source_name.SubjectFileStem), so `ClockNativeAdapter.Test.ts`
-// importing `ClockNativeAdapter`. And that module is an adapter, judged as IsNexusAdapterFile judges a file, by what it
-// exports. A test importing another adapter as a stand-in while it tests something else, `ClockManualAdapter` in
-// `Stopwatch.Test.ts`, is judged, since a stand-in reaching past itself to the machine is what the capability rules
-// exist to find; so is a test named for an adapter that never imports it, and the test of a file named like an
-// adapter that fills no adapter interface. The test need not sit beside its subject here:
-// nexus/consistency-require-test-beside-subject reports a test kept apart.
+// a nexus module whose file has one of the test's stems (test_material.SubjectFileStem), so
+// `ClockNativeAdapter.Test.ts` importing `ClockNativeAdapter`. And that module is an adapter, judged as
+// IsNexusAdapterFile judges a file, by what it exports. A test importing another adapter as a stand-in while it tests
+// something else, `ClockManualAdapter` in `Stopwatch.Test.ts`, is judged, since a stand-in reaching past itself to the
+// machine is what the capability rules exist to find; so is a test named for an adapter that never imports it, and
+// the test of a file named like an adapter that fills no adapter interface. The test need not sit beside its subject
+// here: nexus/consistency-require-test-beside-subject reports a test kept apart.
 //
 // It reads nothing of another file but what the test's own imports bring into the type graph: the module an import
 // resolves to, its exports, and the declarations of those that fill an interface, each in the shape a declaration
@@ -291,7 +292,7 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 		return false
 	}
 	fileName := ruleContext.SourceFile.FileName().AsString()
-	stems, isTest := source_name.TestFileStems(fileName)
+	stems, isTest := test_material.TestFileStems(fileName)
 	if !isTest || !source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 		return false
 	}
@@ -325,7 +326,7 @@ func importsNexusAdapterSubject(
 	}
 	subject := module.ValueDeclaration().AsSourceFile()
 	subjectName := subject.FileName().AsString()
-	if !slices.Contains(stems, source_name.SubjectFileStem(subjectName)) || !isNexusFile(program, subjectName) {
+	if !slices.Contains(stems, test_material.SubjectFileStem(subjectName)) || !isNexusFile(program, subjectName) {
 		return false
 	}
 	return exportsNexusAdapter(program, typeChecker, module, subject)

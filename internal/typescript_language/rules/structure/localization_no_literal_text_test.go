@@ -311,7 +311,7 @@ func TestLocalizationNoLiteralTextStaysQuiet(test *testing.T) {
 const literalTextFixture = "export function CapturingButton() {\n" +
 	"    return <button type=\"button\">Captured</button>;\n}\n"
 
-// TestLocalizationNoLiteralTextLeavesTestsAlone: test material, by source_name.IsTestMaterial, is left alone, a test
+// TestLocalizationNoLiteralTextLeavesTestsAlone: test material, by test_material.IsTestMaterial, is left alone, a test
 // with a tier before its marker or none, a scenes file and a fixture in a `tests` folder, while a product file and a
 // file named like a test without being one, a lowercase `.test` name among them (#jgqqgmw), hold the same fixture
 // reported.
@@ -329,7 +329,7 @@ func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
 		{"a name holding the marker in its middle", "source/components/orders/Order.Test.Helpers.tsx",
 			[]string{literalTextChildId}},
 		// A web browser test's scenes file renders only inside its test's page, and every file in a `tests` folder is
-		// test material, a fixture's JSX among them (source_name.IsTestMaterial, #bkzsp8p).
+		// test material, a fixture's JSX among them (test_material.IsTestMaterial, #bkzsp8p).
 		{"a web browser test's scenes file", "source/components/dialogs/tests/Dialog.WebBrowser.Scenes.tsx", nil},
 		{"a scenes file of either spelling", "source/components/dialogs/Dialog.Scene.tsx", nil},
 		{"a fixture in a tests folder", "source/components/dialogs/tests/Fixture.tsx", nil},

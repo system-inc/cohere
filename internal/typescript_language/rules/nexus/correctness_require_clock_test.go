@@ -738,7 +738,7 @@ const clockNativeAdapterFile = "libraries/nexus/source/time/clock/ClockNativeAda
 // primitive it wraps. A test importing an adapter as a stand-in while it tests something else is judged, and so are a
 // test named for an adapter that doesn't import it, the test of a `FooAdapter.ts` that fills no interface, and a
 // test's support file, `ClockNativeAdapter.test.helpers.ts`, whose `.test` marker isn't right before its extension,
-// and a `ClockNativeAdapter.spec.ts`, which source_name.IsTestFile reads as no test.
+// and a `ClockNativeAdapter.spec.ts`, which test_material.IsTestFile reads as no test.
 //
 // A factory, an exported function declared as returning an adapter interface declared in another file, is an adapter,
 // read by what it declares and never by its body. An exported function returning another type is judged, and so is a

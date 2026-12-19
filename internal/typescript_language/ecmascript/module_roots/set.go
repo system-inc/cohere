@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // Set decides which files are alive by definition.
@@ -49,10 +49,10 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 
 	// A test runner loads test files by glob. They import the code under test and nothing imports
 	// them, which is exactly the shape the reference index reports as unused. A test is the house's
-	// one notion, source_name.IsTestFile, so a `.spec` name or a `Run.test.helpers.ts` is judged by its
+	// one notion, test_material.IsTestFile, so a `.spec` name or a `Run.test.helpers.ts` is judged by its
 	// importers like any other module, and so is a fixture or a helper in a `tests` folder: test material
-	// (source_name.IsTestMaterial) takes a test's allowances, but only a test is a root the runner loads.
-	if source_name.IsTestFile(fileName) {
+	// (test_material.IsTestMaterial) takes a test's allowances, but only a test is a root the runner loads.
+	if test_material.IsTestFile(fileName) {
 		return true, ReasonTest
 	}
 

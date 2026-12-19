@@ -66,7 +66,7 @@ func TestConsistencyNoRepeatedModulePathNameFires(test *testing.T) {
 			"/project/source/system/machine/Machine.node.ts",
 			"system/machine/Machine.node.ts", "system/Machine.node.ts", "machine",
 		},
-		// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a
+		// A test is test_material.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a
 		// test's helper are judged as modules.
 		{
 			"/project/source/serialization/json/Json.spec.tsx",

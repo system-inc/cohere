@@ -7,6 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -212,7 +213,7 @@ func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string, routes
 	// any script extension, `.tsx` and `.js` included, and Adamic's `Dog.Test.a` (#kwt1htp), a scenes file, and any
 	// file in a `tests` folder, fixtures and helpers alike (Kirk, Dec 18), so this rule and base/consistency-no-console
 	// agree on what a test is (Kirk, 2026-11-06, #4b337jk).
-	if source_name.IsTestMaterial(fileName, fromRoot, routes) {
+	if test_material.IsTestMaterial(fileName, fromRoot, routes) {
 		return true
 	}
 	for _, testPath := range consistencyNoBareThrowTestPaths {

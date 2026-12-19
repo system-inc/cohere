@@ -375,7 +375,7 @@ func TestNoConsoleReportsAnyBindingNamedConsole(test *testing.T) {
 }
 
 // TestNoConsoleExemptsATestFile pins call 6 (Kirk, 2026-11-06, #4b337jk): a console call in a test file
-// is clean, a test file being `source_name.IsTestFile`'s `.test` name before a script extension or
+// is clean, a test file being `test_material.IsTestFile`'s `.test` name before a script extension or
 // Adamic's `.test.a`. Every extension's own row is in source_name's test; here is one of each kind. The
 // reporting rows are the near misses, each a name that resembles a test and is not one by the house's
 // notion, so the silent rows measure the exemption rather than a rule that went quiet everywhere.
