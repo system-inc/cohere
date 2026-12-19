@@ -381,38 +381,62 @@ export function currentRandomAdapter(): RandomAdapterInterface {
 }
 `
 
-// TestCorrectnessNoDateLeavesTheClocksAdapter: the clock's adapter, a nexus file exporting what fills Clock's
-// capability adapter interface, is where the platform's wall clock is read, so it is left alone. A file only named
+// TestCorrectnessNoDateLeavesTheClocksWallClockRead: in the clock's adapter, a nexus file exporting what fills Clock's
+// capability adapter interface, the platform's wall-clock read is the clock's own edge, `Date.now()` and `new Date()`
+// given no argument, bare, through `globalThis` or in parentheses. Every other Date there is judged: a field typed
+// Date in a manual adapter, a `new Date(value)`, `Date.parse` or Date handed on in the native one. A file only named
 // like an adapter, one filling another capability's interface, one filling an interface named like Clock's that no
-// capability defines, and the adapter's own test are judged.
-func TestCorrectnessNoDateLeavesTheClocksAdapter(test *testing.T) {
+// capability defines, and the adapter's own test have no edge at all.
+func TestCorrectnessNoDateLeavesTheClocksWallClockRead(test *testing.T) {
 	test.Parallel()
 	nexusImport := "import type { ClockAdapterInterface } from '@nexus/source/time/Clock';\n"
+	nativeWith := func(read string) string {
+		return nexusImport + "export const ClockNativeAdapter: ClockAdapterInterface = {\n" +
+			"    nowInMilliseconds: () => " + read + ",\n};\n"
+	}
 	cases := []struct {
-		name     string
-		subject  string
-		source   string
-		reported bool
+		name    string
+		subject string
+		source  string
+		wantIds []string
 	}{
-		{"nexus's ClockNativeAdapter", clockNativeAdapterFile, clockNativeAdapter, false},
-		{"a class implementing Clock's interface", "libraries/nexus/source/time/clock/ClockWall.ts",
-			nexusImport + "export class ClockWallAdapter implements ClockAdapterInterface {\n" +
-				"    readonly nowInMilliseconds = (): number => new Date().getTime();\n}\n", false},
-		{"a nexus file named FooAdapter that implements nothing", "libraries/nexus/source/time/FooAdapter.ts",
-			"export function stamp(): number {\n    return Date.now();\n}\n", true},
-		{"another capability's adapter", "libraries/nexus/source/random/RandomNativeAdapter.ts",
-			"import type { RandomAdapterInterface } from '@nexus/source/random/Random';\n" +
+		{name: "nexus's ClockNativeAdapter reading Date.now()", subject: clockNativeAdapterFile,
+			source: clockNativeAdapter},
+		{name: "the native adapter reading new Date()", subject: clockNativeAdapterFile,
+			source: nativeWith("new Date().getTime()")},
+		{name: "the native adapter reading through globalThis and parentheses", subject: clockNativeAdapterFile,
+			source: nativeWith("globalThis.Date.now() + (Date).now() + new (globalThis.Date)().getTime()")},
+		{name: "a class implementing Clock's interface reading new Date()",
+			subject: "libraries/nexus/source/time/clock/ClockWall.ts",
+			source: nexusImport + "export class ClockWallAdapter implements ClockAdapterInterface {\n" +
+				"    readonly nowInMilliseconds = (): number => new Date().getTime();\n}\n"},
+		{name: "a manual adapter's Date field", subject: "libraries/nexus/source/time/clock/ClockManualAdapter.ts",
+			source: nexusImport + "export class ClockManualAdapter implements ClockAdapterInterface {\n" +
+				"    private current: Date | undefined;\n" +
+				"    readonly nowInMilliseconds = (): number => 0;\n}\n",
+			wantIds: []string{noDateType}},
+		{name: "the native adapter making a Date from a value", subject: clockNativeAdapterFile,
+			source: nativeWith("new Date(0).getTime()"), wantIds: []string{noDateValue}},
+		{name: "the native adapter parsing text", subject: clockNativeAdapterFile,
+			source: nativeWith("Date.parse('2026-01-16T09:00:00Z')"), wantIds: []string{noDateValue}},
+		{name: "the native adapter handing Date on", subject: clockNativeAdapterFile,
+			source: nativeWith("[Date].length"), wantIds: []string{noDateValue}},
+		{name: "a nexus file named FooAdapter that implements nothing",
+			subject: "libraries/nexus/source/time/FooAdapter.ts",
+			source:  "export function stamp(): number {\n    return Date.now();\n}\n", wantIds: []string{noDateValue}},
+		{name: "another capability's adapter", subject: "libraries/nexus/source/random/RandomNativeAdapter.ts",
+			source: "import type { RandomAdapterInterface } from '@nexus/source/random/Random';\n" +
 				"export const RandomNativeAdapter: RandomAdapterInterface = {\n    next: () => Date.now(),\n};\n",
-			true},
-		{"an interface named like Clock's that no capability defines",
-			"libraries/nexus/source/time/clock/ClockDriftAdapter.ts",
-			"import type { ClockDriftAdapterInterface } from '@nexus/source/time/Clock';\n" +
+			wantIds: []string{noDateValue}},
+		{name: "an interface named like Clock's that no capability defines",
+			subject: "libraries/nexus/source/time/clock/ClockDriftAdapter.ts",
+			source: "import type { ClockDriftAdapterInterface } from '@nexus/source/time/Clock';\n" +
 				"export const ClockDriftAdapter: ClockDriftAdapterInterface = {\n" +
-				"    driftInMilliseconds: () => Date.now(),\n};\n", true},
-		{"the adapter's own test", "libraries/nexus/source/time/clock/ClockNativeAdapter.Test.ts",
-			"import { ClockNativeAdapter } from './ClockNativeAdapter';\n" +
+				"    driftInMilliseconds: () => Date.now(),\n};\n", wantIds: []string{noDateValue}},
+		{name: "the adapter's own test", subject: "libraries/nexus/source/time/clock/ClockNativeAdapter.Test.ts",
+			source: "import { ClockNativeAdapter } from './ClockNativeAdapter';\n" +
 				"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n",
-			true},
+			wantIds: []string{noDateValue}},
 	}
 	for _, adapterCase := range cases {
 		test.Run(adapterCase.name, func(test *testing.T) {
@@ -424,11 +448,11 @@ func TestCorrectnessNoDateLeavesTheClocksAdapter(test *testing.T) {
 				clockNativeAdapterFile:                    clockNativeAdapter,
 			})
 			result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, adapterCase.subject)
-			if adapterCase.reported {
-				rule_testing.ExpectFindings(test, result, noDateValue)
+			if len(adapterCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
 				return
 			}
-			rule_testing.ExpectClean(test, result)
+			rule_testing.ExpectFindings(test, result, adapterCase.wantIds...)
 		})
 	}
 }

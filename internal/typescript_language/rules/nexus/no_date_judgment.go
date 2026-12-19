@@ -22,6 +22,9 @@ type noDateJudgment struct {
 	dateRead        bool
 	date            *ast.Symbol
 	dateConstructor *ast.Symbol
+	// readsWallClock is whether the file is the clock's adapter, where the platform's wall-clock read is the clock's
+	// own edge (isWallClockRead).
+	readsWallClock bool
 }
 
 // newNoDateJudgment is a file's judgment, reading the program's Instant module files by its `paths`.
@@ -110,6 +113,9 @@ func (judgment *noDateJudgment) checkIdentifier(node *ast.Node) {
 		return
 	}
 	if judgment.isDateName(node) {
+		if judgment.readsWallClock && judgment.isWallClockRead(node) {
+			return
+		}
 		id := noDateValue
 		if ast.IsPartOfTypeNode(node) || ast.IsPartOfTypeQuery(node) {
 			id = noDateType
@@ -121,6 +127,52 @@ func (judgment *noDateJudgment) checkIdentifier(node *ast.Node) {
 		return
 	}
 	judgment.checkValue(node)
+}
+
+// isWallClockRead says whether the global Date's name, known by its symbol already, is read as the platform's wall
+// clock: called as `Date.now()`, with `now` declared in the default library, or made as `new Date()` given no
+// argument, bare or through `globalThis`, inside any parentheses. Every other use of Date is no read of the clock.
+func (judgment *noDateJudgment) isWallClockRead(name *ast.Node) bool {
+	reference := name
+	if reference.Parent != nil && reference.Parent.Kind == ast.KindPropertyAccessExpression &&
+		reference.Parent.Name() == reference {
+		reference = reference.Parent
+	}
+	for reference.Parent != nil && reference.Parent.Kind == ast.KindParenthesizedExpression {
+		reference = reference.Parent
+	}
+	parent := reference.Parent
+	if parent == nil {
+		return false
+	}
+	switch parent.Kind {
+	case ast.KindNewExpression:
+		return parent.Expression() == reference && len(parent.Arguments()) == 0
+	case ast.KindPropertyAccessExpression:
+		if parent.Expression() != reference || parent.Name().Kind != ast.KindIdentifier ||
+			parent.Name().Text() != "now" {
+			return false
+		}
+		call := parent
+		for call.Parent != nil && call.Parent.Kind == ast.KindParenthesizedExpression {
+			call = call.Parent
+		}
+		if call.Parent == nil || call.Parent.Kind != ast.KindCallExpression || call.Parent.Expression() != call {
+			return false
+		}
+		now := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(parent.Name())
+		if now == nil || len(now.Declarations()) == 0 {
+			return false
+		}
+		for _, declaration := range now.Declarations() {
+			file := ast.GetSourceFileOfNode(declaration)
+			if file == nil || !rule.IsSourceFileDefaultLibrary(judgment.program, file) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // readsValue says whether a name reads a value: an expression, or a shorthand property's name, which reads the value

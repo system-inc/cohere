@@ -29,8 +29,8 @@ var noDateInstantMembers = []string{noDateFromDate, noDateToDate}
 // of Date, and which a program's Instant module must export to be judged.
 const noDateInstantType = "InstantType"
 
-// noDateClockCapability is the capability whose adapters read the platform's wall clock, so a Date there is the clock's
-// own edge.
+// noDateClockCapability is the capability whose adapters read the platform's wall clock, so that read there is the
+// clock's own edge.
 const noDateClockCapability = "Clock"
 
 // The rule's messages by id, whose wording lives in `policy/messages/correctness-no-date.json`: Date written as a type,
@@ -111,17 +111,26 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 //
 // So a program on a nexus without the doors reads 0, and that 0 says nothing about its Dates. A house turns the rule
 // on only once its nexus has InstantType, `Instant.fromDate` and `Instant.toDate`, and its count under the rule then
-// reads 0. Until then it is in no set: it lands off for Kirk's time redo (#7hzpn92), whose waves bring every house's
-// Dates to InstantType, and each house turns it on in its own settings as it reaches 0.
+// reads 0. Until then it lands off for Kirk's time redo (#7hzpn92), whose waves bring every house's Dates to
+// InstantType: cohere:system-inc/base and cohere:system-inc/structure turn it off, with that reason under `reasons`.
+// A house turns it on in its own Cohere.ts, `rules: { 'nexus/correctness-no-date': 'error' }`, with a reason for it
+// under `departures`, since a set's off is the same as no setting and cohere refuses an on that gives no reason.
 //
 // # Which files
 //
-// Every file, tests among them, but two homes and one edge. The homes are Instant's module itself and Instant's own
-// test, the modules `@nexus/source/time/Instant` and `@nexus/source/time/tests/Instant.Test`, each told by the name the
-// program's `paths` give its file, exactly, so a sibling `InstantHelpers.ts` or another test of the time folder is
-// judged. The edge is the clock's adapter, a nexus file exporting what fills Clock's capability adapter interface,
-// read through the checker (adapter_interface.IsNexusCapabilityAdapterFile), where the platform's wall clock is read:
-// a file only named like an adapter, or one filling another capability's interface, is judged.
+// Every file, tests among them, but two homes. They are Instant's module itself and Instant's own test, the modules
+// `@nexus/source/time/Instant` and `@nexus/source/time/tests/Instant.Test`, each told by the name the program's `paths`
+// give its file, exactly, so a sibling `InstantHelpers.ts` or another test of the time folder is judged.
+//
+// # The clock's own edge
+//
+// The platform's wall clock is read in one place, the clock's adapter: a nexus file exporting what fills Clock's
+// capability adapter interface, read through the checker (adapter_interface.IsNexusCapabilityAdapterFile). There the
+// read itself is an edge, `Date.now()` and `new Date()` given no argument, each the global Date by its symbol and
+// `now` the default library's, bare or through `globalThis`. Every other Date in the file, a field typed Date, a
+// `new Date(value)`, `Date.parse`, is judged as anywhere else, since types can't tell the native adapter from a manual
+// or simulated one, and those hold an InstantType. A file only named like an adapter, or one filling another
+// capability's interface, has no such edge.
 var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-date",
 
@@ -136,8 +145,7 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 		rule.ReadsModuleResolution,
 	ProgramFingerprint: noDateFingerprint,
 
-	// The homes are declined by the names their files are imported by, the clock's adapter by what it exports, and a
-	// program without the doors whole.
+	// The homes are declined by the names their files are imported by, and a program without the doors whole.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -156,9 +164,7 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 		if !judgment.programHasDoors() {
 			return nil
 		}
-		if adapter_interface.IsNexusCapabilityAdapterFile(ruleContext, noDateClockCapability) {
-			return nil
-		}
+		judgment.readsWallClock = adapter_interface.IsNexusCapabilityAdapterFile(ruleContext, noDateClockCapability)
 		return rule.Listeners{
 			ast.KindIdentifier:               judgment.checkIdentifier,
 			ast.KindPropertyAccessExpression: judgment.checkValue,
