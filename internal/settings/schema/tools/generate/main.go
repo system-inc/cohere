@@ -16,6 +16,8 @@ import (
 	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/settings/schema"
+	// Links cohere's TypeScript rules, which register themselves in the catalog this reads.
+	_ "github.com/system-inc/cohere/internal/typescript_language/every_rule"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 

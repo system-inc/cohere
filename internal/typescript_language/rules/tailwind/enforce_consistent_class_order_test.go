@@ -35,7 +35,7 @@ import (
 //
 // # The `@import` has to reach a real package, and a skip is the only honest alternative
 //
-// `findTailwindPackageRoot` walks upward from the stylesheet looking for `node_modules/tailwindcss`.
+// `tailwind_entry_point.FindPackageRoot` walks upward from the stylesheet looking for `node_modules/tailwindcss`.
 // A fixture written into `t.TempDir()` sits under the system temp directory, where that walk finds
 // nothing, so `@import "tailwindcss"` cannot resolve and the rule declines.
 //
@@ -66,7 +66,7 @@ import (
 //
 // Pointing the fixture's `@import` at an absolute path does not work, and the reason is worth stating
 // because it looks like it should. The rule does not resolve the import itself: it calls
-// `findTailwindPackageRoot`, which walks up from the stylesheet's own directory looking for
+// `tailwind_entry_point.FindPackageRoot`, which walks up from the stylesheet's own directory looking for
 // `node_modules/tailwindcss`, and hands the result to `LoadDesignSystem` as the resolver's root. A
 // fixture in `t.TempDir()` has nothing above it, so that walk fails and the rule declines before it
 // ever reads what the stylesheet imports. Measured: every reporting fixture came back

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tailwindcollapse "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // The `tsconfig` option, ported from better-tailwindcss 4.7.0 (#ewss35z).
@@ -65,7 +66,7 @@ func findTsconfig(cwd string, configured string, fileExists func(path string) bo
 func findFirstPathRecursive(cwd string, start string, entries []string, fileExists func(path string) bool) string {
 	queue := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		queue = append(queue, resolvePath(start, entry))
+		queue = append(queue, tailwind_entry_point.ResolvePath(start, entry))
 	}
 	for len(queue) > 0 {
 		candidate := queue[0]
@@ -101,7 +102,7 @@ func loadTsconfigPaths(
 		// (libraries/typescript_go/tsc/internal/tsoptions/tsconfigparsing.go).
 		_ = json.Unmarshal(raw, &baseUrl)
 	}
-	absoluteBaseUrl := resolvePath(filepath.Dir(configurationPath), baseUrl)
+	absoluteBaseUrl := tailwind_entry_point.ResolvePath(filepath.Dir(configurationPath), baseUrl)
 
 	var paths map[string][]string
 	if raw, isWritten := compilerOptions["paths"]; isWritten {
@@ -134,7 +135,7 @@ func loadTsconfigPaths(
 	for _, pattern := range patterns {
 		absolute := make([]string, 0, len(paths[pattern]))
 		for _, substitution := range paths[pattern] {
-			absolute = append(absolute, resolvePath(absoluteBaseUrl, substitution))
+			absolute = append(absolute, tailwind_entry_point.ResolvePath(absoluteBaseUrl, substitution))
 		}
 		mapping.mappings = append(mapping.mappings, tsconfigPathMapping{pattern: pattern, paths: absolute})
 	}

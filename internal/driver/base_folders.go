@@ -4,7 +4,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/base"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 )
 
 // attachBaseFolders reads where a Base project keeps its modules and its workers (settings_file.ReadBaseFolders), from
@@ -23,7 +23,7 @@ func attachBaseFolders(graph *program.Graph, lintConfiguration *settings.Configu
 	for _, projectFile := range projectFiles {
 		fileNames = append(fileNames, projectFile.FileName().AsString())
 	}
-	if !ruleOnForSomeFile(lintConfiguration, base.BoundaryNoModuleWorkerImport.Name, fileNames) {
+	if !ruleOnForSomeFile(lintConfiguration, rule_names.BoundaryNoModuleWorkerImport, fileNames) {
 		return
 	}
 	lintConfiguration.BaseFolders = settings_file.ReadBaseFolders(lintConfiguration.Root, graph.Program.Host().FS())

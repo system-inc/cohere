@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -79,7 +80,7 @@ var boundaryNoWorkerTranslationsImportMessage = policy.MessageOf(
 //
 // What the worker answers instead, an identifier or a key and its parameters, is a choice of the author's.
 var BoundaryNoWorkerTranslationsImport = rule.Rule[WorkersOptions]{
-	Name: "nexus/boundary-no-worker-translations-import",
+	Name: rule_names.BoundaryNoWorkerTranslationsImport,
 
 	// Not for types: the binder's scopes, which come with the checked program, say which imports are used as values.
 	NeedsTypeChecker: true,

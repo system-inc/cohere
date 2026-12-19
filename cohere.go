@@ -26,6 +26,8 @@ import (
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
+	// Links cohere's TypeScript rules, which the driver reads from the catalog they register in.
+	_ "github.com/system-inc/cohere/internal/typescript_language/every_rule"
 )
 
 // Invocation is everything one Run reads of the caller, so two Runs at once, each with an Invocation of its own,

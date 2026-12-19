@@ -59,6 +59,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	tailwindcollapse "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // DesignSystemResult is one program's design system, or the reason there is none.
@@ -117,7 +118,7 @@ var designSystemCache struct {
 	program rule.ProgramIdentity
 	// results holds one design system per location the rules' options name in this program. Nearly
 	// every project names none, so this holds the one default entry.
-	results map[DesignSystemLocation]DesignSystemResult
+	results map[tailwind_entry_point.DesignSystemLocation]DesignSystemResult
 }
 
 // DesignSystemForProgram returns this run's design system, building it at most once.
@@ -139,12 +140,15 @@ var designSystemCache struct {
 // hand leave Program nil, and letting them share one cache slot would mean two unrelated fixtures
 // reading each other's design system, which is the same bug the pointer key exists to prevent.
 func DesignSystemForProgram(program rule.Program) DesignSystemResult {
-	return DesignSystemForProgramAt(program, DesignSystemLocation{})
+	return DesignSystemForProgramAt(program, tailwind_entry_point.DesignSystemLocation{})
 }
 
 // DesignSystemForProgramAt is DesignSystemForProgram for the location a rule's options name, built at
 // most once per program and location.
-func DesignSystemForProgramAt(program rule.Program, location DesignSystemLocation) DesignSystemResult {
+func DesignSystemForProgramAt(
+	program rule.Program,
+	location tailwind_entry_point.DesignSystemLocation,
+) DesignSystemResult {
 	if program == nil {
 		return DesignSystemResult{Error: fmt.Errorf("no program: a design system cannot be located without one")}
 	}
@@ -154,7 +158,7 @@ func DesignSystemForProgramAt(program rule.Program, location DesignSystemLocatio
 
 	if designSystemCache.program != program.Identity() || designSystemCache.results == nil {
 		designSystemCache.program = program.Identity()
-		designSystemCache.results = map[DesignSystemLocation]DesignSystemResult{}
+		designSystemCache.results = map[tailwind_entry_point.DesignSystemLocation]DesignSystemResult{}
 	}
 	if result, isBuilt := designSystemCache.results[location]; isBuilt {
 		return result
@@ -169,7 +173,10 @@ func DesignSystemForProgramAt(program rule.Program, location DesignSystemLocatio
 //
 // Call `DesignSystemForProgram` rather than this: an uncached call re-walks the `@import` graph, and
 // the rules that will read it run on every file in the tree.
-func loadDesignSystemForProgram(program rule.Program, location DesignSystemLocation) DesignSystemResult {
+func loadDesignSystemForProgram(
+	program rule.Program,
+	location tailwind_entry_point.DesignSystemLocation,
+) DesignSystemResult {
 	fileSystem := program.DesignSystemFileSystem()
 	result := loadDesignSystemThrough(program, fileSystem, location)
 	result.Reads = fileSystem.Reads()
@@ -180,13 +187,13 @@ func loadDesignSystemForProgram(program rule.Program, location DesignSystemLocat
 func loadDesignSystemThrough(
 	program rule.Program,
 	fileSystem *rule.RecordingFileSystem,
-	location DesignSystemLocation,
+	location tailwind_entry_point.DesignSystemLocation,
 ) DesignSystemResult {
 	projectRoot := rule.ProjectRoot(program)
 	if projectRoot == "" {
 		return DesignSystemResult{Error: fmt.Errorf("determining the project root from the program")}
 	}
-	if !location.isDefault() {
+	if !location.IsDefault() {
 		return loadConfiguredDesignSystem(projectRoot, fileSystem, location)
 	}
 
@@ -199,12 +206,12 @@ func loadDesignSystemThrough(
 	// the read set the findings cache keys the Tailwind rules on.
 	fileExists := func(path string) bool { return fileSystem.FileExists(tspath.RootedFilePath(path)) }
 
-	entryPoint := FindEntryPoint(projectRoot, fileExists)
+	entryPoint := tailwind_entry_point.FindEntryPoint(projectRoot, fileExists)
 	if entryPoint == "" {
 		return DesignSystemResult{Error: fmt.Errorf("%w: looked under %s", ErrorNoTailwindEntryPoint, projectRoot)}
 	}
 
-	packageRoot := findTailwindPackageRoot(filepath.Dir(entryPoint), fileExists)
+	packageRoot := tailwind_entry_point.FindPackageRoot(filepath.Dir(entryPoint), fileExists)
 	if packageRoot == "" {
 		return DesignSystemResult{
 			EntryPoint: entryPoint,
@@ -216,7 +223,7 @@ func loadDesignSystemThrough(
 	}
 
 	resolve, stylesheetResolverAtError := stylesheetResolverAt(
-		location.cwdFrom(projectRoot),
+		location.WorkingDirectoryFrom(projectRoot),
 		location.Tsconfig,
 		packageRoot,
 		fileSystem,
@@ -257,67 +264,10 @@ func loadedDesignSystemResult(system *tailwindcollapse.LoadedDesignSystem, entry
 	}
 }
 
-// tailwindEntryPointCandidates are the paths a project's root stylesheet is looked for at,
-// in order.
-//
-// A fixed list rather than a search, and that is the decision rather than a shortcut. A glob for
-// `**/*.css` on a repository this size walks `node_modules` and every build output, which costs
-// more than the design system it is trying to find and can pick a stylesheet nobody imports. Both
-// repositories in this port's corpus put theirs at the first path; the rest are the conventional
-// Tailwind 4 locations.
-//
-// A project that puts its stylesheet somewhere else gets ErrNoTailwindEntryPoint, which is a rule
-// declining loudly rather than a rule reporting a clean tree. That is the right failure: adding a
-// path here is a one-line change, and a wrong-stylesheet guess is a whole run of wrong answers.
-var tailwindEntryPointCandidates = []string{
-	filepath.Join("app", "_theme", "styles", "theme.css"),
-	filepath.Join("app", "globals.css"),
-	filepath.Join("src", "app", "globals.css"),
-	filepath.Join("styles", "globals.css"),
-	filepath.Join("src", "styles", "globals.css"),
-	filepath.Join("app", "theme.css"),
-}
-
-// FindEntryPoint returns the project's root stylesheet, or empty when there is none.
-//
-// fileExists answers for files only, never directories. The design system asks the program's
-// filesystem, so the run cache records each probe; see loadDesignSystemForProgram. Exported for zero
-// config's detection of cohere:tailwind (internal/typescript_language/house_sets), which must find the same stylesheet
-// the rules then read, so there is one search rather than two that could disagree.
-func FindEntryPoint(projectRoot string, fileExists func(path string) bool) string {
-	for _, candidate := range tailwindEntryPointCandidates {
-		path := filepath.Join(projectRoot, candidate)
-		if fileExists(path) {
-			return path
-		}
-	}
-	return ""
-}
-
 // diskFileExists is fileExists for callers with no program to ask, which is the tests.
 func diskFileExists(path string) bool {
 	fileInformation, statError := os.Stat(path)
 	return statError == nil && !fileInformation.IsDir()
-}
-
-// findTailwindPackageRoot walks up from a directory looking for an installed `tailwindcss`.
-//
-// Upward from the stylesheet rather than from the project root, because that is how Node resolves
-// and because a monorepo hoists: this repository's stylesheet is several directories below the
-// `node_modules` that holds its Tailwind. The walk stops at the filesystem root.
-func findTailwindPackageRoot(start string, fileExists func(path string) bool) string {
-	directory := start
-	for {
-		candidate := filepath.Join(directory, "node_modules", "tailwindcss")
-		if fileExists(filepath.Join(candidate, "index.css")) {
-			return candidate
-		}
-		parent := filepath.Dir(directory)
-		if parent == directory {
-			return ""
-		}
-		directory = parent
-	}
 }
 
 // DesignSystemDeclineMessage is what a rule says when it has no design system to work from.

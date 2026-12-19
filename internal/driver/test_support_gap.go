@@ -3,7 +3,7 @@ package driver
 import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/project_kind"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 )
 
 // testSupportFilesNotJudgedSentence is the run's account of what a library's run leaves to another: the test
@@ -19,7 +19,7 @@ func testSupportFilesNotJudged(lintConfiguration *settings.Configuration) string
 	if lintConfiguration == nil || lintConfiguration.ProjectKind != project_kind.Library {
 		return ""
 	}
-	ruleName := nexus.ConsistencyRequireTestMaterialInTestsFolder.Name
+	ruleName := rule_names.ConsistencyRequireTestMaterialInTestsFolder
 	turnsOn := func(rules map[string]settings.RuleSetting) bool {
 		for key, setting := range rules {
 			if setting.Severity != settings.SeverityOff && settings.KeyReachesRule(key, ruleName) {

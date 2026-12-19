@@ -8,39 +8,12 @@ import (
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
-// TestFindPathRecursiveIsUpstreamsSearch pins the port of async-utils/fs.js: the path against start,
-// then the same file name a directory up, stopping at the filesystem root or once the directory
-// searched is cwd.
-func TestFindPathRecursiveIsUpstreamsSearch(test *testing.T) {
-	test.Parallel()
-	present := map[string]bool{
-		"/repo/styles/theme.css":   true,
-		"/repo/theme.css":          true,
-		"/outside/brand.css":       true,
-		"/repo/packages/web/a.css": true,
-	}
-	exists := func(path string) bool { return present[path] }
-	testCases := []struct {
-		name, cwd, entry, want string
-	}{
-		{"found where written", "/repo", "styles/theme.css", "/repo/styles/theme.css"},
-		{"found one directory up, keeping the name", "/repo", "missing/theme.css", "/repo/theme.css"},
-		{"not searched above cwd", "/repo/packages", "x/brand.css", ""},
-		{"an absolute path stands", "/repo", "/outside/brand.css", "/outside/brand.css"},
-		{"nested", "/repo/packages/web", "a.css", "/repo/packages/web/a.css"},
-	}
-	for _, testCase := range testCases {
-		if got := findPathRecursive(testCase.cwd, testCase.cwd, testCase.entry, exists); got != testCase.want {
-			test.Errorf("%s: found %q, want %q", testCase.name, got, testCase.want)
-		}
-	}
-}
-
 // runLocationFixture runs no-unknown-classes on a project whose default stylesheet (app/globals.css,
-// one of FindEntryPoint's candidates) declares nothing of its own, and which holds a second stylesheet
-// declaring `brand-glow` under packages/web/design/brand.css. Which one the rule reads decides whether
+// one of tailwind_entry_point.FindEntryPoint's candidates) declares nothing of its own, and which holds a second
+// stylesheet declaring `brand-glow` under packages/web/design/brand.css. Which one the rule reads decides whether
 // `brand-glow` is known.
 func runLocationFixture(test *testing.T, options NoUnknownClassesOptions) rule_testing.Result {
 	test.Helper()
@@ -109,7 +82,7 @@ func TestDesignSystemIsCachedPerLocation(test *testing.T) {
 		ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 		NoListener:   rule.NoListenerAnswersInRun,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-			for _, location := range []DesignSystemLocation{
+			for _, location := range []tailwind_entry_point.DesignSystemLocation{
 				{},
 				{ConfigurationPath: "packages/web/design/brand.css"},
 				{},

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,12 +12,8 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	tailwindcollapse "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
-
-// tailwindSettingsNamespaces are the two keys upstream reads its settings from, the first preferred:
-// `eslintContext.settings["eslint-plugin-better-tailwindcss"] ?? settings["better-tailwindcss"]`.
-// registry.CheckSettings refuses a config writing both, so at most one is ever here.
-var tailwindSettingsNamespaces = []string{"better-tailwindcss", "eslint-plugin-better-tailwindcss"}
 
 // decodeTailwindOptionsAt decodes a better-tailwindcss rule's options and anchors their paths at the
 // config's directory. A bare severity decodes to the defaults, still anchored.
@@ -41,10 +36,14 @@ func decodeTailwindOptionsAt[Options any, Settled interface {
 	return func(raw []byte, base rule.OptionsBase) (Options, error) {
 		var decoded Options
 		merged := map[string]json.RawMessage{}
-		if settings := tailwindSettings(base.Settings); len(settings) > 0 {
+		if settings := tailwind_entry_point.SettingsIn(base.Settings); len(settings) > 0 {
 			var written map[string]json.RawMessage
 			if decodeError := json.Unmarshal(settings, &written); decodeError != nil {
-				return decoded, fmt.Errorf("decoding settings[%q]: %w", tailwindSettingsNamespaces[0], decodeError)
+				return decoded, fmt.Errorf(
+					"decoding settings[%q]: %w",
+					tailwind_entry_point.SettingsNamespaces[0],
+					decodeError,
+				)
 			}
 			for key, value := range written {
 				if keys[key] {
@@ -84,16 +83,6 @@ func decodeTailwindOptionsAt[Options any, Settled interface {
 		}
 		return decoded, nil
 	}
-}
-
-// tailwindSettings is the project's better-tailwindcss settings, under whichever spelling it wrote.
-func tailwindSettings(settings map[string]json.RawMessage) json.RawMessage {
-	for _, namespace := range tailwindSettingsNamespaces {
-		if written, isWritten := settings[namespace]; isWritten {
-			return written
-		}
-	}
-	return nil
 }
 
 // tailwindOptionKeys is the keys each better-tailwindcss rule's options declare, by rule name, filled
@@ -159,11 +148,6 @@ func tailwindRegistration[Options any, Settled interface {
 	return rule.Registration[Options]{Rule: tailwindRule, DecodeAt: decodeTailwindOptionsAt[Options, Settled]()}
 }
 
-// ErrorTailwindNotInstalled is returned when no `tailwindcss` resolves from a configured `cwd`. Upstream
-// disables the rule with a warning there, so a rule holding it skips the file rather than declining
-// loudly.
-var ErrorTailwindNotInstalled = errors.New("tailwindcss does not resolve from the configured cwd")
-
 // skipWithoutTailwind skips the file when err is a missing Tailwind, and says whether it did. A
 // design system that failed to build is not a skip, and the rule declines it loudly instead. Each
 // reason is written at its Skip, where TestEverySkipSaysWhichKindItIs reads it.
@@ -171,7 +155,7 @@ func skipWithoutTailwind(ruleContext rule.Context, candidateError error) bool {
 	switch {
 	case errors.Is(candidateError, ErrorNoTailwindEntryPoint):
 		ruleContext.Skip("no Tailwind entry point is configured")
-	case errors.Is(candidateError, ErrorTailwindNotInstalled):
+	case errors.Is(candidateError, tailwind_entry_point.ErrorTailwindNotInstalled):
 		ruleContext.Skip("tailwindcss does not resolve from the configured cwd")
 	default:
 		return false
@@ -179,83 +163,13 @@ func skipWithoutTailwind(ruleContext rule.Context, candidateError error) bool {
 	return true
 }
 
-// ConfiguredEntryPoint is the stylesheet a named location resolves to, and the installed tailwindcss
-// it reads with, as upstream's getTailwindConfigPath resolves them. Exported for zero config's
-// detection of cohere:tailwind (internal/typescript_language/house_sets), so a project whose settings name its
-// stylesheet is found by the same search its rules then make.
-func ConfiguredEntryPoint(
-	projectRoot string,
-	location DesignSystemLocation,
-	fileExists func(path string) bool,
-) (string, string, error) {
-	anchor := location.Anchor
-	if anchor == "" {
-		anchor = projectRoot
-	}
-	cwd := anchor
-	if location.WorkingDirectory != "" {
-		cwd = resolvePath(anchor, location.WorkingDirectory)
-	}
-
-	packageRoot := findTailwindPackageRoot(cwd, fileExists)
-	if packageRoot == "" {
-		return "", "", fmt.Errorf("%w: %s", ErrorTailwindNotInstalled, cwd)
-	}
-
-	// Not found falls back to the default theme, as upstream does, which then warns in every message;
-	// the warning is not ported, since these rules' messages are their own.
-	entryPoint := ""
-	if location.ConfigurationPath != "" {
-		entryPoint = findPathRecursive(cwd, cwd, location.ConfigurationPath, fileExists)
-	}
-	if entryPoint == "" {
-		entryPoint = filepath.Join(packageRoot, "theme.css")
-		if !fileExists(entryPoint) {
-			return "", "", fmt.Errorf("no default Tailwind theme at %s", entryPoint)
-		}
-	}
-	return entryPoint, packageRoot, nil
-}
-
-// LocationInSettings is the location the project's settings["better-tailwindcss"] name, anchored at
-// the config's directory, and whether they name one at all: entryPoint, tailwindConfig or cwd.
-// Only those three keys are read, each as a string, from a block that carries the rules' other keys
-// too; registry.CheckSettings refuses a malformed value by name.
-func LocationInSettings(settings map[string]json.RawMessage, anchor string) (DesignSystemLocation, bool) {
-	var written map[string]json.RawMessage
-	if decodeError := json.Unmarshal(tailwindSettings(settings), &written); decodeError != nil || len(written) == 0 {
-		return DesignSystemLocation{}, false
-	}
-	read := func(key string) string {
-		var value string
-		// Ignored: an absent key reads as "", naming no location, which is what it means. A value of the
-		// wrong type reads as "" too, and registry.CheckSettings refuses it by name for the run.
-		_ = json.Unmarshal(written[key], &value)
-		return value
-	}
-	location := TailwindLocationOptions{
-		EntryPoint:            read("entryPoint"),
-		TailwindConfiguration: read("tailwindConfig"),
-		WorkingDirectory:      read("cwd"),
-		Tsconfig:              read("tsconfig"),
-	}
-	location.anchorAt(anchor)
-	named := location.Location()
-	return named, !named.isDefault()
-}
-
-// WritesSettings reports whether the project writes settings for better-tailwindcss, under either name.
-func WritesSettings(settings map[string]json.RawMessage) bool {
-	return tailwindSettings(settings) != nil
-}
-
 // loadConfiguredDesignSystem is upstream's resolution for a rule that named a location.
 func loadConfiguredDesignSystem(
 	projectRoot string,
 	fileSystem *rule.RecordingFileSystem,
-	location DesignSystemLocation,
+	location tailwind_entry_point.DesignSystemLocation,
 ) DesignSystemResult {
-	entryPoint, packageRoot, configuredEntryPointError := ConfiguredEntryPoint(
+	entryPoint, packageRoot, configuredEntryPointError := tailwind_entry_point.ConfiguredEntryPoint(
 		projectRoot,
 		location,
 		func(path string) bool { return fileSystem.FileExists(tspath.RootedFilePath(path)) },
@@ -265,7 +179,7 @@ func loadConfiguredDesignSystem(
 	}
 
 	resolve, stylesheetResolverAtError := stylesheetResolverAt(
-		location.cwdFrom(projectRoot),
+		location.WorkingDirectoryFrom(projectRoot),
 		location.Tsconfig,
 		packageRoot,
 		fileSystem,
@@ -310,64 +224,4 @@ func stylesheetResolverAt(
 		return nil, loadTsconfigPathsError
 	}
 	return tsconfigStylesheetResolver(mapping, next, readFile, fileExists), nil
-}
-
-// findPathRecursive is upstream's search (async-utils/fs.js at 4.7.0) for one path: the path resolved
-// against start, and if it is not there, the same file name one directory up, and so on, stopping at
-// the filesystem root or once the directory searched is cwd itself.
-func findPathRecursive(cwd string, start string, entry string, fileExists func(path string) bool) string {
-	for candidate := resolvePath(start, entry); ; {
-		if fileExists(candidate) {
-			return candidate
-		}
-		directory := filepath.Dir(candidate)
-		parent := filepath.Dir(directory)
-		if parent == directory || directory == cwd {
-			return ""
-		}
-		candidate = filepath.Join(parent, filepath.Base(candidate))
-	}
-}
-
-// resolvePath is Node's path.resolve for two segments: an absolute path stands, a relative one joins.
-func resolvePath(base string, path string) string {
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
-	}
-	return filepath.Join(base, path)
-}
-
-// DesignSystemLocation is where a rule's options say the design system is: upstream's `cwd`,
-// `entryPoint` and `tailwindConfig`, with the directory a relative path anchors to. The zero value is
-// the default, the project's own stylesheet found by FindEntryPoint.
-type DesignSystemLocation struct {
-	// Anchor is upstream's `ctx.cwd`, the directory ESLint runs from, which is the config file's
-	// directory here. Empty means the project root.
-	Anchor string
-	// WorkingDirectory is upstream's `cwd`, as written: where Tailwind and the stylesheet are looked for from,
-	// relative to Anchor when relative.
-	WorkingDirectory string
-	// ConfigurationPath is upstream's `entryPoint ?? tailwindConfig`, as written.
-	ConfigurationPath string
-	// Tsconfig is upstream's `tsconfig`, as written. It never chooses the stylesheet, only how its
-	// imports resolve, so it leaves a location default.
-	Tsconfig string
-}
-
-// isDefault reports whether no option named a location, so the project's own stylesheet is used.
-func (location DesignSystemLocation) isDefault() bool {
-	return location.WorkingDirectory == "" && location.ConfigurationPath == ""
-}
-
-// cwdFrom is upstream's `ctx.cwd` for this location: the anchor, or the project root when there is none,
-// with `cwd` resolved against it when written.
-func (location DesignSystemLocation) cwdFrom(projectRoot string) string {
-	anchor := location.Anchor
-	if anchor == "" {
-		anchor = projectRoot
-	}
-	if location.WorkingDirectory != "" {
-		return resolvePath(anchor, location.WorkingDirectory)
-	}
-	return anchor
 }

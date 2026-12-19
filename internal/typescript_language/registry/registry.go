@@ -1,21 +1,8 @@
-// Package registry is the list of every rule cohere knows.
+// Package registry is the list of every rule cohere knows, read from the catalog the rule packages fill.
 //
-// Rules are compiled in rather than loaded, which is what makes them free to run: a rule walks the
-// same AST the parser already built, in the same address space, so the five hundredth rule costs
-// what the hundredth does. It also means a rule present in the source cannot be silently absent at
-// runtime, which a configuration-driven plugin system cannot promise. During the migration this
-// tool replaces, three configurations ran successfully having loaded zero plugins.
-//
-// The catalog is assembled rather than written down. Each rule package registers its own rules in
-// its own `init`, and this package's only job is to import every one of them and read the result.
-// Before that, adding a rule meant appending a line to a sorted list here and often a second entry
-// to an options map, so every port edited this file and two ports landing at once conflicted on a
-// file neither was really changing.
-//
-// The blank imports below are therefore load-bearing rather than incidental. A rule package that
-// nothing imports contributes nothing, so dropping one of these lines does not fail to compile, it
-// makes those rules quietly stop existing. `TestParityAgainstInventory` is what turns that into a
-// visible number, and it is the reason this indirection is safe to rely on.
+// The catalog is assembled rather than written down: each rule package registers its own rules in its own `init`
+// (rule.Register). This package links none of them, so reading the catalog does not make a change to a rule a change
+// to every package that reads it. A binary that wants the rules imports internal/typescript_language/every_rule.
 package registry
 
 import (
@@ -23,17 +10,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/base"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/boundaries"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/core"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/next"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/react"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/structure"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind"
-	_ "github.com/system-inc/cohere/internal/typescript_language/rules/typescript"
 )
 
 // All returns every rule, as the framework holds it, in a stable order.

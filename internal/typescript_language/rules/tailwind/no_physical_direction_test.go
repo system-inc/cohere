@@ -16,7 +16,7 @@ import (
 const physicalDirectionFile = "source/components/Thing.tsx"
 
 // physicalDirectionStylesheetPath is where a fixture with Tailwind keeps its stylesheet: the first of
-// tailwindEntryPointCandidates, and the entry point Structure's settings name.
+// tailwind_entry_point's entryPointCandidates, and the entry point Structure's settings name.
 const physicalDirectionStylesheetPath = "app/_theme/styles/theme.css"
 
 // physicalDirectionTailwind is how much of Tailwind a fixture project holds.

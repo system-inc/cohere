@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
@@ -124,7 +125,7 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 // costs were found: a test's absolute path outside the project was asked about on disk, `/home/ahra/...` an automount
 // that answered in tens of milliseconds, and every product file was searched once per candidate folder.
 var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]{
-	Name:               "nexus/consistency-require-test-material-in-tests-folder",
+	Name:               rule_names.ConsistencyRequireTestMaterialInTestsFolder,
 	NoListener:         rule.NoListenerAnswersInRun,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: testMaterialInTestsFolderFingerprint,
