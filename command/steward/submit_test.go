@@ -40,6 +40,12 @@ const (
 	submitFixtureBranch = "integrate/" + fixtureTask + "-a-module-measured-and"
 )
 
+// submitNoTestsLine is the line submit says once its checks pass, and the pull request's body says, written out here
+// rather than read from submitNoTestsSaid, so a change to its words is a change to this test too: it must say plainly
+// that no test has run, that every test runs in CI, and that Loom's proof is where the first test verdict appears.
+const submitNoTestsLine = "no test has run yet: every test runs in CI on a box, and Loom's proof of the pull request " +
+	"is where the first test verdict appears"
+
 // newSubmitFixture is a submitFixture with origin holding main as it is now.
 func newSubmitFixture(test *testing.T) *submitFixture {
 	test.Helper()
@@ -286,7 +292,7 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 				test.Fatalf("gh was handed %q, want %q and a body", called, want)
 			}
 			for _, said := range []string{shortCommit(head), "- " + submitPreflightSaid + ": passed in ",
-				"- " + submitCohereSaid + ": passed in ", "- " + submitNoTestsSaid + "\n"} {
+				"- " + submitCohereSaid + ": passed in ", "- " + submitNoTestsLine + "\n"} {
 				if !strings.Contains(called[len(want)], said) {
 					test.Errorf("the pull request's body doesn't say %q:\n%s", said, called[len(want)])
 				}
@@ -321,8 +327,8 @@ func TestSubmitRunsCohereOnAMarkdownOnlyChange(test *testing.T) {
 	}
 }
 
-// --dry-run runs the preflight and cohere alone, says no test has run yet and where they run, and says what it would
-// push and open, pushing nothing and running no gh.
+// --dry-run runs the preflight and cohere alone, says no test has run yet and where the first test verdict appears,
+// and says what it would push and open, pushing nothing and running no gh.
 func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
@@ -336,7 +342,7 @@ func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	}
 	verdicts := submitVerdicts(ran.output)
 	wants := []string{submitPreflightSaid + ": passed in ", submitCohereSaid + ": passed", "the checks took ",
-		submitNoTestsSaid, "a dry run, so nothing pushed: "}
+		submitNoTestsLine, "a dry run, so nothing pushed: "}
 	if len(verdicts) != len(wants) {
 		test.Fatalf("submit's lines read %q, want %d beginning %q", verdicts, len(wants), wants)
 	}
@@ -344,6 +350,9 @@ func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 		if !strings.HasPrefix(verdicts[index], want) {
 			test.Errorf("line %d reads %q, want it to begin %q", index, verdicts[index], want)
 		}
+	}
+	if verdicts[3] != submitNoTestsLine {
+		test.Errorf("the line after the checks reads %q, want exactly %q", verdicts[3], submitNoTestsLine)
 	}
 	if after := fixture.originBranches(); after != before {
 		test.Errorf("a dry run pushed:\n%s\nfrom\n%s", after, before)

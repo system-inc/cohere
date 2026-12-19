@@ -34,8 +34,9 @@ import (
 //     the whole run's seconds last; one that failed exits 1 with nothing pushed (submitChecks): the preflight on the
 //     merge it makes onto the queue (integrateJobPreflightOnly), which itself stops at its first refusal, so a bad
 //     subject answers in seconds with nothing else run, then cohere on the packages and files the change touches
-//     (submitCohere, submit_selection.go). Once both pass, a line says no test has run yet and where they run
-//     (submitNoTestsSaid), so nothing submit says reads as a green test.
+//     (submitCohere, submit_selection.go). Once both pass, a line says no test has run yet, that every test runs in
+//     CI, and that Loom's proof is where the first test verdict appears (submitNoTestsSaid), so nothing submit says
+//     reads as a green test.
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
 //     main with gh, its body each check's line and the line saying no test has run, so its reviewer reads what was
 //     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would push and open,
@@ -82,9 +83,9 @@ const submitPreflightSaid = "the preflight: the merge onto the queue, the title,
 	"messages, module sums, go vet and the documentation"
 
 // submitNoTestsSaid is said once the checks pass, on a line of its own and in the pull request's body: submit runs no
-// test, and this says where they run, so nothing it says reads as a green test.
-const submitNoTestsSaid = "no test has run yet: Loom's proof of the pull request's head runs them on a box, and the " +
-	"integrate job runs every package on Shackler"
+// test, and this says where they run and where their first verdict appears, so nothing it says reads as a green test.
+const submitNoTestsSaid = "no test has run yet: every test runs in CI on a box, and Loom's proof of the pull " +
+	"request is where the first test verdict appears"
 
 // submitOptions are what submit is told: the task the pull request finishes, its title, the branch it is pushed to,
 // empty for the one submitBranch makes of the title, and whether it is a dry run, pushing and opening nothing.
