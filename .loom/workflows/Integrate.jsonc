@@ -55,6 +55,7 @@
         "internal/testing/needs",
         "internal/testing/own_go_cache",
         "internal/testing/process_reading",
+        "internal/testing/tagged_tests",
         "internal/text",
         "internal/typescript_language/ecmascript/regexp",
         "internal/typescript_language/option_schema",
