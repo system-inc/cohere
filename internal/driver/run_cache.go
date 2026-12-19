@@ -557,6 +557,10 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 		// track.
 		directoryFromRepository, relativePathError := filepath.Rel(repository, directory)
 		if relativePathError != nil || !filepath.IsLocal(directoryFromRepository) {
+			// A folder a parent handed through a link to the root, which this run resolved to name it by its real path.
+			directoryFromRepository, relativePathError = filepath.Rel(repository, resolvedPath(directory))
+		}
+		if relativePathError != nil || !filepath.IsLocal(directoryFromRepository) {
 			return
 		}
 		tablePath := filepath.ToSlash(filepath.Join(directoryFromRepository, "findings.gob"))
@@ -701,14 +705,15 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 // recordedOutput).
 func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anchor program.PathAnchor) int {
 	recorded := time.Unix(0, stored.RecordedUnixNanoseconds).Format("15:04:05")
+	printed := invocation.streams.printedAnchor(anchor)
 	account := accountOutput(invocation, invocation.streams.output)
 	fmt.Fprintf(account,
 		"cached: no input has changed since the run at %s, so graph, types and lint did not run; its verdict follows\n",
 		recorded)
-	invocation.streams.output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
+	invocation.streams.output.Write(replayLines(spelledOutput(stored.Output, printed), recorded))
 	// The recording's stdout before its stderr, the order a replay always printed them in.
 	streams.Show(invocation.streams.output)
-	invocation.streams.errors.Write(spelledOutput(stored.Errors, anchor))
+	invocation.streams.errors.Write(spelledOutput(stored.Errors, printed))
 	streams.Show(invocation.streams.errors)
 	// This invocation's, never the recording's (see ignore_account.go).
 	writeDiscoveredIgnores(invocation, invocation.streams.output)
@@ -725,7 +730,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	// with this run's time, nothing checked fresh, every file answered by the cache and nothing rewritten.
 	// The recorded run's own footer is not in the recording, since it would claim that run's time.
 	var summary runSummary
-	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, anchor), &summary) == nil {
+	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, printed), &summary) == nil {
 		summary = replayedSummary(summary, time.Since(invocation.started))
 		// The run on record kept none, since what discovery found is this run's to say.
 		summary.IgnorePatterns = invocation.discoveredIgnores

@@ -331,6 +331,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		LintConfigFileNameGiven:    given["lint-configuration"],
 		Kind:                       projectKind(invocation.environmentValue(projectKindVariable)),
 	})
+	invocation.streams.respell(location)
 	locateHandedCacheRoot(invocation, location, locateError)
 
 	startRunCacheClock(invocation, location, locateError, given)
@@ -482,7 +483,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// the root that does not exist.
 		probePath := "index.ts"
 		if arguments := commandLine.Args(); len(arguments) > 0 {
-			probePath = absoluteFrom(absoluteFrom(workingDirectory, *directory), arguments[0])
+			probePath = location.placedUnderRoot(absoluteFrom(absoluteFrom(workingDirectory, *directory), arguments[0]))
 		}
 		lintConfigPath := location.LintConfigFileName
 		projectDirectory := location.Root
@@ -920,7 +921,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	writeScope := formatScope{Everything: true}
 
 	if len(commandLine.Args()) > 0 && !*listRules && !*listRulesEnabled {
-		scope, namedPathsScopeError := namedPathsScope(location.ArgumentBase, location.Root, commandLine.Args())
+		scope, namedPathsScopeError := namedPathsScope(location, commandLine.Args())
 		if namedPathsScopeError != nil {
 			return runEnd{}, namedPathsScopeError
 		}

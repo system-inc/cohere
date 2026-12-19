@@ -137,7 +137,8 @@ func describeEnumeration(enumeration format_files.Enumeration, formattable int) 
 // stopped being the same directory once the root could be found by walking up. `cohere .` from
 // `modules/tasks` means that directory, and reading it as the whole project would turn the
 // narrowest thing a caller can type into the widest run there is.
-func namedPathsScope(workingDirectory string, root string, names []string) (formatScope, error) {
+func namedPathsScope(location projectLocation, names []string) (formatScope, error) {
+	workingDirectory, root := location.ArgumentBase, location.Root
 	// Resolving against an empty directory leaves a relative path, which never matches a source file name because
 	// those are absolute, so every named path fell out of scope and the run checked nothing while reporting
 	// success. That is the green-over-zero-files failure this binary exists to have stopped making, and it was one
@@ -156,11 +157,7 @@ func namedPathsScope(workingDirectory string, root string, names []string) (form
 	walked := map[string]struct{}{}
 
 	for _, name := range names {
-		path := name
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(resolvedWorkingDirectory, name)
-		}
-		path = filepath.Clean(path)
+		path := location.absoluteArgument(name)
 
 		information, statError := os.Stat(path)
 		if statError != nil {
@@ -197,11 +194,7 @@ func namedPathsScope(workingDirectory string, root string, names []string) (form
 
 	// A file named by itself is the caller's choice even when a directory named beside it holds it too.
 	for _, name := range names {
-		path := name
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(resolvedWorkingDirectory, name)
-		}
-		delete(walked, filepath.Clean(path))
+		delete(walked, location.absoluteArgument(name))
 	}
 	absolute = slices.Compact(slices.Sorted(slices.Values(absolute)))
 

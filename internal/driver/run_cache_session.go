@@ -86,6 +86,11 @@ type runCacheSession struct {
 	stdout, stderr teeStream
 }
 
+// printedAnchor is the root the run's output is recorded under, as the person read it (runStreams.printedAnchor).
+func (session *runCacheSession) printedAnchor() program.PathAnchor {
+	return session.invocation.streams.printedAnchor(session.anchor)
+}
+
 // record captures this run, or returns nil when it cannot.
 func (session *runCacheSession) record(exitCode int) *program.RunCache {
 	// A replay renders its footer from the summary, so a run that recorded none would replay a verdict with
@@ -105,19 +110,28 @@ func (session *runCacheSession) record(exitCode int) *program.RunCache {
 	// Taken before the record, which refuses a run whose index changed after readSince, so each digest is of the
 	// bytes the run read and the record holds.
 	trackedIgnored := session.trackedIgnoredKeys()
-	cache, recordRunCacheError := program.RecordRunCacheWithin(session.recordedWithin, session.key, files,
-		session.extraDirectories, absent, probed, recordedOutput(session.stdout.buffer.Bytes(), session.anchor),
-		exitCode, session.readSince, trackedIgnored)
+	cache, recordRunCacheError := program.RecordRunCacheWithin(
+		session.recordedWithin,
+		session.key,
+		files,
+		session.extraDirectories,
+		absent,
+		probed,
+		recordedOutput(session.stdout.buffer.Bytes(), session.printedAnchor()),
+		exitCode,
+		session.readSince,
+		trackedIgnored,
+	)
 	if recordRunCacheError != nil {
 		// Not recording is always safe. Said on stderr because a cache that silently never records is
 		// a saving that quietly never appears.
 		session.note(fmt.Sprintf("the run cache did not record this run: %v", firstLine(recordRunCacheError.Error())))
 		return nil
 	}
-	cache.Errors = recordedOutput(session.stderr.buffer.Bytes(), session.anchor)
+	cache.Errors = recordedOutput(session.stderr.buffer.Bytes(), session.printedAnchor())
 	cache.KeyParts = session.keyParts
 	cache.RecordedUnixNanoseconds = time.Now().UnixNano()
-	cache.Summary = recordedOutput(session.summary, session.anchor)
+	cache.Summary = recordedOutput(session.summary, session.printedAnchor())
 	return cache
 }
 

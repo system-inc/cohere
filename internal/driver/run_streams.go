@@ -2,9 +2,11 @@ package driver
 
 import (
 	"bufio"
+	"io"
 	"os"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // runStreams are a run's own standard streams (#5e6zvke): the files it was handed and the buffered writers a person
@@ -19,6 +21,10 @@ type runStreams struct {
 	errorsFile *os.File
 	output     *bufio.Writer
 	errors     *bufio.Writer
+	// respelledOutput and respelledErrors move the project's real root back to the root as given in what output and
+	// errors write, once the run has located its project (respell).
+	respelledOutput *respelledWriter
+	respelledErrors *respelledWriter
 	// delivery is what is known about the run's output reaching its reader by the tee's copy and the other routes
 	// beside output and errors, counted when the run finishes.
 	delivery streams.Delivery
@@ -30,15 +36,54 @@ type runStreams struct {
 // newRunStreams is a run's streams over the files it was handed.
 func newRunStreams(inputFile *os.File, outputFile *os.File, errorsFile *os.File) *runStreams {
 	theRun := &runStreams{inputFile: inputFile, outputFile: outputFile, errorsFile: errorsFile}
-	theRun.output = streams.Over(&theRun.outputFile)
-	theRun.errors = streams.Over(&theRun.errorsFile)
+	theRun.output = streams.OverThrough(&theRun.outputFile, func(inner io.Writer) io.Writer {
+		theRun.respelledOutput = &respelledWriter{inner: inner}
+		return theRun.respelledOutput
+	})
+	theRun.errors = streams.OverThrough(&theRun.errorsFile, func(inner io.Writer) io.Writer {
+		theRun.respelledErrors = &respelledWriter{inner: inner}
+		return theRun.respelledErrors
+	})
 	return theRun
+}
+
+// respell makes everything the run writes from here on name the project's root as given where the program names its
+// real path (#r7zqw26): findings, `--json` records and `--verbose` lines read as the person typed the root, and the run
+// cache records and replays that spelling. Nothing changes where the two are one.
+func (theRun *runStreams) respell(location projectLocation) {
+	if location.GivenRoot == "" {
+		return
+	}
+	streams.Show(theRun.output)
+	streams.Show(theRun.errors)
+	theRun.respelledOutput.set(location.Root, location.GivenRoot)
+	theRun.respelledErrors.set(location.Root, location.GivenRoot)
+}
+
+// printedAnchor is the project root as a person reads it in what the run prints: anchor, the root the program names
+// its files by, unless the run respells the root to the one it was given (respell), whose anchor then holds both. The
+// run cache records and replays the run's output under it, since the output reads as the person typed the root.
+func (theRun *runStreams) printedAnchor(anchor program.PathAnchor) program.PathAnchor {
+	if len(theRun.respelledOutput.given) == 0 {
+		return anchor
+	}
+	return program.NewPathAnchor(string(theRun.respelledOutput.given))
+}
+
+// printedPath is path as the run prints it, under the root as given where it is under the real one.
+func (theRun *runStreams) printedPath(path string) string {
+	return theRun.respelledOutput.spelled(path)
 }
 
 // finish flushes the run's two streams and returns the code the process ends with, by streams.Finish's contract: 1 in
 // place of a 0 when the run's output did not reach its reader, by its streams or a route its delivery counts, said on
 // the run's own stderr.
 func (theRun *runStreams) finish(exitCode int) int {
+	// What a respelling writer held back at the end of a write, for a root that might have continued, goes out first.
+	streams.Show(theRun.output)
+	streams.Show(theRun.errors)
+	theRun.respelledOutput.drain()
+	theRun.respelledErrors.drain()
 	return streams.FinishOver(
 		exitCode,
 		theRun.output,

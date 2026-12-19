@@ -84,7 +84,7 @@ func contractArguments(
 		arguments = append(arguments, "--fix-passes", value("fix-passes"))
 	}
 	if given["stdin-filepath"] {
-		arguments = append(arguments, "--stdin-filepath", absoluteFrom(location.ArgumentBase, value("stdin-filepath")))
+		arguments = append(arguments, "--stdin-filepath", location.absoluteArgument(value("stdin-filepath")))
 	}
 	// Only a profile asked for: a run without one keeps the command line it always had, which nothing a replay keys on
 	// reads anyway, since the run cache never admits `--profile` (runCacheAdmits).
@@ -93,7 +93,7 @@ func contractArguments(
 			contractProfilePath(location.WorkingDirectory, value("profile"), flags.ProfileName))
 	}
 	for _, positional := range positionals {
-		arguments = append(arguments, absoluteFrom(location.ArgumentBase, positional))
+		arguments = append(arguments, location.absoluteArgument(positional))
 	}
 
 	// The same precedence the TypeScript run gives these, so one command line asks one question whichever

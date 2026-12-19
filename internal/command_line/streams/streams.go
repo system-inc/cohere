@@ -36,6 +36,13 @@ func Over(file **os.File) *bufio.Writer {
 	return bufio.NewWriter(following{file: file})
 }
 
+// OverThrough is Over with the file's bytes passed through a writer of the caller's on their way, which receives the
+// following writer and returns the one the buffer writes to. A cohere run uses it to respell the project's root in
+// what it prints (internal/driver's respelledWriter).
+func OverThrough(file **os.File, through func(io.Writer) io.Writer) *bufio.Writer {
+	return bufio.NewWriter(through(following{file: file}))
+}
+
 // sent is what is known about the output reaching its reader by any route beside Output and Errors.
 var sent Delivery
 

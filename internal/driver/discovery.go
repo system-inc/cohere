@@ -279,8 +279,10 @@ var newIgnoreScope = newGitignoreScope
 func discoveryRoot(location projectLocation, locateError error, workingDirectory string) string {
 	repository := enclosingRepository(workingDirectory)
 	if locateError == nil {
-		// A marker above the repository the caller is in belongs to some other project.
-		if repository != "" && strings.HasPrefix(repository, location.Root+string(filepath.Separator)) {
+		// A marker above the repository the caller is in belongs to some other project. The repository is named
+		// as the caller stands in it, so it is placed under the real root a linked one was resolved to.
+		if repository = location.placedUnderRoot(repository); repository != "" &&
+			strings.HasPrefix(repository, location.Root+string(filepath.Separator)) {
 			return repository
 		}
 		return location.Root

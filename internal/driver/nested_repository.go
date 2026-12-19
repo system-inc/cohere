@@ -73,7 +73,9 @@ func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocati
 	if startedIn := invocation.environmentValue(startedInVariable); startedIn != "" &&
 		filepath.IsAbs(startedIn) &&
 		invocation.environmentValue(runDepthVariable) != "" {
-		start = startedIn
+		// Placed under the real root when the parent that started this run named it through the link this run's root
+		// was given as, so the two are compared in one spelling.
+		start = location.placedUnderRoot(startedIn)
 	}
 	return writeRepositoryRoot(start, location.Root)
 }

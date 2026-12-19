@@ -66,7 +66,7 @@ func discardedOutput() *bufio.Writer {
 // as `path:line:col severity rule message` in the human view, as a line of JSON under `--json`. Each is shown
 // as it is printed, since what follows a finding is often seconds of work, and a person watches them arrive.
 func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFinding, verboseLine string) {
-	invocation.open.add(invocation.workingDirectory, finding.Path)
+	invocation.open.add(invocation.workingDirectory, invocation.streams.printedPath(finding.Path))
 	switch invocation.output.Mode {
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)

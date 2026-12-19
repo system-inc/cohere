@@ -422,7 +422,7 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 
 	test.Run("one file is one file", func(test *testing.T) {
 		test.Parallel()
-		scope, namedPathsScopeError := namedPathsScope(directory, directory, []string{"source/Named.ts"})
+		scope, namedPathsScopeError := namedPathsScope(directoryLocation(directory), []string{"source/Named.ts"})
 		if namedPathsScopeError != nil {
 			test.Fatal(namedPathsScopeError)
 		}
@@ -440,7 +440,7 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 
 	test.Run("a directory is everything under it", func(test *testing.T) {
 		test.Parallel()
-		scope, namedPathsScopeError := namedPathsScope(directory, directory, []string{"source"})
+		scope, namedPathsScopeError := namedPathsScope(directoryLocation(directory), []string{"source"})
 		if namedPathsScopeError != nil {
 			test.Fatal(namedPathsScopeError)
 		}
@@ -458,7 +458,7 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 	// would make it a subset of one directory entry, silently.
 	test.Run("the working directory itself is the whole tree", func(test *testing.T) {
 		test.Parallel()
-		scope, namedPathsScopeError := namedPathsScope(directory, directory, []string{"."})
+		scope, namedPathsScopeError := namedPathsScope(directoryLocation(directory), []string{"."})
 		if namedPathsScopeError != nil {
 			test.Fatal(namedPathsScopeError)
 		}
@@ -472,8 +472,7 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 	test.Run("a path that does not exist is an error", func(test *testing.T) {
 		test.Parallel()
 		if _, namedPathsScopeError := namedPathsScope(
-			directory,
-			directory,
+			projectLocation{ArgumentBase: directory, Root: directory},
 			[]string{"source/Missing.ts"},
 		); namedPathsScopeError == nil {
 			test.Fatal("a nonexistent path resolved without error")
@@ -485,7 +484,10 @@ func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 	// hands its own directory, so an empty one is refused rather than read from the process.
 	test.Run("an empty working directory is refused", func(test *testing.T) {
 		test.Parallel()
-		if _, namedPathsScopeError := namedPathsScope("", "", []string{"scope.go"}); namedPathsScopeError == nil {
+		if _, namedPathsScopeError := namedPathsScope(
+			projectLocation{},
+			[]string{"scope.go"},
+		); namedPathsScopeError == nil {
 			test.Fatal("named paths resolved against no working directory")
 		}
 	})
@@ -595,4 +597,9 @@ func TestTheScopeLineNamesSkippedSymbolicLinks(test *testing.T) {
 	); strings.Contains(description, "symbolic") {
 		test.Fatalf("a walk with no links names them: %q", description)
 	}
+}
+
+// directoryLocation is the location of a project at directory, run from there.
+func directoryLocation(directory string) projectLocation {
+	return projectLocation{ArgumentBase: directory, Root: directory}
 }

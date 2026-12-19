@@ -9,6 +9,17 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
+// realTempDirectory is a temporary directory by its real path: on macOS /tmp is a link to /private/tmp, and a run
+// resolves its TypeScript root to the real path, so a test of where the root is names the directory that way.
+func realTempDirectory(test *testing.T) string {
+	test.Helper()
+	real, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	return real
+}
+
 // writeTree writes files under a directory, creating whatever directories they need.
 func writeTree(test *testing.T, directory string, files map[string]string) {
 	test.Helper()
@@ -31,7 +42,7 @@ func writeTree(test *testing.T, directory string, files map[string]string) {
 // precedence locateProject states, asserted on the value that decides it.
 func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
+	root := realTempDirectory(test)
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                 "{}",
 		"Cohere.ts":                     settings_fixture.CohereTypeScript("{}"),
@@ -171,7 +182,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 // of swiftProjectMarker's rule, asserted both ways so neither marker can win by always winning.
 func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
+	root := realTempDirectory(test)
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                                  "{}",
 		"projects/macos/Package.swift":                   "",
@@ -489,7 +500,7 @@ func TestDotFromASubdirectoryIsThatSubdirectory(test *testing.T) {
 	})
 	modules := filepath.Join(root, "modules")
 
-	scope, namedPathsScopeError := namedPathsScope(modules, root, []string{"."})
+	scope, namedPathsScopeError := namedPathsScope(projectLocation{ArgumentBase: modules, Root: root}, []string{"."})
 	if namedPathsScopeError != nil {
 		test.Fatal(namedPathsScopeError)
 	}
@@ -501,7 +512,7 @@ func TestDotFromASubdirectoryIsThatSubdirectory(test *testing.T) {
 	}
 
 	// The control: `.` at the root still means everything.
-	whole, namedPathsScopeError := namedPathsScope(root, root, []string{"."})
+	whole, namedPathsScopeError := namedPathsScope(projectLocation{ArgumentBase: root, Root: root}, []string{"."})
 	if namedPathsScopeError != nil {
 		test.Fatal(namedPathsScopeError)
 	}
