@@ -89,6 +89,8 @@ func runStdinFiles(
 				"from standard input, and the other one",
 		)
 	}
+	// The process lives for every record, so it collects (collectForManyRecords).
+	collectForManyRecords()
 	workers := jobCount
 	if workers == 0 {
 		workers = min(stdinFilesDefaultJobs, runtime.GOMAXPROCS(0))

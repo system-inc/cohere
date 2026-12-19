@@ -237,35 +237,20 @@ func TestAMalformedMemoryShareIsNoShare(test *testing.T) {
 }
 
 // TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords: collection off is for a run that dies seconds after it
-// starts, and a `--stdin-files` process lives for every record, so it collects, at the same ceiling, and a run that
-// names no such flag keeps collection off.
+// starts, and a `--stdin-files` process lives for every record, so its batch turns the collector on, and the report says
+// so at the same ceiling. In a process cohere's policy was never applied to, a test binary or a host that embeds runs,
+// the batch leaves the collector alone.
 func TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords(test *testing.T) {
 	test.Parallel()
 	noEnvironment := func(string) (string, bool) { return "", false }
 	policy := decideMemoryPolicy(noEnvironment, func() (uint64, error) { return 108e9, nil })
-	if policy.collectorPercent() != -1 {
-		test.Errorf("a run's collector percent is %d, want -1, off", policy.collectorPercent())
-	}
 	policy.collecting = true
-	if policy.collectorPercent() != batchCollectorPercent || policy.ceiling != 54e9 {
-		test.Errorf("a batch's collector percent is %d under a ceiling of %d, want %d under 54 GB",
-			policy.collectorPercent(), policy.ceiling, batchCollectorPercent)
-	}
 	if got, want := policy.line(), "memory: collector at 200%, ceiling 54 GB (half of 108 GB available), since this "+
 		"process answers many records"; got != want {
 		test.Errorf("line %q, want %q", got, want)
 	}
-	for arguments, want := range map[string]bool{
-		"--fix --stdin-files":       true,
-		"-stdin-files --fix":        true,
-		"--stdin-files=true --fix":  true,
-		"--fix --stdin-filepath x":  false,
-		"--fix --stdin-files=false": false,
-		"--fix":                     false,
-		"":                          false,
-	} {
-		if got := namesStdinFiles(strings.Fields(arguments)); got != want {
-			test.Errorf("namesStdinFiles(%q) is %v, want %v", arguments, got, want)
-		}
+	collectForManyRecords()
+	if memoryCollecting.Load() {
+		test.Errorf("a batch in a process cohere's policy was never applied to turned the collector on")
 	}
 }

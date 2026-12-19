@@ -19,6 +19,8 @@ import (
 var packageStateLeftOut = map[string]string{
 	"memoryPolicyApplied": "set by ApplyMemoryPolicy alone, which main calls and no test does; a test binary's " +
 		"policy sets no collector, so it stays false",
+	"memoryCollecting": "set by collectForManyRecords alone, which turns the collector on only where " +
+		"ApplyMemoryPolicy ran, which no test does; so it stays false in a test binary",
 	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
 	"globalMemoryStatus": "on Windows the lazy procedure finds GlobalMemoryStatusEx in kernel32 once, the same " +
 		"procedure for every run",
@@ -137,6 +139,8 @@ var importedMethodCalls = map[string]importedMethodCall{
 	"readinessLoaded.Do":        {writes: true, why: onceDoWrites},
 	"memoryPolicyApplied.Store": {writes: true, why: "atomic.Bool's Store sets the flag, once, from ApplyMemoryPolicy"},
 	"memoryPolicyApplied.Load":  {writes: false, why: "atomic.Bool's Load only reads the flag"},
+	"memoryCollecting.Store":    {writes: true, why: "atomic.Bool's Store sets the flag, from collectForManyRecords"},
+	"memoryCollecting.Load":     {writes: false, why: "atomic.Bool's Load only reads the flag"},
 	"globalMemoryStatus.Call": {writes: true, why: "syscall.LazyProc's Call has a pointer receiver, and finds the " +
 		"procedure into it the first time"},
 }
