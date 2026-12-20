@@ -266,6 +266,10 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 //   - `const label = useMemo(() => properties.label, [...])` would leave `const label = properties.label`, a bare
 //     read of a property named as the local, which nexus/consistency-no-property-alias refuses. A fix inlining the
 //     reads is a later unit's (#7c2y6ad).
+//   - `const Item = useCallback(function(itemProperties) {...}, [])` would leave a `const` named as a component
+//     holding a function, a component made during render, which react/no-unstable-nested-components,
+//     structure/react-component-no-const-assignment and react/no-multi-comp refuse. Under the compiler the memo
+//     changes nothing, but those rules don't know the compiler.
 //
 // Each test is wider than the rule it stands for, so it errs toward a gap and never toward a fix another rule then
 // reports.
@@ -289,6 +293,11 @@ func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, c
 		reactHookNoRedundantMemoizationPlainChain(value) {
 		return "unwrapped, it would leave `const " + name + " = " + ruleContext.NodeText(value) + "`, an alias " +
 			"nexus/consistency-no-property-alias refuses, so it has no fix until one inlines the reads"
+	}
+	if (value.Kind == ast.KindFunctionExpression || value.Kind == ast.KindArrowFunction) && name[0] >= 'A' &&
+		name[0] <= 'Z' {
+		return "unwrapped, it would leave `" + name + "` a component made during render, which " +
+			"react/no-unstable-nested-components and structure/react-component-no-const-assignment refuse"
 	}
 	return ""
 }

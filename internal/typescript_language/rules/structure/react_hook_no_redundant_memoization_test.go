@@ -419,6 +419,23 @@ export function Label(properties: { label: string; count: number }) {
 `,
 	},
 	{
+		// Upstream: Identical, but the unwrap would leave `Item` a component made during render, which three rules on
+		// at error refuse. Reduced from a time range field in www's Structure.
+		name: "an unwrap that would leave a component made during render",
+		source: `import { useCallback } from 'react';
+export function Picker(properties: { first: string }) {
+    const Item = useCallback(function (itemProperties: { text: string }) {
+        return <button>{itemProperties.text}</button>;
+    }, []);
+    return <div><Item text={properties.first} /></div>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "3:18 unwrapped, it would leave `Item` a component made during " +
+				"render": 1,
+		},
+	},
+	{
 		// Upstream: Identical. The port reads SameChecks, since the memo's markers kept its unused value alive, and
 		// SameChecks is a gap, never a finding.
 		name: "a SameChecks unwrap",
