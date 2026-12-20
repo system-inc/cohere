@@ -75,13 +75,10 @@ var listedCrossPackageReads = map[string]listedRead{
 		class:  readDirectImports,
 		reason: "and the tested package found among them is looked into through LookupIn",
 	},
-	"consistency_no_uppercase_initialism/analyzer.go:directedObjects": {
-		class:  readOwnPackage,
-		reason: "a //go:linkname name looked up in the judged package",
-	},
-	"consistency_no_uppercase_initialism/foreign_interfaces.go:(*foreignInterfaces).build": {
-		class:  readRecorded,
-		reason: "fix records each question it asks of the closure",
+	"consistency_no_uppercase_initialism/analyzer.go:lookupIn": {
+		class: readRecorded,
+		reason: "declared_ownership asks it of the judged package for a //go:linkname name, and of the closure " +
+			"for ForeignInterfaces, whose Fixes records each answer",
 	},
 	"correctness_no_caller_data_mutation/analyzer.go:findIoReader": {
 		class:  readRecorded,
@@ -95,6 +92,10 @@ var listedCrossPackageReads = map[string]listedRead{
 	"correctness_require_every_sealed_variant/sealing_package.go:variantsAnswer": {
 		class:  readRecorded,
 		reason: "is the Variants lookup's own question, which the verdict asks again of the build's package",
+	},
+	"declared_ownership/foreign_interfaces.go:(*ForeignInterfaces).build": {
+		class:  readRecorded,
+		reason: "Fixes records each question it asks of the closure, through the asking rule's lookupIn",
 	},
 	"standing_facts/function_finder.go:(*functionFinder).packageAt": {
 		class:  readHostNamed,

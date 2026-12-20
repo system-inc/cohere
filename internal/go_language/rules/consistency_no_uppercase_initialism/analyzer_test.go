@@ -63,10 +63,10 @@ func TestRenameExportsChangesNoFinding(test *testing.T) {
 
 // The verdict counts a build's new candidate for an unanswered Interface lookup only where the rule could take it as
 // fixing the name, and leaves out a concrete type's method with an unexported name when our method is not an
-// interface's (methodLookupHolds, #swv3jbw). That rests on foreignInterfaces indexing interfaces only, so no concrete
-// method of another package fixes a name. unexportedmethods reaches an unexported concrete type's parseURL with the
-// name and signature of a concrete type's parseURL and a generic type's of ours, and both stay findings, so a rule
-// that let such a method fix either by its name and signature fails on its want.
+// interface's (methodLookupHolds, #swv3jbw). That rests on declared_ownership.ForeignInterfaces indexing interfaces
+// only, so no concrete method of another package fixes a name. unexportedmethods reaches an unexported concrete type's
+// parseURL with the name and signature of a concrete type's parseURL and a generic type's of ours, and both stay
+// findings, so a rule that let such a method fix either by its name and signature fails on its want.
 func TestAnUnexportedConcreteForeignMethodNeverFixesAName(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_uppercase_initialism.Analyzer,
@@ -74,9 +74,9 @@ func TestAnUnexportedConcreteForeignMethodNeverFixesAName(test *testing.T) {
 }
 
 // The verdict leaves every concrete type's method out of a concrete method's count, exported or not (#njze5c0), which
-// rests on foreignInterfaces indexing interfaces only. exportedmethods reaches an exported concrete type's ParseURL
-// with the name and signature of a concrete type's ParseURL and a generic type's of ours, and both stay findings, so a
-// rule that let such a method fix either by its name and signature fails on its want.
+// rests on declared_ownership.ForeignInterfaces indexing interfaces only. exportedmethods reaches an exported concrete
+// type's ParseURL with the name and signature of a concrete type's ParseURL and a generic type's of ours, and both stay
+// findings, so a rule that let such a method fix either by its name and signature fails on its want.
 func TestAConcreteForeignMethodNeverFixesAConcreteName(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_uppercase_initialism.Analyzer,
@@ -94,11 +94,12 @@ func TestAnAliasOfAConcreteTypeNeverFixesAName(test *testing.T) {
 		"aliasedconcrete")
 }
 
-// An alias of an interface stays in the verdict's method index (#swv3jbw) because this rule reads one: build passes
-// every type name to add, and add reads through an alias to its interface, which may have no other name.
-// aliasedinterface reaches foreign.Located, an alias of an interface written in place, and place, which implements it,
-// keeps its HomeURL silent, while shop, which implements nothing, stays a finding. A rule that skipped aliases fails on
-// place, and the verdict would then index more than the rule reads, which is sound but no longer the rule's own.
+// An alias of an interface stays in the verdict's method index (#swv3jbw) because this rule reads one:
+// declared_ownership's build passes every type name to add, and add reads through an alias to its interface, which may
+// have no other name. aliasedinterface reaches foreign.Located, an alias of an interface written in place, and place,
+// which implements it, keeps its HomeURL silent, while shop, which implements nothing, stays a finding. A rule that
+// skipped aliases fails on place, and the verdict would then index more than the rule reads, which is sound but no
+// longer the rule's own.
 func TestAnAliasOfAnInterfaceFixesAName(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_uppercase_initialism.Analyzer,

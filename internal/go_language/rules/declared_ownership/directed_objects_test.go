@@ -1,4 +1,4 @@
-package consistency_no_uppercase_initialism
+package declared_ownership
 
 import (
 	"go/ast"
@@ -29,7 +29,7 @@ func checkedContextOf(test *testing.T, source string) *rule.Context {
 	return &rule.Context{Package: checked, TypeInformation: typeInformation, FileSet: fileSet, Files: []*ast.File{file}}
 }
 
-// directedObjects finds a //go:linkname's local declaration and an //export's function, and asks a comment's prefix
+// DirectedObjects finds a //go:linkname's local declaration and an //export's function, and asks a comment's prefix
 // before splitting it, so its allocations do not grow with the comments that are no directive (#k8e189q).
 //
 // Not parallel: testing.AllocsPerRun reads the process's allocation counters, which a test running beside it would
@@ -37,7 +37,7 @@ func checkedContextOf(test *testing.T, source string) *rule.Context {
 func TestDirectedObjectsSplitsOnlyDirectives(test *testing.T) {
 	directives := checkedContextOf(test, "package directed\n\nimport _ \"unsafe\"\n\n//export ExportedHTTP\n"+
 		"func ExportedHTTP() {}\n\n//go:linkname localURL runtime.nanotime\nfunc localURL() int64\n")
-	found := directedObjects(directives)
+	found := DirectedObjects(directives, lookupIn)
 	names := map[string]bool{}
 	for object := range found {
 		names[object.Name()] = true
@@ -50,10 +50,15 @@ func TestDirectedObjectsSplitsOnlyDirectives(test *testing.T) {
 			comments)+"// Value is one.\nfunc Value() int { return 1 }\n")
 	}
 	one, many := plain(1), plain(200)
-	oneAllocations := testing.AllocsPerRun(10, func() { directedObjects(one) })
-	manyAllocations := testing.AllocsPerRun(10, func() { directedObjects(many) })
+	oneAllocations := testing.AllocsPerRun(10, func() { DirectedObjects(one, lookupIn) })
+	manyAllocations := testing.AllocsPerRun(10, func() { DirectedObjects(many, lookupIn) })
 	if manyAllocations != oneAllocations {
-		test.Errorf("directedObjects allocated %.0f times over one plain comment and %.0f over two hundred: it "+
+		test.Errorf("DirectedObjects allocated %.0f times over one plain comment and %.0f over two hundred: it "+
 			"splits comments that are no directive", oneAllocations, manyAllocations)
 	}
+}
+
+// lookupIn is the scope question a rule hands DirectedObjects, asked here as each rule asks it.
+func lookupIn(declaring *types.Package, name string) types.Object {
+	return declaring.Scope().Lookup(name)
 }
