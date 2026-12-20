@@ -22,11 +22,11 @@ type exactConstTrust struct {
 	off   rule.RuleOff
 }
 
-// exactHeldGuards are the rules that keep a value an `@exact` contract holds exact (exact_parameter.go): the two
+// exactHeldGuards are the rules that keep a value an ExactType contract holds exact (exact_parameter.go): the two
 // that keep any exact value so, nominal-class, without which a plain object typed as a class carries any value in a
 // field the class holds exact, invariant-mutable, which refuses a writable view of a readonly field held exact or a
-// property tagged `@exact` (exact_property.go), through which any value could be written after the contract checked
-// it, and adamic/single-spread itself, which checks every call that reaches a tagged parameter. A file it is off for
+// property marked ExactType (exact_property.go), through which any value could be written after the contract checked
+// it, and adamic/single-spread itself, which checks every call that reaches a marked parameter. A file it is off for
 // can pass anything. In the order a withdrawn trust names them, the exact-const guards first, so a guard that
 // withdraws both trusts is named the same by either.
 var exactHeldGuards = []string{

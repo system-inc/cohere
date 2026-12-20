@@ -11,29 +11,28 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The `@exact` contract's messages, beside the rule's others in `policy/messages/single-spread.json`.
+// The ExactType contract's messages, beside the rule's others in `policy/messages/single-spread.json`.
 var (
 	inexactArgumentText        = policy.MessageOf(singleSpreadName, "inexactArgument")
 	hiddenKeyArgumentText      = policy.MessageOf(singleSpreadName, "hiddenKeyArgument")
 	spreadArgumentText         = policy.MessageOf(singleSpreadName, "spreadArgument")
 	takenAsValueText           = policy.MessageOf(singleSpreadName, "takenAsValue")
-	seenAsUntaggedText         = policy.MessageOf(singleSpreadName, "seenAsUntagged")
-	untaggedBaseText           = policy.MessageOf(singleSpreadName, "untaggedBase")
-	untaggedHeritageText       = policy.MessageOf(singleSpreadName, "untaggedHeritage")
-	functionSeenAsUntaggedText = policy.MessageOf(singleSpreadName, "functionSeenAsUntagged")
-	untaggedHereText           = policy.MessageOf(singleSpreadName, "untaggedHere")
+	seenAsUnmarkedText         = policy.MessageOf(singleSpreadName, "seenAsUnmarked")
+	unmarkedBaseText           = policy.MessageOf(singleSpreadName, "unmarkedBase")
+	unmarkedHeritageText       = policy.MessageOf(singleSpreadName, "unmarkedHeritage")
+	functionSeenAsUnmarkedText = policy.MessageOf(singleSpreadName, "functionSeenAsUnmarked")
+	unmarkedHereText           = policy.MessageOf(singleSpreadName, "unmarkedHere")
 	inexactFieldOverrideText   = policy.MessageOf(singleSpreadName, "inexactFieldOverride")
 	decoratedExactText         = policy.MessageOf(singleSpreadName, "decoratedExact")
-	unknownExactParameterText  = policy.MessageOf(singleSpreadName, "unknownExactParameter")
 
-	// The `@exact` property's (exact_property.go).
+	// The ExactType property's (exact_property.go).
 	inexactPropertyText       = policy.MessageOf(singleSpreadName, "inexactProperty")
 	hiddenKeyPropertyText     = policy.MessageOf(singleSpreadName, "hiddenKeyProperty")
 	anyIntoExactPropertyText  = policy.MessageOf(singleSpreadName, "anyIntoExactProperty")
 	castIntoExactPropertyText = policy.MessageOf(singleSpreadName, "castIntoExactProperty")
 	writableExactPropertyText = policy.MessageOf(singleSpreadName, "writableExactProperty")
 	inexactImplementationText = policy.MessageOf(singleSpreadName, "inexactImplementation")
-	untaggedTypeArgumentText  = policy.MessageOf(singleSpreadName, "untaggedTypeArgument")
+	unmarkedTypeArgumentText  = policy.MessageOf(singleSpreadName, "unmarkedTypeArgument")
 
 	// The marked readonly record's (exact_reading_marked_record.go), and on a property
 	// (exact_reading_marked_record_property.go).
@@ -45,22 +44,22 @@ var (
 // functionMembers are lib's members of a function that call it with arguments of their own choosing.
 var functionMembers = []string{"apply", "bind", "call"}
 
-// exactMember is a member of a type that some declaration of it tags `@exact`: its name, its symbol, and the
-// positions any of its declarations tags.
+// exactMember is a member of a type that some declaration of it marks ExactType: its name, its symbol, and the
+// positions any of its declarations marks.
 type exactMember struct {
 	name      string
 	symbol    *ast.Symbol
 	positions map[int]bool
 }
 
-// exactParameterListeners are what adamic/single-spread listens to for the `@exact` contract (exact_parameter.go):
-// each call's arguments, each name of a tagged declaration that isn't a call, each declaration in a chain, and every
-// slot the flow walker finds, for an instance seen as a type whose method isn't tagged and a value acquiring a tagged
+// exactParameterListeners are what adamic/single-spread listens to for the ExactType contract (exact_parameter.go):
+// each call's arguments, each name of a marked declaration that isn't a call, each declaration in a chain, and every
+// slot the flow walker finds, for an instance seen as a type whose method isn't marked and a value acquiring a marked
 // property (exact_property.go), with each assertion, type argument, property signature and implementing class the
 // property's contract refuses, and each ExactType marker no condition lets count (exactMarkerJudge). In a program
-// holding no `@exact` tag and no marker (tagged false, programHoldsExactContract) none of these can find anything, and
-// only a field overriding one held exact is judged.
-func exactParameterListeners(ruleContext rule.Context, program rule.Program, tagged bool) rule.Listeners {
+// holding no marker (marked false, programHoldsExactContract) none of these can find anything, and only a field
+// overriding one held exact is judged.
+func exactParameterListeners(ruleContext rule.Context, program rule.Program, marked bool) rule.Listeners {
 	typeChecker := ruleContext.TypeChecker
 	// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
 	nominalClasses := exactNominalClasses(ruleContext)
@@ -68,7 +67,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		ruleContext.ReportNode(node, rule.Message{Id: handle.Id, Description: handle.Render(values)})
 	}
 
-	// judgeArgument reports a value reaching a tagged parameter that isn't exact, or whose type names a key the
+	// judgeArgument reports a value reaching a marked parameter that isn't exact, or whose type names a key the
 	// parameter's leaves out.
 	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node) {
 		values := map[string]string{"parameter": parameter.Name().Text(), "callee": exactName(carrier)}
@@ -97,8 +96,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		}
 	}
 
-	// judgeCall holds each argument at a tagged position to the contract. A callee of a union type is held to every
-	// member's tags, since the value called may be any of them.
+	// judgeCall holds each argument at a marked position to the contract. A callee of a union type is held to every
+	// member's markers, since the value called may be any of them.
 	judgeCall := func(call *ast.Node) {
 		signature := typeChecker.GetResolvedSignature(call)
 		if signature == nil {
@@ -114,8 +113,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		})
 		parameters := signature.Parameters()
 		for _, carrier := range carriers {
-			tagging := exactTagsOf(typeChecker, carrier)
-			for _, position := range taggedPositions(tagging.tagged) {
+			marking := exactMarkingOf(typeChecker, carrier)
+			for _, position := range markedPositions(marking.marked) {
 				if spread >= 0 && position >= spread {
 					report(arguments[spread], spreadArgumentText, map[string]string{"callee": exactName(carrier)})
 					return
@@ -127,38 +126,38 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				if position < len(parameters) && !(signature.HasRestParameter() && position >= len(parameters)-1) {
 					slotType = checker.CheckerGetTypeOfSymbol(typeChecker, parameters[position])
 				}
-				judgeArgument(arguments[position], slotType, tagging.tagged[position], carrier)
+				judgeArgument(arguments[position], slotType, marking.marked[position], carrier)
 			}
 		}
 	}
 
-	// judgeTaken reports a name of a tagged declaration in any use but those exactUseAllowed admits. Every name in
-	// the file comes through here, so each symbol's answer is read once (taggedBySymbol, whose value says a class).
-	taggedBySymbol := map[*ast.Symbol]*bool{}
+	// judgeTaken reports a name of a marked declaration in any use but those exactUseAllowed admits. Every name in
+	// the file comes through here, so each symbol's answer is read once (markedBySymbol, whose value says a class).
+	markedBySymbol := map[*ast.Symbol]*bool{}
 	judgeTaken := func(reference *ast.Node, symbol *ast.Symbol) {
 		if symbol == nil {
 			return
 		}
-		class, read := taggedBySymbol[symbol]
+		class, read := markedBySymbol[symbol]
 		if !read {
-			if tagged, isClass := exactTaggedSymbol(typeChecker, symbol); tagged {
+			if isMarked, isClass := exactMarkedSymbol(typeChecker, symbol); isMarked {
 				class = &isClass
 			}
-			taggedBySymbol[symbol] = class
+			markedBySymbol[symbol] = class
 		}
 		if class == nil || exactUseAllowed(typeChecker, program, reference, *class) {
 			return
 		}
-		// A slot whose own declaration tags the same parameters keeps the contract: a call through it is checked
+		// A slot whose own declaration marks the same parameters keeps the contract: a call through it is checked
 		// (Adamic.md#shapes.exact-contract-views, road 2).
 		resolved := checker.SkipAlias(symbol, typeChecker)
-		if exactSlotKeepsTags(typeChecker, reference, resolved, *class) {
+		if exactSlotKeepsMarkers(typeChecker, reference, resolved, *class) {
 			return
 		}
 		report(reference, takenAsValueText, map[string]string{"name": resolved.Name()})
 	}
-	// referencesTagged is whether a site's value is a name of a tagged declaration, whose use judgeTaken rules on.
-	referencesTagged := func(node *ast.Node) bool {
+	// referencesMarked is whether a site's value is a name of a marked declaration, whose use judgeTaken rules on.
+	referencesMarked := func(node *ast.Node) bool {
 		expression := ast.SkipParentheses(node)
 		var name *ast.Node
 		switch expression.Kind {
@@ -172,8 +171,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		if name == nil {
 			return false
 		}
-		tagged, _ := exactTaggedSymbol(typeChecker, typeChecker.GetSymbolAtLocation(name))
-		return tagged
+		isMarked, _ := exactMarkedSymbol(typeChecker, typeChecker.GetSymbolAtLocation(name))
+		return isMarked
 	}
 
 	judgeIdentifier := func(identifier *ast.Node) {
@@ -245,43 +244,40 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		judgeTaken(element, checker.CheckerGetPropertyOfType(typeChecker, patternType, key.Text()))
 	}
 
-	// judgeDeclaration reports what a tag-carrying declaration can't keep: a tag naming no parameter, a decorator,
-	// a default that isn't exact, and every declaration in its chain that disagrees about a tag.
+	// judgeDeclaration reports what a marker-carrying declaration can't keep: a decorator, a default that isn't
+	// exact, and every declaration in its chain that disagrees about a marker.
 	judgeDeclaration := func(declaration *ast.Node) {
-		carrier := exactTagCarrier(declaration)
+		carrier := exactContractCarrier(declaration)
 		if carrier == nil || carrier != declaration {
 			return
 		}
-		tagging := exactTagsOf(typeChecker, carrier)
-		for _, tag := range tagging.unknown {
-			report(tag, unknownExactParameterText, nil)
-		}
+		marking := exactMarkingOf(typeChecker, carrier)
 		name := carrier.Name()
 		if name == nil {
 			name = carrier
 		}
-		if len(tagging.tagged) > 0 && exactDecorated(carrier) {
+		if len(marking.marked) > 0 && exactDecorated(carrier) {
 			report(name, decoratedExactText, map[string]string{"name": exactName(carrier)})
 		}
-		for _, position := range taggedPositions(tagging.tagged) {
-			parameter := tagging.tagged[position]
+		for _, position := range markedPositions(marking.marked) {
+			parameter := marking.marked[position]
 			if initializer := parameter.Initializer(); initializer != nil {
 				judgeArgument(initializer, checker.CheckerGetTypeOfSymbol(typeChecker, parameter.Symbol()), parameter,
 					carrier)
 			}
 		}
-		// An overload lacking a tag another declares reports itself, so each disagreement is one finding.
+		// An overload lacking a marker another declares reports itself, so each disagreement is one finding.
 		if symbol := carrier.Symbol(); symbol != nil {
 			for _, other := range symbol.Declarations() {
-				if other == carrier || exactTagCarrier(other) != other {
+				if other == carrier || exactContractCarrier(other) != other {
 					continue
 				}
-				for _, position := range taggedPositions(exactTagsOf(typeChecker, other).tagged) {
-					if _, tagged := tagging.tagged[position]; tagged {
+				for _, position := range markedPositions(exactMarkingOf(typeChecker, other).marked) {
+					if _, kept := marking.marked[position]; kept {
 						continue
 					}
 					if parameter, rest := exactParameterAt(carrier, position); parameter != nil && !rest {
-						report(name, untaggedHereText, map[string]string{
+						report(name, unmarkedHereText, map[string]string{
 							"parameter": parameter.Name().Text(), "other": exactName(other),
 						})
 					}
@@ -289,14 +285,14 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			}
 		}
 		if carrier.Kind == ast.KindFunctionDeclaration || carrier.Kind == ast.KindConstructor ||
-			len(tagging.tagged) == 0 || name.Kind != ast.KindIdentifier && !ast.IsStringOrNumericLiteralLike(name) {
+			len(marking.marked) == 0 || name.Kind != ast.KindIdentifier && !ast.IsStringOrNumericLiteralLike(name) {
 			return
 		}
 		// Each type the container extends or implements is a view of the member through which a call runs this
 		// body (Adamic.md#shapes.exact-contract-views). The member as that type declares it, the nearest one up that
-		// road, keeps every tag this one declares, or the view is reported: at the clause for an interface or a type
+		// road, keeps every marker this one declares, or the view is reported: at the clause for an interface or a type
 		// (road 1), and at this override for a base class (road 4). A declaration further up is its own container's
-		// to judge, and an untagged override of a tagged member is fine, since its body's spread isn't trusted.
+		// to judge, and an unmarked override of a marked member is fine, since its body's spread isn't trusted.
 		for _, element := range exactHeritageElements(carrier.Parent) {
 			viewType := typeChecker.GetTypeAtLocation(element)
 			if viewType == nil {
@@ -307,17 +303,17 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				continue
 			}
 			for _, base := range viewMember.Declarations() {
-				position, lacks := exactTagLacked(typeChecker, tagging, base)
+				position, lacks := exactMarkerLacked(typeChecker, marking, base)
 				if !lacks {
 					continue
 				}
 				values := map[string]string{
-					"parameter": tagging.tagged[position].Name().Text(), "other": exactName(base),
+					"parameter": marking.marked[position].Name().Text(), "other": exactName(base),
 				}
 				if base.Parent != nil && ast.IsClassLike(base.Parent) {
-					report(name, untaggedBaseText, values)
+					report(name, unmarkedBaseText, values)
 				} else {
-					report(element, untaggedHeritageText, values)
+					report(element, unmarkedHeritageText, values)
 				}
 			}
 		}
@@ -348,10 +344,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		}
 	}
 
-	// The views: an instance whose type has a tagged method, put where a type whose same-named member isn't
-	// tagged is wanted. Each type's tagged members are read once per file.
+	// The views: an instance whose type has a marked method, put where a type whose same-named member isn't
+	// marked is wanted. Each type's marked members are read once per file.
 	membersByType := map[*checker.Type][]exactMember{}
-	taggedMembers := func(subject *checker.Type) []exactMember {
+	markedMembers := func(subject *checker.Type) []exactMember {
 		if members, read := membersByType[subject]; read {
 			return members
 		}
@@ -372,7 +368,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		membersByType[subject] = members
 		return members
 	}
-	// signaturePositions are the positions a function type's call signatures tag, read once per type per file.
+	// signaturePositions are the positions a function type's call signatures mark, read once per type per file.
 	positionsByType := map[*checker.Type]map[int]bool{}
 	signaturePositions := func(subject *checker.Type) map[int]bool {
 		if positions, read := positionsByType[subject]; read {
@@ -380,7 +376,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		}
 		var positions map[int]bool
 		for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, subject, checker.SignatureKindCall) {
-			for position := range exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged {
+			for position := range exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked {
 				if positions == nil {
 					positions = map[int]bool{}
 				}
@@ -392,8 +388,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	}
 	// holders read whether a type is one a holder of a property declared exact is reachable from (exact_holders.go).
 	holders := newExactHolders(typeChecker, program)
-	// untagged is the member the view sheds a tag of, or the zero member when the view is a function type's.
-	var untagged exactMember
+	// unmarked is the member the view sheds a marker of, or the zero member when the view is a function type's.
+	var unmarked exactMember
 	// shedHolder is whether the view widens a value a holder is reachable from into a type that no longer shows what
 	// it holds.
 	shedHolder := false
@@ -421,21 +417,21 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		if pair.Target.Flags()&checker.TypeFlagsAnyOrUnknown != 0 {
 			return false, true
 		}
-		for _, member := range taggedMembers(source) {
-			if exactViewKeepsTags(typeChecker, member, pair.Target) {
+		for _, member := range markedMembers(source) {
+			if exactViewKeepsMarkers(typeChecker, member, pair.Target) {
 				continue
 			}
-			untagged, shedHolder = member, false
+			unmarked, shedHolder = member, false
 			return true, false
 		}
-		// A function whose signature tags a parameter, seen as a function type whose signature doesn't: a call
+		// A function whose signature marks a parameter, seen as a function type whose signature doesn't: a call
 		// through the view passes anything.
 		if positions := signaturePositions(source); len(positions) > 0 && !skipSignatures {
 			for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, pair.Target,
 				checker.SignatureKindCall) {
-				kept := exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged
+				kept := exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked
 				if !exactKeepsPositions(kept, positions) {
-					untagged, shedHolder = exactMember{}, false
+					unmarked, shedHolder = exactMember{}, false
 					return true, false
 				}
 			}
@@ -448,14 +444,14 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			report(node, holderSeenAsUnmarkedText, map[string]string{"where": "where `" + target + "` is wanted"})
 			return
 		}
-		if untagged.symbol == nil {
-			report(node, functionSeenAsUntaggedText, map[string]string{"target": target})
+		if unmarked.symbol == nil {
+			report(node, functionSeenAsUnmarkedText, map[string]string{"target": target})
 			return
 		}
-		report(node, seenAsUntaggedText, map[string]string{"name": untagged.name, "target": target})
+		report(node, seenAsUnmarkedText, map[string]string{"name": unmarked.name, "target": target})
 	}
 
-	if !tagged {
+	if !marked {
 		return rule.Listeners{ast.KindPropertyDeclaration: judgeField, ast.KindParameter: judgeField}
 	}
 	walker := flow.WalkerFor(ruleContext)
@@ -475,8 +471,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			report(node, inexactPropertyText, values)
 		}
 	}
-	// One walk of each site judges both: a value acquiring a tagged property (acquiring, the site's own value, which
-	// shows a property exact at the top), and an instance seen as a type that sheds a method's tag. acquired is the
+	// One walk of each site judges both: a value acquiring a marked property (acquiring, the site's own value, which
+	// shows a property exact at the top), and an instance seen as a type that sheds a method's marker. acquired is the
 	// acquisition's finding when it was that one.
 	var acquiring *ast.Node
 	var acquired exactPropertyFinding
@@ -492,13 +488,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	listening := flow.ListenOptions{AwaitedReturns: true, GeneratorReturns: true}
 	listeners := walker.ListenersWith(listening, func(site flow.Site) {
 		// A spread copies a class's fields and no method on its prototype, and a literal's method is the
-		// literal's own; neither is a tagged method seen anew. A spread's acquisition is its literal's, whose last
+		// literal's own; neither is a marked method seen anew. A spread's acquisition is its literal's, whose last
 		// write of a property is the spread's.
 		if site.Spread || site.Method {
 			return
 		}
-		skipSignatures = referencesTagged(site.Node)
-		// An assertion into a tagged type is judgeCast's, here only for what lies below the type.
+		skipSignatures = referencesMarked(site.Node)
+		// An assertion into a marked type is judgeCast's, here only for what lies below the type.
 		acquiring, acquired = site.Node, exactPropertyFinding{}
 		if assertion := exactAssertion(site.Node); assertion != nil && len(acquisition.targetSlots(
 			checker.CheckerGetTypeFromTypeNode(typeChecker, assertion.Type()), nil)) > 0 {
@@ -515,8 +511,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		}
 		reportView(site.Node, found)
 	})
-	// judgeTypeArgument reports a type argument bound to a type parameter whose constraint carries a tagged property,
-	// when the type argument's own property is no tagged one and no argument passed as the parameter shows it exact.
+	// judgeTypeArgument reports a type argument bound to a type parameter whose constraint carries a marked property,
+	// when the type argument's own property is no marked one and no argument passed as the parameter shows it exact.
 	judgeTypeArgument := func(call *ast.Node, constraint constraintSite) {
 		site := constraint.site
 		for _, carried := range acquisition.targetSlots(site.Target, nil) {
@@ -526,7 +522,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			}
 			passed := argumentsOfTypeParameter(typeChecker, call, constraint.typeParameter)
 			if len(passed) == 0 {
-				report(site.Node, untaggedTypeArgumentText, map[string]string{
+				report(site.Node, unmarkedTypeArgumentText, map[string]string{
 					"property": name, "target": typeChecker.TypeToString(site.Target),
 					"source": typeChecker.TypeToString(site.Source),
 				})
@@ -564,7 +560,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			}
 		}
 	}
-	// judgeCast reports an assertion into a type carrying a tagged property its operand's type doesn't carry exact.
+	// judgeCast reports an assertion into a type carrying a marked property its operand's type doesn't carry exact.
 	judgeCast := func(node *ast.Node) {
 		typeNode := node.Type()
 		if typeNode == nil || ast.IsConstTypeReference(typeNode) {
@@ -585,12 +581,12 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			return
 		}
 	}
-	// judgeExactProperty reports a tag on a property that isn't readonly, which carries nothing, and a marked record
+	// judgeExactProperty reports a marker on a property that isn't readonly, which carries nothing, and a marked record
 	// one names through an alias, whose marker the alias's body holds (exactMarkerJudge reports one written here).
 	judgeExactProperty := func(node *ast.Node) {
 		readonly := ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly)
-		if tag := exactPropertyTag(typeChecker, node); tag != nil && !readonly {
-			report(tag, writableExactPropertyText, map[string]string{"name": exactName(node)})
+		if marker := exactPropertyMarker(typeChecker, node); marker != nil && !readonly {
+			report(marker, writableExactPropertyText, map[string]string{"name": exactName(node)})
 		}
 		if !readonly && exactMarkedRecordPropertyMarker(typeChecker, node) != nil {
 			if marker, _ := exactMarkedRecordShape(typeChecker, exactPastUndefined(node.Type())); marker == nil {
@@ -746,7 +742,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			judgeRecordPattern(pattern, patternType)
 		}
 	}
-	// judgeImplementation reports a class implementing a type that carries a tagged property, whose own property isn't
+	// judgeImplementation reports a class implementing a type that carries a marked property, whose own property isn't
 	// a readonly field held exact: at its declaration in the class, or at the clause for one it inherits.
 	judgeImplementation := func(class *ast.Node) {
 		symbol := class.Symbol()
@@ -848,7 +844,7 @@ func exactUndefined(typeChecker *checker.Checker, value *ast.Node) bool {
 	return false
 }
 
-// exactPositionsOfNamed is every position a tagged declaration a name resolves to tags: a function's or a member's,
+// exactPositionsOfNamed is every position a marked declaration a name resolves to marks: a function's or a member's,
 // or for a class (class true) its constructor's.
 func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, class bool) map[int]bool {
 	if !class {
@@ -861,7 +857,7 @@ func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, cla
 		}
 		for _, member := range declaration.Members() {
 			if member.Kind == ast.KindConstructor {
-				for position := range exactTagsOf(typeChecker, member).tagged {
+				for position := range exactMarkingOf(typeChecker, member).marked {
 					positions[position] = true
 				}
 			}
@@ -870,21 +866,21 @@ func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, cla
 	return positions
 }
 
-// exactKeepsPositions is whether tagged tags every one of positions.
-func exactKeepsPositions(tagged map[int]*ast.Node, positions map[int]bool) bool {
+// exactKeepsPositions is whether marked marks every one of positions.
+func exactKeepsPositions(marked map[int]*ast.Node, positions map[int]bool) bool {
 	for position := range positions {
-		if _, kept := tagged[position]; !kept {
+		if _, kept := marked[position]; !kept {
 			return false
 		}
 	}
 	return true
 }
 
-// exactSlotKeepsTags is whether the slot a name of a tagged declaration is put into keeps its tags: the slot's type,
-// read as the name's contextual type, has signatures of the kind the name is called with, and each one's declaration
-// tags every position the name's declaration does, as a property signature carrying `@exact` can. A name in no typed
-// slot, `const run = schema.merge`, has no such type and keeps nothing.
-func exactSlotKeepsTags(typeChecker *checker.Checker, reference *ast.Node, symbol *ast.Symbol, class bool) bool {
+// exactSlotKeepsMarkers is whether the slot a name of a marked declaration is put into keeps its markers: the slot's
+// type, read as the name's contextual type, has signatures of the kind the name is called with, and each one's
+// declaration marks every position the name's declaration does, as a property signature typed as a function with a
+// marked parameter can. A name in no typed slot, `const run = schema.merge`, has no such type and keeps nothing.
+func exactSlotKeepsMarkers(typeChecker *checker.Checker, reference *ast.Node, symbol *ast.Symbol, class bool) bool {
 	positions := exactPositionsOfNamed(typeChecker, symbol, class)
 	slotType := checker.CheckerGetContextualType(typeChecker, exactUseOuter(reference), checker.ContextFlagsNone)
 	if slotType == nil || len(positions) == 0 {
@@ -899,7 +895,8 @@ func exactSlotKeepsTags(typeChecker *checker.Checker, reference *ast.Node, symbo
 		return false
 	}
 	for _, signature := range signatures {
-		if !exactKeepsPositions(exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged, positions) {
+		kept := exactMarkingOf(typeChecker, exactContractCarrier(signature.Declaration())).marked
+		if !exactKeepsPositions(kept, positions) {
 			return false
 		}
 	}
@@ -915,14 +912,14 @@ func exactHeritageElements(container *ast.Node) []*ast.Node {
 		ast.GetImplementsHeritageClauseElements(container)...)
 }
 
-// exactTagLacked is the first position tagging tags that base, a declaration a view of the member holds, does not,
-// when there is one. A base declaring no parameter there passes nothing there; one that is no carrier, a property
-// holding a function, can pass anything, so it lacks every tag.
-func exactTagLacked(typeChecker *checker.Checker, tagging exactTagging, base *ast.Node) (int, bool) {
-	baseCarrier := exactTagCarrier(base)
-	baseTagging := exactTagsOf(typeChecker, baseCarrier)
-	for _, position := range taggedPositions(tagging.tagged) {
-		if _, tagged := baseTagging.tagged[position]; tagged {
+// exactMarkerLacked is the first position marking marks that base, a declaration a view of the member holds, does
+// not, when there is one. A base declaring no parameter there passes nothing there; one that is no carrier, a property
+// holding a function, can pass anything, so it lacks every marker.
+func exactMarkerLacked(typeChecker *checker.Checker, marking exactMarking, base *ast.Node) (int, bool) {
+	baseCarrier := exactContractCarrier(base)
+	baseMarking := exactMarkingOf(typeChecker, baseCarrier)
+	for _, position := range markedPositions(marking.marked) {
+		if _, kept := baseMarking.marked[position]; kept {
 			continue
 		}
 		if baseCarrier != nil {
@@ -941,13 +938,13 @@ func everyDeclaration(*ast.Node) bool {
 	return true
 }
 
-// exactCarriersOfCall are the carriers whose tags hold a call's arguments: the resolved signature's, and for a
+// exactCarriersOfCall are the carriers whose markers hold a call's arguments: the resolved signature's, and for a
 // callee whose type is a union, every member's signatures', each once.
 func exactCarriersOfCall(typeChecker *checker.Checker, call *ast.Node, signature *checker.Signature) []*ast.Node {
 	var carriers []*ast.Node
 	add := func(declaration *ast.Node) {
-		if carrier := exactTagCarrier(declaration); carrier != nil && !slices.Contains(carriers, carrier) &&
-			len(exactTagsOf(typeChecker, carrier).tagged) > 0 {
+		if carrier := exactContractCarrier(declaration); carrier != nil && !slices.Contains(carriers, carrier) &&
+			len(exactMarkingOf(typeChecker, carrier).marked) > 0 {
 			carriers = append(carriers, carrier)
 		}
 	}
@@ -972,11 +969,11 @@ func exactCarriersOfCall(typeChecker *checker.Checker, call *ast.Node, signature
 	return carriers
 }
 
-// exactPositionsOf is every position some declaration of a member symbol tags `@exact`.
+// exactPositionsOf is every position some declaration of a member symbol marks ExactType.
 func exactPositionsOf(typeChecker *checker.Checker, symbol *ast.Symbol) map[int]bool {
 	var positions map[int]bool
 	for _, declaration := range symbol.Declarations() {
-		for position := range exactTagsOf(typeChecker, exactTagCarrier(declaration)).tagged {
+		for position := range exactMarkingOf(typeChecker, exactContractCarrier(declaration)).marked {
 			if positions == nil {
 				positions = map[int]bool{}
 			}
@@ -986,10 +983,10 @@ func exactPositionsOf(typeChecker *checker.Checker, symbol *ast.Symbol) map[int]
 	return positions
 }
 
-// exactViewKeepsTags is whether target, seen in place of a value with member, keeps every tag member declares: it
-// has no member of that name, or that member is the same symbol, or each of its declarations is one member's
-// declarations override (whose disagreement is reported there, as untaggedBase), or tags every position member does.
-func exactViewKeepsTags(typeChecker *checker.Checker, member exactMember, target *checker.Type) bool {
+// exactViewKeepsMarkers is whether target, seen in place of a value with member, keeps every marker member declares:
+// it has no member of that name, or that member is the same symbol, or each of its declarations is one member's
+// declarations override (whose disagreement is reported there, as unmarkedBase), or marks every position member does.
+func exactViewKeepsMarkers(typeChecker *checker.Checker, member exactMember, target *checker.Type) bool {
 	apparent := checker.CheckerGetApparentType(typeChecker, target)
 	targetMember := checker.CheckerGetPropertyOfType(typeChecker, apparent, member.name)
 	if targetMember == nil || targetMember == member.symbol {
@@ -1007,9 +1004,9 @@ func exactViewKeepsTags(typeChecker *checker.Checker, member exactMember, target
 		if slices.Contains(overridden, declaration) {
 			continue
 		}
-		tagged := exactTagsOf(typeChecker, exactTagCarrier(declaration)).tagged
+		marked := exactMarkingOf(typeChecker, exactContractCarrier(declaration)).marked
 		for position := range member.positions {
-			if _, kept := tagged[position]; !kept {
+			if _, kept := marked[position]; !kept {
 				return false
 			}
 		}
@@ -1017,10 +1014,10 @@ func exactViewKeepsTags(typeChecker *checker.Checker, member exactMember, target
 	return true
 }
 
-// exactTaggedSymbol is whether a symbol, past any alias, names a declaration the contract holds: a function, a
-// method or a property signature some declaration of which tags a parameter, or a class whose constructor does
+// exactMarkedSymbol is whether a symbol, past any alias, names a declaration the contract holds: a function, a
+// method or a property signature some declaration of which marks a parameter, or a class whose constructor does
 // (class true).
-func exactTaggedSymbol(typeChecker *checker.Checker, symbol *ast.Symbol) (tagged bool, class bool) {
+func exactMarkedSymbol(typeChecker *checker.Checker, symbol *ast.Symbol) (marked bool, class bool) {
 	if symbol == nil {
 		return false, false
 	}
@@ -1058,7 +1055,7 @@ func exactUseOuter(reference *ast.Node) *ast.Node {
 	return expression
 }
 
-// exactUseAllowed is whether a name of a tagged declaration, in a use that is no call, reaches no body unchecked:
+// exactUseAllowed is whether a name of a marked declaration, in a use that is no call, reaches no body unchecked:
 // a read of a member other than lib's `call`, `apply` and `bind`, a `typeof`, and for a class, a `new`, an
 // `extends` and the right side of `instanceof`.
 func exactUseAllowed(typeChecker *checker.Checker, program rule.Program, reference *ast.Node, class bool) bool {
@@ -1100,7 +1097,7 @@ func exactFunctionMember(typeChecker *checker.Checker, program rule.Program, nam
 	return symbol != nil && rule.IsSymbolFromDefaultLibrary(program, symbol)
 }
 
-// exactDecorated is whether a decorator receives a tagged declaration's function: one on the method itself or its
+// exactDecorated is whether a decorator receives a marked declaration's function: one on the method itself or its
 // parameters, or for a constructor one on its class.
 func exactDecorated(carrier *ast.Node) bool {
 	if ast.HasDecorators(carrier) {

@@ -62,7 +62,7 @@ func (acquisition *exactAcquisition) recordTypeHeld(source *checker.Type, name s
 		exactMarkedRecordFits(typeChecker, exactPropertyType(typeChecker, source, name), slot)
 }
 
-// slotTypeHeld is whether a value of source holds what carried wants by its type alone: typeHeld for an `@exact`
+// slotTypeHeld is whether a value of source holds what carried wants by its type alone: typeHeld for an ExactType
 // property, recordTypeHeld for a marked record.
 func (acquisition *exactAcquisition) slotTypeHeld(source *checker.Type, carried exactSlot) bool {
 	if carried.record {

@@ -2,43 +2,36 @@ package adamic
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
-
-// exactTag declares a parameter exact, `@exact <parameter>`, in the doc of the function, method or constructor
-// that declares it.
-const exactTag = "exact"
 
 /*
  * # An exact parameter (#tyf8b6f, Adamic's ruling on #xvatt4g)
  *
  * Exactness is a contract checked at every call, told by a declaration rather than a name. A function, method or
- * constructor whose parameter is annotated `ExactType<Shape>` (exact_marker.go, which says where the marker counts),
- * or whose own doc says `@exact <parameter>`, the same contract in a doc tag, promises its body that the parameter's
- * value carries exactly the keys the parameter's type names, and asks every call to keep the promise. Everything
- * below holds for the marker as for the tag, read by the one reader, exactTagsOf. With `@exact shape` and `@exact
- * additional` in its doc,
+ * constructor whose parameter is annotated `ExactType<Shape>` (exact_marker.go, which says where the marker counts)
+ * promises its body that the parameter's value carries exactly the keys the parameter's type names, and asks every
+ * call to keep the promise, read by the one reader, exactMarkingOf. With both parameters marked,
  *
- *     function mergedShapeOf<Shape, Additional>(shape: Shape, additional: Additional) {
+ *     function mergedShapeOf<Shape, Additional>(shape: ExactType<Shape>, additional: ExactType<Additional>):
+ *         Shape & Additional {
  *         return { ...shape, ...additional };     two exact values: no hidden key overwrites the first's
  *     }
  *
  * passes adamic/single-spread, and every call of it is held to the contract.
  *
- * Every argument an `@exact` parameter receives is one of these (exactHeld):
+ * Every argument a marked parameter receives is one of these (exactHeld):
  *
  *  - a fresh object literal whose members are exact as an exact const's are (a field, a getter or a method with a
  *    literal key or a computed one the checker types as exactly one key, or a spread of an exact value), past
  *    parentheses, `as const` and `satisfies`;
  *  - an exact const or a readonly member path into one (exactConst);
- *  - a value already held exact: another `@exact` parameter the function never writes, or a readonly field
- *    assigned only exact values (its initializer, a parameter property's `@exact` parameter, and every
- *    `this.field = value` in the class), a read of a property its holder's type tags `@exact` (exact_property.go),
+ *  - a value already held exact: another marked parameter the function never writes, or a readonly field
+ *    assigned only exact values (its initializer, a parameter property's marked parameter, and every
+ *    `this.field = value` in the class), a read of a property its holder's type marks (exact_property.go),
  *    or an unannotated const whose initializer is one;
  *  - a conditional both of whose branches are.
  *
@@ -46,42 +39,44 @@ const exactTag = "exact"
  * Second = { y: 1, x: 'a' }` is exact, and passed where `{ y: number }` is wanted the parameter would hold an `x`
  * its type hides. A field's every write is held to its declared type the same way.
  *
- * The tag is read from a function declaration, a class's method or constructor, a method or call signature, or
- * a property signature typed as a function, which is how a method is written under `method-signature-style:
- * property` (exactTagCarrier). The first word after the tag names a parameter; the rest is free. A tag naming no
- * parameter, `this`, a rest parameter or a destructured one is reported where it is written and declares nothing.
- * A tag in a declaration file, or on an arrow function or function expression, whose doc belongs to its variable,
- * is not read, so no body trusts it.
+ * The marker is read on a parameter of a function declaration, a class's method or constructor, a method or call
+ * signature, or a property signature typed as a function, which is how a method is written under
+ * `method-signature-style: property` (exactContractCarrier). A carrier in a declaration file, and an arrow function
+ * or a function expression, declares nothing, so no body trusts it.
+ *
+ * A doc tag, `@exact <parameter>`, would name its parameter as text, so a rename would turn it off silently
+ * (#6bjfem3). The tag declares nothing: adamic/single-spread reports it wherever a doc comment carries it
+ * (exactContractTagName).
  *
  * # Every way to reach the body
  *
  * The trust inside the body holds only if every way to reach it goes through a checked call, so what can't be
- * checked is reported (exact_parameter_reach.go). The tag is part of the method's contract and TypeScript's types
- * don't carry it, so a view that drops the tag drops the contract while the tagged body still runs: a view may keep
+ * checked is reported (exact_parameter_reach.go). The marker is part of the method's contract and TypeScript's types
+ * erase it, so a view that drops the marker drops the contract while the marked body still runs: a view may keep
  * the restriction, never shed it (Adamic's ruling on #tyf8b6f, `Adamic.md#shapes.exact-contract-views`, the same
- * shape as `readonly` seen again as writable). Each road is refused where the tag would be lost:
+ * shape as `readonly` seen again as writable). Each road is refused where the marker would be lost:
  *
- *  - an argument that isn't exact, a spread argument reaching a tagged position, and a default value that isn't;
- *  - road 1, a type the class or interface extends or implements whose same-named member lacks the tag, reported at
- *    the heritage clause, unless that member carries `@exact` there too;
+ *  - an argument that isn't exact, a spread argument reaching a marked position, and a default value that isn't;
+ *  - road 1, a type the class or interface extends or implements whose same-named member lacks the marker, reported
+ *    at the heritage clause, unless that member marks the parameter there too;
  *  - road 2, the function, method or class named without being called: assigned, passed, returned, destructured,
  *    used as a JSX tag, a template tag or a decorator. Reported at the name, unless the slot it is put in has a
- *    type whose signature's own declaration tags the same parameters, a property signature carrying `@exact`, so a
- *    call through the slot is checked. A class may also be extended, constructed and asked `instanceof`, and its
- *    statics read. A function so held, seen in turn as a function type whose signature lacks the tag, is reported
- *    where it is put;
+ *    type whose signature's own declaration marks the same parameters, a property signature typed as a function
+ *    with a marked parameter, so a call through the slot is checked. A class may also be extended, constructed and
+ *    asked `instanceof`, and its statics read. A function so held, seen in turn as a function type whose signature
+ *    lacks the marker, is reported where it is put;
  *  - road 3, lib's `call`, `apply` or `bind` on it, and `Reflect.apply` and every other call taking it as an
  *    argument, reported at the name, since the arguments they pass get no contract check. Judging `call`'s
  *    arguments instead would need the signature the name resolves to instantiated for them, which no resolved call
  *    gives, so they stay reported;
- *  - road 4, an override in a subclass that adds `@exact` where the base class's member lacks it, reported at the
- *    override, since calls through the base type are unchecked. An untagged override of a tagged member is fine:
+ *  - road 4, an override in a subclass that marks a parameter the base class's member doesn't, reported at the
+ *    override, since calls through the base type are unchecked. An unmarked override of a marked member is fine:
  *    its body's spread isn't trusted, and its callers still pass exact arguments. Every overload of one function
- *    says the same tags, since a call resolves to an overload and runs the one body;
- *  - an instance seen as a type whose same-named method isn't tagged (seenAsUntagged): a class instance, or a value
- *    of an interface with a tagged method, put where a structural type with an untagged `merge` is wanted, at every
+ *    marks the same positions, since a call resolves to an overload and runs the one body;
+ *  - an instance seen as a type whose same-named method isn't marked (seenAsUnmarked): a class instance, or a value
+ *    of an interface with a marked method, put where a structural type with an unmarked `merge` is wanted, at every
  *    slot the flow walker finds and every type argument a call infers against its constraint;
- *  - a decorator on the tagged method, its parameters, or the class of a tagged constructor, which receives the
+ *  - a decorator on the marked method, its parameters, or the class of a marked constructor, which receives the
  *    function itself;
  *  - a field that overrides a base's field held exact without being held exact itself, since a value of the base
  *    type may hold the subclass's.
@@ -89,14 +84,14 @@ const exactTag = "exact"
  * What it doesn't see: a key computed at run time (`schema[key]`), reflection over a prototype
  * (`Object.getOwnPropertyDescriptor`), and a value seen as `any`, each the business of rules of their own; and a
  * readonly field written by lib's `Object.assign` or `Object.defineProperty`, which no-hidden-key-write passes since
- * the key is declared, the same hole an exact const's readonly member path has. A property a type tags `@exact` has
- * that hole closed: no-hidden-key-write reports those writes of a tagged key.
+ * the key is declared, the same hole an exact const's readonly member path has. A property a type marks has that
+ * hole closed: no-hidden-key-write reports those writes of a marked key.
  */
 
-// exactTagCarrier is the declaration whose doc declares a callable declaration's `@exact` parameters: a function
-// declaration, a class's method or constructor, or a method or call signature itself, and for a function type the
-// property signature it types. nil for any other declaration, whose doc no body trusts.
-func exactTagCarrier(declaration *ast.Node) *ast.Node {
+// exactContractCarrier is the declaration whose parameters' markers declare a callable declaration's exact
+// parameters: a function declaration, a class's method or constructor, or a method or call signature itself, and for
+// a function type the property signature it types. nil for any other declaration, whose markers no body trusts.
+func exactContractCarrier(declaration *ast.Node) *ast.Node {
 	if declaration == nil {
 		return nil
 	}
@@ -104,7 +99,7 @@ func exactTagCarrier(declaration *ast.Node) *ast.Node {
 	case ast.KindFunctionDeclaration, ast.KindConstructor, ast.KindMethodSignature, ast.KindCallSignature:
 		return declaration
 	case ast.KindMethodDeclaration:
-		// An object literal's method is copied by a spread of its object, whose type keeps no tag.
+		// An object literal's method is copied by a spread of its object, which keeps no contract.
 		if declaration.Parent != nil && ast.IsClassLike(declaration.Parent) {
 			return declaration
 		}
@@ -129,47 +124,34 @@ func exactParameterList(carrier *ast.Node) []*ast.Node {
 	return carrier.Parameters()
 }
 
-// exactTagging is what a carrier's `@exact` tags declare: each tagged parameter by its position among the
-// parameters a call passes, a `this` parameter being none of them, and each tag that names no such parameter.
-type exactTagging struct {
-	tagged  map[int]*ast.Node
-	unknown []*ast.Node
+// exactMarking is what a carrier's markers declare: each marked parameter by its position among the parameters a
+// call passes, a `this` parameter being none of them.
+type exactMarking struct {
+	marked map[int]*ast.Node
 }
 
-// taggedPositions are an exactTagging's tagged positions in order.
-func taggedPositions(tagged map[int]*ast.Node) []int {
-	positions := make([]int, 0, len(tagged))
-	for position := range tagged {
+// markedPositions are an exactMarking's marked positions in order.
+func markedPositions(marked map[int]*ast.Node) []int {
+	positions := make([]int, 0, len(marked))
+	for position := range marked {
 		positions = append(positions, position)
 	}
 	slices.Sort(positions)
 	return positions
 }
 
-// exactTagsOf reads what a carrier declares exact: each parameter its `@exact` tags name, each parameter whose own
-// annotation is the ExactType marker (exactMarkerOf), on a type parameter only where (c) admits it, and each declaring
-// a marked readonly record (exactMarkedRecordParameter), whose every call the record's acquisition judges. A carrier
-// in a declaration file declares nothing.
-func exactTagsOf(typeChecker *checker.Checker, carrier *ast.Node) exactTagging {
-	var tagging exactTagging
+// exactMarkingOf reads what a carrier declares exact: each parameter whose own annotation is the ExactType marker
+// (exactMarkerOf), on a type parameter only where (c) admits it, and each declaring a marked readonly record
+// (exactMarkedRecordParameter), whose every call the record's acquisition judges. A carrier in a declaration file
+// declares nothing.
+func exactMarkingOf(typeChecker *checker.Checker, carrier *ast.Node) exactMarking {
+	var marking exactMarking
 	if carrier == nil {
-		return tagging
+		return marking
 	}
 	file := ast.GetSourceFileOfNode(carrier)
 	if file == nil || file.IsDeclarationFile {
-		return tagging
-	}
-	for _, tag := range doc_tags.Named(file, carrier, exactTag) {
-		name, _, _ := strings.Cut(doc_tags.Reason(file, tag), " ")
-		position, parameter := exactParameterNamed(carrier, name)
-		if parameter == nil {
-			tagging.unknown = append(tagging.unknown, tag)
-			continue
-		}
-		if tagging.tagged == nil {
-			tagging.tagged = map[int]*ast.Node{}
-		}
-		tagging.tagged[position] = parameter
+		return marking
 	}
 	position := 0
 	for _, parameter := range exactParameterList(carrier) {
@@ -184,36 +166,18 @@ func exactTagsOf(typeChecker *checker.Checker, carrier *ast.Node) exactTagging {
 		if (reference != nil &&
 			(typeParameter == nil || exactTypeParameterBound(typeChecker, typeParameter, reference, parameter))) ||
 			exactMarkedRecordParameter(typeChecker, parameter) != nil {
-			if tagging.tagged == nil {
-				tagging.tagged = map[int]*ast.Node{}
+			if marking.marked == nil {
+				marking.marked = map[int]*ast.Node{}
 			}
-			tagging.tagged[position] = parameter
+			marking.marked[position] = parameter
 		}
 		position++
 	}
-	return tagging
-}
-
-// exactParameterNamed is the parameter of a carrier a tag names, and its position among those a call passes: a
-// plain name, neither `this` nor a rest parameter. -1 and nil when there is none.
-func exactParameterNamed(carrier *ast.Node, name string) (int, *ast.Node) {
-	position := 0
-	for _, parameter := range exactParameterList(carrier) {
-		if ast.IsThisParameter(parameter) {
-			continue
-		}
-		parameterName := parameter.Name()
-		if name != "" && parameterName != nil && parameterName.Kind == ast.KindIdentifier &&
-			parameterName.Text() == name && parameter.AsParameterDeclaration().DotDotDotToken == nil {
-			return position, parameter
-		}
-		position++
-	}
-	return -1, nil
+	return marking
 }
 
 // exactParameterAt is the parameter a carrier declares at a call's position, and whether a rest parameter, which no
-// tag can name, takes it. nil and false when a call passes nothing there.
+// marker counts on, takes it. nil and false when a call passes nothing there.
 func exactParameterAt(carrier *ast.Node, position int) (*ast.Node, bool) {
 	index := 0
 	for _, parameter := range exactParameterList(carrier) {
@@ -231,7 +195,7 @@ func exactParameterAt(carrier *ast.Node, position int) (*ast.Node, bool) {
 	return nil, false
 }
 
-// exactParameterHeld is whether symbol is a parameter its own function's doc tags `@exact`, a function with a body
+// exactParameterHeld is whether symbol is a parameter its own function marks ExactType, a function with a body
 // of its own that never writes the parameter. A marked readonly record isn't one: what its contract holds exact is a
 // value read from it (exactMarkedRecordRead), never the record as a whole.
 func exactParameterHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
@@ -244,10 +208,10 @@ func exactParameterHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 		return false
 	}
 	function := declaration.Parent
-	if exactTagCarrier(function) != function || function.Body() == nil {
+	if exactContractCarrier(function) != function || function.Body() == nil {
 		return false
 	}
-	for _, parameter := range exactTagsOf(typeChecker, function).tagged {
+	for _, parameter := range exactMarkingOf(typeChecker, function).marked {
 		if parameter == declaration {
 			return !type_checking.SymbolWrittenUnder(typeChecker, function, symbol)
 		}

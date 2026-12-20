@@ -48,11 +48,11 @@ func mixedTreeFiles() map[string]string {
 		// and the route folders it keeps per program.
 		"app/api/userAccounts/route.ts": "export async function GET() {\n    return new Response('ok');\n}\n",
 		// A brand minted outside its own module, for adamic/no-unchecked-cast and the phantom key index it keeps per
-		// program, with a file whose tag holds the exact contract open for adamic/single-spread.
+		// program, with a file whose ExactType marker holds the exact contract open for adamic/single-spread.
 		"source/EmailAddress.ts": "export type EmailAddressType = string & { readonly __emailAddress: undefined };\n",
 		"source/Forged.ts": "import type { EmailAddressType } from './EmailAddress';\n" +
 			"export const forged = 'someone' as unknown as EmailAddressType;\n",
-		"source/Exact.ts": "/** @exact */\nexport type Shape = { readonly name: string };\n",
+		"source/Exact.ts": "export type ExactType<T> = T;\n",
 		// A component defined while another renders, for react/no-unstable-nested-components and the matchers it
 		// keeps for its prop name pattern.
 		"app/Nested.tsx": "export function Parent() {\n    function Child() {\n        return <div />;\n    }\n" +

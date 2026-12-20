@@ -15,8 +15,8 @@ import (
 /*
  * # Where a held exact property can be reached unchecked (#3b0v08n, Adamic's ruling (c) with (b)'s top types)
  *
- * The contract trusts a property a holder's type declares exact: a readonly property marked `ExactType<Shape>` or
- * tagged `@exact` (#thx4gr8, exact_property.go), and a readonly property holding a marked record (2b,
+ * The contract trusts a property a holder's type declares exact: a readonly property marked `ExactType<Shape>`
+ * (#thx4gr8, exact_property.go), and a readonly property holding a marked record (2b,
  * exact_reading_marked_record_property.go). Every rule that guards one reads it through a type that names it. The road
  * around them runs through reflection, which reads and writes keys no type names and hands values out as `any`:
  *
@@ -66,10 +66,10 @@ var exactHolderScans struct {
 	made    bool
 }
 
-// exactHolderFileMayHold is whether a file's text may declare a property exact: it names the marker, or may hold an
-// `@exact` tag (textMayHoldExactTag). A marker reached only through a renamed re-export is no text this finds.
+// exactHolderFileMayHold is whether a file's text may declare a property exact: it names the marker. A marker reached
+// only through a renamed re-export is no text this finds.
 func exactHolderFileMayHold(text string) bool {
-	return strings.Contains(text, exactMarkerName) || textMayHoldExactTag(text)
+	return strings.Contains(text, exactMarkerName)
 }
 
 // exactHolderNameSets are the property names of every holder in the program, read once per program: each interface or
@@ -513,7 +513,7 @@ func (holders *exactHolders) widened(node *ast.Node, valueType *checker.Type) st
 
 // exactRecordUnmarked is whether target names a marked record source holds (exactMarkedRecordNames) without carrying
 // it marked: a write into the record through target, `Object.assign(view.byKey, ...)`, meets no rule, since the
-// record's index signature declares any key. An `@exact` property seen so is no such road: a key its type hides is
+// record's index signature declares any key. An ExactType property seen so is no such road: a key its type hides is
 // adamic/no-hidden-key-write's wherever it is written.
 func exactRecordUnmarked(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
 	if target == nil {

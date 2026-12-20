@@ -329,13 +329,12 @@ interface Facts { readonly shape: ExactType<{ a: number }> }
 declare const facts: Facts;
 for (const value of Object.values(facts)) Object.assign(value, { x: loose });`, reflected,
 			[]string{"Object.values(facts)"}},
-		"a holder of an @exact property passed to an unknown": {`
-interface Tagged {
-	/** @exact */
-	readonly shape: { a: number };
+		"a holder of a marked property passed to an unknown": {`
+interface Marked {
+	readonly shape: ExactType<{ a: number }>;
 }
-declare const tagged: Tagged;
-use(tagged);`, widened, []string{"tagged"}},
+declare const marked: Marked;
+use(marked);`, widened, []string{"marked"}},
 		"a module's own Object is no reflection, but its unknown parameter is a widening": {`
 const Object = { values: (value: unknown): unknown[] => [value] };
 const values = Object.values(holder);`, widened, at},

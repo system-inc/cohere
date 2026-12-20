@@ -21,24 +21,23 @@ var (
 /*
  * # The ExactType marker (Adamic's ruling on #6bjfem3)
  *
- * The contract an `@exact` tag declares is said in the type, `shape: ExactType<Shape>`, an identity alias the
- * parameter or property carries, so renaming the parameter moves the marker with it where a renamed `@exact shape`
- * would silently name nothing. The marker means exactly what the tag means, and both are read, beside each other,
- * by the same two readers, exactTagsOf for a parameter and exactPropertyTag for a property, so wherever the contract
- * trusts a marked value it checks every way the value is acquired too (Adamic's condition e). Five conditions hold
- * it:
+ * The exact contract is said in the type, `shape: ExactType<Shape>`, an identity alias the parameter or property
+ * carries, so renaming the parameter moves the marker with it, where a doc tag naming the parameter as text would
+ * silently name nothing (the `@exact` tag, which declares nothing and adamic/single-spread refuses). It is read by two
+ * readers, exactMarkingOf for a parameter and exactPropertyMarker for a property, so wherever the contract trusts a
+ * marked value it checks every way the value is acquired too (Adamic's condition e). Five conditions hold it:
  *
  *  - (a) The checker erases an identity alias from every type it produces, so the marker is read from the
  *    annotation as written, its reference resolved through the checker to the alias's declaration, never from a type.
  *  - (b) Only the outermost type of a parameter or a property signature counts: `shape: ExactType<S>`,
  *    `shape?: ExactType<S>`, `readonly shape: ExactType<S>`, and `ExactType<S> | undefined`, the one union admitted,
- *    since `undefined` changes no key the object holds. The parameter is one a tag could name, of a declaration whose
- *    calls the contract checks (exactTagCarrier): not `this`, not a rest parameter, not a destructured one. Anywhere
- *    else (a member of another union, an array's element, a generic argument, a variable, a class field, an arrow's or
- *    a function expression's parameter) it is reported as misplaced and declares nothing. Two amendments admit more:
- *    a function's declared result (exact_result.go, form 2), and a readonly Record's value type on a parameter,
- *    inline, through the function's own type parameter's constraint or through one alias
- *    (exact_reading_marked_record.go, form 3).
+ *    since `undefined` changes no key the object holds. The parameter is a plain one (exactParameterNameable), of a
+ *    declaration whose calls the contract checks (exactContractCarrier): not `this`, not a rest parameter, not a
+ *    destructured one. Anywhere else (a member of another union, an array's element, a generic argument, a variable,
+ *    a class field, an arrow's or a function expression's parameter) it is reported as misplaced and declares
+ *    nothing. Two amendments admit more: a function's declared result (exact_result.go, form 2), and a readonly
+ *    Record's value type on a parameter, inline, through the function's own type parameter's constraint or through
+ *    one alias (exact_reading_marked_record.go, form 3).
  *  - (c) A marker whose argument is a type parameter counts only on a parameter of the function that declares that
  *    type parameter, which each call binds, and only where the type parameter appears in the signature beyond the
  *    marker: `function object<T extends object>(shape: ExactType<T>): T`. Each call's argument is then judged by
@@ -56,8 +55,8 @@ var (
  *    type: not reported, and never trusted. By (e) a copy gains no trust without the checks.
  *  - (e) Trust and the checks travel together, as above.
  *
- * A marker in a declaration file is read as a tag there is: not at all, so no body cohere can't see is trusted. It is
- * reported there (declaredExactMarker), so a reader sees why it grants nothing.
+ * A marker in a declaration file is not read at all, so no body cohere can't see is trusted. It is reported there
+ * (declaredExactMarker), so a reader sees why it grants nothing.
  */
 
 // exactMarkerReference is the type reference an annotation's outermost type is, past parentheses, or the one member
@@ -185,9 +184,9 @@ func exactTypeParameterBound(typeChecker *checker.Checker, typeParameter *ast.Sy
 }
 
 // exactMarkerPlacement is the parameter, property signature or function whose annotation a reference is, where (b)
-// admits a marker, or nil: the reference past parentheses, or past `| undefined`, is the whole type of a parameter a
-// tag could name, of a property signature that is no carrier, or the declared return type of a function, method or
-// getter that may declare its result exact (exactResultHolder, #3b0v08n).
+// admits a marker, or nil: the reference past parentheses, or past `| undefined`, is the whole type of a plain
+// parameter (exactParameterNameable), of a property signature that is no carrier, or the declared return type of a
+// function, method or getter that may declare its result exact (exactResultHolder, #3b0v08n).
 func exactMarkerPlacement(reference *ast.Node) *ast.Node {
 	outer := reference
 	for outer.Parent != nil && outer.Parent.Kind == ast.KindParenthesizedType {
@@ -205,11 +204,11 @@ func exactMarkerPlacement(reference *ast.Node) *ast.Node {
 	}
 	switch holder.Kind {
 	case ast.KindPropertySignature:
-		if exactTagCarrier(holder) == nil {
+		if exactContractCarrier(holder) == nil {
 			return holder
 		}
 	case ast.KindParameter:
-		if exactTagCarrier(holder.Parent) != nil && exactParameterNameable(holder) {
+		if exactContractCarrier(holder.Parent) != nil && exactParameterNameable(holder) {
 			return holder
 		}
 	case ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor:
@@ -220,7 +219,7 @@ func exactMarkerPlacement(reference *ast.Node) *ast.Node {
 	return nil
 }
 
-// exactParameterNameable is a parameter a tag can name: a plain name, neither `this` nor a rest parameter.
+// exactParameterNameable is a parameter a marker counts on: a plain name, neither `this` nor a rest parameter.
 func exactParameterNameable(parameter *ast.Node) bool {
 	name := parameter.Name()
 	return !ast.IsThisParameter(parameter) && name != nil && name.Kind == ast.KindIdentifier &&

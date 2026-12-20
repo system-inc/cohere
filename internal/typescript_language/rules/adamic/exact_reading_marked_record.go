@@ -13,8 +13,8 @@ import (
  * holds carries exactly the keys V names, so an element read through it, `byKey[key]`, is exact for any key: a key
  * the record lacks reads `undefined`, which holds no key (#ac1acn6). It is (b)'s amendment for form 3:
  *
- *  - Where it counts: as the whole type, or `| undefined`, of a parameter a tag could name (exactTagCarrier), or as
- *    the constraint of that function's own type parameter which is a parameter's whole type, as (c) has it. Each is
+ *  - Where it counts: as the whole type, or `| undefined`, of a parameter a marker counts on (exactContractCarrier), or
+ *    as the constraint of that function's own type parameter which is a parameter's whole type, as (c) has it. Each is
  *    written inline, or through one alias whose body as written is the marked record itself: a non-generic alias, or
  *    a generic one whose key the use's type arguments fill (exactMarkedRecordOf). Nothing deeper is followed, and any
  *    other body, a conditional, a mapped type, an intersection or a second alias, fails closed. `Readonly` and
@@ -224,7 +224,7 @@ func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) boo
 		return false
 	}
 	function := declaration.Parent
-	if exactTagCarrier(function) != function || function.Body() == nil {
+	if exactContractCarrier(function) != function || function.Body() == nil {
 		return false
 	}
 	if file := ast.GetSourceFileOfNode(function); file == nil || file.IsDeclarationFile ||
@@ -260,8 +260,8 @@ func exactMarkedRecordRead(typeChecker *checker.Checker, access *ast.Node) bool 
 }
 
 // exactMarkedRecordPlaced is whether a marker reference is a marked record's value where (b) admits one for form 3,
-// and whether its key is one Adamic admits: the record is the whole type, or `| undefined`, of a parameter a tag could
-// name or of a readonly property signature (2b, exact_reading_marked_record_property.go), the constraint of a
+// and whether its key is one Adamic admits: the record is the whole type, or `| undefined`, of a parameter a marker
+// counts on or of a readonly property signature (2b, exact_reading_marked_record_property.go), the constraint of a
 // carrier's, an interface's or a type alias's own type parameter, or the body of a type alias, whose key each use fills
 // and so is judged there. placed false for any other reference, for a writable property, and for a writable Record.
 func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) (placed bool, keyAllowed bool) {
@@ -294,12 +294,12 @@ func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) 
 	case holder == nil:
 		return false, false
 	case holder.Kind == ast.KindParameter:
-		if holder.Type() != outer || exactTagCarrier(holder.Parent) == nil || !exactParameterNameable(holder) {
+		if holder.Type() != outer || exactContractCarrier(holder.Parent) == nil || !exactParameterNameable(holder) {
 			return false, false
 		}
 		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
 	case holder.Kind == ast.KindPropertySignature:
-		// The record is the property's whole type, so the property holds no function and carries no tag.
+		// The record is the property's whole type, so the property holds no function and is no carrier.
 		if holder.Type() != outer || !ast.HasSyntacticModifier(holder, ast.ModifierFlagsReadonly) {
 			return false, false
 		}
@@ -307,7 +307,7 @@ func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) 
 	case holder.Kind == ast.KindTypeParameter:
 		// An interface's or a type alias's parameter types a readonly property that holds the record (2b).
 		owner := holder.Parent
-		if holder.AsTypeParameterDeclaration().Constraint != outer || exactTagCarrier(owner) == nil &&
+		if holder.AsTypeParameterDeclaration().Constraint != outer || exactContractCarrier(owner) == nil &&
 			owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindTypeAliasDeclaration {
 			return false, false
 		}

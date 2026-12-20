@@ -5,113 +5,105 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 )
 
 /*
  * # An exact property (#thx4gr8, Adamic's ruling widening Adamic.md#shapes.exact-contract-views)
  *
  * A readonly property signature is declared exact by its annotation, `readonly shape: ExactType<Shape>`
- * (exact_marker.go), or by a bare `@exact` in its doc, the same contract in a doc tag. Everything below holds for the
- * marker as for the tag, read by the one reader, exactPropertyTag.
+ * (exact_marker.go), read by the one reader, exactPropertyMarker.
  *
- * The parameter contract (exact_parameter.go) is shallow: `facts.shape` read through an `@exact` parameter `facts` is
- * no exact value, since nothing checked what `facts` holds under `shape`. A readonly property signature whose own doc
- * says `@exact` moves the check to the type,
+ * The parameter contract (exact_parameter.go) is shallow: `facts.shape` read through a marked parameter `facts` is
+ * no exact value, since nothing checked what `facts` holds under `shape`. A readonly property signature whose own
+ * type is the marker moves the check to the type,
  *
- *     interface ObjectSchemaFactsInterface<Shape> {
- *         readonly shape: Shape;     its doc comment a bare `@exact`
+ *     interface ObjectSchemaFactsInterface {
+ *         readonly shape: ExactType<ShapeType>;
  *     }
  *
  * and every value that acquires the type is held to give that property an exact value, so a read of `x.shape` through
- * it is exact (exactPropertyCarried, which exactReading.member trusts under a held reading). The tag takes no name;
- * anything after it is free.
+ * it is exact (exactPropertyCarried, which exactReading.member trusts under a held reading).
  *
  * # Where a value acquires the type
  *
  * Every slot the flow walker finds (flow.Listeners): an object literal typed by it, a return, an argument, a variable
  * or field initializer, an assignment, an element or property of a literal, and every widening from another type,
  * nested parts of a wider value included. A spread into a literal is judged with the literal, whose last write of the
- * property is the spread's. At each, for each tagged property the slot's type carries (exactPropertyNames: a union's
+ * property is the spread's. At each, for each marked property the slot's type carries (exactPropertyNames: a union's
  * members the value is assignable to, an intersection's, a type parameter's constraint's):
  *
- *  - a source whose own type carries the tag keeps its exactness, a value of the interface and `A & Interface` among
- *    them, as does a class field held exact (heldField);
+ *  - a source whose own type carries the marker keeps its exactness, a value of the interface and `A & Interface`
+ *    among them, as does a class field held exact (heldField);
  *  - any other value shows its property exact (exactPropertyHeld): an object literal whose last write of the property
  *    is an exact value (exactHeld) or a spread of a value that shows it, a conditional both of whose branches do, or a
  *    member path the reading trusts (exactReading.member);
  *  - and either way the property's type names no key the slot's leaves out (exactKeysFit), since `Interface<Wide>` seen
  *    as `Interface<Narrow>` holds a key its type hides.
  *
- * A source typed `any` shows nothing, and is reported wherever its slot holds a tagged property, at any depth.
+ * A source typed `any` shows nothing, and is reported wherever its slot holds a marked property, at any depth.
  *
  * # Refused
  *
- *  - a tagged property that isn't `readonly`, which a write through the type could replace, reported at the tag, and
- *    carrying nothing;
- *  - an `as` or `<Type>` assertion into a type carrying a tagged property its operand's type doesn't carry, whatever
+ *  - a marked property that isn't `readonly`, which a write through the type could replace, reported at the marker,
+ *    and carrying nothing;
+ *  - an `as` or `<Type>` assertion into a type carrying a marked property its operand's type doesn't carry, whatever
  *    the operand: the assertion is no acquisition the contract checks;
- *  - a class that implements a type carrying a tagged property, whose own property isn't a readonly field held exact;
- *  - a call binding a type parameter whose constraint carries a tagged property to a type that doesn't, unless every
+ *  - a class that implements a type carrying a marked property, whose own property isn't a readonly field held exact;
+ *  - a call binding a type parameter whose constraint carries a marked property to a type that doesn't, unless every
  *    argument passed as that parameter shows its property exact. An inferred binding with no such argument, or an
  *    explicit one, is reported at the type argument, or at the callee when it was inferred from a part of an argument.
  *
  * `Object.assign`, `Object.defineProperty`, `Object.defineProperties`, `Reflect.set` and `Reflect.defineProperty`
- * writing a tagged key, or a key they can't read, onto a target whose type carries a tagged property are reported by
+ * writing a marked key, or a key they can't read, onto a target whose type carries a marked property are reported by
  * adamic/no-hidden-key-write, the library's writes being that rule's. A readonly-to-writable view of the property is
  * adamic/invariant-mutable's.
  *
  * # Reads through a union
  *
- * A read of `x.shape` through a union is exact only when every member that can supply `shape` carries the tag. An
- * intersection carries it when some member does and no member supplies the property untagged: `{ ...facts, shape }`,
+ * A read of `x.shape` through a union is exact only when every member that can supply `shape` carries the marker. An
+ * intersection carries it when some member does and no member supplies the property unmarked: `{ ...facts, shape }`,
  * whose type is `Facts & { shape: Wide }` for a generic `facts`, carries nothing.
  *
- * A tag in a declaration file is not read, as the parameter's isn't.
+ * A marker in a declaration file is not read, as the parameter's isn't.
  */
 
-// exactPropertyDepth bounds how far a type parameter's constraints, or a target holding a tagged type for an `any`
+// exactPropertyDepth bounds how far a type parameter's constraints, or a target holding a marked type for an `any`
 // source, are followed.
 const exactPropertyDepth = 6
 
-// exactPropertyTag is what declares a property signature exact, when it is no carrier of parameter tags
-// (exactTagCarrier) and sits outside a declaration file: its `@exact` tag, or else its ExactType marker (exactMarkerOf)
-// on a known shape.
-// nil when it carries neither.
-func exactPropertyTag(typeChecker *checker.Checker, declaration *ast.Node) *ast.Node {
-	if declaration == nil || declaration.Kind != ast.KindPropertySignature || exactTagCarrier(declaration) != nil {
+// exactPropertyMarker is the ExactType marker (exactMarkerOf) that declares a property signature exact, on a known
+// shape, when it is no carrier of parameter markers (exactContractCarrier) and sits outside a declaration file. nil
+// when it carries none.
+func exactPropertyMarker(typeChecker *checker.Checker, declaration *ast.Node) *ast.Node {
+	if declaration == nil || declaration.Kind != ast.KindPropertySignature || exactContractCarrier(declaration) != nil {
 		return nil
 	}
 	file := ast.GetSourceFileOfNode(declaration)
 	if file == nil || file.IsDeclarationFile {
 		return nil
 	}
-	tags := doc_tags.Named(file, declaration, exactTag)
-	if len(tags) == 0 {
-		// A property's marker on a type parameter is one no call binds (c).
-		if reference, typeParameter := exactMarkerOf(typeChecker, declaration); typeParameter == nil {
-			return reference
-		}
-		return nil
+	// A property's marker on a type parameter is one no call binds (c).
+	if reference, typeParameter := exactMarkerOf(typeChecker, declaration); typeParameter == nil {
+		return reference
 	}
-	return tags[0]
+	return nil
 }
 
-// exactPropertyDeclared is whether a declaration is a `readonly` property signature declared exact, by its tag or its
-// marker (exactPropertyTag).
+// exactPropertyDeclared is whether a declaration is a `readonly` property signature declared exact by its marker
+// (exactPropertyMarker).
 func exactPropertyDeclared(typeChecker *checker.Checker, declaration *ast.Node) bool {
-	return exactPropertyTag(typeChecker, declaration) != nil &&
+	return exactPropertyMarker(typeChecker, declaration) != nil &&
 		ast.HasSyntacticModifier(declaration, ast.ModifierFlagsReadonly)
 }
 
 // exactPropertyCarried is whether a value of subjectType holds an exact value under name: its readonly property of
-// that name is declared `@exact`, through a type parameter's constraint, in every union member that supplies it, and
-// in an intersection member while no other member supplies it untagged.
+// that name is marked ExactType, through a type parameter's constraint, in every union member that supplies it, and
+// in an intersection member while no other member supplies it unmarked.
 func exactPropertyCarried(typeChecker *checker.Checker, subjectType *checker.Type, name string) bool {
 	return exactCarriedBy(typeChecker, subjectType, name, exactPropertyDeclared, 0)
 }
 
-// exactCarriedBy is exactPropertyCarried for the declarations declared says hold the contract: the `@exact` property's
+// exactCarriedBy is exactPropertyCarried for the declarations declared says hold the contract: the marked property's
 // (exactPropertyDeclared), or a marked readonly record's (exactMarkedRecordPropertyDeclared).
 func exactCarriedBy(typeChecker *checker.Checker, subjectType *checker.Type, name string,
 	declared func(*checker.Checker, *ast.Node) bool, depth int) bool {

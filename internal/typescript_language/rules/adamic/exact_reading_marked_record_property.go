@@ -104,7 +104,7 @@ func exactMarkedRecordPropertyDeclared(typeChecker *checker.Checker, declaration
 }
 
 // exactMarkedRecordCarried is whether a value of subjectType holds a marked record under name, read as
-// exactPropertyCarried reads an `@exact` property: through a type parameter's constraint, in every union member that
+// exactPropertyCarried reads an ExactType property: through a type parameter's constraint, in every union member that
 // supplies it, and in an intersection while no other member supplies it unmarked.
 func exactMarkedRecordCarried(typeChecker *checker.Checker, subjectType *checker.Type, name string) bool {
 	return exactCarriedBy(typeChecker, subjectType, name, exactMarkedRecordPropertyDeclared, 0)

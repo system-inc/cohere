@@ -6,12 +6,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// exactTarget declares Facts, whose shape is tagged `@exact`, a value of it, a holder whose own keys are untagged
-// beside it, and a shape to write.
-const exactTarget = `type NameShape = { readonly name: string };
+// exactTarget declares the marker's home, Facts, whose shape is marked ExactType, a value of it, a holder whose own
+// keys are unmarked beside it, and a shape to write.
+const exactTarget = `export type ExactType<T> = T;
+type NameShape = { readonly name: string };
 export interface Facts {
-	/** @exact */
-	readonly shape: NameShape;
+	readonly shape: ExactType<NameShape>;
 	readonly exact: boolean;
 }
 declare const facts: Facts;
@@ -19,10 +19,10 @@ declare const labeled: Facts & { label: string };
 declare const wide: NameShape;
 `
 
-// TestNoHiddenKeyWriteReportsATaggedKeyWritten: each of lib's five key-writing calls writing the tagged key onto a
-// target typed by the interface, through a generic constraint too, and a key the rule can't read onto one, is
+// TestNoHiddenKeyWriteReportsAMarkedKeyWrittenByEachCall: each of lib's five key-writing calls writing the marked key
+// onto a target typed by the interface, through a generic constraint too, and a key the rule can't read onto one, is
 // reported: each passes `readonly`, and the key is declared, so no hidden key is what they write.
-func TestNoHiddenKeyWriteReportsATaggedKeyWritten(test *testing.T) {
+func TestNoHiddenKeyWriteReportsAMarkedKeyWrittenByEachCall(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
 		source string
@@ -160,14 +160,18 @@ func TestNoHiddenKeyWritePassesAnExactResultLeftInPlace(test *testing.T) {
 	}
 }
 
-// TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType: a key the type declares and doesn't tag, onto a value of
-// the interface, writes no value the contract checked, and a fresh target is nobody's yet.
-func TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType(test *testing.T) {
+// TestNoHiddenKeyWritePassesAnUnmarkedKeyOntoAMarkedType: a key the type declares and doesn't mark, onto a value of
+// the interface, writes no value the contract checked, and a fresh target is nobody's yet. A property a bare `@exact`
+// tags is no exact one, since no rule reads the tag, so a write of it replaces nothing the contract checked, and this
+// rule leaves the tag itself to adamic/single-spread, so one tag is one finding (#6bjfem3).
+func TestNoHiddenKeyWritePassesAnUnmarkedKeyOntoAMarkedType(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		"an untagged key":  "Reflect.set(labeled, 'label', 'x');",
+		"an unmarked key":  "Reflect.set(labeled, 'label', 'x');",
 		"a fresh target":   "const made = Object.assign({}, facts, { shape: wide });",
-		"an untagged type": "declare const loose: { shape: NameShape };\nReflect.set(loose, 'shape', wide);",
+		"an unmarked type": "declare const loose: { shape: NameShape };\nReflect.set(loose, 'shape', wide);",
+		"a tagged property": "interface Tagged {\n\t/** @exact */\n\treadonly shape: NameShape;\n}\n" +
+			"declare const tagged: Tagged;\nReflect.set(tagged, 'shape', wide);",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -189,7 +193,7 @@ declare const records: Readonly<Record<string, { a: number }>>;
 
 // TestNoHiddenKeyWriteGuardsAMarkedRecordProperty (#3b0v08n, form 3, 2b): a property declaring a marked readonly
 // record holds a record whose every value adamic/single-spread checked, so lib's writes of its name onto a holder
-// replace it with one nothing checked, and are reported as a tagged key's are. The same write onto a holder whose
+// replace it with one nothing checked, and are reported as a marked key's are. The same write onto a holder whose
 // record is unmarked replaces nothing the contract trusts.
 func TestNoHiddenKeyWriteGuardsAMarkedRecordProperty(test *testing.T) {
 	test.Parallel()

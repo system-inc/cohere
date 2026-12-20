@@ -3,11 +3,18 @@ package adamic
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
 )
+
+// exactContractTagName is the doc tag the exact contract would be written with, `@exact`, which names its parameter as
+// text where the ExactType marker sits in the type. It declares nothing, and adamic/single-spread refuses it wherever a
+// doc comment carries it. adamic/no-hidden-key-write reads it nowhere and leaves it to this rule, so one tag is one
+// finding.
+const exactContractTagName = "exact"
 
 // singleSpreadName is the rule's name for what its own value can't name: exactHeldGuards, which SingleSpread's
 // Guards holds, so reading SingleSpread.Name there would be an initialization cycle. The registry reads the Name
@@ -19,6 +26,7 @@ const singleSpreadName = "adamic/single-spread"
 var (
 	singleSpreadText    = policy.MessageOf(singleSpreadName, "laterSpread")
 	hiddenUndefinedText = policy.MessageOf(singleSpreadName, "hiddenUndefined")
+	contractTagText     = policy.MessageOf(singleSpreadName, "contractTag")
 
 	singleSpreadTrust = map[string]map[bool]policy.MessageOption{
 		"laterSpread": {
@@ -129,30 +137,36 @@ var (
  *
  * # A spread of a value an exact contract holds (#tyf8b6f, Adamic's ruling on #xvatt4g)
  *
- * A parameter whose own annotation is the ExactType marker, `shape: ExactType<Shape>`, or that its declaration tags
- * `@exact`, the same contract said in a doc tag and read beside the marker until each house has moved to it
- * (exact_marker.go, #6bjfem3), a readonly field assigned only exact values, a const holding one,
- * and a conditional of them carry exactly the keys their type names too (exactHeld), so their spread is exempt the
- * same way: mergedShapeOf's `{ ...shape, ...additional }`, both parameters tagged, passes. That holds only if every
- * way into the body passes an exact value, so this rule checks the contract too, at every call and at every way to
- * reach a tagged body without one, each refused where the tag would be lost (exact_parameter.go says what each is,
- * and Adamic.md#shapes.exact-contract-views why). The contract lives here because this rule's trust is all it
- * serves, and Adamic's list of rule names is closed. The trust needs exactHeldGuards on for
- * every linted file: the exact-const trust's two, nominal-class, invariant-mutable, which refuses a writable view
- * of a held field or a tagged property, and this rule itself, since a file it is off for can call a tagged function
- * with anything. The guards are asked only when a spread is of such a value, and a
- * withdrawn trust names its guard as the exact-const trust does.
+ * A parameter whose own annotation is the ExactType marker, `shape: ExactType<Shape>` (exact_marker.go), a readonly
+ * field assigned only exact values, a const holding one, and a conditional of them carry exactly the keys their type
+ * names too (exactHeld), so their spread is exempt the same way: mergedShapeOf's `{ ...shape, ...additional }`, both
+ * parameters marked, passes. That holds only if every way into the body passes an exact value, so this rule checks
+ * the contract too, at every call and at every way to reach a marked body without one, each refused where the marker
+ * would be lost (exact_parameter.go says what each is, and Adamic.md#shapes.exact-contract-views why). The contract
+ * lives here because this rule's trust is all it serves, and Adamic's list of rule names is closed. The trust needs
+ * exactHeldGuards on for every linted file: the exact-const trust's two, nominal-class, invariant-mutable, which
+ * refuses a writable view of a held field or a marked property, and this rule itself, since a file it is off for can
+ * call a marked function with anything. The guards are asked only when a spread is of such a value, and a withdrawn
+ * trust names its guard as the exact-const trust does.
  *
- * A readonly property signature tagged `@exact` widens the contract to a type (exact_property.go, #thx4gr8): a read
- * of the property through the type is held exact, and so every value that acquires the type, by a literal, a return,
- * an argument, an initializer, an assignment, a widening or a type argument's binding, is held to give it an exact
- * value, and an assertion into the type, a tag on a writable property and a class implementing the type without
- * holding its field exact are refused here too.
+ * A readonly property signature marked `ExactType<Shape>` widens the contract to a type (exact_property.go,
+ * #thx4gr8): a read of the property through the type is held exact, and so every value that acquires the type, by a
+ * literal, a return, an argument, an initializer, an assignment, a widening or a type argument's binding, is held to
+ * give it an exact value, and an assertion into the type, a marker on a writable property and a class implementing the
+ * type without holding its field exact are refused here too.
+ *
+ * # The `@exact` tag (#6bjfem3)
+ *
+ * A doc tag, `@exact <parameter>` or a bare `@exact` on a property, says the same contract as text, invisible to
+ * TypeScript, and a renamed parameter would turn it off silently. It declares nothing: no body trusts it and no call
+ * is checked by it. This rule reports it (`contractTag`) wherever a doc comment in the file carries it, on any
+ * declaration or statement, with a message naming the marker, whatever the program holds. A mention in backticks or
+ * in a string, such as the `'@exact'` import alias, is no tag, since the JSDoc parser reads none of them as one.
  *
  * Each of the contract's findings lands where the call, the use, the heritage clause or the override is written, in a
- * file whose import closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read
- * beyond it is whether the program holds a tag or a marker at all, which spares a program with neither every check
- * of the contract but a field's override (programHoldsExactContract); it is ReadsOtherFiles, keyed by
+ * file whose import closure holds the marked declaration, so no verdict reads a file outside its closure. The one
+ * read beyond it is whether the program holds a marker at all, which spares a program with none every check of the
+ * contract but a field's override (programHoldsExactContract); it is ReadsOtherFiles, keyed by
  * exactContractFingerprint. A field's writes are read in its class's constructor, another reason for TypeReachContents.
  *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
@@ -164,9 +178,9 @@ var (
 var SingleSpread = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/single-spread",
 	NeedsTypeChecker: true,
-	// The default library answers whether a member of a tagged function is lib's `call`, `apply` or `bind`, and every
-	// file's text whether the program holds an `@exact` tag or an ExactType marker at all (programHoldsExactContract),
-	// which the fingerprint carries.
+	// The default library answers whether a member of a marked function is lib's `call`, `apply` or `bind`, and every
+	// file whether the program holds an ExactType marker at all (programHoldsExactContract), which the fingerprint
+	// carries.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
 	ProgramFingerprint: exactContractFingerprint,
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
@@ -185,7 +199,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		trust := trustsExactConsts(ruleContext)
 		// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
 		nominalClasses := exactNominalClasses(ruleContext)
-		// A value an `@exact` contract holds is trusted only while its five guards are. The guards are asked only
+		// A value an ExactType contract holds is trusted only while its five guards are. The guards are asked only
 		// when a spread is of such a value, so a file spreading none asks nothing beyond the exact-const trust.
 		var heldTrust *exactConstTrust
 		heldTrusted := func() exactConstTrust {
@@ -219,6 +233,16 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 			listeners = exactParameterListeners(ruleContext, ruleContext.Program,
 				ruleContext.Program != nil && programHoldsExactContract(ruleContext.Program))
 		}
+		// The `@exact` tag declares nothing, so it is refused wherever a doc comment carries it, whatever the program
+		// holds, rather than left to look like it does.
+		listeners[ast.KindSourceFile] = func(node *ast.Node) {
+			for _, tag := range doc_tags.InFile(ruleContext.SourceFile, exactContractTagName) {
+				ruleContext.ReportNode(tag, rule.Message{
+					Id:          contractTagText.Id,
+					Description: contractTagText.Render(nil),
+				})
+			}
+		}
 		listeners[ast.KindObjectLiteralExpression] = func(node *ast.Node) {
 			// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
 			if flow.IsDestructuringTarget(node) {
@@ -247,7 +271,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 					// guards begin with the exact-const trust's.
 					withdrawn, trusted := trust, "exact consts"
 					if !exactConst(typeChecker, verdict.member.Expression()) {
-						withdrawn, trusted = heldTrusted(), "`@exact` contracts"
+						withdrawn, trusted = heldTrusted(), "`ExactType` contracts"
 					}
 					values["guard"], values["where"], values["trusted"] = withdrawn.guard, withdrawn.off.Where(),
 						trusted
