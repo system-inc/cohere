@@ -1,7 +1,7 @@
 // Package copied reads the header that declares a Go file a copy of upstream source: foreign code we carry, byte
-// for byte, until upstream ships what we needed from it. cohere-go withholds house rules' findings in such a file
+// for byte, until upstream ships what we needed from it. cohere-go withholds our own rules' findings in such a file
 // and counts them, as it does for a generated file, while vet, tools and staticcheck still judge it. Restyling a
-// copy to the house would bury the one thing that matters about it, its diff against upstream.
+// copy to our convention would bury the one thing that matters about it, its diff against upstream.
 //
 // A copy declares itself in the comments before its package clause, in two lines, the second right below the
 // first:
@@ -26,7 +26,7 @@
 // A file we translated rather than copied is ours and declares nothing here.
 //
 // A header that breaks this grammar is an error, never a file read as ours by accident: IsCopied is false for it,
-// so the house rules report on the file again, and the test fails naming it.
+// so our own rules report on the file again, and the test fails naming it.
 package copied
 
 import (

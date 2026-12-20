@@ -12,7 +12,7 @@
 // wrote it for staticcheck's originals, which the parity tests and cohere-parity run beside the ports as the oracle.
 // The two differ on purpose, and only for a project under the user's cache directory, where the original reports what
 // that project's staticcheck.conf allows. Load, DefaultConfig and the result type are upstream's, called as they are.
-// The house's copied-code header does not fit: it declares a whole file a copy of one upstream file, byte for byte
+// Our copied-code header does not fit: it declares a whole file a copy of one upstream file, byte for byte
 // outside marked changes, and this carries a few lines of one beside code of its own.
 package staticcheck_configuration
 

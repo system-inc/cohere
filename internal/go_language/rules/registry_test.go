@@ -441,10 +441,10 @@ func heldByOneProblems(registered []rule.Rule) []string {
 }
 
 // TestEveryRuleRequiringADispatcherCarriesItsListener holds every registered rule whose analyzer reads a dispatcher's
-// outcome to carrying its listener, a port from the ports table as much as a house rule, so rule.Validate checks the
-// listener and the test above holds the rule to the dispatcher that walks for it. A rule that required a dispatcher
-// with no listener would run, reading its outcome from a dispatcher no check ties it to, so a port whose listener
-// was left out of the table would pass every other test.
+// outcome to carrying its listener, a port from the ports table as much as one of our own rules, so rule.Validate
+// checks the listener and the test above holds the rule to the dispatcher that walks for it. A rule that required a
+// dispatcher with no listener would run, reading its outcome from a dispatcher no check ties it to, so a port whose
+// listener was left out of the table would pass every other test.
 func TestEveryRuleRequiringADispatcherCarriesItsListener(test *testing.T) {
 	test.Parallel()
 	dispatched := 0
@@ -652,7 +652,7 @@ func pathToBuildir(start *analysis.Analyzer) []string {
 }
 
 // TestStaticcheckFollowsTheToolsPasses holds the registry, after the x/tools passes, to every default SA
-// and S check, then the ruled ST checks, then U1000 as our port, then the house rules, and nothing else, which
+// and S check, then the ruled ST checks, then U1000 as our port, then our own rules, and nothing else, which
 // also keeps out every QF check, since a quick fix is not a finding.
 func TestStaticcheckFollowsTheToolsPasses(test *testing.T) {
 	test.Parallel()
@@ -682,7 +682,7 @@ func TestStaticcheckFollowsTheToolsPasses(test *testing.T) {
 	for index, ownRule := range Own() {
 		registeredRule := registry[unusedIndex+1+index]
 		if registeredRule.Name != ownRule.Name || registeredRule.Origin != rule.OriginOwn {
-			test.Errorf("rule %d is %q (%s), expected the house rule %q", unusedIndex+1+index, registeredRule.Name,
+			test.Errorf("rule %d is %q (%s), expected our own rule %q", unusedIndex+1+index, registeredRule.Name,
 				registeredRule.Origin, ownRule.Name)
 		}
 	}
@@ -985,7 +985,7 @@ var portedPasses = []string{
 }
 
 // TestEveryRulePackageIsListedByOwn holds the registry to the rule packages on disk: each directory under rules/, but
-// testdata, the shared readers and the ported passes, is one house rule named for it, and Own lists it. A rule
+// testdata, the shared readers and the ported passes, is one rule of our own named for it, and Own lists it. A rule
 // package nobody registered would build, pass its own fixtures and run on nothing.
 func TestEveryRulePackageIsListedByOwn(test *testing.T) {
 	test.Parallel()

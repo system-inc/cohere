@@ -1,7 +1,7 @@
 // Package staticcheck_wants reads the findings staticcheck's own fixtures expect, so a port of one of staticcheck's
 // checks proves itself against the fixture the original is tested on, copied unchanged. Those fixtures write what
 // they expect as notes, `//@ diag("text")` or `//@ diag(re"pattern")` on the line of the finding, which staticcheck
-// reads with x/tools' go/expect, and the house's analysistest, reading `// want` comments alone, does not. go/expect
+// reads with x/tools' go/expect, and our analysistest, reading `// want` comments alone, does not. go/expect
 // lives on in x/tools only as an internal package, and as a deprecated module cohere does not require.
 //
 // The notes are read as go/expect v0.1.1 (golang.org/x/tools/go/expect@v0.1.1-deprecated extract.go, the version

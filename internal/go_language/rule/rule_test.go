@@ -67,7 +67,7 @@ func listening(listener Listener) Rule {
 	}
 }
 
-// TestValidateAcceptsAWellFormedRule is the control for the refusals below: a house rule and each kind of
+// TestValidateAcceptsAWellFormedRule is the control for the refusals below: one of our own rules and each kind of
 // ported rule, written the way the registry will hold them.
 func TestValidateAcceptsAWellFormedRule(test *testing.T) {
 	test.Parallel()
@@ -215,7 +215,7 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 			saying: "which is none of",
 		},
 		{
-			name: "an upstream name on a house rule",
+			name: "an upstream name on one of our own rules",
 			rule: Rule{
 				Name:         "cohere-go/consistency-no-long-line",
 				Origin:       OriginOwn,

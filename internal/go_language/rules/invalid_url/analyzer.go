@@ -1,12 +1,12 @@
 // Package invalid_url is staticcheck's SA1007, a URL given as a constant to net/url.Parse that does not parse,
-// ported onto staticcheck_call, the house's translation of the callcheck framework the original rides.
+// ported onto staticcheck_call, our translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1007/sa1007.go, whose rule it keeps and
 // whose messages, the URL and the url package's own error, it reports word for word over the same range, the URL
 // argument's expression. It finds the URL's position in staticcheck's knowledge package, a table of standard library
-// argument positions that the house ports in a later wave. The original keeps no state from one function to the next,
+// argument positions that we port in a later wave. The original keeps no state from one function to the next,
 // nor does the port. The registry runs the port in the original's place, under its name, and the original stays only as
-// the oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ
+// the oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ
 // nowhere: staticcheck_call departs from callcheck only on calls url.Parse is never part of, as
 // testdata/src/differences records.
 package invalid_url

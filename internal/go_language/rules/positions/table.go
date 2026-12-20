@@ -1,7 +1,7 @@
 // Package positions is the line table rules read a node's file, line and column from, built once per package from
 // each file's own line offsets and read without a lock. A rule that asks the pass's FileSet instead takes the set's
 // lock and its atomics for every node, on every core at once: in a cold run on cohere's own root that was 5.8s of the
-// house rules' 19.6s of CPU, most of it inside marker.NewIndex, which seven rules build for every file.
+// our own rules' 19.6s of CPU, most of it inside marker.NewIndex, which seven rules build for every file.
 //
 // A rule requires Analyzer and reads its Result, a *Table, from pass.ResultOf, so every rule on a package shares the
 // one table the package's files were read into.

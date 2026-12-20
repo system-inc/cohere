@@ -8,8 +8,8 @@
 //
 // A parameter, a result or a struct field alone on its line is left alone too, when it has at most one name, no tag,
 // and a type gofmt cannot break: names, selectors, pointers, slices, arrays, maps, channels, parentheses and an index
-// with one type argument. gofmt rejoins such a type however it is broken, save after a selector's dot, which the house
-// already counts as no cure for a key, so flagging the line buys no readability, and a new name or alias added only for
+// with one type argument. gofmt rejoins such a type however it is broken, save after a selector's dot, which we
+// already count as no cure for a key, so flagging the line buys no readability, and a new name or alias added only for
 // width is no cure either. A func type, a struct or interface literal, two type arguments or two names can all wrap,
 // so they are still judged, and a field with a tag is left to the tag's own exemption above.
 //
@@ -54,11 +54,11 @@ var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analy
 
 var longLineMessage = policy.MessageOf(Name, "longLine")
 
-// Limit is the house line length. The fix phase's long-line wrap (internal/go_language/line_wrap) wraps to it, so
+// Limit is our line length. The fix phase's long-line wrap (internal/go_language/line_wrap) wraps to it, so
 // the fix and the rule never disagree on what is long.
 const Limit = 120
 
-// TabColumns is what a tab counts for. gofmt indents with tabs, and the house reads a tab as four columns wherever it
+// TabColumns is what a tab counts for. gofmt indents with tabs, and we read a tab as four columns wherever it
 // sits, rather than as a jump to the next tab stop.
 const TabColumns = 4
 
@@ -160,7 +160,7 @@ func newSourceFile(file *ast.File, tokenFile *token.File, content []byte) *sourc
 				source.unwrappableOpenings[source.offsetOf(node.Key.Pos())] = literal
 			}
 		case *ast.AssignStmt:
-			// One name given one string is the shape Prettier keeps on one line in TypeScript, and the house holds
+			// One name given one string is the shape Prettier keeps on one line in TypeScript, and we hold
 			// Go to the same parity. Two names, an index or a compound operator such as += are code, and wrap.
 			if (node.Tok == token.ASSIGN || node.Tok == token.DEFINE) && len(node.Lhs) == 1 && len(node.Rhs) == 1 &&
 				isName(node.Lhs[0]) {

@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for S1039, copied unchanged from
 // simple/s1039/testdata/go1.0/CheckSprintLiteral into testdata/src/CheckSprintLiteral with its golden file. The go1.0
 // folder sets the language version of staticcheck's run, which S1039 never reads, so the fixture loads from a tree
-// laid out by import path as the house's fixtures do.
+// laid out by import path as our fixtures do.
 const upstream = "CheckSprintLiteral"
 
 // fixtures is every fixture package, staticcheck's and the port's own: parity's, its dot import, the lookalike

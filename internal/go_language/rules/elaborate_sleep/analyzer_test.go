@@ -18,7 +18,7 @@ import (
 // upstream is staticcheck's own fixture for S1037, copied unchanged from
 // simple/s1037/testdata/go1.0/CheckElaborateSleep into testdata/src/CheckElaborateSleep with its golden file. The
 // go1.0 folder sets the language version of staticcheck's run, which S1037 never reads, gating nothing, so the
-// fixture loads from a tree laid out by import path as the house's fixtures do.
+// fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckElaborateSleep"
 
 // fixtures is every fixture package the tree holds where the original and the port agree, fixes and all:
@@ -55,7 +55,7 @@ func TestPortMatchesOriginal(test *testing.T) {
 }
 
 // The pattern looks through doubled parentheses around the receive, the call and the argument, and the parser keeps
-// a lone semicolon in a case's body as an empty statement, shapes the house's testdata cannot hold, since its guard
+// a lone semicolon in a case's body as an empty statement, shapes our testdata cannot hold, since its guard
 // holds testdata to gofmt, so the fixture is kept as testdata/unformatted/unformatted.go.txt and written out as Go
 // into a tree of the test's own, which the harness loads as it loads testdata, fixes and all.
 func TestPortMatchesOriginalWhereGofmtWouldRewrite(test *testing.T) {

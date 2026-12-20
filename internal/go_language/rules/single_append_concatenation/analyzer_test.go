@@ -13,7 +13,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1011, copied unchanged from simple/s1011/testdata/go1.0/CheckLoopAppend
 // into testdata/src/CheckLoopAppend with its golden file. The go1.0 folder sets the language version of staticcheck's
-// run, which S1011 never reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// run, which S1011 never reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckLoopAppend"
 
 // fixtures is every fixture package where the original and the port agree, fixes and all: staticcheck's; parity, which

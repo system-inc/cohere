@@ -7,7 +7,7 @@
 // whose optional second element is the rule's options object, the shape the Swift and TypeScript configs
 // use. Severities and options only.
 //
-// Beside rules, the block may hold departures, a reason for each rule the project sets looser than the house does:
+// Beside rules, the block may hold departures, a reason for each rule the project sets looser than its standard value:
 //
 //	{ "go": {
 //		"rules": { "cohere-go/consistency-no-long-file": ["error", {"max": 3000}] },
@@ -30,7 +30,7 @@
 // or without a reason. Either way coverage prints the reason beside the rule, and an entry that explains nothing,
 // blank, for a rule the block does not turn off, or beside a departure for the same rule, is refused.
 //
-// When the root has no config, every house rule runs at error. That is not the permissive default the
+// When the root has no config, every rule runs at error. That is not the permissive default the
 // TypeScript loader refuses, because every rule runs, and the note says so on every run, so a missing
 // config never reads as a configured clean tree. A config that exists and cannot be read is an error, never
 // a fallback to the defaults, and so is a rule name cohere-go does not know: a misspelled rule would
@@ -88,7 +88,7 @@ type Settings struct {
 	// mention.
 	Rules map[string]RuleSetting
 
-	// Departures maps a rule to the reason the project gives for setting it looser than the house does, from the
+	// Departures maps a rule to the reason the project gives for setting it looser than its standard value, from the
 	// go block's departures, and is empty when it gives none.
 	Departures map[string]string
 

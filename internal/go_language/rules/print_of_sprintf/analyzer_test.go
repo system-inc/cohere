@@ -18,13 +18,13 @@ import (
 // testdata/src/CheckPrintSprintf: every `//@ diag(...)` note the original expects, the port reports on the same line
 // with a message the note matches, and the port reports nothing no note expects. The go1.0 folder sets the language
 // version of staticcheck's run, which S1038 never reads, so the fixture loads from a tree laid out by import path as
-// the house's fixtures do.
+// our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckPrintSprintf")
 }
 
-// The original and the port run in one checker over staticcheck's fixture and the house's two, parity holding every
+// The original and the port run in one checker over staticcheck's fixture and our two, parity holding every
 // shape the three forms branch on: each print with its arity and the wrong one, the Println forms' literal and named
 // formats, parentheses at every level, fmt.Sprintf through a variable, a generic function of the package's own,
 // testing's methods on types that embed them, declare their own or hold fields of the same names, and a generated

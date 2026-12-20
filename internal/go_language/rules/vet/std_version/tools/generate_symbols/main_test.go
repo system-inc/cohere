@@ -62,7 +62,7 @@ func TestTheCommittedTableIsTheToolchainsTable(test *testing.T) {
 	}
 }
 
-// Every file the generator writes is within the house's limit on lines, the parts first and the file joining them last.
+// Every file the generator writes is within the file length limit, the parts first and the file joining them last.
 func TestEachPartIsWithinTheLineLimit(test *testing.T) {
 	test.Parallel()
 	root, rootError := moduleRoot()

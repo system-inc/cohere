@@ -27,8 +27,8 @@ import (
 // upstreams are staticcheck's own fixtures for S1002, each copied unchanged, golden file and all, from
 // simple/s1002/testdata/go1.0/CheckIfBoolCmp and go1.18/CheckIfBoolCmp into testdata/src under the same two folders,
 // since the two fixtures share one folder name. The go1.N folder sets the language version of staticcheck's run,
-// which S1002 never reads, gating nothing, so the fixtures load from a tree laid out by import path as the house's
-// fixtures do, where the generic one type-checks under the newest language. The first holds a test file, which the
+// which S1002 never reads, gating nothing, so the fixtures load from a tree laid out by import path as our fixtures
+// do, where the generic one type-checks under the newest language. The first holds a test file, which the
 // check leaves alone.
 var upstreams = []string{"go1.0/CheckIfBoolCmp", "go1.18/CheckIfBoolCmp"}
 
@@ -88,7 +88,7 @@ func TestPortMatchesOriginal(test *testing.T) {
 	parity.RequireIdentical(test, s1002.Analyzer, Analyzer, analysistest.TestData(), fixtures...)
 }
 
-// Doubled parentheses around either side and comparisons written without spaces are shapes the house's testdata
+// Doubled parentheses around either side and comparisons written without spaces are shapes our testdata
 // cannot hold, since its guard holds testdata to gofmt, so the fixture is kept as
 // testdata/unformatted/unformatted.go.txt and written out as Go into a tree of the test's own. The two are held the
 // same there to each finding's end and its fixes.

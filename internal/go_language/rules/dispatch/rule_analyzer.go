@@ -28,8 +28,8 @@ var sharedSyntax = NewSyntax()
 // RuleAnalyzer registers listener on the shared dispatcher of the walk it hears, Syntax for a syntax listener and
 // IntermediateRepresentation for any other, which refuses one that does not declare its walk, as the rule named
 // ruleName, and returns the rule's own analyzer, named analyzerName and documented by doc,
-// which requires that dispatcher. A house rule's name and its analyzer's differ, `cohere-go/consistency-no-label` and
-// `consistency_no_label`, so both are given.
+// which requires that dispatcher. The name of one of our own rules and its analyzer's differ,
+// `cohere-go/consistency-no-label` and `consistency_no_label`, so both are given.
 func RuleAnalyzer(ruleName string, analyzerName string, doc string, listener *rule.Listener) *analysis.Analyzer {
 	if listener.IsSyntax() {
 		return sharedSyntax.RuleAnalyzer(ruleName, analyzerName, doc, listener)

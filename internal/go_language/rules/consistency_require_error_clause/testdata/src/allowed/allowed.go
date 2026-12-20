@@ -7,7 +7,7 @@ import (
 
 var cause = errors.New("permission denied")
 
-// A lowercase clause, with or without a wrapped cause, is the house shape.
+// A lowercase clause, with or without a wrapped cause, is our shape.
 func clauses() []error {
 	return []error{
 		errors.New("opening config"),

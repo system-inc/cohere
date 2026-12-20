@@ -19,7 +19,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0", "go1.18")
 }
 
-// Over staticcheck's fixture modules and the house's parity module, the original and the port find the same findings,
+// Over staticcheck's fixture modules and our parity module, the original and the port find the same findings,
 // repeats counted, since the original reports a loop in a function literal once for each function walking it. parity
 // holds every exit and branching statement the check reads, labels naming this loop and another, gotos and continues
 // at every depth, every kind of ranged type and type parameter, nested loops and literals, a generated file, and the

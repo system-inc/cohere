@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
+// The registry's entry is well formed and its name fits our naming scheme, so the rule reaches a finding line as a
 // name a reader can look up.
 func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
@@ -26,7 +26,7 @@ func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 // it, and every file whose package clause is utils, util or Utils in a folder named otherwise. The utils package
 // holds a second file, an in-package test and an external test, judged by its folder though its path ends in
 // utils_test, the util package a generated file, and the clause package a second file, so a file without its finding,
-// or with a second, fails. The allowed and lookalike fixtures prove the rule stays quiet on the house spelling in any
+// or with a second, fails. The allowed and lookalike fixtures prove the rule stays quiet on our spelling in any
 // casing, on names that only contain utils, above the package or as its own folder, on a folder named utils_test that
 // holds no external test, and on a file, import or variable named utils. The packages are named one by one, since a
 // ... pattern skips a folder whose name begins with an underscore.

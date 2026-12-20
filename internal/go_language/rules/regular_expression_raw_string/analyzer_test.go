@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for S1007, copied unchanged from simple/s1007/testdata/go1.0/CheckRegexpRaw
 // into testdata/src/CheckRegexpRaw. It has no golden file, since S1007 suggests no fix. The go1.0 folder sets the
 // language version of staticcheck's run, which S1007 never reads, so the fixture loads from a tree laid out by import
-// path as the house's fixtures do.
+// path as our fixtures do.
 const upstream = "CheckRegexpRaw"
 
 // fixtures is every fixture package where the two agree outside the differences fixture, staticcheck's and the

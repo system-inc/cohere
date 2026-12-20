@@ -15,7 +15,7 @@ import (
 // folders hold the same package name, so each keeps its version folder as the first element of its import path,
 // testdata/src/go1.0/CheckIneffectiveSort and testdata/src/go1.9/CheckIneffectiveSort; the version sets the language
 // version of staticcheck's run, which SA4029 never reads, so the fixtures load from a tree laid out by import path as
-// the house's fixtures do.
+// our fixtures do.
 var upstreams = []string{"go1.0/CheckIneffectiveSort", "go1.9/CheckIneffectiveSort"}
 
 // staticcheck's own fixtures hold the port to every `//@ diag(...)` note the original expects, and to nothing more.

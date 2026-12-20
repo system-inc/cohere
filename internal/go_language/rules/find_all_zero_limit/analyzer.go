@@ -1,17 +1,17 @@
 // Package find_all_zero_limit is staticcheck's SA1010, a FindAll method of *regexp.Regexp called with n == 0, which
-// always returns no results, ported onto staticcheck_call, the house's translation of the callcheck framework the
+// always returns no results, ported onto staticcheck_call, our translation of the callcheck framework the
 // original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1010/sa1010.go, whose rules it keeps,
 // one for each of the eight FindAll methods, and whose message it reports word for word over the same range, the
 // limit argument's expression. The original keeps no state from one function to the next, nor does the port. Its
-// rule is the original's exported RepeatZeroTimes, which SA1018 copies, and the port shares it with the house's port
+// rule is the original's exported RepeatZeroTimes, which SA1018 copies, and the port shares it with our port
 // of SA1018 as staticcheck_call.RepeatZeroTimes. Like the original it reads the limit as a constant only when the
 // argument is one, not through a phi as other checks of the kind do, so a limit of zero on every path into the call
 // is not reported. It departs from the original where the port is right: on a constant with no value the original
 // panics reading its kind, and the port judges nothing there; a constant of an integer type always holds a value, so
 // no fixture can show it. The registry runs the port in the original's place, under its name, and the original stays
-// only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The
+// only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The
 // two differ nowhere: staticcheck_call departs from callcheck only on calls the FindAll methods are never part of, as
 // testdata/src/differences records.
 package find_all_zero_limit

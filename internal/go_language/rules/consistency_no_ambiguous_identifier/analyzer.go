@@ -181,7 +181,7 @@ func suggestionFor(
 		if !isFunction {
 			continue
 		}
-		// A receiver is named for its type in house style, `analyzer *Analyzer`, and an error type's method is
+		// A receiver is named for its type in our style, `analyzer *Analyzer`, and an error type's method is
 		// usually Error, which would make the function's name a poor suggestion.
 		if function.Recv != nil && function.Recv.Pos() <= identifier.Pos() && identifier.End() <= function.Recv.End() {
 			if typeName := receiverTypeName(declaredTypes[0]); typeName != "" {

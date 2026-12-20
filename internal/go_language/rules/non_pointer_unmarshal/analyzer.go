@@ -1,5 +1,5 @@
 // Package non_pointer_unmarshal is staticcheck's SA1014, a value that is not a pointer given to the encoding/json or
-// encoding/xml functions that unmarshal into it, ported onto staticcheck_call, the house's translation of the
+// encoding/xml functions that unmarshal into it, ported onto staticcheck_call, our translation of the
 // callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1014/sa1014.go, whose rules it keeps,
@@ -8,7 +8,7 @@
 // Both judge a target passed as an interface by what was converted to it, since staticcheck_call sees through the
 // conversion as callcheck does, so a map stored in an interface variable is reported where the variable is lifted
 // into the conversion itself. The registry runs the port in the original's place, under its name, and the original
-// stays only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's.
+// stays only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and ours.
 // The two differ nowhere: staticcheck_call departs from callcheck only on calls these functions are never part of, as
 // testdata/src/differences records.
 package non_pointer_unmarshal

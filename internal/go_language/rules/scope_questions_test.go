@@ -286,8 +286,8 @@ func registryWiring(root *packages.Package, registered []rule.Rule) (map[string]
 			"guard cannot tell which rule package holds each port's code")
 	}
 	if !readOwn {
-		problems = append(problems, "Own returns no list of one element per house rule, so the guard cannot tell "+
-			"which rule package holds each house rule's code")
+		problems = append(problems, "Own returns no list of one element per rule of our own, so the guard cannot tell "+
+			"which rule package holds each one's code")
 	}
 	return wired, problems
 }

@@ -30,8 +30,8 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	vendored.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0", "go1.18")
 }
 
-// Over staticcheck's fixture modules and the house's, the original and the port find the same findings, the end of
-// each held as well as its start. The house's are parity, holding every way the original accepts or refuses a tag,
+// Over staticcheck's fixture modules and ours, the original and the port find the same findings, the end of
+// each held as well as its start. Ours are parity, holding every way the original accepts or refuses a tag,
 // and flags, a package importing go-flags beside one that does not, through a vendor folder as go1.0's. Neither holds
 // a package whose path is encoding/json, where the original leaves `json` values alone, since a module's package of
 // that path is ambiguous with the standard library's and does not load.

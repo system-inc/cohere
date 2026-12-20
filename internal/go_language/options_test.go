@@ -33,13 +33,13 @@ func longFileRules() []rule.Rule {
 	return []rule.Rule{withOwnAnalyzer(consistency_no_long_file.Rule, consistency_no_long_file.NewAnalyzer())}
 }
 
-// A max above the house's 2,000 with no departure is refused before anything runs, and the refusal names the rule,
-// the option, the value and the house value, and says what would excuse it, so the fix is one edit.
+// A max above the standard 2,000 with no departure is refused before anything runs, and the refusal names the rule,
+// the option, the value and the standard value, and says what would excuse it, so the fix is one edit.
 func TestALooseningOptionWithNoDepartureIsRefused(test *testing.T) {
 	test.Parallel()
 	configureError := configureRules(longFileSettings(`{"max": 3000}`, nil), longFileRules())
 	if configureError == nil {
-		test.Fatal("a max of 3000 with no departure was configured, loosening the house limit for no stated reason")
+		test.Fatal("a max of 3000 with no departure was configured, loosening the standard limit for no stated reason")
 	}
 	for _, fragment := range []string{consistency_no_long_file.Name, `option "max"`, "3000",
 		"its standard value, 2000,", "departure", "reason"} {
@@ -49,7 +49,7 @@ func TestALooseningOptionWithNoDepartureIsRefused(test *testing.T) {
 	}
 }
 
-// A max above the house's beside a departure for the rule is configured, and reaches the analyzer as written.
+// A max above the standard value beside a departure for the rule is configured, and reaches the analyzer as written.
 func TestALooseningOptionWithADepartureRuns(test *testing.T) {
 	test.Parallel()
 	registered := longFileRules()
@@ -64,15 +64,15 @@ func TestALooseningOptionWithADepartureRuns(test *testing.T) {
 }
 
 // A departure for a rule whose options loosen nothing is refused as dead, whether the options are stricter, at the
-// house value, absent, or the rule is off: each would leave an exemption standing that excuses no setting.
+// standard value, absent, or the rule is off: each would leave an exemption standing that excuses no setting.
 func TestADeadDepartureIsRefused(test *testing.T) {
 	test.Parallel()
 	departures := map[string]string{consistency_no_long_file.Name: longFileDeparture}
 	for name, ruleSettings := range map[string]settings.Settings{
-		"stricter":      longFileSettings(`{"max": 1500}`, departures),
-		"house value":   longFileSettings(`{"max": 2000}`, departures),
-		"no options":    longFileSettings("", departures),
-		"empty options": longFileSettings(`{}`, departures),
+		"stricter":       longFileSettings(`{"max": 1500}`, departures),
+		"standard value": longFileSettings(`{"max": 2000}`, departures),
+		"no options":     longFileSettings("", departures),
+		"empty options":  longFileSettings(`{}`, departures),
 		"off": {
 			Rules: map[string]settings.RuleSetting{consistency_no_long_file.Name: {
 				Severity: settings.SeverityOff, Options: json.RawMessage(`{"max": 3000}`),
@@ -95,7 +95,8 @@ func TestADeadDepartureIsRefused(test *testing.T) {
 	}
 }
 
-// A stricter max, and the house value itself, need no departure: only loosening the house's asks for a reason.
+// A stricter max, and the standard value itself, need no departure: only loosening the standard value asks for a
+// reason.
 func TestAStricterOptionNeedsNoDeparture(test *testing.T) {
 	test.Parallel()
 	for _, options := range []string{`{"max": 1500}`, `{"max": 2000}`} {

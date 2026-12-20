@@ -1,7 +1,7 @@
 // Package intermediate_representation is cohere-go's own IR: a function's blocks and instructions,
 // lowered from its syntax and types, for the checks that read control and data flow (#dz6qbwm).
 //
-// It is staticcheck's go/ir (honnef.co/go/tools v0.8.1), copied and renamed to the house's words by
+// It is staticcheck's go/ir (honnef.co/go/tools v0.8.1), copied and renamed to our words by
 // the table on #7zbpd7w, so its output matches what buildir gives readers today. Ours differs from
 // go/ir in how it lifts and in what it leaves out:
 //   - Lifting runs through the shared core's construction (lifting.go) where go/ir places phis by

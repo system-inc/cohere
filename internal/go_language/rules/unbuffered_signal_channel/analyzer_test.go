@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA1017, copied unchanged from
 // staticcheck/sa1017/testdata/go1.0/CheckUnbufferedSignalChan into testdata/src/CheckUnbufferedSignalChan. The go1.0
 // folder sets the language version of staticcheck's run, which no part of SA1017 reads, so the fixture loads from a
-// tree laid out by import path as the house's fixtures do.
+// tree laid out by import path as our fixtures do.
 const upstream = "CheckUnbufferedSignalChan"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

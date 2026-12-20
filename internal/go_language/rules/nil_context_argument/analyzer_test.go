@@ -14,7 +14,7 @@ import (
 // testdata/src with their golden files and their version folders kept, since both hold a package of one name: go1.0's,
 // and go1.18's, whose calls instantiate generic functions. A version folder sets the language version of staticcheck's
 // run, which SA1012 never reads, and a fixture loaded outside a module may use generics, so each loads from a tree laid
-// out by import path as the house's fixtures do, the folder part of its path.
+// out by import path as our fixtures do, the folder part of its path.
 var upstreamFixtures = []string{"go1.0/checkStdlibUsageNilContext", "go1.18/checkStdlibUsageNilContext"}
 
 // The upstream fixtures hold the port to every `//@ diag(...)` note the original expects, and to nothing more.

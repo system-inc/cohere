@@ -18,7 +18,7 @@ import (
 // upstream is staticcheck's own fixture for S1012, copied unchanged from simple/s1012/testdata/go1.0/CheckTimeSince
 // into testdata/src/CheckTimeSince with its golden file. The go1.0 folder sets the language version of staticcheck's
 // run, which S1012 never reads, since time.Since is as old as Go 1 and the check has no version gate, so the fixture
-// loads from a tree laid out by import path as the house's fixtures do.
+// loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckTimeSince"
 
 // fixtures is every fixture package the tree holds where the original and the port agree, fixes and all:

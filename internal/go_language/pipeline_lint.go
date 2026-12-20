@@ -31,7 +31,7 @@ var lintSuppressionRules = []string{suppression.RuleNoUnusedIgnore, suppression.
 // runLint is the lint phase: the rules the settings leave on, over the analyzed packages, after a load with no
 // type error. Findings outside the scope or in an excluded file are dropped, then the //cohere:ignore comments
 // in the files in scope withhold what they cover and report what is wrong with them. A generated file is in
-// scope like any other: the driver itself withholds a house rule's findings there and counts them, and a vet or
+// scope like any other: the driver itself withholds our own rules' findings there and counts them, and a vet or
 // tools finding there is still a bug in what ships, so it is written. earlier is the pass the rename already ran
 // over this load, written as it is, or nil to run one here. It returns the load its pass ran over: loaded, or the last
 // a reload loaded again (reloadedPass), which the inputs record reads.

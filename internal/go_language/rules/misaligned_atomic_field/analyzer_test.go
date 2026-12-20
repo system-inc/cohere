@@ -35,12 +35,12 @@ func linuxEnvironment(target platform) []string {
 
 // staticcheck's own fixture for SA1027, copied from staticcheck/sa1027/testdata/go1.0/CheckAtomicAlignment into
 // testdata/src/CheckAtomicAlignment unchanged but for the `//go:build` line gofmt writes above each file's
-// `// +build` line, the same constraint, which the house's gofmt guard asks of every fixture. The fixture is two
+// `// +build` line, the same constraint, which our gofmt guard asks of every fixture. The fixture is two
 // files, each constrained to the 32-bit or the 64-bit platforms, and staticcheck runs it on the machine's own, so the
 // test runs it on each of platforms: on a 32-bit one the port meets the notes of the 32-bit file, and on a 64-bit one,
 // whose file holds the same calls unnoted, it finds nothing. The go1.0 folder sets the language version of
-// staticcheck's run, which no part of SA1027 reads, so the fixture loads from a tree laid out by import path as the
-// house's fixtures do.
+// staticcheck's run, which no part of SA1027 reads, so the fixture loads from a tree laid out by import path as our
+// fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	for _, target := range platforms {

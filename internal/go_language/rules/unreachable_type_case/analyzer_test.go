@@ -19,7 +19,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0", "go1.18")
 }
 
-// Over staticcheck's fixture modules and the house's parity module, the original and the port find the same findings.
+// Over staticcheck's fixture modules and our parity module, the original and the port find the same findings.
 // parity holds type switches over interfaces embedding others, aliases, receivers of both kinds, identical interfaces,
 // a sealed interface of another package, nils and defaults in every place, type parameters on either side and a
 // generated file, the messages printing the types.

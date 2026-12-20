@@ -1,13 +1,13 @@
 // Package ip_compared_as_bytes is staticcheck's SA1021, two net.IP values compared with bytes.Equal, which tells an
-// IPv4 address held in four bytes from the same address held in sixteen, ported onto staticcheck_call, the house's
-// translation of the callcheck framework the original rides.
+// IPv4 address held in four bytes from the same address held in sixteen, ported onto staticcheck_call, our translation
+// of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1021/sa1021.go, whose rule it keeps
 // and whose message it reports word for word over the same range, the call. It reads the positions of bytes.Equal's
 // two arguments from staticcheck's knowledge package, the table of argument positions the original reads, which this
 // wave imports as data and a later wave ports. The registry runs the port in the original's place, under its name, and
 // the original stays only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and
-// the house's. The two differ nowhere: staticcheck_call departs from callcheck only where it would panic, on calls
+// ours. The two differ nowhere: staticcheck_call departs from callcheck only where it would panic, on calls
 // bytes.Equal is never part of, as testdata/src/differences records.
 package ip_compared_as_bytes
 

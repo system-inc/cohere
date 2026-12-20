@@ -15,7 +15,7 @@ import (
 // It is a prerequisite and never a rule, so it reports nothing and the registry does not list it.
 var Analyzer = &analysis.Analyzer{
 	Name: "marker",
-	Doc: "Indexes the comment groups of each file in a package by line, once, for the house rules that read a " +
+	Doc: "Indexes the comment groups of each file in a package by line, once, for our own rules that read a " +
 		"reasoned marker comment. It reports nothing.",
 	Requires:   []*analysis.Analyzer{positions.Analyzer},
 	Run:        run,

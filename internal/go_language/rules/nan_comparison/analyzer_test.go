@@ -11,7 +11,7 @@ import (
 
 // Staticcheck's own fixture for SA4012, copied unchanged from its testdata/go1.0 into testdata/src/CheckNaNComparison,
 // holds the port to every `//@ diag(...)` note the original expects, and to nothing more. The fixture uses nothing
-// newer than Go 1.0, so it loads from a tree laid out by import path as the house's fixtures do.
+// newer than Go 1.0, so it loads from a tree laid out by import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckNaNComparison")

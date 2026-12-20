@@ -229,7 +229,7 @@ func refuse(standardError io.Writer, refusal error) int {
 }
 
 // refusalSentence is an error chain as one sentence: capitalized, with a trailing period. The chain is already
-// one line of clauses joined by colons, each lowercase as house errors are, so only its ends change.
+// one line of clauses joined by colons, each lowercase as our errors are, so only its ends change.
 func refusalSentence(refusal error) string {
 	sentence := strings.TrimSpace(refusal.Error())
 	first, size := utf8.DecodeRuneInString(sentence)

@@ -1,4 +1,4 @@
-// Package consistency_no_dash_punctuation is cohere-go's rule that the house writes no em-dash or en-dash.
+// Package consistency_no_dash_punctuation is cohere-go's rule that we write no em-dash or en-dash.
 //
 // Readers clock the em-dash (U+2014) and the en-dash (U+2013) as generated text and tune out of the words around
 // them, so a comment or a string a person will read uses a comma, a period, or a restructured sentence instead. The

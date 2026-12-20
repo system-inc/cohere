@@ -1,6 +1,6 @@
 package marker
 
-// The markers the house rules read, each the text of a comment line after its `// `, up to and including the colon,
+// The markers our own rules read, each the text of a comment line after its `// `, up to and including the colon,
 // and each matched as written. They live here, one home for all of them, so a tool that must leave a marker line as
 // it is, line_wrap's reflow, reads them from All rather than guessing a marker from its shape. A test in this package
 // fails if any rule hands Read or ExcuseFor a marker that is not one of these, or if one of these is missing from All.
@@ -14,7 +14,7 @@ const (
 	Invariant = "Invariant:"
 	// Mutates opens the doc comment line that makes a parameter an out-parameter by contract, read by
 	// cohere-go/correctness-no-caller-data-mutation. It is the TypeScript twin's `MutatedType<Value>` parameter in the
-	// shape of the house's Go markers: the marker, the parameter's name, the reason.
+	// shape of our Go markers: the marker, the parameter's name, the reason.
 	Mutates = "Mutates:"
 	// TimingAssertion excuses a timing assertion, read by cohere-go/testing-no-timing-assertion.
 	TimingAssertion = "Timing assertion:"
@@ -33,7 +33,7 @@ const (
 	WaitDelay = "WaitDelay:"
 )
 
-// All is every marker a house rule reads, spelled as its constant is.
+// All is every marker our own rules read, spelled as its constant is.
 var All = []string{
 	NotParallel,
 	Ignored,

@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA1004, copied unchanged from
 // staticcheck/sa1004/testdata/go1.0/CheckTimeSleepConstant into testdata/src/CheckTimeSleepConstant with its golden
 // file. The go1.0 folder sets the language version of staticcheck's run, which SA1004 never reads, so the fixture
-// loads from a tree laid out by import path as the house's fixtures do.
+// loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckTimeSleepConstant"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

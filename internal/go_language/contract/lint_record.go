@@ -31,8 +31,8 @@ type LintRecord struct {
 
 	// WithheldBySuppression, WithheldAsGenerated and WithheldAsCopied are additive within contract 3, which the
 	// driver ignores until it reads them, as it ignores any field the contract does not list. Each counts by
-	// rule the findings a run found and did not write: those a //cohere:ignore comment withheld, those of a house
-	// rule in a generated file, and those of a house rule in a file that declares itself a copy of upstream source.
+	// rule the findings a run found and did not write: those a //cohere:ignore comment withheld, those of our own
+	// rules in a generated file, and those of our own rules in a file that declares itself a copy of upstream source.
 	// Without them a run that hid everything reads like a run that found nothing. All are always written as
 	// objects, `{}` when empty (see MarshalJSON).
 	WithheldBySuppression map[string]int `json:"withheldBySuppression"`

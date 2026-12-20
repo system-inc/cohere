@@ -12,7 +12,7 @@ import (
 // staticcheck's own fixture for SA4028, copied unchanged from staticcheck/sa4028/testdata/go1.0/CheckModuloOne into
 // testdata/src/CheckModuloOne, holds the port to every `//@ diag(...)` note the original expects, and to nothing more.
 // The go1.0 folder sets the language version of staticcheck's run, which SA4028 never reads, so the fixture loads from
-// a tree laid out by import path as the house's fixtures do.
+// a tree laid out by import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckModuloOne")

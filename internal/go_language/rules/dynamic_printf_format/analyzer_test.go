@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA1006, copied unchanged from
 // staticcheck/sa1006/testdata/go1.0/CheckUnsafePrintf into testdata/src/CheckUnsafePrintf with its golden file. The
 // go1.0 folder sets the language version of staticcheck's run, which SA1006 never reads, so the fixture loads from a
-// tree laid out by import path as the house's fixtures do.
+// tree laid out by import path as our fixtures do.
 const upstream = "CheckUnsafePrintf"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

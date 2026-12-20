@@ -14,7 +14,7 @@ import (
 // testdata/src with their version folders kept, since both versions hold a package of the same name: go1.0's, and
 // go1.18's, whose loop ranges over a type parameter. A version folder sets the language version of staticcheck's run,
 // which SA9001 never reads, and a fixture loaded outside a module may use generics, so each loads from a tree laid out
-// by import path as the house's fixtures do, the folder part of its path.
+// by import path as our fixtures do, the folder part of its path.
 var upstreamFixtures = []string{
 	"go1.0/CheckDubiousDeferInChannelRangeLoop",
 	"go1.18/CheckDubiousDeferInChannelRangeLoop",

@@ -266,7 +266,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 	}
 	for _, file := range readable {
 		// A generated file stays ours: format.Run skips it, and the driver keeps vet's findings there and withholds
-		// a house rule's, so excluding it here would hide the bugs a generator ships.
+		// our own rules', so excluding it here would hide the bugs a generator ships.
 		reason, excluded := constraintReasons[file]
 		if placedBy, isPlaced := placedFiles[file]; isPlaced {
 			// A file the host's build compiles would be judged twice, once in each module, so it is never placed.

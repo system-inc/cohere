@@ -48,7 +48,7 @@ func generatorName(words string) (string, bool) {
 }
 
 // ownGenerators judges, for one run, whether a generated file was written by a generator of the run's own (#fbvjw2m):
-// one whose header names a directory inside root holding a main package. A house rule is judged in such a file, since
+// one whose header names a directory inside root holding a main package. Our own rules are judged in such a file, since
 // its cure is the generator, which is ours to change; a file whose header names a third party's tool (goyacc, stringer,
 // cmd/cgo), says it in prose ("by hand for the parity tests"), or names a tool the root does not hold, is withheld and
 // counted, as every generated file was before, so a name that cannot be resolved fails toward withholding.

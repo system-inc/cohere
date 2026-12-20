@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for S1035, copied unchanged from
 // simple/s1035/testdata/go1.0/CheckRedundantCanonicalHeaderKey into testdata/src/CheckRedundantCanonicalHeaderKey with
 // its golden file. The go1.0 folder sets the language version of staticcheck's run, which S1035 never reads, so the
-// fixture loads from a tree laid out by import path as the house's fixtures do.
+// fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckRedundantCanonicalHeaderKey"
 
 // Every `//@ diag(...)` note the upstream fixture holds, the port reports on the same line with a message the note

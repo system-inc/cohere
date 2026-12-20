@@ -40,9 +40,9 @@ type enteredFiles struct {
 	entered map[string]int
 }
 
-// plantedProbe is a house rule marked syntax-only, on a syntax dispatcher of its own so tests running at once never
-// share its counts, whose listener reports each string literal holding "planted", with a fix writing "grown" in its
-// place, and counts into entered each file it enters.
+// plantedProbe is a rule of our own marked syntax-only, on a syntax dispatcher of its own so tests running at once
+// never share its counts, whose listener reports each string literal holding "planted", with a fix writing "grown" in
+// its place, and counts into entered each file it enters.
 func plantedProbe(entered *enteredFiles) rule.Rule {
 	listener := &rule.Listener{
 		FileLocal:  true,

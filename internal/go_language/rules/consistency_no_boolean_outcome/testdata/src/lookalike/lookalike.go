@@ -11,7 +11,7 @@ type Matched struct {
 	Value   string
 }
 
-// Go's spelling of the acronym is not on the twins' list, and the house spells it Ok, so OK is a known miss.
+// Go's spelling of the acronym is not on the twins' list, and we spell it Ok, so OK is a known miss.
 type Status struct {
 	OK    bool
 	Value string

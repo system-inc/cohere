@@ -1,14 +1,14 @@
 // Package unencodable_binary_value is staticcheck's SA1003, a value given to encoding/binary.Write of a type the
-// package cannot encode, one with no fixed size or none it knows, ported onto staticcheck_call, the house's
-// translation of the callcheck framework the original rides.
+// package cannot encode, one with no fixed size or none it knows, ported onto staticcheck_call, our translation
+// of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1003/sa1003.go, whose rule it keeps and
 // whose message it reports word for word over the same range, the data argument's expression. It finds the data's
-// position in staticcheck's knowledge package, a table of standard library argument positions that the house ports
-// in a later wave, and reads the standard library's version, before which binary.Write could not encode a bool,
+// position in staticcheck's knowledge package, a table of standard library argument positions that we port in
+// a later wave, and reads the standard library's version, before which binary.Write could not encode a bool,
 // through staticcheck_report.StandardLibraryVersion. The registry runs the port in the original's place, under its
 // name, and the original stays only as the oracle: the parity tests beside this file run both over staticcheck's own
-// fixtures and the house's, each a module of its own Go version. staticcheck_call departs from callcheck only on calls
+// fixtures and ours, each a module of its own Go version. staticcheck_call departs from callcheck only on calls
 // binary.Write is never part of, as testdata/differences records, and the two differ in one place. The original reads
 // the version of the file the call's function is in, and the package initializer, where a package-level variable's
 // initializer runs, is in no file, so the original panics there on a value whose type holds a bool; the port reads the

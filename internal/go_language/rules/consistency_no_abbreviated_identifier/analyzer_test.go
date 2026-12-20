@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
+// The registry's entry is well formed and its name fits our naming scheme, so the rule reaches a finding line as a
 // name a reader can look up.
 func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
@@ -97,7 +97,7 @@ func TestAWordWithSeveralMeaningsIsNeverRenamed(test *testing.T) {
 	}
 }
 
-// The abbreviations go/ast, go/types and go/ir taught Go code are the house's words to spell out (#r0fa8pa,
+// The abbreviations go/ast, go/types and go/ir taught Go code are our words to spell out (#r0fa8pa,
 // #2xt6v5r), judged only where the word ends: treewords.go declares `expr`, `condExpression`, `fset` and
 // `visitorFunc`, each renamed to its one spelling, `typ`, whose expansion is Go's keyword, and `recv` and `op`, which
 // mean more than one thing, beside a struct of full words that open with the same letters (`Condition`, `Channel`,

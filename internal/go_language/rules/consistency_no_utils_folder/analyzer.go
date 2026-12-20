@@ -94,7 +94,7 @@ func bannedFolder(pass *analysis.Pass) (string, bool) {
 	return "", false
 }
 
-// replacement is the house spelling for a banned name: utilities, lowercase whatever casing the name was written in,
+// replacement is our spelling for a banned name: utilities, lowercase whatever casing the name was written in,
 // after the same leading underscores.
 func replacement(name string) string {
 	return strings.Repeat("_", len(name)-len(strings.TrimLeft(name, "_"))) + "utilities"
@@ -102,7 +102,7 @@ func replacement(name string) string {
 
 // report flags file at its start, a point rather than a range, since the finding is about the file's path and no
 // text inside the file is to blame. A finding in a generated file is reported like any other and left to the
-// checker, which withholds a house rule's findings there and counts them.
+// checker, which withholds our own rules' findings there and counts them.
 func report(pass *analysis.Pass, file *ast.File, message policy.MessageHandle, values map[string]string) {
 	pass.Report(analysis.Diagnostic{
 		Pos:      file.FileStart,

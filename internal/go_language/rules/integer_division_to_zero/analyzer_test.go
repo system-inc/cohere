@@ -13,7 +13,7 @@ import (
 // staticcheck/sa4025/testdata/go1.0/CheckIntegerDivisionEqualsZero into testdata/src/CheckIntegerDivisionEqualsZero,
 // holds the port to every `//@ diag(...)` note the original expects, and to nothing more. The go1.0 folder sets the
 // language version of staticcheck's run, which SA4025 never reads, so the fixture loads from a tree laid out by
-// import path as the house's fixtures do.
+// import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckIntegerDivisionEqualsZero")

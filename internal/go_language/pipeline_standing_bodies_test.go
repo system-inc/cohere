@@ -37,12 +37,12 @@ type heardLiterals struct {
 	inFile map[*token.File]int
 }
 
-// standingProbe is a house rule on a syntax dispatcher of its own, so tests running at once never share its counts,
-// whose listener reports each string literal holding "planted", which it hears only in a body that does not stand,
-// and each function whose name starts with Planted, at its name, which it hears even where the body stands, saying
-// how many planted literals it heard in the file before it. That count is the rule's own reading of the file, so in a
-// build that leaves a body standing, a function after it reads fewer than the host's did, and only the host's finding
-// there is right: it is the rule's own finding that the swap drops (rule.OutsideStanding).
+// standingProbe is a rule of our own on a syntax dispatcher of its own, so tests running at once never share its
+// counts, whose listener reports each string literal holding "planted", which it hears only in a body that does not
+// stand, and each function whose name starts with Planted, at its name, which it hears even where the body stands,
+// saying how many planted literals it heard in the file before it. That count is the rule's own reading of the file, so
+// in a build that leaves a body standing, a function after it reads fewer than the host's did, and only the host's
+// finding there is right: it is the rule's own finding that the swap drops (rule.OutsideStanding).
 func standingProbe(heard *heardLiterals) rule.Rule {
 	listener := &rule.Listener{
 		Nodes: []ast.Node{(*ast.FuncDecl)(nil), (*ast.BasicLit)(nil)},
@@ -84,11 +84,12 @@ type heldRepresentations struct {
 	packages map[string]*intermediate_representation.Package
 }
 
-// representationProbe is a house rule on a dispatcher over the representation of its own, which reports nothing and
-// keeps the package of platformName, the function each build's walk hands it (heldRepresentations). That package is the
-// one the build's own build_intermediate_representation result holds, which every dispatcher over the representation
-// on the package walks, so what of it is built once the run is over is what the build built. Declared PerUnit, it is
-// confined as the registry's rules on the representation are, so it builds no more of the package than they do.
+// representationProbe is a rule of our own on a dispatcher over the representation of its own, which reports nothing
+// and keeps the package of platformName, the function each build's walk hands it (heldRepresentations). That package is
+// the one the build's own build_intermediate_representation result holds, which every dispatcher over the
+// representation on the package walks, so what of it is built once the run is over is what the build built. Declared
+// PerUnit, it is confined as the registry's rules on the representation are, so it builds no more of the package than
+// they do.
 func representationProbe(held *heldRepresentations) rule.Rule {
 	listener := &rule.Listener{IntermediateRepresentation: &rule.IntermediateRepresentationListener{
 		Function: func(context *rule.Context, function *intermediate_representation.Function) {

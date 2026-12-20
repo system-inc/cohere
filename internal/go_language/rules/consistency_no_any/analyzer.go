@@ -1,7 +1,7 @@
 // Package consistency_no_any is cohere-go's rule that a declaration states the type of what it holds.
 //
 // `any`, and the empty interface it names, says a value could be anything, so the compiler checks nothing about it
-// and the next reader has to find every place it is set to learn what it really is. The house states a value's type:
+// and the next reader has to find every place it is set to learn what it really is. We state a value's type:
 // a concrete type, a small interface of the methods the code needs, or a type parameter where it truly takes any.
 //
 // A type is ours to state only when this package chose it. A method matching a method of another package, which an
@@ -54,7 +54,7 @@ var handingKinds = []ast.Node{
 // Analyzer runs the rule over one package, reporting what the syntax dispatcher's walk found for it.
 var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_any", "Flags any or interface{} written as the type of a "+
 	"parameter, result, struct field, interface method, variable or named type this package declares, a type "+
-	"argument inside one included, since the house states a value's type. Left alone: a method matching a method of "+
+	"argument inside one included, since we state a value's type. Left alone: a method matching a method of "+
 	"another package in the import graph, a value handed to a place whose type is no interface or taken from another "+
 	"package's declaration of the same type, a constraint, and a type written inside an expression.", &listener)
 

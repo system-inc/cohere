@@ -13,7 +13,7 @@ import (
 // staticcheck/sa1016/testdata/go1.0/CheckUntrappableSignal into testdata/src/CheckUntrappableSignal with both its
 // files and their golden files; the second carries its `//go:build` line beside the old `// +build` one, so gofmt
 // leaves it as it is. The go1.0 folder sets the language version of staticcheck's run, which SA1016 never reads, so
-// the fixture loads from a tree laid out by import path as the house's fixtures do, on a machine whose system the
+// the fixture loads from a tree laid out by import path as our fixtures do, on a machine whose system the
 // second file's constraint names.
 const upstream = "CheckUntrappableSignal"
 

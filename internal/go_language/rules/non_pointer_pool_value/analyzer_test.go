@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA6002, copied unchanged from
 // staticcheck/sa6002/testdata/go1.0/CheckSyncPoolValue into testdata/src/CheckSyncPoolValue. The go1.0 folder sets the
 // language version of staticcheck's run, which no part of SA6002 reads, so the fixture loads from a tree laid out by
-// import path as the house's fixtures do.
+// import path as our fixtures do.
 const upstream = "CheckSyncPoolValue"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

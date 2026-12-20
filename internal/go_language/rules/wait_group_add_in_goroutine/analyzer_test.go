@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA2000, copied unchanged from
 // staticcheck/sa2000/testdata/go1.0/CheckWaitgroupAdd into testdata/src/CheckWaitgroupAdd. The go1.0 folder sets the
 // language version of staticcheck's run, which SA2000 never reads, so the fixture loads from a tree laid out by import
-// path as the house's fixtures do.
+// path as our fixtures do.
 const upstream = "CheckWaitgroupAdd"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

@@ -13,7 +13,7 @@ import (
 // staticcheck/sa1011/testdata/go1.0/checkStdlibUsageUTF8Cutset into testdata/src/checkStdlibUsageUTF8Cutset, holds the
 // port to every `//@ diag(...)` note the original expects, and to nothing more. The go1.0 folder sets the language
 // version of staticcheck's run, which no part of SA1011 reads, so the fixture loads from a tree laid out by import
-// path as the house's fixtures do.
+// path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "checkStdlibUsageUTF8Cutset")

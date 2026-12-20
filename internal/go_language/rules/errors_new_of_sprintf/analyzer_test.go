@@ -20,7 +20,7 @@ import (
 // upstream is staticcheck's own fixture for S1028, copied unchanged from
 // simple/s1028/testdata/go1.0/CheckErrorsNewSprintf into testdata/src/CheckErrorsNewSprintf with its golden file. The
 // go1.0 folder sets the language version of staticcheck's run, which S1028 never reads, gating nothing, so the
-// fixture loads from a tree laid out by import path as the house's fixtures do.
+// fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckErrorsNewSprintf"
 
 // fixtures is every fixture package the tree holds where the original and the port agree, fixes and all:

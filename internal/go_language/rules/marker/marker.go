@@ -1,6 +1,6 @@
-// Package marker reads the reasoned marker comments that excuse a house rule's finding, `// Not parallel: <reason>`,
-// `// Ignored: <reason>`, `// Invariant: <reason>` and their kin, the one way every rule that accepts one reads it,
-// save the two named below.
+// Package marker reads the reasoned marker comments that excuse a finding of our own rules, `// Not parallel:
+// <reason>`, `// Ignored: <reason>`, `// Invariant: <reason>` and their kin, the one way every rule that accepts one
+// reads it, save the two named below.
 //
 // A marker counts only where it opens a comment line, so a sentence that merely mentions it excuses nothing, and a
 // marker with nothing after its colon is told apart from one that gives a reason, since it tells the next reader

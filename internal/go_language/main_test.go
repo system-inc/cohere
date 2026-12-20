@@ -280,8 +280,8 @@ var panickingRule = rule.Rule{
 	},
 }
 
-// everyFileRule is a planted house rule that reports at every file's package clause, so a run shows which files
-// a house rule's findings are written for and which the driver withholds as generated or copied.
+// everyFileRule is a planted rule of our own that reports at every file's package clause, so a run shows which files
+// our own rules' findings are written for and which the driver withholds as generated or copied.
 var everyFileRule = rule.Rule{
 	Name:   rule.Namespace + "consistency-report-every-file",
 	Origin: rule.OriginOwn,
@@ -297,9 +297,9 @@ var everyFileRule = rule.Rule{
 	},
 }
 
-// generatedFileRules are house rules that leave generated files to the driver, listed here because the registry does
-// not run them yet. The generated-rules-withheld case runs them over a generated file that breaks each one, so a rule
-// that skips such a file itself drops out of the lint record's withheld count and fails the case.
+// generatedFileRules are rules of our own that leave generated files to the driver, listed here because the registry
+// does not run them yet. The generated-rules-withheld case runs them over a generated file that breaks each one, so a
+// rule that skips such a file itself drops out of the lint record's withheld count and fails the case.
 var generatedFileRules = []rule.Rule{
 	concurrency_require_escape_hatch_reason.Rule,
 	consistency_no_abbreviated_identifier.Rule,
@@ -345,8 +345,9 @@ var generatedFileRules = []rule.Rule{
 	security_no_interpolated_sql_string.Rule,
 }
 
-// copiedFileRules are a planted house rule that reports every file and vet's printf, so the copied-rules-withheld
-// case shows the driver withholding and counting a house finding in a copied file while vet's finding there reports.
+// copiedFileRules are a planted rule of our own that reports every file and vet's printf, so the copied-rules-withheld
+// case shows the driver withholding and counting a finding of our own rules in a copied file while vet's finding there
+// reports.
 var copiedFileRules = []rule.Rule{everyFileRule, {
 	Name:         rule.Namespace + printf.Analyzer.Name,
 	Origin:       rule.OriginVet,
@@ -461,7 +462,7 @@ var endToEndCases = []endToEndCase{
 	{name: "workspace", exitCode: 0, verify: unchanged("third_party/lib/lib.go", "workspace")},
 	{name: "cgo", exitCode: 0, needsCgo: true},
 	{name: "build-constrained", exitCode: 1, verify: unchanged("generated.go", "build-constrained")},
-	{name: "generated-house-rule", fixture: "build-constrained", exitCode: 1, rules: []rule.Rule{everyFileRule}},
+	{name: "generated-own-rule", fixture: "build-constrained", exitCode: 1, rules: []rule.Rule{everyFileRule}},
 	{
 		name: "generated-rules-withheld", exitCode: 0, rules: generatedFileRules,
 		verify: unchanged("generated.go", "generated-rules-withheld"),

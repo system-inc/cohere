@@ -16,8 +16,8 @@
 // later in a comment. Comments are all the rule reads: a string literal is never a comment, so a test's raw-string
 // fixture holding `//lint:ignore` is left alone, and so is a block comment.
 //
-// A house rule judges our code alone: in a generated file or one marked `cohere:copied`, the driver withholds this
-// rule's findings as it does every house rule's, so an upstream copy may keep its upstream's directives.
+// Our own rules judge our code alone: in a generated file or one marked `cohere:copied`, the driver withholds this
+// rule's findings as it does those of every rule of our own, so an upstream copy may keep its upstream's directives.
 package consistency_no_foreign_suppression
 
 import (

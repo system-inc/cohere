@@ -142,7 +142,7 @@ func TestEveryFixtureFunctionIsHashed(test *testing.T) {
 }
 
 // A generated file's function, a copied file's and one without a body are left unread, each by its reason, never
-// hashed: the copied file's is withheld as every house rule withholds it.
+// hashed: the copied file's is withheld as every rule of our own withholds it.
 func TestGeneratedCopiedAndBodylessFunctionsAreUnread(test *testing.T) {
 	test.Parallel()
 	hashed := hashFixture(test)

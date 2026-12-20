@@ -20,7 +20,7 @@ func (graph *graph) embeddedField(syntax ast.Node, by types.Object) *types.Var {
 	// We need to traverse the tree to find the ast.Ident, but all the nodes we traverse should be used by the object we
 	// get once we resolve the identifier. Collect the nodes and process them once we've found the identifier.
 	pending := make([]ast.Node, 0, 4)
-	// current is where the traversal is. The original reassigns its parameter; the house never does.
+	// current is where the traversal is. The original reassigns its parameter; we never do.
 	current := syntax
 	for {
 		switch step := current.(type) {

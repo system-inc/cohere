@@ -8,7 +8,7 @@
 //
 // (an agent runs that line through `go run ./command/steward exec -- `). It writes the table whole into
 // internal/go_language/rules/vet/std_version: its packages in parts, symbols_part_<n>_generated.go, each under the
-// house's 2,000-line limit for a file, and symbols_generated.go, which joins them into standardSymbols. A part an
+// 2,000-line file length limit for a file, and symbols_generated.go, which joins them into standardSymbols. A part an
 // earlier run wrote and this one does not is removed.
 //
 // It is translated from golang.org/x/tools@v0.50.0 internal/stdlib/generate.go, whose manifest vet's stdversion pass
@@ -56,7 +56,7 @@ const joinedName = "symbols_generated.go"
 // partPattern is every part's file name, as filepath.Match reads it, so a part an earlier run wrote is found.
 const partPattern = "symbols_part_*_generated.go"
 
-// partLineLimit is the most lines a part may hold: the house's limit for a file, cohere-go's
+// partLineLimit is the most lines a part may hold: the file length limit, cohere-go's
 // consistency-no-long-file, which judges the table as it judges any file.
 const partLineLimit = 2000
 
@@ -336,7 +336,7 @@ func joinedSource(partCount int, pinned int) ([]byte, error) {
 		"import \"maps\"\n\n" +
 		"// standardSymbols is each standard-library package's exported symbols introduced after go1.0, sorted\n" +
 		"// by the name x/tools' internal/stdlib manifest gives each, with the minor version that introduced it.\n" +
-		"// Its packages are written in parts, each a file the house's limit on lines can hold, and joined here.\n" +
+		"// Its packages are written in parts, each a file the file length limit can hold, and joined here.\n" +
 		"var standardSymbols = joinedSymbols(\n")
 	for number := 1; number <= partCount; number++ {
 		fmt.Fprintf(&source, "%s,\n", partVariable(number))

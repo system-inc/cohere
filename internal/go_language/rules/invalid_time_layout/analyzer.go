@@ -1,13 +1,13 @@
 // Package invalid_time_layout is staticcheck's SA1002, a layout given as a constant to time.Parse that is not written
-// in Go's reference time, ported onto staticcheck_call, the house's translation of the callcheck framework the
+// in Go's reference time, ported onto staticcheck_call, our translation of the callcheck framework the
 // original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1002/sa1002.go, whose rule it keeps and
 // whose messages, the time package's own error, it reports word for word over the same range, the layout argument's
 // expression. It finds the layout's position in staticcheck's knowledge package, a table of standard library argument
-// positions that the house ports in a later wave. The original keeps no state from one function to the next, nor
+// positions that we port in a later wave. The original keeps no state from one function to the next, nor
 // does the port. The registry runs the port in the original's place, under its name, and the original stays only as the
-// oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ
+// oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ
 // nowhere: staticcheck_call departs from callcheck only on calls time.Parse is never part of, as
 // testdata/src/differences records.
 package invalid_time_layout

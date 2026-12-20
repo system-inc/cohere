@@ -12,7 +12,7 @@ import (
 // staticcheck's own fixture for SA5002, copied unchanged from staticcheck/sa5002/testdata/go1.0/CheckInfiniteEmptyLoop
 // into testdata/src/CheckInfiniteEmptyLoop, holds the port to every `//@ diag(...)` note the original expects, and to
 // nothing more. The go1.0 folder sets the language version of staticcheck's run, which SA5002 never reads, so the
-// fixture loads from a tree laid out by import path as the house's fixtures do.
+// fixture loads from a tree laid out by import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckInfiniteEmptyLoop")

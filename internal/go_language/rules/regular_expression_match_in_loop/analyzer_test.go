@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA6000, copied unchanged from
 // staticcheck/sa6000/testdata/go1.0/CheckRegexpMatchLoop into testdata/src/CheckRegexpMatchLoop. The go1.0 folder sets
 // the language version of staticcheck's run, which no part of SA6000 reads, so the fixture loads from a tree laid out
-// by import path as the house's fixtures do.
+// by import path as our fixtures do.
 const upstream = "CheckRegexpMatchLoop"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

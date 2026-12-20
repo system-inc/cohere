@@ -1,13 +1,13 @@
 // Package invalid_string_conversion_argument is staticcheck's SA1030, a bit size, a number base or a float format
-// given as a constant to a strconv function that the function does not accept, ported onto staticcheck_call, the
-// house's translation of the callcheck framework the original rides.
+// given as a constant to a strconv function that the function does not accept, ported onto staticcheck_call, our
+// translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1030/sa1030.go, whose rules it keeps
 // and whose messages it reports word for word over the same range, the argument's expression. It reads the position
 // of each judged argument from staticcheck's knowledge package, the table of argument positions the original reads,
 // which this wave imports as data and a later wave ports. The registry runs the port in the original's place, under its
 // name, and the original stays only as the oracle: the parity tests beside this file run both over staticcheck's own
-// fixtures and the house's. The two differ nowhere: staticcheck_call departs from callcheck only where it would panic,
+// fixtures and ours. The two differ nowhere: staticcheck_call departs from callcheck only where it would panic,
 // on calls the strconv functions are never part of, as testdata/src/differences records.
 package invalid_string_conversion_argument
 

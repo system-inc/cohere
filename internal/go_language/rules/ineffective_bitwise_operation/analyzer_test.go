@@ -22,7 +22,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), upstream...)
 }
 
-// Over staticcheck's fixture modules and the house's parity module, the original and the port find the same findings,
+// Over staticcheck's fixture modules and our parity module, the original and the port find the same findings,
 // the messages printing the operands. parity holds zeros written every way an integer literal can be, constants
 // declared as iota alone, in groups, typed, inside a function and in another file, and the operations and constants
 // the check leaves alone.

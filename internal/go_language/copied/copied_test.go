@@ -58,7 +58,7 @@ func TestReadAcceptsACopyOfTheStandardLibrary(test *testing.T) {
 }
 
 // TestReadDeclaresNothingForAFileOfOurs keeps a file that only mentions the directives, or names one after its
-// package clause, ours, so the house rules still judge it.
+// package clause, ours, so our own rules still judge it.
 func TestReadDeclaresNothingForAFileOfOurs(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -80,7 +80,7 @@ func TestReadDeclaresNothingForAFileOfOurs(test *testing.T) {
 }
 
 // TestReadRefusesAMalformedHeader is every way a header can break the grammar. Each is declared and an error, never
-// a silent pass: IsCopied is false, so the house rules report on the file again.
+// a silent pass: IsCopied is false, so our own rules report on the file again.
 func TestReadRefusesAMalformedHeader(test *testing.T) {
 	test.Parallel()
 	const until = "// cohere:until upstream ships the fix\n"

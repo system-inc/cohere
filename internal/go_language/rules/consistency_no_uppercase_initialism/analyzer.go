@@ -1,11 +1,11 @@
 // Package consistency_no_uppercase_initialism is cohere-go's rule that an initialism in a name is spelled as a
 // word.
 //
-// The house writes an initialism the way it writes any other word in a name, capitalized at its first letter only:
+// We write an initialism the way we write any other word in a name, capitalized at its first letter only:
 // `Url`, `Id`, `Json`, `Http`. A run of capitals hides where one word ends and the next begins (`JSONEncoder`), and a
 // name spelled one way here and the other way there (`userID`, `userId`) is two names to search for. Go's convention,
-// and staticcheck's ST1003, ask for the opposite, so ST1003's initialism check is off and this rule speaks for the
-// house instead.
+// and staticcheck's ST1003, ask for the opposite, so ST1003's initialism check is off and this rule speaks for
+// ours instead.
 //
 // What is someone else's keeps its spelling: a name the code only uses, a package name, a method whose name an
 // interface of another package fixes, a name a //go:linkname or cgo //export directive fixes, an Example function,
@@ -49,8 +49,8 @@ var listener = rule.Listener{
 const (
 	analyzerName = "consistency_no_uppercase_initialism"
 	doc          = "Flags a declared name holding an initialism of two or more capitals, userID, ParseURL, " +
-		"JSONEncoder or ID, and suggests it spelled as a word, userId, ParseUrl, JsonEncoder, Id, since the house " +
-		"capitalizes only an initialism's first letter. Where the name's words split is a guess, ABCart's Cart or " +
+		"JSONEncoder or ID, and suggests it spelled as a word, userId, ParseUrl, JsonEncoder, Id, since we " +
+		"capitalize only an initialism's first letter. Where the name's words split is a guess, ABCart's Cart or " +
 		"art, no spelling is suggested. Uses, package names, methods an interface of another " +
 		"package fixes, //go:linkname and cgo //export names, Example functions, screaming snake case, and a " +
 		"package-level alias, constant or variable re-exporting another package's object of the same name, " +

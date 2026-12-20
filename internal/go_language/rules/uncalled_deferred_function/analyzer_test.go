@@ -14,7 +14,7 @@ import (
 // testdata/src with their version folders kept, since both versions hold a package named deferr: go1.0's at
 // example.com/deferr, and go1.18's, whose calls instantiate a generic function. A version folder sets the language
 // version of staticcheck's run, which SA9010 never reads, and a fixture loaded outside a module may use generics, so
-// each loads from a tree laid out by import path as the house's fixtures do, the folder part of its path.
+// each loads from a tree laid out by import path as our fixtures do, the folder part of its path.
 var upstreamFixtures = []string{"go1.0/example.com/deferr", "go1.18/deferr"}
 
 // staticcheck's own fixtures hold the port to every `//@ diag(...)` note the original expects, and to nothing more.

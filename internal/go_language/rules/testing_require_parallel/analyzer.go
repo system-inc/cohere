@@ -1,6 +1,6 @@
 // Package testing_require_parallel is cohere-go's rule that a test runs in parallel unless it says why.
 //
-// Parallel is the house default: cohere spreads its work over every core, and its tests are held to the same. A
+// Parallel is our default: cohere spreads its work over every core, and its tests are held to the same. A
 // serial test runs alone while its siblings wait, and the shared state that makes it serial is what the next reader
 // needs to know before touching it, so a test that cannot be parallel says why in a comment where a reader looks.
 package testing_require_parallel

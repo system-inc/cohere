@@ -28,14 +28,14 @@ type ownGeneratorModule struct {
 	tablePackage string
 	loadFrom     string
 
-	// judged is whether the house rule's finding in table/table.go is kept rather than withheld and counted.
+	// judged is whether our own rule's finding in table/table.go is kept rather than withheld and counted.
 	judged bool
 }
 
 // generatorMain is a generator's whole source, a main package that writes nothing a test reads.
 const generatorMain = "package main\n\nfunc main() {}\n"
 
-// ownGeneratorModules are the generated files whose generator is the run's own, which a house rule judges, and every
+// ownGeneratorModules are the generated files whose generator is the run's own, which our own rules judge, and every
 // other kind of generated file, which it withholds and counts as before (#fbvjw2m).
 var ownGeneratorModules = []ownGeneratorModule{
 	{
@@ -245,9 +245,9 @@ func writeOwnGeneratorModule(test *testing.T, module ownGeneratorModule) string 
 	return root
 }
 
-// A house rule's finding in a generated file is kept when the file's header names a main package inside the run's root,
-// and withheld and counted when it names a third party's tool, says it in prose, or names a tool the root does not
-// hold, a bare name under no tools directory, a directory holding only testdata, or a package that is no main, or a
+// A finding of our own rules in a generated file is kept when the file's header names a main package inside the run's
+// root, and withheld and counted when it names a third party's tool, says it in prose, or names a tool the root does
+// not hold, a bare name under no tools directory, a directory holding only testdata, or a package that is no main, or a
 // path, a linked directory or a linked file out of the root, a linked directory out of it whose file links back in
 // included; a link to a main package inside the root is the root's own. A bare name is looked for only inside the
 // generated file's own module, so a third party's module copied inside the root, typescript-go's shape, keeps its

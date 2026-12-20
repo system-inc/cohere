@@ -1,5 +1,5 @@
-// Package consistency_no_abbreviated_file_name is cohere-go's rule that a file's name abbreviates no word the house
-// spells out, by the vocabulary cohere-go/consistency-no-abbreviated-identifier reads, policy/Abbreviations.json:
+// Package consistency_no_abbreviated_file_name is cohere-go's rule that a file's name abbreviates no word we spell
+// out, by the vocabulary cohere-go/consistency-no-abbreviated-identifier reads, policy/Abbreviations.json:
 // cfg.go, msg_printer.go and error_msg_test.go are each reported once, at the file's start (#2xt6v5r).
 //
 // A file's name is read on every path, so it is held to the words an identifier is. This is the Go form of
@@ -37,7 +37,7 @@ const Name = "cohere-go/consistency-no-abbreviated-file-name"
 // Analyzer runs the rule over one package.
 var Analyzer = &analysis.Analyzer{
 	Name: "consistency_no_abbreviated_file_name",
-	Doc: "Flags every file whose name abbreviates a word in policy/Abbreviations.json, the house vocabulary every " +
+	Doc: "Flags every file whose name abbreviates a word in policy/Abbreviations.json, the vocabulary every " +
 		"language shares, once at the file's start: the name's words, cut at its underscores with go/build's _test " +
 		"and build-constraint suffixes set aside, are judged as the camelCase identifier they spell. A generated " +
 		"file, doc.go, and a file under a vendor, third_party or testdata folder are not judged.",

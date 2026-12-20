@@ -8,7 +8,7 @@ import "maps"
 
 // standardSymbols is each standard-library package's exported symbols introduced after go1.0, sorted
 // by the name x/tools' internal/stdlib manifest gives each, with the minor version that introduced it.
-// Its packages are written in parts, each a file the house's limit on lines can hold, and joined here.
+// Its packages are written in parts, each a file the file length limit can hold, and joined here.
 var standardSymbols = joinedSymbols(
 	standardSymbolsPart1,
 	standardSymbolsPart2,

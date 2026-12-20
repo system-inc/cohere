@@ -12,7 +12,7 @@ import (
 // staticcheck's own fixture for SA1000, copied unchanged from staticcheck/sa1000/testdata/go1.0/CheckRegexps into
 // testdata/src/CheckRegexps, holds the port to every `//@ diag(...)` note the original expects, and to nothing more.
 // The go1.0 folder sets the language version of staticcheck's run, which no part of SA1000 reads, so the fixture loads
-// from a tree laid out by import path as the house's fixtures do.
+// from a tree laid out by import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckRegexps")

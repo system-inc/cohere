@@ -17,7 +17,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1004, copied unchanged from simple/s1004/testdata/go1.0/CheckBytesCompare
 // into testdata/src/CheckBytesCompare with its golden file. The go1.0 folder sets the language version of
-// staticcheck's run, which S1004 never reads, so the fixture loads from a tree laid out by import path as the house's
+// staticcheck's run, which S1004 never reads, so the fixture loads from a tree laid out by import path as our
 // fixtures do.
 const upstream = "CheckBytesCompare"
 

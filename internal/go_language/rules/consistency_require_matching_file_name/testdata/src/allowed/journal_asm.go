@@ -4,7 +4,7 @@
 
 package allowed
 
-// Any build tag names a variant, the toolchain's own words and the house's alike.
+// Any build tag names a variant, the toolchain's own words and ours alike.
 type Journal struct {
 	lines []string
 }

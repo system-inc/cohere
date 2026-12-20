@@ -1,4 +1,4 @@
-// Package allowed holds text the house writes: commas, periods, and the hyphen-minus that joins a compound word or
+// Package allowed holds text we write: commas, periods, and the hyphen-minus that joins a compound word or
 // starts a flag. None of it is a dash.
 package allowed
 
