@@ -101,7 +101,7 @@ import SwiftSyntax
  */
 public struct CorrectnessRequireResponseStatusCheck: TypedFileRule {
     public let name = "cohere-swift/correctness-require-response-status-check"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

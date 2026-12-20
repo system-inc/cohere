@@ -48,7 +48,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_require_operator_assignm
 	"and left alone otherwise.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var longFormAssignmentMessage = policy.MessageOf(Name, "longFormAssignment")
 

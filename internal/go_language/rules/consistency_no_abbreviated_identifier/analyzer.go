@@ -91,7 +91,7 @@ func newAnalyzer(dispatcher *dispatch.Syntax) *analysis.Analyzer {
 var Analyzer = newAnalyzer(dispatch.SharedSyntax())
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 // messages are the four shapes a finding takes, by the id the vocabulary names, from the message file this rule
 // shares with its TypeScript and Swift twins, so each renders the same id with the same values.

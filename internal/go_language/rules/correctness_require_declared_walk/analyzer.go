@@ -59,7 +59,7 @@ const readsFileOption = "readsFile"
 // Rule is this rule's entry in cohere-go's registry.
 var Rule = rule.Rule{
 	Name:      Name,
-	Origin:    rule.OriginHouse,
+	Origin:    rule.OriginOwn,
 	TypeAware: true,
 	Analyzer:  Analyzer,
 	// ConfiguredBy lets cohere-go list the rule as not configured rather than quiet, since it reports nothing

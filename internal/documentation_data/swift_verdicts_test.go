@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
-// swiftVerdictNames are the verdicts swift_language/HouseRuleVerdicts.json may give, the five Swift's decoding accepts.
+// swiftVerdictNames are the verdicts swift_language/SwiftPortVerdicts.json may give, the five Swift's decoding accepts.
 var swiftVerdictNames = []string{"Ported", "Port", "Compiler", "Formatter", "NotApplicable"}
 
 // swiftVerdictNamespaces are the namespaces whose rules each take one Swift verdict.
@@ -25,7 +25,7 @@ func takesSwiftVerdict(name string) bool {
 	})
 }
 
-// swiftVerdictProblems holds swift_language/HouseRuleVerdicts.json to the registered house rules: every house rule
+// swiftVerdictProblems holds swift_language/SwiftPortVerdicts.json to the registered house rules: every house rule
 // has exactly one row, every row names a registered house rule, the rows are sorted, and each verdict is one of the
 // five. It returns each problem as a sentence naming its rule, none when the catalog holds.
 func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error) {
@@ -73,13 +73,13 @@ func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error)
 	return problems, nil
 }
 
-// TestEveryRuleThatTakesASwiftVerdictHasOne holds the committed swift_language/HouseRuleVerdicts.json to the live
+// TestEveryRuleThatTakesASwiftVerdictHasOne holds the committed swift_language/SwiftPortVerdicts.json to the live
 // registry in the Go gate every landing passes (#c1x3xrp), and it is the one test that does: Swift's
-// HouseRuleVerdictsTests holds only what Swift alone can judge, so the Swift tests read nothing of
+// SwiftPortVerdictsTests holds only what Swift alone can judge, so the Swift tests read nothing of
 // internal/typescript_language/rules and a TypeScript rule's change never runs them again (#ycqg4sc).
 func TestEveryRuleThatTakesASwiftVerdictHasOne(test *testing.T) {
 	test.Parallel()
-	catalog, readError := os.ReadFile(filepath.Join(moduleRoot, "swift_language", "HouseRuleVerdicts.json"))
+	catalog, readError := os.ReadFile(filepath.Join(moduleRoot, "swift_language", "SwiftPortVerdicts.json"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -99,7 +99,7 @@ func TestEveryRuleThatTakesASwiftVerdictHasOne(test *testing.T) {
 	}
 	for _, problem := range problems {
 		test.Errorf(
-			"swift_language/HouseRuleVerdicts.json: %s; give it a row, or say why it has none in Swift",
+			"swift_language/SwiftPortVerdicts.json: %s; give it a row, or say why it has none in Swift",
 			problem,
 		)
 	}

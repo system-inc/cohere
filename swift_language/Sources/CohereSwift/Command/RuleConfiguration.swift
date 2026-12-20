@@ -19,7 +19,7 @@ import Foundation
  `file-length` `max` was silently ignored). An option may only make a rule stricter, so `file-length`'s `max`
  is read at or below the house limit and refused above it, since a looser limit is an allowance.
 
- Formatting is not configured here. Swift has one house format built into cohere-swift (`HouseSwiftFormat`),
+ Formatting is not configured here. Swift has one house format built into cohere-swift (`StandardSwiftFormat`),
  so a `format` key, at the top level or in the `swift` block, is refused by name rather than read or
  ignored: a setting that looks chosen and does nothing is worse than none.
 
@@ -229,6 +229,6 @@ public struct RuleConfiguration: Equatable, Sendable {
 
     /* Why a format key is refused, and what to do instead. */
     static func formatKeyRefusal(named key: String) -> String {
-        "\(key) configures formatting, and Swift has one house format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the house format (HouseSwiftFormat.swift)"
+        "\(key) configures formatting, and Swift has one house format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the house format (StandardSwiftFormat.swift)"
     }
 }

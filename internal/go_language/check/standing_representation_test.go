@@ -81,7 +81,7 @@ func TestOnTheCensusPathAStandingFunctionIsNeverBuilt(test *testing.T) {
 		},
 	}}
 	ruleName := rule.Namespace + "test-standing-representation"
-	confined := rule.Rule{Name: ruleName, Origin: rule.OriginHouse, Listener: listener,
+	confined := rule.Rule{Name: ruleName, Origin: rule.OriginOwn, Listener: listener,
 		Analyzer: dispatcher.RuleAnalyzer(ruleName, "standing_representation", "reports every source function",
 			listener)}
 

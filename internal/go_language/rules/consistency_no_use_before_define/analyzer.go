@@ -34,7 +34,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_use_before_define", "
 
 // Rule is this rule's entry in cohere-go's registry. It resolves each reference to the object it names, so it
 // reads types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var useBeforeDefinitionMessage = policy.MessageOf(Name, "useBeforeDefinition")
 

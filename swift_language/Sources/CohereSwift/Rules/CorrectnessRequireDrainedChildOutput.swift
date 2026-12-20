@@ -79,7 +79,7 @@ import SwiftSyntax
 public struct CorrectnessRequireDrainedChildOutput: FileRule {
     public static let ruleName = "cohere-swift/correctness-require-drained-child-output"
     public let name = Self.ruleName
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

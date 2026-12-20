@@ -79,7 +79,7 @@ import SwiftSyntax
  */
 public struct CorrectnessNoIdenticalBranches: FileRule {
     public let name = "cohere-swift/correctness-no-identical-branches"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

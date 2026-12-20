@@ -54,7 +54,7 @@ func TestADisabledDispatchedRuleNeverReachesTheResult(test *testing.T) {
 	}
 	enabled := rule.Rule{
 		Name:   rule.Namespace + "test-dispatched-enabled",
-		Origin: rule.OriginHouse,
+		Origin: rule.OriginOwn,
 		Analyzer: dispatcher.RuleAnalyzer(rule.Namespace+"test-dispatched-enabled", "dispatched_enabled",
 			"reports every function declaration", enabledListener),
 		Listener: enabledListener,
@@ -135,7 +135,7 @@ func TestADispatchedRuleTheRunLeavesOutIsNeverCalled(test *testing.T) {
 						leftOutCalls.Add(1)
 					},
 				})
-			return rule.Rule{Name: enabledName, Origin: rule.OriginHouse, Listener: enabledListener,
+			return rule.Rule{Name: enabledName, Origin: rule.OriginOwn, Listener: enabledListener,
 				Analyzer: dispatcher.RuleAnalyzer(enabledName, "enabled_syntax", "reports every declaration",
 					enabledListener)}
 		}},
@@ -168,7 +168,7 @@ func TestADispatchedRuleTheRunLeavesOutIsNeverCalled(test *testing.T) {
 						leftOutCalls.Add(1)
 					},
 				})
-			return rule.Rule{Name: enabledName, Origin: rule.OriginHouse, Listener: enabledListener,
+			return rule.Rule{Name: enabledName, Origin: rule.OriginOwn, Listener: enabledListener,
 				Analyzer: dispatcher.RuleAnalyzer(enabledName, "enabled_own", "reports every source function",
 					enabledListener)}
 		}},
@@ -264,10 +264,10 @@ func TestAListenersFailedRequirementFailsOnlyItsOwnRule(test *testing.T) {
 				}
 			}
 			failingListener, besideListener := listener([]*analysis.Analyzer{failsOnBase}), listener(nil)
-			return rule.Rule{Name: failingName, Origin: rule.OriginHouse, Listener: failingListener,
+			return rule.Rule{Name: failingName, Origin: rule.OriginOwn, Listener: failingListener,
 					Analyzer: dispatcher.RuleAnalyzer(failingName, "failing_syntax", "requires fails_on_base",
 						failingListener)},
-				rule.Rule{Name: besideName, Origin: rule.OriginHouse, Listener: besideListener,
+				rule.Rule{Name: besideName, Origin: rule.OriginOwn, Listener: besideListener,
 					Analyzer: dispatcher.RuleAnalyzer(besideName, "beside_syntax", "requires nothing",
 						besideListener)}
 		}},
@@ -293,10 +293,10 @@ func TestAListenersFailedRequirementFailsOnlyItsOwnRule(test *testing.T) {
 				}
 			}
 			failingListener, besideListener := listener([]*analysis.Analyzer{failsOnBase}), listener(nil)
-			return rule.Rule{Name: failingName, Origin: rule.OriginHouse, Listener: failingListener,
+			return rule.Rule{Name: failingName, Origin: rule.OriginOwn, Listener: failingListener,
 					Analyzer: dispatcher.RuleAnalyzer(failingName, "failing_own", "requires fails_on_base",
 						failingListener)},
-				rule.Rule{Name: besideName, Origin: rule.OriginHouse, Listener: besideListener,
+				rule.Rule{Name: besideName, Origin: rule.OriginOwn, Listener: besideListener,
 					Analyzer: dispatcher.RuleAnalyzer(besideName, "beside_own", "requires nothing", besideListener)}
 		}},
 	}
@@ -312,7 +312,7 @@ func TestAListenersFailedRequirementFailsOnlyItsOwnRule(test *testing.T) {
 					"failed and it is never started", calls)
 			}
 			// The same rule walking by itself: an analyzer of its own that requires the failing one.
-			alone := runRules(subtest, Options{}, rule.Rule{Name: failing.Name, Origin: rule.OriginHouse,
+			alone := runRules(subtest, Options{}, rule.Rule{Name: failing.Name, Origin: rule.OriginOwn,
 				Analyzer: &analysis.Analyzer{
 					Name:     "failing_alone_" + strings.ReplaceAll(testCase.name, " ", "_"),
 					Doc:      "requires fails_on_base and reports nothing",
@@ -480,10 +480,10 @@ func TestAnAnalyzerOnlyALeftOutListenerRequiresNeverRuns(test *testing.T) {
 				FileEnter: func(context *rule.Context, _ *ast.File) { reportRead(context, planted) },
 			}
 			declaringName, readingName := rule.Namespace+"test-planted-declaring", rule.Namespace+"test-planted-reading"
-			return rule.Rule{Name: declaringName, Origin: rule.OriginHouse, Listener: declaring,
+			return rule.Rule{Name: declaringName, Origin: rule.OriginOwn, Listener: declaring,
 					Analyzer: dispatcher.RuleAnalyzer(declaringName, "planted_declaring_syntax",
 						"reports every declaration", declaring)},
-				rule.Rule{Name: readingName, Origin: rule.OriginHouse, Listener: reading,
+				rule.Rule{Name: readingName, Origin: rule.OriginOwn, Listener: reading,
 					Analyzer: dispatcher.RuleAnalyzer(readingName, "planted_reading_syntax",
 						"reports reading the planted analyzer", reading)}
 		}},
@@ -515,10 +515,10 @@ func TestAnAnalyzerOnlyALeftOutListenerRequiresNeverRuns(test *testing.T) {
 				},
 			}
 			declaringName, readingName := rule.Namespace+"test-planted-declaring", rule.Namespace+"test-planted-reading"
-			return rule.Rule{Name: declaringName, Origin: rule.OriginHouse, Listener: declaring,
+			return rule.Rule{Name: declaringName, Origin: rule.OriginOwn, Listener: declaring,
 					Analyzer: dispatcher.RuleAnalyzer(declaringName, "planted_declaring_own",
 						"reports every source function", declaring)},
-				rule.Rule{Name: readingName, Origin: rule.OriginHouse, Listener: reading,
+				rule.Rule{Name: readingName, Origin: rule.OriginOwn, Listener: reading,
 					Analyzer: dispatcher.RuleAnalyzer(readingName, "planted_reading_own",
 						"reports reading the planted analyzer", reading)}
 		}},
@@ -657,7 +657,7 @@ func TestASyntaxListenersCursorIsTheNodeItIsHanded(test *testing.T) {
 				"and before %s", node, name, kind, index, before, after)})
 		},
 	}
-	reading := rule.Rule{Name: rule.Namespace + "test-reads-its-cursor", Origin: rule.OriginHouse, Listener: listener,
+	reading := rule.Rule{Name: rule.Namespace + "test-reads-its-cursor", Origin: rule.OriginOwn, Listener: listener,
 		Analyzer: dispatcher.RuleAnalyzer(rule.Namespace+"test-reads-its-cursor", "reads_its_cursor",
 			"reports what each function's cursor answers", listener)}
 	result := runRules(test, Options{}, reading)
@@ -748,7 +748,7 @@ func TestTheCursorOutsideANodeCallIsTheRulesCrash(test *testing.T) {
 			dispatcher := dispatch.NewSyntax()
 			misreadingName := rule.Namespace + "test-misreads-its-cursor"
 			misreadingListener := testCase.listener()
-			misreading := rule.Rule{Name: misreadingName, Origin: rule.OriginHouse, Listener: misreadingListener,
+			misreading := rule.Rule{Name: misreadingName, Origin: rule.OriginOwn, Listener: misreadingListener,
 				Analyzer: dispatcher.RuleAnalyzer(misreadingName, "misreads_its_cursor", "reads it outside Node",
 					misreadingListener)}
 			besideListener := &rule.Listener{
@@ -763,7 +763,7 @@ func TestTheCursorOutsideANodeCallIsTheRulesCrash(test *testing.T) {
 				},
 			}
 			besideName := rule.Namespace + "test-beside-the-misreading"
-			beside := rule.Rule{Name: besideName, Origin: rule.OriginHouse, Listener: besideListener,
+			beside := rule.Rule{Name: besideName, Origin: rule.OriginOwn, Listener: besideListener,
 				Analyzer: dispatcher.RuleAnalyzer(besideName, "beside_the_misreading", "reports every function",
 					besideListener)}
 			result := runRules(subtest, Options{}, misreading, beside)
@@ -851,10 +851,10 @@ func TestAListenersRequirementSkippedForErrorsFailsOnlyItsOwnRule(test *testing.
 	besideName := rule.Namespace + "test-beside-the-skipped"
 	requiringListener, besideListener := listener([]*analysis.Analyzer{deprecated.Analyzer}), listener(nil)
 	dispatched, runError := Run(loaded.Packages, []rule.Rule{
-		{Name: requiringName, Origin: rule.OriginHouse, Listener: requiringListener,
+		{Name: requiringName, Origin: rule.OriginOwn, Listener: requiringListener,
 			Analyzer: dispatcher.RuleAnalyzer(requiringName, "requires_deprecated", "requires fact_deprecated",
 				requiringListener)},
-		{Name: besideName, Origin: rule.OriginHouse, Listener: besideListener,
+		{Name: besideName, Origin: rule.OriginOwn, Listener: besideListener,
 			Analyzer: dispatcher.RuleAnalyzer(besideName, "beside_the_skipped", "requires nothing", besideListener)},
 	}, Options{})
 	if runError != nil {
@@ -862,13 +862,13 @@ func TestAListenersRequirementSkippedForErrorsFailsOnlyItsOwnRule(test *testing.
 	}
 	// The same two rules walking by themselves: one requiring the deprecated facts, one requiring nothing.
 	alone, aloneError := Run(loaded.Packages, []rule.Rule{
-		{Name: requiringName, Origin: rule.OriginHouse, Analyzer: &analysis.Analyzer{
+		{Name: requiringName, Origin: rule.OriginOwn, Analyzer: &analysis.Analyzer{
 			Name:     "requires_deprecated_alone",
 			Doc:      "requires fact_deprecated and reports nothing",
 			Requires: []*analysis.Analyzer{deprecated.Analyzer},
 			Run:      func(*analysis.Pass) (any, error) { return nil, nil },
 		}},
-		{Name: besideName, Origin: rule.OriginHouse, Analyzer: &analysis.Analyzer{
+		{Name: besideName, Origin: rule.OriginOwn, Analyzer: &analysis.Analyzer{
 			Name: "beside_the_skipped_alone",
 			Doc:  "requires nothing and reports nothing",
 			Run:  func(*analysis.Pass) (any, error) { return nil, nil },

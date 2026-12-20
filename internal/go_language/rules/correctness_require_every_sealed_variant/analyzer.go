@@ -60,7 +60,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_every_sealed_var
 	"other type.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. It asks implementation and identity of the variants' types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var missingVariantMessage = policy.MessageOf(Name, "missingVariant")
 

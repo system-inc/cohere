@@ -69,7 +69,7 @@ func plantedProbe(entered *enteredFiles) rule.Rule {
 	}
 	analyzer := dispatch.NewSyntax().RuleAnalyzer(plantedProbeName, "probe_planted", "reports each planted literal",
 		listener)
-	return rule.Rule{Name: plantedProbeName, Origin: rule.OriginHouse, Analyzer: analyzer, Listener: listener}
+	return rule.Rule{Name: plantedProbeName, Origin: rule.OriginOwn, Analyzer: analyzer, Listener: listener}
 }
 
 // runInheriting runs cohere-go over a copy of the syntax-inherit fixture with the registry's rules and the planted

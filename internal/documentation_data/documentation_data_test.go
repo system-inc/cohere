@@ -286,7 +286,7 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 		// The last row, so a rule no verdict needs is the likelier one removed; a verdict-carrying rule
 		// would refuse the build instead, which is the case below.
 		for index := len(entries) - 1; index >= 0; index-- {
-			if entries[index].Origin != houseOrigin {
+			if entries[index].Origin != ownOrigin {
 				return append(entries[:index], entries[index+1:]...)
 			}
 		}
@@ -305,7 +305,7 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 		"a house rule outside the scheme": func(entries []swiftRegistryEntry) []swiftRegistryEntry {
 			return append(entries, swiftRegistryEntry{
 				Name:      swiftNamespace + "/docs-data-test-rule",
-				Origin:    houseOrigin,
+				Origin:    ownOrigin,
 				TypeAware: false,
 			})
 		},
@@ -337,12 +337,12 @@ func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 	own := 0
 	for _, row := range rules.Rules {
 		switch {
-		case row.Origin == houseOrigin && row.Category == "":
+		case row.Origin == ownOrigin && row.Category == "":
 			test.Errorf("%s is a house rule with no category", row.Name)
-		case row.Origin != houseOrigin && row.Category != "":
+		case row.Origin != ownOrigin && row.Category != "":
 			test.Errorf("%s is a port and carries the category %q", row.Name, row.Category)
 		}
-		if row.Origin == houseOrigin {
+		if row.Origin == ownOrigin {
 			own++
 		}
 	}

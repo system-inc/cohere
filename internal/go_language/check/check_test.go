@@ -152,7 +152,7 @@ func runRules(test *testing.T, options Options, rules ...rule.Rule) *Result {
 
 // ownRule is analyzer as a house rule named for it.
 func ownRule(analyzer *analysis.Analyzer) rule.Rule {
-	return rule.Rule{Name: rule.Namespace + "test-" + analyzer.Name, Origin: rule.OriginHouse, Analyzer: analyzer}
+	return rule.Rule{Name: rule.Namespace + "test-" + analyzer.Name, Origin: rule.OriginOwn, Analyzer: analyzer}
 }
 
 // targetAnalyzer reports the name of every function whose name opens with Target, with a fix that renames it, and
@@ -605,14 +605,14 @@ func TestRulesThatCannotBeTiedToTheirFindingsAreRefused(test *testing.T) {
 	}{
 		{
 			name:   "no analyzer",
-			rules:  []rule.Rule{{Name: rule.Namespace + "test-empty", Origin: rule.OriginHouse}},
+			rules:  []rule.Rule{{Name: rule.Namespace + "test-empty", Origin: rule.OriginOwn}},
 			saying: "has no analyzer",
 		},
 		{
 			name: "a shared analyzer",
 			rules: []rule.Rule{
 				ownRule(quietAnalyzer),
-				{Name: rule.Namespace + "test-again", Origin: rule.OriginHouse, Analyzer: quietAnalyzer},
+				{Name: rule.Namespace + "test-again", Origin: rule.OriginOwn, Analyzer: quietAnalyzer},
 			},
 			saying: "share analyzer quiet",
 		},

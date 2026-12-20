@@ -61,7 +61,7 @@ const nodeModulesFolder = "node_modules"
 // together too, is reported then.
 //
 // A folder that mirrors another project's name, a brand or a package, keeps it by the name joining
-// policy/HouseWords.txt with its owner's page, as the census's Cloudflare and PlanetScale did, so every engine reads
+// policy/AddedWords.txt with its owner's page, as the census's Cloudflare and PlanetScale did, so every engine reads
 // it as one word. The rule offers no per-folder exemption, and a per-file finding would need a directive in every
 // file of the folder.
 //

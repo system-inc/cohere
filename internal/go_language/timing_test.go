@@ -25,7 +25,7 @@ const spinningRuleName = rule.Namespace + "consistency-spin-on-every-package"
 func newSpinningRule() rule.Rule {
 	return rule.Rule{
 		Name:   spinningRuleName,
-		Origin: rule.OriginHouse,
+		Origin: rule.OriginOwn,
 		Analyzer: &analysis.Analyzer{
 			Name: "spinoneverypackage",
 			Doc:  "spinoneverypackage spends a known amount of CPU on every package, so a timed run has a rule to bill.",

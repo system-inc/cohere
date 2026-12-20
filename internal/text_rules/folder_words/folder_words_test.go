@@ -65,7 +65,7 @@ func TestSeparated(test *testing.T) {
 		// A brand is a word, whole or as a piece.
 		{"imessage", ""},
 		{"imessagebridge", "imessage_bridge"},
-		// A house word, from policy/HouseWords.txt, is a word: a project's own name the lists lack.
+		// A house word, from policy/AddedWords.txt, is a word: a project's own name the lists lack.
 		{"micromark", ""},
 		{"staticcheck", ""},
 		// A house word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it

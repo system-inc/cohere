@@ -123,7 +123,7 @@ struct RulesJsonTests {
     /* A port names the check it ports, and a house rule names none. */
     @Test func aRuleHasAnUpstreamNameExactlyWhenItIsAPort() {
         for rule in Self.declaredRows() {
-            #expect((rule.origin == .house) == (rule.upstreamName == nil), "\(rule.name)")
+            #expect((rule.origin == .own) == (rule.upstreamName == nil), "\(rule.name)")
         }
     }
 }

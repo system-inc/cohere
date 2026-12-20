@@ -37,7 +37,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_lonely_if", "Flags an
 	&listener)
 
 // Rule is this rule's entry in cohere-go's registry. It reads only the syntax tree.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var lonelyIfMessage = policy.MessageOf(Name, "lonelyIf")
 

@@ -92,7 +92,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "security_no_interpolated_sql_string"
 	"place.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var interpolatedSqlStringMessage = policy.MessageOf(Name, "interpolatedSqlString")
 

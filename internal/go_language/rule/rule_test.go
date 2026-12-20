@@ -74,7 +74,7 @@ func TestValidateAcceptsAWellFormedRule(test *testing.T) {
 	cases := []Rule{
 		{
 			Name:      "cohere-go/performance-require-parallel-test",
-			Origin:    OriginHouse,
+			Origin:    OriginOwn,
 			TypeAware: true,
 			Analyzer:  plantedAnalyzer,
 		},
@@ -95,7 +95,7 @@ func TestValidateAcceptsAWellFormedRule(test *testing.T) {
 		},
 		{
 			Name:         "cohere-go/correctness-require-declared-walk",
-			Origin:       OriginHouse,
+			Origin:       OriginOwn,
 			Analyzer:     optionedAnalyzer,
 			ConfiguredBy: []string{"readsFile"},
 		},
@@ -140,7 +140,7 @@ func TestValidateAcceptsAWellFormedRule(test *testing.T) {
 		},
 		{
 			Name:     "cohere-go/consistency-no-label",
-			Origin:   OriginHouse,
+			Origin:   OriginOwn,
 			Analyzer: plantedAnalyzer,
 			Listener: &Listener{Nodes: []ast.Node{(*ast.LabeledStmt)(nil)}, Node: plantedNode},
 		},
@@ -153,7 +153,7 @@ func TestValidateAcceptsAWellFormedRule(test *testing.T) {
 		},
 		{
 			Name:     "cohere-go/consistency-no-shouting",
-			Origin:   OriginHouse,
+			Origin:   OriginOwn,
 			Analyzer: plantedAnalyzer,
 			Listener: &Listener{FileEnter: plantedFile, FileLocal: true, SyntaxOnly: true,
 				Requires: []*analysis.Analyzer{marker.Analyzer, inspect.Analyzer}},
@@ -176,12 +176,12 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 	}{
 		{
 			name:   "an empty name",
-			rule:   Rule{Origin: OriginHouse, Analyzer: plantedAnalyzer},
+			rule:   Rule{Origin: OriginOwn, Analyzer: plantedAnalyzer},
 			saying: "has no name",
 		},
 		{
 			name:   "a name outside the namespace",
-			rule:   Rule{Name: "cohere-swift/force-unwrapping", Origin: OriginHouse, Analyzer: plantedAnalyzer},
+			rule:   Rule{Name: "cohere-swift/force-unwrapping", Origin: OriginOwn, Analyzer: plantedAnalyzer},
 			saying: "does not start with",
 		},
 		{
@@ -191,12 +191,12 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 		},
 		{
 			name:   "the namespace alone",
-			rule:   Rule{Name: "cohere-go/", Origin: OriginHouse, Analyzer: plantedAnalyzer},
+			rule:   Rule{Name: "cohere-go/", Origin: OriginOwn, Analyzer: plantedAnalyzer},
 			saying: "the namespace alone",
 		},
 		{
 			name:   "no analyzer",
-			rule:   Rule{Name: "cohere-go/consistency-no-long-line", Origin: OriginHouse},
+			rule:   Rule{Name: "cohere-go/consistency-no-long-line", Origin: OriginOwn},
 			saying: "has no analyzer",
 		},
 		{
@@ -218,7 +218,7 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 			name: "an upstream name on a house rule",
 			rule: Rule{
 				Name:         "cohere-go/consistency-no-long-line",
-				Origin:       OriginHouse,
+				Origin:       OriginOwn,
 				UpstreamName: "lll",
 				Analyzer:     plantedAnalyzer,
 			},
@@ -340,7 +340,7 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 			name: "an option its analyzer has no flag for",
 			rule: Rule{
 				Name:         "cohere-go/correctness-require-declared-walk",
-				Origin:       OriginHouse,
+				Origin:       OriginOwn,
 				Analyzer:     optionedAnalyzer,
 				ConfiguredBy: []string{"readsFiles"},
 			},
@@ -369,7 +369,7 @@ func TestValidateSyntaxOnlyWalkRefusesAMarkThatCannotHold(test *testing.T) {
 		return &analysis.Analyzer{Name: "requiring", Doc: "requires what it is given", Run: plantedAnalyzer.Run,
 			Requires: required}
 	}
-	walking := Rule{Name: "cohere-go/consistency-no-long-line", Origin: OriginHouse,
+	walking := Rule{Name: "cohere-go/consistency-no-long-line", Origin: OriginOwn,
 		Analyzer: requiring(marker.Analyzer)}
 	if validateError := ValidateSyntaxOnlyWalk(walking); validateError != nil {
 		test.Errorf("refused a well-formed syntax-only walk: %v", validateError)

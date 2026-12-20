@@ -46,7 +46,7 @@ var Analyzer = &analysis.Analyzer{
 
 // Rule is this rule's entry in cohere-go's registry. It reads file names and the import path, which a load has
 // before any type is checked, so it reads no type information.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer}
 
 // messages are the rule's two messages, by the id file_name_words.Advice names.
 var messages = map[string]policy.MessageHandle{

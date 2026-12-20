@@ -396,7 +396,7 @@ var heldTwice = func() rule.Rule {
 	}
 	dispatch.RuleAnalyzer(rule.Namespace+"test-held-twice-syntax", "test_held_twice_syntax",
 		"the same test-only rule on the syntax walk", listener)
-	return rule.Rule{Name: rule.Namespace + "test-held-twice", Origin: rule.OriginHouse, Analyzer: analyzer,
+	return rule.Rule{Name: rule.Namespace + "test-held-twice", Origin: rule.OriginOwn, Analyzer: analyzer,
 		Listener: listener}
 }()
 
@@ -681,7 +681,7 @@ func TestStaticcheckFollowsTheToolsPasses(test *testing.T) {
 	}
 	for index, ownRule := range Own() {
 		registeredRule := registry[unusedIndex+1+index]
-		if registeredRule.Name != ownRule.Name || registeredRule.Origin != rule.OriginHouse {
+		if registeredRule.Name != ownRule.Name || registeredRule.Origin != rule.OriginOwn {
 			test.Errorf("rule %d is %q (%s), expected the house rule %q", unusedIndex+1+index, registeredRule.Name,
 				registeredRule.Origin, ownRule.Name)
 		}

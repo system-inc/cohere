@@ -40,7 +40,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "testing_require_parallel", "Flags a 
 	"package is not judged, because its body cannot be seen.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var notParallelMessage = policy.MessageOf(Name, "notParallel")
 

@@ -64,7 +64,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_empty_function", "Fla
 
 // Rule is this rule's entry in cohere-go's registry. It reads the syntax tree and its comments, and the type
 // information that tells a sealed union's marker from any other empty method.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var emptyFunctionMessage = policy.MessageOf(Name, "emptyFunction")
 

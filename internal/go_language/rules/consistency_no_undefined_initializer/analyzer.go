@@ -45,7 +45,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_undefined_initializer
 
 // Rule is this rule's entry in cohere-go's registry. It reads type information for the declared type and the
 // initializer's constant value, and to know that a false or nil is the predeclared one.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var restatedZeroValueMessage = policy.MessageOf(Name, "restatedZeroValue")
 

@@ -39,7 +39,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_else_return", "Flags 
 
 // Rule is this rule's entry in cohere-go's registry. It reads type information to tell whether an else uses a
 // variable an if's init statement declared.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var elseAfterReturnMessage = policy.MessageOf(Name, "elseAfterReturn")
 

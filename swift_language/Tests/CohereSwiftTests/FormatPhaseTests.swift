@@ -41,7 +41,7 @@ struct FormatPhaseTests {
      fit broken one argument per line with a trailing comma, the return type kept with the closing
      parenthesis, and a written-out array kept open with its trailing comma added.
      */
-    static let houseSource = #"""
+    static let standardSource = #"""
         import Foundation
 
         struct Example {
@@ -98,7 +98,7 @@ struct FormatPhaseTests {
         )
     }
 
-    @Test func aFileIsFormattedTheHouseWayWithNoSwiftFormatAnywhere() throws {
+    @Test func aFileIsFormattedTheStandardWayWithNoSwiftFormatAnywhere() throws {
         let directory = try Self.workspace(source: Self.dirtySource)
         defer { TemporaryFolder.remove(directory) }
         let file = directory.appendingPathComponent("Example.swift")
@@ -106,14 +106,14 @@ struct FormatPhaseTests {
             Issue.record("the dirty fixture was not changed")
             return
         }
-        #expect(formatted == Self.houseSource)
+        #expect(formatted == Self.standardSource)
         guard case .unchanged = FormatPhase.format(Self.parsed(file, source: formatted)) else {
             Issue.record("a second pass moved the house's own output")
             return
         }
     }
 
-    @Test func theLibraryMatchesTheToolchainFormatterGivenTheHouseSettings() throws {
+    @Test func theLibraryMatchesTheToolchainFormatterGivenTheStandardSettings() throws {
         let directory = try Self.workspace(source: Self.dirtySource)
         defer { TemporaryFolder.remove(directory) }
         let file = directory.appendingPathComponent("Example.swift")
@@ -126,7 +126,7 @@ struct FormatPhaseTests {
             "cohere-swift-house-\(UUID().uuidString).json"
         )
         defer { TemporaryFolder.remove(settings) }
-        try JSONEncoder().encode(HouseSwiftFormat.configuration).write(to: settings)
+        try JSONEncoder().encode(StandardSwiftFormat.configuration).write(to: settings)
         let toolchain = try ProcessRunner().run(
             "xcrun",
             ["swift-format", "format", "--configuration", settings.path, file.path],

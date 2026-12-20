@@ -63,7 +63,7 @@ func TestARunThatSettlesNothingHandsNoStandingBodies(test *testing.T) {
 	rules := []rule.Rule{
 		{
 			Name:   dispatchedName,
-			Origin: rule.OriginHouse,
+			Origin: rule.OriginOwn,
 			Analyzer: dispatcher.RuleAnalyzer(dispatchedName, "standing_unsettled",
 				"reports every function declaration", listener),
 			Listener: listener,

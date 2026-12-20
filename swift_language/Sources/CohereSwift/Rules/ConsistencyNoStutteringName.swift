@@ -51,7 +51,7 @@ import SwiftSyntax
  */
 public struct ConsistencyNoStutteringName: FileRule {
     public let name = "cohere-swift/consistency-no-stuttering-name"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     /*

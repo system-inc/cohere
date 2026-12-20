@@ -41,7 +41,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_no_write_only_collection
 	"it alone.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var writeOnlyCollectionMessage = policy.MessageOf(Name, "writeOnlyCollection")
 

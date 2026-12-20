@@ -43,7 +43,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_console", "Flags fmt.
 	"fmt.Fprintln given one or a *log.Logger's method, is left alone.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. It reads the types to tell fmt's Println from any other.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var consistencyNoConsoleMessage = policy.MessageOf(Name, "consistencyNoConsole")
 

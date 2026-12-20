@@ -16,7 +16,7 @@ import Foundation
  */
 public struct ConsistencyNoUtilsFileName: FileRule {
     public let name = "cohere-swift/consistency-no-utils-file-name"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

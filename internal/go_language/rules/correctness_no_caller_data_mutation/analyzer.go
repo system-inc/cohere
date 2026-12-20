@@ -45,7 +45,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_no_caller_data_mutation"
 	"reassigns or takes the address of are not judged.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var callerDataMutationMessage = policy.MessageOf(Name, "callerDataMutation")
 

@@ -73,7 +73,7 @@ func TestKnownWordsReadsTheEmbeddedFile(test *testing.T) {
 	if words.Count() < 150_000 {
 		test.Errorf("Words.txt holds %d words, fewer than en_US alone", words.Count())
 	}
-	// cgo is HouseWords.txt's, which the generator merges in.
+	// cgo is AddedWords.txt's, which the generator merges in.
 	for _, word := range []string{"format", "options", "allowed", "helpers", "workspace", "javascript", "cgo"} {
 		if !words.Has(word) {
 			test.Errorf("Words.txt lacks %q", word)

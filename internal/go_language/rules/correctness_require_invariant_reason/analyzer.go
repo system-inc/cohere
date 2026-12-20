@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_invariant_reason
 	&listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var unexplainedPanicMessage = policy.MessageOf(Name, "unexplainedPanic")
 

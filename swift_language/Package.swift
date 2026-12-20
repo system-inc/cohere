@@ -60,7 +60,7 @@ let sourceTreeModified =
  flagged two closure calls in SwiftDemangler that 6.4 accepts), and a warning on the release runner's toolchain
  only scrolls past (v0.1.0's release run, 41766910807), so a build that falls short of cohere-swift's own rule fails.
  */
-let houseSettings: [SwiftSetting] = [
+let packageSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("MemberImportVisibility"),
     .strictMemorySafety(),
@@ -108,12 +108,12 @@ let package = Package(
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 .product(name: "SwiftFormat", package: "swift-format"),
             ],
-            swiftSettings: houseSettings + (sourceTreeModified ? [.define("COHERE_SOURCE_TREE_MODIFIED")] : [])
+            swiftSettings: packageSettings + (sourceTreeModified ? [.define("COHERE_SOURCE_TREE_MODIFIED")] : [])
         ),
         .executableTarget(
             name: "CohereSwiftCommand",
             dependencies: ["CohereSwift"],
-            swiftSettings: houseSettings
+            swiftSettings: packageSettings
         ),
         /*
          The parity harness: cohere-swift beside SwiftLint and swift-format's linter, rule by rule. A separate
@@ -122,12 +122,12 @@ let package = Package(
         .executableTarget(
             name: "CohereSwiftParity",
             dependencies: ["CohereSwift"],
-            swiftSettings: houseSettings
+            swiftSettings: packageSettings
         ),
         .testTarget(
             name: "CohereSwiftTests",
             dependencies: ["CohereSwift"],
-            swiftSettings: houseSettings,
+            swiftSettings: packageSettings,
             /*
              The contract fixtures live in documentation/contract/fixtures/, outside this package, so the Go
              renderer's tests read the same files. The tests find them by walking up from their own source path

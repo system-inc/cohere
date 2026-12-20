@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "testing_no_machine_path", "Flags a s
 
 // Rule is this rule's entry in cohere-go's registry. It reads no types: a literal's text and the comments around
 // it decide everything.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var machinePathMessage = policy.MessageOf(Name, "machinePath")
 

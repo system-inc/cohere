@@ -4,15 +4,15 @@ import Testing
 @testable import CohereSwift
 
 /*
- `HouseRuleVerdicts.json` gives every TypeScript house rule (`nexus/`, `structure/`, `base/`) one Swift verdict,
+ `SwiftPortVerdicts.json` gives every TypeScript house rule (`nexus/`, `structure/`, `base/`) one Swift verdict,
  and the rule catalog (#gawdsvx) is generated from it, so the file must not drift from either registry.
  Its match to the TypeScript registry, a row for every house rule cohere-go registers and none for a rule it
- doesn't, is held by Go's TestEveryHouseRuleHasOneSwiftVerdict in internal/documentation_data, which reads the
+ doesn't, is held by Go's TestEveryRuleThatTakesASwiftVerdictHasOne in internal/documentation_data, which reads the
  live registry, so a `Name:` in a rule file the registry never registers needs no row. These tests hold what
  Swift alone can judge: the rows decode, none is named twice, they are sorted, and each Swift rule a row names is
  one cohere-swift registers.
  */
-struct HouseRuleVerdictsTests {
+struct SwiftPortVerdictsTests {
     enum Verdict: String, Decodable {
         case ported = "Ported"
         case port = "Port"
@@ -35,13 +35,13 @@ struct HouseRuleVerdictsTests {
     static func rows() throws -> [Row] {
         try JSONDecoder().decode(
             [Row].self,
-            from: Data(contentsOf: packageRoot.appendingPathComponent("HouseRuleVerdicts.json")),
+            from: Data(contentsOf: packageRoot.appendingPathComponent("SwiftPortVerdicts.json")),
         )
     }
 
     @Test func eachRuleIsNamedOnceAndTheRowsAreSorted() throws {
         let names = try Self.rows().map(\.typeScriptRule)
-        #expect(!names.isEmpty, "HouseRuleVerdicts.json holds no row")
+        #expect(!names.isEmpty, "SwiftPortVerdicts.json holds no row")
         let duplicates = Dictionary(grouping: names, by: \.self).filter { $0.value.count > 1 }.keys.sorted()
         #expect(duplicates.isEmpty, "named twice: \(duplicates)")
         #expect(names == names.sorted(), "rows are sorted by typeScriptRule")

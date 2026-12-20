@@ -51,7 +51,7 @@ type Inputs struct {
 	Rankings      map[string]library_sets.Ranking
 	RankedRules   map[string][]string
 
-	// SwiftVerdicts is swift_language/HouseRuleVerdicts.json.
+	// SwiftVerdicts is swift_language/SwiftPortVerdicts.json.
 	SwiftVerdicts []byte
 
 	// SwiftRules is swift_language/Rules.json, cohere-swift's registry as data, which a Swift test holds to

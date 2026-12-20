@@ -59,7 +59,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_any", "Flags any or i
 	"package's declaration of the same type, a constraint, and a type written inside an expression.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. It reads the types to tell whose a type is.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var anyTypeMessage = policy.MessageOf(Name, "anyType")
 

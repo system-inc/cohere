@@ -7,7 +7,7 @@ import (
 )
 
 // strayFormatReason is cohere-swift's reason for formatting nothing while a `.swift-format` is there, as
-// HouseSwiftFormat.formattingSkipped spells it.
+// StandardSwiftFormat.formattingSkipped spells it.
 const strayFormatReason = "a .swift-format is at or above the files, so formatting was skipped until it is deleted"
 
 // swiftStreamStrayFormat is the clean Swift stream as cohere-swift writes it over a package with a `.swift-format` at

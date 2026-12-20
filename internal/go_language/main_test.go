@@ -269,7 +269,7 @@ func TestPlatformStreamProblemsFindsEachKind(test *testing.T) {
 // panickingRule is a planted rule that panics on every package, so the crash path has a rule to catch.
 var panickingRule = rule.Rule{
 	Name:   rule.Namespace + "correctness-always-panics",
-	Origin: rule.OriginHouse,
+	Origin: rule.OriginOwn,
 	Analyzer: &analysis.Analyzer{
 		Name: "alwayspanics",
 		Doc:  "alwayspanics panics on every package, so cohere-go's crash path has a rule to catch.",
@@ -284,7 +284,7 @@ var panickingRule = rule.Rule{
 // a house rule's findings are written for and which the driver withholds as generated or copied.
 var everyFileRule = rule.Rule{
 	Name:   rule.Namespace + "consistency-report-every-file",
-	Origin: rule.OriginHouse,
+	Origin: rule.OriginOwn,
 	Analyzer: &analysis.Analyzer{
 		Name: "everyfile",
 		Doc:  "everyfile reports every file, so a test can see which of its findings are written.",
@@ -359,7 +359,7 @@ var copiedFileRules = []rule.Rule{everyFileRule, {
 // settings gave it reached its analyzer.
 var limitRule = rule.Rule{
 	Name:     rule.Namespace + "correctness-report-limit",
-	Origin:   rule.OriginHouse,
+	Origin:   rule.OriginOwn,
 	Analyzer: newLimitAnalyzer(),
 }
 
@@ -376,7 +376,7 @@ func newLimitAnalyzer() *analysis.Analyzer {
 // unconfiguredRule is a planted rule that reports nothing without its one option, which no setting gives it.
 var unconfiguredRule = rule.Rule{
 	Name:         rule.Namespace + "correctness-require-package-option",
-	Origin:       rule.OriginHouse,
+	Origin:       rule.OriginOwn,
 	Analyzer:     newUnconfiguredAnalyzer(),
 	ConfiguredBy: []string{"package"},
 }

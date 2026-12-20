@@ -139,10 +139,10 @@ const RankingChainsAgreement RankingKind = "ChainsAgreement"
 // the strictest value is every element any input names, once each.
 const RankingRestriction RankingKind = "Restriction"
 
-// RankingHouseDefault says the consumer chains, agreeing among themselves, set the rule's options only looser than
-// cohere:typescript's form, so cohere:typescript's form is the stricter and is kept. Chains that disagree with one
-// another are not ranked by it.
-const RankingHouseDefault RankingKind = "HouseDefault"
+// RankingTypeScriptSetForm says the consumer chains, agreeing among themselves, set the rule's options only looser
+// than cohere:typescript's form, so cohere:typescript's form is the stricter and is kept. Chains that disagree with
+// one another are not ranked by it.
+const RankingTypeScriptSetForm RankingKind = "TypeScriptSetForm"
 
 // KeyAbsence is what a rule does with an allowance key its options leave out, as the rule's own decoder and run read
 // it.
@@ -175,9 +175,9 @@ type Ranking struct {
 // code reads it, named beside the key.
 var Rankings = map[string]Ranking{
 	// Structure and Base allow @ts-expect-error with a description, and @ts-check, where cohere:adamic bans all four.
-	"@typescript-eslint/ban-ts-comment": {Kind: RankingHouseDefault},
+	"@typescript-eslint/ban-ts-comment": {Kind: RankingTypeScriptSetForm},
 	// Structure and Base allow an interface that extends one type and adds nothing, where the house allows none.
-	"@typescript-eslint/no-empty-object-type": {Kind: RankingHouseDefault},
+	"@typescript-eslint/no-empty-object-type": {Kind: RankingTypeScriptSetForm},
 	// Structure and Base allow the escape and bell bytes written as escapes, where cohere:typescript allows no
 	// control character.
 	"no-control-regex": {

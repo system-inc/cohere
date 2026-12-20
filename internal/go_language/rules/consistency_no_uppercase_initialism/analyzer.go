@@ -79,7 +79,7 @@ func newAnalyzer(dispatcher *dispatch.Syntax) *analysis.Analyzer {
 var Analyzer = newAnalyzer(dispatch.SharedSyntax())
 
 // Rule is this rule's entry in cohere-go's registry. It reads the types to tell a method an interface fixes.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var uppercaseInitialismMessage = policy.MessageOf(Name, "uppercaseInitialism")
 

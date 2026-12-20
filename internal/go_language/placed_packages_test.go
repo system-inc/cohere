@@ -266,7 +266,7 @@ func TestAPlacedFileItsConstraintsLeaveOutIsAGap(test *testing.T) {
 // package and never the workspace's own.
 var mainPanicRule = rule.Rule{
 	Name:   rule.Namespace + "correctness-panics-on-main",
-	Origin: rule.OriginHouse,
+	Origin: rule.OriginOwn,
 	Analyzer: &analysis.Analyzer{
 		Name: "panicsonmain",
 		Doc:  "panicsonmain panics on a package named main, so a placed package's crash has a rule to come from.",

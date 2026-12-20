@@ -669,7 +669,7 @@ func strictestOptions(
 		// The chains give some other form, so the row keeps nothing of its own and the allowances rank as any do.
 		options, allowanceError := intersectAllowances(name, ranking, inputs)
 		return options, RankingAllowance, allowanceError
-	case RankingHouseDefault:
+	case RankingTypeScriptSetForm:
 		if baseSetting == nil {
 			return nil, "", fmt.Errorf("%s's ranking row keeps %s's form, and %s does not turn it on", name,
 				librarySetBase, librarySetBase)

@@ -76,7 +76,7 @@ func (recorder *sourceRecorder) differs(template string, values ...any) {
 func (recorder *sourceRecorder) rule() rule.Rule {
 	return rule.Rule{
 		Name:   rule.Namespace + "correctness-read-every-file",
-		Origin: rule.OriginHouse,
+		Origin: rule.OriginOwn,
 		Analyzer: &analysis.Analyzer{
 			Name: "readeveryfile",
 			Doc:  "readeveryfile reads every file through pass.ReadFile, so a test can see what a rule reads.",

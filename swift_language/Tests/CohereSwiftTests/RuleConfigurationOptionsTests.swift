@@ -61,8 +61,8 @@ struct RuleConfigurationOptionsTests {
         #expect(findings.first?.message.hasPrefix("This file is 11 lines, over the 10 a file may hold.") == true)
         #expect(Self.fileLengthFindings(lines: 10, configuration: configured).isEmpty)
 
-        let houseOnly = try Self.configuration(#""cohere-swift/file-length":"error""#)
-        #expect(Self.fileLengthFindings(lines: 11, configuration: houseOnly).isEmpty, "the house limit is 2,000")
+        let severityOnly = try Self.configuration(#""cohere-swift/file-length":"error""#)
+        #expect(Self.fileLengthFindings(lines: 11, configuration: severityOnly).isEmpty, "the house limit is 2,000")
     }
 
     /* JSON's 1 also casts to a boolean on Darwin, so the smallest maximum is the case that tells them apart. */

@@ -11,7 +11,7 @@
 // A name is judged one part at a time, a part being a run between two of the spelling's separators, or between a
 // lowercase letter and a capital where the spelling's case separates: a part that is a word passes, and a part that
 // splits into two or more words is the finding, with the split as the spelling it asks for. The words are policy's
-// (policy/Words.txt, cspell's lists with policy/HouseWords.txt merged in, and Brands.json's brands joined), so a word
+// (policy/Words.txt, cspell's lists with policy/AddedWords.txt merged in, and Brands.json's brands joined), so a word
 // the lists lack is a reviewed change to policy, never a carve-out here.
 package folder_words
 

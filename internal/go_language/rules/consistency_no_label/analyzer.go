@@ -31,7 +31,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_label", "Flags every 
 	"is not looking.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. A label is syntax, so the rule reads no types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var labelMessage = policy.MessageOf(Name, "label")
 
