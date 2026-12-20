@@ -116,7 +116,7 @@ strict(statuses.byStatus['Open']);`},
 // record is no acquisition is reported there (inexactRecordProperty), Adamic's pin among them, as are `any`, an
 // assertion, a class implementing the type and a type argument binding an unmarked holder. A read of the property
 // that does more than read is reported where it is (exactRecordPropertyUse), and a holder seen as a type whose
-// property is unmarked where it is put (recordSeenAsUnmarked). A marker the form doesn't admit declares nothing.
+// property is unmarked where it is put (holderSeenAsUnmarked). A marker the form doesn't admit declares nothing.
 func TestExactRecordPropertyReportsWhatItCantHold(test *testing.T) {
 	test.Parallel()
 	property := []string{"inexactRecordProperty"}
@@ -198,10 +198,10 @@ const other: { readonly byKey: Readonly<Record<string, { a: number }>> } = { byK
 			[]string{"holder.byKey"}},
 		"a holder seen as an unmarked view": {`
 const view: { readonly byKey: Readonly<Record<string, { a: number }>> } = holder;`,
-			[]string{"recordSeenAsUnmarked"}, []string{"holder"}},
+			[]string{"holderSeenAsUnmarked"}, []string{"holder"}},
 		"a holder passed as an unmarked view": {`
 declare function writesThrough(value: { readonly byKey: Readonly<Record<string, { a: number }>> }): void;
-writesThrough(holder);`, []string{"recordSeenAsUnmarked"}, []string{"holder"}},
+writesThrough(holder);`, []string{"holderSeenAsUnmarked"}, []string{"holder"}},
 		"a read off an unmarked property": {`strict(plain.byKey['k']);`, []string{"inexactArgument"},
 			[]string{"plain.byKey['k']"}},
 		"a writable property": {`
@@ -233,24 +233,46 @@ use(writable.byKey);`, []string{"misplacedExactMarker", "inexactArgument"},
 	})
 }
 
-// TestExactRecordHolderKeepsItsMarker (system_cohere_lint's review of #3b0v08n): a holder put anywhere its type
-// doesn't keep the record marked is a write path no rule sees, so it is reported where it goes (recordSeenAsUnmarked):
-// lib's `Object.values` and `Object.entries`, which take `{}`, an `any` assertion, a `for...in`, an `unknown`
-// parameter, an interface without the property, an element read by a key it can't name, a spread into a literal no
-// type marks, a rest, and a literal member typed `unknown`. A read of a known member, a test, `in`, an alias of its
-// own type, a place that keeps the marker, and `Object.keys`, whose keys are strings, keep it.
+// holderBasePrelude declares LabelBase, a named supertype of LabeledHolder, which holds a marked record, and Schema,
+// whose facts is typed by the supertype alone: a value of either is one a holder is reachable from.
+const holderBasePrelude = `interface LabelBase { readonly label: string }
+interface LabeledHolder extends LabelBase { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>> }
+interface Schema { readonly facts: LabelBase }
+declare const labelBase: LabelBase;
+declare const schema: Schema;
+`
+
+// TestExactRecordHolderKeepsItsMarker (Adamic's ruling (c) with (b)'s top types on #3b0v08n): a value from which a
+// holder of a property the contract trusts is reachable, the holder, a type a holder is assignable to, or one holding
+// either at any depth, is reported where it reaches the property unchecked: lib's reflection on it and a `for...in`
+// (reflectedHolder), a widening into a type that names nothing, an `any` assertion, an `unknown` parameter, an index
+// signature, `object` or an unconstrained type parameter (holderSeenAsUnmarked), and an `in` test for a key its type
+// doesn't name (holderKeyTested). A widening into a named type that merely lacks the property, a read of a known
+// member, a test, an alias of its own type, a place that keeps the marker, and `Object.values` whose values come back
+// typed stay quiet.
 func TestExactRecordHolderKeepsItsMarker(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, recordPropertyPrelude+holderBasePrelude, exactMarkerFiles, map[string]exactRow{
 		"members read by name, tested and aliased": {source: `const alias = holder;
 strict(alias.byKey['k']);
 const has = 'byKey' in holder;
+const labeled = 'label' in labelBase;
 const same = holder === aliased;
 const keyed = holder['byKey']['k'];
 holder;`},
 		"a shorthand under a property that keeps the marker": {source: `
 const made: { readonly holder: Holder } = { holder };`},
-		"Object.keys, whose keys are strings": {source: `const names = Object.keys(holder);`},
+		"a widening into a named type that lacks the property": {source: `declare const labeled: LabeledHolder;
+const seen: LabelBase = labeled;
+declare function takeBase(value: LabelBase): void;
+takeBase(labeled);`},
+		"Object.values whose values come back typed": {source: `declare const shelf: Readonly<Record<string, Holder>>;
+for (const held of Object.values(shelf)) strict(held.byKey['k']);`},
+		"a holder kept in a record of typed values": {source: `declare const pair: { readonly first: Holder };
+const shelf: Readonly<Record<string, Holder>> = pair;`},
+		"a type parameter constrained to the holder": {source: `
+function kept<Kept extends Holder>(value: Kept): Kept { return value; }
+kept(holder);`},
 		"a readonly field written in its constructor": {source: `class Kept {
 	readonly kept: Holder;
 	constructor(given: Holder) {
@@ -261,34 +283,62 @@ const made: { readonly holder: Holder } = { holder };`},
 take(holder);
 const list: readonly Holder[] = [holder];
 const copy: Holder = { ...holder };`},
+		"an exact property's holder where its type keeps it": {source: `
+interface Facts { readonly shape: ExactType<{ a: number }> }
+declare const facts: Facts;
+declare function takeFacts(value: Facts): void;
+takeFacts(facts);`},
 	})
-	unmarked := []string{"recordSeenAsUnmarked"}
+	widened := []string{"holderSeenAsUnmarked"}
+	reflected := []string{"reflectedHolder"}
 	at := []string{"holder"}
-	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, recordPropertyPrelude+holderBasePrelude, exactMarkerFiles, map[string]exactRow{
 		"the probe: Object.values, then a value written": {`
 for (const value of Object.values(holder)) Object.assign(value, { x: loose });
-strict(holder.byKey['x']);`, unmarked, at},
-		"the probe: an any assertion": {`Object.assign((holder as any).byKey, { x: loose });`, unmarked, at},
-		"the probe: a for...in":       {`for (const key in holder) use(key);`, unmarked, at},
-		"an unknown parameter":        {`use(holder);`, unmarked, at},
-		"Object.entries":              {`const entries = Object.entries(holder);`, unmarked, at},
-		"an interface without the property": {`
-interface Labeled extends Holder { readonly label: string }
-declare const labeled: Labeled;
-const seen: { readonly label: string } = labeled;`, unmarked, []string{"labeled"}},
+strict(holder.byKey['x']);`, reflected, []string{"Object.values(holder)"}},
+		"one level up: Object.values of a schema whose facts is a holder's supertype": {`
+for (const value of Object.values(schema)) Object.assign(value, { x: loose });`, reflected,
+			[]string{"Object.values(schema)"}},
+		"the cast to any":                       {`Object.assign((holder as any).byKey, { x: loose });`, widened, at},
+		"a pass into a function taking unknown": {`use(holder);`, widened, at},
+		"the in narrowing": {`if ('byKey' in labelBase) use(labelBase.byKey);`, []string{"holderKeyTested"},
+			[]string{"'byKey' in labelBase"}},
+		"a for...in":     {`for (const key in holder) use(key);`, reflected, at},
+		"Object.entries": {`const entries = Object.entries(holder);`, reflected, []string{"Object.entries(holder)"}},
+		"Object.keys":    {`const names = Object.keys(holder);`, reflected, []string{"Object.keys(holder)"}},
+		"Object.keys of a record of holders": {`declare const shelf: Readonly<Record<string, Holder>>;
+const names = Object.keys(shelf);`, reflected, []string{"Object.keys(shelf)"}},
+		"Reflect.ownKeys and Object.defineProperty": {`const keys = Reflect.ownKeys(schema);
+Object.defineProperty(labelBase, 'byKey', { value: {} });`, []string{"reflectedHolder", "reflectedHolder"},
+			[]string{"Object.defineProperty(labelBase, 'byKey', { value: {} })", "Reflect.ownKeys(schema)"}},
+		"an index signature, object and an unconstrained type parameter": {`
+const bag: Readonly<Record<string, unknown>> = holder;
+const thing: object = schema;
+function anyOf<Value>(value: Value): Value { return value; }
+anyOf(holder);`, []string{"holderSeenAsUnmarked", "holderSeenAsUnmarked", "holderSeenAsUnmarked"},
+			[]string{"holder", "holder", "schema"}},
 		"an element read by a key it can't name": {`declare const name: keyof Holder;
-use(holder[name]);`, unmarked, at},
-		"a spread into a literal no type marks": {`const copy = { ...holder };`, unmarked, at},
-		"a rest":                                {`const { ...rest } = holder;`, unmarked, at},
-		"a rest assigned": {`let restOf: object;
-({ ...restOf } = holder);`, unmarked, at},
+use(holder[name]);`, widened, at},
 		"a shorthand under a property typed unknown": {`
-const made: { readonly holder: unknown } = { holder };`, unmarked, at},
-		"a literal member typed unknown": {`
-const wrapper: { readonly inner: unknown } = { inner: holder };`, unmarked, at},
+const made: { readonly holder: unknown } = { holder };`, widened, at},
 		"nested in a value seen as unknown": {`
 declare const wrapped: { readonly inner: Holder };
-const seen: { readonly inner: unknown } = wrapped;`, unmarked, []string{"wrapped"}},
+const seen: { readonly inner: unknown } = wrapped;`, widened, []string{"wrapped"}},
+		"Adamic's row: a holder of a readonly ExactType property, as Nexus's facts.shape": {`
+interface Facts { readonly shape: ExactType<{ a: number }> }
+declare const facts: Facts;
+for (const value of Object.values(facts)) Object.assign(value, { x: loose });`, reflected,
+			[]string{"Object.values(facts)"}},
+		"a holder of an @exact property passed to an unknown": {`
+interface Tagged {
+	/** @exact */
+	readonly shape: { a: number };
+}
+declare const tagged: Tagged;
+use(tagged);`, widened, []string{"tagged"}},
+		"a module's own Object is no reflection, but its unknown parameter is a widening": {`
+const Object = { values: (value: unknown): unknown[] => [value] };
+const values = Object.values(holder);`, widened, at},
 	})
 }
 

@@ -118,11 +118,13 @@ func isIdentifierPartByte(character byte) bool {
 		('a' <= character && character <= 'z') || ('A' <= character && character <= 'Z')
 }
 
-// exactContractFingerprint is adamic/single-spread's ProgramFingerprint: whether the program holds an `@exact` tag or
-// an ExactType marker (programHoldsExactContract), the one thing it reads beyond a file's import closure.
+// exactContractFingerprint is adamic/single-spread's ProgramFingerprint, what it reads beyond a file's import closure:
+// whether the program holds an `@exact` tag or an ExactType marker (programHoldsExactContract), and where it does,
+// every file that may declare a holder (exactHolderFingerprint), whose names the holder set reads (exact_holders.go).
 func exactContractFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	if programHoldsExactContract(program) {
-		return sha256.Sum256([]byte("an @exact tag or an ExactType marker"))
+		holders := exactHolderFingerprint(program)
+		return sha256.Sum256(append([]byte("an @exact tag or an ExactType marker\x00"), holders[:]...))
 	}
 	return sha256.Sum256([]byte("no @exact tag and no ExactType marker"))
 }

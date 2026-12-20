@@ -105,8 +105,14 @@
         "exactRecordPropertyUse": {
             "text": "`{{property}}` holds a readonly record whose values are `ExactType`, and every holder of its type reaches the same record, so each read of it may only read: read a value by its key, pass it straight to a function declaring such a record that only reads it, or put it under another property declaring one. This use does more, and `Readonly` keeps no write through a call, an alias or a binding out, so a value written here would be read elsewhere as exact without any check. Read the values you need by key, or copy them into a record of your own."
         },
-        "recordSeenAsUnmarked": {
-            "text": "This value's `{{property}}` holds a readonly record whose values are `ExactType`, but it goes {{where}}, which doesn't keep `{{property}}` such a record, so a use through it, `Object.values` or a `for...in` among them, can write a value into the record that reads elsewhere as exact without any check. Keep it in a type that marks `{{property}}`, read the members you need off it by name, or pass only the values you need."
+        "holderSeenAsUnmarked": {
+            "text": "This value can hold, here or at some depth, a property the exact contract trusts, an `ExactType` or `@exact` property or a readonly record whose values are `ExactType`, and it goes {{where}}, after which no type shows what it holds: a reflection or a write through it would reach that property and read elsewhere as exact without any check. Keep it in a type that names what it holds, or pass only the members you need."
+        },
+        "reflectedHolder": {
+            "text": "This reflects on `{{value}}`, which can hold, here or at some depth, a property the exact contract trusts, an `ExactType` or `@exact` property or a readonly record whose values are `ExactType`. Reflection reads and writes keys no type names and hands values out as `any`, the last place the contract can see them, so a key or a value written through what it hands out would read elsewhere as exact without any check. Read the members you need by name instead."
+        },
+        "holderKeyTested": {
+            "text": "This tests `{{value}}` for `{{key}}`, a key its type doesn't name, and `{{value}}` can hold, here or at some depth, a property the exact contract trusts. The narrowing hands that property out as `unknown`, with no reflection and no cast, so a write through it would read elsewhere as exact without any check. Test a key its type names, or read the member you need by name."
         },
         "exactRecordKey": {
             "text": "This `ExactType` marks the values of a record keyed by `{{key}}`, which is or can include `symbol`, so it declares nothing: a symbol-keyed member is one the record's type can't name and a spread copies anyway. The contract admits a record keyed by `string`, `number`, a union of their literals, or a type parameter constrained to one of those. Key the record by one of those, or remove the marker."

@@ -30,9 +30,9 @@ import (
  * write in another would get past: a read of the property must be the object of a member read, neither written nor
  * deleted, a comparison or a test, a pass straight to a sealed marked record parameter (exact_record_seal.go), or a
  * value put under another such property. Anything else, `Object.assign`, an alias, a destructured binding, a pass to
- * any other call, can write a value no acquisition checked. A value of a type carrying the record, seen as a type
- * whose same-named property doesn't carry it (recordSeenAsUnmarked), is reported too, since a use through that view
- * is no use of the property.
+ * any other call, can write a value no acquisition checked. A holder of the record put where a type names the record
+ * unmarked, or names nothing at all, and reflection on any value a holder is reachable from, are reported too
+ * (exact_holders.go), since a use through either is no use of the property.
  *
  * The property's whole type may also be a type parameter of its interface, of the type alias whose type literal holds
  * it, or of a function around it, whose constraint, as written, is the marked record (exactMarkedRecordTypeParameterOf,
@@ -223,117 +223,4 @@ func exactPutUnderMarkedRecord(typeChecker *checker.Checker, reference *ast.Node
 	}
 	contextual := checker.CheckerGetContextualType(typeChecker, literal, checker.ContextFlagsNone)
 	return contextual != nil && exactMarkedRecordCarried(typeChecker, contextual, key)
-}
-
-// exactMarkedRecordShed is the name of a marked record a value of source holds (names, its exactMarkedRecordNames)
-// that target doesn't keep marked (exactMarkedRecordCarried), naming it unmarked or not at all, so a use through
-// target, `Object.values` and a `for...in` among them, reaches the record past every rule; "" when target keeps each.
-func exactMarkedRecordShed(typeChecker *checker.Checker, names []string, target *checker.Type) string {
-	for _, name := range names {
-		// No target, a place no type keeps it, carries nothing.
-		if !exactMarkedRecordCarried(typeChecker, target, name) {
-			return name
-		}
-	}
-	return ""
-}
-
-/*
- * exactHolderShed is the first marked record a holder's value at node, whose type holds names, keeps none of where
- * the value goes, and where that is, as the report says it; "" and "" when the value keeps every one. Generalized
- * from a view naming the property unmarked on system_cohere_lint's review of #3b0v08n: a holder put anywhere its type
- * doesn't keep the record marked, `{}`, `object`, `unknown`, `any`, an index signature, a type parameter or an
- * interface without it, is a write path the contract can't see, as `Object.values(holder)` taking lib's `{}`
- * overload is. These keep it:
- *
- *  - a read of a known member, `holder.name` or `holder['name']`, a call of it, a comparison or a test
- *    (exactInspectedOnly), `name in holder`, and a statement that discards it;
- *  - an unannotated const of it, of its own type, or an object pattern without a rest, whose members are read by name;
- *  - `Object.keys(holder)`, which yields its keys, strings that hold no record;
- *  - and any place whose contextual type keeps every record marked: an argument, an initializer, an assignment, a
- *    return, a literal's member or a spread into a literal, past parentheses, `!` and an assertion's own type.
- *
- * Anything else reads no type that keeps it, a `for...in` and an element read by a key it can't name among them.
- */
-func exactHolderShed(typeChecker *checker.Checker, node *ast.Node, names []string) (string, string) {
-	outer := node
-	for outer.Parent != nil && (outer.Parent.Kind == ast.KindParenthesizedExpression ||
-		outer.Parent.Kind == ast.KindNonNullExpression) {
-		outer = outer.Parent
-	}
-	parent := outer.Parent
-	if parent == nil || len(names) == 0 {
-		return "", ""
-	}
-	switch parent.Kind {
-	case ast.KindPropertyAccessExpression, ast.KindCallExpression:
-		if parent.Expression() == outer {
-			return "", ""
-		}
-	case ast.KindElementAccessExpression:
-		if parent.Expression() == outer {
-			if argument := parent.AsElementAccessExpression().ArgumentExpression; argument != nil &&
-				ast.IsStringOrNumericLiteralLike(argument) {
-				return "", ""
-			}
-			return names[0], "where a key it can't name reads it"
-		}
-	case ast.KindExpressionStatement:
-		return "", ""
-	case ast.KindVariableDeclaration:
-		if parent.Initializer() == outer && parent.Type() == nil && exactHolderPatternKeeps(parent.Name()) {
-			return "", ""
-		}
-	case ast.KindBinaryExpression:
-		// A plain assignment's target is written, not put anywhere: what it acquires is the flow walker's to judge.
-		binary := parent.AsBinaryExpression()
-		if binary.OperatorToken.Kind == ast.KindEqualsToken && binary.Left == outer ||
-			binary.OperatorToken.Kind == ast.KindInKeyword && binary.Right == outer ||
-			binary.OperatorToken.Kind == ast.KindEqualsToken && binary.Right == outer &&
-				ast.SkipParentheses(binary.Left).Kind == ast.KindObjectLiteralExpression &&
-				exactHolderPatternKeeps(ast.SkipParentheses(binary.Left)) {
-			return "", ""
-		}
-	}
-	if exactInspectedOnly(outer) {
-		return "", ""
-	}
-	if reader, argument := exactObjectReader(typeChecker, parent); reader == "keys" && argument == outer {
-		return "", ""
-	}
-	// A shorthand's name is its value, and the checker gives it the type its literal's property wants.
-	contextual := checker.CheckerGetContextualType(typeChecker, outer, checker.ContextFlagsNone)
-	name := exactMarkedRecordShed(typeChecker, names, contextual)
-	if name == "" {
-		return "", ""
-	}
-	if contextual == nil {
-		return name, "where no type keeps it"
-	}
-	return name, "where `" + typeChecker.TypeToString(contextual) + "` is wanted"
-}
-
-// exactHolderPatternKeeps is whether a binding's name or an assignment's target, holding a holder whole, keeps every
-// record it holds marked: a name, which takes the holder's own type, or an object pattern without a rest, whose
-// members are read by name and each judged there. An array pattern or a rest takes what no type keeps marked.
-func exactHolderPatternKeeps(pattern *ast.Node) bool {
-	switch pattern.Kind {
-	case ast.KindIdentifier:
-		return true
-	case ast.KindObjectBindingPattern:
-		for _, element := range pattern.AsBindingPattern().Elements.Nodes {
-			if element.AsBindingElement().DotDotDotToken != nil {
-				return false
-			}
-		}
-		return true
-	case ast.KindObjectLiteralExpression:
-		for _, member := range pattern.AsObjectLiteralExpression().Properties.Nodes {
-			if member.Kind == ast.KindSpreadAssignment {
-				return false
-			}
-		}
-		return true
-	}
-	return false
 }
