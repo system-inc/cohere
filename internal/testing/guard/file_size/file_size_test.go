@@ -357,7 +357,7 @@ var productDataFiles = []productDataFile{
 		ceilingKilobytes: 1460,
 		reason: "The folder-words rule's dictionary, embedded by policy/words.go and compiled into cohere-swift; " +
 			"its generator, policy/tools/generate_words/generate_words.mjs, is Node, merging two npm cspell " +
-			"dictionaries with HouseWords.txt.",
+			"dictionaries with AddedWords.txt.",
 	},
 	{
 		path:             "internal/typescript_language/option_schema/schemas.json",

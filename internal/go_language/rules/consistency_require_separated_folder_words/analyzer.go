@@ -17,7 +17,7 @@
 // its module's root is not judged by its folder, whose name is the module's (typescript-go's tsoptions shim is one).
 // A finding in a file that declares itself `cohere:copied` is withheld by the engine, not the rule, as every house
 // rule's is there, so a copied package such as x/tools' analysistest needs nothing. A project's own name the lists
-// lack, such as staticcheck's or the micromark library's, is a word: it joins policy/HouseWords.txt with its reason,
+// lack, such as staticcheck's or the micromark library's, is a word: it joins policy/AddedWords.txt with its reason,
 // and every engine reads it. Any other folder that keeps another project's name that is no word, such as the external
 // tests beside x/tools' driverutil, keeps it through the house suppression, a file-ignore in the file the finding is
 // at. The finding sits at that file's start, about the file's place rather than any line of it, and a line directive

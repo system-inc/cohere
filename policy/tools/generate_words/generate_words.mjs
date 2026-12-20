@@ -17,8 +17,8 @@
  *
  * A word is kept when it is ASCII letters alone, lowercased, so `'tis`, `café` and `x86` drop and `Paris` reads as
  * `paris`. A software-terms line opening with `!` is a word cspell forbids, and is skipped; the `*` around a
- * compound part (`*Auth*`) and a leading `~` or `+` are cspell's markers, not part of the word. The house's own
- * supplement, policy/HouseWords.txt, is merged in last.
+ * compound part (`*Auth*`) and a leading `~` or `+` are cspell's markers, not part of the word. The added
+ * words, policy/AddedWords.txt, are merged in last.
  */
 
 import * as NodeFileSystem from 'node:fs';
@@ -131,30 +131,30 @@ for(const file of softwareFiles) {
 }
 
 /*
- * HouseWords.txt is the house's own supplement: words the lists lack, each with its reason, reviewed like any policy
+ * AddedWords.txt is our own supplement: words the lists lack, each with its reason, reviewed like any policy
  * change. A word the lists already hold is refused, so the supplement never outlives a dictionary that caught up.
  */
-const houseWordsPath = NodePath.join(policyDirectory, 'HouseWords.txt');
-let houseWordCount = 0;
-let previousHouseWord = '';
-for(const [index, line] of NodeFileSystem.readFileSync(houseWordsPath, 'utf8').split('\n').entries()) {
+const addedWordsPath = NodePath.join(policyDirectory, 'AddedWords.txt');
+let addedWordCount = 0;
+let previousAddedWord = '';
+for(const [index, line] of NodeFileSystem.readFileSync(addedWordsPath, 'utf8').split('\n').entries()) {
     if(line === '' || line.startsWith('#')) {
         continue;
     }
     const match = /^([a-z]+) # \S.*$/.exec(line);
     if(!match) {
-        throw new Error(`HouseWords.txt line ${index + 1} is not a lowercase word, a space and a # reason: ${line}`);
+        throw new Error(`AddedWords.txt line ${index + 1} is not a lowercase word, a space and a # reason: ${line}`);
     }
     const word = match[1];
-    if(word <= previousHouseWord) {
-        throw new Error(`HouseWords.txt line ${index + 1}, ${word}, does not come after ${previousHouseWord}`);
+    if(word <= previousAddedWord) {
+        throw new Error(`AddedWords.txt line ${index + 1}, ${word}, does not come after ${previousAddedWord}`);
     }
     if(words.has(word)) {
-        throw new Error(`HouseWords.txt line ${index + 1}, ${word}, is in the lists already; remove it`);
+        throw new Error(`AddedWords.txt line ${index + 1}, ${word}, is in the lists already; remove it`);
     }
-    previousHouseWord = word;
+    previousAddedWord = word;
     words.add(word);
-    houseWordCount++;
+    addedWordCount++;
 }
 
 const englishLicense = readLicense(englishDirectory, englishPackage.name);
@@ -170,7 +170,7 @@ const header = [
     `#     ${englishLicense.copyright}`,
     `# From ${softwarePackage.name} ${softwarePackage.version}, under the MIT License:`,
     `#     ${softwareLicense.copyright}`,
-    `# With the house's own words, ${houseWordCount} from policy/HouseWords.txt, each with its reason there.`,
+    `# With the added words, ${addedWordCount} from policy/AddedWords.txt, each with its reason there.`,
     '# The license texts are in policy/Words.NOTICE.',
 ];
 NodeFileSystem.writeFileSync(NodePath.join(policyDirectory, 'Words.txt'), [...header, ...sorted].join('\n') + '\n');
