@@ -1611,6 +1611,7 @@
                 "nexus/consistency-require-adapter-name",
                 "nexus/consistency-require-api-function-export-name",
                 "nexus/consistency-require-assert-reason",
+                "nexus/consistency-require-boolean-name",
                 "nexus/consistency-require-constant-casing",
                 "nexus/consistency-require-identifier-casing",
                 "nexus/consistency-require-kebab-case-folder-name",
@@ -2178,7 +2179,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 147,
+            "written": 148,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2241,7 +2242,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 201,
+            "written": 202,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2347,7 +2348,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 201,
+            "written": 202,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2606,6 +2607,7 @@
                 "nexus/consistency-require-adapter-name",
                 "nexus/consistency-require-api-function-export-name",
                 "nexus/consistency-require-assert-reason",
+                "nexus/consistency-require-boolean-name",
                 "nexus/consistency-require-constant-casing",
                 "nexus/consistency-require-identifier-casing",
                 "nexus/consistency-require-kebab-case-folder-name",
@@ -3150,7 +3152,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 186,
+            "written": 187,
             "consumers": [
                 {
                     "chain": "the Structure chain",

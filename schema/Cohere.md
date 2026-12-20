@@ -662,7 +662,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>nexus</code>, 92 rules</summary>
+<details><summary><code>nexus</code>, 93 rules</summary>
 
 - `nexus/boundary-no-internal-import`
 - `nexus/boundary-no-nexus-outside-import`
@@ -698,6 +698,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/consistency-require-adapter-name`
 - `nexus/consistency-require-api-function-export-name`
 - `nexus/consistency-require-assert-reason`
+- `nexus/consistency-require-boolean-name`
 - `nexus/consistency-require-constant-casing`
 - `nexus/consistency-require-identifier-casing`
 - `nexus/consistency-require-kebab-case-folder-name`
