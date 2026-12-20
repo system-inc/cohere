@@ -107,33 +107,60 @@ func linksSharedAt(repository string, directory string, link project.Gitlink) (b
 }
 
 // sharedSubmoduleAt is the shared checkout of link's pin, read-only, made from repository, the submodule's repository
-// in the checkout of main's git directory, when there is none. One whose head isn't the pin is retired and made again,
-// never used. It is made under a making name beside it and renamed into place, so two hands making the same pin at
-// once leave one whole checkout: the second's rename fails, and it retires its own.
+// in the checkout of main's git directory, when there is none. One is linked only when its head is the pin and git sees
+// nothing changed or added in it (sharedStale): a file changed by hand under the right head would otherwise be built
+// against by every worktree. One that fails that, or whose head can't be read, is made again beside it and swapped in,
+// so the hands reading through it lose it for the length of two renames, never of a whole checkout's making, and the
+// old one is retired. A new one is made under a making name and renamed into place by the kernel, which refuses a
+// folder already there, so two hands making the same pin at once leave one whole checkout; the second retires its
+// own. Every time it is linked its folder's time is set to now (keepShared), so a pin ages by when it was last linked.
 func sharedSubmoduleAt(repository string, link project.Gitlink) (string, error) {
 	folder, folderError := sharedSubmoduleFolder(link)
 	if folderError != nil {
 		return "", folderError
 	}
 	shared := filepath.Join(folder, link.Pin)
-	held, heldError := sharedHeldPin(shared)
+	stale, staleError := sharedStale(shared, link.Pin)
 	switch {
-	case heldError == nil && held == link.Pin:
-		return shared, makeReadOnly(shared)
-	case heldError == nil:
-		fmt.Fprintf(
-			streams.Errors,
-			"steward: the shared %s is at %s, not its pin %s, so it is retired and made again\n",
-			shared,
-			shortCommit(held),
-			shortCommit(link.Pin),
-		)
-		if retireError := retireSharedSubmodule(repository, shared); retireError != nil {
+	case errors.Is(staleError, fs.ErrNotExist):
+	case staleError != nil:
+		return "", staleError
+	case stale == "":
+		return shared, keepShared(shared)
+	default:
+		fmt.Fprintf(streams.Errors, "steward: the shared %s %s, so it is made again beside it and swapped in\n",
+			shared, stale)
+	}
+	making, makingError := makeSharedBeside(repository, folder, link)
+	if makingError != nil {
+		return "", makingError
+	}
+	if stale != "" {
+		return shared, swapShared(repository, folder, making, shared, link.Pin)
+	}
+	// Renamed by the kernel, which refuses a folder already there that holds anything, as another hand's whole checkout
+	// does; git's own worktree move would move this one into it instead. Then git is told where its worktree is now.
+	if renameError := os.Rename(making, shared); renameError != nil {
+		// Another hand renamed its own into place first: this one is retired, and theirs is read as any other is.
+		if retireError := retireSharedSubmodule(repository, making); retireError != nil {
 			return "", retireError
 		}
-	case !errors.Is(heldError, fs.ErrNotExist):
-		return "", heldError
+		if theirs, theirsError := sharedStale(shared, link.Pin); theirsError != nil || theirs != "" {
+			return "", fmt.Errorf("renaming the shared checkout into %s: %w", shared, renameError)
+		}
+		return shared, keepShared(shared)
 	}
+	if repairError := repairShared(repository, shared); repairError != nil {
+		return "", repairError
+	}
+	fmt.Fprintf(streams.Errors, "steward: made the shared checkout of %s at its pin %s, read-only, at %s\n", link.Path,
+		shortCommit(link.Pin), shared)
+	return shared, keepShared(shared)
+}
+
+// makeSharedBeside makes a checkout of link's pin from repository under a making name in folder, beside where the
+// shared one is kept, and returns its path.
+func makeSharedBeside(repository string, folder string, link project.Gitlink) (string, error) {
 	if holdError := submoduleHoldsPin(repository, link); holdError != nil {
 		return "", holdError
 	}
@@ -147,51 +174,93 @@ func sharedSubmoduleAt(repository string, link project.Gitlink) (string, error) 
 		return "", fmt.Errorf("making the shared checkout of %s at %s from %s: %w\n%s", link.Path,
 			shortCommit(link.Pin), repository, gitCombinedError, output)
 	}
-	// Renamed by the kernel, which refuses a folder already there that holds anything, as another hand's whole checkout
-	// does; git's own worktree move would move this one into it instead. Then git is told where its worktree is now.
-	if renameError := os.Rename(making, shared); renameError != nil {
-		// Another hand renamed its own into place first: this one is retired, and theirs is read as any other is.
-		if retireError := retireSharedSubmodule(repository, making); retireError != nil {
-			return "", retireError
-		}
-		if held, heldError := sharedHeldPin(shared); heldError != nil || held != link.Pin {
-			return "", fmt.Errorf("renaming the shared checkout into %s: %w", shared, renameError)
-		}
-		return shared, makeReadOnly(shared)
-	}
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "repair",
-		shared); gitCombinedError != nil {
-		return "", fmt.Errorf("telling %s its shared checkout is at %s: %w\n%s", repository, shared, gitCombinedError,
-			output)
-	}
-	fmt.Fprintf(streams.Errors, "steward: made the shared checkout of %s at its pin %s, read-only, at %s\n", link.Path,
-		shortCommit(link.Pin), shared)
-	return shared, makeReadOnly(shared)
+	return making, nil
 }
 
-// sharedHeldPin is the commit the shared checkout at shared has checked out, or fs.ErrNotExist when there is none.
-func sharedHeldPin(shared string) (string, error) {
+// swapShared puts making, a whole checkout of pin, in the place of shared, one that can't be linked: shared is
+// renamed aside first, then making into its place, each a rename, and git is told where both are now. The one aside
+// is retired; one git can't retire, as a checkout whose git directory a crash broke, is left aside, said, for its
+// owner. Another hand that swapped its own in first is left in place, and this one retired.
+func swapShared(repository string, folder string, making string, shared string, pin string) error {
+	if theirs, theirsError := sharedStale(shared, pin); theirsError == nil && theirs == "" {
+		if retireError := retireSharedSubmodule(repository, making); retireError != nil {
+			return retireError
+		}
+		return keepShared(shared)
+	}
+	aside := filepath.Join(folder, sharedMakingPrefix+"retired-"+strconv.Itoa(os.Getpid())+"-"+
+		strconv.FormatInt(time.Now().UnixNano(), 10))
+	if renameError := os.Rename(shared, aside); renameError != nil && !errors.Is(renameError, fs.ErrNotExist) {
+		return fmt.Errorf("moving the shared %s aside to make it again: %w", shared, renameError)
+	}
+	if renameError := os.Rename(making, shared); renameError != nil {
+		return fmt.Errorf("renaming the shared checkout made again into %s: %w", shared, renameError)
+	}
+	if repairError := repairShared(repository, shared); repairError != nil {
+		return repairError
+	}
+	if _, statError := os.Lstat(aside); statError == nil {
+		// Ignored: an aside git can't repair is retired below or left, said either way.
+		_ = repairShared(repository, aside)
+		if retireError := retireSharedSubmodule(repository, aside); retireError != nil {
+			fmt.Fprintf(streams.Errors, "steward: left %s aside, which couldn't be retired: %v\n", aside, retireError)
+		}
+	}
+	fmt.Fprintf(streams.Errors, "steward: made the shared %s again at its pin %s\n", shared, shortCommit(pin))
+	return keepShared(shared)
+}
+
+// repairShared tells repository, the submodule's repository, that its worktree is now at shared, after a rename.
+func repairShared(repository string, shared string) error {
+	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "repair",
+		shared); gitCombinedError != nil {
+		return fmt.Errorf("telling %s its shared checkout is at %s: %w\n%s", repository, shared, gitCombinedError,
+			output)
+	}
+	return nil
+}
+
+// sharedStale says why the shared checkout at shared can't be linked at pin, empty when it can: its head isn't pin,
+// its head can't be read, or git sees a file changed, added or left untracked in it. It returns fs.ErrNotExist when
+// there is no checkout there.
+func sharedStale(shared string, pin string) (string, error) {
 	if _, statError := os.Lstat(shared); statError != nil {
 		return "", statError
 	}
 	held, gitOutputError := gitOutput(shared, "rev-parse", "HEAD")
 	if gitOutputError != nil {
-		return "", fmt.Errorf("reading the shared %s's head: %w", shared, gitOutputError)
+		return fmt.Sprintf("has a head that can't be read (%v)", gitOutputError), nil
 	}
-	return held, nil
+	if held != pin {
+		return fmt.Sprintf("is at %s, not its pin %s", shortCommit(held), shortCommit(pin)), nil
+	}
+	changes, statusError := gitOutput(shared, "status", "--porcelain", "--untracked-files=all")
+	if statusError != nil {
+		return fmt.Sprintf("has a status that can't be read (%v)", statusError), nil
+	}
+	if changes != "" {
+		return "holds files git sees changed or added: " + strings.ReplaceAll(changes, "\n", ", "), nil
+	}
+	return "", nil
 }
 
-// makeReadOnly takes the write permission off every folder and file of the checkout at shared, so a build, a fix or a
-// formatter run through any worktree's link can't change what every worktree reads. A checkout whose own folder is
-// read-only already was made so whole, and is left as it is.
+// keepShared makes the checkout at shared read-only (makeReadOnly) and sets its folder's time to now, which is when a
+// worktree last linked it, so a pin linked a minute ago is never retired as old (retireUnlinkedSharedSubmodules).
+func keepShared(shared string) error {
+	if readOnlyError := makeReadOnly(shared); readOnlyError != nil {
+		return readOnlyError
+	}
+	now := time.Now()
+	if changeTimesError := os.Chtimes(shared, now, now); changeTimesError != nil {
+		return fmt.Errorf("marking when the shared %s was last linked: %w", shared, changeTimesError)
+	}
+	return nil
+}
+
+// makeReadOnly takes the write permission off every folder and file of the checkout at shared that has it, so a
+// build, a fix or a formatter run through any worktree's link can't change what every worktree reads. Every file is
+// read each time, so one made writable inside a read-only folder is found.
 func makeReadOnly(shared string) error {
-	information, statError := os.Stat(shared)
-	if statError != nil {
-		return statError
-	}
-	if information.Mode().Perm()&0o222 == 0 {
-		return nil
-	}
 	// Its folders are changed after what they hold, so the walk can still read each.
 	folders := []string{}
 	walkError := filepath.WalkDir(shared, func(path string, entry fs.DirEntry, walkError error) error {
@@ -219,11 +288,14 @@ func makeReadOnly(shared string) error {
 	return nil
 }
 
-// withoutWrite takes the write permission off path for everyone.
+// withoutWrite takes the write permission off path for everyone, when it has any.
 func withoutWrite(path string) error {
 	information, statError := os.Lstat(path)
 	if statError != nil {
 		return statError
+	}
+	if information.Mode().Perm()&0o222 == 0 {
+		return nil
 	}
 	return os.Chmod(path, information.Mode().Perm()&^0o222)
 }
@@ -303,4 +375,33 @@ func retireUnlinkedSharedSubmodules(mainCheckout string, worktree string) {
 			fmt.Fprintf(streams.Errors, "steward: retired the shared %s, which no worktree links\n", shared)
 		}
 	}
+}
+
+// markLinkedSubmodule marks link's gitlink in the worktree's index skip-worktree when the worktree reads the submodule
+// through a link, and clears the mark when it holds a checkout of its own. git reads a link at a submodule's path as
+// the submodule replaced by a link: `git status` exits 128 ("expected submodule path not to be a symbolic link"), and
+// `git commit -a` would record the gitlink as a link, the breakage ee1660af was. Marked, git leaves the path alone,
+// and the gitlink stays what the commit holds.
+func markLinkedSubmodule(worktree string, link project.Gitlink) error {
+	information, statError := os.Lstat(filepath.Join(worktree, filepath.FromSlash(link.Path)))
+	if errors.Is(statError, fs.ErrNotExist) {
+		return nil
+	}
+	if statError != nil {
+		return statError
+	}
+	mark := "--no-skip-worktree"
+	if information.Mode()&fs.ModeSymlink != 0 {
+		mark = "--skip-worktree"
+	}
+	if output, gitCombinedError := gitCombined(
+		worktree,
+		"update-index",
+		mark,
+		"--",
+		link.Path,
+	); gitCombinedError != nil {
+		return fmt.Errorf("marking %s's submodule %s %s: %w\n%s", worktree, link.Path, mark, gitCombinedError, output)
+	}
+	return nil
 }
