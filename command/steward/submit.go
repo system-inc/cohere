@@ -55,9 +55,11 @@ const (
 // queue dropped isn't kept as a base. It is the one network read besides the push and gh. It never recurses into a
 // submodule: most of the house's worktrees link TypeScript to another checkout, which git refuses to fetch into
 // ("expected submodule path 'TypeScript' not to be a symbolic link", submit's first run on its own head), and the
-// preflight copies each submodule's pin from this repository's own checkout of it, never from a fetch.
+// preflight copies each submodule's pin from this repository's own checkout of it, never from a fetch. The queue's
+// groups are taken as GitHub holds them, forced: GitHub writes a pull request's group again when it is queued again,
+// and git refuses that rewrite of a group already fetched, which stopped every hand's submit at once.
 var submitFetchArguments = []string{"fetch", "--no-recurse-submodules", "--prune", "origin", "main",
-	"refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*"}
+	"+refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*"}
 
 // submitBranchPrefix opens the branch a pull request is pushed to when no --branch names one, and submitBranchMost is
 // the most characters that branch takes, its title's words cut at a whole word to fit.
