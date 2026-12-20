@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/differential"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // spacingAsWritten are texts whose prose holds a run of spaces or a tab within a line, each of which formats to itself
@@ -62,7 +62,7 @@ var lazyIndentations = []struct{ input, expected string }{
 // aligns to its container, and each formats to itself a second time.
 func TestParagraphLinesKeepTheirIndentation(test *testing.T) {
 	test.Parallel()
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	cases := []struct{ input, expected string }{}
 	for _, input := range indentationAsWritten {
 		cases = append(cases, struct{ input, expected string }{input, input})
@@ -97,7 +97,7 @@ func TestProseKeepsItsSpacing(test *testing.T) {
 		if !strings.Contains(input, "  ") && !strings.Contains(input, "\t") {
 			test.Errorf("%q holds no run of spaces and no tab, so it proves nothing", input)
 		}
-		formatted, formatError := Format(input, format_options.Default(), nil)
+		formatted, formatError := Format(input, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil {
 			test.Errorf("%q: %v", input, formatError)
 			continue

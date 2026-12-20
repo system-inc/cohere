@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
 	"github.com/system-inc/cohere/internal/format/yaml/unist"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -226,7 +227,7 @@ func quotedScalars(text string) ([]*unist.Node, string) {
 // its tallies; this one reads only this repository, and every difference fails it.
 func TestCorpusFormatMatchesOracle(test *testing.T) {
 	test.Parallel()
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	formatter := oracle_testing.Open(test, test.Name()).Formatter(options)
 	compared, oracleFailures, syntaxErrors, failures := 0, 0, 0, 0
 	fail := func(format string, arguments ...any) {

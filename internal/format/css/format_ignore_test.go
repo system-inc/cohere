@@ -3,7 +3,7 @@ package css
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // formatIgnoreCase is one source, css or scss, and what it formats to, which must format to itself again.
@@ -80,12 +80,12 @@ func checkFormatIgnoreCases(test *testing.T, cases []formatIgnoreCase) {
 		if testCase.scss {
 			format = FormatScss
 		}
-		formatted, formatError := format(testCase.source, format_options.Default(), nil)
+		formatted, formatError := format(testCase.source, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil || formatted != testCase.want {
 			test.Errorf("%s: formatted to %q (%v), want %q", testCase.name, formatted, formatError, testCase.want)
 			continue
 		}
-		again, againError := format(formatted, format_options.Default(), nil)
+		again, againError := format(formatted, format_testing.StandardForPrinterTests(), nil)
 		if againError != nil || again != formatted {
 			test.Errorf("%s: formatted again to %q (%v), want it unchanged", testCase.name, again, againError)
 		}

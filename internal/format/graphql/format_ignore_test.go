@@ -3,7 +3,7 @@ package graphql
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // formatIgnoreCase is one source and what it formats to, which must format to itself again.
@@ -58,12 +58,12 @@ func TestPrettierIgnoreIsAnOrdinaryComment(test *testing.T) {
 func checkFormatIgnoreCases(test *testing.T, cases []formatIgnoreCase) {
 	test.Helper()
 	for _, testCase := range cases {
-		formatted, formatError := Format(testCase.source, format_options.Default())
+		formatted, formatError := Format(testCase.source, format_testing.StandardForPrinterTests())
 		if formatError != nil || formatted != testCase.want {
 			test.Errorf("%s: formatted to %q (%v), want %q", testCase.name, formatted, formatError, testCase.want)
 			continue
 		}
-		again, againError := Format(formatted, format_options.Default())
+		again, againError := Format(formatted, format_testing.StandardForPrinterTests())
 		if againError != nil || again != formatted {
 			test.Errorf("%s: formatted again to %q (%v), want it unchanged", testCase.name, again, againError)
 		}

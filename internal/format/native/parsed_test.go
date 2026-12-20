@@ -7,7 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/estree"
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // The formatter prints a TypeScript file from the fix pass's guard's tree rather than parsing it again (#dk2502g).
@@ -20,7 +20,7 @@ import (
 // must be refused, printing what no tree prints.
 func TestFormattingFromTheGuardsTreePrintsWhatParsingAgainPrints(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	compared := 0
 	for _, fileName := range typeScriptCorpus(coheresRoot(test)) {
 		contents, readError := os.ReadFile(fileName)

@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -23,21 +24,22 @@ import (
 // To keep the package's fixtures under 50 KB (#ch4b1dj), an answer names its input and option set and no longer repeats
 // the input's text, which inputs.json holds. The fork also formats a jsonc fence of a markdown file as jsonc, and ours
 // keeps every fence as written (#jpejr6y), so its answers for fences are no longer recorded: a fence is held to the
-// same text in a fence naming no language. The trailingComma es5 set, whose 34 answers were the house set's byte for
+// same text in a fence naming no language. The trailingComma es5 set, whose 34 answers were the standard set's byte for
 // byte, keeps the 15 rows needed by the 16 of 19 mutants planted in the jsonc path that it caught, by the keep rule of
 // #ch4b1dj's cuts: its first row, and two catching rows for each mutant, one if only one.
 var jsoncDirectory = filepath.Join("testdata", "jsonc")
 
 // jsoncOptionSets are the options the recorder passed the fork under each name, spelled out so a change to the
-// defaults cannot leave these answers compared under options they were not recorded for: the house's, Prettier's
-// own defaults, and the house's under each other trailingComma a project may set. everyInput says every input is
-// answered under the set, so an input with no answer there fails; the es5 set answers only the inputs it was cut to.
+// defaults cannot leave these answers compared under options they were not recorded for: the standard format's,
+// Prettier's own defaults, and the standard format's under each other trailingComma a project may set. everyInput
+// says every input is answered under the set, so an input with no answer there fails; the es5 set answers only the
+// inputs it was cut to.
 var jsoncOptionSets = []struct {
 	name       string
 	options    format_options.Options
 	everyInput bool
 }{
-	{"house", jsoncStandardOptions("all"), true},
+	{"standard", jsoncStandardOptions("all"), true},
 	{"Prettier's defaults", format_options.Options{
 		TabWidth:        2,
 		UseTabs:         false,
@@ -50,11 +52,11 @@ var jsoncOptionSets = []struct {
 		ArrowParens:     "always",
 		EndOfLine:       "lf",
 	}, true},
-	{"house, trailingComma es5", jsoncStandardOptions("es5"), false},
-	{"house, trailingComma none", jsoncStandardOptions("none"), true},
+	{"standard, trailingComma es5", jsoncStandardOptions("es5"), false},
+	{"standard, trailingComma none", jsoncStandardOptions("none"), true},
 }
 
-// jsoncStandardOptions are format_options.Default() as the recorder passed them, with trailingComma given.
+// jsoncStandardOptions are the standard format's options as the recorder passed them, with trailingComma given.
 func jsoncStandardOptions(trailingComma string) format_options.Options {
 	return format_options.Options{
 		TabWidth:        4,
@@ -262,7 +264,7 @@ func jsoncComments(text string) []string {
 // whatever its name's case.
 func TestJsoncIsRegisteredForFiles(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	for _, name := range []string{"Cohere.jsonc", "settings.JSONC"} {
 		if !formatter.Handles(name) {
 			test.Errorf("the formatter declines %s", name)

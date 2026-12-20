@@ -9,8 +9,8 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -102,7 +102,7 @@ func speculationFormatsTheProgramsCopyOnlyWhileItIsStillTheFiles(test *testing.T
 
 	var programs programOffer
 	programs.offer(graph)
-	formatter := native.Formatter{Options: format_options.Default()}
+	formatter := native.Formatter{Options: format_testing.StandardForPrinterTests()}
 	transform := func(fileName string, text string, parsed *ast.SourceFile) (string, error) {
 		return formatter.FormatParsed(fileName, text, parsed)
 	}

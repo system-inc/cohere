@@ -22,8 +22,8 @@ import (
 // text, which inputs.json already holds, so an edited input is caught by the output it changes.
 var printerCasesDirectory = filepath.Join("testdata", "printer_cases")
 
-// printerCaseOptions are the options the recorder passed the fork but tabWidth, format_options.Default() as it
-// stood, spelled out so a change to the defaults cannot leave these answers compared under options they were not
+// printerCaseOptions are the options the recorder passed the fork but tabWidth, the standard format's as they stood,
+// spelled out so a change to the standard format cannot leave these answers compared under options they were not
 // recorded for.
 var printerCaseOptions = format_options.Options{
 	TabWidth:        4,

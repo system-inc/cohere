@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/javascript"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // The oracle for what the fork's formatter could not be asked through Options: proseWrap, which
@@ -230,7 +231,8 @@ func TestPrettierRcEmbedsJson(test *testing.T) {
 func TestPrettierRcWithoutTextToDocPrintsYaml(test *testing.T) {
 	test.Parallel()
 	text := `{"a":1}`
-	actual, printFileError := PrintFile(".prettierrc", parseFixture(test, text), text, format_options.Default(), nil)
+	actual, printFileError := PrintFile(".prettierrc", parseFixture(test, text), text,
+		format_testing.StandardForPrinterTests(), nil)
 	if printFileError != nil {
 		test.Fatal(printFileError)
 	}

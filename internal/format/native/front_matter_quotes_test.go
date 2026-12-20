@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // frontMatterQuotedValues are front matter values in each quote style, with what each holds that Prettier would
@@ -17,12 +18,15 @@ var frontMatterQuotedValues = []string{
 	`apostrophe: 'it''s'`,
 }
 
-// frontMatterQuoteOptions are the option sets the front matter quote tests run under: the house options, whose
+// frontMatterQuoteOptions are the option sets the front matter quote tests run under: the standard options, whose
 // singleQuote is true, and the same with singleQuote false, so each quote style is the one Prettier would change.
 func frontMatterQuoteOptions() map[string]format_options.Options {
-	doubleQuote := format_options.Default()
+	doubleQuote := format_testing.StandardForPrinterTests()
 	doubleQuote.SingleQuote = false
-	return map[string]format_options.Options{"house": format_options.Default(), "singleQuote false": doubleQuote}
+	return map[string]format_options.Options{
+		"standard":          format_testing.StandardForPrinterTests(),
+		"singleQuote false": doubleQuote,
+	}
 }
 
 // TestFrontMatterKeepsQuotesAsWritten formats markdown and css whose yaml front matter holds a value in each quote

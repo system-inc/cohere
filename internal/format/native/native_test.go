@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // TestUnregisteredTypesAreRefused keeps an absent printer from reading as a perfect one.
 func TestUnregisteredTypesAreRefused(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	if formatter.Handles("probe.unregistered") {
 		test.Fatal("Handles said yes to a type nothing registered")
 	}
@@ -27,7 +28,7 @@ func TestRegisteredPrinterReceivesTheOptions(test *testing.T) {
 	})
 	defer func() { mutex.Lock(); delete(printers, ".probe"); mutex.Unlock() }()
 
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	options.TabWidth = 3
 	formatted, formatError := Formatter{Options: options}.Format("A.PROBE", "x")
 	if formatError != nil {

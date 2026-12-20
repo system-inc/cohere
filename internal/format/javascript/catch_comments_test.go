@@ -3,7 +3,7 @@ package javascript
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // A comment between a block's `}` and the `catch` or `finally` after it, or ending the `catch (error) {` line,
@@ -80,7 +80,7 @@ var catchCommentFixtures = []struct {
 func TestCatchCommentsStayWhereTheyWereWritten(test *testing.T) {
 	test.Parallel()
 	for _, fixture := range catchCommentFixtures {
-		formatted, formatError := Format("Probe.ts", fixture.source, format_options.Default(), nil)
+		formatted, formatError := Format("Probe.ts", fixture.source, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil {
 			test.Errorf("%s: %v", fixture.name, formatError)
 			continue
@@ -89,7 +89,7 @@ func TestCatchCommentsStayWhereTheyWereWritten(test *testing.T) {
 			test.Errorf("%s: formatted\n%s\nwant it as written\n%s", fixture.name, formatted, fixture.source)
 			continue
 		}
-		again, formatError := Format("Probe.ts", formatted, format_options.Default(), nil)
+		again, formatError := Format("Probe.ts", formatted, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil || again != formatted {
 			test.Errorf("%s: a second pass gave %q, %v", fixture.name, again, formatError)
 		}

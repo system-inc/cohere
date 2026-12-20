@@ -1,9 +1,38 @@
 package native
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
+
+// The printers' tests format with format_testing.StandardForPrinterTests, the standard format spelled out so they
+// link no set, and it is the block cohere:typescript carries, every field of it: the fields are walked by reflection,
+// so a field Options gains is compared without anyone listing it here. This package installs the sets already, so
+// reading the block here reruns no test that didn't read a set before.
+func TestStandardForPrinterTestsIsTheStandardFormat(test *testing.T) {
+	test.Parallel()
+	standard, standardOptionsError := standardOptions()
+	if standardOptionsError != nil {
+		test.Fatal(standardOptionsError)
+	}
+	standardValue := reflect.ValueOf(standard)
+	copyValue := reflect.ValueOf(format_testing.StandardForPrinterTests())
+	// The control: Options has fields, so the walk below compares something.
+	if standardValue.NumField() == 0 {
+		test.Fatal("format_options.Options has no fields, so nothing was compared")
+	}
+	for index := range standardValue.NumField() {
+		standardField := standardValue.Field(index).Interface()
+		copyField := copyValue.Field(index).Interface()
+		if !reflect.DeepEqual(standardField, copyField) {
+			test.Errorf("StandardForPrinterTests' %s is %v, but the standard format's is %v",
+				standardValue.Type().Field(index).Name, copyField, standardField)
+		}
+	}
+}
 
 // FormatStandard is the house format whatever directory it runs in: a generator's JSON comes out with the house's
 // four-space indentation and a short array on one line, a second pass changes nothing, which is what lets a
