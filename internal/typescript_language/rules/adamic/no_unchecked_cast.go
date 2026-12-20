@@ -118,7 +118,12 @@ const CheckedDowncastNote = "checked downcast"
  *   mapped alias's own module (brandKeyOwners, #9crvbxd). A cast mints only the keys its source doesn't
  *   already carry, so a nested format is made from its parent's value. A key two modules own is minted in
  *   neither, and each alias owning it is reported, so the ownership, read from every file, keys the verdict
- *   on the program fingerprint too.
+ *   on the program fingerprint too. A brand whose phantom members sit inside a mark keyed by a symbol only its
+ *   module names, `Base & { readonly [validated]: { readonly [Key in Validation]: undefined } }`, is minted
+ *   and owned the same way by the literals inside the mark (markedBrand, #dbm1b37), by a plain cast as well as
+ *   through unknown, and over object fields too, when every field is readonly and the value is lib's
+ *   `Object.freeze` of them: `Object.freeze(fields) as CalendarDateType`. A spread copies a mark with its
+ *   fields open to change, so every other making of a marked value is adamic/no-mark-construction's to report.
  * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
  *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
  *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
@@ -191,10 +196,11 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 			if source == nil || target == nil || source == target {
 				return
 			}
-			// A primitive's brand is minted in the one module that declares it, and only there; an object's
-			// brand, or one no single module declares, keeps the refusal every unchecked cast gets below.
-			if mint, minted := brandMintOf(typeChecker, node, target); minted && mint.overPrimitive() &&
-				ruleContext.Program != nil {
+			// A primitive's brand is minted in the one module that declares it, and only there, and so is a marked
+			// brand over frozen readonly fields; any other object's brand, or one no single module declares, keeps
+			// the refusal every unchecked cast gets below.
+			if mint, minted := brandMintOf(typeChecker, node, target); minted && ruleContext.Program != nil &&
+				(mint.overPrimitive() || overFrozenFields(typeChecker, ruleContext.Program, mint)) {
 				if module := mint.declaringModule(); module != nil &&
 					judgeBrandMint(ruleContext, node, target, mint, module) {
 					return

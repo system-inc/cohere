@@ -75,6 +75,10 @@
                     "definition": "Nothing redefines what `instanceof` asks of a built-in: no write to its global, no `Symbol.hasInstance`, no object made from its prototype without its constructor (#k4q0q9b)."
                 },
                 {
+                    "name": "no-mark-construction",
+                    "definition": "Nothing but a mark's mint makes a value carrying the mark: no object literal, spread, Object.assign, Object.create or `new` whose value keeps it (#dbm1b37)."
+                },
+                {
                     "name": "no-optional-widening",
                     "definition": "A value is not seen as a type with an optional property its own type does not declare."
                 },

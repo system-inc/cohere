@@ -27,6 +27,7 @@
         "adamic/no-hidden-key-write": "error",
         "adamic/no-indexed-access-write": "error",
         "adamic/no-instanceof-redefinition": "error",
+        "adamic/no-mark-construction": "error",
         "adamic/no-optional-widening": "error",
         "adamic/no-type-predicate": "error",
         "adamic/no-unchecked-cast": "error",

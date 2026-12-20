@@ -1,0 +1,22 @@
+{
+    "rule": "adamic/no-mark-construction",
+    "firing": {
+        "file": "Case.ts",
+        "source": "import type { CalendarDateFieldsInterface, CalendarDateType } from './CalendarDate.ts';\nimport type { DurationType } from './Duration.ts';\ndeclare function structuredClone<Value>(value: Value): Value;\ndeclare function identity<Value>(value: Value): Value;\nexport const fromFields = (fields: CalendarDateFieldsInterface): number => fields.day;\nexport const keep = (other: DurationType): unknown => other;\nexport const forged: CalendarDateType = Object.create(null);\n",
+        "findings": [
+            {
+                "line": 7,
+                "column": 41,
+                "endLine": 7,
+                "endColumn": 60,
+                "messageId": "markConstructedByCall",
+                "message": "This Object.create makes 'CalendarDateType', a value carrying a mark that only its format's own function may put on, after it checks the fields. A copy that can change a field makes a marked value nobody checked. Copy a whole value with structuredClone(value) or pass it as it is, take only its fields where a fields type is wanted, or hand the fields to the function that checks them and marks them."
+            }
+        ]
+    },
+    "clean": {
+        "file": "CalendarDate.ts",
+        "source": "import type { ValidatedType } from './Validated.ts';\nexport interface CalendarDateFieldsInterface {\n\treadonly year: number;\n\treadonly month: number;\n\treadonly day: number;\n}\nexport type CalendarDateType = ValidatedType<CalendarDateFieldsInterface, 'CalendarDate'>;\nexport function calendarDateFrom(year: number, month: number, day: number): CalendarDateType | undefined {\n\tif (month < 1 || month > 12 || day < 1 || day > 31) {\n\t\treturn undefined;\n\t}\n\treturn Object.freeze({ year, month, day }) as CalendarDateType;\n}\n"
+    },
+    "assertedMessageIds": ["markConstructedByCall", "markConstructedByLiteral", "markConstructedByNew"]
+}

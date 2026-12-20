@@ -66,6 +66,30 @@ func TestMappedAliasReadsOnlyThePhantomShape(test *testing.T) {
 		{"in a union", "type Brand<Key extends 'A'> = string | { readonly [K in Key]: undefined };\n", ""},
 		{"a type argument", "type Brand<Key extends 'A'> = Box<{ readonly [K in Key]: undefined }>;\n", ""},
 		{"no alias", "function take(value: { readonly [K in 'A']: undefined }) {}\n", ""},
+		{"a mark's value", "declare const validated: unique symbol;\ntype Brand<Base, Key extends 'A'> = Base & {\n" +
+			"    readonly [validated]: { readonly [K in Key]: undefined };\n};\n", "Brand"},
+		{"a mark's value, the alias's whole type", "declare const validated: unique symbol;\n" +
+			"type Brand<Key extends 'A'> = { readonly [validated]: { readonly [K in Key]: undefined } };\n", "Brand"},
+		{"a mark's value, parenthesized", "declare const validated: unique symbol;\n" +
+			"type Brand<Base, Key extends 'A'> = Base & ({ readonly [validated]: { readonly [K in Key]: undefined } });\n",
+			"Brand"},
+		{"a mark's writable member", "declare const validated: unique symbol;\n" +
+			"type Brand<Base, Key extends 'A'> = Base & { [validated]: { readonly [K in Key]: undefined } };\n", ""},
+		{"a mark's optional member", "declare const validated: unique symbol;\n" +
+			"type Brand<Base, Key extends 'A'> = Base & { readonly [validated]?: { readonly [K in Key]: undefined } };\n",
+			""},
+		{"a mark beside another member", "declare const validated: unique symbol;\n" +
+			"type Brand<Base, Key extends 'A'> = Base & {\n" +
+			"    readonly [validated]: { readonly [K in Key]: undefined };\n" +
+			"    readonly other: undefined;\n};\n", ""},
+		{"a member named by a string", "type Brand<Base, Key extends 'A'> = Base & {\n" +
+			"    readonly validated: { readonly [K in Key]: undefined };\n};\n", ""},
+		{"a member keyed by a property access", "declare const marks: { readonly validated: unique symbol };\n" +
+			"type Brand<Base, Key extends 'A'> = Base & {\n" +
+			"    readonly [marks.validated]: { readonly [K in Key]: undefined };\n};\n", ""},
+		{"a mark's value in a union", "declare const validated: unique symbol;\n" +
+			"type Brand<Key extends 'A'> = {\n" +
+			"    readonly [validated]: string | { readonly [K in Key]: undefined };\n};\n", ""},
 	}
 	for _, row := range rows {
 		test.Run(row.name, func(test *testing.T) {
