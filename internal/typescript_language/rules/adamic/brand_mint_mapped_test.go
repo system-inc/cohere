@@ -134,6 +134,9 @@ func TestCastsThatAreNoMintOfAMappedBrandKeepTheirRefusal(test *testing.T) {
 		return validatedModule + "export const forged = (raw: string) => " + cast + ";\n"
 	}
 	besideRecord := "raw as unknown as ValidatedType<string, 'EmailAddress'> & Record<'IpAddress', undefined>"
+	eitherAlias := `type Either<Validation extends SchemaValidationIdentifierType> = string &
+	({ readonly [Key in Validation]: undefined } | { readonly other: undefined });
+`
 	withKey := func(key string) map[string]string {
 		return map[string]string{"SchemaValidationIdentifier.ts": strings.Replace(schemaValidationIdentifierModule,
 			"'IpV4Address'", "'IpV4Address' | '"+key+"'", 1)}
@@ -177,6 +180,46 @@ func TestCastsThatAreNoMintOfAMappedBrandKeepTheirRefusal(test *testing.T) {
 			spans: []string{
 				"raw as unknown as string & Omit<ValidatedType<string, 'EmailAddress' | 'IpAddress'>, 'IpAddress'>",
 			},
+			finding: "uncheckedCast",
+		},
+		// A mapped phantom type is a brand alias's only as the alias's type or a part of it through intersections and
+		// parentheses, never nested in a member, a union arm or a type argument.
+		"a mapped type nested in an object member": {
+			source: validatedModule + `type Box<Validation extends SchemaValidationIdentifierType> = {
+	readonly inner: { readonly [Key in Validation]: undefined };
+};
+export const forged = (raw: string) => raw as unknown as string & Box<'EmailAddress'>['inner'];
+`,
+			spans:   []string{"raw as unknown as string & Box<'EmailAddress'>['inner']"},
+			finding: "uncheckedCast",
+		},
+		"a mapped type inside a union": {
+			source: validatedModule + eitherAlias +
+				"export const forged = (raw: string) => raw as unknown as Either<'EmailAddress'>;\n",
+			spans:   []string{"raw as unknown as Either<'EmailAddress'>"},
+			finding: "uncheckedCast",
+		},
+		"a mapped type inside a union, its arm picked out": {
+			source: validatedModule + eitherAlias + "export const forged = (raw: string) =>\n" +
+				"\traw as unknown as Exclude<Either<'EmailAddress'>, { readonly other: undefined }>;\n",
+			spans:   []string{"raw as unknown as Exclude<Either<'EmailAddress'>, { readonly other: undefined }>"},
+			finding: "uncheckedCast",
+		},
+		"a mapped type as a type argument": {
+			source: validatedModule + `type Wrapped<Validation extends SchemaValidationIdentifierType> = string &
+	Readonly<{ readonly [Key in Validation]: undefined }>;
+export const forged = (raw: string) => raw as unknown as Wrapped<'EmailAddress'>;
+`,
+			spans:   []string{"raw as unknown as Wrapped<'EmailAddress'>"},
+			finding: "uncheckedCast",
+		},
+		"a mapped type as a type argument passed through": {
+			source: validatedModule + `type SameType<Shape> = Shape;
+type Wrapped<Validation extends SchemaValidationIdentifierType> = string &
+	SameType<{ readonly [Key in Validation]: undefined }>;
+export const forged = (raw: string) => raw as unknown as Wrapped<'EmailAddress'>;
+`,
+			spans:   []string{"raw as unknown as Wrapped<'EmailAddress'>"},
 			finding: "uncheckedCast",
 		},
 		"a type parameter key": {
