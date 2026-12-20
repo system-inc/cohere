@@ -105,7 +105,7 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 	}
 }
 
-// A Preview handed only the runner's variables, its task as STEWARD_TASK and no argument at all, as Loom's door runs
+// A Preview handed only the runner's variables, its task as STEWARD_TASK and no argument at all, as Loom's runner runs
 // it, proves the merge, says `proved <tree>` and measures nothing, its report's Measure step Skipped.
 func TestAProofHandedOnlyTheRunnersVariablesProvesItsChange(test *testing.T) {
 	test.Parallel()

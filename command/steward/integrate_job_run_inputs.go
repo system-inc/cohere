@@ -15,8 +15,8 @@ import (
 // The steward contract names the variables a runner hands every steward (nexus's contract/Commands.md, Inputs), and
 // verify reads them as its run's facts: STEWARD_RUN_REASON says which run it is, STEWARD_CHANGE_COMMIT the change it
 // judges, STEWARD_BASE_COMMIT the base it is judged against, STEWARD_GIT_REPOSITORY the history holding both, and
-// STEWARD_TASK the task it finishes. Loom's door hands verify those and its own older names for two of the facts beside
-// them (#2eac2mg): LOOM_JOB_HISTORY beside STEWARD_GIT_REPOSITORY, and COHERE_PERFORMANCE_BASELINE beside
+// STEWARD_TASK the task it finishes. Loom's runner hands verify those and its own older names for two of the facts
+// beside them (#2eac2mg): LOOM_JOB_HISTORY beside STEWARD_GIT_REPOSITORY, and COHERE_PERFORMANCE_BASELINE beside
 // STEWARD_PREVIOUS_BASELINE. Each such fact is one value read from either name: one given alone is that value, both
 // given and equal is that value, and both given and different is refused (exit 2) naming both, never a silent pick,
 // since whichever verify picked, it would judge what the other never said. A name that isn't set is none, never empty.

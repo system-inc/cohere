@@ -26,9 +26,9 @@ const instantTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with each of its doors,
+// instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with each of its members,
 // each typed as nexus's is, text as RFC 3339 date-time text the compiler can see, so a fixed program type-checks
-// against the shapes it would in nexus. Each door is one line of the interface and one of the object, so
+// against the shapes it would in nexus. Each member is one line of the interface and one of the object, so
 // instantFixtureWithout can take one away.
 const instantCapabilityFixture = "type Rfc3339TimeOffsetType =\n" +
 	"    'Z' | 'z' | `+${number}:${number}` | `-${number}:${number}`;\n" +
@@ -71,11 +71,11 @@ export const Instant: InstantInterface = {
 };
 `
 
-// instantFixtureWithout is the fixture's Instant with door taken away, from its interface and its object alike.
-func instantFixtureWithout(door string) string {
+// instantFixtureWithout is the fixture's Instant with member taken away, from its interface and its object alike.
+func instantFixtureWithout(member string) string {
 	kept := []string{}
 	for _, line := range strings.Split(instantCapabilityFixture, "\n") {
-		if !strings.Contains(line, " "+door+":") {
+		if !strings.Contains(line, " "+member+":") {
 			kept = append(kept, line)
 		}
 	}
@@ -385,7 +385,7 @@ func TestCorrectnessRequireInstantReportsWithNoFix(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireInstantNamesInstantsWays: the general message names Instant's doors for making a Date and its
+// TestCorrectnessRequireInstantNamesInstantsWays: the general message names Instant's members for making a Date and its
 // module, and the wall-clock message names fromZonedDateTime with its zone.
 func TestCorrectnessRequireInstantNamesInstantsWays(test *testing.T) {
 	test.Parallel()
@@ -531,10 +531,10 @@ func TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant(test *testing.T)
 	}
 }
 
-// TestCorrectnessRequireInstantJudgesWhateverInstantsDoorsAreNamed: the module and its `Instant` export are the whole
-// gate, so an `Instant` whose members share no name with nexus's doors still has every making reported, each with no
-// fix, counted under the note naming the door it lacks. A nexus that renames its doors keeps the rule judging.
-func TestCorrectnessRequireInstantJudgesWhateverInstantsDoorsAreNamed(test *testing.T) {
+// TestCorrectnessRequireInstantJudgesWhateverInstantsMembersAreNamed: the module and its `Instant` export are the whole
+// gate, so an `Instant` whose members share no name with nexus's members still has every making reported, each with no
+// fix, counted under the note naming the member it lacks. A nexus that renames its members keeps the rule judging.
+func TestCorrectnessRequireInstantJudgesWhateverInstantsMembersAreNamed(test *testing.T) {
 	test.Parallel()
 	source := "export const made = [new Date('2026-01-16T09:00:00Z'), new Date(0), " +
 		"Date.parse('2026-01-16T09:00:00Z'), new Date(Date.UTC(2026, 0, 16)), Date.UTC(2026, 0)];\n"

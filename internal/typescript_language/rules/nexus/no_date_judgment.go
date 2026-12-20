@@ -14,10 +14,10 @@ type noDateJudgment struct {
 	ruleContext rule.Context
 	program     rule.Program
 	// instantFiles are the program's files `@nexus/source/time/Instant` maps to, whose exports say whether the program
-	// has Instant, and whose declarations are the doors.
+	// has Instant, and whose declarations are the members.
 	instantFiles []*ast.SourceFile
 	// instantType is the type of the value the module exports as `Instant`, read by programHasInstant, whose members
-	// say which doors, and so which edges, the program has.
+	// say which members, and so which edges, the program has.
 	instantType *checker.Type
 	// globals are the global symbols asked about so far, Date's among them.
 	globals *globalSymbols
@@ -44,7 +44,7 @@ func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJu
 
 // programHasInstant says whether the program's Instant module exports `Instant` as a value and `InstantType` as a
 // type, each read through the checker by name, through any alias, whatever Instant's members are. The value's type is
-// kept, which each edge asks after its door.
+// kept, which each edge asks after its member.
 func (judgment *noDateJudgment) programHasInstant() bool {
 	typeChecker := judgment.ruleContext.TypeChecker
 	judgment.instantType = moduleFilesExportType(typeChecker, judgment.instantFiles, instantCapabilityName, nil)
@@ -196,10 +196,10 @@ func (judgment *noDateJudgment) checkValue(node *ast.Node) {
 	if !judgment.isDateType(judgment.ruleContext.TypeChecker.GetTypeAtLocation(node)) {
 		return
 	}
-	if judgment.isDoorArgument(node, noDateFromDate) {
+	if judgment.isMemberArgument(node, noDateFromDate) {
 		return
 	}
-	if judgment.isDoorCall(node, noDateToDate) {
+	if judgment.isMemberCall(node, noDateToDate) {
 		if judgment.isLibraryDateDestination(node) {
 			return
 		}
@@ -260,24 +260,24 @@ func outermost(node *ast.Node) *ast.Node {
 	return outer
 }
 
-// isDoorArgument says whether an expression is, inside any parentheses or non-null assertion, the first argument of a
-// call of Instant's door named member.
-func (judgment *noDateJudgment) isDoorArgument(node *ast.Node, member string) bool {
+// isMemberArgument says whether an expression is, inside any parentheses or non-null assertion, the first argument of a
+// call of the member of Instant's that member names.
+func (judgment *noDateJudgment) isMemberArgument(node *ast.Node, member string) bool {
 	outer := outermost(node)
 	call := outer.Parent
 	if call == nil || call.Kind != ast.KindCallExpression {
 		return false
 	}
 	arguments := call.Arguments()
-	return len(arguments) > 0 && arguments[0] == outer && judgment.isDoorCall(call, member)
+	return len(arguments) > 0 && arguments[0] == outer && judgment.isMemberCall(call, member)
 }
 
-// isDoorCall says whether a node is a call of Instant's door named member: the program's Instant has a member of that
-// name, and the call's callee, a name or a member read inside any parentheses, resolves to a declaration of that name
-// in Instant's module. A door taken out of Instant under another name, or into a local, resolves to that local, and is
-// no door. Where Instant has no such member there is no door to call, and the call is noted under the missing door's
-// name.
-func (judgment *noDateJudgment) isDoorCall(node *ast.Node, member string) bool {
+// isMemberCall says whether a node is a call of the member of Instant's that member names: the program's Instant has a
+// member of that name, and the call's callee, a name or a member read inside any parentheses, resolves to a declaration
+// of that name in Instant's module. A member taken out of Instant under another name, or into a local, resolves to that
+// local, and its call is no call of Instant's. Where Instant has no such member there is nothing to call, and the call
+// is noted under the missing member's name.
+func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool {
 	if node.Kind != ast.KindCallExpression {
 		return false
 	}

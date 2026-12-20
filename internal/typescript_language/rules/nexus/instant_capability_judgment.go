@@ -8,13 +8,13 @@ import (
 )
 
 // instantCapabilityJudgment is one file's state: nexus's Instant, read of the program on the first `Date`-shaped name,
-// since most files have none, and which doors it has, each asked on the first fix that writes it.
+// since most files have none, and which members it has, each asked on the first fix that writes it.
 type instantCapabilityJudgment struct {
 	capability *capabilityJudgment
 	// program is the rule's own, handed in by name: whether a value is the default library's is a read of it.
 	program rule.Program
-	// doors are the doors asked about so far, each by name, and whether the program's Instant has it.
-	doors map[string]bool
+	// members are the members asked about so far, each by name, and whether the program's Instant has it.
+	members map[string]bool
 }
 
 // checkNew reports `new Date(value)` given one argument or more, but one that is provably no instant; `new Date()`
@@ -43,7 +43,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: text that isn't RFC 3339 naming its zone")
 			return
 		}
-		if missing := judgment.missingDoor(instantFromRfc3339DateTime); missing != "" {
+		if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -55,7 +55,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: a number that names no instant")
 			return
 		}
-		if missing := judgment.missingDoor(instantFromMillisecondsSinceUnixEpoch); missing != "" {
+		if missing := judgment.missingMember(instantFromMillisecondsSinceUnixEpoch); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -113,7 +113,7 @@ func (judgment *instantCapabilityJudgment) isDefaultLibraryValue(name *ast.Node)
 }
 
 // reportUtc reports `new Date(Date.UTC(parts...))`, one finding for the pair, fixed to `Instant.fromRfc3339DateTime`
-// the instant's text where every part is a literal Date.UTC reads exactly and Instant has that door, and otherwise
+// the instant's text where every part is a literal Date.UTC reads exactly and Instant has that member, and otherwise
 // naming `Instant.fromZonedDateTime`.
 func (judgment *instantCapabilityJudgment) reportUtc(node *ast.Node, utcCall *ast.Node) {
 	call := utcCall.AsCallExpression()
@@ -135,7 +135,7 @@ func (judgment *instantCapabilityJudgment) reportUtc(node *ast.Node, utcCall *as
 		judgment.report(node, instantWallClock, nil, refusal)
 		return
 	}
-	if missing := judgment.missingDoor(instantFromRfc3339DateTime); missing != "" {
+	if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
 		judgment.report(node, instantMade, nil, missing)
 		return
 	}
@@ -159,7 +159,7 @@ func (judgment *instantCapabilityJudgment) checkCall(node *ast.Node) {
 
 // reportParse reports `Date.parse(text)`, fixed to
 // `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime(text))` where the text is a literal naming its
-// zone and Instant has both doors. The callee is rewritten and the text wrapped where it stands, so it stays as it
+// zone and Instant has both members. The callee is rewritten and the text wrapped where it stands, so it stays as it
 // was written.
 func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 	call := node.AsCallExpression()
@@ -172,7 +172,8 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 		judgment.report(node, instantMade, nil, "no fix: text that isn't RFC 3339 naming its zone")
 		return
 	}
-	if missing := judgment.missingDoor(instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime); missing != "" {
+	missing := judgment.missingMember(instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime)
+	if missing != "" {
 		judgment.report(node, instantMade, nil, missing)
 		return
 	}
@@ -227,9 +228,10 @@ func (judgment *instantCapabilityJudgment) isAllANewDateIsGiven(node *ast.Node) 
 	return judgment.capability.isGlobal(ast.SkipParentheses(expression.Expression), "Date")
 }
 
-// instantCall is Instant's door given a literal as it is written, so its quotes, escapes and digits stay as they were.
-func (judgment *instantCapabilityJudgment) instantCall(door string, literal *ast.Node) string {
-	return instantCapabilityName + "." + door + "(" + judgment.capability.ruleContext.NodeText(literal) + ")"
+// instantCall is Instant's member called with a literal as it is written, so its quotes, escapes and digits stay as
+// they were.
+func (judgment *instantCapabilityJudgment) instantCall(member string, literal *ast.Node) string {
+	return instantCapabilityName + "." + member + "(" + judgment.capability.ruleContext.NodeText(literal) + ")"
 }
 
 // replacedWith is node rewritten as replacement joined with the import `Instant` needs, and nil where the capability
@@ -242,27 +244,27 @@ func (judgment *instantCapabilityJudgment) replacedWith(node *ast.Node, replacem
 	return &fix
 }
 
-// missingDoor is the note for the first of doors the program's Instant has no property for, read of Instant's type
-// through the checker by name, and empty when it has every one. Each door is asked once for the file.
-func (judgment *instantCapabilityJudgment) missingDoor(doors ...string) string {
-	for _, door := range doors {
-		has, asked := judgment.doors[door]
+// missingMember is the note for the first of members the program's Instant has no property for, read of Instant's type
+// through the checker by name, and empty when it has every one. Each member is asked once for the file.
+func (judgment *instantCapabilityJudgment) missingMember(members ...string) string {
+	for _, member := range members {
+		has, asked := judgment.members[member]
 		if !asked {
-			has = judgment.instantHas(door)
-			judgment.doors[door] = has
+			has = judgment.instantHas(member)
+			judgment.members[member] = has
 		}
 		if !has {
-			return "no fix: Instant has no " + door
+			return "no fix: Instant has no " + member
 		}
 	}
 	return ""
 }
 
-// instantHas says whether the type of the value the program's Instant module exports as `Instant` has door.
-func (judgment *instantCapabilityJudgment) instantHas(door string) bool {
+// instantHas says whether the type of the value the program's Instant module exports as `Instant` has member.
+func (judgment *instantCapabilityJudgment) instantHas(member string) bool {
 	typeChecker := judgment.capability.ruleContext.TypeChecker
 	instantType := moduleFilesExportType(typeChecker, judgment.capability.moduleFiles, instantCapabilityName, nil)
-	return instantType != nil && typeChecker.GetPropertyOfType(instantType, door) != nil
+	return instantType != nil && typeChecker.GetPropertyOfType(instantType, member) != nil
 }
 
 // report reports one Date made outside Instant on node with its message, and its fix where it has one, or the note

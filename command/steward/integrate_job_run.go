@@ -29,7 +29,7 @@ import (
 
 // steward verify: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
 // (#etpnnw1, Kirk's design; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with Loom,
-// #hnbb5vr). Loom launches it through its door as `go tool steward`, built from the change's own tree, so a change is
+// #hnbb5vr). Loom's runner launches it as `go tool steward`, built from the change's own tree, so a change is
 // judged by its own steward (#yz8zhmj), and Loom runs one at a time. It runs one git throughout, the developer tools'
 // own (integrateJobGit), never macOS's shim. It reads the merge from the history Loom's runner copies for the job,
 // which STEWARD_GIT_REPOSITORY names, and copies the merge's tree under its scratch; the library's FirstParent step
@@ -599,8 +599,9 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	}
 	job.running = strings.TrimSpace(os.Getenv(integrateJobCommitVariable))
 	if !options.Fill && options.Base != "" {
-		// Through Loom's door an Integrate or a Preview runs in a tree of the change itself, so the main it is judged
-		// against is the base the runner names, which the library's FirstParent holds the change's first parent to.
+		// Launched by Loom's runner, an Integrate or a Preview runs in a tree of the change itself, so the main it is
+		// judged against is the base the runner names, which the library's FirstParent holds the change's first parent
+		// to.
 		job.running = options.Base
 	}
 	if job.running == "" {

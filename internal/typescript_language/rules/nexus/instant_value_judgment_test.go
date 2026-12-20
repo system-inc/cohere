@@ -8,9 +8,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// instantDoorsFixture stands in for nexus's Instant after the time redo: `InstantType`, a bigint brand only Instant
-// reads, and the `Instant` object with the doors the two rules' messages name.
-const instantDoorsFixture = `
+// instantMembersFixture stands in for nexus's Instant after the time redo: `InstantType`, a bigint brand only Instant
+// reads, and the `Instant` object with the members the two rules' messages name.
+const instantMembersFixture = `
 declare const instantBrand: unique symbol;
 export type InstantType = bigint & { readonly [instantBrand]: true };
 export interface InstantInterface {
@@ -31,10 +31,10 @@ export const Instant: InstantInterface = {
 };
 `
 
-// instantDoorsWithout is the fixture with every line naming member taken out, its declaration and its value.
-func instantDoorsWithout(member string) string {
+// instantMembersWithout is the fixture with every line naming member taken out, its declaration and its value.
+func instantMembersWithout(member string) string {
 	kept := []string{}
-	for _, line := range strings.Split(instantDoorsFixture, "\n") {
+	for _, line := range strings.Split(instantMembersFixture, "\n") {
 		if !strings.Contains(line, member+":") {
 			kept = append(kept, line)
 		}
@@ -42,9 +42,9 @@ func instantDoorsWithout(member string) string {
 	return strings.Join(kept, "\n")
 }
 
-// instantDoorsFiles is the fixture's program with source as the subject at subject, and the Instant module given,
+// instantMembersFiles is the fixture's program with source as the subject at subject, and the Instant module given,
 // left out where instant is empty.
-func instantDoorsFiles(subject string, source string, instant string) map[string]string {
+func instantMembersFiles(subject string, source string, instant string) map[string]string {
 	files := map[string]string{"tsconfig.json": instantTsconfig}
 	if instant != "" {
 		files[instantCapabilityFile] = instant
@@ -53,8 +53,8 @@ func instantDoorsFiles(subject string, source string, instant string) map[string
 	return files
 }
 
-// instantDoorsImport imports the fixture's `Instant` and `InstantType`, for a case that holds or calls one.
-const instantDoorsImport = "import { Instant, type InstantType } from '@nexus/source/time/Instant';\n"
+// instantMembersImport imports the fixture's `Instant` and `InstantType`, for a case that holds or calls one.
+const instantMembersImport = "import { Instant, type InstantType } from '@nexus/source/time/Instant';\n"
 
 // instantValueCase is one file a rule judges, the source at subject with the Instant module given, and the message
 // ids it should report, none for a file it leaves alone.
@@ -78,12 +78,12 @@ func runInstantValueCases(test *testing.T, subject rule.Rule[rule.NoOptions], ca
 			}
 			instant := valueCase.instant
 			if instant == "" {
-				instant = instantDoorsFixture
+				instant = instantMembersFixture
 			}
 			if instant == "none" {
 				instant = ""
 			}
-			files := instantDoorsFiles(fileName, valueCase.source, instant)
+			files := instantMembersFiles(fileName, valueCase.source, instant)
 			result := rule_testing.RunTypedFiles(test, subject, files, fileName)
 			if len(valueCase.wantIds) == 0 {
 				rule_testing.ExpectClean(test, result)
@@ -99,8 +99,8 @@ func runInstantValueCases(test *testing.T, subject rule.Rule[rule.NoOptions], ca
 	}
 }
 
-// instantElsewhereFixture is an Instant whose one member is named like none of the doors, as a nexus mid-rename may
-// have it, with `InstantType` exported.
+// instantElsewhereFixture is an Instant whose one member is named like none the messages name, as a nexus mid-rename
+// may have it, with `InstantType` exported.
 const instantElsewhereFixture = `
 declare const instantBrand: unique symbol;
 export type InstantType = bigint & { readonly [instantBrand]: true };
@@ -109,7 +109,7 @@ export const Instant = { somethingElse: (instant: InstantType): InstantType => i
 
 // instantGateCases are the programs the two rules' gate decides, each judging source: an Instant whose one member is
 // somethingElse, judged and reporting judgedIds, and four that read nothing, no Instant mapped, an Instant module
-// exporting no Instant, an Instant that is a type alone, and an Instant with every door whose module exports no
+// exporting no Instant, an Instant that is a type alone, and an Instant with every member whose module exports no
 // `InstantType`.
 func instantGateCases(source string, judgedIds []string) []instantValueCase {
 	return []instantValueCase{
@@ -122,7 +122,7 @@ func instantGateCases(source string, judgedIds []string) []instantValueCase {
 			instant: "export type InstantType = bigint & { readonly brand: true };\n" +
 				"export interface Instant {\n    readonly somethingElse: () => number;\n}\n"},
 		{name: "an Instant module that exports no InstantType", source: source,
-			instant: strings.Replace(instantDoorsFixture, "export type InstantType", "type InstantType", 1)},
+			instant: strings.Replace(instantMembersFixture, "export type InstantType", "type InstantType", 1)},
 	}
 }
 
@@ -130,7 +130,7 @@ func instantGateCases(source string, judgedIds []string) []instantValueCase {
 func instantSelfMappedFiles(subject string, source string) map[string]string {
 	return map[string]string{
 		"tsconfig.json":          instantSelfMappedTsconfig,
-		"source/time/Instant.ts": instantDoorsFixture,
+		"source/time/Instant.ts": instantMembersFixture,
 		subject:                  source,
 	}
 }
@@ -145,12 +145,12 @@ func instantHomeResults(
 	source string,
 ) (rule_testing.Result, rule_testing.Result, rule_testing.Result) {
 	test.Helper()
-	homeSource := instantDoorsFixture + source
+	homeSource := instantMembersFixture + source
 	home := rule_testing.RunTypedFiles(test, subject, instantSelfMappedFiles("source/time/Instant.ts", homeSource),
 		"source/time/Instant.ts")
 	sibling := rule_testing.RunTypedFiles(test, subject, instantSelfMappedFiles("source/time/Cron.ts", source),
 		"source/time/Cron.ts")
 	unreached := "vendor/libraries/nexus/source/time/Instant.ts"
-	files := instantDoorsFiles(unreached, source, instantDoorsFixture)
+	files := instantMembersFiles(unreached, source, instantMembersFixture)
 	return home, sibling, rule_testing.RunTypedFiles(test, subject, files, unreached)
 }

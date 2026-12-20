@@ -62,8 +62,8 @@ type instantValueJudgment struct {
 func newInstantValueJudgment(ruleContext rule.Context, program rule.Program) *instantValueJudgment {
 	return &instantValueJudgment{
 		program: program,
-		// No members: the program is judged on the two exports alone, whatever Instant's doors are named, and a
-		// message asks after a door where it names one (instantHasMember).
+		// No members: the program is judged on the two exports alone, whatever Instant's members are named, and a
+		// message asks after a member where it names one (instantHasMember).
 		capability: newCapabilityJudgment(
 			ruleContext,
 			program,
@@ -182,7 +182,7 @@ func (judgment *instantValueJudgment) readTypes() {
 }
 
 // instantHasMember says whether the program's Instant has member, read through the checker by name, so a message
-// names a door only where the program's nexus has it.
+// names a member only where the program's nexus has it.
 func (judgment *instantValueJudgment) instantHasMember(member string) bool {
 	capability := judgment.capability
 	instantType := moduleFilesExportType(capability.ruleContext.TypeChecker, capability.moduleFiles, capability.name,
