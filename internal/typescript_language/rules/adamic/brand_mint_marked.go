@@ -10,6 +10,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
+// freezeNames is the default library's function a marked object's mint freezes its fields with, by name.
+var freezeNames = []string{"freeze"}
+
 /*
  * A marked brand is a base intersected with a mark: one member keyed by a unique symbol its module declares and never
  * exports, whose value holds the brand's phantom members (Adamic's rulings on #dbm1b37, Dec 20, 13:46 and 14:02):
@@ -89,9 +92,15 @@ func markedBrand(typeChecker *checker.Checker, target *checker.Type) (brandMint,
 			return brandMint{}, false
 		}
 		if value.ObjectFlags()&checker.ObjectFlagsMapped != 0 {
-			if written || !markedMappedValue(typeChecker, &mint, declaration, value) {
+			mapping, read := markedMappedValue(typeChecker, mint.mapped, declaration, value)
+			if written || !read {
 				return brandMint{}, false
 			}
+			if mint.mapped == nil {
+				mint.mapped = mapping.mapped
+				mint.declarations = append(mint.declarations, mapping.mapped, mapping.alias)
+			}
+			mint.keys = append(mint.keys, mapping.keys...)
 			continue
 		}
 		if mint.mapped != nil {
@@ -122,31 +131,42 @@ func markedBrand(typeChecker *checker.Checker, target *checker.Type) (brandMint,
 	return mint, true
 }
 
+// markedMapping is a mark's value read as a mapped phantom brand's members (markedMappedValue): the mapped type node
+// written as the mark's own value, the mapped phantom alias holding it, and the keys its members are.
+type markedMapping struct {
+	mapped *ast.Node
+	alias  *ast.Node
+	keys   []string
+}
+
 // markedMappedValue reads value, the type of a mark member declared at declaration, as a mapped phantom brand's
-// members, into mint: every member made by the mapped type written as the mark's own value, held by a mapped phantom
-// alias whose constraint admits it. It is false when they are none, or when mint already holds another alias's.
-func markedMappedValue(typeChecker *checker.Checker, mint *brandMint, declaration *ast.Node, value *checker.Type) bool {
-	mapped := declaration.Type()
-	if mapped == nil || mapped.Kind != ast.KindMappedType {
-		return false
+// members: every member made by the mapped type written as the mark's own value, held by a mapped phantom alias whose
+// constraint admits it. It is false when they are none, or when they are another alias's than held, the mapped type
+// node an earlier mark of the same brand was read from, if any.
+func markedMappedValue(
+	typeChecker *checker.Checker,
+	held *ast.Node,
+	declaration *ast.Node,
+	value *checker.Type,
+) (markedMapping, bool) {
+	mapping := markedMapping{mapped: declaration.Type()}
+	if mapping.mapped == nil || mapping.mapped.Kind != ast.KindMappedType {
+		return markedMapping{}, false
 	}
-	alias := mappedBrandAlias(typeChecker, mapped)
-	if alias == nil || mint.mapped != nil && mint.mapped != mapped {
-		return false
+	mapping.alias = mappedBrandAlias(typeChecker, mapping.mapped)
+	if mapping.alias == nil || held != nil && held != mapping.mapped {
+		return markedMapping{}, false
 	}
-	if mint.mapped == nil {
-		mint.mapped = mapped
-		mint.declarations = append(mint.declarations, mapped, alias)
-	}
-	admitted, _ := mappedPhantomKeys(typeChecker, mapped)
+	admitted, _ := mappedPhantomKeys(typeChecker, mapping.mapped)
 	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, value) {
-		if !phantomBrandMember(typeChecker, property) || mappedMemberDeclaration(typeChecker, property) != mapped ||
+		if !phantomBrandMember(typeChecker, property) ||
+			mappedMemberDeclaration(typeChecker, property) != mapping.mapped ||
 			!slices.Contains(admitted, property.Name()) {
-			return false
+			return markedMapping{}, false
 		}
-		mint.keys = append(mint.keys, property.Name())
+		mapping.keys = append(mapping.keys, property.Name())
 	}
-	return true
+	return mapping, true
 }
 
 // markMemberOf is part's one member when part is written as a mark (phantom_brand.MarkMember), keyed by a symbol, with
@@ -234,6 +254,3 @@ func overFrozenFields(typeChecker *checker.Checker, program rule.Program, mint b
 	return call.Kind == ast.KindCallExpression &&
 		libraryFunction(typeChecker, program, call.Expression(), freezeNames) == "ObjectConstructor.freeze"
 }
-
-// freezeNames is the default library's function a marked object's mint freezes its fields with, by name.
-var freezeNames = []string{"freeze"}

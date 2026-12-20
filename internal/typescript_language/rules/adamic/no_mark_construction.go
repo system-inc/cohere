@@ -115,8 +115,8 @@ func markConstructionListeners(ruleContext rule.Context, program rule.Program) r
 						return
 					}
 				}
-				if expected := checker.CheckerGetContextualType(typeChecker, node, checker.ContextFlagsNone); expected !=
-					nil && carriesMark(typeChecker, expected) {
+				expected := checker.CheckerGetContextualType(typeChecker, node, checker.ContextFlagsNone)
+				if expected != nil && carriesMark(typeChecker, expected) {
 					report(node, markConstructedByCallText, expected, "Object.create")
 				}
 			}

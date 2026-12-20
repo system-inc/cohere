@@ -79,7 +79,8 @@ func TestMappedAliasReadsOnlyThePhantomShape(test *testing.T) {
 			"type Brand<Base, Key extends 'A'> = Base & { readonly [validated]?: { readonly [K in Key]: undefined } };\n",
 			""},
 		{"a mark beside another member", "declare const validated: unique symbol;\n" +
-			"type Brand<Base, Key extends 'A'> = Base & {\n    readonly [validated]: { readonly [K in Key]: undefined };\n" +
+			"type Brand<Base, Key extends 'A'> = Base & {\n" +
+			"    readonly [validated]: { readonly [K in Key]: undefined };\n" +
 			"    readonly other: undefined;\n};\n", ""},
 		{"a member named by a string", "type Brand<Base, Key extends 'A'> = Base & {\n" +
 			"    readonly validated: { readonly [K in Key]: undefined };\n};\n", ""},
@@ -87,7 +88,8 @@ func TestMappedAliasReadsOnlyThePhantomShape(test *testing.T) {
 			"type Brand<Base, Key extends 'A'> = Base & {\n" +
 			"    readonly [marks.validated]: { readonly [K in Key]: undefined };\n};\n", ""},
 		{"a mark's value in a union", "declare const validated: unique symbol;\n" +
-			"type Brand<Key extends 'A'> = { readonly [validated]: string | { readonly [K in Key]: undefined } };\n", ""},
+			"type Brand<Key extends 'A'> = {\n" +
+			"    readonly [validated]: string | { readonly [K in Key]: undefined };\n};\n", ""},
 	}
 	for _, row := range rows {
 		test.Run(row.name, func(test *testing.T) {
