@@ -479,6 +479,10 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		if abbreviatedExternalContextKey(ruleContext, contextual, name.Text()) {
 			return false
 		}
+		if (contextual == nil || contextual.Flags()&checker.TypeFlagsAny != 0) &&
+			abbreviatedUnderUnresolvedContract(ruleContext, owner) {
+			return false
+		}
 		return !abbreviatedContextDeclaresProperty(ruleContext, contextual, name.Text(), owner)
 	}
 	for current := member; current != nil; current = current.Parent {
@@ -595,6 +599,53 @@ func abbreviatedContextDeclaresProperty(
 		}
 	}
 	return false
+}
+
+// abbreviatedUnderUnresolvedContract reports whether literal, an object literal with no contextual type or only
+// any, has that because the value it is handed to is one the checker couldn't resolve, a package the tree doesn't
+// hold. The checker gives no contextual type to a literal nested under an unresolved one, as `{ typescript: {
+// ignoreBuildErrors } } satisfies NextConfig` is with `next` missing, and only any to an argument of a call or `new`
+// on an unresolved value, as `new Database(path, { readonly })` is with better-sqlite3 missing, so such a literal
+// looks untyped when its keys are the missing declaration's. A missing contract has no declaration from which to infer
+// ownership, so the key is not ours to judge, as abbreviatedContextDeclaresProperty reads an unresolved contextual
+// type itself. The climb goes through enclosing literals' property values and array elements, which inherit their
+// parent's missing type, to the first parent with a contextual type of its own, or to the call or `new` the literal
+// is an argument of. A literal under a resolved type that only lacks the key, or handed to a resolved parameter typed
+// any, stays ours.
+func abbreviatedUnderUnresolvedContract(ruleContext rule.Context, literal *ast.Node) bool {
+	current := literal
+	for {
+		parent := current.Parent
+		for parent != nil && parent.Kind == ast.KindParenthesizedExpression {
+			current = parent
+			parent = parent.Parent
+		}
+		if parent == nil {
+			return false
+		}
+		switch parent.Kind {
+		case ast.KindPropertyAssignment, ast.KindArrayLiteralExpression:
+			outer := parent
+			if parent.Kind == ast.KindPropertyAssignment {
+				if parent.Initializer() != current || parent.Parent.Kind != ast.KindObjectLiteralExpression {
+					return false
+				}
+				outer = parent.Parent
+			}
+			contextual := ruleContext.TypeChecker.GetContextualType(outer, checker.ContextFlagsIgnoreNodeInferences)
+			if contextual != nil {
+				return rule.IsUnresolvedType(contextual)
+			}
+			current = outer
+		case ast.KindCallExpression, ast.KindNewExpression:
+			if parent.Expression() == current {
+				return false
+			}
+			return rule.IsUnresolvedType(ruleContext.TypeChecker.GetTypeAtLocation(parent.Expression()))
+		default:
+			return false
+		}
+	}
 }
 
 // A key an index signature gives has no member of its own to sit in an External type's shape, so

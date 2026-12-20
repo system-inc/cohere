@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-boolean-name",
+    "firing": {
+        "file": "subject.ts",
+        "source": "export const options = { recursive: true };\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 26,
+                "endLine": 1,
+                "endColumn": 35,
+                "messageId": "stateQuestion",
+                "message": "Boolean \"recursive\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
+            }
+        ]
+    },
+    "clean": {
+        "file": "subject.ts",
+        "source": "export interface LookupResultInterface { success: boolean; error: string }\n"
+    },
+    "assertedMessageIds": ["optionPlain", "refusedWord", "stateQuestion"]
+}

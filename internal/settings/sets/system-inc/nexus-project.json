@@ -81,6 +81,7 @@
         "nexus/consistency-no-uppercase-initialism": "error",
         "nexus/consistency-require-adapter-name": "error",
         "nexus/consistency-require-api-function-export-name": "error",
+        "nexus/consistency-require-boolean-name": "off",
         "nexus/consistency-require-constant-casing": "error",
         "nexus/consistency-require-identifier-casing": "error",
         "nexus/consistency-require-kebab-case-folder-name": "error",
@@ -301,6 +302,7 @@
         "structure/tailwind-no-physical-direction": "error"
     },
     "reasons": {
+        "nexus/consistency-require-boolean-name": "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."

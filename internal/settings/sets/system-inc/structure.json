@@ -190,6 +190,7 @@
         "nexus/consistency-no-repeated-module-path-name": "error",
         "nexus/consistency-no-replaced-word": "error",
         "nexus/consistency-no-uppercase-initialism": "error",
+        "nexus/consistency-require-boolean-name": "error",
         "nexus/consistency-require-constant-casing": [
             "error",
             {

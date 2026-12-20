@@ -295,6 +295,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-require-adapter-name"},
 		{Name: "nexus/consistency-require-api-function-export-name"},
 		{Name: "nexus/consistency-require-assert-reason", Arity: rule.OptionArityAt},
+		{Name: "nexus/consistency-require-boolean-name"},
 		{Name: "nexus/consistency-require-constant-casing", Arity: rule.OptionArityOne},
 		{Name: "nexus/consistency-require-identifier-casing"},
 		{Name: "nexus/consistency-require-kebab-case-folder-name", Arity: rule.OptionArityAt},
