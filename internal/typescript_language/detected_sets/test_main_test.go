@@ -1,4 +1,4 @@
-package house_sets
+package detected_sets
 
 import (
 	"fmt"

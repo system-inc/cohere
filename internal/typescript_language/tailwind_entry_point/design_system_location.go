@@ -70,7 +70,7 @@ func (location DesignSystemLocation) WorkingDirectoryFrom(projectRoot string) st
 
 // ConfiguredEntryPoint is the stylesheet a named location resolves to, and the installed tailwindcss
 // it reads with, as upstream's getTailwindConfigPath resolves them. Zero config's detection of cohere:tailwind
-// (internal/typescript_language/house_sets) calls it, so a project whose settings name its stylesheet is found by
+// (internal/typescript_language/detected_sets) calls it, so a project whose settings name its stylesheet is found by
 // the same search its rules then make.
 func ConfiguredEntryPoint(
 	projectRoot string,

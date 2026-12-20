@@ -1,7 +1,7 @@
 // Package tailwind_entry_point finds where a project's Tailwind stylesheet and installed tailwindcss are, and reads
-// the settings that name them. It imports no rule, so zero config's detection (internal/typescript_language/house_sets)
-// and the driver can ask where the stylesheet is without linking the Tailwind rules, which read the same answer to
-// build the design system.
+// the settings that name them. It imports no rule, so zero config's detection
+// (internal/typescript_language/detected_sets) and the driver can ask where the stylesheet is without linking the
+// Tailwind rules, which read the same answer to build the design system.
 package tailwind_entry_point
 
 import "path/filepath"
@@ -33,7 +33,7 @@ var entryPointCandidates = []string{
 //
 // fileExists answers for files only, never directories. The design system asks the program's
 // filesystem, so the run cache records each probe. Zero config's detection of cohere:tailwind
-// (internal/typescript_language/house_sets) calls it too, and must find the same stylesheet the rules then read, so
+// (internal/typescript_language/detected_sets) calls it too, and must find the same stylesheet the rules then read, so
 // there is one search rather than two that could disagree.
 func FindEntryPoint(projectRoot string, fileExists func(path string) bool) string {
 	for _, candidate := range entryPointCandidates {

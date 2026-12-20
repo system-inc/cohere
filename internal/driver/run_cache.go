@@ -872,7 +872,7 @@ func declareNestedLintConfigInputs(
 		return
 	}
 	for _, repository := range lintConfiguration.Nested() {
-		sources := settings_file.SourcesOnDisk(houseSources(nestedLocation(repository, nested.enclosingRoot)))
+		sources := settings_file.SourcesOnDisk(detectedSetsSources(nestedLocation(repository, nested.enclosingRoot)))
 		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
 		for _, source := range sources {
 			if _, statError := os.Stat(source); statError == nil {
@@ -1640,11 +1640,11 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 //
 //   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
 //     by its text, read the way the loader reads it. Under zero config they are the house sets and the project's own
-//     file when it has one (houseSources). A base edited alone changes which rules run and with what options, and a
-//     settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is absent,
-//     since a Cohere.ts created where a repository kept none changes what judges its files. A project with no settings
-//     file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer the
-//     library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
+//     file when it has one (detectedSetsSources). A base edited alone changes which rules run and with what options,
+//     and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is
+//     absent, since a Cohere.ts created where a repository kept none changes what judges its files. A project with no
+//     settings file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer
+//     the library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
 //     left such a project with no findings cache on any run;
 //   - under zero config, which per-file sets each file gets (DetectionFingerprint), decided by the files the
 //     configuration governs, so a file can change sets without its own bytes changing, when another starts
@@ -1658,7 +1658,7 @@ func settingsFingerprintOf(
 ) ([sha256.Size]byte, error) {
 	digest := sha256.New()
 	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
-	for _, source := range houseSources(location) {
+	for _, source := range detectedSetsSources(location) {
 		contents, sourceContentsError := settings_chain.SourceContents(source)
 		if errors.Is(sourceContentsError, fs.ErrNotExist) && !settings_file.IsSet(source) {
 			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source))

@@ -193,8 +193,8 @@ func TestAPublishedReleaseOutsideThePinRefusesNamingBothVersions(test *testing.T
 }
 
 // A nested repository's own pin never refuses its load, where the run's own does (#r1wsj43, S6): a root run judges
-// every repository of its program with one binary, so LoadNestedFor and LoadNestedHouse keep the pin on the
-// configuration for the footer to name, while LoadFor and LoadHouse, which load the run's own file, refuse it as
+// every repository of its program with one binary, so LoadNestedFor and LoadNestedDetectedSets keep the pin on the
+// configuration for the footer to name, while LoadFor and LoadDetectedSets, which load the run's own file, refuse it as
 // they always did.
 //
 // Not parallel: it swaps releaseVersion, as the test above does, which every test loading a pinning config would see.
@@ -214,15 +214,20 @@ func TestANestedRepositorysUnmetPinLoadsWhereTheRunsOwnRefuses(test *testing.T) 
 	); loadError == nil || !strings.Contains(loadError.Error(), "cohere 2.0.0") {
 		test.Errorf("LoadFor of the run's own file loaded under a pin 2.0.0 does not meet: %v", loadError)
 	}
-	if _, loadError := LoadHouse(path, "", "", nil, HouseDetection{}); loadError == nil {
-		test.Error("LoadHouse of the run's own file loaded under a pin 2.0.0 does not meet")
+	if _, loadError := LoadDetectedSets(path, "", "", nil, DetectedSets{}); loadError == nil {
+		test.Error("LoadDetectedSets of the run's own file loaded under a pin 2.0.0 does not meet")
 	}
 	nested, nestedError := LoadNestedFor(path, "", "", nil)
 	if nestedError != nil || nested.CohereVersion == nil || nested.CohereVersion.Text != "^1.0.0" {
 		test.Errorf("LoadNestedFor gave %+v (%v), want the configuration with its pin ^1.0.0 kept", nested, nestedError)
 	}
-	house, houseError := LoadNestedHouse(path, "", "", nil, HouseDetection{})
-	if houseError != nil || house.CohereVersion == nil || house.CohereVersion.Text != "^1.0.0" {
-		test.Errorf("LoadNestedHouse gave %v, want the configuration with its pin ^1.0.0 kept", houseError)
+	nestedDetected, nestedDetectedError := LoadNestedDetectedSets(path, "", "", nil, DetectedSets{})
+	if nestedDetectedError != nil ||
+		nestedDetected.CohereVersion == nil ||
+		nestedDetected.CohereVersion.Text != "^1.0.0" {
+		test.Errorf(
+			"LoadNestedDetectedSets gave %v, want the configuration with its pin ^1.0.0 kept",
+			nestedDetectedError,
+		)
 	}
 }

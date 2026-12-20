@@ -292,7 +292,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 // can never become a quiet allowance (#rkm5a31). The control is a config with none, which prints no
 // departure line at all.
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary
-func TestADepartureFromAHouseRulingPrintsByDefault(test *testing.T) {
+func TestADepartureFromTheRulingItExtendsPrintsByDefault(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := "/repository"
 	withDeparture := &settings.Configuration{

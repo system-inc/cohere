@@ -528,8 +528,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if projectDirectory == "" {
 			answering.Root = filepath.Dir(lintConfigPath)
 		}
-		if locateError == nil && usesHouseSets(answering) {
-			return runEnd{}, errorHouseSetsPerFile
+		if locateError == nil && usesDetectedSets(answering) {
+			return runEnd{}, errorDetectedSetsPerFile
 		}
 		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
 			lintConfigPath,

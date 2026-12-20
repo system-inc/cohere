@@ -11,7 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/typescript_language/house_sets"
+	"github.com/system-inc/cohere/internal/typescript_language/detected_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
@@ -41,7 +41,7 @@ func loadLintConfigurationOver(
 	location projectLocation,
 	nested bool,
 ) (*settings.Configuration, error) {
-	if !usesHouseSets(location) {
+	if !usesDetectedSets(location) {
 		if nested {
 			return settings.LoadNestedFor(
 				location.LintConfigFileName,
@@ -63,7 +63,7 @@ func loadLintConfigurationOver(
 	// Against the run's working directory, never the process's: the settings file is absolute once the project is
 	// located, and a relative one resolves where the run was asked to stand.
 	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigFileName))
-	detection := house_sets.Detect(
+	detection := detected_sets.Detect(
 		files,
 		location.Root,
 		graph.Program.Host().FS(),
@@ -79,7 +79,7 @@ func loadLintConfigurationOver(
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
 	}
 	if nested {
-		return settings.LoadNestedHouse(
+		return settings.LoadNestedDetectedSets(
 			location.LintConfigFileName,
 			location.Root,
 			location.EnclosingRoot,
@@ -87,7 +87,7 @@ func loadLintConfigurationOver(
 			detection,
 		)
 	}
-	return settings.LoadHouse(
+	return settings.LoadDetectedSets(
 		location.LintConfigFileName,
 		location.Root,
 		location.EnclosingRoot,
@@ -121,9 +121,9 @@ func refuseMissingNamedSettings(path string, named bool) error {
 	return nil
 }
 
-// usesHouseSets reports whether the run takes the house stack: its settings file is the default one and
+// usesDetectedSets reports whether the run takes the house stack: its settings file is the default one and
 // is missing, or names no set cohere carries.
-func usesHouseSets(location projectLocation) bool {
+func usesDetectedSets(location projectLocation) bool {
 	if _, statError := os.Stat(location.LintConfigFileName); statError != nil && location.LintConfigFileNameGiven {
 		return false
 	}
@@ -136,18 +136,18 @@ func usesHouseSets(location projectLocation) bool {
 	return isZeroConfigurationError == nil && zero
 }
 
-// houseSources is lintConfigSources under zero config: the house sets and the project's own file, when it
+// detectedSetsSources is lintConfigSources under zero config: the house sets and the project's own file, when it
 // has one, so a cache keyed on them changes when either does.
-func houseSources(location projectLocation) []string {
-	if !usesHouseSets(location) {
+func detectedSetsSources(location projectLocation) []string {
+	if !usesDetectedSets(location) {
 		return lintConfigSources(location.LintConfigFileName, location.Root, location.EnclosingRoot)
 	}
-	sources, houseSourcesError := settings.HouseSources(
+	sources, detectedSetsSourcesError := settings.DetectedSetsSources(
 		location.LintConfigFileName,
 		location.Root,
 		location.EnclosingRoot,
 	)
-	if houseSourcesError != nil {
+	if detectedSetsSourcesError != nil {
 		return []string{location.LintConfigFileName}
 	}
 	return sources
@@ -173,10 +173,10 @@ func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration)
 	}
 }
 
-// errorHouseSetsPerFile is --print-configuration's and --list-rules-enabled's answer under zero config. Which house
+// errorDetectedSetsPerFile is --print-configuration's and --list-rules-enabled's answer under zero config. Which house
 // sets a file gets is read from the program, which those two flags do not build, so an answer without it
 // would be a guess; --explain builds it and says what ran on one file and why.
-var errorHouseSetsPerFile = errors.New(
+var errorDetectedSetsPerFile = errors.New(
 	"this project has no settings file that names its sets, so which house sets " +
 		"apply to a file is decided from the program per file, and --print-configuration does not build the program: " +
 		"run cohere --explain <file> to see what runs on it and why",

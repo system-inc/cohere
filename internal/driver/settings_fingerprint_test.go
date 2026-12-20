@@ -120,10 +120,10 @@ func TestEachLineOfASettingsFingerprintMovesItAlone(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	anchor := program.NewPathAnchor(root)
-	fingerprint := func(settingsFile string, detection settings.HouseDetection) [sha256.Size]byte {
+	fingerprint := func(settingsFile string, detection settings.DetectedSets) [sha256.Size]byte {
 		test.Helper()
 		location := projectLocation{Root: root, LintConfigFileName: filepath.Join(root, settingsFile)}
-		configuration, loadError := settings.LoadHouse(location.LintConfigFileName, root, "", nil, detection)
+		configuration, loadError := settings.LoadDetectedSets(location.LintConfigFileName, root, "", nil, detection)
 		if loadError != nil {
 			test.Fatal(loadError)
 		}
@@ -133,8 +133,8 @@ func TestEachLineOfASettingsFingerprintMovesItAlone(test *testing.T) {
 		}
 		return digest
 	}
-	none := settings.HouseDetection{}
-	react := settings.HouseDetection{ReactFiles: map[string]bool{filepath.Join(root, "Component.tsx"): true}}
+	none := settings.DetectedSets{}
+	react := settings.DetectedSets{ReactFiles: map[string]bool{filepath.Join(root, "Component.tsx"): true}}
 	if fingerprint("Cohere.ts", none) == fingerprint("Cohere.ts", react) {
 		test.Error("two configurations differing only in which files get cohere:react share a fingerprint")
 	}

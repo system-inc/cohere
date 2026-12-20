@@ -21,9 +21,9 @@ const (
 	nexusModule         = "export function defineCapability(): void {}\n"
 )
 
-// houseLayout is a project laid out as ours are: Structure under libraries/structure with nexus vendored inside it,
+// ownLayout is a project laid out as ours are: Structure under libraries/structure with nexus vendored inside it,
 // and the tsconfig mapping both, with whatever else the case adds.
-func houseLayout(extra map[string]string) map[string]string {
+func ownLayout(extra map[string]string) map[string]string {
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions": {"paths": {
 			"@structure/*": ["./libraries/structure/*"],
@@ -61,7 +61,7 @@ func readProject(test *testing.T, root string) []settings_file.Layer {
 // tsconfig is a source of the chain, so a cache keyed on the sources re-judges when the paths move.
 func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{ rules: { 'no-debugger': 'error' } }"),
 		structureModulePath:    structureModule,
 		nexusModulePath:        nexusModule,
@@ -113,7 +113,7 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 // A project whose @structure alias reaches no Structure module takes nexus's sets.
 func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{}"),
 		nexusModulePath:        nexusModule,
 	}))
@@ -133,7 +133,7 @@ func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 func TestAProjectOnNexusDependingOnReactTakesReactBesideBase(test *testing.T) {
 	test.Parallel()
 	for _, list := range []string{"dependencies", "devDependencies", "peerDependencies"} {
-		root := written_project.Files(test, houseLayout(map[string]string{
+		root := written_project.Files(test, ownLayout(map[string]string{
 			settings_file.FileName: typeScriptSettings("{}"),
 			nexusModulePath:        nexusModule,
 			"package.json":         `{"name": "api", "` + list + `": {"react": "19.2.0"}}`,
@@ -171,7 +171,7 @@ func TestAProjectOnNexusWithoutReactTakesBaseAlone(test *testing.T) {
 		"no package.json": "",
 		"react":           `{"dependencies": {"react": "19.2.0"}}`,
 	} {
-		files := houseLayout(map[string]string{
+		files := ownLayout(map[string]string{
 			settings_file.FileName: typeScriptSettings("{}"),
 			nexusModulePath:        nexusModule,
 		})
@@ -207,7 +207,7 @@ func TestAProjectOnNexusWithoutReactTakesBaseAlone(test *testing.T) {
 // react in it and quietly drops the set.
 func TestAMalformedPackageJsonFailsTheDetection(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{}"),
 		nexusModulePath:        nexusModule,
 		"package.json":         `{"dependencies": {"react": `,
@@ -226,7 +226,7 @@ func TestAMalformedPackageJsonFailsTheDetection(test *testing.T) {
 // says, and the package.json is no source of its chain, so a dependency bump re-judges nothing.
 func TestARowWithNoBesideSetsLeavesPackageJsonUnread(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{}"),
 		structureModulePath:    structureModule,
 		"package.json":         `{"dependencies": {"react": `,
@@ -241,7 +241,7 @@ func TestARowWithNoBesideSetsLeavesPackageJsonUnread(test *testing.T) {
 // house stack still applies to it.
 func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{ rules: { 'no-debugger': 'error' } }"),
 	}))
 	layers := readProject(test, root)
@@ -259,7 +259,7 @@ func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 func TestAWrittenExtendsNamingASetTurnsDetectionOff(test *testing.T) {
 	test.Parallel()
 	for _, written := range []string{`"cohere:typescript"`, `[]`, `["./Shared.jsonc", "cohere:typescript"]`} {
-		root := written_project.Files(test, houseLayout(map[string]string{
+		root := written_project.Files(test, ownLayout(map[string]string{
 			settings_file.FileName: typeScriptSettings("{ extends: " + written + " }"),
 			"Shared.jsonc":         `{}`,
 			structureModulePath:    structureModule,
@@ -293,7 +293,7 @@ func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T
 		`{"dependencies": {"react": "19.2.0"}}`: {"cohere:react", "cohere:system-inc/base"},
 		`{}`:                                    {"cohere:system-inc/base"},
 	} {
-		root := written_project.Files(test, houseLayout(map[string]string{
+		root := written_project.Files(test, ownLayout(map[string]string{
 			settings_file.FileName:        typeScriptSettings("{ extends: ['./libraries/base/Cohere.ts'] }"),
 			"libraries/base/Cohere.ts":    typeScriptSettings("{}"),
 			"libraries/base/package.json": `{"dependencies": {"react": "19.2.0"}}`,
@@ -333,7 +333,7 @@ func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T
 // was looked up, so the tsconfig is a source: paths that later reach a library change what runs.
 func TestAnExtendsNamingOnlyFilesWithNoLibraryReadsAsWritten(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{ extends: ['./Shared.jsonc'] }"),
 		"Shared.jsonc":         `{}`,
 	}))
@@ -356,7 +356,7 @@ func TestAnExtendsNamingOnlyFilesWithNoLibraryReadsAsWritten(test *testing.T) {
 // the project has.
 func TestAnEmptyCohereTsTakesTheLibrarysSets(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{}"),
 		structureModulePath:    structureModule,
 	}))
@@ -421,7 +421,7 @@ func TestOnlyATopLevelExportOfTheRowsKindRecognizesTheLibrary(test *testing.T) {
 		{nexusModulePath, "export class defineCapability {}\n", false},
 	}
 	for _, testCase := range cases {
-		root := written_project.Files(test, houseLayout(map[string]string{
+		root := written_project.Files(test, ownLayout(map[string]string{
 			settings_file.FileName: typeScriptSettings("{}"),
 			testCase.path:          testCase.module,
 		}))
@@ -440,7 +440,7 @@ func TestAModuleIsFoundByEachExtensionResolutionTries(test *testing.T) {
 	test.Parallel()
 	for extension, recognized := range map[string]bool{".tsx": true, ".d.ts": false} {
 		modulePath := strings.TrimSuffix(structureModulePath, ".ts") + extension
-		root := written_project.Files(test, houseLayout(map[string]string{
+		root := written_project.Files(test, ownLayout(map[string]string{
 			settings_file.FileName: typeScriptSettings("{}"),
 			modulePath:             structureModule,
 		}))
@@ -458,7 +458,7 @@ func TestAModuleIsFoundByEachExtensionResolutionTries(test *testing.T) {
 // always was.
 func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{structureModulePath: structureModule}))
+	root := written_project.Files(test, ownLayout(map[string]string{structureModulePath: structureModule}))
 	layers := readProject(test, root)
 	own := layers[len(layers)-1]
 	if own.Path != filepath.Join(root, settings_file.FileName) || own.Detection == nil || own.Detection.Found == nil {
@@ -476,7 +476,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 		test.Errorf("the sets' ignores do not reach discovery: %v", settings_file.IgnorePatternsFrom(entries))
 	}
 
-	bare := written_project.Files(test, houseLayout(nil))
+	bare := written_project.Files(test, ownLayout(nil))
 	if _, readLayersError := ReadLayers(settings_file.PathIn(bare), "", "", nil); !errors.Is(
 		readLayersError,
 		fs.ErrNotExist,

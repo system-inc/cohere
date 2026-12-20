@@ -353,7 +353,13 @@ func folderCheckSeverities(root string, lintConfigFileName string) (map[string]s
 	); isZeroConfigurationError == nil && zero {
 		// The per-file sets' evidence is the program's, which discovery does not build, and a folder is no file, so
 		// the stack is read without it: every set reaches cohere:style, where the check is ruled on.
-		loaded, loadError = settings.LoadHouse(settingsPath, root, "", registeredRuleNames(), settings.HouseDetection{})
+		loaded, loadError = settings.LoadDetectedSets(
+			settingsPath,
+			root,
+			"",
+			registeredRuleNames(),
+			settings.DetectedSets{},
+		)
 	} else {
 		loaded, loadError = settings.LoadFor(settingsPath, root, "", registeredRuleNames())
 	}

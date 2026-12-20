@@ -55,22 +55,22 @@ func TestPathsMatchingTheSameOverridesShareOneResolution(test *testing.T) {
 	}
 }
 
-// TestHouseVariantsNeverShareAResolution is the zero-config case @system_cohere_lint_sets named. A React
+// TestDetectedSetsVariantsNeverShareAResolution is the zero-config case @system_cohere_lint_sets named. A React
 // file and a Node file can match the same overrides and still resolve through different house variants,
 // so the memo lives per variant, after the dispatch, and the two never share an answer.
 //
-// Not parallel: withHouseSetsForTest swaps the package-level house sets for the length of the test.
-func TestHouseVariantsNeverShareAResolution(test *testing.T) {
-	withHouseSetsForTest(test)
+// Not parallel: withDetectedSetsForTest swaps the package-level house sets for the length of the test.
+func TestDetectedSetsVariantsNeverShareAResolution(test *testing.T) {
+	withDetectedSetsForTest(test)
 	root := test.TempDir()
 	component := filepath.Join(root, "source", "Button.tsx")
 	server := filepath.Join(root, "server", "index.ts")
-	loaded, loadHouseError := LoadHouse(filepath.Join(root, "Cohere.ts"), "", "", nil, HouseDetection{
+	loaded, loadDetectedSetsError := LoadDetectedSets(filepath.Join(root, "Cohere.ts"), "", "", nil, DetectedSets{
 		ReactFiles:      map[string]bool{component: true},
 		TailwindSkipped: "no Tailwind stylesheet",
 	})
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 
 	// Resolved twice each, so a memo shared across variants would hand the second ask the first's answer.

@@ -18,10 +18,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// textRulesHouseSets are the sets the TypeScript adapter reads each rule's status and options from: the ones
+// textRulesSetNames are the sets the TypeScript adapter reads each rule's status and options from: the ones
 // the confirmation probe extended (textrules-confirmation.md, "How it was run"), so a rule runs with what the
 // house gives it, read through the configuration layer rather than copied by hand.
-var textRulesHouseSets = []string{settings.TypeScriptSetName, settings_file.SetPrefix + "style"}
+var textRulesSetNames = []string{settings.TypeScriptSetName, settings_file.SetPrefix + "style"}
 
 // textRulesProbeRules are the rules the probe turned on in its own settings, beside the sets, because the
 // sets leave them off: `nexus/consistency-no-abbreviated-identifier` and
@@ -37,20 +37,20 @@ var textRulesProbeRules = map[string]string{
 	"nexus/consistency-no-abbreviated-file-name":  "error",
 }
 
-// textRulesHouse is the house configuration loaded once per test, which each case's own file resolves through.
-type textRulesHouse struct {
+// textRulesConfiguration is the house configuration loaded once per test, which each case's own file resolves through.
+type textRulesConfiguration struct {
 	loaded *settings.Configuration
 	// directory is where the settings file sits, which a case's project-relative file name resolves under, so
 	// the house's overrides (`**/*.generated.*` under max-lines) reach it as they reach a project's file.
 	directory string
 }
 
-// loadTextRulesHouse loads the house sets, and the probe's rules, through a settings file that extends them.
-func loadTextRulesHouse(test *testing.T) textRulesHouse {
+// loadTextRulesConfiguration loads the house sets, and the probe's rules, through a settings file that extends them.
+func loadTextRulesConfiguration(test *testing.T) textRulesConfiguration {
 	test.Helper()
 	directory := test.TempDir()
 	settingsJson, encodeError := json.Marshal(
-		map[string]any{"extends": textRulesHouseSets, "rules": textRulesProbeRules},
+		map[string]any{"extends": textRulesSetNames, "rules": textRulesProbeRules},
 	)
 	if encodeError != nil {
 		test.Fatal(encodeError)
@@ -65,22 +65,26 @@ func loadTextRulesHouse(test *testing.T) textRulesHouse {
 	}
 	loaded, loadForError := settings.LoadFor(settingsPath, "", "", registry.Names())
 	if loadForError != nil {
-		test.Fatalf("loading the house sets %v: %v", textRulesHouseSets, loadForError)
+		test.Fatalf("loading the house sets %v: %v", textRulesSetNames, loadForError)
 	}
-	return textRulesHouse{loaded: loaded, directory: directory}
+	return textRulesConfiguration{loaded: loaded, directory: directory}
 }
 
 // optionsFor resolves a rule for a case's own file, and decodes its options as the house gives them there,
 // with the case's own options laid over them key by key, through the registry's decoder, exactly as a lint
 // run decodes them. It reports false where the rule resolves off for the file, so the rule does not run.
-func (house textRulesHouse) optionsFor(test *testing.T, ruleName string, testCase conformance.Case) (rule.Bound, bool) {
+func (configuration textRulesConfiguration) optionsFor(
+	test *testing.T,
+	ruleName string,
+	testCase conformance.Case,
+) (rule.Bound, bool) {
 	test.Helper()
-	resolved := house.loaded.Resolve(
-		filepath.Join(house.directory, filepath.FromSlash(testCase.FileName(conformance.LanguageTypeScript))),
+	resolved := configuration.loaded.Resolve(
+		filepath.Join(configuration.directory, filepath.FromSlash(testCase.FileName(conformance.LanguageTypeScript))),
 	)
 	switch status, _ := resolved.StatusOf(ruleName); status {
 	case settings.StatusUnconfigured:
-		test.Fatalf("the house sets %v never configure %s, so there is nothing to run it with", textRulesHouseSets,
+		test.Fatalf("the house sets %v never configure %s, so there is nothing to run it with", textRulesSetNames,
 			ruleName)
 	case settings.StatusScopedOff, settings.StatusFileIgnored:
 		return rule.Bound{}, false
@@ -112,7 +116,7 @@ func (house textRulesHouse) optionsFor(test *testing.T, ruleName string, testCas
 	}
 	// Decoded at the case's Root, as a lint run decodes at the root it discovered, so a rule that judges
 	// only what is inside the project learns where the project starts.
-	base := rule.OptionsBase{ConfigurationDirectory: house.directory, ProjectRoot: testCase.Root}
+	base := rule.OptionsBase{ConfigurationDirectory: configuration.directory, ProjectRoot: testCase.Root}
 	decoded, decodeError := registry.OptionsAt(base).Decode(ruleName, elements)
 	if decodeError != nil {
 		test.Fatalf("decoding %s's options: %v", ruleName, decodeError)
@@ -153,14 +157,14 @@ func textRulesRules(test *testing.T, corpus *conformance.Corpus, family string) 
 func runTextRulesCase(
 	test *testing.T,
 	corpus *conformance.Corpus,
-	house textRulesHouse,
+	configuration textRulesConfiguration,
 	testCase conformance.Case,
 ) []conformance.Range {
 	test.Helper()
 	fileName := testCase.AbsoluteFileName(conformance.LanguageTypeScript)
 	found := []conformance.Range{}
 	for _, subject := range textRulesRules(test, corpus, testCase.Family) {
-		bound, runs := house.optionsFor(test, subject.Name, testCase)
+		bound, runs := configuration.optionsFor(test, subject.Name, testCase)
 		if !runs {
 			continue
 		}
@@ -182,7 +186,7 @@ func TestTextRulesConformanceTypeScript(test *testing.T) {
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
-	house := loadTextRulesHouse(test)
+	configuration := loadTextRulesConfiguration(test)
 	cases := corpus.CasesFor(conformance.LanguageTypeScript)
 	if len(cases) == 0 {
 		test.Fatal("the corpus has no TypeScript cases, so this adapter would be green over nothing")
@@ -199,7 +203,7 @@ func TestTextRulesConformanceTypeScript(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.Id(), func(test *testing.T) {
 			test.Parallel()
-			found := runTextRulesCase(test, corpus, house, testCase)
+			found := runTextRulesCase(test, corpus, configuration, testCase)
 			result := conformance.Compare(testCase, conformance.LanguageTypeScript, found)
 			ran.Add(1)
 			if judgeError := corpus.Judge(conformance.LanguageTypeScript, testCase, result); judgeError != nil {
@@ -222,7 +226,7 @@ func TestTextRulesConformanceTypeScriptComparatorCanFail(test *testing.T) {
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
-	house := loadTextRulesHouse(test)
+	configuration := loadTextRulesConfiguration(test)
 	// The warning-comments control, whose comment holds the word `fix`, a misplacement every language's
 	// finding there differs from.
 	var control conformance.Case
@@ -234,7 +238,7 @@ func TestTextRulesConformanceTypeScriptComparatorCanFail(test *testing.T) {
 	if control.Name == "" {
 		test.Fatalf("the corpus has no TypeScript control in %s", textRulesComparatorFamily)
 	}
-	found := runTextRulesCase(test, corpus, house, control)
+	found := runTextRulesCase(test, corpus, configuration, control)
 	if len(found) == 0 {
 		test.Fatalf("the rule reported nothing on the control %s", control.Id())
 	}

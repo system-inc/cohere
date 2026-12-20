@@ -38,9 +38,9 @@ const (
 	TailwindSetName   = settings_file.SetPrefix + "tailwind"
 )
 
-// HouseDetection is what the program showed about which house sets fit where, gathered by the command
-// (internal/typescript_language/house_sets) and handed to LoadHouse.
-type HouseDetection struct {
+// DetectedSets is what the program showed about which house sets fit where, gathered by the command
+// (internal/typescript_language/detected_sets) and handed to LoadDetectedSets.
+type DetectedSets struct {
 	// ReactFiles and NextFiles are the absolute file names each per-file set applies to.
 	ReactFiles map[string]bool
 	NextFiles  map[string]bool
@@ -60,8 +60,8 @@ type AppliedSet struct {
 	Applied bool
 }
 
-// houseVariant is which per-file sets a file gets.
-type houseVariant struct {
+// detectedSetsVariant is which per-file sets a file gets.
+type detectedSetsVariant struct {
 	react bool
 	next  bool
 }
@@ -97,11 +97,11 @@ func IsZeroConfiguration(path string, projectDirectory string, enclosingDirector
 	return true, nil
 }
 
-// HouseSources is every source a zero-config configuration at path reads: the house sets, then the
+// DetectedSetsSources is every source a zero-config configuration at path reads: the house sets, then the
 // project's own file and what it extends when there is one. Anything keyed on a configuration's bytes
 // reads these, so an edit to the project's file still changes the key. projectDirectory and enclosingDirectory are as
 // IsZeroConfiguration reads them.
-func HouseSources(path string, projectDirectory string, enclosingDirectory string) ([]string, error) {
+func DetectedSetsSources(path string, projectDirectory string, enclosingDirectory string) ([]string, error) {
 	sources := []string{}
 	if _, statError := os.Stat(path); statError == nil {
 		own, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory, enclosingDirectory)
@@ -114,7 +114,7 @@ func HouseSources(path string, projectDirectory string, enclosingDirectory strin
 }
 
 // OwnSettingsOf returns the `settings` the project's own file at path and the files it extends write,
-// merged as Load merges them (settingsOf), which zero config's detection reads before LoadHouse runs, or nil
+// merged as Load merges them (settingsOf), which zero config's detection reads before LoadDetectedSets runs, or nil
 // when there is no file or its chain writes none. projectDirectory and enclosingDirectory are as IsZeroConfiguration
 // reads them.
 func OwnSettingsOf(
@@ -132,7 +132,7 @@ func OwnSettingsOf(
 	return settingsOf(layers, ancestorsByLayer(layers))
 }
 
-// LoadHouse loads the zero-config configuration for the project whose settings would live at path,
+// LoadDetectedSets loads the zero-config configuration for the project whose settings would live at path,
 // applying each house set where detection shows it fits, with the project's own file, if any, on top.
 //
 // The returned configuration is the whole house stack: its rules are every rule any set asks for,
@@ -140,14 +140,14 @@ func OwnSettingsOf(
 // variant that file gets. projectDirectory and enclosingDirectory are as IsZeroConfiguration reads them.
 //
 // A `cohere` pin this binary's release does not meet refuses the load, as LoadFor refuses it.
-func LoadHouse(
+func LoadDetectedSets(
 	path string,
 	projectDirectory string,
 	enclosingDirectory string,
 	registeredNames []string,
-	detection HouseDetection,
+	detection DetectedSets,
 ) (*Configuration, error) {
-	loaded, loadError := loadHouse(path, projectDirectory, enclosingDirectory, registeredNames, detection)
+	loaded, loadError := loadDetectedSets(path, projectDirectory, enclosingDirectory, registeredNames, detection)
 	if loadError != nil {
 		return nil, loadError
 	}
@@ -157,26 +157,26 @@ func LoadHouse(
 	return loaded, nil
 }
 
-// LoadNestedHouse is LoadHouse for a nested repository's own settings file, whose unmet `cohere` pin is kept on the
-// configuration rather than refused, as LoadNestedFor keeps it.
-func LoadNestedHouse(
+// LoadNestedDetectedSets is LoadDetectedSets for a nested repository's own settings file, whose unmet `cohere` pin is
+// kept on the configuration rather than refused, as LoadNestedFor keeps it.
+func LoadNestedDetectedSets(
 	path string,
 	projectDirectory string,
 	enclosingDirectory string,
 	registeredNames []string,
-	detection HouseDetection,
+	detection DetectedSets,
 ) (*Configuration, error) {
-	return loadHouse(path, projectDirectory, enclosingDirectory, registeredNames, detection)
+	return loadDetectedSets(path, projectDirectory, enclosingDirectory, registeredNames, detection)
 }
 
-// loadHouse is LoadHouse with an unmet `cohere` pin kept on the configuration rather than refused. The whole stack's
-// configuration keeps it, since it is the one the run holds.
-func loadHouse(
+// loadDetectedSets is LoadDetectedSets with an unmet `cohere` pin kept on the configuration rather than refused. The
+// whole stack's configuration keeps it, since it is the one the run holds.
+func loadDetectedSets(
 	path string,
 	projectDirectory string,
 	enclosingDirectory string,
 	registeredNames []string,
-	detection HouseDetection,
+	detection DetectedSets,
 ) (*Configuration, error) {
 	root, absolutePathError := filepath.Abs(filepath.Dir(path))
 	if absolutePathError != nil {
@@ -197,44 +197,53 @@ func loadHouse(
 	}
 
 	tailwind := detection.TailwindEntryPoint != ""
-	whole, loadHouseVariantError := loadHouseVariant(
+	whole, loadDetectedSetsVariantError := loadDetectedSetsVariant(
 		ownLayers,
 		root,
 		registeredNames,
-		houseVariant{react: true, next: true},
+		detectedSetsVariant{react: true, next: true},
 		true,
 	)
-	if loadHouseVariantError != nil {
-		return nil, loadHouseVariantError
+	if loadDetectedSetsVariantError != nil {
+		return nil, loadDetectedSetsVariantError
 	}
-	house := &houseSets{
+	dispatch := &detectedSetsDispatch{
 		detection:    detection,
-		variants:     map[houseVariant]*Configuration{},
+		variants:     map[detectedSetsVariant]*Configuration{},
 		gatedReasons: map[string]OffReason{},
 	}
-	for _, variant := range []houseVariant{{}, {react: true}, {next: true}, {react: true, next: true}} {
-		loaded, loadHouseVariantError := loadHouseVariant(ownLayers, root, registeredNames, variant, tailwind)
-		if loadHouseVariantError != nil {
-			return nil, loadHouseVariantError
+	for _, variant := range []detectedSetsVariant{{}, {react: true}, {next: true}, {react: true, next: true}} {
+		loaded, loadDetectedSetsVariantError := loadDetectedSetsVariant(
+			ownLayers,
+			root,
+			registeredNames,
+			variant,
+			tailwind,
+		)
+		if loadDetectedSetsVariantError != nil {
+			return nil, loadDetectedSetsVariantError
 		}
 		// The house ignores what it ignores for every file, whichever set wrote the pattern.
 		loaded.IgnorePatterns = whole.IgnorePatterns
 		loaded.IgnoreEntries = whole.IgnoreEntries
-		house.variants[variant] = loaded
+		dispatch.variants[variant] = loaded
 	}
 
-	house.applied = []AppliedSet{
+	dispatch.applied = []AppliedSet{
 		{Name: TypeScriptSetName, Evidence: "every file", Applied: true},
 		perFileSet(ReactSetName, len(detection.ReactFiles), "import react or contain JSX"),
 		perFileSet(NextSetName, len(detection.NextFiles), "import next or are Next's own files"),
 	}
 	if tailwind {
-		house.applied = append(house.applied, AppliedSet{Name: TailwindSetName, Applied: true,
+		dispatch.applied = append(dispatch.applied, AppliedSet{Name: TailwindSetName, Applied: true,
 			Evidence: "every file, since " +
 				relativeTo(root, detection.TailwindEntryPoint) +
 				" is a Tailwind stylesheet"})
 	} else {
-		house.applied = append(house.applied, AppliedSet{Name: TailwindSetName, Evidence: detection.TailwindSkipped})
+		dispatch.applied = append(
+			dispatch.applied,
+			AppliedSet{Name: TailwindSetName, Evidence: detection.TailwindSkipped},
+		)
 	}
 
 	// Every rule the whole stack would run, padded into each variant that lacks it as an off, so a file
@@ -245,7 +254,7 @@ func loadHouse(
 		TailwindSetName: "cohere:tailwind is not applied: " + detection.TailwindSkipped,
 	}
 	wholeKeys := whole.RuleKeys()
-	for _, variant := range house.variants {
+	for _, variant := range dispatch.variants {
 		have := map[string]bool{}
 		for _, key := range variant.RuleKeys() {
 			have[key] = true
@@ -255,15 +264,15 @@ func loadHouse(
 				continue
 			}
 			variant.Rules[key] = RuleSetting{Severity: SeverityOff}
-			if _, reasoned := house.gatedReasons[key]; !reasoned {
-				house.gatedReasons[key] = OffReason{
+			if _, reasoned := dispatch.gatedReasons[key]; !reasoned {
+				dispatch.gatedReasons[key] = OffReason{
 					File:   whole.ruleWriters[key],
 					Reason: setReasons[whole.ruleWriters[key]],
 				}
 			}
 		}
 	}
-	whole.house = house
+	whole.detectedSets = dispatch
 	return whole, nil
 }
 
@@ -300,14 +309,14 @@ func relativeTo(root string, path string) string {
 	return path
 }
 
-// loadHouseVariant loads cohere:typescript, the per-file sets variant names, cohere:tailwind when
+// loadDetectedSetsVariant loads cohere:typescript, the per-file sets variant names, cohere:tailwind when
 // tailwind is true, and the project's own layers on top, each of which extends every set so a rule it
 // writes replaces the set's ruling rather than colliding with it.
-func loadHouseVariant(
+func loadDetectedSetsVariant(
 	ownLayers []settings_file.Layer,
 	root string,
 	registeredNames []string,
-	variant houseVariant,
+	variant detectedSetsVariant,
 	tailwind bool,
 ) (*Configuration, error) {
 	sets := []string{TypeScriptSetName}

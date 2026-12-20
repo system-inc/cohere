@@ -256,7 +256,7 @@ func TestAParentOverrideIntoASubmoduleIsRefused(test *testing.T) {
 
 // A nested repository judged by the house stack alone says so on a sets line of its own, prefixed by its directory,
 // so a repository that loses its consumer's sets is never silent (#r1wsj43).
-func TestANestedRepositoryOnTheHouseStackIsNamedOnItsOwnSetsLine(test *testing.T) {
+func TestANestedRepositoryOnTheDetectedSetsIsNamedOnItsOwnSetsLine(test *testing.T) {
 	test.Parallel()
 	root := writeLibraryRepository(test, `{"extends":"./NexusCohere.jsonc","rules":{}}`, "",
 		map[string]string{"Root.ts": "export const root = 1;\n", "library/Thing.ts": "export const thing = 1;\n"})

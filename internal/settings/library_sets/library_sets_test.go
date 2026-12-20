@@ -264,7 +264,7 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 	test.Parallel()
 	for _, check := range []struct {
 		rule   string
-		house  string
+		base   string
 		chains []string
 		want   string
 	}{
@@ -290,16 +290,16 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 			[]string{`["error",{"name":"c"},"a","b"]`, `["error","a"]`}, `["error",{"name":"c"},"a","b"]`},
 	} {
 		resolutions := writtenChains(test, check.rule, check.chains)
-		house := settings.Resolved{Rules: map[string]settings.RuleSetting{
-			check.rule: settingWritten(test, check.house),
+		baseResolved := settings.Resolved{Rules: map[string]settings.RuleSetting{
+			check.rule: settingWritten(test, check.base),
 		}}
-		union, unionError := unionOf(Libraries[0], house, resolutions, bareProjectImport)
+		union, unionError := unionOf(Libraries[0], baseResolved, resolutions, bareProjectImport)
 		if unionError != nil {
 			test.Errorf("%s: %v", check.rule, unionError)
 			continue
 		}
 		if got := compact(settingJson(union[check.rule].setting)); got != check.want {
-			test.Errorf("%s over %s and %v is %s, want %s", check.rule, check.house, check.chains, got, check.want)
+			test.Errorf("%s over %s and %v is %s, want %s", check.rule, check.base, check.chains, got, check.want)
 		}
 	}
 
@@ -315,10 +315,10 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 	}
 	for _, check := range failing {
 		resolutions := writtenChains(test, check.rule, check.chains)
-		house := settings.Resolved{Rules: map[string]settings.RuleSetting{
+		baseResolved := settings.Resolved{Rules: map[string]settings.RuleSetting{
 			check.rule: settingWritten(test, `["error",{"a":1}]`),
 		}}
-		_, unionError := unionOf(Libraries[0], house, resolutions, bareProjectImport)
+		_, unionError := unionOf(Libraries[0], baseResolved, resolutions, bareProjectImport)
 		if unionError == nil || !strings.Contains(unionError.Error(), check.rule) ||
 			!strings.Contains(unionError.Error(), check.want) {
 			test.Errorf("%s over %v fails with %v, want it named with %q", check.rule, check.chains, unionError,

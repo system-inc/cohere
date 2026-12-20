@@ -97,7 +97,7 @@ type Configuration struct {
 	ProjectKind project_kind.Kind
 
 	// unmetPin is checkCoherePin's refusal of CohereVersion by this binary's release, nil when it pins none or the
-	// release meets it. LoadFor and LoadHouse return it; a nested repository's load keeps it (LoadNestedFor).
+	// release meets it. LoadFor and LoadDetectedSets return it; a nested repository's load keeps it (LoadNestedFor).
 	unmetPin error
 
 	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
@@ -116,8 +116,8 @@ type Configuration struct {
 	// top level, the one that declared the plugin for a plugin default, or the one whose override names it.
 	ruleWriters map[string]string
 
-	// house is the per-file dispatch of a zero-config configuration, nil for one that names its sets.
-	house *houseSets
+	// detectedSets is the per-file dispatch of a zero-config configuration, nil for one that names its sets.
+	detectedSets *detectedSetsDispatch
 
 	// settingsFingerprint is the digest of what this configuration's files are judged by, which the command computes
 	// once and keeps here (KeepSettingsFingerprint), zero until it does. See SettingsFingerprintFor.
@@ -151,8 +151,8 @@ func (configuration *Configuration) OffReasonFor(ruleName string) (OffReason, bo
 	}
 	// Under zero config, a rule a per-file set turns on is off wherever the set does not fit, and the set
 	// says why. Asked only after the chain's own reasons, so a project's own off keeps its own.
-	if configuration.house != nil && !configuration.TurnsOffAtTopLevel(ruleName) {
-		return lookupByReach(configuration.house.gatedReasons, ruleName)
+	if configuration.detectedSets != nil && !configuration.TurnsOffAtTopLevel(ruleName) {
+		return lookupByReach(configuration.detectedSets.gatedReasons, ruleName)
 	}
 	return OffReason{}, false
 }
@@ -185,8 +185,8 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 	if nested := configuration.repositories.governing(configuration, path); nested != nil {
 		return nested.Configuration.OverrideDeciding(path, ruleName)
 	}
-	if configuration.house != nil {
-		return configuration.house.variantFor(path).OverrideDeciding(path, ruleName)
+	if configuration.detectedSets != nil {
+		return configuration.detectedSets.variantFor(path).OverrideDeciding(path, ruleName)
 	}
 	indices := configuration.resolveOwn(path).MatchedOverrideIndices()
 	for position := len(indices) - 1; position >= 0; position-- {
@@ -236,8 +236,8 @@ func (configuration *Configuration) SettingWriter(path string, key string) strin
 	if nested := configuration.repositories.governing(configuration, path); nested != nil {
 		return nested.Configuration.SettingWriter(path, key)
 	}
-	if configuration.house != nil {
-		return configuration.house.variantFor(path).SettingWriter(path, key)
+	if configuration.detectedSets != nil {
+		return configuration.detectedSets.variantFor(path).SettingWriter(path, key)
 	}
 	if override := configuration.OverrideDeciding(path, key); override != nil {
 		for written := range override.Rules {
@@ -369,7 +369,7 @@ func (configuration *Configuration) resolutions() *resolutionMemo {
 // be diffed honestly against the gate it replaces while the two disagree about which rules were
 // even supposed to run.
 //
-// Under zero config the file resolves through the variant of the house stack it gets (see house.go).
+// Under zero config the file resolves through the variant of the house stack it gets (see detected_sets.go).
 // That dispatch comes first, before the memo, so each variant memoizes its own resolutions.
 //
 // Resolutions are memoized by which overrides a path matched (see resolutionMemo), so the result is
@@ -387,8 +387,8 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 
 // resolveOwn is Resolve by this configuration alone, never a nested repository's.
 func (configuration *Configuration) resolveOwn(path string) Resolved {
-	if configuration.house != nil {
-		return configuration.house.variantFor(path).Resolve(path)
+	if configuration.detectedSets != nil {
+		return configuration.detectedSets.variantFor(path).Resolve(path)
 	}
 	// Split once, and asked of every compiled pattern.
 	segments := settings_file.SplitPath(configuration.relativePath(path))
@@ -558,10 +558,10 @@ func (configuration *Configuration) InOurTiers() bool {
 // Applied is the house sets a zero-config run applied, and the ones it looked for and did not, with
 // the evidence for each. Nil for a configuration that names its sets.
 func (configuration *Configuration) Applied() []AppliedSet {
-	if configuration == nil || configuration.house == nil {
+	if configuration == nil || configuration.detectedSets == nil {
 		return nil
 	}
-	return configuration.house.applied
+	return configuration.detectedSets.applied
 }
 
 // SetsLine is the run's first line under zero config: each house set and why it applies or does not. For a
@@ -609,13 +609,13 @@ func (configuration *Configuration) SetsAccount() string {
 // for a cache keyed on what decides which rules run: a file can change sets without its own bytes
 // changing, when another file starts importing next. Empty for a configuration that names its sets.
 func (configuration *Configuration) DetectionFingerprint() string {
-	if configuration == nil || configuration.house == nil {
+	if configuration == nil || configuration.detectedSets == nil {
 		return ""
 	}
 	digest := sha256.New()
 	for _, files := range []map[string]bool{
-		configuration.house.detection.ReactFiles,
-		configuration.house.detection.NextFiles,
+		configuration.detectedSets.detection.ReactFiles,
+		configuration.detectedSets.detection.NextFiles,
 	} {
 		names := make([]string, 0, len(files))
 		for name := range files {
@@ -624,6 +624,6 @@ func (configuration *Configuration) DetectionFingerprint() string {
 		sort.Strings(names)
 		fmt.Fprintf(digest, "%d\n%s\n", len(names), strings.Join(names, "\n"))
 	}
-	fmt.Fprintf(digest, "tailwind %s\n", configuration.house.detection.TailwindEntryPoint)
+	fmt.Fprintf(digest, "tailwind %s\n", configuration.detectedSets.detection.TailwindEntryPoint)
 	return fmt.Sprintf("%x", digest.Sum(nil))
 }

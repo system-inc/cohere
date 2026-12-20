@@ -138,7 +138,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
 
-	"internal/settings/house.go: loadHouse: filepath.Abs(filepath.Dir(path))": beneath,
+	"internal/settings/detected_sets.go: loadDetectedSets: filepath.Abs(filepath.Dir(path))": beneath,
 
 	"internal/settings/load.go: loadFor: filepath.Abs(filepath.Dir(path))": beneath,
 

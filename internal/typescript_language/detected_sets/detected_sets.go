@@ -1,4 +1,4 @@
-// Package house_sets decides, from the program, which house sets a zero-config run applies where
+// Package detected_sets decides, from the program, which house sets a zero-config run applies where
 // (#bfxz13m, #j6p9t1g).
 //
 // The evidence is the code, never package.json: a dependency the code never imports applies nothing.
@@ -7,7 +7,7 @@
 // project's root stylesheet is Tailwind's. Everything asked is something the run already holds: each
 // file's resolved import list, the parse's JSX fact, and, for Tailwind, the stylesheet probes the
 // Tailwind rules make anyway. There is no walk of the disk and no git.
-package house_sets
+package detected_sets
 
 import (
 	"encoding/json"
@@ -41,8 +41,8 @@ func Detect(
 	fileSystem FileSystem,
 	ownSettings map[string]json.RawMessage,
 	settingsDirectory string,
-) settings.HouseDetection {
-	detection := settings.HouseDetection{ReactFiles: map[string]bool{}, NextFiles: map[string]bool{}}
+) settings.DetectedSets {
+	detection := settings.DetectedSets{ReactFiles: map[string]bool{}, NextFiles: map[string]bool{}}
 
 	importsNext := map[string]bool{}
 	for _, file := range files {
