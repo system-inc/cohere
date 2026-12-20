@@ -51,10 +51,12 @@ const originMain = "refs/remotes/origin/main"
 const removeSubcommand = "remove"
 
 // worktreeUsage is said with every refusal of the verb's arguments.
-const worktreeUsage = "usage: steward worktree <name> [--branch <branch>]\n" +
+const worktreeUsage = "usage: steward worktree <name> [--branch <branch>] [" + withTypeScriptFlag + "]\n" +
 	"       steward worktree remove <name>\n" +
 	"A name is per hand, not per member: a lead fanning out several hands at once gives each its own, " +
-	"such as system_cohere_tools_1."
+	"such as system_cohere_tools_1. Its submodules are links to one read-only checkout for each pin, shared by every " +
+	"worktree; " + withTypeScriptFlag + " gives it copies of its own, writable, for a change to the TypeScript fork, " +
+	"and a move without it takes a clean copy back to the shared checkout."
 
 // namedWorktree makes the named worktree at origin/main, or moves it there, and prints its path as the only
 // line on standard output, so a caller can cd to it. With --branch it then starts that branch in it.
@@ -62,10 +64,12 @@ func namedWorktree(arguments []string) int {
 	if len(arguments) > 0 && arguments[0] == removeSubcommand {
 		return removeNamedWorktree(arguments[1:])
 	}
-	name, branch, branchGiven := "", "", false
+	name, branch, branchGiven, own := "", "", false, false
 	for index := 0; index < len(arguments); index++ {
 		argument := arguments[index]
 		switch {
+		case argument == withTypeScriptFlag:
+			own = true
 		case argument == "--branch" && index+1 < len(arguments):
 			index++
 			branch, branchGiven = arguments[index], true
@@ -105,15 +109,16 @@ func namedWorktree(arguments []string) int {
 	}
 
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
-		if code := createNamedWorktree(mainCheckout, path, base); code != 0 {
+		if code := createNamedWorktree(mainCheckout, path, base, own); code != 0 {
 			return code
 		}
 	} else if statError != nil {
 		fmt.Fprintf(streams.Errors, "steward: reading %s: %v\n", path, statError)
 		return 1
-	} else if code := moveNamedWorktree(mainCheckout, path, base); code != 0 {
+	} else if code := moveNamedWorktree(mainCheckout, path, base, own); code != 0 {
 		return code
 	}
+	retireUnlinkedSharedSubmodules(mainCheckout, path)
 
 	if branch != "" {
 		if output, gitCombinedError := gitCombined(path, "switch", "-c", branch); gitCombinedError != nil {
@@ -217,9 +222,9 @@ func fetchOriginMain(mainCheckout string) (string, int) {
 	return base, 0
 }
 
-// createNamedWorktree adds a worktree at base, origin/main's commit, each of its submodules copied at the pin it names
-// (copySubmodules).
-func createNamedWorktree(mainCheckout string, path string, base string) int {
+// createNamedWorktree adds a worktree at base, origin/main's commit, each of its submodules at the pin it names, linked
+// to the shared checkout or, when own, copied (copySubmodules).
+func createNamedWorktree(mainCheckout string, path string, base string, own bool) int {
 	if output, gitCombinedError := gitCombined(
 		mainCheckout,
 		"worktree",
@@ -231,7 +236,7 @@ func createNamedWorktree(mainCheckout string, path string, base string) int {
 		fmt.Fprintf(streams.Errors, "steward: adding a worktree at %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
 	}
-	if copySubmodulesError := copySubmodules(mainCheckout, path); copySubmodulesError != nil {
+	if copySubmodulesError := copySubmodules(mainCheckout, path, own); copySubmodulesError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", copySubmodulesError)
 		return 1
 	}
@@ -243,8 +248,9 @@ func createNamedWorktree(mainCheckout string, path string, base string) int {
 
 // moveNamedWorktree moves an existing worktree to base, origin/main's commit, with git switch, which rewrites
 // only the files that differ, so every other file keeps the modification time Go's test cache keyed it on. It
-// refuses, changing nothing, a tree a move would lose work from.
-func moveNamedWorktree(mainCheckout string, path string, base string) int {
+// refuses, changing nothing, a tree a move would lose work from. Its submodules are linked to the shared checkouts or,
+// when own, copied, whichever they were before (copySubmodules).
+func moveNamedWorktree(mainCheckout string, path string, base string, own bool) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "moving"); code != 0 {
 		return code
 	}
@@ -258,8 +264,8 @@ func moveNamedWorktree(mainCheckout string, path string, base string) int {
 		return 1
 	}
 	// git leaves a submodule's checkout where it was when the move changes its pin, and adds an empty directory for
-	// a submodule origin/main gained, so each is copied at the pin the worktree now names.
-	if copySubmodulesError := copySubmodules(mainCheckout, path); copySubmodulesError != nil {
+	// a submodule origin/main gained, so each is linked or copied at the pin the worktree now names.
+	if copySubmodulesError := copySubmodules(mainCheckout, path, own); copySubmodulesError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", copySubmodulesError)
 		return 1
 	}
@@ -508,20 +514,23 @@ func submoduleRepositories(mainCheckout string, worktree string) (map[string]str
 	return repositories, nil
 }
 
-// copySubmodules gives each of the worktree's submodules a checkout of its own at the commit the worktree's gitlink
-// pins: a detached worktree of the submodule's repository in the checkout of main's git directory, found by the
+// copySubmodules gives each of the worktree's submodules the checkout at the commit the worktree's gitlink pins: a link
+// to the shared, read-only checkout of that pin (linkSharedSubmodule, #51bjpvt), or, when own, a checkout of its own,
+// a detached worktree of the submodule's repository in the checkout of main's git directory, found by the
 // submodule's name (submoduleRepositories), which holds every object, so nothing is cloned again (#18dtbfz). What a
 // worktree's submodule holds, and the path it sits at, never depend on what the checkout of main holds now: a
 // worktree linked to the checkout of main's submodule built against a compiler its own commit didn't pin once main
 // moved the pin, and one found by its path would find nothing once main moved the path.
 //
 // How each submodule is copied depends on what is at its path. An empty directory, which git leaves for a submodule it
-// doesn't check out, or a symlink, a worktree the verb made before, is replaced by the copied checkout; a symlink goes
-// as a link, never what it points to. A checkout already copied is moved to the pin when the move changed it, git
-// rewriting only the files that differ, and is refused, changing nothing, when it holds changes or files git
-// doesn't track, since moving it would carry or bury them. A pin the submodule repository doesn't hold yet is
-// fetched into it from its own origin first. Anything else at the path is the worktree's own, and refused.
-func copySubmodules(mainCheckout string, worktree string) error {
+// doesn't check out, is replaced by the link or the copied checkout. A link already to the shared checkout of the pin
+// is kept, and any other link is replaced, going as a link, never what it points to. A checkout already copied is kept
+// as the worktree's own and moved to the pin when the move changed it, git rewriting only the files that differ, and
+// is refused, changing nothing, when it holds changes or files git doesn't track, since moving it would carry or bury
+// them; asked for no copy, a clean copied checkout is retired and linked in its place. A pin the submodule
+// repository doesn't hold yet is fetched into it from its own origin first. Anything else at the path is the
+// worktree's own, and refused.
+func copySubmodules(mainCheckout string, worktree string, own bool) error {
 	links, gitlinksOfError := project.GitlinksOf(worktree)
 	if gitlinksOfError != nil {
 		return gitlinksOfError
@@ -536,16 +545,19 @@ func copySubmodules(mainCheckout string, worktree string) error {
 			return fmt.Errorf("%s's .gitmodules names no submodule at %s, so there is no repository to copy it from",
 				worktree, link.Path)
 		}
-		if copyError := copyWorktreeSubmodule(repository, worktree, link); copyError != nil {
+		if copyError := copyWorktreeSubmodule(repository, worktree, link, own); copyError != nil {
 			return copyError
+		}
+		if markError := markLinkedSubmodule(worktree, link); markError != nil {
+			return markError
 		}
 	}
 	return nil
 }
 
-// copyWorktreeSubmodule copies one of the worktree's submodules at link's pin from repository, its repository in the
-// checkout of main's git directory, as copySubmodules says.
-func copyWorktreeSubmodule(repository string, worktree string, link project.Gitlink) error {
+// copyWorktreeSubmodule links or, when own, copies one of the worktree's submodules at link's pin from repository, its
+// repository in the checkout of main's git directory, as copySubmodules says.
+func copyWorktreeSubmodule(repository string, worktree string, link project.Gitlink, own bool) error {
 	directory := filepath.Join(worktree, link.Path)
 	fileInformation, statError := os.Lstat(directory)
 	switch {
@@ -555,9 +567,15 @@ func copyWorktreeSubmodule(repository string, worktree string, link project.Gitl
 	case statError != nil:
 		return fmt.Errorf("reading %s: %w", directory, statError)
 	case fileInformation.Mode()&fs.ModeSymlink != 0:
+		if !own {
+			if linked, linkedError := linksSharedAt(repository, directory, link); linkedError != nil || linked {
+				return linkedError
+			}
+		}
 		// os.Remove of a symlink unlinks the link itself and never follows it.
 		if removeError := os.Remove(directory); removeError != nil {
-			return fmt.Errorf("taking out %s, a link to the checkout of main's submodule: %w", directory, removeError)
+			return fmt.Errorf("taking out %s, a link to another checkout of the submodule: %w", directory,
+				removeError)
 		}
 	case !fileInformation.IsDir():
 		return fmt.Errorf("%s's submodule %s is a file, not a directory, so it is not copying it", worktree, link.Path)
@@ -567,12 +585,27 @@ func copyWorktreeSubmodule(repository string, worktree string, link project.Gitl
 			return fmt.Errorf("reading %s: %w", directory, readDirectoryError)
 		}
 		if len(entries) > 0 {
-			return moveCopiedSubmodule(repository, directory, link)
+			if movedError := moveCopiedSubmodule(repository, directory, link); movedError != nil || own {
+				return movedError
+			}
+			// A clean copied checkout the hand didn't ask for, moveCopiedSubmodule's checks passed: retired, and
+			// linked in its place.
+			if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "remove",
+				directory); gitCombinedError != nil {
+				return fmt.Errorf("retiring %s's own copy %s for the shared checkout: %w\n%s", worktree, directory,
+					gitCombinedError, output)
+			}
+			fmt.Fprintf(streams.Errors, "steward: retired %s, a copy of its own, for the shared checkout (%s keeps "+
+				"one)\n", directory, withTypeScriptFlag)
+			return linkSharedSubmodule(repository, directory, link)
 		}
 		// The directory is empty, so this removes nothing but it.
 		if removeError := os.Remove(directory); removeError != nil {
 			return fmt.Errorf("making way for %s's submodule %s: %w", worktree, link.Path, removeError)
 		}
+	}
+	if !own {
+		return linkSharedSubmodule(repository, directory, link)
 	}
 	if holdError := submoduleHoldsPin(repository, link); holdError != nil {
 		return holdError
@@ -693,9 +726,9 @@ func removeNamedWorktree(arguments []string) int {
 	// git refuses to remove a worktree holding a submodule, and a symlink to the checkout of main's reads as
 	// one. Taken out, it reads as a deletion, and git wants --force, which would also drop git's own check
 	// for changes. An empty directory is what git leaves for a submodule never checked out, and it removes
-	// that plainly. So each submodule becomes one first: a symlink, a worktree the verb made before, is
-	// unlinked, and a checkout copySubmodules copied, which the checks above found clean, is retired from the
-	// checkout of main's submodule repository. Any other checkout there is refused.
+	// that plainly. So each submodule becomes one first: a symlink, the shared checkout's link or one the verb made
+	// before #18dtbfz, is unlinked, and a checkout copySubmodules copied, which the checks above found clean, is
+	// retired from the checkout of main's submodule repository. Any other checkout there is refused.
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", gitlinksOfError)
@@ -706,7 +739,8 @@ func removeNamedWorktree(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", repositoriesError)
 		return 1
 	}
-	// symlinks is each submodule that is a symlink, a worktree the verb made before #18dtbfz.
+	// symlinks is each submodule that is a symlink: a link to the shared checkout of its pin (#51bjpvt), or a link to
+	// the checkout of main's submodule, which the verb made before #18dtbfz.
 	symlinks := []string{}
 	// copied is each submodule checkout copySubmodules copied, by its directory, to the submodule's repository in the
 	// checkout of main's git directory, which it is a worktree of.
@@ -786,6 +820,9 @@ func removeNamedWorktree(arguments []string) int {
 			return 1
 		}
 	}
+	// Read while the worktree's .gitmodules is still there, and after its links went: a pin only this worktree linked
+	// is retired once old enough.
+	retireUnlinkedSharedSubmodules(mainCheckout, path)
 	if output, gitCombinedError := gitCombined(mainCheckout, "worktree", "remove", path); gitCombinedError != nil {
 		putBackSubmodules(mainCheckout, path)
 		fmt.Fprintf(streams.Errors, "steward: removing %s: %v\n%s\n", path, gitCombinedError, output)
@@ -809,7 +846,7 @@ func removeNamedWorktree(arguments []string) int {
 // the worktree reads as it did: the empty directory a symlink or a copied checkout became is copied again
 // (copySubmodules), a symlink the verb made before coming back as a copied checkout, as a move would make it.
 func putBackSubmodules(mainCheckout string, worktree string) {
-	if copySubmodulesError := copySubmodules(mainCheckout, worktree); copySubmodulesError != nil {
+	if copySubmodulesError := copySubmodules(mainCheckout, worktree, false); copySubmodulesError != nil {
 		fmt.Fprintf(streams.Errors, "steward: copying %s's submodules again: %v\n", worktree, copySubmodulesError)
 	}
 }

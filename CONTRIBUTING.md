@@ -217,15 +217,21 @@ after each builds: bc0b576a (a merge that missed one argument to `load.Packages`
 bdc5c078 (format's doc builders taking `Doc` before their callers did, fixed by a612b6a6). Skip both.
 
 Work starts in a worktree from `go run ./command/steward worktree <name>`, which prints its path,
-`../cohere-wt-<name>` beside the checkout of main, and makes it at `origin/main` the first time,
-TypeScript a symlink to main's. After that it moves the same worktree to `origin/main` with `git switch`,
-refusing one with changes or commits `origin/main` does not hold, so the files that didn't change keep
+`../cohere-wt-<name>` beside the checkout of main, and makes it at `origin/main` the first time. Its
+TypeScript fork is a link to one read-only checkout of the pin its own gitlink names, shared by every
+worktree, under `~/Library/Caches/cohere/typescript_go/<pin>` (`COHERE_DEV_SHARED_SUBMODULES` moves the
+folder), so a worktree costs cohere's own files, not the fork's 70,000 again (#51bjpvt). A shared checkout
+whose head isn't its pin, or in which git sees a change, is made again beside it and swapped in, never linked;
+one no worktree has linked for an hour is retired. The link's gitlink is marked skip-worktree, so `git status`
+reads clean and `git commit -a` keeps the gitlink.
+`--with-typescript` gives a worktree a writable copy of its own, for a change to the fork; a move without
+it takes a clean copy back to the shared one. After that it moves the same worktree to `origin/main` with
+`git switch`, refusing one with changes or commits `origin/main` does not hold, so the files that didn't change keep
 their modification times and Go's test cache keeps its hits: a fresh worktree's first fast run found 45 of
 95 packages cached and took 65s, a reused one 79 and 28s. It fetches origin's main first and refuses when
 the fetch fails, since main moves only through GitHub's merge queue and the checkout of main's own branch
-falls behind. When `origin/main` pins TypeScript somewhere other than the commit the checkout of main's
-TypeScript holds, it says so, and leaves that checkout where it is. A name is per hand, not per member, so
-a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
+falls behind. The checkout of main's own TypeScript is never moved or linked. A name is per hand, not per
+member, so a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
