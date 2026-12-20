@@ -146,7 +146,9 @@ func mappedPhantomAlias(node *ast.Node) *ast.Node {
 }
 
 // mappedPhantomModifiers is a mapped type's modifiers making every member readonly and required: `readonly` or
-// `+readonly` written, and no `?` or `+?`. `-?` only says what an unmodified member already is.
+// `+readonly` written, and no `?` or `+?`. `-?` only says what an unmodified member already is. Requiring readonly
+// written is stricter than refusing `-readonly` alone, and fails closed: a writable mapped type is no phantom alias,
+// so it neither mints nor seals (accepted on #x4mtxmv), and ValidatedType writes it.
 func mappedPhantomModifiers(mapped *ast.MappedTypeNode) bool {
 	if mapped.ReadonlyToken == nil || mapped.ReadonlyToken.Kind == ast.KindMinusToken {
 		return false

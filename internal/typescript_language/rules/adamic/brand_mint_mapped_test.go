@@ -376,8 +376,9 @@ export const slugOf = (raw: string): SlugType<'Slug'> => raw as unknown as SlugT
 }
 
 // TestTheFingerprintMovesWithAMappedBrandsKeys: the keys a mapped brand admits are read from its constraint, so a
-// second module holding a phantom-shaped mapped alias, a global declaration file holding one that no file imports, or
-// an edit to the union the constraint names, moves the fingerprint, and the cache walks the mints again.
+// second module holding a phantom-shaped mapped alias, a global declaration file holding one that no file imports, an
+// edit to any global script, or an edit to the union the constraint names, moves the fingerprint, and the cache walks
+// the mints again.
 func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
@@ -409,6 +410,34 @@ func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 		"Globals.d.ts": `type GlobalPhantomType<Key extends string> = string & { readonly [K in Key]: undefined };`,
 	})); global == alone {
 		test.Error("a global declaration file's phantom alias, which no file imports, held the fingerprint")
+	}
+	// A global declaration file's types reach a constraint with no import, and so do a source file's with no import or
+	// export, which only a script fixture reads as one.
+	scriptFingerprintOf := func(source string) [sha256.Size]byte {
+		test.Helper()
+		var fingerprint [sha256.Size]byte
+		probe := NoUncheckedCast
+		probe.Run = func(ruleContext rule.Context, given rule.Given[NoUncheckedCastOptions]) rule.Listeners {
+			fingerprint = NoUncheckedCast.ProgramFingerprint(ruleContext.Program, given)
+			return nil
+		}
+		rule_testing.RunTypedScript(test, probe, "Script.ts", source)
+		if fingerprint == ([sha256.Size]byte{}) {
+			test.Fatal("the script probe never ran, so no fingerprint was read")
+		}
+		return fingerprint
+	}
+	if scriptFingerprintOf(`type GlobalNoteType = 'Note';`) ==
+		scriptFingerprintOf(`type GlobalNoteType = 'Note' | 'EmailAddress';`) {
+		test.Error("a global source script was edited and the fingerprint held")
+	}
+	before := fingerprintOf(validatedFiles(validatedModule, map[string]string{
+		"Globals.d.ts": `type GlobalSchemaType = 'EmailAddress';`,
+	}))
+	if fingerprintOf(validatedFiles(validatedModule, map[string]string{
+		"Globals.d.ts": `type GlobalSchemaType = 'EmailAddress' | 'Slug';`,
+	})) == before {
+		test.Error("a global declaration file was edited and the fingerprint held")
 	}
 	widened := validatedFiles(validatedModule, map[string]string{
 		"SchemaValidationIdentifier.ts": strings.Replace(schemaValidationIdentifierModule, "'IpV4Address'",

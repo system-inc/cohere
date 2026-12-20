@@ -140,8 +140,9 @@ func phantomTypeNode(typeNode *ast.Node) bool {
 // with its import closure, each file's name and text. A mint's verdict reads, beyond its own file and its imports,
 // which files declare its keys, so a second declaration anywhere, in a file the mint never imports, a global
 // declaration file among them, moves it, and an edit that declares no key leaves it. The keys a mapped alias admits
-// are read from its constraint, which any file its module imports may declare, so an edit there moves it too. The
-// options choose no data, so none reach it.
+// are read from its constraint, which any file its module imports may declare, or any global script, a file that is
+// no module, with no import imported, so every script's name and text is in it too (globalScripts), and an edit to
+// either moves it. The options choose no data, so none reach it.
 func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCastOptions]) [sha256.Size]byte {
 	index := phantomKeysOf(program)
 	keys := make([]string, 0, len(index.written))
@@ -163,10 +164,14 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 	}
 	hash.Write([]byte{2})
 	closure := mappedPhantomFiles(program, index)
+	closure = append(closure, globalScripts(program)...)
 	names := make([]string, 0, len(closure))
 	texts := make(map[string]string, len(closure))
 	for _, file := range closure {
 		name := rule.FingerprintPath(program, file.FileName().AsString())
+		if _, seen := texts[name]; seen {
+			continue
+		}
 		names = append(names, name)
 		texts[name] = file.Text()
 	}
@@ -218,4 +223,18 @@ func mappedPhantomFiles(program rule.Program, index phantomKeyIndex) []*ast.Sour
 		files = append(files, file)
 	}
 	return files
+}
+
+// globalScripts is every file of the program that is no module, a global declaration file or a source file with no
+// import or export, but the default library's: what such a file declares is global, so a mapped alias's constraint
+// can name it with no import, and no import closure reaches it. The default library is in every findings key already.
+func globalScripts(program rule.Program) []*ast.SourceFile {
+	var scripts []*ast.SourceFile
+	for _, file := range program.SourceFiles() {
+		if ast.IsExternalModule(file) || rule.IsSourceFileDefaultLibrary(program, file) {
+			continue
+		}
+		scripts = append(scripts, file)
+	}
+	return scripts
 }

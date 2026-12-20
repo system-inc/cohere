@@ -159,3 +159,86 @@ func TestAGlobalPhantomAliasReachesAMappedBrandsMint(test *testing.T) {
 			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
 	}
 }
+
+// TestAGlobalConstraintUnionReachesAMappedBrandsMint: a mapped brand's keys are its constraint's literals, and a union
+// a global script declares reaches the constraint with no import, so no import closure carries it. Validated.ts mints
+// its brand for a key the script's union lists, admitted; the union is edited to drop the key, and the warm run must
+// refuse the mint as a cold run does; then it is edited to list the key again, and the warm run must admit it again.
+// The script is a global declaration file, or a source file with no import or export, which this project's
+// tsconfig, detecting modules as TypeScript does, reads as a script too.
+func TestAGlobalConstraintUnionReachesAMappedBrandsMint(test *testing.T) {
+	test.Parallel()
+	for _, script := range []string{"Globals.d.ts", "Globals.ts"} {
+		test.Run(script, func(test *testing.T) {
+			test.Parallel()
+			globalConstraintUnionFlips(test, script)
+		})
+	}
+}
+
+// globalConstraintUnionFlips is TestAGlobalConstraintUnionReachesAMappedBrandsMint with the union in script.
+func globalConstraintUnionFlips(test *testing.T, script string) {
+	test.Helper()
+	var subject *rule.Entry
+	for _, registered := range registry.All() {
+		if registered.Name == "adamic/no-unchecked-cast" {
+			found := registered
+			subject = &found
+		}
+	}
+	if subject == nil || !subject.HasProgramFingerprint {
+		test.Fatal("adamic/no-unchecked-cast is not registered with a program fingerprint, so this proves nothing")
+	}
+	listing := "type GlobalSchemaType = 'EmailAddress' | 'IpAddress';\n"
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		script:          listing,
+		"Validated.ts": "export type ValidatedType<Base, Validation extends GlobalSchemaType> = Base & {\n" +
+			"  readonly [Key in Validation]: undefined;\n" +
+			"};\n" +
+			"export function emailAddressFrom(raw: string): ValidatedType<string, 'EmailAddress'> | undefined {\n" +
+			"  return raw.includes(\"@\") ? (raw as unknown as ValidatedType<string, 'EmailAddress'>) : undefined;\n" +
+			"}\n",
+		"Reader.ts": "export const label: string = \"reader\";\n",
+	})
+	rules := append(findingsReuseRules(test), *subject)
+	mintRefused := func(diagnostics []rule.Diagnostic) bool {
+		for _, diagnostic := range diagnostics {
+			if diagnostic.RuleName == subject.Name &&
+				filepath.Base(diagnostic.SourceFile.FileName().AsString()) == "Validated.ts" {
+				return true
+			}
+		}
+		return false
+	}
+
+	before, recorded := walkAndRecord(test, root, rules, nil)
+	if mintRefused(before.Diagnostics) {
+		test.Fatalf("the mint was refused while the union listed its key, so the flip proves nothing: %v",
+			diagnosticKeys(before.Diagnostics))
+	}
+	for _, step := range []struct {
+		union   string
+		refused bool
+	}{
+		{"type GlobalSchemaType = 'IpAddress';\n", true},
+		{listing, false},
+	} {
+		writeError := os.WriteFile(filepath.Join(root, script), []byte(step.union), 0o644)
+		if writeError != nil {
+			test.Fatal(writeError)
+		}
+		after, next := walkAndRecord(test, root, rules, recorded)
+		recorded = next
+		truth := plainWalk(test, root, rules)
+		if mintRefused(truth.Diagnostics) != step.refused {
+			test.Fatalf("a cold run with the union %q decides the mint refused %v, want %v, so the fixture proves "+
+				"nothing: %v", step.union, !step.refused, step.refused, diagnosticKeys(truth.Diagnostics))
+		}
+		if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+			test.Errorf("a warm run after the global union became %q differs from a cold run, so the mint's verdict "+
+				"replayed:\n warm %v\n cold %v", step.union,
+				diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
+		}
+	}
+}
