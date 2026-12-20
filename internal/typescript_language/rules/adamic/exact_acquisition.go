@@ -19,10 +19,12 @@ type exactPropertyFinding struct {
 }
 
 // exactSlot is one tagged property a type carries: its name and the type the carrying type gives it, which a value
-// put there must fit.
+// put there must fit, and whether it is a marked readonly record (record), whose every value is judged
+// (exact_reading_marked_record_property.go) rather than the record as a whole.
 type exactSlot struct {
-	name string
-	slot *checker.Type
+	name   string
+	slot   *checker.Type
+	record bool
 }
 
 // exactAcquisition judges the values of one file that acquire a type carrying an `@exact` property, reading each
@@ -43,7 +45,8 @@ func newExactAcquisition(typeChecker *checker.Checker, walker *flow.Walker,
 	}
 }
 
-// carriedSlots are the tagged properties a type that is no union carries (exactPropertyNames), read once per type.
+// carriedSlots are the tagged properties a type that is no union carries (exactPropertyNames), and the marked readonly
+// records it carries (exactMarkedRecordNames), read once per type.
 func (acquisition *exactAcquisition) carriedSlots(subjectType *checker.Type) []exactSlot {
 	if slots, read := acquisition.slots[subjectType]; read {
 		return slots
@@ -52,6 +55,11 @@ func (acquisition *exactAcquisition) carriedSlots(subjectType *checker.Type) []e
 	for _, name := range exactPropertyNames(acquisition.typeChecker, subjectType) {
 		slots = append(slots, exactSlot{
 			name: name, slot: exactPropertyType(acquisition.typeChecker, subjectType, name),
+		})
+	}
+	for _, name := range exactMarkedRecordNames(acquisition.typeChecker, subjectType) {
+		slots = append(slots, exactSlot{
+			name: name, slot: exactPropertyType(acquisition.typeChecker, subjectType, name), record: true,
 		})
 	}
 	acquisition.slots[subjectType] = slots
@@ -126,6 +134,15 @@ func (acquisition *exactAcquisition) judge(pair flow.Pair, value *ast.Node) (exa
 	}
 	for _, carried := range acquisition.targetSlots(pair.Target, pair.Source) {
 		found := exactPropertyFinding{name: carried.name, source: pair.Source, target: pair.Target, slot: carried.slot}
+		if carried.record {
+			// A marked record's value at the site's top is judged by its origin, and below it by its type alone.
+			if len(pair.Path) == 0 && value != nil && acquisition.recordHeld(value, carried.name, carried.slot) ||
+				acquisition.recordTypeHeld(pair.Source, carried.name, carried.slot) {
+				continue
+			}
+			found.id = "inexactRecordProperty"
+			return found, true
+		}
 		if len(pair.Path) == 0 && value != nil {
 			held, hidden := acquisition.propertyHeld(value, carried.name, carried.slot, 0)
 			if held {
@@ -240,38 +257,7 @@ func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string,
 	*checker.Type,
 ) {
 	typeChecker := acquisition.typeChecker
-	var written *ast.Node
-	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
-		if member.Kind == ast.KindSpreadAssignment {
-			if exactPropertySupplied(typeChecker, typeChecker.GetTypeAtLocation(member.Expression()), name) {
-				written = member
-			}
-			continue
-		}
-		key := member.Name()
-		if key == nil {
-			continue
-		}
-		if key.Kind != ast.KindComputedPropertyName {
-			if ast.GetPropertyNameForPropertyNameNode(key) == name {
-				written = member
-			}
-			continue
-		}
-		// A computed key writes name when it names that one key (singleKeyName), or a `unique symbol` of that name,
-		// and may when it is no literal at all.
-		keyType := typeChecker.GetTypeAtLocation(key.Expression())
-		if keyName, named := singleKeyName(keyType); named {
-			if keyName == name {
-				written = member
-			}
-			continue
-		}
-		if keyType == nil || keyType.Flags()&checker.TypeFlagsUniqueESSymbol == 0 ||
-			checker.GetPropertyNameFromType(keyType) == name {
-			written = member
-		}
-	}
+	written := exactLastWrite(typeChecker, literal, name)
 	if written == nil {
 		return true, nil
 	}
@@ -307,4 +293,43 @@ func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string,
 		return false, valueType
 	}
 	return true, nil
+}
+
+// exactLastWrite is an object literal's last member that writes name, or may: a field, a shorthand, an accessor or a
+// method of that name, one whose computed key names name alone (singleKeyName), a `unique symbol` of that name, or any
+// other computed key, and a spread whose type names the property. nil when none does.
+func exactLastWrite(typeChecker *checker.Checker, literal *ast.Node, name string) *ast.Node {
+	var written *ast.Node
+	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind == ast.KindSpreadAssignment {
+			if exactPropertySupplied(typeChecker, typeChecker.GetTypeAtLocation(member.Expression()), name) {
+				written = member
+			}
+			continue
+		}
+		key := member.Name()
+		if key == nil {
+			continue
+		}
+		if key.Kind != ast.KindComputedPropertyName {
+			if ast.GetPropertyNameForPropertyNameNode(key) == name {
+				written = member
+			}
+			continue
+		}
+		// A computed key writes name when it names that one key (singleKeyName), or a `unique symbol` of that name,
+		// and may when it is no literal at all.
+		keyType := typeChecker.GetTypeAtLocation(key.Expression())
+		if keyName, named := singleKeyName(keyType); named {
+			if keyName == name {
+				written = member
+			}
+			continue
+		}
+		if keyType == nil || keyType.Flags()&checker.TypeFlagsUniqueESSymbol == 0 ||
+			checker.GetPropertyNameFromType(keyType) == name {
+			written = member
+		}
+	}
+	return written
 }

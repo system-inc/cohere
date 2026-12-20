@@ -190,7 +190,8 @@ const (
  * type, and reads as exact through it (exact_property.go, #thx4gr8). A declared key is no hidden one, so the loop above
  * passes it, yet each of the five calls writes it past `readonly` with a value nothing checked. So before any key is
  * judged as hidden, a call onto a target whose type carries a tagged property (exactPropertyNames, through a union's
- * members, an intersection and a type parameter's constraint) is reported (exactKeyWrite):
+ * members, an intersection and a type parameter's constraint), or a readonly property declaring a marked record
+ * (exactMarkedRecordNames, #3b0v08n), is reported (exactKeyWrite):
  *   - `exactKeyWrite`: a key the rule can name that the target's type tags.
  *   - `unknownKeyOntoExact`: a key it can't name, which can be the tagged one.
  * A fresh target holds no checked value yet and stays unreported, as for any key.
@@ -374,7 +375,10 @@ func (writes noHiddenKeyWrite) exactKeyWrite(call *ast.Node, target *ast.Node, t
 	if targetType == nil {
 		return false
 	}
-	names := exactPropertyNames(writes.ruleContext.TypeChecker, targetType)
+	// A marked readonly record's property is one too: the write replaces a record whose every value the contract
+	// checked (exact_reading_marked_record_property.go).
+	names := append(exactPropertyNames(writes.ruleContext.TypeChecker, targetType),
+		exactMarkedRecordNames(writes.ruleContext.TypeChecker, targetType)...)
 	if len(names) == 0 {
 		return writes.exactResultKeyWrite(call, target, targetType, keys)
 	}

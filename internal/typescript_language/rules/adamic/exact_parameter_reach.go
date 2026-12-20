@@ -35,8 +35,12 @@ var (
 	inexactImplementationText = policy.MessageOf(singleSpreadName, "inexactImplementation")
 	untaggedTypeArgumentText  = policy.MessageOf(singleSpreadName, "untaggedTypeArgument")
 
-	// The marked readonly record's (exact_reading_marked_record.go).
-	inexactRecordArgumentText = policy.MessageOf(singleSpreadName, "inexactRecordArgument")
+	// The marked readonly record's (exact_reading_marked_record.go), and on a property
+	// (exact_reading_marked_record_property.go).
+	inexactRecordArgumentText  = policy.MessageOf(singleSpreadName, "inexactRecordArgument")
+	inexactRecordPropertyText  = policy.MessageOf(singleSpreadName, "inexactRecordProperty")
+	exactRecordPropertyUseText = policy.MessageOf(singleSpreadName, "exactRecordPropertyUse")
+	recordSeenAsUnmarkedText   = policy.MessageOf(singleSpreadName, "recordSeenAsUnmarked")
 )
 
 // functionMembers are lib's members of a function that call it with arguments of their own choosing.
@@ -387,8 +391,20 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		positionsByType[subject] = positions
 		return positions
 	}
+	// recordNames are the marked records a type carries (exactMarkedRecordNames), read once per type per file.
+	recordsByType := map[*checker.Type][]string{}
+	recordNames := func(subject *checker.Type) []string {
+		if names, read := recordsByType[subject]; read {
+			return names
+		}
+		names := exactMarkedRecordNames(typeChecker, subject)
+		recordsByType[subject] = names
+		return names
+	}
 	// untagged is the member the view sheds a tag of, or the zero member when the view is a function type's.
 	var untagged exactMember
+	// shedRecord is the marked record a view sheds, when it is one.
+	shedRecord := ""
 	// skipSignatures is set while walking a site whose value is a name judgeTaken already rules on.
 	skipSignatures := false
 	judgeView := func(pair flow.Pair) (bool, bool) {
@@ -407,7 +423,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			if exactViewKeepsTags(typeChecker, member, pair.Target) {
 				continue
 			}
-			untagged = member
+			untagged, shedRecord = member, ""
+			return true, false
+		}
+		// A marked record seen through a property that doesn't carry it: a use through the view is no use of the
+		// property, which the only-read rule reads.
+		if name := exactMarkedRecordShed(typeChecker, recordNames(source), pair.Target); name != "" {
+			shedRecord = name
 			return true, false
 		}
 		// A function whose signature tags a parameter, seen as a function type whose signature doesn't: a call
@@ -417,7 +439,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				checker.SignatureKindCall) {
 				kept := exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged
 				if !exactKeepsPositions(kept, positions) {
-					untagged = exactMember{}
+					untagged, shedRecord = exactMember{}, ""
 					return true, false
 				}
 			}
@@ -426,6 +448,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	}
 	reportView := func(node *ast.Node, found flow.Pair) {
 		target := typeChecker.TypeToString(found.Target)
+		if shedRecord != "" {
+			report(node, recordSeenAsUnmarkedText, map[string]string{"property": shedRecord, "target": target})
+			return
+		}
 		if untagged.symbol == nil {
 			report(node, functionSeenAsUntaggedText, map[string]string{"target": target})
 			return
@@ -447,6 +473,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			report(node, hiddenKeyPropertyText, values)
 		case "anyIntoExactProperty":
 			report(node, anyIntoExactPropertyText, map[string]string{"target": values["target"]})
+		case "inexactRecordProperty":
+			report(node, inexactRecordPropertyText, values)
 		default:
 			report(node, inexactPropertyText, values)
 		}
@@ -497,10 +525,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		site := constraint.site
 		for _, carried := range acquisition.targetSlots(site.Target, nil) {
 			name, slot := carried.name, carried.slot
-			if site.Source.Flags()&checker.TypeFlagsAny == 0 {
-				if held, _ := acquisition.typeHeld(site.Source, name, slot); held {
-					continue
-				}
+			if site.Source.Flags()&checker.TypeFlagsAny == 0 && acquisition.slotTypeHeld(site.Source, carried) {
+				continue
 			}
 			passed := argumentsOfTypeParameter(typeChecker, call, constraint.typeParameter)
 			if len(passed) == 0 {
@@ -511,12 +537,20 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				return
 			}
 			for _, argument := range passed {
+				found := exactPropertyFinding{name: name, id: "inexactProperty", source: site.Source,
+					target: site.Target, slot: slot}
+				if carried.record {
+					if acquisition.recordHeld(argument, name, slot) {
+						continue
+					}
+					found.id = "inexactRecordProperty"
+					reportProperty(argument, found)
+					return
+				}
 				held, hidden := acquisition.propertyHeld(argument, name, slot, 0)
 				if held {
 					continue
 				}
-				found := exactPropertyFinding{name: name, id: "inexactProperty", source: site.Source,
-					target: site.Target, slot: slot}
 				if hidden != nil {
 					found.id, found.source = "hiddenKeyProperty", hidden
 				}
@@ -546,10 +580,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			return
 		}
 		for _, carried := range acquisition.targetSlots(target, nil) {
-			if source.Flags()&checker.TypeFlagsAny == 0 {
-				if held, _ := acquisition.typeHeld(source, carried.name, carried.slot); held {
-					continue
-				}
+			if source.Flags()&checker.TypeFlagsAny == 0 && acquisition.slotTypeHeld(source, carried) {
+				continue
 			}
 			report(node, castIntoExactPropertyText, map[string]string{
 				"property": carried.name, "target": typeChecker.TypeToString(target),
@@ -557,11 +589,102 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			return
 		}
 	}
-	// judgeExactProperty reports a tag on a property that isn't readonly, which carries nothing.
+	// judgeExactProperty reports a tag on a property that isn't readonly, which carries nothing, and a marked record
+	// one names through an alias, whose marker the alias's body holds (exactMarkerJudge reports one written here).
 	judgeExactProperty := func(node *ast.Node) {
-		if tag := exactPropertyTag(typeChecker, node); tag != nil &&
-			!ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly) {
+		readonly := ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly)
+		if tag := exactPropertyTag(typeChecker, node); tag != nil && !readonly {
 			report(tag, writableExactPropertyText, map[string]string{"name": exactName(node)})
+		}
+		if !readonly && exactMarkedRecordPropertyMarker(typeChecker, node) != nil {
+			if marker, _ := exactMarkedRecordShape(typeChecker, exactPastUndefined(node.Type())); marker == nil {
+				report(node.Type(), misplacedExactMarkerText, nil)
+			}
+		}
+	}
+	// judgeRecordUse reports a read, at access, of a property symbol declaring a marked record, named by name, that
+	// does more than read the record, as allowed says, asked only of such a property (exactMarkedRecordUseAllowed):
+	// the record is one object every holder reaches, so a write through any read of it is a value no acquisition
+	// checked. Each property's symbol is read once. A binding or a destructuring target is never allowed, so it passes
+	// nil.
+	recordBySymbol := map[*ast.Symbol]bool{}
+	judgeRecordUse := func(access *ast.Node, name *ast.Node, symbol *ast.Symbol, allowed func() bool) {
+		if symbol == nil {
+			return
+		}
+		marked, read := recordBySymbol[symbol]
+		if !read {
+			marked = exactMarkedRecordSymbol(typeChecker, symbol)
+			recordBySymbol[symbol] = marked
+		}
+		if marked && (allowed == nil || !allowed()) {
+			report(access, exactRecordPropertyUseText, map[string]string{"property": name.Text()})
+		}
+	}
+	judgeRecordAccess := func(access *ast.Node) {
+		var name *ast.Node
+		switch access.Kind {
+		case ast.KindPropertyAccessExpression:
+			name = access.AsPropertyAccessExpression().Name()
+		case ast.KindElementAccessExpression:
+			name = access.AsElementAccessExpression().ArgumentExpression
+			if name == nil || !ast.IsStringOrNumericLiteralLike(name) {
+				return
+			}
+		}
+		judgeRecordUse(access, name, typeChecker.GetSymbolAtLocation(name), func() bool {
+			return exactMarkedRecordUseAllowed(typeChecker, access)
+		})
+	}
+	// judgeRecordBinding reports `const { byStatus } = holder`, which reads the record into a binding of its own.
+	judgeRecordBinding := func(element *ast.Node) {
+		pattern := element.Parent
+		key := element.PropertyNameOrName()
+		if pattern == nil || pattern.Kind != ast.KindObjectBindingPattern || key == nil ||
+			(key.Kind != ast.KindIdentifier && !ast.IsStringOrNumericLiteralLike(key)) {
+			return
+		}
+		patternType := typeChecker.GetTypeAtLocation(pattern)
+		if patternType == nil {
+			return
+		}
+		judgeRecordUse(element, key, checker.CheckerGetPropertyOfType(typeChecker, patternType, key.Text()), nil)
+	}
+	// judgeRecordPattern reports `({ byStatus } = holder)` and `({ byStatus: target } = holder)`, which read the
+	// record into a target of their own, in a pattern taking apart a value of patternType and in each pattern nested
+	// in it. A name in a pattern resolves to the pattern's own member, so the property is read off the type it takes
+	// apart.
+	var judgeRecordPattern func(pattern *ast.Node, patternType *checker.Type)
+	judgeRecordPattern = func(pattern *ast.Node, patternType *checker.Type) {
+		for _, member := range pattern.AsObjectLiteralExpression().Properties.Nodes {
+			if member.Kind != ast.KindShorthandPropertyAssignment && member.Kind != ast.KindPropertyAssignment {
+				continue
+			}
+			key := member.Name()
+			if key.Kind != ast.KindIdentifier && !ast.IsStringOrNumericLiteralLike(key) {
+				continue
+			}
+			property := checker.CheckerGetPropertyOfType(typeChecker, patternType, key.Text())
+			judgeRecordUse(member, key, property, nil)
+			if member.Kind != ast.KindPropertyAssignment || property == nil {
+				continue
+			}
+			if nested := ast.SkipParentheses(member.AsPropertyAssignment().Initializer); nested.Kind ==
+				ast.KindObjectLiteralExpression {
+				judgeRecordPattern(nested, checker.CheckerGetTypeOfSymbol(typeChecker, property))
+			}
+		}
+	}
+	// judgeRecordDestructuring reads an assignment whose target is an object pattern (judgeRecordPattern). The rule's
+	// own listener for an object literal passes a pattern by, so the assignment is where one is found.
+	judgeRecordDestructuring := func(assignment *ast.Node) {
+		binary := assignment.AsBinaryExpression()
+		pattern := ast.SkipParentheses(binary.Left)
+		if binary.OperatorToken.Kind != ast.KindEqualsToken || pattern.Kind != ast.KindObjectLiteralExpression {
+			return
+		}
+		if patternType := typeChecker.GetTypeAtLocation(binary.Right); patternType != nil {
+			judgeRecordPattern(pattern, patternType)
 		}
 	}
 	// judgeImplementation reports a class implementing a type that carries a tagged property, whose own property isn't
@@ -580,7 +703,9 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			for _, carried := range acquisition.targetSlots(viewType, nil) {
 				name := carried.name
 				member := checker.CheckerGetPropertyOfType(typeChecker, instance, name)
-				if member == nil || newExactReading(typeChecker, true, nominalClasses).heldField(member) {
+				// A field holds a whole value exact, never each value of a marked record, so none implements one.
+				if member == nil ||
+					!carried.record && newExactReading(typeChecker, true, nominalClasses).heldField(member) {
 					continue
 				}
 				at := element
@@ -622,6 +747,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindPropertyDeclaration, judgeField)
 	add(ast.KindParameter, judgeField)
 	add(ast.KindPropertySignature, judgeExactProperty)
+	add(ast.KindPropertyAccessExpression, judgeRecordAccess)
+	add(ast.KindElementAccessExpression, judgeRecordAccess)
+	add(ast.KindBindingElement, judgeRecordBinding)
+	add(ast.KindBinaryExpression, judgeRecordDestructuring)
 	add(ast.KindAsExpression, judgeCast)
 	add(ast.KindTypeAssertionExpression, judgeCast)
 	add(ast.KindClassDeclaration, judgeImplementation)

@@ -175,3 +175,45 @@ func TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType(test *testing.T) {
 		})
 	}
 }
+
+// recordTarget declares the marker's home, Holder, whose readonly byKey is a marked readonly record, a value of it,
+// one of a look-alike whose record is unmarked, and a record to write.
+const recordTarget = `export type ExactType<T> = T;
+export interface Holder {
+	readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>>;
+}
+declare const holder: Holder;
+declare const plain: { readonly byKey: Readonly<Record<string, { a: number }>> };
+declare const records: Readonly<Record<string, { a: number }>>;
+`
+
+// TestNoHiddenKeyWriteGuardsAMarkedRecordProperty (#3b0v08n, form 3, 2b): a property declaring a marked readonly
+// record holds a record whose every value adamic/single-spread checked, so lib's writes of its name onto a holder
+// replace it with one nothing checked, and are reported as a tagged key's are. The same write onto a holder whose
+// record is unmarked replaces nothing the contract trusts.
+func TestNoHiddenKeyWriteGuardsAMarkedRecordProperty(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		id     string
+		span   string
+	}{
+		"Object.assign": {source: "Object.assign(holder, { byKey: records });",
+			id: "exactKeyWrite", span: "Object.assign(holder, { byKey: records })"},
+		"Reflect.set": {source: "Reflect.set(holder, 'byKey', records);",
+			id: "exactKeyWrite", span: "Reflect.set(holder, 'byKey', records)"},
+		"an unmarked holder": {source: "Reflect.set(plain, 'byKey', records);"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := recordTarget + fixture.source
+			result := runAdamic(test, NoHiddenKeyWrite, source)
+			if fixture.id == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, fixture.id)
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
+}

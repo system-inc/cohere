@@ -130,6 +130,13 @@ function chained(records: Readonly<Record<string, ExactType<{ a: number }>>>): o
 	middle(records);
 	return strict(records['x']);
 }`},
+		"a record compared and tested before the read": {source: strictPrelude + `
+function inspected(records: Readonly<Record<string, ExactType<{ a: number }>>> | undefined): object {
+	if (records === undefined || !records) {
+		return {};
+	}
+	return strict(records['x']);
+}`},
 		"a record passed back to its own function": {source: strictPrelude + `
 function recurse(records: Readonly<Record<string, ExactType<{ a: number }>>>, depth: number): object {
 	if (depth > 0) {
@@ -206,7 +213,8 @@ function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): ob
 // TestExactMarkedRecordReportsWhatItCantHold: an argument that is no acquisition is reported at the argument
 // (inexactRecordArgument), Adamic's pin among them: a literal binding written after the acquisition. A marker the
 // form doesn't admit declares nothing, and its record's reads are no exact values: a symbol-capable key, a writable
-// Record, a readonly property's record (2b), a second alias, a module's own Readonly, and V naming a type parameter.
+// Record, a second alias, a module's own Readonly, and V naming a type parameter. A readonly property's record is
+// 2b's (single_spread_exact_marked_record_property_test.go).
 // The record as a whole is no exact value, and neither is a read of an unmarked record or of one its function writes.
 func TestExactMarkedRecordReportsWhatItCantHold(test *testing.T) {
 	test.Parallel()
@@ -245,9 +253,6 @@ byKeyOf(lit, 'k');`, record, []string{"lit"}},
 function symbolKeyed(byKey: Readonly<Record<PropertyKey, ExactType<{ a: number }>>>): void {}`,
 			[]string{"exactRecordKey"}, []string{"ExactType<{ a: number }>"}},
 		"a writable Record": {`function writable(byKey: Record<string, ExactType<{ a: number }>>): void {}`,
-			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
-		"a readonly property's record": {`
-interface Holder { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>>; }`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
 		"a second alias": {`type Inner = Readonly<Record<string, ExactType<{ a: number }>>>;
 type Outer = Inner;
