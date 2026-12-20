@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -28,10 +29,10 @@ import (
  * written that way it is a brand member the moment a primitive is intersected with it, so counting it fails closed.
  *
  * A phantom-shaped mapped alias, `type ValidatedType<Base, Validation> = Base & { readonly [Key in Validation]:
- * undefined }` (mappedPhantomAlias), declares every key its constraint admits (Adamic on #x4mtxmv), which only the
- * checker can list, so the walk keeps the node and the seal reads its keys when a mint asks (mappedPhantomAdmits).
- * One whose keys can't be listed, over `string` or `keyof T`, declares every key. A mapped type of any other shape,
- * an optional or writable helper valued undefined say, is no phantom alias and declares none.
+ * undefined }` (phantom_brand.MappedAlias), declares every key its constraint admits (Adamic on #x4mtxmv), which
+ * only the checker can list, so the walk keeps the node and the seal reads its keys when a mint asks
+ * (mappedPhantomAdmits). One whose keys can't be listed, over `string` or `keyof T`, declares every key. A mapped type
+ * of any other shape, an optional or writable helper valued undefined say, is no phantom alias and declares none.
  */
 type phantomKeyIndex struct {
 	// written is every phantom key written as a member, each with the sorted names of the files that write it.
@@ -82,12 +83,12 @@ func phantomKeysOf(program rule.Program) phantomKeyIndex {
 		var visit func(node *ast.Node) bool
 		visit = func(node *ast.Node) bool {
 			if node.Kind == ast.KindPropertySignature && node.Name() != nil {
-				if key, written := ast.TryGetTextOfPropertyName(node.Name()); written && phantomTypeNode(node.Type()) &&
-					!slices.Contains(index.written[key], fileName) {
+				if key, written := ast.TryGetTextOfPropertyName(node.Name()); written &&
+					phantom_brand.TypeNode(node.Type()) && !slices.Contains(index.written[key], fileName) {
 					index.written[key] = append(index.written[key], fileName)
 				}
 			}
-			if node.Kind == ast.KindMappedType && mappedPhantomAlias(node) != nil {
+			if node.Kind == ast.KindMappedType && phantom_brand.MappedAlias(node) != nil {
 				index.mapped = append(index.mapped, node)
 			}
 			node.ForEachChild(visit)
@@ -103,36 +104,14 @@ func phantomKeysOf(program rule.Program) phantomKeyIndex {
 }
 
 // writtenPhantomKey is a declaration the index reads as declaring key: a property signature with key written as its
-// name, not computed from a constant, and its type written as phantomTypeNode reads one.
+// name, not computed from a constant, and its type written as phantom_brand.TypeNode reads one.
 func writtenPhantomKey(declaration *ast.Node, key string) bool {
 	if declaration.Kind != ast.KindPropertySignature || declaration.Name() == nil ||
 		declaration.Name().Kind == ast.KindComputedPropertyName {
 		return false
 	}
 	written, named := ast.TryGetTextOfPropertyName(declaration.Name())
-	return named && written == key && phantomTypeNode(declaration.Type())
-}
-
-// phantomTypeNode is a type written `undefined` or `void`, parenthesized or in a union of them, what a read of an
-// absent member honestly gives.
-func phantomTypeNode(typeNode *ast.Node) bool {
-	if typeNode == nil {
-		return false
-	}
-	switch typeNode.Kind {
-	case ast.KindUndefinedKeyword, ast.KindVoidKeyword:
-		return true
-	case ast.KindParenthesizedType:
-		return phantomTypeNode(typeNode.Type())
-	case ast.KindUnionType:
-		for _, part := range typeNode.AsUnionTypeNode().Types.Nodes {
-			if !phantomTypeNode(part) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
+	return named && written == key && phantom_brand.TypeNode(declaration.Type())
 }
 
 // noUncheckedCastFingerprint is the rule's program fingerprint: every phantom key the program writes, each with the
