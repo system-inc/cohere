@@ -337,6 +337,23 @@ export function useNotice(options: { store: number }) {
 		},
 	},
 	{
+		// Upstream bails, as written and unwrapped: Hooks may not be referenced as normal values, they must be called
+		// (Hooks). Reduced from a logs table in Structure, which hands its request hook to an infinite-scroll hook.
+		name: "a hook read as a value",
+		source: `import { useMemo } from 'react';
+declare function useRows(): number[];
+declare function useScroll(request: () => number[]): { count: number };
+export function Rows(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    const scroll = useScroll(useRows);
+    return <p title={label}>{scroll.count}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "5:19 `useRows` is read as a value on line 6 rather than called": 1,
+		},
+	},
+	{
 		// Upstream: Different. Reduced from a form in www's Structure: `form` is read in its own hook's argument and
 		// then handed to a call, so unwrapped, the linked fields' range grows with it and they aren't memoized.
 		name: "a memo of a map's result handed to a hook that reads its own result",

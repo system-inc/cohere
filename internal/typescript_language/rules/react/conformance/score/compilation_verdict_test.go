@@ -31,9 +31,13 @@ import (
 // the same kind: a validator of the port's reporting where upstream's stayed quiet and a later one failed
 // (Immutability where upstream says Refs, 4), or one staying quiet where upstream's failed first (Hooks where
 // upstream says UseMemo, 3). The rows in rules/react pin the order itself.
+//
+// Ten of the Hooks bailouts went from compiled to undecided when the verdict began reading a hook read as a value
+// as a reason it can't tell (hooksReadAsValues, #7c2y6ad): the ceiling fell from 109 to 99, and no function
+// upstream compiles became undecided.
 const (
-	verdictCompiledUpstreamBails    = 109
-	verdictUndecidedUpstreamBails   = 0
+	verdictCompiledUpstreamBails    = 99
+	verdictUndecidedUpstreamBails   = 10
 	verdictBailedUpstreamCompiles   = 3
 	verdictUndecidedUpstreamCompile = 0
 	verdictBailedForAnotherCategory = 12
@@ -41,7 +45,7 @@ const (
 
 var verdictCompiledUpstreamBailsByCategory = map[string]int{
 	"Immutability":             36,
-	"Hooks":                    14,
+	"Hooks":                    4,
 	"RenderSetState":           12,
 	"Globals":                  11,
 	"Invariant":                8,
