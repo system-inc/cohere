@@ -221,7 +221,7 @@ func TestEnumerateNamesTheDirectoriesItEntered(test *testing.T) {
 }
 
 // settingsTree writes a repository whose Cohere.ts extends a Nexus tier, with the format
-// block's `ignore` (omitted when house is empty) and the project's own ignorePatterns.
+// block's `ignore` (omitted when the list is empty) and the project's own ignorePatterns.
 func settingsTree(test *testing.T, formatIgnore string, ignorePatterns string, files map[string]string) string {
 	test.Helper()
 	block := `{"tabWidth": 4}`
@@ -332,9 +332,9 @@ func TestALeftoverPrettierignoreIsRefused(test *testing.T) {
 	}
 }
 
-// TestEveryWalkHasAFormatIgnoreList: zero config is the house stack (#bfxz13m), so a walk never offers the
+// TestEveryWalkHasAFormatIgnoreList: zero config applies the detected sets (#bfxz13m), so a walk never offers the
 // files no repository formats. An outsider's block without an `ignore`, and a root with no settings at
-// all, both skip pnpm-lock.yaml by the house list, beside .gitignore.
+// all, both skip pnpm-lock.yaml by the format ignore list, beside .gitignore.
 func TestEveryWalkHasAFormatIgnoreList(test *testing.T) {
 	test.Parallel()
 	for name, root := range map[string]string{
@@ -563,7 +563,7 @@ func TestANestedRepositoryDoesNotInheritItsHostsIgnorePatterns(test *testing.T) 
 	}
 	if len(enumeration.Files) != 1 || filepath.Base(enumeration.Files[0]) != "b.ts" {
 		test.Errorf(
-			"offered %v, want b.ts alone: the host's ignorePatterns do not reach in, its house list does",
+			"offered %v, want b.ts alone: the host's ignorePatterns do not reach in, its format ignore list does",
 			enumeration.Files,
 		)
 	}
@@ -571,7 +571,10 @@ func TestANestedRepositoryDoesNotInheritItsHostsIgnorePatterns(test *testing.T) 
 		test.Error("the host's ignorePatterns were read as a layer of the nested repository's walk")
 	}
 	if enumeration.IgnoredByLayer[FormatIgnoreLayer] != 1 {
-		test.Errorf("the house list removed %d, want pnpm-lock.yaml", enumeration.IgnoredByLayer[FormatIgnoreLayer])
+		test.Errorf(
+			"the format ignore list removed %d, want pnpm-lock.yaml",
+			enumeration.IgnoredByLayer[FormatIgnoreLayer],
+		)
 	}
 }
 

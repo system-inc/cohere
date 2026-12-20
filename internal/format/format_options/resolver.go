@@ -51,7 +51,7 @@ func (resolver *Resolver) resolve(directory string) resolved {
 // resolveHere is one step of the walk up. Old config is refused wherever the walk meets it, up to and
 // including the directory whose settings win: cohere never reads it, so keeping it is a second
 // statement of the options that nothing checks. A repository's root answers with its own Cohere.ts, or the
-// house when it keeps none (#r1wsj43). A Cohere.ts in any other folder of a repository is refused, naming the
+// standard format when it keeps none (#r1wsj43). A Cohere.ts in any other folder of a repository is refused, naming the
 // one that governs in its place; outside every repository it is the nearest, and answers. A directory with
 // neither answers as its parent does.
 func (resolver *Resolver) resolveHere(directory string) resolved {
@@ -92,7 +92,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 
 	parent := filepath.Dir(directory)
 	if parent == directory {
-		// No settings anywhere above: zero config, which is the house stack and its format.
+		// No settings anywhere above: zero config, which is the detected sets and the standard format.
 		resolution, standardResolutionError := standardResolution()
 		return resolved{resolution: resolution, resolveError: standardResolutionError}
 	}

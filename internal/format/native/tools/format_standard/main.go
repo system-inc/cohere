@@ -1,4 +1,4 @@
-// Command format_standard rewrites each file it is given in the house format, through native.FormatStandard, the one
+// Command format_standard rewrites each file it is given in the standard format, through native.FormatStandard, the one
 // helper every generator in cohere writes through.
 //
 // Usage:
@@ -35,7 +35,7 @@ func main() {
 	}
 }
 
-// formatFile rewrites one file in the house format, leaving it untouched when it already is.
+// formatFile rewrites one file in the standard format, leaving it untouched when it already is.
 func formatFile(fileName string) error {
 	text, readError := os.ReadFile(fileName)
 	if readError != nil {

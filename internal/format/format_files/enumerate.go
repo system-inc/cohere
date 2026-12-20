@@ -1,5 +1,5 @@
 // Package format_files decides which files a tree offers the formatter: the walk, its ignore layers
-// (git's ignore files, the house list, the project's ignorePatterns), and an account of every file it did
+// (git's ignore files, the format ignore list, the project's ignorePatterns), and an account of every file it did
 // not offer.
 package format_files
 
@@ -125,15 +125,15 @@ var NeverEntered = map[string]bool{
 // formatter enumerates without building anything it would never run.
 //
 // The layers, in order: git's ignore rules, read as git reads them (every `.gitignore` from the root down,
-// each scoped to its directory, and info/exclude; see internal/gitignore); the house list, the `ignore`
+// each scoped to its directory, and info/exclude; see internal/gitignore); the format ignore list, the `ignore`
 // key of the format block in the Nexus tier, read with the same syntax; and the `ignorePatterns` of the
 // Cohere.ts governing root, the one list lint and the format walk share, read as lint reads it. Each is
 // counted separately so a misconfigured layer shows as a suspicious zero rather than as a slightly smaller total. That
 // is the difference between a corpus that measures the tree and one that measures a smaller subject while
 // looking complete.
 //
-// Every resolution carries a house list: our tiers' from the Nexus tier, an outsider's from its own
-// block or else the house's, and zero config's from cohere:typescript (#bfxz13m). A `.prettierignore` in
+// Every resolution carries a format ignore list: our tiers' from the Nexus tier, an outsider's from its own
+// block or else the standard one, and zero config's from cohere:typescript (#bfxz13m). A `.prettierignore` in
 // root is refused, since cohere no longer reads it and the walk would skip less than the project believes.
 func Enumerate(root string, handles func(fileName string) bool) (Enumeration, error) {
 	return EnumerateListed(root, handles, nil)
@@ -160,12 +160,12 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 }
 
 // EnumerateGovernedBy walks root, a repository of its own below governing, for governing's run: by git's rules for
-// root's repository, as git reads them inside it, by the ignore layers of the settings governing governing, the house
-// list and its ignorePatterns, judged at each file's own path, by the ignorePatterns of every repository between the
-// two, and by those of root's own Cohere.ts. A run at a project's root formats its submodules this way (#s1jv8bs): the
-// root's ignorePatterns, and those of every repository enclosing a submodule, reach inside it, since a parent's ignore
-// wins, and the submodule's own Cohere.ts, which governs its files, sets their format options and leaves out what it
-// names (#r1wsj43).
+// root's repository, as git reads them inside it, by the ignore layers of the settings governing governing, the format
+// ignore list and its ignorePatterns, judged at each file's own path, by the ignorePatterns of every repository between
+// the two, and by those of root's own Cohere.ts. A run at a project's root formats its submodules this way (#s1jv8bs):
+// the root's ignorePatterns, and those of every repository enclosing a submodule, reach inside it, since a parent's
+// ignore wins, and the submodule's own Cohere.ts, which governs its files, sets their format options and leaves out
+// what it names (#r1wsj43).
 func EnumerateGovernedBy(root string, governing string, handles func(fileName string) bool) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, handles, nil)
 	if newWalkerError != nil {
@@ -206,10 +206,10 @@ func isSettingsFile(fileName string) bool {
 // The walk never enters testdata, since a Go fixture's bytes are what a test reads. A TypeScript program can claim
 // files there as source, and those are type-checked and linted, so they are formatted too: a file a project's
 // program compiles is in format scope wherever it sits. Each skipped directory that holds a program file is walked
-// with the main walk's own rules (walker.visit): git's ignore rules, the house list, ignorePatterns, the directories
-// cohere never enters, vendored code, nested repositories and symbolic links all apply, and a testdata directory
-// inside is entered the same way, when it holds a program file. Of what survives, only the program's files that
-// handles accepts are admitted, so a fixture the program does not claim is never judged.
+// with the main walk's own rules (walker.visit): git's ignore rules, the format ignore list, ignorePatterns, the
+// directories cohere never enters, vendored code, nested repositories and symbolic links all apply, and a testdata
+// directory inside is entered the same way, when it holds a program file. Of what survives, only the program's files
+// that handles accepts are admitted, so a fixture the program does not claim is never judged.
 //
 // The entered directories and their ignore files join enumeration's, for a run cache to declare, and the admitted
 // files join its Files or its Adamic. The counts (Walked, the ignore layers, Unhandled) are the main walk's alone:
@@ -433,10 +433,9 @@ func holdsGoModuleListed(directory string, listing gitignore.Listing) bool {
 // to root: what a corpus harness measures beside root, each as its own corpus.
 //
 // It checks a directory for a repository before pruning it, as Enumerate does, and prunes only by git's
-// ignore rules, read as Enumerate reads them. The project's own lists (the house list, ignorePatterns) are not read:
-// they say what root formats, and a repository under a path root never formats is still a body of code a printer
-// can be measured on. Reading them is how ahra's `projects/**` hid five repositories from the
-// differential (#k6vebep).
+// ignore rules, read as Enumerate reads them. The project's own lists (the format ignore list, ignorePatterns) are not
+// read: they say what root formats, and a repository under a path root never formats is still a body of code a printer
+// can be measured on. Reading them is how ahra's `projects/**` hid five repositories from the differential (#k6vebep).
 func NestedRepositoriesBelow(root string) ([]string, error) {
 	matcher, newGitignoreError := gitignore.New(root)
 	if newGitignoreError != nil {

@@ -10,7 +10,7 @@ import (
 )
 
 // linesEndingInWhitespace are texts holding code, math, an html comment or a liquid tag with a line that ends in
-// spaces or a tab, each of which formats to itself under the house options: the printer keeps those lines as written
+// spaces or a tab, each of which formats to itself under the standard options: the printer keeps those lines as written
 // (#jpejr6y), where Prettier trims them. They sit at the end of a file, before another block, in a list item and in a
 // block quote, beside empty lines and lines of whitespace alone, because the break after a line is what trimmed it.
 // An html block outside a comment, which Prettier keeps too, stands beside them so the change cannot lose it.
@@ -35,7 +35,7 @@ var linesEndingInWhitespace = []string{
 }
 
 // inlineCodeAsWritten are texts holding inline code opened with more backticks than its code needs, each of which
-// formats to itself under the house options: a span keeps the backticks it was written with (#jpejr6y), where
+// formats to itself under the standard options: a span keeps the backticks it was written with (#jpejr6y), where
 // Prettier prints the fewest the code does not hold. With a lone backtick before the span, Prettier's fewer would
 // pair with it and move the code onto other text.
 var inlineCodeAsWritten = []string{
@@ -50,8 +50,8 @@ var inlineCodeAsWritten = []string{
 }
 
 // TestInlineCodeKeepsItsBackticks holds the printer to inline code as written (#jpejr6y): every text in
-// inlineCodeAsWritten formats to itself under the house options, and under every option set and proseWrap keeps every
-// span's code and backticks (markdown_testing.CodeAsWritten) and formats to itself a second time.
+// inlineCodeAsWritten formats to itself under the standard options, and under every option set and proseWrap keeps
+// every span's code and backticks (markdown_testing.CodeAsWritten) and formats to itself a second time.
 func TestInlineCodeKeepsItsBackticks(test *testing.T) {
 	test.Parallel()
 	for _, input := range inlineCodeAsWritten {
@@ -87,7 +87,7 @@ func TestInlineCodeKeepsItsBackticks(test *testing.T) {
 }
 
 // TestCodeKeepsLinesEndingInWhitespace holds the printer to code as written (#jpejr6y): every text in
-// linesEndingInWhitespace formats to itself under the house options, and under every option set and proseWrap keeps
+// linesEndingInWhitespace formats to itself under the standard options, and under every option set and proseWrap keeps
 // every code node's text (markdown_testing.CodeAsWritten) and formats to itself a second time.
 func TestCodeKeepsLinesEndingInWhitespace(test *testing.T) {
 	test.Parallel()

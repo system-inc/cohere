@@ -11,7 +11,7 @@ import (
 type ignoreLayer struct {
 	name string
 
-	// lines, when set, is the house list: lines of an ignore file, read with git's syntax relative to the
+	// lines, when set, is the format ignore list: lines of an ignore file, read with git's syntax relative to the
 	// walk root. Otherwise scope is lint's globs, relative to its settings file: the `ignorePatterns` layer.
 	lines *gitignore.Patterns
 	scope settings_file.IgnoreScope

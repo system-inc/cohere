@@ -118,7 +118,7 @@ var corpusFilesKeptByTheFork = map[string][]oracle_testing.KeptNode{
 // (frontMatterQuotesKeptProblem). One that prints as the fork's answer, or is not in the corpus, fails as stale; an
 // unlisted file that differs fails as any difference does.
 var frontMatterQuotesKept = map[string]bool{
-	// title: "ABC 漢字 🇯🇵" is double-quoted, which Prettier turns single under the house singleQuote.
+	// title: "ABC 漢字 🇯🇵" is double-quoted, which Prettier turns single under the standard singleQuote.
 	"markdown/front-matter/unicode.md": true,
 }
 

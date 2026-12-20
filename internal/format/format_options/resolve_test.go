@@ -23,7 +23,7 @@ func writeFile(test *testing.T, path string, contents string) {
 	}
 }
 
-// standardBlock is the house format as nexus 09b88e6 states it.
+// standardBlock is the standard format as nexus 09b88e6 states it.
 const standardBlock = `{"tabWidth": 4, "useTabs": false, "semi": true, "singleQuote": true, "printWidth": 120}`
 
 // project writes a repository whose settings extend a Nexus tier carrying block, the shape every one of
@@ -113,7 +113,7 @@ func TestTheStandardBlockResolvesThroughTheTiers(test *testing.T) {
 	want.SingleQuote = true
 	want.PrintWidth = 120
 	if resolution.Options != want {
-		test.Fatalf("options %+v, want the house block %+v", resolution.Options, want)
+		test.Fatalf("options %+v, want the standard block %+v", resolution.Options, want)
 	}
 	if resolution.Source != filepath.Join(root, settings_file.FileName) {
 		test.Fatalf("resolved from %q, want the project's %s", resolution.Source, settings_file.FileName)
@@ -121,8 +121,8 @@ func TestTheStandardBlockResolvesThroughTheTiers(test *testing.T) {
 }
 
 // TestOurTiersRefuseAFormatBlockOutsideTheNexusTier: in a chain that extends a system-inc set,
-// formatting is unified, so a format key anywhere but the Nexus tier is a second place the house format
-// could drift. It is refused, naming the file to change, whether it restates the house block or differs,
+// formatting is unified, so a format key anywhere but the Nexus tier is a second place the standard format
+// could drift. It is refused, naming the file to change, whether it restates the standard block or differs,
 // in the project's own file or in a base of it. The Nexus tier itself is the set cohere carries, which
 // always has its block.
 func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
@@ -132,7 +132,7 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 		files   map[string]string
 		refused string
 	}{
-		{"the project restating the house block", map[string]string{
+		{"the project restating the standard block", map[string]string{
 			settings_file.FileName: settings_fixture.CohereTypeScript(
 				`{"extends": "cohere:system-inc/structure", "format": ` + standardBlock + `}`,
 			),
@@ -181,12 +181,12 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 		test.Fatal(resolveError)
 	}
 	if resolution.Options.PrintWidth != 120 || resolution.Options.TabWidth != 4 || !resolution.Options.SingleQuote {
-		test.Fatalf("our tier without a project block resolved to %+v, want the house block", resolution.Options)
+		test.Fatalf("our tier without a project block resolved to %+v, want the standard block", resolution.Options)
 	}
 }
 
 // TestZeroConfigIsTheStandardFormat: no settings anywhere, settings that extend nothing, and a chain of the
-// project's own files that never says how to format all format the house way, with the house ignore
+// project's own files that never says how to format all format in the standard format, with the format ignore
 // list declared, as cohere:typescript carries them (#bfxz13m).
 func TestZeroConfigIsTheStandardFormat(test *testing.T) {
 	test.Parallel()
@@ -198,7 +198,7 @@ func TestZeroConfigIsTheStandardFormat(test *testing.T) {
 		standard.Options.PrintWidth != 120 ||
 		!standard.Options.SingleQuote ||
 		!standard.FormatIgnoreDeclared {
-		test.Fatalf("the house resolution %+v is not cohere:typescript's block", standard)
+		test.Fatalf("the standard resolution %+v is not cohere:typescript's block", standard)
 	}
 
 	for name, files := range map[string]map[string]string{
@@ -224,7 +224,7 @@ func TestZeroConfigIsTheStandardFormat(test *testing.T) {
 			if resolution.Options != standard.Options ||
 				strings.Join(resolution.FormatIgnore, ",") != strings.Join(standard.FormatIgnore, ",") ||
 				!resolution.FormatIgnoreDeclared {
-				test.Fatalf("resolved %+v, want the house format and list", resolution)
+				test.Fatalf("resolved %+v, want the standard format and list", resolution)
 			}
 			if resolution.Source != filepath.Join(root, settings_file.FileName) {
 				test.Fatalf("resolved from %q, want the project's settings", resolution.Source)
@@ -234,8 +234,8 @@ func TestZeroConfigIsTheStandardFormat(test *testing.T) {
 }
 
 // TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults: outside our tiers the project's own block
-// decides, over Prettier's defaults rather than over the house, so `{}` is exactly Prettier's defaults.
-// The most derived file with a block wins, and its `ignore` replaces the house list only when it has one.
+// decides, over Prettier's defaults rather than over the standard format, so `{}` is exactly Prettier's defaults.
+// The most derived file with a block wins, and its `ignore` replaces the format ignore list only when it has one.
 func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 	test.Parallel()
 	standard, standardResolutionError := standardResolution()
@@ -350,7 +350,7 @@ func TestAChainRefusesWhatOneFileWouldBeRefusedFor(test *testing.T) {
 func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 	test.Parallel()
 	for name, leftover := range map[string]struct{ file, contents string }{
-		"package.json, the house options": {
+		"package.json, the standard options": {
 			"package.json",
 			`{"name": "x", "prettier": {"tabWidth": 4, "singleQuote": true, "printWidth": 120}}`,
 		},
@@ -358,7 +358,7 @@ func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 			"package.json",
 			`{"name": "x", "prettier": {"plugins": ["prettier-plugin-tailwindcss"], "tabWidth": 4, "singleQuote": true, "printWidth": 120, "tailwindFunctions": ["mergeClassNames"]}}`,
 		},
-		".prettierrc, the house options": {
+		".prettierrc, the standard options": {
 			".prettierrc",
 			`{"tabWidth": 4, "singleQuote": true, "printWidth": 120}`,
 		},
@@ -405,7 +405,7 @@ func TestALeftoverBelowTheSettingsIsRefused(test *testing.T) {
 }
 
 // TestNothingConfiguredIsTheStandardFormatNotPrettier: a tree with no settings anywhere above it is zero config,
-// which formats the house way, not with Prettier's defaults.
+// which formats in the standard format, not with Prettier's defaults.
 func TestNothingConfiguredIsTheStandardFormatNotPrettier(test *testing.T) {
 	test.Parallel()
 	resolution, resolveError := Resolve(test.TempDir())
@@ -422,7 +422,7 @@ func TestNothingConfiguredIsTheStandardFormatNotPrettier(test *testing.T) {
 		)
 	}
 	if resolution.Options.TabWidth != 4 || resolution.Options.PrintWidth != 120 || !resolution.FormatIgnoreDeclared {
-		test.Fatalf("nothing configured resolved to %+v, want the house format and list", resolution)
+		test.Fatalf("nothing configured resolved to %+v, want the standard format and list", resolution)
 	}
 }
 
@@ -517,7 +517,7 @@ func TestAPackageJsonWithoutPrettierIsNotALeftover(test *testing.T) {
 	}
 }
 
-// TestTheFormatIgnoreListRidesInTheFormatBlock: the block's `ignore` is the house list, not a printing
+// TestTheFormatIgnoreListRidesInTheFormatBlock: the block's `ignore` is the format ignore list, not a printing
 // option. It is read beside the options, declared only when written, and a value that is not a list of
 // patterns is refused naming the Nexus tier.
 func TestTheFormatIgnoreListRidesInTheFormatBlock(test *testing.T) {
@@ -531,10 +531,10 @@ func TestTheFormatIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	if !resolution.FormatIgnoreDeclared ||
 		strings.Join(resolution.FormatIgnore, ",") != "pnpm-lock.yaml,*.sqlite" ||
 		resolution.Options.TabWidth != 4 {
-		test.Fatalf("resolved %+v, want the house list beside tab width 4", resolution)
+		test.Fatalf("resolved %+v, want the format ignore list beside tab width 4", resolution)
 	}
 
-	// An outsider's block without the key keeps the house list, cohere:typescript's.
+	// An outsider's block without the key keeps the format ignore list, cohere:typescript's.
 	undeclared := test.TempDir()
 	project(test, undeclared, `{"tabWidth": 4}`)
 	standard, standardResolutionError := standardResolution()
@@ -544,7 +544,7 @@ func TestTheFormatIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	if resolution, resolveError := Resolve(undeclared); resolveError != nil ||
 		!resolution.FormatIgnoreDeclared ||
 		strings.Join(resolution.FormatIgnore, ",") != strings.Join(standard.FormatIgnore, ",") {
-		test.Fatalf("a block without the key did not keep the house list: %+v, %v", resolution, resolveError)
+		test.Fatalf("a block without the key did not keep the format ignore list: %+v, %v", resolution, resolveError)
 	}
 
 	malformed := test.TempDir()
@@ -585,7 +585,7 @@ func TestIgnorePatternsResolveWithTheOptions(test *testing.T) {
 
 // TestADroppedKeyCanNeverReachPrettiersDefaults: the move's failure is a repository whose prettier key
 // went and whose options never arrived, formatting at width 80 with nothing said. Settings that say
-// nothing about formatting format the house way, and old config with no settings above it is refused.
+// nothing about formatting format in the standard format, and old config with no settings above it is refused.
 func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 	test.Parallel()
 	withoutBlock := test.TempDir()
@@ -601,7 +601,7 @@ func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 	}
 	if resolution.Options == PrettierDefaults() || resolution.Options.PrintWidth != 120 {
 		test.Fatalf(
-			"settings that say nothing about formatting resolved to %+v, want the house format",
+			"settings that say nothing about formatting resolved to %+v, want the standard format",
 			resolution.Options,
 		)
 	}
@@ -683,11 +683,11 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 		),
 		"packages/web/.editorconfig":         "[*.ts]\nindent_size = 2\n",
 		"packages/web/components/Button.tsx": "",
-		"packages/house/" +
+		"packages/structure/" +
 			settings_file.FileName: settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/structure"}`),
-		"packages/house/source/main.ts":       "",
-		"packages/house/inner/source/main.ts": "",
-		"packages/house/inner/" +
+		"packages/structure/source/main.ts":       "",
+		"packages/structure/inner/source/main.ts": "",
+		"packages/structure/inner/" +
 			settings_file.FileName: settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/structure", ` +
 			`"format": {"printWidth": 80}}`),
 		"packages/legacy/package.json":   `{"name": "legacy", "prettier": {"tabWidth": 2}}`,
@@ -724,12 +724,12 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 	}
 	standardWant := resolveWant{
 		options:               standard.Options,
-		source:                filepath.Join(root, "packages", "house", settings_file.FileName),
+		source:                filepath.Join(root, "packages", "structure", settings_file.FileName),
 		formatIgnore:          standard.FormatIgnore,
 		ignorePatternsFromSet: true,
 	}
 	innerWant := resolveWant{refusal: []string{
-		filepath.Join(root, "packages", "house", "inner", settings_file.FileName),
+		filepath.Join(root, "packages", "structure", "inner", settings_file.FileName),
 		"only the Nexus tier",
 	}}
 	legacyWant := resolveWant{
@@ -737,21 +737,21 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 		leftover: true,
 	}
 	wants := map[string]resolveWant{
-		".":                           rootWant,
-		"source":                      rootWant,
-		"source/generated":            rootWant,
-		"shared":                      rootWant,
-		"packages":                    rootWant,
-		"packages/plain":              rootWant,
-		"packages/plain/source":       rootWant,
-		"packages/web":                webWant,
-		"packages/web/components":     webWant,
-		"packages/house":              standardWant,
-		"packages/house/source":       standardWant,
-		"packages/house/inner":        innerWant,
-		"packages/house/inner/source": innerWant,
-		"packages/legacy":             legacyWant,
-		"packages/legacy/source":      legacyWant,
+		".":                               rootWant,
+		"source":                          rootWant,
+		"source/generated":                rootWant,
+		"shared":                          rootWant,
+		"packages":                        rootWant,
+		"packages/plain":                  rootWant,
+		"packages/plain/source":           rootWant,
+		"packages/web":                    webWant,
+		"packages/web/components":         webWant,
+		"packages/structure":              standardWant,
+		"packages/structure/source":       standardWant,
+		"packages/structure/inner":        innerWant,
+		"packages/structure/inner/source": innerWant,
+		"packages/legacy":                 legacyWant,
+		"packages/legacy/source":          legacyWant,
 		"packages/overridden": {refusal: []string{
 			filepath.Join(root, "packages", "overridden", settings_file.FileName),
 			`format option "overrides" is not one cohere applies`,
@@ -895,7 +895,7 @@ func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *
 }
 
 // A directory on the walk holding a retired settings file and not its replacement is refused by name, so the walk
-// never passes it to settings further up, or to the house format, as though it held none.
+// never passes it to settings further up, or to the standard format, as though it held none.
 func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -908,9 +908,9 @@ func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
 }
 
 // TestARepositorysRootDecidesItsFormat: inside a repository the Cohere.ts at its root decides how every folder of it
-// formats (#r1wsj43). A submodule formats with its own, or with the house when it keeps none, never with its parent's
-// options; a Cohere.ts in a plain folder is refused, naming the root's; and Prettier config left in a folder between a
-// directory and its repository's root is still refused.
+// formats (#r1wsj43). A submodule formats with its own, or with the standard format when it keeps none, never with its
+// parent's options; a Cohere.ts in a plain folder is refused, naming the root's; and Prettier config left in a folder
+// between a directory and its repository's root is still refused.
 func TestARepositorysRootDecidesItsFormat(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -934,7 +934,7 @@ func TestARepositorysRootDecidesItsFormat(test *testing.T) {
 		test.Fatal(bareError)
 	}
 	if bare.Source != "" || bare.Options != standard.Options {
-		test.Errorf("a submodule with no settings resolved from %q to %+v, want the house's %+v", bare.Source,
+		test.Errorf("a submodule with no settings resolved from %q to %+v, want the standard format's %+v", bare.Source,
 			bare.Options, standard.Options)
 	}
 	own, ownError := Resolve(filepath.Join(root, "own"))
