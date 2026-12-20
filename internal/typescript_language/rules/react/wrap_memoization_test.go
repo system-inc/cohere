@@ -131,6 +131,42 @@ export function Badge(properties: { on: boolean; item: { name: string } }) {
 		state:   hir.UnwrapDifferent,
 	},
 	{
+		// Upstream: Different; the callback reads `properties.item.name` only in a branch, so wrapped, its dependency
+		// makes the path a check of its own, and bare, the check is on `properties.item`. The second row whose
+		// verdict the wrap's dependencies decide, beside the ternary: a callback, and a branch rather than an arm.
+		name: "a callback reading a path only in a branch",
+		wrapped: `import { useCallback, useEffect } from 'react';
+declare function track(name: string): void;
+export function Badge(properties: { on: boolean; item: { name: string } }) {
+  const report = useCallback(() => {
+    if (properties.on) {
+      track(properties.item.name);
+    }
+  }, [properties.on, properties.item.name]);
+  useEffect(() => {
+    report();
+  }, [report]);
+  return <p>{properties.on}</p>;
+}
+`,
+		bare: `import { useEffect } from 'react';
+declare function track(name: string): void;
+export function Badge(properties: { on: boolean; item: { name: string } }) {
+  const report = () => {
+    if (properties.on) {
+      track(properties.item.name);
+    }
+  };
+  useEffect(() => {
+    report();
+  }, [report]);
+  return <p>{properties.on}</p>;
+}
+`,
+		binding: "report",
+		state:   hir.UnwrapDifferent,
+	},
+	{
 		// Upstream: Identical. The value begins with a ternary's test, so the memo's start sits before the terminal
 		// entering it.
 		name: "a provider's value chosen by a ternary",
