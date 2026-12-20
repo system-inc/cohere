@@ -364,8 +364,8 @@ func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 		git(source, "", "push", "-q", filepath.Join(mirrors, "cohere.git"), held+":refs/heads/held-"+fmt.Sprint(index))
 	}
 	noGo := filepath.Join(directory, "no-go")
-	script := strings.Replace(performanceScript, macBoxMirrorLine, "mirrors="+shellQuoted(mirrors)+"; tries=1; pause=0",
-		1)
+	script := strings.Replace(performanceScript(measuredReference(test).Tag), macBoxMirrorLine,
+		"mirrors="+shellQuoted(mirrors)+"; tries=1; pause=0", 1)
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
 	home := filepath.Join(directory, "home")
 	root := filepath.Join(home, strings.TrimPrefix(performanceScratch, "~/"), "root")

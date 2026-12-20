@@ -67,19 +67,20 @@ esac
 echo "the stand-in has no answer for: $*"; exit 2
 `
 
-// newPerformanceFixture makes the fixture, its worktree's repository holding performanceReferenceTag at
-// performanceReference. measured says whether its measurement goes through, which alone reads the commit's first parent
-// for the record: a recorded answer the run never asks for fails the test (recordedGitOnPath).
+// newPerformanceFixture makes the fixture, its worktree's repository holding the reference's tag at the commit
+// Measure.jsonc names (measuredReference). measured says whether its measurement goes through, which alone reads the
+// commit's first parent for the record: a recorded answer the run never asks for fails the test (recordedGitOnPath).
 func newPerformanceFixture(test *testing.T, measured bool) *performanceFixture {
 	test.Helper()
-	return newPerformanceFixtureTagged(test, measured, gitAnswer{output: performanceReference})
+	return newPerformanceFixtureTagged(test, measured, gitAnswer{output: measuredReference(test).Commit})
 }
 
-// newPerformanceFixtureTagged makes the fixture with tag git's answer to the read of performanceReferenceTag. Only a
-// tag that peels to performanceReference has the reference's own `.gitmodules` read after it: no `.gitmodules`, and a
-// root holding nothing, so its compiler's place is typescript_submodule.Path.
+// newPerformanceFixtureTagged makes the fixture with tag git's answer to the read of the reference's tag. Only a tag
+// that peels to the commit Measure.jsonc names has the reference's own `.gitmodules` read after it: no `.gitmodules`,
+// and a root holding nothing, so its compiler's place is typescript_submodule.Path.
 func newPerformanceFixtureTagged(test *testing.T, measured bool, tag gitAnswer) *performanceFixture {
 	test.Helper()
+	reference := measuredReference(test)
 	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
 		test.Fatal(resolveError)
@@ -92,14 +93,14 @@ func newPerformanceFixtureTagged(test *testing.T, measured bool, tag gitAnswer) 
 		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
 		// Where the commit holds TypeScript, read and checked before Shackler is asked: no .gitmodules, and a root
 		// holding nothing, so no compiler to copy.
-		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"):             {},
-		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):                  {},
-		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", "refs/tags/"+performanceReferenceTag+"^{commit}"): tag,
+		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"):   {},
+		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):        {},
+		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", "refs/tags/"+reference.Tag+"^{commit}"): tag,
 	}
-	if tag.exit == 0 && tag.output == performanceReference {
+	if tag.exit == 0 && tag.output == reference.Commit {
 		for _, arguments := range [][]string{
-			{"-C", worktree, "ls-tree", performanceReference, "--", ".gitmodules"},
-			{"-C", worktree, "ls-tree", "-z", performanceReference + "^{tree}"},
+			{"-C", worktree, "ls-tree", reference.Commit, "--", ".gitmodules"},
+			{"-C", worktree, "ls-tree", "-z", reference.Commit + "^{tree}"},
 		} {
 			answers[gitCallKey(worktree, arguments...)] = gitAnswer{}
 		}
@@ -153,9 +154,9 @@ const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a
 // shacklerSays is everything the stand-in Shackler prints for a measurement, `COMMIT` the commit the remote names:
 // a gap's own quiet line among the script's, where her modules came from, which the reading passes over, her machine,
 // the cold rounds at the root with walls coldWalls, the reference's, which find 7 things there and exit 1, as an older
-// tree may, and the warm and timeline rows, each with its fills.
-// Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the root and
-// 95 at the reference, its summary counting the findings it printed.
+// tree may, and the warm and timeline rows, each with its fills, the reference's phase named by the tag Measure.jsonc
+// names. Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the
+// root and 95 at the reference, its summary counting the findings it printed.
 func shacklerSays(coldWalls []int64) string {
 	var said strings.Builder
 	say := func(format string, arguments ...any) {
@@ -195,7 +196,10 @@ func shacklerSays(coldWalls []int64) string {
 	run("cold", performanceReferenceTree, "fill", 4300, 1, 7)
 	run("cold", performanceReferenceTree, "1", 4200, 1, 7)
 	run("cold", performanceReferenceTree, "2", 4000, 1, 7)
-	say("phase cold-%s 17100", performanceReferenceTag)
+	// Ignored: a Measure.jsonc that doesn't read leaves the tag empty here, and a test that reads the reference fails
+	// naming why (measuredReference), as a measurement refuses at its reference before it reads what Shackler said.
+	reference, _ := measureReference()
+	say("phase cold-%s 17100", reference.Tag)
 	run("warm", "root", "fill", 9000, 0, 0)
 	for round := 1; round <= performanceWarmRounds; round++ {
 		run("warm", "root", fmt.Sprint(round), 800, 0, 0)
@@ -242,12 +246,13 @@ func performanceSpreadOf(median int64, least int64, most int64) performanceSprea
 func previousPerformance(test *testing.T, commit string, machine string, wall performanceSpread,
 	user performanceSpread) performanceFile {
 	test.Helper()
+	reference := measuredReference(test)
 	measurement, problem := readPerformance([]byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}),
-		"COMMIT", commit)), commit, nil)
+		"COMMIT", commit)), commit, reference.Tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
-	file := performanceFileOf(measurement, commit, "", performanceReference, time.Unix(0, 0))
+	file := performanceFileOf(measurement, commit, "", reference, time.Unix(0, 0))
 	file.Machine.Name = machine
 	if machine != performanceBox {
 		file.Machine.Cpu, file.Machine.Cores = "Apple M1", 8
@@ -333,7 +338,8 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 		{"warm root checked", warm.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"rounds", record.Checks.Rounds, performanceRounds{Cold: performanceColdRounds,
 			Reference: performanceReferenceRounds, Warm: performanceWarmRounds}},
-		{"reference", record.Reference, &performanceReferenceRecord{Tag: "performance/2026-12-12", Commit: reference}},
+		{"reference", record.Reference, &performanceReferenceRecord{Tag: measuredReference(test).Tag,
+			Commit: reference}},
 		{"timeline", record.Checks.Timeline.Root,
 			performanceTimeline{Listing: 812, Handover: 5100, Builds: 6201, Run: 9700}},
 		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: "Shackler",
@@ -370,6 +376,7 @@ func plantRecordFile(fixture *repositoryFixture) string {
 // says so and compares its times. The record says the note, and what each phase cost is said beside it.
 func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 	test.Parallel()
+	reference := measuredReference(test)
 	level := previousPerformance(test, performancePreviousCommit, performanceBox,
 		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 	moved := previousPerformance(test, performancePreviousCommit, performanceBox,
@@ -387,14 +394,14 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "overlapping ranges read level",
 			previous: &level,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold performance/2026-12-12 wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
+				"cold " + reference.Tag + " wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
 				"warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)",
 		},
 		{
 			name:     "disjoint ranges read moved",
 			previous: &moved,
 			note: "against 11111111: cold root wall faster by 2200 ms, 18%, ranges apart (9800 ms, was 12000), " +
-				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold performance/2026-12-12 wall " +
+				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold " + reference.Tag + " wall " +
 				"level",
 		},
 		{
@@ -403,7 +410,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			note: "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change to cohere and any " +
 				"difference is the box's: cold root wall drifted down by 2200 ms, 18%, the box's ranges apart " +
 				"(9800 ms, was 12000), user drifted down by 8800 ms, 18%, the box's ranges apart (39200 ms, was " +
-				"48000); cold performance/2026-12-12 wall level",
+				"48000); cold " + reference.Tag + " wall level",
 		},
 		{
 			name:     "another machine reads as its own line",
@@ -415,7 +422,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "a record with no checked counts says so and compares",
 			previous: &uncounted,
 			note: "against 11111111: main's record holds no checked counts; cold root wall level (9800 ms, was " +
-				"9850), user level (39200 ms, was 39000); cold performance/2026-12-12 wall level",
+				"9850), user level (39200 ms, was 39000); cold " + reference.Tag + " wall level",
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -449,7 +456,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, copy 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
-					"cold-root 54.8s, cold-performance/2026-12-12 17.1s, warm-root 9.8s, timeline-root 9.9s") {
+					"cold-root 54.8s, cold-"+reference.Tag+" 17.1s, warm-root 9.8s, timeline-root 9.9s") {
 				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
 			for _, want := range []string{
@@ -465,8 +472,8 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			if decodeError != nil {
 				test.Fatal(decodeError)
 			}
-			if string(script) != performanceScript || string(found[2]) != fmt.Sprintf("%s %s %d %d %d %d %s %s",
-				commit, performanceReference, performanceFills, performanceColdRounds,
+			if string(script) != performanceScript(reference.Tag) || string(found[2]) != fmt.Sprintf(
+				"%s %s %d %d %d %d %s %s", commit, reference.Commit, performanceFills, performanceColdRounds,
 				performanceReferenceRounds, performanceWarmRounds, typescript_submodule.Path,
 				typescript_submodule.Path) {
 				test.Errorf("the gap ran another script, or handed it %q", found[2])
@@ -540,6 +547,7 @@ func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T
 // say what it checked.
 func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	test.Parallel()
+	tag := measuredReference(test).Tag
 	passing := shacklerSays([]int64{9900, 9700, 9800})
 	for _, testCase := range []struct {
 		name string
@@ -583,7 +591,7 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			name: "the reference crashed",
 			run: strings.Replace(passing, "run cold reference 1 4200 16800 420 1 7 95 7\n",
 				"run cold reference 1 4200 16800 420 3 0 95 0\n", 1),
-			said: "Shackler's cold run at performance/2026-12-12, round 1, exited 3 with 0 findings",
+			said: "Shackler's cold run at " + tag + ", round 1, exited 3 with 0 findings",
 		},
 		{
 			name: "rounds that walked different files",
@@ -596,7 +604,7 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			name: "rounds that found different things",
 			run: strings.Replace(passing, "run cold reference 2 4000 16000 400 1 7 95 7\n",
 				"run cold reference 2 4000 16000 400 1 6 95 6\n", 1),
-			said: "Shackler's cold row at performance/2026-12-12 checked 95 files and 7 findings in round 1, and 95 " +
+			said: "Shackler's cold row at " + tag + " checked 95 files and 7 findings in round 1, and 95 " +
 				"files and 6 findings in round 2, so its rounds measured different things",
 		},
 		{
@@ -696,12 +704,13 @@ func TestAMeasurementsWaitIsASetting(test *testing.T) {
 // level range touching the old one at its edge is level, and moved says by how much of the old median.
 func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	test.Parallel()
+	reference := measuredReference(test)
 	measurement, problem := readPerformance([]byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}),
-		"COMMIT", performancePreviousCommit)), performancePreviousCommit, nil)
+		"COMMIT", performancePreviousCommit)), performancePreviousCommit, reference.Tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
-	current := performanceFileOf(measurement, performancePreviousCommit, "", performanceReference, time.Unix(0, 0))
+	current := performanceFileOf(measurement, performancePreviousCommit, "", reference, time.Unix(0, 0))
 	otherBuild, otherShape, otherChecked := copiedRecord(current), copiedRecord(current), copiedRecord(current)
 	sameBinary, otherBinary := copiedRecord(current), copiedRecord(current)
 	otherBuild.Tools.Go = "go1.27.2"
@@ -755,16 +764,16 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 		{"a baseline that measured nothing", skipped, "", "main's record at 11111111 measured nothing (Shackler " +
 			"wasn't quiet), so nothing is compared"},
 		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root wall level (9800 ms, was " +
-			"9800), user level (39200 ms, was 39200); cold performance/2026-12-12 checked 95 files and 7 findings, " +
+			"9800), user level (39200 ms, was 39200); cold " + reference.Tag + " checked 95 files and 7 findings, " +
 			"and main's 2210 and 1100, so not compared; warm root wall level (800 ms, was 800), user level (3200 ms, " +
 			"was 3200)"},
 		{"the same binary", sameBinary, "", "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change " +
 			"to cohere and any difference is the box's: cold root wall drifted up by 300 ms, 3%, the box's " +
-			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-12 wall " +
+			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold " + reference.Tag + " wall " +
 			"level (4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), " +
 			"user level (3200 ms, was 3200)"},
 		{"another binary", otherBinary, "", "against 11111111: cold root wall slower by 300 ms, 3%, ranges apart " +
-			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-12 wall level " +
+			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold " + reference.Tag + " wall level " +
 			"(4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user " +
 			"level (3200 ms, was 3200)"},
 	} {
@@ -900,7 +909,10 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	script := strings.Replace(performanceScript, macBoxMirrorLine, "mirrors="+mirrors+"; tries=2; pause=0", 1)
+	// The script names the reference by the tag Measure.jsonc names, and copies it at the test's own older commit.
+	tag := measuredReference(test).Tag
+	copied := performanceReferenceRecord{Tag: tag, Commit: reference}
+	script := strings.Replace(performanceScript(tag), macBoxMirrorLine, "mirrors="+mirrors+"; tries=2; pause=0", 1)
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"; digest="`+macBoxToolchainDigest+`"`,
 		`goroot="`+goroot+`"; digest="`+toolchainDigestOf(test, goroot)+`"`, 1)
 	// Her CPU as a stand-in says it, never the machine running the test: an idle share of 90, a sample every tenth of
@@ -925,7 +937,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		// gives no report would otherwise wait to the bound.
 		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
 		output, bashError := bash.CombinedOutput()
-		measurement, problem := readPerformance(output, commit, bashError)
+		measurement, problem := readPerformance(output, commit, tag, bashError)
 		return output, measurement, problem
 	}
 	read := func(extra ...string) ([]byte, performanceMeasurement, string) {
@@ -951,7 +963,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			measurement.cpuIdle)
 	}
 	// Her stand-in samples read quiet, so the settle settled at its one look and the record says no give-up.
-	if record := performanceFileOf(measurement, commit, "", reference, time.Now()); record.Machine.Unsampled ||
+	if record := performanceFileOf(measurement, commit, "", copied, time.Now()); record.Machine.Unsampled ||
 		record.Machine.OthersCores == nil || record.Machine.Unsettled != nil {
 		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v, settle %s",
 			record.Machine.Unsampled, record.Machine.OthersCores, settleNamed(record.Machine.Unsettled))
@@ -1043,7 +1055,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}
 	// Its settle read nothing either, and gave up at settleMost, 0 here, saying so with no busy cores. Its seconds are
 	// the real clock's, which may pass a second under load, so they are left unread.
-	if record := performanceFileOf(unsampled, commit, "", reference, time.Now()); !record.Machine.Unsampled ||
+	if record := performanceFileOf(unsampled, commit, "", copied, time.Now()); !record.Machine.Unsampled ||
 		record.Machine.OthersCores != nil || record.Machine.Unsettled == nil ||
 		record.Machine.Unsettled.BusyCores != nil {
 		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v, settle %s",

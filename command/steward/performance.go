@@ -6,17 +6,21 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/cohere/modules/jsonc"
+	measuresettings "github.com/system-inc/cohere/steward"
 	"github.com/system-inc/steward-go/source/steward"
 )
 
@@ -78,21 +82,96 @@ const performanceGapBound = "30m"
 // performanceScratch is the directory the measurement works in on Shackler, under the gate's scratch in loom's home.
 const performanceScratch = macBoxScratch + "/performance"
 
-// performanceReferenceTag is the fixed tree every landing also times beside the root, so the binary's speed reads apart
-// from the tree changing (#0ng5wyx): an annotated tag, which a GitHub ruleset keeps from being moved or deleted, and
-// whose date is its version, so a refresh is a new tag that starts a new series, and every record names the tag it was
-// timed at (Kirk's ruling on #9kjfv3w). performanceReference is the commit it peels to, which the tag is resolved
-// against and never trusted for (performanceReferenceIn), and performanceReferenceTree its name in the script's rows
-// and its directory under the script's scratch, copied once on Shackler and kept. Where it holds TypeScript is read
-// from its own `.gitmodules`, as the merge's is.
-const (
-	performanceReferenceTag  = "performance/2026-12-12"
-	performanceReference     = "2ecd37eeee68d8e4578988ad3dda36708cfafdfe"
-	performanceReferenceTree = "reference"
-)
+// The reference is the fixed tree every landing also times beside the root, so the binary's speed reads apart from the
+// tree changing (#0ng5wyx): an annotated tag, which a GitHub ruleset keeps from being moved or deleted, and whose date
+// is its version, so a refresh is a new tag that starts a new series, and every record names the tag it was timed at
+// (Kirk's ruling on #9kjfv3w). steward/Measure.jsonc names it, its tag and the commit the tag peels to, which the tag
+// is resolved against and never trusted for (performanceReferenceIn), and Loom's runner reads the same file at the
+// base, so steward and Loom read one reference and a refresh moves both. performanceReferenceTree is its name in the
+// script's rows and its directory under the script's scratch, copied once on Shackler and kept. Where it holds
+// TypeScript is read from its own `.gitmodules`, as the merge's is.
+const performanceReferenceTree = "reference"
 
-// performanceReferenceVariable names another commit in performanceReference's place, for a test: no test's repository
-// can hold the tag's own commit, so the integrate job's tests tag one of their own and name it here.
+// measureFileName is the file the reference is read from, as its refusals name it, from the repository's root.
+const measureFileName = "steward/Measure.jsonc"
+
+// measureReferenceKeys are the keys Measure.jsonc's reference holds, all of them and nothing else: a key steward
+// doesn't know may be one Loom reads, so the file is refused rather than read in part.
+var measureReferenceKeys = []string{"tag", "tagObject", "commit", "pins"}
+
+// measureReferenceTag is the reference's tag as Measure.jsonc may name it: performance/ and its version, in letters,
+// digits, dots, underscores and dashes, so the script reads it back as one word between its quotes.
+var measureReferenceTag = regexp.MustCompile(`^performance/[0-9A-Za-z._-]+$`)
+
+// measureReference is the reference steward/Measure.jsonc names, as steward's binary embeds it, read once
+// (measureReferenceOf). Every road reads it before it resolves the reference (performanceReferenceIn), so a file that
+// doesn't read refuses there, in its own words, and nothing is measured.
+var measureReference = sync.OnceValues(func() (performanceReferenceRecord, error) {
+	return measureReferenceOf(measuresettings.MeasureFile())
+})
+
+// measureReferenceOf reads contents, a Measure.jsonc, into the reference it names: its tag and the commit the tag
+// peels to. It reads strictly, as Loom does: the file holds reference alone, the reference exactly
+// measureReferenceKeys, its tag measureReferenceTag, its tagObject and commit whole commits, and each of its pins a
+// path and a whole commit. Anything else is refused, naming what, never read as a default.
+func measureReferenceOf(contents []byte) (performanceReferenceRecord, error) {
+	refused := func(format string, arguments ...any) (performanceReferenceRecord, error) {
+		return performanceReferenceRecord{}, fmt.Errorf(measureFileName+" doesn't read: "+format, arguments...)
+	}
+	standard, standardError := jsonc.Standardize(contents)
+	if standardError != nil {
+		return refused("%v", standardError)
+	}
+	members, membersError := jsonc.ObjectMembers(standard, "the file")
+	if membersError != nil {
+		return refused("%v", membersError)
+	}
+	if _, found := members["reference"]; !found || len(members) != 1 {
+		return refused("it holds %s, where it holds reference alone", strings.Join(slices.Sorted(maps.Keys(members)),
+			", "))
+	}
+	reference, referenceError := jsonc.ObjectMembers(members["reference"], "its reference")
+	if referenceError != nil {
+		return refused("%v", referenceError)
+	}
+	if keys := slices.Sorted(maps.Keys(reference)); !slices.Equal(keys, slices.Sorted(slices.Values(
+		measureReferenceKeys))) {
+		return refused("its reference holds %s, where it holds %s", strings.Join(keys, ", "),
+			strings.Join(measureReferenceKeys, ", "))
+	}
+	said := map[string]string{}
+	for _, key := range []string{"tag", "tagObject", "commit"} {
+		var value string
+		if decodeError := json.Unmarshal(reference[key], &value); decodeError != nil {
+			return refused("its reference's %s is %s, not a string", key, reference[key])
+		}
+		said[key] = value
+	}
+	if !measureReferenceTag.MatchString(said["tag"]) {
+		return refused("its reference's tag is %q, where a tag is performance/ and its version", said["tag"])
+	}
+	for _, key := range []string{"tagObject", "commit"} {
+		if !fullCommit.MatchString(said[key]) {
+			return refused("its reference's %s is %q, not a whole commit's 40 hex digits", key, said[key])
+		}
+	}
+	pins, pinsError := jsonc.ObjectMembers(reference["pins"], "its reference's pins")
+	if pinsError != nil {
+		return refused("%v", pinsError)
+	}
+	for _, path := range slices.Sorted(maps.Keys(pins)) {
+		var pin string
+		if decodeError := json.Unmarshal(pins[path], &pin); decodeError != nil || path == "" ||
+			!fullCommit.MatchString(pin) {
+			return refused("its reference pins %q at %s, where a pin is a path and a whole commit's 40 hex digits",
+				path, pins[path])
+		}
+	}
+	return performanceReferenceRecord{Tag: said["tag"], Commit: said["commit"]}, nil
+}
+
+// performanceReferenceVariable names another commit in the place of the one Measure.jsonc names, for a test: no
+// test's repository can hold the tag's own commit, so the integrate job's tests tag one of their own and name it here.
 const performanceReferenceVariable = "COHERE_DEV_PERFORMANCE_REFERENCE"
 
 // performanceMarker opens every line the measurement's script prints for steward to read,
@@ -127,13 +206,13 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 
 // performanceSchema is the record's schema (#hed1mkb). Schema 2 spells each key whole, minimum, maximum and system
 // where schema 1 wrote min, max and sys (Kirk, Nov 23, #cc5ftw6), and schema 3 names the measurement checks where
-// schema 2 named it engine (#9gjmwgs), and schema 4 times the reference at performanceReferenceTag, names its row
-// reference where schema 3 named it by the bare commit it timed, and adds the top-level reference, the tag and the
-// commit it peels to (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line,
-// never compared, and a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured and
-// skipped, and the machine's unsettled (#x9a988v), raise no schema, since a record without them reads as it did:
-// a record from before the settle said its give-up reads as settled, and is judged as it was measured. Adamic's
-// Performance.jsonc still writes schema 2.
+// schema 2 named it engine (#9gjmwgs), and schema 4 times the reference at its tag, names its row reference where
+// schema 3 named it by the bare commit it timed, and adds the top-level reference, the tag and the commit it peels to
+// (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line, never compared,
+// and a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured and skipped, and the
+// machine's unsettled (#x9a988v), raise no schema, since a record without them reads as it did: a record from before
+// the settle said its give-up reads as settled, and is judged as it was measured. Adamic's Performance.jsonc still
+// writes schema 2.
 const performanceSchema = 4
 
 // performanceSettleBlock waits, before the measurement's runs, for Shackler's busy cores to settle at or under a
@@ -178,11 +257,12 @@ const performanceCpuSampleLine = `cpuSample() {
 }`
 
 // performanceScript is what Shackler runs, from the steward that runs it rather than from the tree it measures, so
-// no branch can change how it is measured. Its arguments are the commit, the commit performanceReferenceTag peels to,
-// resolved in Go (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm rounds,
-// where the commit and the reference each hold TypeScript, read and checked in Go (compilerPin), so the script reads no
-// path of its own, and, from the integrate job alone, main's binary's sha256 (performanceArguments). It works only
-// under performanceScratch:
+// no branch can change how it is measured, naming the reference by referenceTag, the tag Measure.jsonc names, which
+// measureReferenceTag holds to one word. Its arguments are the commit, the commit the tag peels to, resolved in Go
+// (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm rounds, where the commit
+// and the reference each hold TypeScript, read and checked in Go (compilerPin), so the script reads no path of its
+// own, and, from the integrate job alone, main's binary's sha256 (performanceArguments). It works only under
+// performanceScratch:
 //
 //   - It waits for her mirror to hold the commit (macBoxMirrorReads).
 //   - It copies the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
@@ -203,10 +283,11 @@ const performanceCpuSampleLine = `cpuSample() {
 //     it says the timeline's record, her idle share sampled across the runs, and her load after.
 //
 // Each phase says its milliseconds, so what costs what can be read.
-const performanceScript = `set -euo pipefail
+func performanceScript(referenceTag string) string {
+	return `set -euo pipefail
 commit="$1"; reference="$2"; fills="$3"; coldRounds="$4"; referenceRounds="$5"; warmRounds="$6"; typeScript="$7"
 referenceTypeScript="$8"; mainBinary="${9:-}"
-referenceTag="` + performanceReferenceTag + `"
+referenceTag="` + referenceTag + `"
 ` + integrateJobLine + `
 ` + macBoxMirrorLine + `
 base=` + performanceScratch + `
@@ -445,6 +526,7 @@ trap - EXIT
 say "cpu every ${cpuInterval:-2} $(awk 'NF >= 6 { printf "%s ", $(NF - 3) }' cpu.samples 2>/dev/null || true)"
 say "load after $(loadNow)"
 `
+}
 
 // performanceSpread is one time of a row, in integer milliseconds: the median of its rounds, and their least and most.
 type performanceSpread struct {
@@ -643,16 +725,17 @@ func performanceFindingsSaidOf(run performanceRun, found []contract.FindingRecor
 	return text
 }
 
-// performanceRows are the rows the note compares, by the name it says each by.
+// performanceRows are the rows the note compares, by their mode and tree, which the note names each by
+// (performanceTreeNamed).
 var performanceRows = []struct {
-	name string
-	row  func(checks *performanceChecks) performanceRow
+	mode, tree string
+	row        func(checks *performanceChecks) performanceRow
 }{
-	{"cold root", func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
-	{"cold " + performanceReferenceTag, func(checks *performanceChecks) performanceRow {
+	{"cold", "root", func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
+	{"cold", performanceReferenceTree, func(checks *performanceChecks) performanceRow {
 		return checks.Cold.Reference
 	}},
-	{"warm root", func(checks *performanceChecks) performanceRow { return checks.Warm.Root }},
+	{"warm", "root", func(checks *performanceChecks) performanceRow { return checks.Warm.Root }},
 }
 
 // cohereToMeasure says whether gating's tree has a cohere to measure, a command/cohere. A tree without one comes with
@@ -676,15 +759,15 @@ func cohereToMeasure(git gitReader, worktree string, gating string) (string, boo
 
 // performanceTaken is what a measurement's road brought back, the gap to Shackler (measureOnShackler) or the integrate
 // job's own bash (integrate_job_run.go): everything the script printed and how it ended, or why it never ran, when it
-// started, main's binary's sha256 the script was handed, empty when it was handed none, and the commit it was handed
-// for the reference.
+// started, main's binary's sha256 the script was handed, empty when it was handed none, and the reference it was
+// handed, its tag and the commit it peeled to.
 type performanceTaken struct {
 	output      []byte
 	unavailable string
 	runError    error
 	started     time.Time
 	mainBinary  string
-	reference   string
+	reference   performanceReferenceRecord
 }
 
 // landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent: the
@@ -731,7 +814,7 @@ func landMeasurement(
 			return record, said, 0
 		}
 	}
-	measurement, problem := readPerformance(taken.output, gating, taken.runError)
+	measurement, problem := readPerformance(taken.output, gating, taken.reference.Tag, taken.runError)
 	if problem != "" {
 		return refused(problem)
 	}
@@ -945,9 +1028,14 @@ func measure(arguments []string) int {
 		return 2
 	}
 	// The reference is resolved from the repository the commit was read in, before Shackler is asked.
+	named, namedError := measureReference()
+	if namedError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", namedError)
+		return 1
+	}
 	reference, refusal := performanceReferenceIn(gitOutput, worktree, []performanceStore{
 		{name: "this worktree's repository", repository: worktree},
-	}, "`git fetch origin tag "+performanceReferenceTag+"` brings it")
+	}, "`git fetch origin tag "+named.Tag+"` brings it")
 	if refusal != "" {
 		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
 		return 1
@@ -963,7 +1051,7 @@ func measure(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", performanceBox, unavailable)
 		return 1
 	}
-	measurement, problem := readPerformance(output, commit, runError)
+	measurement, problem := readPerformance(output, commit, reference.tag, runError)
 	if problem != "" {
 		fmt.Fprintf(streams.Errors, "steward: %s's measurement refused: %s\n%s\n", performanceBox, problem,
 			lastWords(output, describeEnd(runError)))
@@ -973,7 +1061,8 @@ func measure(arguments []string) int {
 		time.Since(started).Round(time.Second), strings.Join(measurement.phases, ", "))
 	// Ignored: a root commit has no first parent, and its record names none.
 	parent, _ := gitOutput(worktree, "rev-parse", "--verify", "--quiet", commit+"^1")
-	current := performanceFileOf(measurement, commit, parent, reference.commit, time.Now())
+	current := performanceFileOf(measurement, commit, parent,
+		performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}, time.Now())
 	baseline := readPerformanceBaseline(baselineSetting)
 	current.Against = baselineAgainst(baseline)
 	current.Note = performanceNote(current, baseline)
@@ -1000,9 +1089,9 @@ func waitSetting(variable string, setting string, fallback time.Duration) (time.
 }
 
 // measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, its compiler copied
-// to typeScript and the reference at reference, waiting in line while
-// another holds her, and returns everything the gap printed and how it ended. It returns why she never measured it
-// instead, which refuses the landing: the feed didn't take it, or she stayed held through wait.
+// to typeScript and the reference at reference, named by its tag, waiting in line while another holds her, and
+// returns everything the gap printed and how it ended. It returns why she never measured it instead, which refuses the
+// landing: the feed didn't take it, or she stayed held through wait.
 //
 // A Mac's gap waits on another org's claim for as long as a claim may stand rather than refusing, so her claim is read
 // first, `gap --box Shackler`, which exits 0 only while she is free and otherwise says whose claim holds her and since
@@ -1020,7 +1109,8 @@ func measureOnShackler(
 			lastWords(pushed, describeEnd(pushError))), nil
 	}
 	// Encoded, so nothing in the script is read by a shell before the box's bash: gap's command is one argument to ssh.
-	remote := "echo " + base64.StdEncoding.EncodeToString([]byte(performanceScript)) + " | base64 -d | bash -s -- " +
+	remote := "echo " + base64.StdEncoding.EncodeToString([]byte(performanceScript(reference.tag))) +
+		" | base64 -d | bash -s -- " +
 		strings.Join(performanceArguments(commit, typeScript, reference, ""), " ")
 	started := time.Now()
 	// asked is how many times her claim has been read. A measurement always reads it twice before it refuses, so a
@@ -1055,9 +1145,10 @@ func measureOnShackler(
 	}
 }
 
-// performanceReferenceResolved is the reference as performanceReferenceIn resolved it: the commit its tag peels to,
-// and where that commit holds TypeScript, read from its own `.gitmodules`.
+// performanceReferenceResolved is the reference as performanceReferenceIn resolved it: its tag, the commit the tag
+// peels to, and where that commit holds TypeScript, read from its own `.gitmodules`.
 type performanceReferenceResolved struct {
+	tag        string
 	commit     string
 	typeScript string
 }
@@ -1069,23 +1160,28 @@ type performanceStore struct {
 	repository string
 }
 
-// performanceReferenceIn resolves performanceReferenceTag, `refs/tags/<tag>^{commit}`, in the first of stores that
-// holds it, read through git, and reads where the commit it peels to holds TypeScript, from that commit's own
-// `.gitmodules` in repository, which holds every store's objects, held to its gitlink as the merge's is (compilerPin).
-// The tag is never trusted: one that peels to any commit but performanceReference, or the one
-// performanceReferenceVariable names in its place, is refused, naming both. When no store holds it, the refusal names
-// each store and whether it exists, and ends on owed, who owes the tag and whose red it isn't.
+// performanceReferenceIn resolves the tag Measure.jsonc names (measureReference), `refs/tags/<tag>^{commit}`, in the
+// first of stores that holds it, read through git, and reads where the commit it peels to holds TypeScript, from that
+// commit's own `.gitmodules` in repository, which holds every store's objects, held to its gitlink as the merge's is
+// (compilerPin). A Measure.jsonc that doesn't read is refused first, in its own words. The tag is never trusted: one
+// that peels to any commit but the one Measure.jsonc names, or the one performanceReferenceVariable names in its
+// place, is refused, naming both. When no store holds it, the refusal names each store and whether it exists, and ends
+// on owed, who owes the tag and whose red it isn't.
 func performanceReferenceIn(
 	git gitReader,
 	repository string,
 	stores []performanceStore,
 	owed string,
 ) (performanceReferenceResolved, string) {
-	expected := settingOr(performanceReferenceVariable, performanceReference)
+	named, namedError := measureReference()
+	if namedError != nil {
+		return performanceReferenceResolved{}, namedError.Error()
+	}
+	expected := settingOr(performanceReferenceVariable, named.Commit)
 	looked := []string{}
 	for _, store := range stores {
 		peeled, peelError := git(store.repository, "rev-parse", "--verify", "--quiet",
-			"refs/tags/"+performanceReferenceTag+"^{commit}")
+			"refs/tags/"+named.Tag+"^{commit}")
 		if peelError != nil || peeled == "" {
 			exists := "which doesn't exist"
 			if _, statError := os.Stat(store.repository); statError == nil {
@@ -1096,7 +1192,7 @@ func performanceReferenceIn(
 		}
 		if peeled != expected {
 			return performanceReferenceResolved{}, fmt.Sprintf("the tag %s in %s at %s peels to %s, where it peels to "+
-				"%s, so nothing is timed against another tree", performanceReferenceTag, store.name, store.repository,
+				"%s, so nothing is timed against another tree", named.Tag, store.name, store.repository,
 				peeled, expected)
 		}
 		typeScript, pathError := typescript_submodule.PathAt(repository, peeled)
@@ -1105,12 +1201,12 @@ func performanceReferenceIn(
 		}
 		if pathError != nil {
 			return performanceReferenceResolved{}, fmt.Sprintf("where %s, at %s, holds TypeScript: %v",
-				performanceReferenceTag, shortCommit(peeled), pathError)
+				named.Tag, shortCommit(peeled), pathError)
 		}
-		return performanceReferenceResolved{commit: peeled, typeScript: typeScript}, ""
+		return performanceReferenceResolved{tag: named.Tag, commit: peeled, typeScript: typeScript}, ""
 	}
 	return performanceReferenceResolved{}, fmt.Sprintf("no store holds the tag %s, which every measurement also "+
-		"times: %s; %s", performanceReferenceTag, strings.Join(looked, "; "), owed)
+		"times: %s; %s", named.Tag, strings.Join(looked, "; "), owed)
 }
 
 // performanceArguments are performanceScript's arguments for a measurement of commit: the reference's commit, the
@@ -1133,11 +1229,16 @@ func performanceArguments(
 	return arguments
 }
 
-// readPerformance reads what the script printed in output, about commit, its gap having ended with runError, and
-// returns the measurement, or why it refuses the landing: the box refused, in her words; the run ended badly without
-// refusing; it said another commit or left something out; or a run exited badly or found something where the gate
-// found nothing.
-func readPerformance(output []byte, commit string, runError error) (performanceMeasurement, string) {
+// readPerformance reads what the script printed in output, about commit, its reference named by referenceTag, its gap
+// having ended with runError, and returns the measurement, or why it refuses the landing: the box refused, in her
+// words; the run ended badly without refusing; it said another commit or left something out; or a run exited badly or
+// found something where the gate found nothing.
+func readPerformance(
+	output []byte,
+	commit string,
+	referenceTag string,
+	runError error,
+) (performanceMeasurement, string) {
 	measurement := performanceMeasurement{}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	// The timeline's record is one line holding every stamp of the run.
@@ -1259,7 +1360,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		// stream was cut or read wrong, and what the run checked can't be said.
 		if run.findingsPrinted != run.findingsSummarized {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, printed %d findings and its "+
-				"summary counts %d", performanceBox, run.mode, performanceTreeNamed(run.tree), run.round,
+				"summary counts %d", performanceBox, run.mode, performanceTreeNamed(run.tree, referenceTag), run.round,
 				run.findingsPrinted, run.findingsSummarized)
 		}
 		clean := run.exit == 0 && run.findingsPrinted == 0
@@ -1272,7 +1373,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		if !clean {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
 				"and a measured run at the root ends 0 with none, as the gate's did%s", performanceBox, run.mode,
-				performanceTreeNamed(run.tree), run.round, run.exit, run.findingsPrinted,
+				performanceTreeNamed(run.tree, referenceTag), run.round, run.exit, run.findingsPrinted,
 				performanceFindingsSaidOf(run, measurement.findings[performanceRunKey(run.mode, run.tree, run.round)]))
 		}
 	}
@@ -1288,7 +1389,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		timed := timedRuns(measurement.runs, row.mode, row.tree)
 		if len(timed) != row.rounds {
 			return performanceMeasurement{}, fmt.Sprintf("%s's measurement timed the %s row at %s %d times, not %d",
-				performanceBox, row.mode, performanceTreeNamed(row.tree), len(timed), row.rounds)
+				performanceBox, row.mode, performanceTreeNamed(row.tree, referenceTag), len(timed), row.rounds)
 		}
 		// The gate decides what is correct, but a row whose rounds checked different things measures nothing: its
 		// median is of runs that did different work.
@@ -1296,7 +1397,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 			if run.filesWalked != timed[0].filesWalked || run.findingsPrinted != timed[0].findingsPrinted {
 				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s checked %d files and %d findings in "+
 					"round %s, and %d files and %d findings in round %s, so its rounds measured different things",
-					performanceBox, row.mode, performanceTreeNamed(row.tree), timed[0].filesWalked,
+					performanceBox, row.mode, performanceTreeNamed(row.tree, referenceTag), timed[0].filesWalked,
 					timed[0].findingsPrinted, timed[0].round, run.filesWalked, run.findingsPrinted, run.round)
 			}
 		}
@@ -1304,11 +1405,11 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 	return measurement, ""
 }
 
-// performanceTreeNamed is a tree of the script's rows as a person reads it: the reference by its tag,
-// performanceReferenceTag, and any other by its own name.
-func performanceTreeNamed(tree string) string {
+// performanceTreeNamed is a tree of the script's rows as a person reads it: the reference by its tag, referenceTag,
+// and any other by its own name.
+func performanceTreeNamed(tree string, referenceTag string) string {
 	if tree == performanceReferenceTree {
-		return performanceReferenceTag
+		return referenceTag
 	}
 	return tree
 }
@@ -1429,15 +1530,18 @@ func spreadOf(values []int64) performanceSpread {
 	return performanceSpread{Median: median, Minimum: sorted[0], Maximum: sorted[len(sorted)-1]}
 }
 
-// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference copied at
-// the commit reference, measured at measuredAt, its note and the baseline it is read against not yet written.
+// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference the tag
+// and the commit it was copied at, measured at measuredAt, its note and the baseline it is read against not yet
+// written.
 func performanceFileOf(
 	measurement performanceMeasurement,
 	commit string,
 	parent string,
-	reference string,
+	reference performanceReferenceRecord,
 	measuredAt time.Time,
 ) performanceFile {
+	// The record's own copy of the reference, so nothing the caller holds points into it.
+	recorded := reference
 	areas := map[string]int64{}
 	for _, stamp := range measurement.timeline.Stamps {
 		_, taken := areas[stamp.Label]
@@ -1468,7 +1572,7 @@ func performanceFileOf(
 			Go:     measurement.goVersion,
 			Binary: measurement.binary,
 		},
-		Reference: &performanceReferenceRecord{Tag: performanceReferenceTag, Commit: reference},
+		Reference: &recorded,
 		Checks: &performanceChecks{
 			Rounds: performanceRounds{
 				Cold:      performanceColdRounds,
@@ -1525,7 +1629,7 @@ func readPerformanceBaseline(setting string) performanceBaseline {
 	}
 	if record.Schema != performanceSchema {
 		return performanceBaseline{found: true, unread: fmt.Sprintf("it is schema %d, not %d, which times its "+
-			"reference row at the tag %s", record.Schema, performanceSchema, performanceReferenceTag)}
+			"reference row at the tag its record names", record.Schema, performanceSchema)}
 	}
 	return performanceBaseline{record: record, found: true}
 }
@@ -1612,19 +1716,26 @@ func performanceNote(current performanceFile, baseline performanceBaseline) stri
 	if sameBinary {
 		compared = driftCompared
 	}
+	// The reference's row is named by the tag current's record names, which every record holding checks names
+	// (performanceFileOf), and by the reference's folder in one that names none.
+	referenceTag := performanceReferenceTree
+	if current.Reference != nil {
+		referenceTag = current.Reference.Tag
+	}
 	rows := []string{}
 	uncounted := false
 	for _, row := range performanceRows {
 		now, before := row.row(current.Checks), row.row(previous.Checks)
+		name := row.mode + " " + performanceTreeNamed(row.tree, referenceTag)
 		if before.Checked == nil {
 			uncounted = true
 		} else if now.Checked != nil && *now.Checked != *before.Checked {
 			rows = append(rows, fmt.Sprintf("%s checked %d files and %d findings, and main's %d and %d, so not "+
-				"compared", row.name, now.Checked.Files, now.Checked.Findings, before.Checked.Files,
+				"compared", name, now.Checked.Files, now.Checked.Findings, before.Checked.Files,
 				before.Checked.Findings))
 			continue
 		}
-		rows = append(rows, row.name+" wall "+compared(now.Wall, before.Wall)+", user "+
+		rows = append(rows, name+" wall "+compared(now.Wall, before.Wall)+", user "+
 			compared(now.User, before.User))
 	}
 	if uncounted {

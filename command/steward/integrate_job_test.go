@@ -253,13 +253,14 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	return fixture
 }
 
-// tagReference puts performanceReferenceTag in store, an annotated tag of commit, as the real one is, made in the
-// fixture's repository and pushed, and leaves the repository without it.
+// tagReference puts the reference's tag, as Measure.jsonc names it, in store, an annotated tag of commit, as the real
+// one is, made in the fixture's repository and pushed, and leaves the repository without it.
 func (fixture *integrateJobFixture) tagReference(store string, commit string) {
 	fixture.test.Helper()
-	fixture.git(fixture.repository, "tag", "-a", "-m", "the reference", performanceReferenceTag, commit)
-	fixture.git(fixture.repository, "push", "-q", "--force", store, "refs/tags/"+performanceReferenceTag)
-	fixture.git(fixture.repository, "tag", "-d", performanceReferenceTag)
+	tag := measuredReference(fixture.test).Tag
+	fixture.git(fixture.repository, "tag", "-a", "-m", "the reference", tag, commit)
+	fixture.git(fixture.repository, "push", "-q", "--force", store, "refs/tags/"+tag)
+	fixture.git(fixture.repository, "tag", "-d", tag)
 }
 
 // historyRepository is the history's cohere.git.
@@ -637,7 +638,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 	}{
 		{name: "a baseline", setting: baselineSetting(test, baseline), against: performancePreviousCommit,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold performance/2026-12-12 wall level (4100 ms, was 4100)"},
+				"cold " + measuredReference(test).Tag + " wall level (4100 ms, was 4100)"},
 		{name: "no baseline", note: noBaselineNote},
 		{name: "a baseline that isn't base64", setting: performanceBaselineVariable + "=not base64 at all",
 			note: "the baseline record didn't read (not base64: illegal base64 data at input byte 3), so nothing is " +
@@ -650,7 +651,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			note: "the baseline record didn't read (it names no commit), so nothing is compared"},
 		{name: "another schema", setting: baselineSetting(test, schemaTwo),
 			note: "the baseline record didn't read (it is schema 2, not 4, which times its reference row at the tag " +
-				"performance/2026-12-12), so nothing is compared"},
+				"its record names), so nothing is compared"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -1910,7 +1911,7 @@ func TestTheIntegrateJobsScriptsPutItsGitFirstOnTheirPath(test *testing.T) {
 	}
 	for _, row := range []struct{ name, script, line string }{
 		{"the tests'", macBoxScript, sharedBoxPathLine},
-		{"the measurement's", performanceScript, performancePathLine},
+		{"the measurement's", performanceScript(measuredReference(test).Tag), performancePathLine},
 	} {
 		replaced, replacedError := withIntegrateJobGit(row.script, row.line, git)
 		if replacedError != nil {

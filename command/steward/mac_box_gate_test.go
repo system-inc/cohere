@@ -49,7 +49,10 @@ func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 func TestTheGatesScriptsParseAndSayTheirSteps(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's scripts are bash scripts")
-	for name, script := range map[string]string{"macBoxScript": macBoxScript, "performanceScript": performanceScript} {
+	for name, script := range map[string]string{
+		"macBoxScript":      macBoxScript,
+		"performanceScript": performanceScript(measuredReference(test).Tag),
+	} {
 		bash := exec.Command("bash", "-n")
 		bash.Stdin = strings.NewReader(script)
 		if output, bashError := bash.CombinedOutput(); bashError != nil {

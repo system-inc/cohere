@@ -144,7 +144,7 @@ func TestTheIntegrateJobsScriptsRunThePinnedGoBesideAnotherInGitsDirectory(test 
 	verb := goTestVerbBlock("/the/runner", "example.com/swift", "^(TestSwift)$", nil, ownGoLaneThreadsFor("", 0))
 	for _, row := range []struct{ name, script, line, after string }{
 		{"the tests'", macBoxScript, sharedBoxPathLine, ""},
-		{"the measurement's", performanceScript, performancePathLine, ""},
+		{"the measurement's", performanceScript(measuredReference(test).Tag), performancePathLine, ""},
 		{"the tests' under the verb", macBoxScript, sharedBoxPathLine, "exec 9</dev/null\n" + verb},
 	} {
 		replaced, replacedError := withIntegrateJobGit(row.script, row.line, git)
