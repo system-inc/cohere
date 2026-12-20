@@ -112,8 +112,8 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // run of no tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It
 // runs on a goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say,
 // never on a stream of the package's, and it is stopped when stopping ends, saying so rather than refusing. While swift
-// runs, the processes under it are sampled (runSampled): a refusal writes them after swift's own lines, and a pass
-// says how many there were.
+// runs, the processes under it are sampled (runSampled): a refusal writes them after swift's own lines, one at the
+// bound first naming each test still running (swiftTestsAfterLines), and a pass says how many there were.
 func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
 	say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
@@ -153,8 +153,11 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		&stackSampling{programs: swiftTestRunners, read: sampleStacks})
 	swift.Cancel = sampler.afterStacks(func() error { return swift.Process.Signal(os.Interrupt) })
 	swift.WaitDelay = 10 * time.Second
+	// Each line is stamped as it arrives, so a run stopped at its bound can say how long each test still running had
+	// run (swiftTestsAfterLines); one writer for both streams, so exec writes to it from one goroutine.
 	var output bytes.Buffer
-	swift.Stdout, swift.Stderr = &output, &output
+	stamped := &stampedOutput{buffer: &output}
+	swift.Stdout, swift.Stderr = stamped, stamped
 	sampled, runError := sampler.run(bounded, swift)
 	spent := integrateJobSeconds(time.Since(started))
 	read, failing := readSwiftTests(output.String())
@@ -185,7 +188,7 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		fmt.Fprintf(errorStream, "steward: %s, so nothing integrates.%s Its last %d lines, of `swift %s`:\n%s\n",
 			refusal, issues, swiftTestsShownLines, strings.Join(arguments, " "),
 			lastLines(output.Bytes(), swiftTestsShownLines))
-		fmt.Fprintln(errorStream, sampled.table(swiftTreeShown))
+		fmt.Fprintln(errorStream, swiftTestsAfterLines(bounded, stamped, sampled))
 		return 1, "", true
 	}
 	say(fmt.Sprintf("swift-tests ran %s in %s", read.said(), spent))

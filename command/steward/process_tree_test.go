@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -39,9 +40,10 @@ var swiftTreeHeading = regexp.MustCompile(`(?m)^steward: the processes under swi
 	`process table \d+ times 250ms apart: `)
 
 // A refused run writes the processes under swift after swift's own lines (#e0nbrqs): swift, the child it started and
-// the grandchild the child started, each with its parent, so the chain from swift down reads from the rows. A process
-// seen between its fork and its exec shows its parent's command line, so the test finds each program by the chain from
-// swift's pid, never by its command line alone (#0mnepcv).
+// the grandchild the child started, each with its parent, so the chain from swift down reads from the rows, and, since
+// it ended before its bound, no list of the tests still running (#4yek22e). A process seen between its fork and its
+// exec shows its parent's command line, so the test finds each program by the chain from swift's pid, never by its
+// command line alone (#0mnepcv).
 func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -68,6 +70,10 @@ func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing
 	}
 	if strings.Index(ran.errors, heading[0]) < strings.Index(ran.errors, " Its last 60 lines, of `swift test") {
 		test.Errorf("the table comes before swift's own lines:\n%s", ran.errors)
+	}
+	// Only a run stopped at its bound says which tests were still running.
+	if strings.Contains(ran.errors, " swift test started had ") {
+		test.Errorf("a run that failed before its bound lists the tests still running:\n%s", ran.errors)
 	}
 	rows := swiftTreeRow.FindAllStringSubmatch(ran.errors[strings.Index(ran.errors, heading[0]):], -1)
 	swiftCommand := ""
@@ -178,12 +184,32 @@ const (
 	processTreeBlockedVariable = "COHERE_DEV_PROCESS_TREE_BLOCKED"
 )
 
+// processTreeSwiftVariable makes TestProcessTreeHelper stand in for a swift test that hangs: it prints
+// processTreeSwiftLines, three tests started and two of them ended, then reads its standard input to its end.
+const processTreeSwiftVariable = "COHERE_DEV_PROCESS_TREE_SWIFT"
+
+// processTreeSwiftLines is the hanging swift test's output: aHangingTest() starts, records an issue, which is no end,
+// and never ends, while a Swift Testing test and an XCTest test start and pass around it.
+const processTreeSwiftLines = "◇ Test run started.\n◇ Test aPassingTest() started.\n" +
+	"◇ Test aHangingTest() started.\nTest Case '-[Alpha.AlphaTests testPasses]' started.\n" +
+	"✔ Test aPassingTest() passed after 0.001 seconds.\n" +
+	"✘ Test aHangingTest() recorded an issue at AlphaTests.swift:3:5: Expectation failed: 1 == 2\n" +
+	"Test Case '-[Alpha.AlphaTests testPasses]' passed (0.001 seconds).\n"
+
 // TestProcessTreeHelper is the process tree's tests' child, run as this binary under -test.run: with
-// processTreeHoldVariable set it holds that long and returns, and with processTreeChildrenVariable set it starts that
-// many holding copies of itself and waits for each, so none outlives it. Run with neither, as every package run does,
-// it returns at once.
+// processTreeHoldVariable set it holds that long and returns, with processTreeChildrenVariable set it starts that
+// many holding copies of itself and waits for each, so none outlives it, and with processTreeSwiftVariable set it
+// prints a hanging swift test's lines and blocks. Run with none, as every package run does, it returns at once.
 func TestProcessTreeHelper(test *testing.T) {
 	test.Parallel()
+	if _, set := os.LookupEnv(processTreeSwiftVariable); set {
+		if _, writeError := os.Stdout.WriteString(processTreeSwiftLines); writeError != nil {
+			test.Fatal(writeError)
+		}
+		// Ignored: any end of the input, its writer's exit among them, is the end of the hang.
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	}
 	if _, set := os.LookupEnv(processTreeBlockedVariable); set {
 		// Ignored: any end of the input, its writer's exit among them, is the end of the block.
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -431,6 +457,54 @@ func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 	if at := strings.Index(table, heading); at < 0 || !strings.Contains(table[at:],
 		"read  (in libsystem_kernel.dylib)") {
 		test.Errorf("the table doesn't print the blocked copy's stacks under %q:\n%s", heading, table)
+	}
+}
+
+// When a run passes its bound, the tests it started and never ended are listed ahead of the table of the processes
+// under it, each with the time from its start line to the bound (#4yek22e): here this binary stands in for a swift test
+// that starts three tests, ends two and hangs, its output stamped as swiftTests stamps swift's, and the list names
+// aHangingTest() alone, its time no longer than the bound.
+func TestARunPastItsBoundListsTheTestsItStartedAndNeverEnded(test *testing.T) {
+	test.Parallel()
+	// Timing: the stand-in prints its lines as it starts, which a box at a load of 100 does in a few seconds, well
+	// inside ten.
+	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	swift := exec.CommandContext(bounded, os.Args[0], "-test.run=^TestProcessTreeHelper$")
+	swift.Env = append(os.Environ(), processTreeSwiftVariable+"=1")
+	// Held open by the command and never written: the stand-in reads until it is stopped.
+	if _, pipeError := swift.StdinPipe(); pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	var buffer bytes.Buffer
+	output := &stampedOutput{buffer: &buffer}
+	swift.Stdout, swift.Stderr = output, output
+	sampler := newProcessSampler(20*time.Millisecond, swiftTreeKept, nil)
+	// Stopped by the pid this started, once the sampler has read the table for the last time.
+	swift.Cancel = sampler.afterStacks(func() error { return swift.Process.Kill() })
+	// Ignored: the stand-in is stopped at the bound, so its end is always that stop.
+	sampled, _ := sampler.run(bounded, swift)
+	written := swiftTestsAfterLines(bounded, output, sampled)
+	heading := "steward: 1 test swift test started had not ended at its bound, each with the time from its start " +
+		"line to the bound, earliest first:\n"
+	if !strings.HasPrefix(written, heading) {
+		test.Fatalf("what follows swift's lines doesn't begin with aHangingTest() listed unfinished under %q:\n%s",
+			heading, written)
+	}
+	// The table's own heading, whose interval here is the test's, not swiftTreeHeading's.
+	table := strings.Index(written, "\nsteward: the processes under swift test (pid ")
+	if table < 0 {
+		test.Fatalf("no table of the processes under swift follows the unfinished tests:\n%s", written)
+	}
+	listed := regexp.MustCompile(`(?m)^  (\d+\.\d)s  (.*)$`).FindAllStringSubmatch(written[:table], -1)
+	if len(listed) != 1 || listed[0][2] != "Test aHangingTest()" {
+		test.Fatalf("the unfinished tests listed are %q, want Test aHangingTest() alone:\n%s", listed, written)
+	}
+	// Ignored: the pattern holds a number alone.
+	seconds, _ := strconv.ParseFloat(listed[0][1], 64)
+	if seconds <= 0 || seconds > 10 {
+		test.Errorf("aHangingTest() is listed %ss from its start line to the bound, want more than 0 and no more "+
+			"than the bound's 10:\n%s", listed[0][1], written)
 	}
 }
 
