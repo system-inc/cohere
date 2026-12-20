@@ -678,6 +678,24 @@
             "prefix": { "phase": "late" },
             "suffix": {},
             "segment": {}
+        },
+        {
+            "abbreviation": "ints",
+            "expansions": ["integers"],
+            "reason": "The plural of `int`, an entry of its own as `certs` is of `cert`, since every form needs a word boundary after the word and so `Ints` never reads as `Int`. It has the same forms and the same allowances, and precedes `int` as `certs` precedes `cert`, so a name holding both words reports the longer one.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "int",
+            "expansions": ["integer"],
+            "reason": "Kirk's ask (#hgf0d5c): if a name is our spelling and not the platform's, it does not abbreviate, and a whole word `int` always means integer, so every form names the one expansion and the Go engine offers it as a rename: the whole name, a late prefix as in `intValue`, a suffix as in `maxInt`, and a segment as in `parseIntList`. Each needs a word boundary after it, so `interval`, `internal`, `integer`, `interface`, `intent` and `Intl` never read as it, and a suffix or a segment needs the capital, so `hint`, `print` and `point` never do. The platform's spellings keep it through what a name resolves to, never a word allowance: TypeScript's `parseInt`, `BigInt` and `Int8Array`, Go's `int` through `uint64`, `strconv.ParseInt`, `strconv.Atoi` and `math.MaxInt`, and Swift's `Int` are the platform's declarations, which a file calls or reads and never declares, and a member a library's or an External type declares keeps its owner's spelling wherever it is written. With `ints`, last in the file, after `temp`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],

@@ -114,6 +114,11 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"writeTempFile", []string{"writeTemporaryFile", "writeTemperatureFile"}},
 		{"cpuTemp", []string{"cpuTemporary", "cpuTemperature"}},
 		{"readTemps", []string{"readTemporaries", "readTemperatures"}},
+		// `int` and `ints` in every form name their one spelling, the one the Go engine renames to (#hgf0d5c).
+		{"intValue", []string{"integerValue"}},
+		{"maxInt", []string{"maxInteger"}},
+		{"parseIntList", []string{"parseIntegerList"}},
+		{"compareInts", []string{"compareIntegers"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -593,6 +598,52 @@ func TestFindAsksWhetherAWordMeansTemporaryOrTemperature(test *testing.T) {
 	}
 }
 
+// `int` is judged in every form, spelled `integer` (#hgf0d5c): the whole name, a prefix, a suffix and a segment, each
+// naming its one spelling, and its plural `ints` is an entry of its own naming `integers`, since each form needs a word
+// boundary after the word. A digit closes the word as it does for every entry, so `readInt16` names `readInteger16`.
+// The words that only hold its letters read clean, `interval`, `internal`, `integer`, `interface`, `intent`, `Intl`,
+// `hint`, `print` and `point` among them, and a name holding both words reports the plural, which precedes it.
+func TestFindJudgesIntegerInEveryForm(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"int", `Identifier "int" should not be abbreviated. Use "integer" or a more descriptive name.`},
+		{"intValue", `Identifier "intValue" should not be abbreviated. Use "integerValue".`},
+		{"maxInt", `Identifier "maxInt" should not end with "Int". Use "maxInteger".`},
+		{"parseIntList", `Identifier "parseIntList" abbreviates "Int". Use "parseIntegerList".`},
+		{"readInt16", `Identifier "readInt16" abbreviates "Int". Use "readInteger16".`},
+		// A file name rule reads `IntParser.ts` as this name.
+		{"IntParser", `Identifier "IntParser" abbreviates "Int". Use "IntegerParser".`},
+		{"ints", `Identifier "ints" should not be abbreviated. Use "integers" or a more descriptive name.`},
+		{"compareInts", `Identifier "compareInts" should not end with "Ints". Use "compareIntegers".`},
+		{"parseIntsIntList", `Identifier "parseIntsIntList" abbreviates "Ints". Use "parseIntegersIntList".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"integer", "integers", "isInteger", "parseInteger", "interval", "setInterval", "IntervalTimer", "internal",
+		"isInternal", "interface", "InterfaceName", "intent", "userIntent", "Intl", "IntlFormatter", "into",
+		"hint", "showHint", "print", "printLine", "Println", "point", "endpoint", "uint", "readUint16", "Uint8Array",
+		"int64", "MAX_INT", "INT_SIZE",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+	// The vocabulary reads letters, never what a name resolves to, so the platform's own spellings hold the word here.
+	// Each engine keeps them by resolution: it judges only a name its file declares, and the platform declares these.
+	for _, name := range []string{"parseInt", "BigInt", "Int8Array", "BigInt64Array", "MaxInt", "ParseInt", "Int64"} {
+		if _, found := abbreviation.Policy.Find(name); !found {
+			test.Errorf("%q holds the word and was not found, so no engine's resolution is what keeps it", name)
+		}
+	}
+}
+
 // `Var` and `Vars` can mean JavaScript's var keyword, as a rule against it is named `NoVar`, and the keyword has no
 // full word to expand to. So they offer no spelling: they say what to write for a variable, and ask for a name saying
 // it means the keyword otherwise. `vars` still precedes `var`, so a name holding both reports the longer word, and it
@@ -805,6 +856,9 @@ func TestNameWordsReadEveryWordTheSharedVocabularyHoldsAsItDoes(test *testing.T)
 	}
 	if !nameWords["temp"] || !nameWords["temps"] {
 		test.Errorf("policy/NameWords.json holds no temp or temps, so no folder is judged on them (#zv6sc9v)")
+	}
+	if !nameWords["int"] || !nameWords["ints"] {
+		test.Errorf("policy/NameWords.json holds no int or ints, so no folder is judged on them (#hgf0d5c)")
 	}
 	if !nameWords["docs"] {
 		test.Errorf("policy/NameWords.json holds no docs, Kirk's word on #zyq63kk")

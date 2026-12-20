@@ -6,7 +6,7 @@ enum PolicyNameWords {
     /* policy/NameWords.json, byte for byte. */
     static let file = ##"""
         {
-            "about": "The words a folder's or a file's name spells out and an identifier need not, beside policy/Abbreviations.json, which every name is judged by. A name on a path is read on every path and every import, and a word in it can be short for a word we spell out while the same letters inside an identifier are someone else's term: `docs` is documentation as a folder or a file name, and the plural of Prettier's doc in the formatter's `expressionDocs`. So these are judged in folder and file names alone, by the TypeScript and Go file-name rules and the folder check in discovery through internal/text_rules/file_name_words, and by the Swift engine compiled in as PolicyNameWords. Each entry has Abbreviations.json's shape and is read by its loader, with the forms judged on the name's words read as one camelCase identifier, so `docs_data.go` reads as `docsData`. A word in Abbreviations.json is judged in every file name already, so it joins here only to judge folders too, whose names are read by this list alone, and then with the same forms, expansions and advice, word for word, so the two readings cannot drift: `vars` (#1ykwdb9), `certs` and `cert` (#k1ngcz8), `temps` and `temp` (#zv6sc9v). allowedSegments are proper nouns whose letters hold a word here, read as Abbreviations.json reads its own, and across a folder and its parent, so google/docs is Google Docs.",
+            "about": "The words a folder's or a file's name spells out and an identifier need not, beside policy/Abbreviations.json, which every name is judged by. A name on a path is read on every path and every import, and a word in it can be short for a word we spell out while the same letters inside an identifier are someone else's term: `docs` is documentation as a folder or a file name, and the plural of Prettier's doc in the formatter's `expressionDocs`. So these are judged in folder and file names alone, by the TypeScript and Go file-name rules and the folder check in discovery through internal/text_rules/file_name_words, and by the Swift engine compiled in as PolicyNameWords. Each entry has Abbreviations.json's shape and is read by its loader, with the forms judged on the name's words read as one camelCase identifier, so `docs_data.go` reads as `docsData`. A word in Abbreviations.json is judged in every file name already, so it joins here only to judge folders too, whose names are read by this list alone, and then with the same forms, expansions and advice, word for word, so the two readings cannot drift: `vars` (#1ykwdb9), `certs` and `cert` (#k1ngcz8), `temps` and `temp` (#zv6sc9v), `ints` and `int` (#hgf0d5c). allowedSegments are proper nouns whose letters hold a word here, read as Abbreviations.json reads its own, and across a folder and its parent, so google/docs is Google Docs.",
             "abbreviations": [
                 {
                     "abbreviation": "docs",
@@ -55,6 +55,24 @@ enum PolicyNameWords {
                     "abbreviation": "temp",
                     "expansions": ["temporary", "temperature"],
                     "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#zv6sc9v). A folder named temp/ names both meanings and asks which, as an identifier does. Every form needs a word boundary after it, so templates/ and temporary/ pass.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "ints",
+                    "expansions": ["integers"],
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). It precedes `int` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "int",
+                    "expansions": ["integer"],
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). Every form needs a word boundary after it, so internal/, interfaces/ and intervals/ pass.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
