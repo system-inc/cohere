@@ -1558,7 +1558,7 @@ dropped (#4x9h976). The block holds only `rules`, and a rule name cohere-swift d
 same way, as is any other key in the block (#naazhm0).
 
 **Formatting is not configured.** Swift has one house format, built into cohere-swift
-(`Sources/CohereSwift/Format/HouseSwiftFormat.swift`, ruled 2026-10-03 in #mg4dgjm), the way
+(`Sources/CohereSwift/Format/StandardSwiftFormat.swift`, ruled 2026-10-03 in #mg4dgjm), the way
 TypeScript's Prettier options live in one block of the Nexus tier. Every file cohere-swift owns is
 formatted with it, and nothing a repository carries changes it.
 

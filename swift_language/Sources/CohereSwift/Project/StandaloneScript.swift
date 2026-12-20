@@ -90,7 +90,7 @@ enum StandaloneScript {
 
     /*
      The arguments one script is checked with, as the driver takes them: the house's settings, as every package target
-     of ours is held to them (swift_language/Package.swift's `houseSettings`), in one shape for every script. Swift 6 language
+     of ours is held to them (swift_language/Package.swift's `packageSettings`), in one shape for every script. Swift 6 language
      mode, the upcoming features `toolchain-require-upcoming-features` requires, read from that rule, and strict memory
      safety with its warnings as errors. Then the SDK, and the triple when the script is not checked for the host.
      */

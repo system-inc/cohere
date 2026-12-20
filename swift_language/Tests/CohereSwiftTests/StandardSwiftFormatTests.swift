@@ -10,36 +10,36 @@ import Testing
  format key in the project's settings is refused by name. The values are written out here rather than read from
  the house, so changing a setting fails this test before it reformats every repository.
  */
-struct HouseSwiftFormatTests {
-    @Test func theHouseHoldsTheRuledSettings() {
-        let house = HouseSwiftFormat.configuration
+struct StandardSwiftFormatTests {
+    @Test func theStandardFormatHoldsTheRuledSettings() {
+        let standard = StandardSwiftFormat.configuration
         /* The `.swift-format` both proving grounds carried. */
-        #expect(house.lineLength == 120)
-        #expect(house.indentation == .spaces(4))
-        #expect(house.tabWidth == 8)
-        #expect(house.maximumBlankLines == 1)
-        #expect(house.spacesBeforeEndOfLineComments == 1)
-        #expect(house.lineBreakBeforeControlFlowKeywords)
-        #expect(house.indentConditionalCompilationBlocks)
-        #expect(!house.lineBreakBetweenDeclarationAttributes)
-        #expect(!house.lineBreakAroundMultilineExpressionChainComponents)
-        #expect(house.fileScopedDeclarationPrivacy.accessLevel == .private)
-        #expect(house.multiElementCollectionTrailingCommas)
-        #expect(house.reflowMultilineStringLiterals == .never)
-        #expect(!house.indentBlankLines)
+        #expect(standard.lineLength == 120)
+        #expect(standard.indentation == .spaces(4))
+        #expect(standard.tabWidth == 8)
+        #expect(standard.maximumBlankLines == 1)
+        #expect(standard.spacesBeforeEndOfLineComments == 1)
+        #expect(standard.lineBreakBeforeControlFlowKeywords)
+        #expect(standard.indentConditionalCompilationBlocks)
+        #expect(!standard.lineBreakBetweenDeclarationAttributes)
+        #expect(!standard.lineBreakAroundMultilineExpressionChainComponents)
+        #expect(standard.fileScopedDeclarationPrivacy.accessLevel == .private)
+        #expect(standard.multiElementCollectionTrailingCommas)
+        #expect(standard.reflowMultilineStringLiterals == .never)
+        #expect(!standard.indentBlankLines)
         /* The ruling's changes. */
-        #expect(house.multilineTrailingCommaBehavior == .alwaysUsed)
-        #expect(house.lineBreakBeforeEachArgument)
-        #expect(house.prioritizeKeepingFunctionOutputTogether)
-        #expect(house.lineBreakBeforeEachGenericRequirement)
-        #expect(house.indentSwitchCaseLabels)
+        #expect(standard.multilineTrailingCommaBehavior == .alwaysUsed)
+        #expect(standard.lineBreakBeforeEachArgument)
+        #expect(standard.prioritizeKeepingFunctionOutputTogether)
+        #expect(standard.lineBreakBeforeEachGenericRequirement)
+        #expect(standard.indentSwitchCaseLabels)
         /* Kept as they were, by ruling. */
-        #expect(house.respectsExistingLineBreaks)
-        #expect(!house.spacesAroundRangeFormationOperators)
+        #expect(standard.respectsExistingLineBreaks)
+        #expect(!standard.spacesAroundRangeFormationOperators)
     }
 
-    @Test func theHouseRuleTableIsTheOneTheProvingGroundsCarried() {
-        let rules = HouseSwiftFormat.configuration.rules
+    @Test func theStandardRuleTableIsTheOneTheProvingGroundsCarried() {
+        let rules = StandardSwiftFormat.configuration.rules
         /* Every rule swift-format has is named, so a rule a later swift-format adds fails here rather than arriving by accident. */
         #expect(Set(rules.keys) == Set(Configuration.defaultRuleEnablements.keys))
         let on: Set<String> = [
@@ -58,7 +58,7 @@ struct HouseSwiftFormatTests {
     /* A throwaway directory, with `.git` at its top when it stands for a repository; the caller removes it. */
     static func directory(repository: Bool) throws -> URL {
         let directory = TemporaryFolder.base.appendingPathComponent(
-            "cohere-swift-house-\(UUID().uuidString)",
+            "cohere-swift-standard-\(UUID().uuidString)",
             isDirectory: true,
         )
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -87,11 +87,11 @@ struct HouseSwiftFormatTests {
             package.appendingPathComponent("Sources/Tool/A.swift"),
             package.appendingPathComponent("Sources/Tool/B.swift"),
         ]
-        #expect(HouseSwiftFormat.leftoverConfigurationFiles(above: files, boundary: repository).isEmpty)
+        #expect(StandardSwiftFormat.leftoverConfigurationFiles(above: files, boundary: repository).isEmpty)
         try Self.write("{}", to: repository.appendingPathComponent(".swift-format"))
         try Self.write("{}", to: package.appendingPathComponent("Sources/.swift-format"))
         #expect(
-            HouseSwiftFormat.leftoverConfigurationFiles(above: files, boundary: repository).map(\.path)
+            StandardSwiftFormat.leftoverConfigurationFiles(above: files, boundary: repository).map(\.path)
                 == [
                     package.appendingPathComponent("Sources/.swift-format").path,
                     repository.appendingPathComponent(".swift-format").path,
@@ -105,11 +105,11 @@ struct HouseSwiftFormatTests {
         try Self.write("{}", to: outer.appendingPathComponent(".swift-format"))
         let repository = outer.appendingPathComponent("Repository", isDirectory: true)
         let file = repository.appendingPathComponent("Sources/A.swift")
-        #expect(HouseSwiftFormat.leftoverConfigurationFiles(above: [file], boundary: repository).isEmpty)
+        #expect(StandardSwiftFormat.leftoverConfigurationFiles(above: [file], boundary: repository).isEmpty)
         /* A sibling whose name extends the boundary's is not inside it. */
         try Self.write("{}", to: outer.appendingPathComponent("RepositoryOther/.swift-format"))
         #expect(
-            HouseSwiftFormat.leftoverConfigurationFiles(
+            StandardSwiftFormat.leftoverConfigurationFiles(
                 above: [outer.appendingPathComponent("RepositoryOther/A.swift")],
                 boundary: repository,
             ).isEmpty
@@ -189,8 +189,8 @@ struct HouseSwiftFormatTests {
         #expect((finding["message"] as? String)?.contains("delete it") == true)
         #expect(run.phase("fix") == "ran" && run.phase("types") == "ran" && run.phase("lint") == "ran")
         let fix = try #require(run.of("fix").first)
-        #expect(fix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingSkipped)
-        #expect(fix["notFormattedReasons"] as? [String: Int] == [HouseSwiftFormat.formattingSkipped: 1])
+        #expect(fix["formattingNotChecked"] as? String == StandardSwiftFormat.formattingSkipped)
+        #expect(fix["notFormattedReasons"] as? [String: Int] == [StandardSwiftFormat.formattingSkipped: 1])
         #expect((fix["formatScope"] as? String)?.contains(".swift-format") == true)
         let summary = try #require(run.of("summary").first)
         #expect(summary["exitCode"] as? Int == 1)
@@ -223,7 +223,7 @@ struct HouseSwiftFormatTests {
         #expect(onDisk == source, "the file was formatted while a .swift-format was there")
         let fix = try #require(run.of("fix").first)
         #expect(fix["filesReformatted"] as? Int == 0)
-        #expect(fix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingSkipped)
+        #expect(fix["formattingNotChecked"] as? String == StandardSwiftFormat.formattingSkipped)
         #expect(
             run.findings == ["cohere-swift/consistency-require-formatting:1"],
             "the leftover alone: \(run.findings)",
@@ -237,7 +237,7 @@ struct HouseSwiftFormatTests {
         /* Formatting turned off is the reason given: nothing was kept from a formatter the run never asked for. */
         let noFormat = try await Self.run(source: source, leftover: true, arguments: ["--no-fix", "--no-format"])
         let noFormatFix = try #require(noFormat.run.of("fix").first)
-        #expect(noFormatFix["formattingNotChecked"] as? String == HouseSwiftFormat.formattingTurnedOff)
+        #expect(noFormatFix["formattingNotChecked"] as? String == StandardSwiftFormat.formattingTurnedOff)
         #expect(noFormatFix["notFormattedReasons"] as? [String: Int] == [:])
     }
 

@@ -17,7 +17,7 @@ struct PlainRunFormatTests {
     static func verdict(_ package: LintVerdictCacheTests.Package, _ path: String) -> FormatVerdictCache.Verdict? {
         FormatVerdictCache(
             scratchPath: Pipeline.scratchPath(for: package.root),
-            configuration: HouseSwiftFormat.configuration,
+            configuration: StandardSwiftFormat.configuration,
         )
         .stored[package.root.appendingPathComponent(path).path]
     }
@@ -33,7 +33,7 @@ struct PlainRunFormatTests {
         }
         FormatVerdictCache(
             scratchPath: Pipeline.scratchPath(for: package.root),
-            configuration: HouseSwiftFormat.configuration,
+            configuration: StandardSwiftFormat.configuration,
         )
         .store(verdicts)
     }

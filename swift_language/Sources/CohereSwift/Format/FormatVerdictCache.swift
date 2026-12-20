@@ -11,7 +11,7 @@ import SwiftFormat
  each thing that answer reads, and replays only when every one still holds:
 
  - the file's bytes, the text the formatter is handed, by content, under the file's path;
- - the house format's configuration (`HouseSwiftFormat`), every setting and rule, as swift-format encodes it;
+ - the house format's configuration (`StandardSwiftFormat`), every setting and rule, as swift-format encodes it;
  - the swift-format version linked into cohere-swift (`ProgramVersion.swiftFormat`), since a new formatter can
    lay out the same text under the same settings differently.
 

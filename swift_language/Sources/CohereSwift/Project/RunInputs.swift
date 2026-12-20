@@ -276,7 +276,7 @@ struct RunInputs {
         }
     }
 
-    /* A `.swift-format` in each directory from each file up to `boundary`, as `HouseSwiftFormat.leftoverConfigurationFiles` looks for one. */
+    /* A `.swift-format` in each directory from each file up to `boundary`, as `StandardSwiftFormat.leftoverConfigurationFiles` looks for one. */
     mutating func formatConfigurations(above files: [URL], boundary: URL) {
         let boundaryPath = boundary.resolvingSymlinksInPath().path
         var visited: Set<String> = []

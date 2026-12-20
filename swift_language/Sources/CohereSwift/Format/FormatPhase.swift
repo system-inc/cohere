@@ -3,7 +3,7 @@ import SwiftFormat
 
 /*
  The fix phase's formatting half: swift-format, as a library inside this process, applying the house
- format (`HouseSwiftFormat`) to every file it is handed, but one its store already holds as formatted
+ format (`StandardSwiftFormat`) to every file it is handed, but one its store already holds as formatted
  (`FormatVerdictCache`).
 
  It formats from source text rather than from the tree cohere-swift already parsed. The source-text entry
@@ -28,7 +28,7 @@ struct FormatPhase {
     }
 
     /* The house format, made fresh for each use, since swift-format's `Configuration` does not cross tasks. A test passes another. */
-    var configuration: @Sendable () -> Configuration = { HouseSwiftFormat.configuration }
+    var configuration: @Sendable () -> Configuration = { StandardSwiftFormat.configuration }
 
     /*
      The formatted text of every file, for a run that writes it. With a scratch, a file whose kept verdict
@@ -152,7 +152,10 @@ struct FormatPhase {
         )
     }
 
-    static func format(_ file: ParsedFile, configuration: Configuration = HouseSwiftFormat.configuration) -> Outcome {
+    static func format(
+        _ file: ParsedFile,
+        configuration: Configuration = StandardSwiftFormat.configuration,
+    ) -> Outcome {
         format(source: file.source, url: file.url, configuration: configuration)
     }
 

@@ -301,13 +301,13 @@ public struct Pipeline {
          tree. Only formatting is skipped while it is there, since that is where the two formats pull the same lines
          apart, and the fix record names the skip (`formattingNotChecked`).
          */
-        let leftovers = HouseSwiftFormat.leftoverConfigurationFiles(
+        let leftovers = StandardSwiftFormat.leftoverConfigurationFiles(
             above: fileSet.owned.map(\.url),
             boundary: repositoryRoot(of: root),
         )
         /* Why formatting the run asked for is skipped, nil when nothing stands in its way. */
         let formattingNotChecked: String? =
-            leftovers.isEmpty || !options.runFormat ? nil : HouseSwiftFormat.formattingSkipped
+            leftovers.isEmpty || !options.runFormat ? nil : StandardSwiftFormat.formattingSkipped
         if !fileSet.note.isEmpty {
             FileHandle.standardError.write(Data("note: \(fileSet.note)\n".utf8))
         }
@@ -326,7 +326,7 @@ public struct Pipeline {
         )
         /* Before the fix phase's record, so the driver counts them with the findings that phase wrote. */
         for leftover in leftovers {
-            try writer.write(HouseSwiftFormat.finding(for: leftover))
+            try writer.write(StandardSwiftFormat.finding(for: leftover))
         }
 
         /*
@@ -675,7 +675,7 @@ public struct Pipeline {
                         case let .changed(formatted) = FormatPhase.format(
                             source: original,
                             url: file.url,
-                            configuration: HouseSwiftFormat.configuration,
+                            configuration: StandardSwiftFormat.configuration,
                         )
                     {
                         try writer.write(
@@ -1314,7 +1314,7 @@ public struct Pipeline {
                     : scope.everything ? "every file in the package" : scope.description,
             changedFiles: rewritten,
             notWritten: notWritten,
-            formattingNotChecked: options.runFormat ? formattingNotChecked : HouseSwiftFormat.formattingTurnedOff,
+            formattingNotChecked: options.runFormat ? formattingNotChecked : StandardSwiftFormat.formattingTurnedOff,
         )
     }
 

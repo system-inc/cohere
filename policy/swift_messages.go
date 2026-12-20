@@ -22,7 +22,7 @@ import (
 // RuleMessages.sourceDigest from policy/messages/ on disk. The digest covers only what reaches Swift
 // (swiftMessagesDigest), so a TypeScript-only edit leaves the generated file alone.
 
-// swiftLineLength is the house Swift format's line length (HouseSwiftFormat.swift).
+// swiftLineLength is the house Swift format's line length (StandardSwiftFormat.swift).
 const swiftLineLength = 120
 
 // swiftMessagesSource is RuleMessages.generated.swift for the catalog, carrying digest as what it was

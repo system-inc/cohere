@@ -45,7 +45,7 @@ public struct SwiftFormatRule: FileRule {
     /* Whether a name swift-format reports was spelled by someone else, so the house drops the finding. */
     let spelledElsewhere: @Sendable (_ name: TokenSyntax) -> Bool
     /* What the house judges beside swift-format's rule, in the same file and under the same name. */
-    let houseFindings: @Sendable (_ file: ParsedFile, _ rule: String) -> [FindingRecord]
+    let ownFindings: @Sendable (_ file: ParsedFile, _ rule: String) -> [FindingRecord]
 
     init(
         name: String,
@@ -55,7 +55,7 @@ public struct SwiftFormatRule: FileRule {
         message: @escaping @Sendable (_ swiftFormatFinding: String) -> RuleMessages.Message,
         failure: @escaping @Sendable (_ incumbentRule: String, _ error: String) -> RuleMessages.Message,
         spelledElsewhere: @escaping @Sendable (_ name: TokenSyntax) -> Bool = { _ in false },
-        houseFindings: @escaping @Sendable (_ file: ParsedFile, _ rule: String) -> [FindingRecord] = { _, _ in [] },
+        ownFindings: @escaping @Sendable (_ file: ParsedFile, _ rule: String) -> [FindingRecord] = { _, _ in [] },
     ) {
         self.name = name
         self.origin = origin
@@ -64,7 +64,7 @@ public struct SwiftFormatRule: FileRule {
         self.message = message
         self.failure = failure
         self.spelledElsewhere = spelledElsewhere
-        self.houseFindings = houseFindings
+        self.ownFindings = ownFindings
     }
 
     /* swift-format's casing rule, which `requireLowerCamelCase` wraps, named once for the pass that runs it. */
@@ -86,7 +86,7 @@ public struct SwiftFormatRule: FileRule {
                 RuleMessages.AlwaysUseLowerCamelCase.incumbentFailed(incumbentRule: incumbentRule, error: error)
             },
             spelledElsewhere: { name in SwiftFormatRule.mirrorsTheNameItReads(name) },
-            houseFindings: { file, rule in SwiftFormatRule.TypeNames.findings(in: file, rule: rule, brands: brands) },
+            ownFindings: { file, rule in SwiftFormatRule.TypeNames.findings(in: file, rule: rule, brands: brands) },
         )
     }
 
@@ -163,7 +163,7 @@ public struct SwiftFormatRule: FileRule {
             }
             return file.finding(at: token, rule: name, message: rendered)
         }
-        return incumbentFindings + houseFindings(file, name)
+        return incumbentFindings + ownFindings(file, name)
     }
 
     /*

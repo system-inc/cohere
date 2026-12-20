@@ -22,7 +22,7 @@ import SwiftFormat
  cohere does not read, which `Format.sh` or an editor still would, is two formatters pulling the same
  lines apart. While one is there no file is formatted, and the rest of the run goes on (#bj5egnw).
  */
-enum HouseSwiftFormat {
+enum StandardSwiftFormat {
     static var configuration: Configuration {
         var configuration = Configuration()
         /* TypeScript's printWidth. */
@@ -167,7 +167,7 @@ enum HouseSwiftFormat {
             rule: "cohere-swift/consistency-require-formatting",
             messageId: "leftoverConfiguration",
             message:
-                "this is a .swift-format, and Swift has one house format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; no file is formatted while it is here, so delete it, and bring any setting it needs to the house format (HouseSwiftFormat.swift)",
+                "this is a .swift-format, and Swift has one house format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; no file is formatted while it is here, so delete it, and bring any setting it needs to the house format (StandardSwiftFormat.swift)",
         )
     }
 

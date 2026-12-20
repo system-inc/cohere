@@ -24,7 +24,7 @@ struct FormatVerdictCacheTests {
     static let longLine = "let sentence = \"" + String(repeating: "a", count: 80) + "\"\n"
 
     static let narrow: @Sendable () -> Configuration = {
-        var configuration = HouseSwiftFormat.configuration
+        var configuration = StandardSwiftFormat.configuration
         configuration.lineLength = 80
         return configuration
     }
@@ -48,7 +48,7 @@ struct FormatVerdictCacheTests {
 
     /* Stores a verdict no formatter gave, line 7 moved unless told otherwise, for this text at this path under the house format. */
     static func plant(path: String, source: String, scratch: URL, firstChangedLine: Int? = 7) {
-        FormatVerdictCache(scratchPath: scratch, configuration: HouseSwiftFormat.configuration).store([
+        FormatVerdictCache(scratchPath: scratch, configuration: StandardSwiftFormat.configuration).store([
             path: .init(source: FormatVerdictCache.fingerprint(of: source), firstChangedLine: firstChangedLine)
         ])
     }
@@ -68,7 +68,7 @@ struct FormatVerdictCacheTests {
 
         func make() -> Configuration {
             count.withLock { $0 += 1 }
-            return HouseSwiftFormat.configuration
+            return StandardSwiftFormat.configuration
         }
     }
 
@@ -256,7 +256,7 @@ struct FormatVerdictCacheTests {
         _ = await FormatPhase().check([kept, deleted], scratchPath: scratch)
         try FileManager.default.removeItem(at: deleted.url)
         _ = await FormatPhase().check([checked], scratchPath: scratch)
-        let stored = FormatVerdictCache(scratchPath: scratch, configuration: HouseSwiftFormat.configuration).stored
+        let stored = FormatVerdictCache(scratchPath: scratch, configuration: StandardSwiftFormat.configuration).stored
         #expect(Set(stored.keys) == [kept.url.path, checked.url.path])
     }
 }
