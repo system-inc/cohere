@@ -132,6 +132,17 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			`File name "SensorTemps.ts" abbreviates "temps". Spell it out as "temporaries" or "temperatures", ` +
 				`whichever it means.`,
 		},
+		// `int` as a name's first word, and `ints` as its last, each naming its one spelling (#hgf0d5c).
+		{
+			"/project/source/IntParser.ts",
+			"abbreviatedFileName",
+			`File name "IntParser.ts" abbreviates "int". Spell it out as "integer".`,
+		},
+		{
+			"/project/source/SortedInts.ts",
+			"abbreviatedFileName",
+			`File name "SortedInts.ts" abbreviates "ints". Spell it out as "integers".`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -189,6 +200,13 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/TemplateRenderer.ts",
 		"/project/source/RetryAttempt.ts",
 		"/project/source/TemporalPlainDate.ts",
+		// `int` spelled out, and words that hold its letters (#hgf0d5c).
+		"/project/source/IntegerParser.ts",
+		"/project/source/IntervalTimer.ts",
+		"/project/source/InternalInterface.ts",
+		"/project/source/IntentHint.ts",
+		"/project/source/PrintPoint.ts",
+		"/project/source/IntlFormatter.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

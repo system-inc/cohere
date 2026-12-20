@@ -20,6 +20,8 @@ import SwiftSyntax
    are judged), the same exemption swift-format's naming rules make;
  - `if let value` with no initializer, which unwraps the existing `value` under its own name: the
    declaration of that `value` is where the finding belongs;
+ - a member that witnesses a standard library protocol's requirement, whose name the protocol chose
+   (`StandardLibraryRequirements`): CodingKey's `intValue` and `init?(intValue:)` (#hgf0d5c);
  - `_`, which names nothing.
 
  Single letters are not abbreviations, and the vocabulary has none: `x`, `y` and `i` are judged as the
@@ -50,13 +52,60 @@ public struct ConsistencyNoAbbreviatedIdentifier: FileRule {
         }
     }
 
+    /*
+     The requirements of the standard library's protocols whose names a conforming type must spell as the protocol
+     does, by protocol: the properties, and the argument labels of the initializers. The Go rule asks its types which
+     interface fixes a method's name (`fixedByAnotherPackage`), and the TypeScript rule asks its checker which library
+     declares a member. This engine reads syntax and has no types to ask, so the protocols are this table, read
+     through the inheritance clause of the type or extension that declares the member. It holds a protocol only once a
+     requirement's name holds a word the vocabulary judges, so a conformer is never told to rename what it cannot.
+     */
+    static let standardLibraryRequirements: [String: (properties: Set<String>, initializerLabels: Set<String>)] = [
+        "CodingKey": (properties: ["stringValue", "intValue"], initializerLabels: ["stringValue", "intValue"])
+    ]
+
     /* Collects the name token of every declaration this file makes. */
     final class Visitor: SyntaxVisitor {
         private(set) var declared: [TokenSyntax] = []
 
+        /* Names that witness a standard library protocol's requirement, found where the member is visited. */
+        private var witnesses: Set<SyntaxIdentifier> = []
+
         private func declare(_ token: TokenSyntax?) {
-            guard let token, case .identifier = token.tokenKind, token.text != "_" else { return }
+            guard let token, case .identifier = token.tokenKind, token.text != "_", !witnesses.contains(token.id)
+            else { return }
             declared.append(token)
+        }
+
+        /*
+         The requirements a member of a type or extension may witness: those of every standard library protocol in
+         `standardLibraryRequirements` that the declaring type's or extension's inheritance clause names. A member is
+         a direct item of that declaration's member block, so a local inside one of its methods is never a witness.
+         */
+        private static func requirements(
+            of member: some SyntaxProtocol
+        ) -> (properties: Set<String>, initializerLabels: Set<String>) {
+            var found: (properties: Set<String>, initializerLabels: Set<String>) = ([], [])
+            guard member.parent?.is(MemberBlockItemSyntax.self) == true,
+                let declaration = member.parent?.parent?.parent?.parent
+            else { return found }
+            let clause: InheritanceClauseSyntax? =
+                declaration.as(StructDeclSyntax.self)?.inheritanceClause
+                ?? declaration.as(ClassDeclSyntax.self)?.inheritanceClause
+                ?? declaration.as(EnumDeclSyntax.self)?.inheritanceClause
+                ?? declaration.as(ActorDeclSyntax.self)?.inheritanceClause
+                ?? declaration.as(ExtensionDeclSyntax.self)?.inheritanceClause
+            for inherited in clause?.inheritedTypes ?? [] {
+                var protocolName = inherited.type.trimmedDescription
+                if protocolName.hasPrefix("Swift.") {
+                    protocolName.removeFirst("Swift.".count)
+                }
+                if let requirements = ConsistencyNoAbbreviatedIdentifier.standardLibraryRequirements[protocolName] {
+                    found.properties.formUnion(requirements.properties)
+                    found.initializerLabels.formUnion(requirements.initializerLabels)
+                }
+            }
+            return found
         }
 
         private static func isOverride(_ modifiers: DeclModifierListSyntax) -> Bool {
@@ -116,6 +165,12 @@ public struct ConsistencyNoAbbreviatedIdentifier: FileRule {
         }
 
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+            /* A single name a requirement's label spells is the protocol's; a name after a label is still ours. */
+            let labels = Self.requirements(of: node).initializerLabels
+            for parameter in node.signature.parameterClause.parameters
+            where parameter.secondName == nil && labels.contains(parameter.firstName.text) {
+                witnesses.insert(parameter.firstName.id)
+            }
             declareParameters(node.signature.parameterClause.parameters, overriding: Self.isOverride(node.modifiers))
             return .visitChildren
         }
@@ -154,8 +209,16 @@ public struct ConsistencyNoAbbreviatedIdentifier: FileRule {
         }
 
         override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+            let properties = Self.requirements(of: node).properties
+            for binding in node.bindings {
+                if let pattern = binding.pattern.as(IdentifierPatternSyntax.self),
+                    properties.contains(pattern.identifier.text)
+                {
+                    witnesses.insert(pattern.identifier.id)
+                }
+            }
             /* An overriding property's name is the superclass's; its accessors' bodies are still visited. */
-            Self.isOverride(node.modifiers) ? visitSkippingBindings(node) : .visitChildren
+            return Self.isOverride(node.modifiers) ? visitSkippingBindings(node) : .visitChildren
         }
 
         private func visitSkippingBindings(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {

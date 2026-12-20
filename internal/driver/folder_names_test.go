@@ -212,6 +212,40 @@ func TestTheFolderCheckReportsTheTemporaryOrTemperatureAbbreviation(test *testin
 	}
 }
 
+// `int` and `ints` are judged in a folder's name as policy/NameWords.json holds them beside the shared vocabulary
+// (#hgf0d5c), each naming its one spelling, and internal/, interfaces/, intervals/ and hints/ pass, since every form
+// needs a word boundary after the word and a suffix or a segment its capital.
+func TestTheFolderCheckReportsTheIntegerAbbreviation(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"go.mod":                        "module example.com/root\n",
+		"parsers/int/README.md":         "# Parsers\n",
+		"columns/sorted-ints/README.md": "# Columns\n",
+		"engine/internal/README.md":     "# Internal\n",
+		"engine/interfaces/README.md":   "# Interfaces\n",
+		"timers/intervals/README.md":    "# Intervals\n",
+		"editor/hints/README.md":        "# Hints\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	want := []string{"columns/sorted-ints", "parsers/int"}
+	if got := folderDirectories(found.Folders); !reflect.DeepEqual(got, want) {
+		test.Fatalf("reported %v, want %v", got, want)
+	}
+	opening := map[string]string{
+		"parsers/int":         `Folder name "int" abbreviates "integer". `,
+		"columns/sorted-ints": `Folder name "sorted-ints" abbreviates "integers" as "ints". `,
+	}
+	for _, finding := range found.Folders {
+		if finding.MessageId != "abbreviatedFolderName" ||
+			!strings.HasPrefix(finding.Message, opening[finding.Directory]) {
+			test.Errorf("%s/ reads %s %q", finding.Directory, finding.MessageId, finding.Message)
+		}
+	}
+}
+
 // The folder check keeps the walk's gaps: nothing .gitignore ignores, no node_modules, .build, .cache, testdata, or
 // nested repository, none of which the walk enters, and beside them nothing the root's ignorePatterns take whole,
 // nothing at or below vendor, Vendor or third_party, and no App Router folder. The control lifts the walk's own
