@@ -232,11 +232,9 @@ func earliestStage(reasons []CompilerBailout) []CompilerBailout {
 func hooksInNestedFunctions(root *ast.Node) []CompilerBailout {
 	sourceFile := ast.GetSourceFileOfNode(root)
 	var gaps []CompilerBailout
-	var visit func(node *ast.Node, nested bool)
-	visit = func(node *ast.Node, nested bool) {
-		if node != root && ast.IsFunctionLike(node) {
-			nested = true
-		}
+	var visit func(node *ast.Node, withinNested bool)
+	visit = func(node *ast.Node, withinNested bool) {
+		nested := withinNested || (node != root && ast.IsFunctionLike(node))
 		if nested && node.Kind == ast.KindCallExpression {
 			if name := hookNameOfCallee(node.AsCallExpression().Expression); name != "" {
 				line, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile,

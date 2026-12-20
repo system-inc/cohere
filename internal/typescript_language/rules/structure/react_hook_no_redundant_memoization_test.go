@@ -438,8 +438,8 @@ export function Ticker(properties: { first: number; onTick: (values: number[]) =
 }
 `,
 		notes: map[string]int{
-			rule.CompilationUndecidedNotePrefix + "3:20 unwrapped, `values` would be made during render and is read as " +
-				"a dependency of `useEffect`": 1,
+			rule.CompilationUndecidedNotePrefix + "3:20 unwrapped, `values` would be made during render and is " +
+				"read as a dependency of `useEffect`": 1,
 		},
 	},
 	{
