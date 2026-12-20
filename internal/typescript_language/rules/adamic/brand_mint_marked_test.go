@@ -275,6 +275,30 @@ func TestCastsThatAreNoMintOfAMarkedBrandKeepTheirRefusal(test *testing.T) {
 				"readonly day: number", "day: number", 1)},
 			file: "CalendarDate.ts", span: markedCalendarDateMint, id: "uncheckedCast",
 		},
+		// Every field readonly still leaves a marked value written through `value['year'] = 1`.
+		"fields with a writable index signature": {
+			others: map[string]string{"CalendarDate.ts": strings.Replace(markedCalendarDateModule,
+				"readonly day: number;\n", "readonly day: number;\n\t[key: string]: number;\n", 1)},
+			file: "CalendarDate.ts", span: markedCalendarDateMint, id: "uncheckedCast",
+		},
+		// A frozen function is itself, so Object.freeze keeps its call signature.
+		"fields with a call signature": {
+			others: map[string]string{"CalendarDate.ts": strings.Replace(strings.Replace(markedCalendarDateModule,
+				"readonly day: number;\n", "readonly day: number;\n\t(): number;\n", 1),
+				"Object.freeze({ year, month, day })", "Object.freeze(Object.assign(() => year, { year, month, day }))",
+				1)},
+			file: "CalendarDate.ts", span: "Object.freeze(Object.assign(() => year, { year, month, day })) as " +
+				"CalendarDateType", id: "uncheckedCast",
+		},
+		// A frozen class is itself too, its statics the fields and its constructor kept.
+		"fields with a construct signature": {
+			others: map[string]string{"CalendarDate.ts": strings.Replace(strings.Replace(markedCalendarDateModule,
+				"readonly day: number;\n", "readonly day: number;\n\tnew (): object;\n", 1),
+				"return Object.freeze({ year, month, day }) as CalendarDateType;",
+				"class Made {\n\t\tstatic readonly year = year;\n\t\tstatic readonly month = month;\n"+
+					"\t\tstatic readonly day = day;\n\t}\n\treturn Object.freeze(Made) as CalendarDateType;", 1)},
+			file: "CalendarDate.ts", span: "Object.freeze(Made) as CalendarDateType", id: "uncheckedCast",
+		},
 		"a string-keyed object brand": {
 			others: map[string]string{"Validated.ts": markedValidatedWith(test,
 				"{\n\treadonly [validated]: { readonly [Key in Validation]: undefined };\n}",
