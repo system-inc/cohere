@@ -40,6 +40,8 @@ type Report struct {
 	// Ranked are the rules whose options a Rankings row decided in this set, sorted: those its inputs set
 	// differently.
 	Ranked []string
+	// Off are the rules an Offs row turns off in this set, sorted.
+	Off []string
 }
 
 // Build is every library set's file, keyed by its path from the module root and house-formatted, and what each
@@ -49,7 +51,7 @@ func Build(scratch string, registeredNames []string) (map[string][]byte, []Repor
 	if keptByError := consumerLocationsKeptByError(ConsumerLocations, Libraries); keptByError != nil {
 		return nil, nil, keptByError
 	}
-	declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Libraries)
+	declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs, Libraries)
 	if declaredError != nil {
 		return nil, nil, declaredError
 	}
@@ -167,6 +169,7 @@ type setFile struct {
 	IgnorePatterns []ignoreEntryFile          `json:"ignorePatterns,omitempty"`
 	Departures     map[string]string          `json:"departures,omitempty"`
 	Rules          map[string]json.RawMessage `json:"rules"`
+	Reasons        map[string]string          `json:"reasons,omitempty"`
 	Overrides      []overrideFile             `json:"overrides,omitempty"`
 }
 
@@ -203,7 +206,19 @@ func writeSet(
 	if unionError != nil {
 		return nil, report, unionError
 	}
-	file := setFile{Extends: librarySetBase, Rules: map[string]json.RawMessage{}, Departures: map[string]string{}}
+	offReasons, offsError := declaredOffs(library, union, Offs)
+	if offsError != nil {
+		return nil, report, offsError
+	}
+	for name := range offReasons {
+		delete(union, name)
+	}
+	file := setFile{
+		Extends:    librarySetBase,
+		Rules:      map[string]json.RawMessage{},
+		Departures: map[string]string{},
+		Reasons:    map[string]string{},
+	}
 	for _, name := range sortedKeys(union) {
 		ruling := union[name]
 		report.RulesOn++
@@ -226,6 +241,18 @@ func writeSet(
 			file.Departures[name] = ruling.reason(library, chainNames)
 		}
 	}
+	for _, name := range sortedKeys(offReasons) {
+		report.Off = append(report.Off, name)
+		file.Rules[name] = settingJson(settings.RuleSetting{Severity: settings.SeverityOff})
+		report.Written++
+		// The loader reads an off of a rule cohere:typescript writes as a departure from it, and refuses a reason
+		// under `reasons` beside one.
+		if _, isWritten := base.written[name]; isWritten {
+			file.Departures[name] = offReasons[name]
+			continue
+		}
+		file.Reasons[name] = offReasons[name]
+	}
 
 	keptSettings, droppedSettings := sharedSettings(base, resolutions)
 	overriddenSettings, settingOverridesError := withSettingOverrides(library, keptSettings, SettingOverrides)
@@ -242,6 +269,15 @@ func writeSet(
 	if overridesError != nil {
 		return nil, report, overridesError
 	}
+	for _, override := range keptOverrides {
+		for name := range override.Rules {
+			if _, off := offReasons[name]; off {
+				return nil, report, fmt.Errorf("library_sets: %s turns %s off, and an override the consumer chains "+
+					"share sets it for %s, which would turn it on there", library.SetFile, name,
+					strings.Join(override.Files, ", "))
+			}
+		}
+	}
 	file.Overrides = keptOverrides
 	maps.Copy(file.Departures, overrideDepartures)
 	report.Dropped = append(report.Dropped, droppedOverrides...)
@@ -252,6 +288,9 @@ func writeSet(
 	file.Overrides = append(file.Overrides, exceptionOverrides...)
 	if len(file.Departures) == 0 {
 		file.Departures = nil
+	}
+	if len(file.Reasons) == 0 {
+		file.Reasons = nil
 	}
 
 	var buffer bytes.Buffer
@@ -454,12 +493,13 @@ func withSettingOverrides(
 	return overridden, nil
 }
 
-// declaredPerLibraryError fails by name a ProjectImportAllowances or SettingOverrides row whose Library names a set
-// no library writes, that names no source or key, or that gives no reason, since a misspelled set would leave the
-// library it meant without its contract, and a declaration with no reason would read as an oversight.
+// declaredPerLibraryError fails by name a ProjectImportAllowances, SettingOverrides or Offs row whose library names a
+// set no library writes, that names no source, key, rule or library, or that gives no reason, since a misspelled set
+// would leave the library it meant without its contract, and a declaration with no reason would read as an oversight.
 func declaredPerLibraryError(
 	allowances []ProjectImportAllowance,
 	overrides []SettingOverride,
+	offs []Off,
 	libraries []Library,
 ) error {
 	written := func(name string) bool {
@@ -485,7 +525,40 @@ func declaredPerLibraryError(
 				"reason", override.Library)
 		}
 	}
+	for _, off := range offs {
+		// Go whitespace: a reason the set writes, which no JavaScript tool reads.
+		if off.Rule == "" || len(off.Libraries) == 0 || strings.TrimSpace(off.Reason) == "" {
+			return fmt.Errorf("library_sets: the off of %q names no rule or no library set, or gives no reason",
+				off.Rule)
+		}
+		for _, name := range off.Libraries {
+			if !written(name) {
+				return fmt.Errorf("library_sets: the off of %s names %s, a set no library in Libraries writes",
+					off.Rule, name)
+			}
+		}
+	}
 	return nil
+}
+
+// declaredOffs is the reason for each rule an Offs row turns off in library's set. An off of a rule the union does
+// not turn on would decide nothing, so it fails the generator by name.
+func declaredOffs(library Library, union map[string]ruling, offs []Off) (map[string]string, error) {
+	reasons := map[string]string{}
+	for _, off := range offs {
+		if !slices.Contains(off.Libraries, library.SetName()) {
+			continue
+		}
+		if _, on := union[off.Rule]; !on {
+			return nil, fmt.Errorf("library_sets: %s: the off of %s names a rule the set does not turn on",
+				library.SetFile, off.Rule)
+		}
+		if _, declared := reasons[off.Rule]; declared {
+			return nil, fmt.Errorf("library_sets: %s: two Offs rows turn %s off", library.SetFile, off.Rule)
+		}
+		reasons[off.Rule] = off.Reason
+	}
+	return reasons, nil
 }
 
 // consumerLocationsKeptByError fails by name a ConsumerLocations row whose KeptBy names a set no library writes, or

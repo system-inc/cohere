@@ -91,7 +91,7 @@
         "nexus/consistency-require-adapter-name": "error",
         "nexus/consistency-require-api-function-export-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
-        "nexus/correctness-no-date": "off",
+        "nexus/correctness-no-date": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": [
@@ -99,8 +99,8 @@
             { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
         ],
         "nexus/correctness-require-instant": "error",
-        "nexus/correctness-no-instant-operator": "off",
-        "nexus/correctness-no-unitless-instant-number": "off",
+        "nexus/correctness-no-instant-operator": "error",
+        "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
@@ -271,8 +271,6 @@
         "boundaries/dependencies": "off"
     },
     "reasons": {
-        "nexus/correctness-no-instant-operator": "Lands off for the time redo (#7hzpn92): two instants are compared through Instant's doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
-        "nexus/correctness-no-unitless-instant-number": "Lands off for the time redo (#7hzpn92): a number leaves an instant through Instant's unit-named doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
         "base/security-require-context-access": "A Structure project has no Base request contexts, so there are no context keys to require access for (#e4cn6wq Block 4).",
         "base/correctness-require-graphql-nullable-parity": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-matching-operation-context": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",
@@ -288,8 +286,7 @@
         "base/correctness-require-verify-optional-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/boundary-no-module-worker-import": "Base's modules and workers only, and a Structure project has neither (#eevvm2e).",
         "boundaries/dependencies": "Inapplicable: it checks only the layers a project maps, and no Structure project has mapped any; cohere:system-inc/base maps Base's own (Kirk's ruling on #c9vmphb, 2026-12-15).",
-        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh).",
-        "nexus/correctness-no-date": "Lands off for Kirk's time redo (#7hzpn92): it judges a program only once its nexus has InstantType, Instant.fromDate and Instant.toDate, and a house turns it on in its own Cohere.ts once its count under it reads 0."
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
     },
     "ignorePatterns": [
         {

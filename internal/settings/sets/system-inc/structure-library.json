@@ -220,7 +220,10 @@
         "nexus/consistency-require-pascal-case-string-literal": "error",
         "nexus/consistency-require-schema-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
+        "nexus/correctness-no-date": "off",
+        "nexus/correctness-no-instant-operator": "off",
         "nexus/correctness-no-load-time-import-meta-path": "error",
+        "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": [
@@ -435,6 +438,11 @@
         "structure/react-hook-require-result-naming": "error",
         "structure/storage-no-direct-local-storage": "error",
         "structure/tailwind-no-physical-direction": "error"
+    },
+    "reasons": {
+        "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's doors, in the wave that makes InstantType nanoseconds (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."
     },
     "overrides": [
         {

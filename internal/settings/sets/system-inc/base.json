@@ -84,12 +84,12 @@
         "nexus/consistency-require-adapter-name": "error",
         "nexus/consistency-require-api-function-export-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
-        "nexus/correctness-no-date": "off",
+        "nexus/correctness-no-date": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
         "nexus/correctness-require-instant": "error",
-        "nexus/correctness-no-instant-operator": "off",
-        "nexus/correctness-no-unitless-instant-number": "off",
+        "nexus/correctness-no-instant-operator": "error",
+        "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
@@ -289,8 +289,6 @@
         "structure/react-element-no-horizontal-rule": "off"
     },
     "reasons": {
-        "nexus/correctness-no-instant-operator": "Lands off for the time redo (#7hzpn92): two instants are compared through Instant's doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
-        "nexus/correctness-no-unitless-instant-number": "Lands off for the time redo (#7hzpn92): a number leaves an instant through Instant's unit-named doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
         "@next/next/google-font-display": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/google-font-preconnect": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/inline-script-id": "api has no Next.js (#e4cn6wq Block 4).",
@@ -342,8 +340,7 @@
         "structure/tailwind-no-physical-direction": "api has no Tailwind (#e4cn6wq Block 4).",
         "structure/react-element-no-anchor": "Structure's Link does not exist in Base, and emails need anchors (#e4cn6wq Block 4).",
         "structure/react-element-no-horizontal-rule": "Structure's Divider does not exist in Base (#e4cn6wq Block 4).",
-        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh).",
-        "nexus/correctness-no-date": "Lands off for Kirk's time redo (#7hzpn92): it judges a program only once its nexus has InstantType, Instant.fromDate and Instant.toDate, and a house turns it on in its own Cohere.ts once its count under it reads 0."
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
     },
     "overrides": [
         {

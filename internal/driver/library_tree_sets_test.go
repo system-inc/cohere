@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -90,6 +92,35 @@ func TestARootRunRecognizesASubmoduleByItsTreeAndAMarkerEditReJudgesItAlone(test
 	}
 	if line := treeRootSetsLine.FindString(warm); line != rootLine {
 		test.Fatalf("the root's sets moved with nexus's marker, from %q to %q:\n%s", rootLine, line, warm)
+	}
+}
+
+// A root run's coverage says each rule a submodule's library set turns off by an Offs row, with the row's reason, named
+// by the repository whose files it judges: the library keeps no settings file, so its set says the debt and the run
+// reads it beside the off (#c16zyyt).
+func TestARootRunSaysWhyItsSubmodulesLibrarySetTurnsARuleOff(test *testing.T) {
+	test.Parallel()
+	const nexusSet = "cohere:system-inc/nexus"
+	var offs []library_sets.Off
+	for _, off := range library_sets.Offs {
+		if slices.Contains(off.Libraries, nexusSet) {
+			offs = append(offs, off)
+		}
+	}
+	if len(offs) == 0 {
+		test.Skip("no Offs row turns a rule off in " + nexusSet + ", so its coverage has no such off to say")
+	}
+	fixture := newLibraryTreeFixture(test)
+	fixture.write(treeNexusMarkerPath, treeNexusMarker)
+	fixture.commit()
+	output, _ := fixture.run(false, "--no-fix", "--coverage")
+	requireSetsLine(test, output, treeNexusSetsLine)
+	for _, off := range offs {
+		line := regexp.MustCompile(`(?m)^    ` + regexp.QuoteMeta(off.Rule) + ` \(.*$`).FindString(output)
+		if want := "off for libraries/nexus's files by " + nexusSet + " because " + off.Reason; !strings.Contains(line,
+			want) {
+			test.Errorf("the run's coverage says %q of %s, and does not say %q:\n%s", line, off.Rule, want, output)
+		}
 	}
 }
 

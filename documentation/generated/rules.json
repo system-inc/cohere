@@ -10400,6 +10400,16 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["dateHeld", "dateType", "dateValue", "toDateKept"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -10603,6 +10613,16 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["differenceByOperator", "identityComparison", "orderByOperator"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -10883,6 +10903,16 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["instantArithmetic", "unitlessNumber"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }

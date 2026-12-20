@@ -414,11 +414,11 @@ func TestStructureLibraryReadsTailwindFromItsOwnStylesheet(test *testing.T) {
 	}
 }
 
-// A settings override for a namespace the chains do not share, or a declared row naming a set no library writes or
-// giving no reason, fails by name.
+// A settings override for a namespace the chains do not share, or a declared row naming a set no library writes, no
+// library at all, or giving no reason, fails by name.
 func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
 	test.Parallel()
-	if declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides,
+	if declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs,
 		Libraries); declaredError != nil {
 		test.Errorf("the tables cohere carries fail: %v", declaredError)
 	}
@@ -432,19 +432,25 @@ func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
 	for _, check := range []struct {
 		allowances []ProjectImportAllowance
 		overrides  []SettingOverride
+		offs       []Off
 		want       string
 	}{
 		{[]ProjectImportAllowance{{Library: "cohere:system-inc/bases", Source: "cohere:system-inc/base",
-			Reason: "a reason"}}, nil, "cohere:system-inc/bases"},
-		{[]ProjectImportAllowance{{Library: structureLibrarySet, Source: "cohere:system-inc/structure"}}, nil,
+			Reason: "a reason"}}, nil, nil, "cohere:system-inc/bases"},
+		{[]ProjectImportAllowance{{Library: structureLibrarySet, Source: "cohere:system-inc/structure"}}, nil, nil,
 			"gives no reason"},
 		{nil, []SettingOverride{{Library: "cohere:system-inc/structures", Namespace: "better-tailwindcss",
-			Key: "entryPoint", Value: `"./a.css"`, Reason: "a reason"}}, "cohere:system-inc/structures"},
+			Key: "entryPoint", Value: `"./a.css"`, Reason: "a reason"}}, nil, "cohere:system-inc/structures"},
+		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Libraries: []string{"cohere:system-inc/structures"},
+			Reason: "a reason"}}, "cohere:system-inc/structures"},
+		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Libraries: []string{structureLibrarySet}, Reason: " "}},
+			"gives no reason"},
+		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Reason: "a reason"}}, "no library set"},
 	} {
-		declaredError := declaredPerLibraryError(check.allowances, check.overrides, Libraries)
+		declaredError := declaredPerLibraryError(check.allowances, check.overrides, check.offs, Libraries)
 		if declaredError == nil || !strings.Contains(declaredError.Error(), check.want) {
-			test.Errorf("%+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
-				declaredError, check.want)
+			test.Errorf("%+v %+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
+				check.offs, declaredError, check.want)
 		}
 	}
 }

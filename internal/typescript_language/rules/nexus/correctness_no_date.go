@@ -107,12 +107,11 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // are named. Those files, with Clock's module, whose capability says which adapters are the clock's, each by its path
 // and its text, are the rule's program fingerprint.
 //
-// So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates. A house turns the rule
-// on only once its nexus has InstantType, `Instant.fromDate` and `Instant.toDate`, and its count under the rule then
-// reads 0. Until then it lands off for Kirk's time redo (#7hzpn92), whose waves bring every house's Dates to
-// InstantType: cohere:system-inc/base and cohere:system-inc/structure turn it off, with that reason under `reasons`.
-// A house turns it on in its own Cohere.ts, `rules: { 'nexus/correctness-no-date': 'error' }`, with a reason for it
-// under `departures`, since a set's off is the same as no setting and cohere refuses an on that gives no reason.
+// So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates.
+// cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A house whose Dates Kirk's time
+// redo (#7hzpn92) has not yet brought to InstantType turns it off in its own Cohere.ts, with why under `departures`.
+// The library sets turn it off with why (library_sets.Offs) until the redo's wave moves the library's code, since a
+// library keeps no settings file to say its own debt in.
 //
 // # Which files
 //
