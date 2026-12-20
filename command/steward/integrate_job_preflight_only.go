@@ -37,7 +37,7 @@ import (
 //     the queue builds each group on the one before it, and an entry that lands or joins after the fetch is one this
 //     merge doesn't hold, so the clean line says the base's commit, which ref it was and how long ago it was fetched.
 //     The fetch before it is `git fetch --prune origin main
-//     'refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'`, pruned so a group the queue dropped
+//     '+refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'`, pruned so a group the queue dropped
 //     isn't kept as a base.
 //  2. Preflight: the job's own checks through its own functions: the title (pullRequestTitle), main holding the head,
 //     the commits' subjects, their task, the landing's subject and the gitlinks (integrateJobPreflight), and the Swift
@@ -213,7 +213,7 @@ func preflightOnlyMerge(repository string, options integrateJobOptions) (preflig
 		if !found {
 			return preflightOnlyMerged{}, "neither origin/main nor a merge group of GitHub's queue is fetched into " +
 				"this repository, and the preflight reads no network: fetch them first (git fetch --prune origin " +
-				"main 'refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'), or name what the " +
+				"main '+refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*'), or name what the " +
 				"merge goes onto with --onto <sha>", nil
 		}
 		ontoName, ontoSaid = full, short+", "+preflightOnlyFetched(repository, full)

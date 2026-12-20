@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,50 @@ func TestSubmitsFetchReadsOriginWhereTypeScriptIsALink(test *testing.T) {
 	git(upstream, "push", "-q", origin, "main")
 	if fetchError := submitFetch(worktree, environment); fetchError != nil {
 		test.Fatalf("submit's fetch failed in a worktree whose TypeScript is a link: %v", fetchError)
+	}
+}
+
+// Submit's fetch takes a merge queue group GitHub wrote again, as it does when a pull request is queued again
+// (#t9r3jbr): git refused that rewrite of a group already fetched, and every hand's submit stopped at its fetch. The
+// fixture's origin holds main and one group; the group is written again on a commit that isn't its last one's
+// descendant, and the second fetch takes it.
+func TestSubmitsFetchTakesAQueueGroupGitHubWroteAgain(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
+		"GIT_COMMITTER_EMAIL=test@example.com")
+	git := func(directory string, arguments ...string) string {
+		test.Helper()
+		running := exec.Command("git", arguments...)
+		running.Dir, running.Env = directory, environment
+		output, runError := running.CombinedOutput()
+		if runError != nil {
+			test.Fatalf("git %v in %s: %v: %s", arguments, directory, runError, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	upstream := filepath.Join(root, "upstream")
+	origin := filepath.Join(root, "origin.git")
+	checkout := filepath.Join(root, "checkout")
+	group := "refs/heads/gh-readonly-queue/main/pr-1-" + strings.Repeat("a", 40)
+	git(root, "init", "-q", "-b", "main", upstream)
+	git(upstream, "commit", "-q", "--allow-empty", "-m", "main")
+	git(upstream, "commit", "-q", "--allow-empty", "-m", "the group, first written")
+	git(root, "init", "-q", "--bare", origin)
+	git(upstream, "push", "-q", origin, "HEAD~1:refs/heads/main", "HEAD:"+group)
+	git(root, "clone", "-q", "-b", "main", origin, checkout)
+	if fetchError := submitFetch(checkout, environment); fetchError != nil {
+		test.Fatalf("submit's first fetch failed: %v", fetchError)
+	}
+	git(upstream, "commit", "-q", "--amend", "--allow-empty", "-m", "the group, written again")
+	written := git(upstream, "rev-parse", "HEAD")
+	git(upstream, "push", "-q", "--force", origin, "HEAD:"+group)
+	if fetchError := submitFetch(checkout, environment); fetchError != nil {
+		test.Fatalf("submit's fetch refused the group GitHub wrote again: %v", fetchError)
+	}
+	if fetched := git(checkout, "rev-parse", "refs/remotes/origin/"+strings.TrimPrefix(group,
+		"refs/heads/")); fetched != written {
+		test.Errorf("the group fetched is %s, want %s, the one written again", fetched, written)
 	}
 }
