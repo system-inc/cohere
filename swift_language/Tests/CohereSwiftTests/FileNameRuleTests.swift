@@ -179,6 +179,16 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `cert` as a name's first word (#k1ngcz8). */
+    @Test func certificateAsTheFirstWordIsFound() throws {
+        let expected = #"File name "CertUtilities.swift" abbreviates "cert". Spell it out as "certificate"."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/CertUtilities.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -200,6 +210,9 @@ struct FileNameRuleTests {
         "/project/Sources/Fixture/GreaterThanOrEqualCondition.swift",
         "/project/Sources/Fixture/AlternateFilter.swift",
         "/project/Sources/Fixture/LteSignal.swift",
+        /* `cert` spelled out, and words that hold its letters (#k1ngcz8). */
+        "/project/Sources/Fixture/CertificateUtilities.swift",
+        "/project/Sources/Fixture/UncertainConcert.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",

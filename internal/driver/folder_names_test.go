@@ -142,6 +142,41 @@ func TestTheFolderCheckReportsTheVariablesAbbreviation(test *testing.T) {
 	}
 }
 
+// `cert` and `certs` are judged in a folder's name, whole, as a prefix, a suffix and a segment, as
+// policy/NameWords.json holds them beside the shared vocabulary (#k1ngcz8): api's workers/apple/cert/ is the folder the
+// census found. Each spells its one expansion, and certificates/, concert/ and uncertain-results/ pass, since every
+// form needs a word boundary after the word.
+func TestTheFolderCheckReportsTheCertificateAbbreviation(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"go.mod":                                "module example.com/root\n",
+		"workers/apple/cert/README.md":          "# Apple\n",
+		"modules/ssl-certs/README.md":           "# Secure\n",
+		"modules/certificates/README.md":        "# Certificates\n",
+		"venues/concert/README.md":              "# Concert\n",
+		"analysis/uncertain-results/README.md":  "# Uncertain\n",
+		"modules/certificate-renewal/README.md": "# Renewal\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	want := []string{"modules/ssl-certs", "workers/apple/cert"}
+	if got := folderDirectories(found.Folders); !reflect.DeepEqual(got, want) {
+		test.Fatalf("reported %v, want %v", got, want)
+	}
+	opening := map[string]string{
+		"workers/apple/cert": `Folder name "cert" abbreviates "certificate". `,
+		"modules/ssl-certs":  `Folder name "ssl-certs" abbreviates "certificates" as "certs". `,
+	}
+	for _, finding := range found.Folders {
+		if finding.MessageId != "abbreviatedFolderName" ||
+			!strings.HasPrefix(finding.Message, opening[finding.Directory]) {
+			test.Errorf("%s/ reads %s %q", finding.Directory, finding.MessageId, finding.Message)
+		}
+	}
+}
+
 // The folder check keeps the walk's gaps: nothing .gitignore ignores, no node_modules, .build, .cache, testdata, or
 // nested repository, none of which the walk enters, and beside them nothing the root's ignorePatterns take whole,
 // nothing at or below vendor, Vendor or third_party, and no App Router folder. The control lifts the walk's own
