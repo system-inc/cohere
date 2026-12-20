@@ -15,6 +15,7 @@ var (
 	genericExactMarkerText   = policy.MessageOf(singleSpreadName, "genericExactMarker")
 	untrustedExactMarkerText = policy.MessageOf(singleSpreadName, "untrustedExactMarker")
 	declaredExactMarkerText  = policy.MessageOf(singleSpreadName, "declaredExactMarker")
+	exactRecordKeyText       = policy.MessageOf(singleSpreadName, "exactRecordKey")
 )
 
 /*
@@ -33,8 +34,11 @@ var (
  *    `shape?: ExactType<S>`, `readonly shape: ExactType<S>`, and `ExactType<S> | undefined`, the one union admitted,
  *    since `undefined` changes no key the object holds. The parameter is one a tag could name, of a declaration whose
  *    calls the contract checks (exactTagCarrier): not `this`, not a rest parameter, not a destructured one. Anywhere
- *    else (a member of another union, an array's element, a generic argument, a return type, a variable, a class
- *    field, an arrow's or a function expression's parameter) it is reported as misplaced and declares nothing.
+ *    else (a member of another union, an array's element, a generic argument, a variable, a class field, an arrow's or
+ *    a function expression's parameter) it is reported as misplaced and declares nothing. Two amendments admit more:
+ *    a function's declared result (exact_result.go, form 2), and a readonly Record's value type on a parameter,
+ *    inline, through the function's own type parameter's constraint or through one alias
+ *    (exact_reading_marked_record.go, form 3).
  *  - (c) A marker whose argument is a type parameter counts only on a parameter of the function that declares that
  *    type parameter, which each call binds, and only where the type parameter appears in the signature beyond the
  *    marker: `function object<T extends object>(shape: ExactType<T>): T`. Each call's argument is then judged by
@@ -60,26 +64,32 @@ var (
 // of `Reference | undefined` that isn't `undefined`, when it holds exactly one type argument: the only places (b)
 // admits a marker. nil for any other annotation.
 func exactMarkerReference(typeNode *ast.Node) *ast.Node {
-	outer := skipParenthesizedTypes(typeNode)
-	if outer != nil && outer.Kind == ast.KindUnionType {
-		members := outer.AsUnionTypeNode().Types.Nodes
-		if len(members) != 2 {
-			return nil
-		}
-		first, second := skipParenthesizedTypes(members[0]), skipParenthesizedTypes(members[1])
-		switch {
-		case second.Kind == ast.KindUndefinedKeyword:
-			outer = first
-		case first.Kind == ast.KindUndefinedKeyword:
-			outer = second
-		default:
-			return nil
-		}
-	}
+	outer := exactPastUndefined(typeNode)
 	if outer == nil || outer.Kind != ast.KindTypeReference || len(outer.TypeArguments()) != 1 {
 		return nil
 	}
 	return outer
+}
+
+// exactPastUndefined is a type node past parentheses, or past `| undefined` when it is a union of two of which one is
+// `undefined`, the one union (b) admits, since `undefined` changes no key the object holds. nil for any other union.
+func exactPastUndefined(typeNode *ast.Node) *ast.Node {
+	outer := skipParenthesizedTypes(typeNode)
+	if outer == nil || outer.Kind != ast.KindUnionType {
+		return outer
+	}
+	members := outer.AsUnionTypeNode().Types.Nodes
+	if len(members) != 2 {
+		return nil
+	}
+	first, second := skipParenthesizedTypes(members[0]), skipParenthesizedTypes(members[1])
+	switch {
+	case second.Kind == ast.KindUndefinedKeyword:
+		return first
+	case first.Kind == ast.KindUndefinedKeyword:
+		return second
+	}
+	return nil
 }
 
 // skipParenthesizedTypes is a type node past any parentheses around it.
@@ -244,6 +254,25 @@ func exactMarkerJudge(typeChecker *checker.Checker, report func(*ast.Node, polic
 		// why it grants nothing.
 		if file := ast.GetSourceFileOfNode(reference); file != nil && file.IsDeclarationFile {
 			report(reference, declaredExactMarkerText, nil)
+			return
+		}
+		// A marked readonly record's value (exact_reading_marked_record.go): its key and its V are judged where it's
+		// placed.
+		if placed, keyAllowed := exactMarkedRecordPlaced(typeChecker, reference); placed {
+			if typeParameter := exactMarkerTypeParameter(typeChecker, reference); typeParameter != nil {
+				report(reference, genericExactMarkerText, map[string]string{"argument": typeParameter.Name()})
+				return
+			}
+			if !keyAllowed {
+				record := reference.Parent
+				for record.Kind == ast.KindParenthesizedType {
+					record = record.Parent
+				}
+				report(reference, exactRecordKeyText, map[string]string{
+					"key": typeChecker.TypeToString(checker.CheckerGetTypeFromTypeNode(typeChecker,
+						record.TypeArguments()[0])),
+				})
+			}
 			return
 		}
 		holder := exactMarkerPlacement(reference)

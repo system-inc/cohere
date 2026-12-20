@@ -31,6 +31,15 @@ import (
 
 // recordBuilt is whether symbol, read at read, is a record built key by key and touched no other way before the read.
 func (reading *exactReading) recordBuilt(symbol *ast.Symbol, read *ast.Node) bool {
+	return reading.recordBuiltWith(symbol, read, nil, false)
+}
+
+// recordBuiltWith is recordBuilt with two more conditions a caller can ask: written, when given, holds of the value of
+// every indexed write before the read, and untouchedAfter refuses every reference after the read but a plain read of
+// a member (exactOnlyMemberRead). A marked record's acquisition asks both (exact_reading_marked_record.go): the
+// record is read by its callee for as long as the callee holds it, so its values have to be exact and stay so.
+func (reading *exactReading) recordBuiltWith(symbol *ast.Symbol, read *ast.Node, written func(value *ast.Node) bool,
+	untouchedAfter bool) bool {
 	if symbol == nil {
 		return false
 	}
@@ -65,8 +74,11 @@ func (reading *exactReading) recordBuilt(symbol *ast.Symbol, read *ast.Node) boo
 			exactReferenceTo(reading.typeChecker, node, symbol) {
 			// A capture runs whenever its function is called, a hoisted declaration's before the read included, so
 			// one anywhere refuses the build whatever its position. A plain reference counts only before the read.
+			before := exactBefore(node, read, loops)
 			if exactCapturedBetween(node, container) ||
-				(exactBefore(node, read, loops) && !exactIndexedWrite(reading.typeChecker, node)) {
+				(before && !exactIndexedWrite(reading.typeChecker, node)) ||
+				(before && written != nil && !written(node.Parent.Parent.AsBinaryExpression().Right)) ||
+				(!before && untouchedAfter && !exactOnlyMemberRead(node)) {
 				built = false
 				return true
 			}

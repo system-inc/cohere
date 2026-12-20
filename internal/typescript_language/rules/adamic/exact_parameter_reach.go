@@ -34,6 +34,9 @@ var (
 	writableExactPropertyText = policy.MessageOf(singleSpreadName, "writableExactProperty")
 	inexactImplementationText = policy.MessageOf(singleSpreadName, "inexactImplementation")
 	untaggedTypeArgumentText  = policy.MessageOf(singleSpreadName, "untaggedTypeArgument")
+
+	// The marked readonly record's (exact_reading_marked_record.go).
+	inexactRecordArgumentText = policy.MessageOf(singleSpreadName, "inexactRecordArgument")
 )
 
 // functionMembers are lib's members of a function that call it with arguments of their own choosing.
@@ -67,6 +70,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node) {
 		values := map[string]string{"parameter": parameter.Name().Text(), "callee": exactName(carrier)}
 		if exactUndefined(typeChecker, value) {
+			return
+		}
+		// A marked readonly record holds its values exact, so its argument is judged as the record's acquisition.
+		if exactMarkedRecordParameter(typeChecker, parameter) != nil {
+			if !exactMarkedRecordAcquired(typeChecker, nominalClasses, value, slotType) {
+				report(value, inexactRecordArgumentText, values)
+			}
 			return
 		}
 		if !exactHeld(typeChecker, nominalClasses, value) {
