@@ -236,8 +236,9 @@ func TestTheGateHandsItsTestsTheSwiftToolchainItWasHanded(test *testing.T) {
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, "", "./...")
 			gate.Dir = tree
-			gate.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(),
-				"GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1", "GATE_ENVIRONMENT="+seen), row.handed...)
+			gate.Env = withTestsKept(append(append(own_go_cache.Environment(inherited, test.TempDir()),
+				"TMPDIR="+test.TempDir(), "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1",
+				"GATE_ENVIRONMENT="+seen), row.handed...))
 			output, gateError := gate.CombinedOutput()
 			if gateError != nil {
 				test.Fatalf("the gate failed: %v\n%s", gateError, output)

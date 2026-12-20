@@ -105,7 +105,7 @@ func TestTheGatesTestRunsRunBesideEachOther(test *testing.T) {
 			installedNode, installedNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			started := time.Now()
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
@@ -173,7 +173,7 @@ func TestTheDueWholeTreeReadersRunBesideTheModulesRun(test *testing.T) {
 	installedNode, installedNodeDigest := standInNode(test)
 	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 		installedNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
-	gate.Dir, gate.Env = tree, environment
+	gate.Dir, gate.Env = tree, withTestsKept(environment)
 	output, gateError := gate.CombinedOutput()
 	said := string(output)
 	if strings.Contains(said, "example.com/alone") || gateError != nil {
@@ -269,8 +269,10 @@ func gateRunWithGo(test *testing.T, goScript string, races string, hold func(tre
 	inherited := slices.DeleteFunc(withoutModuleCache(os.Environ()), func(variable string) bool {
 		return strings.HasPrefix(variable, "LOOM_") || strings.HasPrefix(variable, "STEWARD_")
 	})
-	gate.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()),
-		"TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"), environment...)
+	// Every variable handed is kept for the tests (withTestsKept), so the stand-in go reads what the test handed it,
+	// before hold, which may take the escape out to run the gate as a runner does.
+	gate.Env = withTestsKept(append(append(own_go_cache.Environment(inherited, test.TempDir()),
+		"TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"), environment...))
 	if hold != nil {
 		hold(tree, gate)
 	}
@@ -539,7 +541,7 @@ func TestTheDueWholeTreeReadersRaceRunsRunBesideTheOtherRaceRuns(test *testing.T
 			installedNode, installedNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, row.races, row.plainDue, "./internal/census@^TestAWalk$", "./...")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
 			if strings.Contains(said, "example.com/alone") {
@@ -645,7 +647,7 @@ func TestTheBuildOfTheWholeTreeReadersBuildsRaceBinariesOnlyForTheOnesNamed(test
 			installedNode, installedNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, binaries, row.races, "example.com/corpus", "example.com/census")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
 			if gateError != nil {

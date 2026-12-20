@@ -147,8 +147,8 @@ func TestTheAskLeavesTheVerbsEndToTheScript(test *testing.T) {
 	script := "set -euo pipefail\ngoroot=" + shellQuoted(filepath.Dir(stand)) + "\n" +
 		goTestVerbBlock(runner, "", "", nil, ownGoLaneThreadsFor("", 0)) + sharedBoxRunnerVariablesBlock +
 		"goTestVerb probe\n"
-	scriptOutput, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, handedEnvironment, handed,
-		discarded())
+	scriptOutput, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil,
+		withTestsKept(handedEnvironment), handed, discarded())
 	if runError != nil {
 		test.Fatalf("the tests' script after the ask failed (%v):\n%s", runError, scriptOutput)
 	}

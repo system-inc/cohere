@@ -84,7 +84,7 @@ func TestAnIntegrateJobsStageStopsAtItsFirstRed(test *testing.T) {
 			installedNode, installedNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
-			gate.Dir, gate.Env, gate.SysProcAttr = tree, environment, ownGroup()
+			gate.Dir, gate.Env, gate.SysProcAttr = tree, withTestsKept(environment), ownGroup()
 			var output bytes.Buffer
 			gate.Stdout, gate.Stderr = &output, &output
 			if startError := gate.Start(); startError != nil {

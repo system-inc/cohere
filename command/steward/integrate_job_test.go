@@ -352,8 +352,9 @@ func (fixture *integrateJobFixture) runJob(arguments []string, environment ...st
 	fixture.test.Helper()
 	job := exec.Command(fixture.wrapper, append([]string{"verify"}, arguments...)...)
 	job.Dir = fixture.job
-	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
-		"rev-parse", "main")), environment...)
+	// Every variable the fixture hands is kept for the tests (withTestsKept), so its stand-ins read what it handed.
+	job.Env = withTestsKept(append(append(fixture.environment, integrateJobCommitVariable+"="+
+		fixture.git(fixture.repository, "rev-parse", "main")), environment...))
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	job.Stdout, job.Stderr, job.ExtraFiles = &output, &errorOutput, fixture.handed
@@ -1557,6 +1558,7 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			case "elsewhere":
 				gate.Env = append(gate.Env, runnerSharedCacheVariable+"="+test.TempDir())
 			}
+			gate.Env = withTestsKept(gate.Env)
 			output, gateError := gate.CombinedOutput()
 			if gateError != nil {
 				test.Fatalf("the gate failed: %v\n%s", gateError, output)

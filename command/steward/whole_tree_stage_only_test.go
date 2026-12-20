@@ -202,8 +202,8 @@ func TestARunOfTheReadersAloneThroughTheRunnerHandsTheScriptTestExecsEnd(test *t
 		test.Errorf("the script's %s is %q, want %d", testExecFdVariable, variable, testExecEndInScript)
 	}
 	if kept, keptError := withTestExecKept(macBoxScript); keptError != nil || !strings.Contains(script,
-		sharedBoxTestsRunnerVariables+" "+testExecFdVariable) || strings.Count(kept, testExecFdVariable) != 1 {
-		test.Errorf("the script doesn't keep %s among the runner's variables (%v):\n%s", testExecFdVariable,
+		sharedBoxTestsVariables+" "+testExecFdVariable) || strings.Count(kept, testExecFdVariable) != 1 {
+		test.Errorf("the script doesn't keep %s among the tests' variables (%v):\n%s", testExecFdVariable,
 			keptError, script)
 	}
 	direct := &wholeTreeStage{}
@@ -277,7 +277,7 @@ func TestInTheReadersRunAloneOnlyTheirGoTestsHoldTestExecsEnd(test *testing.T) {
 		own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null", "END_CALLS="+calls, boxBesideVariable+"=on"))
 	output, gateError := runIntegrateJobScriptHanding(tree, script, []string{goroot, digest, installedNode,
-		installedNodeDigest}, handedEnvironment, handed, discarded())
+		installedNodeDigest}, withTestsKept(handedEnvironment), handed, discarded())
 	if gateError != nil {
 		test.Fatalf("the gate failed (%v):\n%s", gateError, output)
 	}

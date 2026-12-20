@@ -129,9 +129,10 @@ func (fixture *keptTreeFixture) integrateJobDuringTests(merge string, during fun
 	fixture.reply("tests.wait", "")
 	job := exec.Command(fixture.wrapper, "verify", "--task", fixtureTask, "--message", "a module measured and gated")
 	job.Dir = fixture.job
-	job.Env = slices.Concat(fixture.environment, []string{integrateJobCommitVariable + "=" +
+	// Every variable the fixture hands is kept for the tests, as runJob keeps them (withTestsKept).
+	job.Env = withTestsKept(slices.Concat(fixture.environment, []string{integrateJobCommitVariable + "=" +
 		fixture.git(fixture.repository, "rev-parse", "main")}, fixture.keptSettings,
-		fixture.judging(report.RunReasonIntegrate, merge))
+		fixture.judging(report.RunReasonIntegrate, merge)))
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	job.Stdout, job.Stderr = &output, &errorOutput

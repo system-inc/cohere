@@ -189,7 +189,7 @@ func TestTheGatesShardsTakeTheirThreadsFromHowItsPartsRun(test *testing.T) {
 				alpha)
 			gate.Stdin = strings.NewReader("set -euo pipefail\nboxCores=16\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + gateScript)
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			if gateError != nil {
 				test.Fatalf("the gate failed (%v):\n%s", gateError, output)

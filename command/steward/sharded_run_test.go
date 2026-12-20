@@ -507,7 +507,7 @@ func TestTheGateShardsEachPackageOfItsTableAsAJobOfItsOwn(test *testing.T) {
 			gate.Stdin = strings.NewReader("set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; table="$6"; shift 6` + "\n" +
 				gateScript)
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
 			if ran := string(readMaybeMissing(test, calls)); strings.Contains(ran, "a shard waited alone") {

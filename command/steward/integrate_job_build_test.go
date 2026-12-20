@@ -197,8 +197,8 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
 		// Clipped, so each run appends into an array of its own. The cache is the runner's shared one, every run's,
 		// and no cache program of the test's own process may reach it.
-		bash.Env = own_go_cache.Environment(append(slices.Clip(environment), "HOME="+home, "TMPDIR="+temporary,
-			"GOMODCACHE="+modules, runnerSharedCacheVariable+"="+shared), shared)
+		bash.Env = withTestsKept(own_go_cache.Environment(append(slices.Clip(environment), "HOME="+home,
+			"TMPDIR="+temporary, "GOMODCACHE="+modules, runnerSharedCacheVariable+"="+shared), shared))
 		output, bashError := bash.CombinedOutput()
 		if bashError != nil {
 			test.Fatalf("the script failed: %v\n%s", bashError, output)

@@ -105,7 +105,7 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 			first = append(first, race.Package)
 		}
 	}
-	variables, unset, environmentError := testsPlanEnvironment(inputs)
+	variables, unset, budget, environmentError := testsPlanEnvironment(inputs)
 	if environmentError != nil {
 		return gotest.Plan{}, environmentError
 	}
@@ -126,11 +126,6 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 		Flags:     []string{"-work"},
 		Variables: variables,
 		Unset:     unset,
-	}
-	// The budget stays in the tests' environment, as the script leaves it exported.
-	budget, budgetError := testsCoreBudget(variables[boxCoreBudgetVariable])
-	if budgetError != nil {
-		return gotest.Plan{}, budgetError
 	}
 	if budget.cores > 0 {
 		plan.Cores, plan.ShardGoMaxProcs, plan.Beside = budget.cores, budget.threads, false
@@ -316,32 +311,39 @@ func goTestVerbUncarriedTests(rows []gotest.ShardRow) ([]gotest.UncarriedTests, 
 	return uncarried, nil
 }
 
-// testsPlanEnvironment is the environment the script's tests start in, as the library's Variables and Unset: handed,
-// the script's own, with the runner's variables but the Swift engine's taken out, and every `STEWARD_` one
-// (sharedBoxRunnerVariablesBlock), the account's Go settings taken out (sharedBoxUnsetGoVariables) and `GOTMPDIR`,
-// then the tests' path, toolchain, flags and modules (sharedBoxGate), their Go cache (sharedBoxCacheBlock), their
-// temporary directory (macBoxScript) and the tree they run in set over it, and under a core budget, which a gate box
-// alone is handed, each test binary's threads and go test's -p in its flags, as the budget block sets them
-// (testsCoreBudget). Every variable the steward runs with that this leaves unset is Unset, so the tests start with this
-// environment and no other.
-func testsPlanEnvironment(inputs testsPlanInputs) (map[string]string, []string, error) {
+// testsPlanEnvironment is the environment the script's tests start in, as the library's Variables and Unset, and the
+// core budget the script was handed: handed, the script's own, with the account's Go settings taken out
+// (sharedBoxUnsetGoVariables) and `GOTMPDIR`, then the tests' path, toolchain, flags and modules (sharedBoxGate), their
+// Go cache (sharedBoxCacheBlock), their temporary directory (macBoxScript) and the tree they run in set over it, and
+// under a core budget, which a gate box alone is handed, each test binary's threads and go test's -p in its flags, as
+// the budget block sets them (testsCoreBudget); and of it only the variables sharedBoxTestsVariables names and those
+// testsKeptVariable names beside them, as sharedBoxRunnerVariablesBlock keeps them. The budget is read from handed, as
+// the script reads it, since the tests' environment keeps none. Every variable the steward runs with or the script is
+// handed that this leaves unset is Unset, so the tests start with this environment and no other. testsKeptVariable
+// set beside runnerKindFolderVariable is an error, as the script refuses it.
+func testsPlanEnvironment(inputs testsPlanInputs) (map[string]string, []string, coreBudget, error) {
 	environment := map[string]string{}
 	for _, setting := range inputs.handed {
 		if name, value, found := strings.Cut(setting, "="); found && name != "" {
 			environment[name] = value
 		}
 	}
+	_, keptSet := environment[testsKeptVariable]
+	if _, kindSet := environment[runnerKindFolderVariable]; keptSet && kindSet {
+		return nil, nil, coreBudget{}, fmt.Errorf("%s keeps variables for a test's own fixture, and %s says this "+
+			"is a job of Loom's runner, whose tests start with the named variables alone", testsKeptVariable,
+			runnerKindFolderVariable)
+	}
 	budget, budgetError := testsCoreBudget(environment[boxCoreBudgetVariable])
 	if budgetError != nil {
-		return nil, nil, budgetError
+		return nil, nil, coreBudget{}, budgetError
 	}
 	installedModules := environment["GOMODCACHE"]
 	taken := append(strings.Fields(sharedBoxUnsetGoVariables), "GOTMPDIR")
-	kept := strings.Fields(sharedBoxTestsRunnerVariables)
+	kept := append(strings.Fields(sharedBoxTestsVariables), strings.Fields(environment[testsKeptVariable])...)
 	for name := range environment {
-		runners := strings.HasPrefix(name, "LOOM_") && !slices.Contains(kept, name)
-		if runners || strings.HasPrefix(name, "STEWARD_") || name == performanceBaselineVariable ||
-			slices.Contains(taken, name) {
+		if !slices.Contains(kept, name) || slices.Contains(taken, name) {
+			taken = append(taken, name)
 			delete(environment, name)
 		}
 	}
@@ -378,5 +380,5 @@ func testsPlanEnvironment(inputs testsPlanInputs) (map[string]string, []string, 
 		}
 	}
 	slices.Sort(unset)
-	return environment, unset, nil
+	return environment, unset, budget, nil
 }

@@ -1,6 +1,10 @@
 package main
 
-import "github.com/system-inc/cohere/internal/testing/own_go_cache"
+import (
+	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+)
 
 // A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
 // running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
@@ -185,12 +189,12 @@ found=$(cd "$goroot" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha
 [ "$found" = "$digest" ] || refuse "the Go toolchain at $goroot digests to $found, not the pinned $digest"
 `
 
-// boxDroppedMarker opens the line a box's run prints of the runner's variables it took out of the tests' environment
+// boxDroppedMarker opens the line a box's run prints of the variables it took out of the tests' environment
 // (sharedBoxRunnerVariablesBlock), their names after it.
 const boxDroppedMarker = "steward-gate: dropped "
 
 // swiftEngineSharedVariable and swiftEngineLayerVariable are the Swift engine's shared folder and the job's layer, as
-// the runner names them for dispatch (TestTheTestsSeeNoRunnerVariableThatMovesEveryJob holds them to dispatch's).
+// the runner names them for dispatch (TestTheTestsStartWithTheNamedVariablesAlone holds them to dispatch's).
 const (
 	swiftEngineSharedVariable = "LOOM_CACHE_SWIFT_SHARED"
 	swiftEngineLayerVariable  = "LOOM_CACHE_SWIFT_LAYER"
@@ -199,34 +203,63 @@ const (
 // sharedBoxTestsRunnerVariables are the runner's variables a test reads, which its environment keeps: the Swift
 // engine's shared folder and layer, read by the release's dispatch when a test resolves cohere-swift
 // (internal/release/dispatch's SwiftEngineSharedVariable and SwiftEngineLayerVariable, which
-// TestTheTestsSeeNoRunnerVariableThatMovesEveryJob holds these to).
+// TestTheTestsStartWithTheNamedVariablesAlone holds these to).
 const sharedBoxTestsRunnerVariables = swiftEngineSharedVariable + " " + swiftEngineLayerVariable
 
-// sharedBoxRunnerVariablesBlock takes every other variable of Loom's runner, `LOOM_` and the rest of its name, out of
-// the environment the tests start in, and says which it took. The runner sets some to what moves every
-// job, the Go cache's size before and after its trim and the commit the job runs at, and Go keys a test that starts a
-// process with its own environment on every variable that process reads: J-95mbxe4 reran internal/go_language/load and
-// eight more on `LOOM_CACHE_GO_BYTES`, `LOOM_CACHE_GO_BYTES_BEFORE` and `LOOM_JOB_COMMIT` alone (#d49qcjg). The rest
-// are read by steward and this script before the tests start, never by a test.
-//
-// It takes every `STEWARD_` variable out too, the job's facts the runner hands steward (the event, the candidate, its
-// base, the task, the history and what steward was built from), which steward reads before the script runs and no
-// test reads (#6mnvk9x). That is a guard, not what reran a package: a test that inherited one would have an outcome
-// that depends on which job ran it, and a rerun's why-line names every variable of the tests' environment that moved,
-// read or not, so with them kept it named variables no test reads.
-//
-// And it takes performanceBaselineVariable out, the measure's baseline under its older name, which the runner hands
-// beside `STEWARD_PREVIOUS_BASELINE`: main's last landed record, so it moves every job, and J-3f4ytc0 reran thirteen
-// packages that start processes, their binaries the last job's, with it the one variable of the tests' environment
-// that moved (#a4amf0j).
-const sharedBoxRunnerVariablesBlock = `dropped=""
+// sharedBoxTestsVariables are the variables the tests start with, each named once, the script's and the library's
+// alike (sharedBoxRunnerVariablesBlock, testsPlanEnvironment). Every other variable the script was handed stays out of
+// the tests' environment, so a variable a runner adds reaches no test until it is named here. A variable that moves
+// every job has rerun every package whose tests start processes, though no test read it: the Go cache's size and the
+// job's commit (#d49qcjg) and the measure's baseline (#a4amf0j) each did, by a key not yet named (#eamnw9x).
+const sharedBoxTestsVariables = "GOROOT" + // the pinned toolchain the script names
+	" GOTOOLCHAIN" + // local, so go never fetches another toolchain
+	" GOENV" + // off, so no account's go env file is read
+	" GOFLAGS" + // the tests' build flags (own_go_cache.TestsGoFlags), a core budget's -p among them
+	" GOMODCACHE" + // the module set the box installed for an integrate job
+	" GOPROXY" + // off beside that set
+	" GOSUMDB" + // off beside that set
+	" GOMAXPROCS" + // each test binary's threads under a core budget
+	" GOCACHE" + // the tests' Go cache (sharedBoxCacheBlock)
+	" GOCACHEPROG" + // the runner's program serving that cache, when it declares one
+	" " + own_go_cache.TestsGoCacheVariable + // the tests' share of that cache
+	" PATH" + // the tests' path (sharedBoxPathLine)
+	" PWD" + // the tree the tests run in
+	" TMPDIR" + // the tests' temporary directory
+	" HOME" + // the account's home, which the tests and the tools they start read
+	" USER" + // the account's name, which tools a test starts read
+	" LOGNAME" + // the account's name as login programs set it
+	" " + homeVariable + // the pool home steward hands its tests
+	" " + release.SwiftResolvedVariable + // the box's installed set of Swift packages
+	" " + needs.SwiftToolchainVariable + // the Swift toolchain steward hands its tests
+	" " + sharedBoxTestsRunnerVariables // the runner's two a test reads
+
+// testsKeptVariable names more variables for the tests' environment to keep, space-separated, beside
+// sharedBoxTestsVariables. It is a test's alone: a fixture that starts the script names its own environment's
+// variables in it, so its stand-ins read what it handed them. No runner sets it, and the script refuses it in a job
+// of Loom's (runnerKindFolderVariable).
+const testsKeptVariable = "COHERE_DEV_TESTS_KEPT"
+
+// runnerKindFolderVariable is the folder of its kind Loom's runner sets in every job's environment, and no test sets:
+// the script and the library refuse to start the tests when it is set beside testsKeptVariable, so a fixture's escape
+// can never widen a real job's tests.
+const runnerKindFolderVariable = "LOOM_KIND_FOLDER"
+
+// sharedBoxRunnerVariablesBlock takes every variable but those sharedBoxTestsVariables and testsKeptVariable name out
+// of the environment the tests start in, and says which it took, refusing first when testsKeptVariable is set in a
+// job of Loom's (runnerKindFolderVariable). Each is taken out of the environment and kept as the script's own
+// variable, never unset, so the script still reads what it was handed after this, the core budget and the box's
+// beside among them (boxCoreBudgetVariable, boxBesideVariable), and a variable bash holds read-only, which unset
+// refuses under set -e, is taken out as any other. The script's own Go settings, exported before this, are named, and
+// the gates it exports after it (macBoxTestsGatesLine) reach the tests as it exports them.
+const sharedBoxRunnerVariablesBlock = `if [ -n "${` + testsKeptVariable + `+set}" ] &&
+  [ -n "${` + runnerKindFolderVariable + `+set}" ]; then
+  refuse "` + testsKeptVariable + ` keeps variables for a test's own fixture, and ` + runnerKindFolderVariable +
+	` says this is a job of Loom's runner, whose tests start with the named variables alone"
+fi
+dropped=""
 for name in $(compgen -e | LC_ALL=C sort); do
-  case "$name" in
-  LOOM_*) case " ` + sharedBoxTestsRunnerVariables + ` " in *" $name "*) continue ;; esac ;;
-  STEWARD_* | ` + performanceBaselineVariable + `) ;;
-  *) continue ;;
-  esac
-  unset "$name"; dropped="$dropped $name"
+  case " ` + sharedBoxTestsVariables + ` ${` + testsKeptVariable + `:-} " in *" $name "*) continue ;; esac
+  export -n "$name"; dropped="$dropped $name"
 done
 [ -z "$dropped" ] || echo "` + boxDroppedMarker + `${dropped# }"
 `
