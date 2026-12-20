@@ -31,7 +31,7 @@
 //
 // # Where the port can't follow upstream's unwrap
 //
-// The comparison is of the port's scopes, not upstream's, and three paths are measured where the port's scopes
+// The comparison is of the port's scopes, not upstream's, and four paths are measured where the port's scopes
 // would call an unwrap unchanged that upstream changes. Each is answered Undecided, with its path and what
 // retires it in the reason, never guessed:
 //
@@ -47,6 +47,12 @@
 //     closure's capture only when its body captures the value, so freezing the closure may leave the value
 //     mutable for that call; the port freezes every value a closure reads. Retires with #qgzpt6a's
 //     function-expression effects.
+//   - The memo's value is handed to a hook whose argument also reads the hook's own result, as
+//     `const form = useForm({ fields, onSubmit() { send(form.values) } })` does. That result is a context binding,
+//     and a later call that may mutate it, `properties.children?.(form)`, grows the unfrozen value's range with it,
+//     so upstream stops memoizing the value; the port's ranges stop at the hook. Measured on www's Structure, where
+//     two forms memoize their linked fields this way, and in 1.0.0 the same whatever the value is: a `.map`
+//     result, a call, an array, an object. Retires with #qgzpt6a's function-expression effects.
 //
 // Measured on www's own files and Structure in ahra against upstream 1.0.0's unwrap of every compiled memo:
 // without the paths, ten sites read Identical where upstream's memoization changes; with them, none do, and 19 of
@@ -64,6 +70,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	utilsreact "github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/modules/static_single_assignment"
@@ -147,12 +154,20 @@ func UnwrapPreservesMemoization(ruleContext rule.Context, compilation Compilatio
 	if gap := unmodelledUnwrapPath(lowered, before, memoId, shape); gap != "" {
 		return undecidedUnwrap(gap)
 	}
+	if gap := handedToSelfReadingHook(ruleContext, compilation.Root, call); gap != "" {
+		return undecidedUnwrap(gap)
+	}
 	if findings := ValidatePreservedManualMemoizationWithPruned(afterPipeline.tree, after, afterPipeline.scopes,
 		afterPipeline.dependencies, afterPipeline.prunedByChain); len(findings) > 0 {
 		return UnwrapVerdict{State: UnwrapDifferent, Reason: "unwrapped, another memo in the function fails " +
 			"the compiler's preservation check, so it bails on the whole function"}
 	}
-	return compareMemoization(ruleContext, before, beforePipeline, beforeMemoization, after, afterPipeline, memoId)
+	verdict := compareMemoization(ruleContext, before, beforePipeline, beforeMemoization, after, afterPipeline, memoId)
+	if verdict.State == UnwrapIdentical && dependencyHoldsOptionalChain(call) {
+		return UnwrapVerdict{State: UnwrapSameChecks, Reason: "a dependency is an optional chain, which upstream " +
+			"keeps as a statement of its own while the memo holds it, and the unwrap takes away"}
+	}
+	return verdict
 }
 
 // compareMemoization is the verdict on two runs of the pipeline over copies of one lowering, before with memo
@@ -466,6 +481,113 @@ func unmodelledUnwrapPath(lowered *Function, function *Function, memoId int, sha
 			"function-expression effects"
 	}
 	return ""
+}
+
+// dependencyHoldsOptionalChain reports whether call's dependency array holds an optional chain, `[theme?.Table]`.
+// Upstream lowers each dependency for the memo's markers, and an optional chain is a branch dead-code elimination
+// keeps, so the compiled function evaluates it once more as a statement of its own, `theme?.Table;`, where the
+// source the unwrap leaves has none: the same cache checks, other code, which is SameChecks. The port's unwrap takes
+// the markers off one lowering and keeps the branch on both sides, so its two trees match. Measured in 1.0.0 on a
+// chain read once and on one read again inside the factory.
+func dependencyHoldsOptionalChain(call *ast.Node) bool {
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil || len(arguments.Nodes) < 2 {
+		return false
+	}
+	held := false
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Flags&ast.NodeFlagsOptionalChain != 0 {
+			held = true
+		}
+		return held || node.ForEachChild(visit)
+	}
+	visit(arguments.Nodes[1])
+	return held
+}
+
+// handedToSelfReadingHook is why the port can't follow the unwrap of call when its value is handed to a hook whose
+// argument also reads the hook's own result (the fourth path in the package comment), or empty. The value is
+// handed on where the call itself, or a read of the `const` it initializes, sits anywhere in a hook call's
+// arguments, callbacks included, and the hook's result is the binding, or a name in the binding pattern, its call
+// initializes.
+func handedToSelfReadingHook(ruleContext rule.Context, root *ast.Node, call *ast.Node) string {
+	if ruleContext.TypeChecker == nil {
+		return "the file has no type checker to tell which binding each read names"
+	}
+	typeChecker := ruleContext.TypeChecker
+	sites := []*ast.Node{call}
+	parent := utilsreact.SkipParenthesesUpward(call)
+	var memoSymbol *ast.Symbol
+	if parent != nil && parent.Kind == ast.KindVariableDeclaration && parent.Name() != nil &&
+		parent.Name().Kind == ast.KindIdentifier {
+		memoSymbol = typeChecker.GetSymbolAtLocation(parent.Name())
+	}
+	var collect func(node *ast.Node) bool
+	collect = func(node *ast.Node) bool {
+		if memoSymbol != nil && node.Kind == ast.KindIdentifier && node != parent.Name() &&
+			typeChecker.GetSymbolAtLocation(node) == memoSymbol {
+			sites = append(sites, node)
+		}
+		return node.ForEachChild(collect)
+	}
+	root.ForEachChild(collect)
+
+	for _, site := range sites {
+		for current := site; current != nil && current != root; current = current.Parent {
+			hookCall := current.Parent
+			if hookCall == nil || hookCall.Kind != ast.KindCallExpression ||
+				hookCall.AsCallExpression().Expression == current {
+				continue
+			}
+			hook := hookNameOfCallee(hookCall.AsCallExpression().Expression)
+			if hook == "" || !hookArgumentsReadResult(typeChecker, hookCall) {
+				continue
+			}
+			return "the memo's value is handed to `" + hook + "`, whose argument also reads the hook's own result, " +
+				"so upstream lets a later call that may mutate that result grow the unfrozen value's range with it; " +
+				"the port's ranges stop at the hook, and this retires with #qgzpt6a's function-expression effects"
+		}
+	}
+	return ""
+}
+
+// hookArgumentsReadResult reports whether hookCall's arguments read a name the binding its call initializes
+// declares: `const form = useForm({ onSubmit() { form.reset() } })`.
+func hookArgumentsReadResult(typeChecker *checker.Checker, hookCall *ast.Node) bool {
+	declaration := utilsreact.SkipParenthesesUpward(hookCall)
+	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || declaration.Name() == nil {
+		return false
+	}
+	results := map[*ast.Symbol]bool{}
+	var declare func(node *ast.Node) bool
+	declare = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier {
+			if symbol := typeChecker.GetSymbolAtLocation(node); symbol != nil {
+				results[symbol] = true
+			}
+		}
+		return node.ForEachChild(declare)
+	}
+	if name := declaration.Name(); name.Kind == ast.KindIdentifier {
+		declare(name)
+	} else {
+		name.ForEachChild(declare)
+	}
+	read := false
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier && results[typeChecker.GetSymbolAtLocation(node)] {
+			read = true
+		}
+		return read || node.ForEachChild(visit)
+	}
+	for _, argument := range hookCall.AsCallExpression().Arguments.Nodes {
+		if visit(argument) {
+			return true
+		}
+	}
+	return false
 }
 
 // soleClosureOverContext is the name of a context binding the factory closes over and no other closure in the

@@ -468,6 +468,7 @@ var Rows = slices.Concat(
 		{Name: "structure/react-hook-no-any-type"},
 		{Name: "structure/react-hook-no-destructuring"},
 		{Name: "structure/react-hook-no-properties-in-dependencies"},
+		{Name: "structure/react-hook-no-redundant-memoization"},
 		{Name: "structure/react-hook-require-effect-comment"},
 		{Name: "structure/react-hook-require-result-naming"},
 		{Name: "structure/storage-no-direct-local-storage"},

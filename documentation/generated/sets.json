@@ -588,7 +588,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 388,
+        "rulesOn": 389,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -972,6 +972,7 @@
                 "structure/react-hook-no-any-type",
                 "structure/react-hook-no-destructuring",
                 "structure/react-hook-no-properties-in-dependencies",
+                "structure/react-hook-no-redundant-memoization",
                 "structure/react-hook-require-effect-comment",
                 "symbol-description",
                 "unicode-bom",
@@ -2167,13 +2168,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 440,
+        "rulesOn": 441,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 146,
+            "written": 147,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2230,13 +2231,13 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 493,
+        "rulesOn": 494,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 199,
+            "written": 200,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2336,13 +2337,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 493,
+        "rulesOn": 494,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 199,
+            "written": 200,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -3137,13 +3138,13 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 478,
+        "rulesOn": 479,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 184,
+            "written": 185,
             "consumers": [
                 {
                     "chain": "the Structure chain",

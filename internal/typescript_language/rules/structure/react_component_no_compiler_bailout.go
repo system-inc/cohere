@@ -95,12 +95,8 @@ var ReactComponentNoCompilerBailout = rule.Rule[rule.NoOptions]{
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
-			return nil
-		}
-		reactCompiler := next_configuration.ReactCompilerFor(ruleContext.Program, ruleContext.SourceFile)
-		if reactCompiler.State == next_configuration.ReactCompilerOff ||
-			next_configuration.ServerComponentsOnly(ruleContext.Program, ruleContext.SourceFile) {
+		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil ||
+			!reactCompilerCompilesFile(ruleContext.Program, ruleContext.SourceFile) {
 			return nil
 		}
 		judge := func(node *ast.Node) {

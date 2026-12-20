@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "structure/react-hook-no-redundant-memoization"
+    },
+    "messages": {
+        "redundantMemoization": {
+            "text": "React Compiler already memoizes this value on the same dependencies, so `{{hook}}` adds nothing: the compiled component is the same without it. Write the value in its place."
+        }
+    }
+}

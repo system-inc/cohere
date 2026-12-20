@@ -293,6 +293,7 @@
         "structure/react-hook-no-any-type": "error",
         "structure/react-hook-no-destructuring": "error",
         "structure/react-hook-no-properties-in-dependencies": "error",
+        "structure/react-hook-no-redundant-memoization": "error",
         "structure/react-hook-require-effect-comment": "error",
         "structure/react-hook-require-result-naming": "error",
         "structure/storage-no-direct-local-storage": "error",

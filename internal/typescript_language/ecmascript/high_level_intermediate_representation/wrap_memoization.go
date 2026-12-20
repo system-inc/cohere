@@ -108,6 +108,14 @@ func WrapPreservesMemoization(ruleContext rule.Context, compilation CompilationV
 	}
 	// As written, the function's own memos pass the preservation check, or hir.Compilation would read it Bailed;
 	// wrapped, the new memo, or another one beside it, may not, and then upstream bails on the whole function.
+	//
+	// No row reaches this check, and it is kept because upstream bails when it fails, so dropping it could only cost a
+	// missed quiet. Tried on a value an effect reads, wrapped beside a sibling memo or callback whose dependencies
+	// read the newly wrapped value: as written, through a path of it, wrapping it in an object, and with the value or
+	// its array mutated after the sibling. Each reads Identical, a scope change, or Undecided by the closure path above
+	// first, and none changes with this check dropped. What does reach it is a wrap naming fewer dependencies than
+	// its value reads: with the wrap's array emptied, seven rows fail it. The dependencies come from what
+	// exhaustive-deps would ask for, so a real shape would need that rule to ask for less than the compiler infers.
 	if findings := ValidatePreservedManualMemoizationWithPruned(beforePipeline.tree, before, beforePipeline.scopes,
 		beforePipeline.dependencies, beforePipeline.prunedByChain); len(findings) > 0 {
 		return UnwrapVerdict{State: UnwrapDifferent, Reason: "wrapped, a memo in the function fails the " +
