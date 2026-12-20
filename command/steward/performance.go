@@ -6,20 +6,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
-	"github.com/system-inc/cohere/modules/jsonc"
 	measuresettings "github.com/system-inc/cohere/steward"
 	"github.com/system-inc/steward-go/source/steward"
 )
@@ -91,84 +88,6 @@ const performanceScratch = macBoxScratch + "/performance"
 // script's rows and its directory under the script's scratch, copied once on Shackler and kept. Where it holds
 // TypeScript is read from its own `.gitmodules`, as the merge's is.
 const performanceReferenceTree = "reference"
-
-// measureFileName is the file the reference is read from, as its refusals name it, from the repository's root.
-const measureFileName = "steward/Measure.jsonc"
-
-// measureReferenceKeys are the keys Measure.jsonc's reference holds, all of them and nothing else: a key steward
-// doesn't know may be one Loom reads, so the file is refused rather than read in part.
-var measureReferenceKeys = []string{"tag", "tagObject", "commit", "pins"}
-
-// measureReferenceTag is the reference's tag as Measure.jsonc may name it: performance/ and its version, in letters,
-// digits, dots, underscores and dashes, so the script reads it back as one word between its quotes.
-var measureReferenceTag = regexp.MustCompile(`^performance/[0-9A-Za-z._-]+$`)
-
-// measureReference is the reference steward/Measure.jsonc names, as steward's binary embeds it, read once
-// (measureReferenceOf). Every road reads it before it resolves the reference (performanceReferenceIn), so a file that
-// doesn't read refuses there, in its own words, and nothing is measured.
-var measureReference = sync.OnceValues(func() (performanceReferenceRecord, error) {
-	return measureReferenceOf(measuresettings.MeasureFile())
-})
-
-// measureReferenceOf reads contents, a Measure.jsonc, into the reference it names: its tag and the commit the tag
-// peels to. It reads strictly, as Loom does: the file holds reference alone, the reference exactly
-// measureReferenceKeys, its tag measureReferenceTag, its tagObject and commit whole commits, and each of its pins a
-// path and a whole commit. Anything else is refused, naming what, never read as a default.
-func measureReferenceOf(contents []byte) (performanceReferenceRecord, error) {
-	refused := func(format string, arguments ...any) (performanceReferenceRecord, error) {
-		return performanceReferenceRecord{}, fmt.Errorf(measureFileName+" doesn't read: "+format, arguments...)
-	}
-	standard, standardError := jsonc.Standardize(contents)
-	if standardError != nil {
-		return refused("%v", standardError)
-	}
-	members, membersError := jsonc.ObjectMembers(standard, "the file")
-	if membersError != nil {
-		return refused("%v", membersError)
-	}
-	if _, found := members["reference"]; !found || len(members) != 1 {
-		return refused("it holds %s, where it holds reference alone", strings.Join(slices.Sorted(maps.Keys(members)),
-			", "))
-	}
-	reference, referenceError := jsonc.ObjectMembers(members["reference"], "its reference")
-	if referenceError != nil {
-		return refused("%v", referenceError)
-	}
-	if keys := slices.Sorted(maps.Keys(reference)); !slices.Equal(keys, slices.Sorted(slices.Values(
-		measureReferenceKeys))) {
-		return refused("its reference holds %s, where it holds %s", strings.Join(keys, ", "),
-			strings.Join(measureReferenceKeys, ", "))
-	}
-	said := map[string]string{}
-	for _, key := range []string{"tag", "tagObject", "commit"} {
-		var value string
-		if decodeError := json.Unmarshal(reference[key], &value); decodeError != nil {
-			return refused("its reference's %s is %s, not a string", key, reference[key])
-		}
-		said[key] = value
-	}
-	if !measureReferenceTag.MatchString(said["tag"]) {
-		return refused("its reference's tag is %q, where a tag is performance/ and its version", said["tag"])
-	}
-	for _, key := range []string{"tagObject", "commit"} {
-		if !fullCommit.MatchString(said[key]) {
-			return refused("its reference's %s is %q, not a whole commit's 40 hex digits", key, said[key])
-		}
-	}
-	pins, pinsError := jsonc.ObjectMembers(reference["pins"], "its reference's pins")
-	if pinsError != nil {
-		return refused("%v", pinsError)
-	}
-	for _, path := range slices.Sorted(maps.Keys(pins)) {
-		var pin string
-		if decodeError := json.Unmarshal(pins[path], &pin); decodeError != nil || path == "" ||
-			!fullCommit.MatchString(pin) {
-			return refused("its reference pins %q at %s, where a pin is a path and a whole commit's 40 hex digits",
-				path, pins[path])
-		}
-	}
-	return performanceReferenceRecord{Tag: said["tag"], Commit: said["commit"]}, nil
-}
 
 // performanceReferenceVariable names another commit in the place of the one Measure.jsonc names, for a test: no
 // test's repository can hold the tag's own commit, so the integrate job's tests tag one of their own and name it here.
@@ -258,10 +177,11 @@ const performanceCpuSampleLine = `cpuSample() {
 
 // performanceScript is what Shackler runs, from the steward that runs it rather than from the tree it measures, so
 // no branch can change how it is measured, naming the reference by referenceTag, the tag Measure.jsonc names, which
-// measureReferenceTag holds to one word. Its arguments are the commit, the commit the tag peels to, resolved in Go
-// (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm rounds, where the commit
-// and the reference each hold TypeScript, read and checked in Go (compilerPin), so the script reads no path of its
-// own, and, from the integrate job alone, main's binary's sha256 (performanceArguments). It works only under
+// its reader holds to one word (measuresettings.MeasureReference). Its arguments are the commit, the commit the tag
+// peels to, resolved in Go (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm
+// rounds, where the commit and the reference each hold TypeScript, read and checked in Go (compilerPin), so the
+// script reads no path of its own, and, from the integrate job alone, main's binary's sha256 (performanceArguments).
+// It works only under
 // performanceScratch:
 //
 //   - It waits for her mirror to hold the commit (macBoxMirrorReads).
@@ -1028,7 +948,7 @@ func measure(arguments []string) int {
 		return 2
 	}
 	// The reference is resolved from the repository the commit was read in, before Shackler is asked.
-	named, namedError := measureReference()
+	named, namedError := measuresettings.MeasureReference()
 	if namedError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", namedError)
 		return 1
@@ -1160,20 +1080,20 @@ type performanceStore struct {
 	repository string
 }
 
-// performanceReferenceIn resolves the tag Measure.jsonc names (measureReference), `refs/tags/<tag>^{commit}`, in the
-// first of stores that holds it, read through git, and reads where the commit it peels to holds TypeScript, from that
-// commit's own `.gitmodules` in repository, which holds every store's objects, held to its gitlink as the merge's is
-// (compilerPin). A Measure.jsonc that doesn't read is refused first, in its own words. The tag is never trusted: one
-// that peels to any commit but the one Measure.jsonc names, or the one performanceReferenceVariable names in its
-// place, is refused, naming both. When no store holds it, the refusal names each store and whether it exists, and ends
-// on owed, who owes the tag and whose red it isn't.
+// performanceReferenceIn resolves the tag Measure.jsonc names (measuresettings.MeasureReference),
+// `refs/tags/<tag>^{commit}`, in the first of stores that holds it, read through git, and reads where the commit it
+// peels to holds TypeScript, from that commit's own `.gitmodules` in repository, which holds every store's objects,
+// held to its gitlink as the merge's is (compilerPin). A Measure.jsonc that doesn't read is refused first, in its own
+// words. The tag is never trusted: one that peels to any commit but the one Measure.jsonc names, or the one
+// performanceReferenceVariable names in its place, is refused, naming both. When no store holds it, the refusal names
+// each store and whether it exists, and ends on owed, who owes the tag and whose red it isn't.
 func performanceReferenceIn(
 	git gitReader,
 	repository string,
 	stores []performanceStore,
 	owed string,
 ) (performanceReferenceResolved, string) {
-	named, namedError := measureReference()
+	named, namedError := measuresettings.MeasureReference()
 	if namedError != nil {
 		return performanceReferenceResolved{}, namedError.Error()
 	}

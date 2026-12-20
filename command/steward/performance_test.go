@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	measuresettings "github.com/system-inc/cohere/steward"
 )
 
 // performanceFixture is `steward measure` run in a worktree that holds no repository: git answers from a recorded
@@ -198,7 +199,7 @@ func shacklerSays(coldWalls []int64) string {
 	run("cold", performanceReferenceTree, "2", 4000, 1, 7)
 	// Ignored: a Measure.jsonc that doesn't read leaves the tag empty here, and a test that reads the reference fails
 	// naming why (measuredReference), as a measurement refuses at its reference before it reads what Shackler said.
-	reference, _ := measureReference()
+	reference, _ := measuresettings.MeasureReference()
 	say("phase cold-%s 17100", reference.Tag)
 	run("warm", "root", "fill", 9000, 0, 0)
 	for round := 1; round <= performanceWarmRounds; round++ {

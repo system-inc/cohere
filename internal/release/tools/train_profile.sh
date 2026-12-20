@@ -3,8 +3,8 @@
 # with, made here from fixed training trees and never by hand. A profile from a tree the benchmarks time fits the
 # binary to the benchmark and writes a fitted gain into the record, so it trains on Adamic and Loom alone, named with
 # their commits below. Excluded, because they are timed: cohere's root, which the bar row and bench/ measure; the
-# reference tag performance/2026-12-12, which every landing's performance record times; and ahra, which bench/
-# measures. A third held-out tree may be added beside the two, a pin of its own, once one is chosen that nothing
+# reference, the tag steward/Measure.jsonc names, which every landing's performance record times; and ahra, which
+# bench/ measures. A third held-out tree may be added beside the two, a pin of its own, once one is chosen that nothing
 # times. #b2t9xmf measured a held-out profile, B2, against one fitted to the root's own bar row: the held-out one took
 # as much off the root, 0.85 user-s of 38.3 (p < 0.001).
 #
@@ -45,8 +45,10 @@ fail() {
 # it, since it changes every profile made after it.
 adamicCommit=217863c10426a4a9e03f74cefb9d789721d45d3f
 loomCommit=9510c6baddda7b04f1ac4fa5f927d627f9a01cb3
-# The reference tag, whose commit every landing's performance record times (command/steward/performance.go), is
-# refused as the commit trained, since cohere at that commit would be the tree the record times. Its commit is read
+# The reference tag, whose commit every landing's performance record times, is refused as the commit trained, since
+# cohere at that commit would be the tree the record times. It is the tag steward/Measure.jsonc names, written here
+# since a shell script reads no JSON, and held equal to it by internal/release/packaging's
+# TestTheProfileScriptRefusesTheTagMeasureJsoncNames, so a refresh that moves one alone is red. Its commit is read
 # from the tag, which a ruleset keeps from ever moving, so it is never written down here, and a checkout without the
 # tag refuses rather than train unchecked.
 referenceTag=performance/2026-12-12

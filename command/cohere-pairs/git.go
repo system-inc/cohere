@@ -59,22 +59,24 @@ func commitExists(repository string, commit string) error {
 	return missingCommitRefusal(repository, commit, shallow, catFileError)
 }
 
-// referenceCommitOf is the commit referenceTag names in repository, the private copy of cohere, as `git rev-parse`
-// peels the tag, refusing when the copy holds no such tag.
+// referenceCommitOf is the commit the reference's tag names in repository, the private copy of cohere, as `git
+// rev-parse` peels the tag, refusing when the copy holds no such tag. The tag is the one steward/Measure.jsonc names
+// (measureReference).
 func referenceCommitOf(repository string) (string, error) {
 	commit, revParseError := gitOutput(repository, "rev-parse", "--verify", "--end-of-options",
-		"refs/tags/"+referenceTag+"^{commit}")
+		"refs/tags/"+measureReference.Tag+"^{commit}")
 	if revParseError != nil {
 		return "", missingReferenceRefusal(repository, revParseError)
 	}
 	return commit, nil
 }
 
-// missingReferenceRefusal is the refusal of a copy of cohere that holds no referenceTag, as `git rev-parse` refused it
-// with revParseError. The copy holds every tag its source does, so the source is the one to fetch it into.
+// missingReferenceRefusal is the refusal of a copy of cohere that holds no reference tag, as `git rev-parse` refused
+// it with revParseError. The copy holds every tag its source does, so the source is the one to fetch it into.
 func missingReferenceRefusal(repository string, revParseError error) error {
 	return fmt.Errorf("%s holds no tag %s, the reference corpus's commit: fetch it into the cohere source the copy "+
-		"came from (`git fetch origin tag %s`): %w", repository, referenceTag, referenceTag, revParseError)
+		"came from (`git fetch origin tag %s`): %w", repository, measureReference.Tag, measureReference.Tag,
+		revParseError)
 }
 
 // missingCommitRefusal is the refusal of a repository that does not hold commit, as `git cat-file -e` refused it with
