@@ -45,6 +45,16 @@ func (fixture *repositoryFixture) sharedAt(path string, pin string) string {
 	return shared
 }
 
+// makeNamedWorktrees makes each named worktree in turn, failing the test unless each is made.
+func (fixture *repositoryFixture) makeNamedWorktrees(names ...string) {
+	fixture.test.Helper()
+	for _, name := range names {
+		if _, standardError, code := fixture.namedWorktree(fixture.repository, name); code != 0 {
+			fixture.test.Fatalf("making the worktree %s exited %d:\n%s", name, code, standardError)
+		}
+	}
+}
+
 // sharedPins is each folder the fixture's shared folder holds for the library, by name: a pin or a making folder.
 func (fixture *repositoryFixture) sharedPins() []string {
 	fixture.test.Helper()
