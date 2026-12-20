@@ -10,6 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/high_level_intermediate_representation"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/next_configuration"
 	"github.com/system-inc/cohere/policy"
@@ -243,7 +244,8 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 		// Different: the memo is load-bearing.
 		return reactHookNoRedundantMemoizationSite{}
 	}
-	if refused := reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext, call, hook); refused != "" {
+	if refused := reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext, call, hook,
+		compilation.Root); refused != "" {
 		return reactHookNoRedundantMemoizationSite{state: reactHookNoRedundantMemoizationGap, reason: refused}
 	}
 	edits, why := reactHookNoRedundantMemoizationUnwrapOf(ruleContext, call, hook)
@@ -272,11 +274,15 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 //     holding a function, a component made during render, which react/no-unstable-nested-components,
 //     structure/react-component-no-const-assignment and react/no-multi-comp refuse. Under the compiler the memo
 //     changes nothing, but those rules don't know the compiler.
+//   - A value that isn't a primitive, read by its identity as another hook's dependency or as a `value` attribute:
+//     unwrapped, it is made during render, which react-hooks/exhaustive-deps' construction finding and
+//     react/jsx-no-constructed-context-values report unless their own wrap of it reads Identical. That wrap asks for
+//     the dependencies exhaustive-deps would, not the author's, so the two verdicts can part.
 //
 // Each test is wider than the rule it stands for, so it errs toward a gap and never toward a fix another rule then
 // reports.
 func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, call *ast.Node,
-	hook reactHookNoRedundantMemoizationHook) string {
+	hook reactHookNoRedundantMemoizationHook, root *ast.Node) string {
 	arguments := call.AsCallExpression().Arguments
 	if arguments == nil || len(arguments.Nodes) == 0 {
 		return ""
@@ -315,7 +321,75 @@ func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, c
 		return "unwrapped, it would leave `" + name + "` a component made during render, which " +
 			"react/no-unstable-nested-components and structure/react-component-no-const-assignment refuse"
 	}
+	if !reactHookNoRedundantMemoizationPrimitive(ruleContext.TypeChecker.GetTypeAtLocation(declaration.Name())) {
+		if read := reactHookNoRedundantMemoizationReadAsIdentity(ruleContext, root, declaration); read != "" {
+			return "unwrapped, `" + name + "` would be made during render and is read as " + read + ", which " +
+				"react-hooks/exhaustive-deps or react/jsx-no-constructed-context-values may report"
+		}
+	}
 	return ""
+}
+
+// reactHookNoRedundantMemoizationPrimitive reports whether every type a value may hold is a primitive, which no
+// rule judging a value made during render reports, since one equal to the last is the same value.
+func reactHookNoRedundantMemoizationPrimitive(valueType *checker.Type) bool {
+	if valueType == nil {
+		return false
+	}
+	flags := checker.FlagsOfType(valueType)
+	if flags&checker.TypeFlagsUnion != 0 {
+		for _, member := range valueType.Types() {
+			if !reactHookNoRedundantMemoizationPrimitive(member) {
+				return false
+			}
+		}
+		return true
+	}
+	return flags&(checker.TypeFlagsStringLike|checker.TypeFlagsNumberLike|checker.TypeFlagsBooleanLike|
+		checker.TypeFlagsBigIntLike|checker.TypeFlagsESSymbolLike|checker.TypeFlagsNull|checker.TypeFlagsUndefined|
+		checker.TypeFlagsVoid) != 0
+}
+
+// reactHookNoRedundantMemoizationReadAsIdentity is where root reads declaration's binding by its identity, as a
+// dependency in a hook's dependency array or as a `value` attribute, said for a reason, or empty. There, a value
+// made during render is one react-hooks/exhaustive-deps' construction finding and
+// react/jsx-no-constructed-context-values report, and they go quiet only where their own wrap of it reads Identical,
+// which this rule can't ask before the unwrap is made.
+func reactHookNoRedundantMemoizationReadAsIdentity(ruleContext rule.Context, root *ast.Node,
+	declaration *ast.Node) string {
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name())
+	if symbol == nil {
+		return ""
+	}
+	read := ""
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier && node != declaration.Name() &&
+			ruleContext.TypeChecker.GetSymbolAtLocation(node) == symbol {
+			parent := react.SkipParenthesesUpward(node)
+			switch {
+			case parent != nil && parent.Kind == ast.KindArrayLiteralExpression && parent.Parent != nil &&
+				parent.Parent.Kind == ast.KindCallExpression:
+				callee := ast.SkipParentheses(parent.Parent.AsCallExpression().Expression)
+				hook := ""
+				switch callee.Kind {
+				case ast.KindIdentifier:
+					hook = callee.Text()
+				case ast.KindPropertyAccessExpression:
+					hook = callee.AsPropertyAccessExpression().Name().Text()
+				}
+				if react.IsCompilerHookName(hook) {
+					read = "a dependency of `" + hook + "`"
+				}
+			case parent != nil && parent.Kind == ast.KindJsxExpression && parent.Parent != nil &&
+				parent.Parent.Kind == ast.KindJsxAttribute && parent.Parent.Name().Text() == "value":
+				read = "a `value` attribute"
+			}
+		}
+		return read != "" || node.ForEachChild(visit)
+	}
+	root.ForEachChild(visit)
+	return read
 }
 
 // reactHookNoRedundantMemoizationExemptAlias is the name dependency reads when it is a `const` declared as a plain

@@ -35,6 +35,7 @@ const redundantMemoizationReact = `declare module 'react' {
     export function useMemo<T>(compute: () => T, dependencies: readonly unknown[]): T;
     export function useCallback<T extends Function>(callback: T, dependencies: readonly unknown[]): T;
     export function memo<T>(component: T): T;
+    export function useEffect(effect: () => void, dependencies?: readonly unknown[]): void;
     const React: {
         useState: typeof useState;
         useMemo: typeof useMemo;
@@ -421,6 +422,47 @@ export function Axis(properties: { timeInterval: number; label: string }) {
 			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, its dependency array would no longer read " +
 				"`timeInterval`": 1,
 		},
+	},
+	{
+		// Upstream: Identical, but unwrapped, `values` is an array made during render that an effect's dependency
+		// array reads, which react-hooks/exhaustive-deps' construction finding reports unless its own wrap reads
+		// Identical.
+		name: "an unwrap that would leave a construction another hook depends on",
+		source: `import { useEffect, useMemo } from 'react';
+export function Ticker(properties: { first: number; onTick: (values: number[]) => void }) {
+    const values = useMemo(() => [properties.first], [properties.first]);
+    useEffect(() => {
+        properties.onTick(values);
+    }, [properties, values]);
+    return <p>{values.length}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "3:20 unwrapped, `values` would be made during render and is read as " +
+				"a dependency of `useEffect`": 1,
+		},
+	},
+	{
+		// Upstream: Identical. A number another hook depends on is the same value when it is equal, so it is fixed.
+		name: "a primitive another hook depends on",
+		source: `import { useEffect, useMemo } from 'react';
+export function Ticker(properties: { first: number; onTick: (total: number) => void }) {
+    const total = useMemo(() => properties.first * 2, [properties.first]);
+    useEffect(() => {
+        properties.onTick(total);
+    }, [properties, total]);
+    return <p>{total}</p>;
+}
+`,
+		fixed: `import { useEffect } from 'react';
+export function Ticker(properties: { first: number; onTick: (total: number) => void }) {
+    const total = properties.first * 2;
+    useEffect(() => {
+        properties.onTick(total);
+    }, [properties, total]);
+    return <p>{total}</p>;
+}
+`,
 	},
 	{
 		// Upstream: Identical, so a property read under another name is no alias and is fixed.
