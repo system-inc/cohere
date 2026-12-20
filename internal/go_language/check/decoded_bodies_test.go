@@ -148,7 +148,7 @@ func TestASharedBodysHitReadsItsOwnRecordsExportData(test *testing.T) {
 	exportData := []byte("windows's own export data of user")
 	digest := exportDataDigest(exportData)
 	store := fixture.windows.caching.Store
-	if putError := store.Put(exportDataKey(digest), exportData); putError != nil {
+	if putError := store.PutContent(exportDataKey(digest), exportData); putError != nil {
 		test.Fatal(putError)
 	}
 	record.ExportData = digest

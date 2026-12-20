@@ -55,7 +55,8 @@ func TestARunWithNoExtraBuildNeverReadsCold(test *testing.T) {
 	test.Parallel()
 
 	root := copyFixture(test, filepath.Join("testdata", "clean"))
-	if makeError := os.MkdirAll(filepath.Join(projectStoreDirectory(root), "packs"), 0o755); makeError != nil {
+	packs := filepath.Join(identityStoreDirectory(root, ownIdentity(test)), "packs")
+	if makeError := os.MkdirAll(packs, 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
 	_, stream := runOverConfigured(test, root, exitClean, packingLater(test.TempDir()))

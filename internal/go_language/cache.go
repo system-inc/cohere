@@ -131,8 +131,14 @@ func lintCache(
 	if noCache {
 		return &check.Caching{StandardLibrary: standardLibrary, CgoToolchain: cgoToolchain(values)}, nil
 	}
+	store := cache.Open(request.projectCacheDirectory(), identity, stamps)
+	// Marked as the build opens its store, before its load reads or its save writes anything there, so a sweep by
+	// another executable's run reads this identity as just used, and keeps its directory while the run uses it
+	// (cache.Store.RemoveOtherIdentities).
+	// Ignored: an identity left unmarked reads as used when its newest pack was, and the next run marks it again.
+	_ = store.MarkIdentityUsed()
 	return &check.Caching{
-		Store:           cache.Open(request.projectCacheDirectory(), stamps),
+		Store:           store,
 		ExtraInputs:     newStaticcheckConfigurationInputs().inputs,
 		Context:         projectCacheContext(identity, values, enabled),
 		StandardLibrary: standardLibrary,

@@ -54,6 +54,10 @@ func testCaching(test *testing.T, rules []rule.Rule) *Caching {
 	return cachingAt(test.TempDir(), rules)
 }
 
+// testsExecutable is the executable identity of the tests' caches (cachingAt), unless a test names another: it names
+// the directory of their store's entries (cache.Open) and of their packs.
+const testsExecutable = "check tests"
+
 // cachingAt is a cache in directory, keyed for rules as testCaching keys one, so another process of the test binary
 // can read and write the same entries.
 func cachingAt(directory string, rules []rule.Rule) *Caching {
@@ -63,10 +67,10 @@ func cachingAt(directory string, rules []rule.Rule) *Caching {
 	}
 	slices.Sort(names)
 	return &Caching{
-		Store: cache.Open(cache_directory.For(directory, "."), nil),
+		Store: cache.Open(cache_directory.For(directory, "."), testsExecutable, nil),
 		Context: cache.Context{
 			FormatVersion:      CacheFormatVersion,
-			ExecutableIdentity: "check tests",
+			ExecutableIdentity: testsExecutable,
 			Build:              []string{"loader=source"},
 			RuleSet:            names,
 		},

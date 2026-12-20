@@ -347,7 +347,7 @@ func TestARecordWrittenThroughWhoseHostRecordMovedIsAMiss(test *testing.T) {
 		"removed": func(test *testing.T, _ *cache.Store, key cache.Key, path string) {
 			name := key.String()
 			if removeError := os.Remove(
-				filepath.Join(path, ".cache", "cohere", "go", name[:2], name),
+				filepath.Join(identityDirectory(path, testsExecutable), name[:2], name),
 			); removeError != nil {
 				test.Fatal(removeError)
 			}

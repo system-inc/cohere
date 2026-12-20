@@ -35,7 +35,7 @@ type buildPacks struct {
 
 // open reads store's pack at place into the packs, and counts it read, missing or refused. A pack read whole is marked
 // used, in the system cache's store so its trim keeps it, and in the project's so a sweep there keeps its executable's
-// packs among the most recently used (cache.Store.RemoveOtherIdentitiesPacks).
+// directory among the most recently used (cache.Store.RemoveOtherIdentities).
 func (packs *buildPacks) open(store *cache.Store, system bool, place cache.PackPlace) {
 	read, refused := store.ReadPack(place)
 	pack := &buildPack{store: store, place: place, system: system, served: read.Entries, stamps: read.Stamps,

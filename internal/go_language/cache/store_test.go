@@ -15,13 +15,16 @@ import (
 // sampleKey is a key whose entry's path is known: its first byte names its directory.
 var sampleKey = Key{0xAB, 0xCD, 0xEF}
 
-// An entry put is got back whole, under `.cache/cohere/go/ab/abcdef...`, and the store makes nothing on disk until
-// the first Put. An empty entry is an entry.
+// sampleIdentity is the executable identity the tests' project stores are opened for.
+const sampleIdentity = "test executable"
+
+// An entry put is got back whole, under `.cache/cohere/go/identities/<identity>/ab/abcdef...`, and the store makes
+// nothing on disk until the first Put. An empty entry is an entry.
 func TestAnEntryPutIsGotBack(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(cache_directory.For(root, "."), nil)
+	store := Open(cache_directory.For(root, "."), sampleIdentity, nil)
 	if _, found := store.Get(sampleKey); found {
 		test.Fatal("an empty store had an entry")
 	}
@@ -33,7 +36,8 @@ func TestAnEntryPutIsGotBack(test *testing.T) {
 	if putError := store.Put(sampleKey, entry); putError != nil {
 		test.Fatal(putError)
 	}
-	entryPath := filepath.Join(root, ".cache", "cohere", "go", "ab", sampleKey.String())
+	entryPath := filepath.Join(root, ".cache", "cohere", "go", "identities", PackIdentity(sampleIdentity).String(),
+		"ab", sampleKey.String())
 	if _, statError := os.Stat(entryPath); statError != nil {
 		test.Errorf("the entry is not where the store keeps it: %v", statError)
 	}
@@ -68,7 +72,7 @@ func TestABrokenEntryIsAMiss(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 
-			store := Open(test.TempDir(), nil)
+			store := Open(test.TempDir(), sampleIdentity, nil)
 			if putError := store.Put(sampleKey, bytes.Repeat([]byte("entry "), 20)); putError != nil {
 				test.Fatal(putError)
 			}
@@ -104,7 +108,7 @@ func changeLastByte(path string) error {
 func TestConcurrentPutsOfOneKeyLeaveAWholeEntry(test *testing.T) {
 	test.Parallel()
 
-	store := Open(test.TempDir(), nil)
+	store := Open(test.TempDir(), sampleIdentity, nil)
 	const writers = 16
 	const size = 1 << 20
 	putErrors := make([]error, writers)
@@ -146,7 +150,7 @@ func TestAPutThatCannotWriteIsAnError(test *testing.T) {
 	if writeError := os.WriteFile(filepath.Join(root, ".cache"), nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	store := Open(cache_directory.For(root, "."), nil)
+	store := Open(cache_directory.For(root, "."), sampleIdentity, nil)
 	if putError := store.Put(sampleKey, []byte("entry")); putError == nil {
 		test.Error("a Put under a file succeeded")
 	}
@@ -160,7 +164,7 @@ func TestAPutThatCannotWriteIsAnError(test *testing.T) {
 func TestAStoreMakesEachShardDirectoryOnce(test *testing.T) {
 	test.Parallel()
 
-	store := Open(test.TempDir(), nil)
+	store := Open(test.TempDir(), sampleIdentity, nil)
 	for index := range 20 {
 		if putError := store.Put(Key{0xAB, byte(index)}, []byte("entry")); putError != nil {
 			test.Fatal(putError)
@@ -191,11 +195,11 @@ func TestAShardDirectoryRemovedUnderTheStoreIsMadeAgain(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(cache_directory.For(root, "."), nil)
+	store := Open(cache_directory.For(root, "."), sampleIdentity, nil)
 	if putError := store.Put(sampleKey, []byte("first")); putError != nil {
 		test.Fatal(putError)
 	}
-	shard := filepath.Join(root, ".cache", "cohere", "go", "ab")
+	shard := filepath.Join(root, ".cache", "cohere", "go", "identities", PackIdentity(sampleIdentity).String(), "ab")
 	if removeError := os.RemoveAll(shard); removeError != nil {
 		test.Fatal(removeError)
 	}
@@ -215,7 +219,7 @@ func TestAStoreThatMakesTheCacheDirectoryLeavesItIgnoringItself(test *testing.T)
 	test.Parallel()
 
 	root := test.TempDir()
-	store := Open(cache_directory.For(root, "."), nil)
+	store := Open(cache_directory.For(root, "."), sampleIdentity, nil)
 	if putError := store.Put(sampleKey, []byte("first")); putError != nil {
 		test.Fatal(putError)
 	}
@@ -239,7 +243,8 @@ func TestAStoreThatMakesTheCacheDirectoryLeavesItIgnoringItself(test *testing.T)
 	if createDirectoryError := os.MkdirAll(cache_directory.For(existing, "."), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	if putError := Open(cache_directory.For(existing, "."), nil).Put(sampleKey, []byte("entry")); putError != nil {
+	putError := Open(cache_directory.For(existing, "."), sampleIdentity, nil).Put(sampleKey, []byte("entry"))
+	if putError != nil {
 		test.Fatal(putError)
 	}
 	if _, statError := os.Lstat(

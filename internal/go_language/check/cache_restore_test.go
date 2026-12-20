@@ -115,7 +115,7 @@ func TestARestoreReadsTheSameHitsAsOneAtATime(test *testing.T) {
 		test.Fatal(addError)
 	}
 	aliasedName := keyed.Keys[aliased].String()
-	if removeError := os.Remove(filepath.Join(directory, ".cache", "cohere", "go", aliasedName[:2],
+	if removeError := os.Remove(filepath.Join(identityDirectory(directory, testsExecutable), aliasedName[:2],
 		aliasedName)); removeError != nil {
 		test.Fatal(removeError)
 	}

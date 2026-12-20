@@ -199,7 +199,7 @@ func TestAContradictedBuildContextRunsItsCommand(test *testing.T) {
 		test.Fatal("the build's build context is kept nowhere")
 	}
 	// Ignored: the memory store keeps everything.
-	_ = store.Keep(predicted, planted)
+	_ = store.KeepListing(predicted, planted)
 	contexts, stop := WatchBuildContexts(workspace)
 	defer stop()
 

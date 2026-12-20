@@ -30,13 +30,13 @@ const listingFormatVersion = "go-language-listing-2"
 // a listing, and the system cache's for a build context (KeepContext).
 type ListingStore interface {
 	ListingReader
-	Keep(key [sha256.Size]byte, listing []byte) error
+	KeepListing(key [sha256.Size]byte, listing []byte) error
 }
 
 // ListingReader is a ListingStore read and never written, as the run's early batch reads the project's store to start
 // no go list whose answer a load would read kept (ListEarly): the load reads and keeps through its session.
 type ListingReader interface {
-	Kept(key [sha256.Size]byte) ([]byte, bool)
+	KeptListing(key [sha256.Size]byte) ([]byte, bool)
 }
 
 // keptListing is go list's answer as the store keeps it, with what it was read from: the directories it walked for
@@ -116,7 +116,7 @@ func storedList(
 		listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 		return listed, false, listError
 	}
-	if contents, stored := listings.Kept(key); stored {
+	if contents, stored := listings.KeptListing(key); stored {
 		var kept keptListing
 		if gob.NewDecoder(bytes.NewReader(contents)).Decode(&kept) == nil {
 			fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held,
@@ -135,7 +135,7 @@ func storedList(
 	var encoded bytes.Buffer
 	if keepable && gob.NewEncoder(&encoded).Encode(kept) == nil {
 		// Ignored: a listing that cannot be kept is asked of go list again next run, which is all its keeping saves.
-		_ = listings.Keep(key, encoded.Bytes())
+		_ = listings.KeepListing(key, encoded.Bytes())
 	}
 	return listed, false, nil
 }
