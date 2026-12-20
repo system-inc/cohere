@@ -822,6 +822,12 @@
         "reason": "This is a React dependency-array hazard."
     },
     {
+        "typeScriptRule": "structure/react-hook-no-redundant-memoization",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "React Compiler memoizes React components and hooks; Swift has neither, and no compiler that memoizes a value for it."
+    },
+    {
         "typeScriptRule": "structure/react-hook-require-effect-comment",
         "verdict": "NotApplicable",
         "swiftRule": null,

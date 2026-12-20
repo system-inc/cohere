@@ -833,6 +833,7 @@ var names = []string{
 	"structure/react-hook-no-any-type",
 	"structure/react-hook-no-destructuring",
 	"structure/react-hook-no-properties-in-dependencies",
+	"structure/react-hook-no-redundant-memoization",
 	"structure/react-hook-require-effect-comment",
 	"structure/react-hook-require-result-naming",
 	"structure/storage-no-direct-local-storage",

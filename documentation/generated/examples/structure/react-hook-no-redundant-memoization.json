@@ -1,0 +1,25 @@
+{
+    "rule": "structure/react-hook-no-redundant-memoization",
+    "firing": {
+        "file": "components/Receipt.tsx",
+        "source": "import { useMemo } from 'react';\nexport function Receipt(properties: { base: number }) {\n    const scale = useMemo((): number => properties.base * 2, [properties.base]);\n    return <p>{scale}</p>;\n}\n",
+        "findings": [
+            {
+                "line": 3,
+                "column": 19,
+                "endLine": 3,
+                "endColumn": 26,
+                "messageId": "redundantMemoization",
+                "message": "React Compiler already memoizes this value on the same dependencies, so `useMemo` adds nothing: the compiled component is the same without it. Write the value in its place.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "export function Receipt(properties: { base: number }) {\n    const scale: number = properties.base * 2;\n    return <p>{scale}</p>;\n}\n"
+    },
+    "clean": {
+        "file": "components/Receipt.tsx",
+        "source": "import { useMemo } from 'react';\nexport function Receipt(properties: { dark: boolean }) {\n    const mode = useMemo(() => 'light', []);\n    return <p>{properties.dark ? 'dark' : mode}</p>;\n}\n"
+    },
+    "assertedMessageIds": ["redundantMemoization"],
+    "assertsFix": true
+}

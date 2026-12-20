@@ -28,7 +28,10 @@
             "definition": "How a React component is declared, named, typed and exported, and whether React Compiler compiles it."
         },
         { "name": "react-element", "definition": "JSX elements that have a house component instead." },
-        { "name": "react-hook", "definition": "How hooks are called, named and given dependencies." },
+        {
+            "name": "react-hook",
+            "definition": "How hooks are called, named and given dependencies, and whether a memo hook adds anything React Compiler doesn't."
+        },
         { "name": "security", "definition": "Untrusted values reaching a shell, SQL, or other interpreter." },
         { "name": "storage", "definition": "Browser storage goes through its service." },
         { "name": "tailwind", "definition": "Tailwind class conventions." },

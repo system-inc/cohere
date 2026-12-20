@@ -1,0 +1,672 @@
+package structure
+
+// Rows for structure/react-hook-no-redundant-memoization: each shape the fixer takes, each it leaves as a note, each
+// place it stays silent, the gaps it names, and the fix driven to a fixpoint through the formatter and the checker.
+//
+// Every row's subject was compiled through babel-plugin-react-compiler 1.0.0 with the options Next hands it (infer
+// mode, panicThreshold none), and every fixed row once more as the fixer leaves it: each reported row compiles to the
+// same code both ways, the import lines aside. The load-bearing row and the receiver of `.map` compile to other code
+// unwrapped, each bailing row bails there for the reason it names, and a row whose upstream log reads otherwise says
+// so.
+
+import (
+	"context"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/javascript"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// redundantMemoizationId is the rule's message id, as the rows name it.
+const redundantMemoizationId = "redundantMemoization"
+
+// redundantMemoizationReact declares the React the rows import.
+const redundantMemoizationReact = `declare module 'react' {
+    export function useState<T>(initial: T): [T, (next: T) => void];
+    export function useMemo<T>(compute: () => T, dependencies: readonly unknown[]): T;
+    export function useCallback<T extends Function>(callback: T, dependencies: readonly unknown[]): T;
+    export function memo<T>(component: T): T;
+    const React: {
+        useState: typeof useState;
+        useMemo: typeof useMemo;
+        useCallback: typeof useCallback;
+    };
+    export default React;
+}
+`
+
+// redundantMemoizationJsx types JSX loosely, so a fixture's text can be type-checked whole.
+const redundantMemoizationJsx = `declare namespace JSX {
+    interface Element {}
+    interface IntrinsicElements {
+        [name: string]: Record<string, unknown>;
+    }
+}
+`
+
+// redundantMemoizationRow is one program and what the rule says of its subject.
+type redundantMemoizationRow struct {
+	name string
+	// configuration is next.config.ts's text: compilerBailoutOn when empty, none for compilerBailoutNoConfiguration.
+	configuration string
+	source        string
+	// fixed is the subject after the one finding's fix lands, empty for a row with no finding.
+	fixed string
+	// notes are the notes the rule records and how often, each by its key or, for an undecided site, the key's
+	// opening.
+	notes map[string]int
+}
+
+// redundantMemoizationNoFix is the note a redundant memo records when the fixer has no fix for its shape.
+func redundantMemoizationNoFix(why string) string {
+	return ReactHookNoRedundantMemoizationNoFixNotePrefix + why
+}
+
+// redundantMemoizationRows are the rule's rows.
+var redundantMemoizationRows = []redundantMemoizationRow{
+	// Each shape the fixer takes.
+	{
+		name: "a useCallback, its import kept for the hook beside it",
+		source: `import { useCallback, useState } from 'react';
+export function Receipt(properties: { onPick: (count: number) => void }) {
+    const [count] = useState(0);
+    const pick = useCallback(() => properties.onPick(count), [properties, count]);
+    return <button onClick={pick}>{count}</button>;
+}
+`,
+		fixed: `import { useState } from 'react';
+export function Receipt(properties: { onPick: (count: number) => void }) {
+    const [count] = useState(0);
+    const pick = () => properties.onPick(count);
+    return <button onClick={pick}>{count}</button>;
+}
+`,
+	},
+	{
+		name: "a concise arrow, its import removed",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total}</p>;
+}
+`,
+		fixed: `export function Receipt(properties: { price: number; quantity: number }) {
+    const total = properties.price * properties.quantity;
+    return <p>{total}</p>;
+}
+`,
+	},
+	{
+		name: "a single return",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(
+        function () {
+            return properties.price * properties.quantity;
+        },
+        [properties.price, properties.quantity],
+    );
+    return <p>{total}</p>;
+}
+`,
+		fixed: `export function Receipt(properties: { price: number; quantity: number }) {
+    const total = properties.price * properties.quantity;
+    return <p>{total}</p>;
+}
+`,
+	},
+	{
+		name: "parentheses where precedence needs them",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { label?: string; fallback: string }) {
+    const label = useMemo(() => properties.label ?? properties.fallback, [properties.label, properties.fallback]).trim();
+    return <p>{label}</p>;
+}
+`,
+		fixed: `export function Receipt(properties: { label?: string; fallback: string }) {
+    const label = (properties.label ?? properties.fallback).trim();
+    return <p>{label}</p>;
+}
+`,
+	},
+	{
+		name: "a type argument, moved to its const",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { base: number }) {
+    const scale = useMemo<number>(() => properties.base * 2, [properties.base]);
+    return <p>{scale}</p>;
+}
+`,
+		fixed: `export function Receipt(properties: { base: number }) {
+    const scale: number = properties.base * 2;
+    return <p>{scale}</p>;
+}
+`,
+	},
+	{
+		name: "a factory's return type, moved to its const",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { base: number }) {
+    const scale = useMemo((): number => properties.base * 2, [properties.base]);
+    return <p>{scale}</p>;
+}
+`,
+		fixed: `export function Receipt(properties: { base: number }) {
+    const scale: number = properties.base * 2;
+    return <p>{scale}</p>;
+}
+`,
+	},
+	{
+		name: "a memo read off React, which stays imported",
+		source: `import React from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const [count] = React.useState(1);
+    const total = React.useMemo(() => properties.price * properties.quantity * count, [properties.price, properties.quantity, count]);
+    return <p>{total}</p>;
+}
+`,
+		fixed: `import React from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const [count] = React.useState(1);
+    const total = properties.price * properties.quantity * count;
+    return <p>{total}</p>;
+}
+`,
+	},
+
+	// Redundant, with no fix, so no finding.
+	{
+		name: "a block body",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { base: number }) {
+    const scale = useMemo(() => {
+        const doubled = properties.base * 2;
+        return doubled + 1;
+    }, [properties.base]);
+    return <p>{scale}</p>;
+}
+`,
+		notes: map[string]int{
+			redundantMemoizationNoFix("the factory has a block body, which this cut doesn't hoist"): 1,
+		},
+	},
+	{
+		name: "a type argument with no unannotated const to move to",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { base: number }) {
+    const scale: number = useMemo<number>(() => properties.base * 2, [properties.base]);
+    return <p>{scale}</p>;
+}
+`,
+		notes: map[string]int{
+			redundantMemoizationNoFix("the call's type has no unannotated `const` to move to, so the value would " +
+				"lose it"): 1,
+		},
+	},
+	{
+		name: "a value whose type would narrow",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { dark: boolean }) {
+    const mode = useMemo(() => 'light', []);
+    return <p>{properties.dark ? 'dark' : mode}</p>;
+}
+`,
+		notes: map[string]int{
+			redundantMemoizationNoFix("the value's type would change from `string` to `\"light\"`"): 1,
+		},
+	},
+
+	// Silent where the compiler memoizes nothing.
+	{
+		name:          "the compiler off, with no next.config",
+		configuration: compilerBailoutNoConfiguration,
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total}</p>;
+}
+`,
+	},
+	{
+		// Upstream logs no event for it and leaves it as written.
+		name: "a function infer mode doesn't compile",
+		source: `import { useMemo } from 'react';
+export function receiptTotal(properties: { price: number; quantity: number }) {
+    return useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+}
+`,
+	},
+	{
+		// Upstream bails: Handle var kinds in VariableDeclaration (Todo).
+		name: "a function the compiler bails on for a Todo",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    var scale = 2;
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total * scale}</p>;
+}
+`,
+	},
+	{
+		// Upstream bails: Hooks must be the same function on every render (Hooks), which react-hooks/rules-of-hooks
+		// reports, so the validators didn't run clean.
+		name: "a function a validator fails",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number; form: { useValue: () => number } }) {
+    const value = properties.form.useValue();
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total + value}</p>;
+}
+`,
+	},
+	{
+		// Upstream: Different, the date read every render.
+		name: "a load-bearing memo",
+		source: `import { useMemo } from 'react';
+declare const Clock: { nowAsDate(): Date };
+export function Receipt() {
+    const now = useMemo(() => Clock.nowAsDate(), []);
+    return <time>{now.toISOString()}</time>;
+}
+`,
+	},
+
+	// Gaps, each named at the call.
+	{
+		// Upstream: Different. The port's unwrap is undecided, and so silent.
+		name: "an undecided unwrap",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { items: { id: string }[] }) {
+    const rows = useMemo(() => properties.items.slice(), [properties.items]);
+    return <ul>{rows.map((row) => <li key={row.id}>{row.id}</li>)}</ul>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "3:18 whether the unwrap keeps the compiler's memoization is " +
+				"undecided: the memo's value is the receiver of `.map`": 1,
+		},
+	},
+	{
+		// Upstream: Identical. The port reads SameChecks, since the memo's markers kept its unused value alive, and
+		// SameChecks is a gap, never a finding.
+		name: "a SameChecks unwrap",
+		source: `import { useMemo, useState } from 'react';
+export function Receipt(properties: { label: string }) {
+    const [count] = useState(0);
+    const unused = useMemo(() => properties.label.length, [properties.label]);
+    return <p>{count}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, the scopes check the same dependencies with other " +
+				"code, which the port can't yet tell from the same code": 1,
+		},
+	},
+	{
+		// Upstream: Identical, compiling the callback handed to memo, which the port's infer gate doesn't reach.
+		name: "an undecided compilation",
+		source: `import { memo, useMemo } from 'react';
+export const Receipt = memo(function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total}</p>;
+});
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "3:19 a callback handed to `memo` or `forwardRef`": 1,
+		},
+	},
+}
+
+// redundantMemoizationFilesOf is the row's program.
+func redundantMemoizationFilesOf(configuration string, source string) map[string]string {
+	files := map[string]string{
+		"react.d.ts":           redundantMemoizationReact,
+		"jsx.d.ts":             redundantMemoizationJsx,
+		compilerBailoutSubject: source,
+	}
+	switch configuration {
+	case "":
+		files["next.config.ts"] = compilerBailoutOn
+	case compilerBailoutNoConfiguration:
+	default:
+		files["next.config.ts"] = configuration
+	}
+	return files
+}
+
+func TestReactHookNoRedundantMemoizationRows(test *testing.T) {
+	test.Parallel()
+	for _, row := range redundantMemoizationRows {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ReactHookNoRedundantMemoization,
+				redundantMemoizationFilesOf(row.configuration, row.source), compilerBailoutSubject)
+			if row.fixed == "" {
+				rule_testing.ExpectClean(test, result)
+			} else {
+				rule_testing.ExpectFindings(test, result, redundantMemoizationId)
+				reportedRange := result.Diagnostics[0].Range
+				reported := result.SourceFile.Text()[reportedRange.Pos():reportedRange.End()]
+				if !strings.HasSuffix(reported, "useMemo") && !strings.HasSuffix(reported, "useCallback") {
+					test.Errorf("the finding covers %q, want the memo hook", reported)
+				}
+				rule_testing.ExpectFixedSource(test, result, row.fixed)
+			}
+			compilerBailoutExpectNotes(test, result.Notes, row.notes)
+		})
+	}
+}
+
+// TestReactHookNoRedundantMemoizationFingerprint: the fingerprint holds next.config and which modules only the
+// server holds, the two things a file's verdict reads beyond the file, so an edit to either moves it, an edit that
+// changes neither holds it, and the rule keys where the project sits only through it (#5esed6j).
+func TestReactHookNoRedundantMemoizationFingerprint(test *testing.T) {
+	test.Parallel()
+	if ReactHookNoRedundantMemoization.ProgramReads&rule.ReadsFileLocation != 0 {
+		test.Errorf("%s declares %s, with ReadsFileLocation", ReactHookNoRedundantMemoization.Name,
+			ReactHookNoRedundantMemoization.ProgramReads)
+	}
+	fingerprintOf := func(files map[string]string) [32]byte {
+		var fingerprint [32]byte
+		probe := ReactHookNoRedundantMemoization
+		probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			fingerprint = ReactHookNoRedundantMemoization.ProgramFingerprint(ruleContext.Program, options)
+			return nil
+		}
+		rule_testing.RunTypedFiles(test, probe, files, compilerBailoutSubject)
+		if fingerprint == ([32]byte{}) {
+			test.Fatal("the probe never ran, so no fingerprint was read")
+		}
+		return fingerprint
+	}
+	base := redundantMemoizationFilesOf("", redundantMemoizationRows[1].source)
+	base["app/page.tsx"] = compilerBailoutPage
+	with := func(name string, text string) map[string]string {
+		files := maps.Clone(base)
+		files[name] = text
+		return files
+	}
+	plain := fingerprintOf(base)
+	if fingerprintOf(with("next.config.ts", "export default { reactCompiler: false };\n")) == plain {
+		test.Error("an edit to next.config left the fingerprint unchanged, so a file's verdict would replay")
+	}
+	if fingerprintOf(with("components/Basket.tsx", "'use client';\nimport { Receipt } from './Receipt';\n"+
+		"export function Basket() {\n    return <Receipt price={1} quantity={2} />;\n}\n")) == plain {
+		test.Error("a client file importing the subject left the fingerprint unchanged")
+	}
+	if fingerprintOf(with(compilerBailoutSubject, redundantMemoizationRows[1].source+"// edited\n")) != plain {
+		test.Error("an edit to the judged file moved the fingerprint, so the cache walks files it could replay")
+	}
+}
+
+// redundantMemoizationTsConfiguration is the settle rows' project: strict, with JSX kept as written, so the checker
+// judges every pass's text whole.
+const redundantMemoizationTsConfiguration = `{
+    "compilerOptions": {
+        "strict": true,
+        "noUnusedLocals": true,
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "jsx": "preserve",
+        "moduleDetection": "force",
+        "types": []
+    },
+    "include": ["**/*.ts", "**/*.tsx"]
+}`
+
+// redundantMemoizationPass is one run of the rule over a settle row's program: its findings, the subject's type
+// errors, and the subject's text once every fix the fix pass would apply has landed and the formatter has run.
+type redundantMemoizationPass struct {
+	findings   int
+	typeErrors []string
+	next       string
+}
+
+// redundantMemoizationTypeErrors is the subject's type errors under redundantMemoizationTsConfiguration.
+func redundantMemoizationTypeErrors(test *testing.T, files map[string]string) []string {
+	test.Helper()
+	directory := test.TempDir()
+	written := maps.Clone(files)
+	written["tsconfig.json"] = redundantMemoizationTsConfiguration
+	for name, text := range written {
+		path := filepath.Join(directory, name)
+		if directoryError := os.MkdirAll(filepath.Dir(path), 0o755); directoryError != nil {
+			test.Fatal(directoryError)
+		}
+		if writeError := os.WriteFile(path, []byte(text), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
+	})
+	if buildError != nil {
+		test.Fatalf("building: %v", buildError)
+	}
+	subjectFile := graph.Program.GetSourceFile(tspath.RootedFilePath(filepath.Join(directory, compilerBailoutSubject)))
+	if subjectFile == nil {
+		test.Fatal("the subject is not in the program")
+	}
+	var typeErrors []string
+	for _, diagnostic := range graph.Program.GetSemanticDiagnostics(context.Background(), subjectFile) {
+		typeErrors = append(typeErrors, diagnostic.String())
+	}
+	return typeErrors
+}
+
+// redundantMemoizationRunPass type-checks the program with subject's text, walks the rule over it, and applies what
+// the fix pass would: the rule's fixes, overlaps resolved, then the house format.
+func redundantMemoizationRunPass(test *testing.T, files map[string]string,
+	subject string) redundantMemoizationPass {
+	test.Helper()
+	withSubject := maps.Clone(files)
+	withSubject[compilerBailoutSubject] = subject
+	typeErrors := redundantMemoizationTypeErrors(test, withSubject)
+	result := rule_testing.RunTypedFiles(test, ReactHookNoRedundantMemoization, withSubject, compilerBailoutSubject)
+	applied, _ := edit.Apply(subject, edit.ProposalsFrom(result.Diagnostics))
+	if parses, reason := edit.Parses(compilerBailoutSubject, applied); !parses {
+		test.Fatalf("the fixed text doesn't parse (%s):\n%s", reason, applied)
+	}
+	// The house format's options without reading the carried sets, which this package doesn't link.
+	formatted, formatError := javascript.Format(compilerBailoutSubject, applied, format_options.Default(), nil)
+	if formatError != nil {
+		test.Fatalf("the formatter refuses the fixed text: %v\n%s", formatError, applied)
+	}
+	return redundantMemoizationPass{findings: len(result.Diagnostics), typeErrors: typeErrors, next: formatted}
+}
+
+// redundantMemoizationSettleRow is a program the fixer is driven to a fixpoint over, and the subject after each pass.
+type redundantMemoizationSettleRow struct {
+	name   string
+	source string
+	// findings is how many findings each pass reports, the last pass's zero included.
+	findings []int
+	// passes is the subject after each pass that changes it, in order.
+	passes []string
+}
+
+// redundantMemoizationSettleRows are driven through the fix and the format until a pass changes nothing.
+var redundantMemoizationSettleRows = []redundantMemoizationSettleRow{
+	{
+		// Two-pass idempotence: the fix lands, and the next pass finds nothing and changes nothing.
+		name: "one memo settles in two passes",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total}</p>;
+}
+`,
+		findings: []int{1, 0},
+		passes: []string{`export function Receipt(properties: { price: number; quantity: number }) {
+    const total = properties.price * properties.quantity;
+    return <p>{total}</p>;
+}
+`},
+	},
+	{
+		// The combining row. Upstream: each memo unwraps Identical, and so does the useCallback once the useMemo
+		// is gone. Both are reported, one lands per pass, and the second, judged again against the first's
+		// unwrap, still has its scope.
+		name: "two memos in one component, one per pass",
+		source: `import { useCallback, useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number; onPick: (total: number) => void }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    const pick = useCallback(() => properties.onPick(total), [properties, total]);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+		findings: []int{2, 1, 0},
+		passes: []string{
+			`import { useCallback } from 'react';
+export function Receipt(properties: { price: number; quantity: number; onPick: (total: number) => void }) {
+    const total = properties.price * properties.quantity;
+    const pick = useCallback(() => properties.onPick(total), [properties, total]);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+			`export function Receipt(properties: { price: number; quantity: number; onPick: (total: number) => void }) {
+    const total = properties.price * properties.quantity;
+    const pick = () => properties.onPick(total);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+		},
+	},
+	{
+		// The combining row again, read off React so neither fix edits an import: only the retained function keeps
+		// the two from landing together. Upstream: each unwraps Identical, in either order.
+		name: "two memos read off React in one component, one per pass",
+		source: `import React from 'react';
+export function Receipt(properties: { price: number; onPick: (total: number) => void }) {
+    const [count] = React.useState(1);
+    const total = React.useMemo(() => properties.price * count, [properties.price, count]);
+    const pick = React.useCallback(() => properties.onPick(total), [properties, total]);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+		findings: []int{2, 1, 0},
+		passes: []string{
+			`import React from 'react';
+export function Receipt(properties: { price: number; onPick: (total: number) => void }) {
+    const [count] = React.useState(1);
+    const total = properties.price * count;
+    const pick = React.useCallback(() => properties.onPick(total), [properties, total]);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+			`import React from 'react';
+export function Receipt(properties: { price: number; onPick: (total: number) => void }) {
+    const [count] = React.useState(1);
+    const total = properties.price * count;
+    const pick = () => properties.onPick(total);
+    return <button onClick={pick}>{total}</button>;
+}
+`,
+		},
+	},
+	{
+		// Each component's memo is the import's last reading but for the other's, so the two fixes share the import
+		// and land one per pass, and the second removes it.
+		name: "two components reading one import",
+		source: `import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p>{total}</p>;
+}
+export function Footer(properties: { year: number }) {
+    const label = useMemo(() => 'Year ' + properties.year, [properties.year]);
+    return <footer>{label}</footer>;
+}
+`,
+		findings: []int{2, 1, 0},
+		passes: []string{
+			`import { useMemo } from 'react';
+export function Receipt(properties: { price: number; quantity: number }) {
+    const total = properties.price * properties.quantity;
+    return <p>{total}</p>;
+}
+export function Footer(properties: { year: number }) {
+    const label = useMemo(() => 'Year ' + properties.year, [properties.year]);
+    return <footer>{label}</footer>;
+}
+`,
+			`export function Receipt(properties: { price: number; quantity: number }) {
+    const total = properties.price * properties.quantity;
+    return <p>{total}</p>;
+}
+export function Footer(properties: { year: number }) {
+    const label = 'Year ' + properties.year;
+    return <footer>{label}</footer>;
+}
+`,
+		},
+	},
+	{
+		// A load-bearing memo keeps the import read, so the redundant one's fix leaves it.
+		name: "a redundant memo beside a load-bearing one",
+		source: `import { useMemo } from 'react';
+declare const Clock: { nowAsDate(): Date };
+export function Receipt(properties: { price: number; quantity: number }) {
+    const now = useMemo(() => Clock.nowAsDate(), []);
+    const total = useMemo(() => properties.price * properties.quantity, [properties.price, properties.quantity]);
+    return <p title={now.toISOString()}>{total}</p>;
+}
+`,
+		findings: []int{1, 0},
+		passes: []string{`import { useMemo } from 'react';
+declare const Clock: { nowAsDate(): Date };
+export function Receipt(properties: { price: number; quantity: number }) {
+    const now = useMemo(() => Clock.nowAsDate(), []);
+    const total = properties.price * properties.quantity;
+    return <p title={now.toISOString()}>{total}</p>;
+}
+`},
+	},
+}
+
+// TestReactHookNoRedundantMemoizationSettles drives each row's fix through the fix pass's overlap resolution and the
+// house format until a pass changes nothing, and holds every pass's text to the checker under noUnusedLocals: the
+// fixer's output type-checks, survives the formatter, unwraps one memo per function per pass, and settles.
+func TestReactHookNoRedundantMemoizationSettles(test *testing.T) {
+	test.Parallel()
+	for _, row := range redundantMemoizationSettleRows {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := redundantMemoizationFilesOf("", row.source)
+			subject := row.source
+			for index, wantFindings := range row.findings {
+				pass := redundantMemoizationRunPass(test, files, subject)
+				if len(pass.typeErrors) > 0 {
+					test.Fatalf("pass %d starts from text that doesn't type-check: %v\n%s", index+1, pass.typeErrors,
+						subject)
+				}
+				if pass.findings != wantFindings {
+					test.Fatalf("pass %d reports %d findings, want %d:\n%s", index+1, pass.findings, wantFindings,
+						subject)
+				}
+				if index == len(row.findings)-1 {
+					if pass.next != subject {
+						test.Fatalf("the last pass changed the text, so the fix hasn't settled:\n%s", pass.next)
+					}
+					return
+				}
+				if pass.next != row.passes[index] {
+					test.Fatalf("pass %d leaves:\n%s\nwant:\n%s", index+1, pass.next, row.passes[index])
+				}
+				subject = pass.next
+			}
+		})
+	}
+}
