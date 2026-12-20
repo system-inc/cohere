@@ -67,8 +67,8 @@ func gofmtOf(test *testing.T, source string) string {
 	return string(formatted)
 }
 
-// resolvedTempDirectory is a directory of test's own with its links resolved, as the run names the files below it.
-func resolvedTempDirectory(test *testing.T) string {
+// resolvedTemporaryDirectory is a directory of test's own with its links resolved, as the run names the files below it.
+func resolvedTemporaryDirectory(test *testing.T) string {
 	test.Helper()
 	directory, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
@@ -130,7 +130,7 @@ func formatsAtItsOwnPath(test *testing.T, root string, file string, lintRule str
 // wrote, so its findings stand on the written file's lines.
 func TestAFileOnlyAnotherBuildCompilesIsFormatted(test *testing.T) {
 	test.Parallel()
-	root := resolvedTempDirectory(test)
+	root := resolvedTemporaryDirectory(test)
 	windowsOnly := filepath.Join(root, "only_windows.go")
 	writeTreeAt(test, root, map[string]string{
 		"go.mod":  "module example.com/everyfile\n\ngo 1.27\n",
@@ -166,7 +166,7 @@ func TestAPlacedFileIsFormattedAtItsOwnPath(test *testing.T) {
 // it.
 func TestAnIgnoredFileOnlyAnotherBuildCompilesIsNeverFormatted(test *testing.T) {
 	test.Parallel()
-	root := resolvedTempDirectory(test)
+	root := resolvedTemporaryDirectory(test)
 	ignored := misformatted("package vendored\n\n// Windows is a fixture.\nfunc Windows() int {\n\treturn 1\n}\n")
 	writeTreeAt(test, root, map[string]string{
 		"go.mod":  "module example.com/ignored\n\ngo 1.27\n",
@@ -203,7 +203,7 @@ func longLineSource(function string) string {
 // of the host's build (#wb98e07).
 func TestTheWrapLeavesAFileOnlyAnotherBuildCompiles(test *testing.T) {
 	test.Parallel()
-	root := resolvedTempDirectory(test)
+	root := resolvedTemporaryDirectory(test)
 	host := filepath.Join(root, "host.go")
 	windowsOnly := filepath.Join(root, "only_windows.go")
 	writeTreeAt(test, root, map[string]string{

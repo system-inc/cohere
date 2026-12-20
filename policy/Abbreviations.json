@@ -660,6 +660,24 @@
             "prefix": { "phase": "late" },
             "suffix": {},
             "segment": {}
+        },
+        {
+            "abbreviation": "temps",
+            "expansions": ["temporaries", "temperatures"],
+            "reason": "The plural of `temp`, an entry of its own as `certs` is of `cert`, since every form needs a word boundary after the word and so `Temps` never reads as `Temp`. It names both plurals for the reason `temp` names both words, with the same forms and the same allowances, and precedes `temp` as `certs` precedes `cert`, so a name holding both words reports the longer one.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "temp",
+            "expansions": ["temporary", "temperature"],
+            "reason": "Refused as `tmp` is (#zv6sc9v), with two meanings, since the house says temporary and temperature both, a temporary file beside a model's `responseTemperature`, so every message names both and the Go engine renames neither: the whole name, a late prefix as in `tempPath`, a suffix as in `cpuTemp`, and a segment as in `writeTempFile`. Each needs a word boundary after it, so `template`, `tempo`, `temperature`, `temporary` and `Temporal` never read as it, and a suffix or a segment needs the capital, so `attempt` and `contempt` never do. Another system's spelling keeps it through the allowances every word has, never a word allowance: a weather library's `temp` key, typed by the library's member, Go's `os.TempDir` and `os.CreateTemp`, which are called rather than declared, an environment variable's `TEMP`, which is text inside a string, and a member of an External type. With `temps`, last in the file, after `cert`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],

@@ -110,6 +110,20 @@ func TestCertificateIsRenamedInEveryFormAndOtherSystemsSpellingsAreLeft(test *te
 	}
 }
 
+// `temp` means temporary or temperature, so it is judged in every form, names both and is never renamed, and its
+// plural `temps` names both plurals (#zv6sc9v). temporarywords.go also calls the CurrentTemp function of a package
+// standing in for a weather client and sets its Reading.Temp, and calls the standard library's os.TempDir,
+// os.CreateTemp and os.MkdirTemp, all other systems' spellings, and declares words that hold the same letters, none
+// carrying a want, so a rule that judged them fails on a finding no want expects. A `tmp` beside them, whose one
+// spelling the Go engine renames, is the one rename offered, so a fix that reached a word with two meanings adds one.
+func TestTemporaryOrTemperatureIsAskedAndNeverRenamed(test *testing.T) {
+	test.Parallel()
+	want := []string{`Rename "tmpPath" to "temporaryPath" at its declaration and at every reference.`}
+	if got := renames(test, "temporarywords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
 // A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
 // than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
 // name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a

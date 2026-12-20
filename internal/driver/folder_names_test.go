@@ -177,6 +177,41 @@ func TestTheFolderCheckReportsTheCertificateAbbreviation(test *testing.T) {
 	}
 }
 
+// `temp` and `temps` are judged in a folder's name as policy/NameWords.json holds them beside the shared vocabulary
+// (#zv6sc9v), each naming both its meanings and asking which, and templates/, temporary/, temperatures/ and attempts/
+// pass, since every form needs a word boundary after the word.
+func TestTheFolderCheckReportsTheTemporaryOrTemperatureAbbreviation(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"go.mod":                           "module example.com/root\n",
+		"uploads/temp/README.md":           "# Uploads\n",
+		"sensors/cpu-temps/README.md":      "# Sensors\n",
+		"emails/templates/README.md":       "# Templates\n",
+		"uploads/temporary/README.md":      "# Temporary\n",
+		"sensors/temperatures/README.md":   "# Temperatures\n",
+		"network/retry-attempts/README.md": "# Attempts\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	want := []string{"sensors/cpu-temps", "uploads/temp"}
+	if got := folderDirectories(found.Folders); !reflect.DeepEqual(got, want) {
+		test.Fatalf("reported %v, want %v", got, want)
+	}
+	opening := map[string]string{
+		"uploads/temp": `Folder name "temp" abbreviates "temporary" or "temperature", whichever it means. `,
+		"sensors/cpu-temps": `Folder name "cpu-temps" abbreviates "temporaries" or "temperatures" as "temps", ` +
+			`whichever it means. `,
+	}
+	for _, finding := range found.Folders {
+		if finding.MessageId != "abbreviatedFolderName" ||
+			!strings.HasPrefix(finding.Message, opening[finding.Directory]) {
+			test.Errorf("%s/ reads %s %q", finding.Directory, finding.MessageId, finding.Message)
+		}
+	}
+}
+
 // The folder check keeps the walk's gaps: nothing .gitignore ignores, no node_modules, .build, .cache, testdata, or
 // nested repository, none of which the walk enters, and beside them nothing the root's ignorePatterns take whole,
 // nothing at or below vendor, Vendor or third_party, and no App Router folder. The control lifts the walk's own

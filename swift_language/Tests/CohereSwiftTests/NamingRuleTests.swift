@@ -51,7 +51,7 @@ struct NamingRuleTests {
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
                 "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
-                "certs", "cert",
+                "certs", "cert", "temps", "temp",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -59,7 +59,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 251 in all. */
+    /* The Go test's count: every form of every entry judged once, 259 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -91,7 +91,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 251)
+        #expect(judged == 259)
     }
 
     @Test(arguments: [
@@ -477,6 +477,63 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "serverCert:2"
+            ]
+        )
+    }
+
+    /*
+     `temp` means temporary or temperature, so every form names both and asks which, and its plural `temps` names both
+     plurals (#zv6sc9v): Go's `TestFindAsksWhetherAWordMeansTemporaryOrTemperature`.
+     */
+    @Test(arguments: [
+        (
+            "temp",
+            #"Identifier "temp" should not be abbreviated. Use "temporary" or "temperature", whichever it means, or a more descriptive name."#,
+        ),
+        (
+            "tempPath",
+            #"Identifier "tempPath" should not be abbreviated. Use "temporaryPath" or "temperaturePath", whichever it means."#,
+        ),
+        (
+            "cpuTemp",
+            #"Identifier "cpuTemp" should not end with "Temp". Use "cpuTemporary" or "cpuTemperature", whichever it means."#,
+        ),
+        (
+            "writeTempFile",
+            #"Identifier "writeTempFile" abbreviates "Temp". Use "writeTemporaryFile" or "writeTemperatureFile", whichever it means."#,
+        ),
+        (
+            "readTemps",
+            #"Identifier "readTemps" should not end with "Temps". Use "readTemporaries" or "readTemperatures", whichever it means."#,
+        ),
+    ])
+    func temporaryOrTemperatureIsAskedInEveryForm(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that hold `temp`'s letters are no abbreviation, Foundation's `temporaryDirectory` among them. */
+    @Test(arguments: [
+        "temporaryDirectory", "responseTemperature", "template", "renderTemplate", "tempo", "isTemporal",
+        "retryAttempt", "contempt", "NSTemporaryDirectory",
+    ])
+    func temporaryAndTemperatureSpelledOutAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A dependency's `currentTemp` call and `temp` label declare nothing, so only this file's are judged (#zv6sc9v). */
+    @Test func aDependencysTemperatureCallIsNotJudged() throws {
+        let source = """
+            struct Thermostat {
+                let cpuTemp: Double
+                func report(client: WeatherClient, city: String) -> String {
+                    client.describe(WeatherClient.Reading(temp: client.currentTemp(city), humidity: 40))
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "cpuTemp:2"
             ]
         )
     }

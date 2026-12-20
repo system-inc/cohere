@@ -109,6 +109,11 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"readCertFile", []string{"readCertificateFile"}},
 		{"serverCert", []string{"serverCertificate"}},
 		{"loadCerts", []string{"loadCertificates"}},
+		// `temp` means temporary or temperature, so it names both spellings and the Go engine renames to neither
+		// (#zv6sc9v), and its plural `temps` names both plurals.
+		{"writeTempFile", []string{"writeTemporaryFile", "writeTemperatureFile"}},
+		{"cpuTemp", []string{"cpuTemporary", "cpuTemperature"}},
+		{"readTemps", []string{"readTemporaries", "readTemperatures"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -542,6 +547,52 @@ func TestFindJudgesCertificateInEveryForm(test *testing.T) {
 	}
 }
 
+// `temp` is refused as `tmp` is (#zv6sc9v), and the house says temporary and temperature both, a model's
+// `responseTemperature` beside a temporary file, so every form names both and asks which: the whole name, a prefix, a
+// suffix and a segment. Its plural `temps` is an entry of its own naming both plurals, since each form needs a word
+// boundary after the word. So the full words and the words that only hold its letters read clean, `template`,
+// `tempo`, `Temporal`, `attempt` and `contempt` among them, and a name holding both words reports the plural, which
+// precedes it.
+func TestFindAsksWhetherAWordMeansTemporaryOrTemperature(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"temp", `Identifier "temp" should not be abbreviated. ` +
+			`Use "temporary" or "temperature", whichever it means, or a more descriptive name.`},
+		{"tempPath", `Identifier "tempPath" should not be abbreviated. ` +
+			`Use "temporaryPath" or "temperaturePath", whichever it means.`},
+		{"cpuTemp", `Identifier "cpuTemp" should not end with "Temp". ` +
+			`Use "cpuTemporary" or "cpuTemperature", whichever it means.`},
+		{"writeTempFile", `Identifier "writeTempFile" abbreviates "Temp". ` +
+			`Use "writeTemporaryFile" or "writeTemperatureFile", whichever it means.`},
+		// A file name rule reads `TempFiles.ts` as this name.
+		{"TempFiles", `Identifier "TempFiles" abbreviates "Temp". ` +
+			`Use "TemporaryFiles" or "TemperatureFiles", whichever it means.`},
+		{"temps", `Identifier "temps" should not be abbreviated. ` +
+			`Use "temporaries" or "temperatures", whichever it means, or a more descriptive name.`},
+		{"readTemps", `Identifier "readTemps" should not end with "Temps". ` +
+			`Use "readTemporaries" or "readTemperatures", whichever it means.`},
+		{"cpuTempsTempLog", `Identifier "cpuTempsTempLog" abbreviates "Temps". ` +
+			`Use "cpuTemporariesTempLog" or "cpuTemperaturesTempLog", whichever it means.`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"temporary", "temporaryPath", "Temperature", "responseTemperature", "temperatures", "template",
+		"TemplateName", "renderTemplate", "tempo", "tempoBpm", "Temporal", "isTemporal", "temptation", "tempest",
+		"attempt", "attemptCount", "retryAttempt", "contempt", "contemporary", "TEMP_DIRECTORY", "OS_TEMP",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
 // `Var` and `Vars` can mean JavaScript's var keyword, as a rule against it is named `NoVar`, and the keyword has no
 // full word to expand to. So they offer no spelling: they say what to write for a variable, and ask for a name saying
 // it means the keyword otherwise. `vars` still precedes `var`, so a name holding both reports the longer word, and it
@@ -750,6 +801,9 @@ func TestNameWordsReadEveryWordTheSharedVocabularyHoldsAsItDoes(test *testing.T)
 	}
 	if !nameWords["cert"] || !nameWords["certs"] {
 		test.Errorf("policy/NameWords.json holds no cert or certs, so no folder is judged on them (#k1ngcz8)")
+	}
+	if !nameWords["temp"] || !nameWords["temps"] {
+		test.Errorf("policy/NameWords.json holds no temp or temps, so no folder is judged on them (#zv6sc9v)")
 	}
 	if !nameWords["docs"] {
 		test.Errorf("policy/NameWords.json holds no docs, Kirk's word on #zyq63kk")
