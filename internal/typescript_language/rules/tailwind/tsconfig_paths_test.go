@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // TestTsconfigPathsResolveStylesheetImports is the `tsconfig` option end to end, through the rule and the
@@ -37,7 +38,7 @@ func TestTsconfigPathsResolveStylesheetImports(test *testing.T) {
 	run := func(tsconfig string) rule_testing.Result {
 		test.Helper()
 		options := NoUnknownClassesOptions{TailwindLocationOptions: TailwindLocationOptions{
-			EntryPoint: "app/globals.css", Tsconfig: tsconfig,
+			EntryPoint: tailwind_entry_point.EntryPointPaths{"app/globals.css"}, Tsconfig: tsconfig,
 		}}
 		return rule_testing.RunTypedFilesWithSetupAndOptions(
 			test,

@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -26,7 +25,8 @@ import (
 //     included: until its port lands, accepting it would be accepting and ignoring it.
 //   - What each rule reads is decoded strictly and checked against that rule's upstream schema, the
 //     checks its own option element gets, so a value the rule would refuse in its options is refused
-//     in settings too, naming the rule.
+//     in settings too, naming the rule. A key option_schema.SettingsLists declares may be written as a
+//     list of candidates, each checked as if written alone.
 //
 // Upstream itself validates nothing under settings. Refusing here is cohere's direction everywhere: a
 // value that would be dropped stops the run with its name instead.
@@ -108,7 +108,7 @@ func checkNamespace(registration rule.SettingsRegistration, namespace string, ba
 				return fmt.Errorf("settings[%q], as %s reads it: %w", namespace, ruleName, decodeError)
 			}
 		}
-		if checkError := option_schema.Check(ruleName, []json.RawMessage{part}); checkError != nil {
+		if checkError := option_schema.CheckSettings(registration.Plugin, ruleName, part); checkError != nil {
 			return fmt.Errorf("settings[%q], as %s reads it: %w", namespace, ruleName, checkError)
 		}
 	}

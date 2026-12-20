@@ -3,7 +3,7 @@
     "plugins": ["@typescript-eslint"],
     "settings": {
         "better-tailwindcss": {
-            "entryPoint": "./app/_theme/styles/theme.css",
+            "entryPoint": ["./source/theme/styles/theme.css", "./app/_theme/styles/theme.css"],
             "detectComponentClasses": true,
             "attributes": [
                 "class",
@@ -84,6 +84,7 @@
                     "@project/ProjectThemeNames",
                     "@project/ProjectOpsPages.generated",
                     "@project/package.json",
+                    "@project/source/theme/styles/theme.css",
                     "@project/app/_theme/styles/theme.css"
                 ]
             }

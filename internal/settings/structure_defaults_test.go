@@ -18,11 +18,12 @@ import (
 const structureBoundaryOptions = `{"libraryDirectory":"/libraries/structure/",` +
 	`"allowed":["@project/Project","@project/ProjectThemeNames","@project/ProjectOpsPages.generated",` +
 	`"@project/package.json",` +
-	`"@project/app/_theme/styles/theme.css"]}`
+	`"@project/source/theme/styles/theme.css","@project/app/_theme/styles/theme.css"]}`
 
 // structureTailwindSettings is the set's settings["better-tailwindcss"], compacted: the block every Structure
 // project wrote in its own file before the set carried it, with detectComponentClasses beside its entry point.
-const structureTailwindSettings = `{"entryPoint":"./app/_theme/styles/theme.css","detectComponentClasses":true,` +
+const structureTailwindSettings = `{"entryPoint":["./source/theme/styles/theme.css","./app/_theme/styles/theme.css"],` +
+	`"detectComponentClasses":true,` +
 	`"attributes":["class","className",["class",[{"match":"strings"}]],["className",[{"match":"strings"}]]],` +
 	`"callees":[["mergeClassNames",[{"match":"strings"}]],["createVariantClassNames",[{"match":"strings"}]]],` +
 	`"variables":[[".*[Cc]lassName$",[{"match":"strings"}]],[".*[Cc]lassNames$",[{"match":"strings"}]]]}`

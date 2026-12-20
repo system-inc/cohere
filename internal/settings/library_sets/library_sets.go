@@ -320,8 +320,9 @@ var SettingOverrides = []SettingOverride{
 		Namespace: "better-tailwindcss",
 		Key:       "entryPoint",
 		Value:     `"./source/theme/styles/global.css"`,
-		Reason: "cohere:system-inc/structure names a project's theme at ./app/_theme/styles/theme.css, which " +
-			"Structure's own root does not hold. That theme imports Structure's own stylesheet, " +
+		Reason: "cohere:system-inc/structure names a project's theme at ./source/theme/styles/theme.css or " +
+			"./app/_theme/styles/theme.css, neither of which Structure's own root holds. That theme imports " +
+			"Structure's own stylesheet, " +
 			"source/theme/styles/global.css, which imports tailwindcss and Structure's variables, utilities and " +
 			"animations, so the Tailwind rules read Structure's classes there.",
 	},

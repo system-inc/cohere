@@ -21,37 +21,38 @@ type DesignSystemLocation struct {
 	// WorkingDirectory is upstream's `cwd`, as written: where Tailwind and the stylesheet are looked for from,
 	// relative to Anchor when relative.
 	WorkingDirectory string
-	// ConfigurationPath is upstream's `entryPoint ?? tailwindConfig`, as written.
-	ConfigurationPath string
+	// ConfigurationPaths is upstream's `entryPoint ?? tailwindConfig`, as written: entryPoint's candidates in order,
+	// or tailwindConfig alone.
+	ConfigurationPaths ConfigurationPaths
 	// Tsconfig is upstream's `tsconfig`, as written. It never chooses the stylesheet, only how its
 	// imports resolve, so it leaves a location default.
 	Tsconfig string
 }
 
 // LocationOf is the location the four options upstream reads name, anchored at the config's directory: the
-// stylesheet is `entryPoint ?? tailwindConfig`.
+// stylesheet is `entryPoint ?? tailwindConfig`, entryPoint's candidates when it names any.
 func LocationOf(
 	anchor string,
-	entryPoint string,
+	entryPoint EntryPointPaths,
 	tailwindConfiguration string,
 	workingDirectory string,
 	tsconfig string,
 ) DesignSystemLocation {
-	configurationPath := entryPoint
-	if configurationPath == "" {
-		configurationPath = tailwindConfiguration
+	configurationPaths := ConfigurationPathsOf(entryPoint...)
+	if len(entryPoint) == 0 && tailwindConfiguration != "" {
+		configurationPaths = ConfigurationPathsOf(tailwindConfiguration)
 	}
 	return DesignSystemLocation{
-		Anchor:            anchor,
-		WorkingDirectory:  workingDirectory,
-		ConfigurationPath: configurationPath,
-		Tsconfig:          tsconfig,
+		Anchor:             anchor,
+		WorkingDirectory:   workingDirectory,
+		ConfigurationPaths: configurationPaths,
+		Tsconfig:           tsconfig,
 	}
 }
 
 // IsDefault reports whether no option named a location, so the project's own stylesheet is used.
 func (location DesignSystemLocation) IsDefault() bool {
-	return location.WorkingDirectory == "" && location.ConfigurationPath == ""
+	return location.WorkingDirectory == "" && location.ConfigurationPaths == ""
 }
 
 // WorkingDirectoryFrom is upstream's `ctx.cwd` for this location: the anchor, or the project root when there is none,
@@ -90,11 +91,17 @@ func ConfiguredEntryPoint(
 		return "", "", fmt.Errorf("%w: %s", ErrorTailwindNotInstalled, cwd)
 	}
 
-	// Not found falls back to the default theme, as upstream does, which then warns in every message;
-	// the warning is not ported, since these rules' messages are their own.
+	// The candidates are looked for in order, each by upstream's search, and the first found is read. Every probe
+	// goes through fileExists, the program's filesystem, so the run cache signs each candidate's presence and
+	// absence: a project that moves its stylesheet between candidates recomputes. None found falls back to the
+	// default theme, as upstream does for its one path, which then warns in every message; the warning is not
+	// ported, since these rules' messages are their own.
 	entryPoint := ""
-	if location.ConfigurationPath != "" {
-		entryPoint = findPathRecursive(cwd, cwd, location.ConfigurationPath, fileExists)
+	for _, candidate := range location.ConfigurationPaths.List() {
+		entryPoint = findPathRecursive(cwd, cwd, candidate, fileExists)
+		if entryPoint != "" {
+			break
+		}
 	}
 	if entryPoint == "" {
 		entryPoint = filepath.Join(packageRoot, "theme.css")
