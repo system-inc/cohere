@@ -1,7 +1,7 @@
 {
     "sourceNotes": {
         "aliases": "for TypeScript, the Aliases the rule's registration declares: the other names a disable directive may call it by",
-        "category": "a house rule's name, split by the naming scheme's closed lists (policy/RuleNaming.json)",
+        "category": "the name of one of our own rules, split by the naming scheme's closed lists (policy/RuleNaming.json)",
         "fixKind": "whether the rule's own tests show a fix, a suggestion, or both (examples/<rule>.json); for Go, \"fix\" when a run without --no-fix fixes the rule's findings (internal/go_language's FixingRules)",
         "language": "the registry the row comes from: the TypeScript linter's (internal/typescript_language/registry), cohere-go's (internal/go_language/rules), swift_language/Rules.json for Swift",
         "messageIds": "the message ids the rule's own tests assert (examples/<rule>.json)",

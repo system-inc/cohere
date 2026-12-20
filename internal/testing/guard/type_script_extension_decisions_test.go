@@ -16,7 +16,7 @@ import (
 )
 
 // tsDecisionsAllowed are the `.ts` decisions that are right to leave alone, by file (relative to the
-// module) and the literal they name, each with why. A pinned house file or a framework's own file
+// module) and the literal they name, each with why. A pinned file of ours or a framework's own file
 // convention names one file or one tool's rule, and neither can be an Adamic `.a`. An entry marked
 // pending is a decision its owner converts under that task; it leaves this list when it does.
 var tsDecisionsAllowed = map[string]string{
@@ -37,7 +37,7 @@ var tsDecisionsAllowed = map[string]string{
 	// one names its `.a`.
 	"internal/settings/settings_file/detection.go: .ts": "the extensions an extensionless import of a library's module is tried with, as module resolution tries them",
 
-	// One file, by its house name: a pinned file is that file, never an Adamic one.
+	// One file, by its name in our trees: a pinned file is that file, never an Adamic one.
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /BaseError.ts":        "Base's own BaseError.ts",
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /CreateBaseErrors.ts": "Base's own CreateBaseErrors.ts",
 

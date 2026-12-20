@@ -20,7 +20,7 @@ type Case struct {
 	Expect []Span
 
 	// Options is the case's options in one neutral shape, which each adapter translates into the language's
-	// own form over the options the house sets give the rule.
+	// own form over the options the carried sets give the rule.
 	Options map[string]json.RawMessage
 
 	// Path is the case source's project-relative file name without its extension, which each language adds:

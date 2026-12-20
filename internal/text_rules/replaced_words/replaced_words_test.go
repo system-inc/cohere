@@ -67,7 +67,7 @@ func TestFindReadsTheWordInsideEveryWordButCapitals(test *testing.T) {
 }
 
 // orm and its plural orms, whole-word entries, are found only as a word of the name in any case, and never inside the
-// house's ordinary words that hold their letters; drizzle, read as fetch is, is found inside any word.
+// our ordinary words that hold their letters; drizzle, read as fetch is, is found inside any word.
 func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 	test.Parallel()
 	cases := []struct {

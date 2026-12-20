@@ -25,8 +25,9 @@ func takesSwiftVerdict(name string) bool {
 	})
 }
 
-// swiftVerdictProblems holds swift_language/SwiftPortVerdicts.json to the registered house rules: every house rule
-// has exactly one row, every row names a registered house rule, the rows are sorted, and each verdict is one of the
+// swiftVerdictProblems holds swift_language/SwiftPortVerdicts.json to our own registered rules: every one
+// has
+// exactly one row, every row names one of our own registered rules, the rows are sorted, and each verdict is one of the
 // five. It returns each problem as a sentence naming its rule, none when the catalog holds.
 func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error) {
 	var rows []struct {
@@ -49,7 +50,7 @@ func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error)
 		rowsOf[row.TypeScriptRule]++
 		names = append(names, row.TypeScriptRule)
 		if !verdictRules[row.TypeScriptRule] {
-			problems = append(problems, row.TypeScriptRule+" has a verdict but is not a registered house rule")
+			problems = append(problems, row.TypeScriptRule+" has a verdict but is not one of our own registered rules")
 		}
 		if !slices.Contains(swiftVerdictNames, row.Verdict) {
 			problems = append(problems, fmt.Sprintf("%s has the verdict %q, not one of %s",
@@ -63,7 +64,7 @@ func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error)
 	}
 	for name := range verdictRules {
 		if rowsOf[name] == 0 {
-			problems = append(problems, name+" is a registered house rule with no verdict")
+			problems = append(problems, name+" is one of our own registered rules with no verdict")
 		}
 	}
 	if !slices.IsSorted(names) {
@@ -91,7 +92,7 @@ func TestEveryRuleThatTakesASwiftVerdictHasOne(test *testing.T) {
 		}
 	}
 	if verdictRuleCount == 0 {
-		test.Fatal("no house rule is registered, so the verdicts were checked against nothing")
+		test.Fatal("none of our own rules is registered, so the verdicts were checked against nothing")
 	}
 	problems, problemsError := swiftVerdictProblems(registered, catalog)
 	if problemsError != nil {
@@ -105,9 +106,9 @@ func TestEveryRuleThatTakesASwiftVerdictHasOne(test *testing.T) {
 	}
 }
 
-// Each way the catalog can drift from the registry is named by its rule: a house rule with no row, a row for
-// a rule not registered, a rule with two rows, rows out of order and an unknown verdict, and a rule outside the
-// house namespaces needs no row.
+// Each way the catalog can drift from the registry is named by its rule: one of our own rules with no row, a row for
+// a rule not registered, a rule with two rows, rows out of order and an unknown verdict, and a rule outside our
+// namespaces needs no row.
 func TestSwiftVerdictProblemsNameEachDrift(test *testing.T) {
 	test.Parallel()
 	registered := []string{"base/consistency-a", "nexus/correctness-b", "structure/react-c", "no-var"}
@@ -126,12 +127,12 @@ func TestSwiftVerdictProblemsNameEachDrift(test *testing.T) {
 		{catalog("base/consistency-a=Ported", "nexus/correctness-b=Port", "structure/react-c=NotApplicable"), nil},
 		{
 			catalog("base/consistency-a=Ported", "structure/react-c=NotApplicable"),
-			[]string{"nexus/correctness-b is a registered house rule with no verdict"},
+			[]string{"nexus/correctness-b is one of our own registered rules with no verdict"},
 		},
 		{
 			catalog("base/consistency-a=Ported", "nexus/correctness-b=Port", "nexus/gone=Port",
 				"structure/react-c=NotApplicable"),
-			[]string{"nexus/gone has a verdict but is not a registered house rule"},
+			[]string{"nexus/gone has a verdict but is not one of our own registered rules"},
 		},
 		{
 			catalog("base/consistency-a=Ported", "nexus/correctness-b=Port", "nexus/correctness-b=Port",

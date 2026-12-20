@@ -18,7 +18,7 @@ var allowedRuleImports = map[string]bool{
 	// prefix without a trailing slash would also admit `internal/tailwindanything`, and one with a
 	// trailing slash matches no package at all when the package is the directory itself.
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse": true,
-	// The house policy both languages read as data: rule names, message text. It imports only the
+	// Our policy both languages read as data: rule names, message text. It imports only the
 	// standard library and moves when a shared decision changes, which is the event a rebuild should
 	// follow. Measured on 2026-10-03 when Base's bare-throw rule began rendering its message from it,
 	// three warm rounds each under the same load: editing a rule that imports it rebuilds in 1.13 to
@@ -48,11 +48,11 @@ var allowedRuleImports = map[string]bool{
 	// the high-level IR already, which is under the shelf's prefix, so naming it directly adds no
 	// package to any rule edit's rebuild.
 	"github.com/system-inc/cohere/modules/static_single_assignment": true,
-	// The house vocabularies both Go languages read: the abbreviation words' loader and finder, and the shouting
+	// The vocabularies both Go languages read: the abbreviation words' loader and finder, and the shouting
 	// safe list and masks. Each moved out of package nexus so cohere-go's rules could read the same data
 	// without linking the TypeScript checker (#ec8mvbg). internal/text_rules/abbreviation imports only the standard
 	// library and policy, and internal/text_rules/shouting only the standard library and internal/text, on this list,
-	// so both are leaves by their imports and change only when the house vocabulary does. Measured on 2026-11-05, three
+	// so both are leaves by their imports and change only when the vocabulary does. Measured on 2026-11-05, three
 	// warm rounds each of `go build ./internal/typescript_language/registry` after a one-comment edit, under a load
 	// average of about 44: editing internal/text_rules/shouting rebuilds in 0.27 to 0.39s and
 	// internal/text_rules/abbreviation in 0.32 to 0.73s, with nothing past them rebuilt; editing a nexus rule, which

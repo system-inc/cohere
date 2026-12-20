@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The house's PascalCase test of a file's name, in one place (#c3rekvk, #jgqqgmw): its stem, the name up to its first
+// Our PascalCase test of a file's name, in one place (#c3rekvk, #jgqqgmw): its stem, the name up to its first
 // dot, is PascalCase, and so is every role segment between the stem and the extension. Two readers ask it.
 // nexus/consistency-require-pascal-case-file-name asks it of a TypeScript file, and lays the names a framework or a
 // tool chooses over it as exemptions. The driver's discovery-time folder check asks it of every file directly in a
@@ -59,7 +59,7 @@ func OpensOnListedBrand(name string) bool {
 // `.d.cts`, in lowercase only, so it is the compiler's grammar and no role segment.
 const declarationMarker = "d"
 
-// PascalCaseFileName is what the house's PascalCase test reads of a file's name.
+// PascalCaseFileName is what our PascalCase test reads of a file's name.
 type PascalCaseFileName struct {
 	// Stem is the name up to its first dot, and Rest everything after it, its role segments then its extension, empty
 	// for a name with no dot.
@@ -73,7 +73,7 @@ type PascalCaseFileName struct {
 	FailingSegments []int
 }
 
-// ReadPascalCaseFileName reads a file's name, its last path segment, by the house's PascalCase test: `Board.Test.ts`
+// ReadPascalCaseFileName reads a file's name, its last path segment, by our PascalCase test: `Board.Test.ts`
 // passes, `board.ts` fails on its stem, `Board.node.test.ts` on its two segments, and `VerdictCases.json`,
 // `StackGiftAnswers.golden` and `WebBrowserPage.html` pass as a test's fixtures.
 func ReadPascalCaseFileName(fileName string) PascalCaseFileName {

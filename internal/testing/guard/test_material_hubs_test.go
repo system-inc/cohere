@@ -28,10 +28,10 @@ var testMaterialHubs = []string{
 }
 
 // No hub links test_material, directly or through a package it imports, in its code outside tests (#9hrmtjk): only
-// the packages that ask what a test is import it, so a change to that notion reruns their test binaries and not the
-// house's. A rule asks test_material with what its context gives, its file's name, FilePathFromRoot and TestsRoutes,
-// so rule never needs it. It reads the hubs as go list does, through the overlay OverlayVariable names when a run
-// names one (guardOverlay), so a mutant run through `steward test -overlay` is judged as it would build.
+// the packages that ask what a test is import it, so a change to that notion reruns their test binaries and not
+// every other package's. A rule asks test_material with what its context gives, its file's name, FilePathFromRoot and
+// TestsRoutes, so rule never needs it. It reads the hubs as go list does, through the overlay OverlayVariable names
+// when a run names one (guardOverlay), so a mutant run through `steward test -overlay` is judged as it would build.
 func TestHubPackagesNeverLinkTestMaterial(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join("..", "..", "..")

@@ -19,8 +19,8 @@ var placeholderAnalyzer = &analysis.Analyzer{
 	Run:  func(*analysis.Pass) (any, error) { return nil, nil },
 }
 
-// TestAGoRuleHasARowInRulesJson: a Go house rule and a ported vet rule each reach rules.json through Build,
-// under the Go language, the cohere-go namespace and their own origin, with the house rule's category
+// TestAGoRuleHasARowInRulesJson: a Go rule of our own and a ported vet rule each reach rules.json through Build,
+// under the Go language, the cohere-go namespace and their own origin, with our own rule's category
 // split by the naming scheme and the port's upstream name kept.
 func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 	test.Parallel()
@@ -57,7 +57,7 @@ func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 	ownRow := rowsByName["cohere-go/performance-require-parallel-test"]
 	if ownRow.Namespace != "cohere-go" || ownRow.Origin != "own" || ownRow.Category != "performance" ||
 		ownRow.UpstreamName != "" {
-		test.Errorf("the house rule's row is %+v", ownRow)
+		test.Errorf("our own rule's row is %+v", ownRow)
 	}
 	ported := rowsByName["cohere-go/printf"]
 	if ported.Namespace != "cohere-go" || ported.Origin != "vet" || ported.UpstreamName != "printf" ||
@@ -107,7 +107,7 @@ func TestAFixingRuleTheRegistryDoesNotHoldRefusesTheBuild(test *testing.T) {
 	}
 }
 
-// TestAMalformedGoRuleRefusesTheBuild: a house rule outside the naming scheme, and a rule the registry's
+// TestAMalformedGoRuleRefusesTheBuild: one of our own rules outside the naming scheme, and a rule the registry's
 // own Validate refuses, each stop the docs from publishing rather than reaching the site.
 func TestAMalformedGoRuleRefusesTheBuild(test *testing.T) {
 	test.Parallel()
@@ -117,7 +117,7 @@ func TestAMalformedGoRuleRefusesTheBuild(test *testing.T) {
 		expected string
 	}{
 		{
-			name: "a house name outside the scheme",
+			name: "a name of our own outside the scheme",
 			goRule: golanguagerule.Rule{
 				Name:     "cohere-go/nothing-like-a-category",
 				Origin:   golanguagerule.OriginOwn,

@@ -10,7 +10,7 @@ import (
 // match was a helper that belongs in a library (@system_cohere's ruling, 2026-11-08).
 const Floor = 11
 
-// RuleName is the name a suppression gives to keep a function in its shape, spelled as each language's house rules are
+// RuleName is the name a suppression gives to keep a function in its shape, spelled as each language's own rules are
 // (policy/RuleNaming.json). It is a rule's name before it is a rule's: the gate on #faxsxch turns it into one, and a
 // suppression written for the report today is the one the gate reads.
 const (

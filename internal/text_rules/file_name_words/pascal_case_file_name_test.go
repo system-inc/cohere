@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The house's PascalCase test reads a name's stem and its role segments, never its extension or a declaration file's
+// Our PascalCase test reads a name's stem and its role segments, never its extension or a declaration file's
 // `d`: a test's fixtures, goldens and pages pass whatever their extension, and a lowercase, kebab-case or snake_case
 // stem, or a segment in any spelling but PascalCase, fails, naming which. A segment opening on a listed brand is
 // spelled as the brand's owner spells it.

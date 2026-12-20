@@ -46,7 +46,7 @@ const (
 	LanguageSwift Language = "Swift"
 )
 
-// generatedMarker is the dotted part the house puts between a generated Swift file's name and its extension,
+// generatedMarker is the dotted part we put between a generated Swift file's name and its extension,
 // `PolicyWords.generated.swift`, and a TypeScript one's spells it as its kind (typeScriptGeneratedMarker). A generator
 // chose the name, and renaming it is a change to the generator, so the file is not judged. Go marks a generated file in
 // its text instead, which the Go rules read with go/ast.IsGenerated.
@@ -110,8 +110,8 @@ var swiftToolStems = map[string]bool{
 const swiftPackageManifestPrefix = "Package@swift"
 
 // KnownOperatingSystems and KnownArchitectures are go/build's own lists, copied from internal/syslist at Go 1.27,
-// which the toolchain reads a file name's suffix against. They are the toolchain's grammar rather than a house
-// choice, and like the toolchain's they only grow: an entry stays after its port is gone, so a file named for it
+// which the toolchain reads a file name's suffix against. They are the toolchain's grammar rather than a choice
+// of ours, and like the toolchain's they only grow: an entry stays after its port is gone, so a file named for it
 // keeps meaning the same thing. cohere-go/consistency-require-matching-file-name reads them too.
 var KnownOperatingSystems = map[string]bool{
 	"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true, "hurd": true,
@@ -148,7 +148,7 @@ func ToolchainSuffix(stem string) string {
 }
 
 // foreignFolders are folders whose files are someone else's, or input to a test rather than the project's source,
-// wherever they sit: Node's installed packages, Go's vendored modules, the house's vendored third-party code, and Go's
+// wherever they sit: Node's installed packages, Go's vendored modules, our vendored third-party code, and Go's
 // test inputs, which the go tool never builds and which hold names written to break the rules they test.
 var foreignFolders = map[string]bool{
 	"node_modules": true,
@@ -278,7 +278,7 @@ func IsUtils(name string) bool {
 }
 
 // UtilsWord is the first of a file name's words that is `util` or `utils`, as the name spells it, and false when none
-// is. A word right after `no` is the name of a ban on it, not a name for nothing in particular: a house rule is named
+// is. A word right after `no` is the name of a ban on it, not a name for nothing in particular: our own rules are named
 // `<category>-no-<object>`, so consistency_no_utils_folder.go and ConsistencyNoUtilsFolderTests.swift are named for
 // exactly what they hold, the rule refusing the word, and mention it as a quotation would.
 func UtilsWord(words []string) (string, bool) {
@@ -311,7 +311,7 @@ func ConstantsWord(words []string) (string, bool) {
 	return word, true
 }
 
-// UtilitiesReplacement is the house spelling for a `util` or `utils` word, in the casing its letters have: `utilities`,
+// UtilitiesReplacement is our spelling for a `util` or `utils` word, in the casing its letters have: `utilities`,
 // `Utilities` where it opens with a capital, and `UTILITIES` where every letter is one.
 func UtilitiesReplacement(word string) string {
 	switch {

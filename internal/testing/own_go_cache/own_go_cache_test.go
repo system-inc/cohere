@@ -59,7 +59,7 @@ func TestTheEnvironmentHoldsOneCacheOfItsOwn(test *testing.T) {
 
 // Once Seal has run, a go command started with this process's environment, which every child inherits, reads the
 // tests' shared cache, named for this toolchain under the temporary directory, names no cache program and reads only
-// the house's `GOFLAGS`, though the process was handed all three, the flags both in the environment and in a go env
+// our `GOFLAGS`, though the process was handed all three, the flags both in the environment and in a go env
 // file: here a program that doesn't exist, which go would fail to start, and flags go would refuse. The directory isn't
 // made until go needs it, and a build fills it. Red with the program or the flags left as the process was handed
 // them, with the go env file read, or with a cache of another name.
@@ -93,7 +93,7 @@ func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *te
 		test.Fatalf("go env with the sealed environment: %v\n%s", environmentError, output)
 	}
 	if want := sealed + "\n\n" + TestsGoFlags + "\n"; string(output) != want {
-		test.Errorf("go env read the cache, program and flags %q, want %q, the sealed cache and the house's flags",
+		test.Errorf("go env read the cache, program and flags %q, want %q, the sealed cache and our flags",
 			output, want)
 	}
 	module := test.TempDir()

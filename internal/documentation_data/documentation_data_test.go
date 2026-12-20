@@ -258,7 +258,7 @@ type swiftRegistryEntry struct {
 }
 
 // TestCheckSeesASwiftRegistryChange: a Swift rule removed from swift_language/Rules.json makes rules.json stale, and
-// a Swift rule with an unknown origin, a misnamed house rule, or a verdict naming a missing Swift rule
+// a Swift rule with an unknown origin, a misnamed rule of our own, or a verdict naming a missing Swift rule
 // refuses the build.
 func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 	test.Parallel()
@@ -302,7 +302,7 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 			entries[0].Origin = "swiftlint-ish"
 			return entries
 		},
-		"a house rule outside the scheme": func(entries []swiftRegistryEntry) []swiftRegistryEntry {
+		"one of our own rules outside the scheme": func(entries []swiftRegistryEntry) []swiftRegistryEntry {
 			return append(entries, swiftRegistryEntry{
 				Name:      swiftNamespace + "/docs-data-test-rule",
 				Origin:    ownOrigin,
@@ -325,8 +325,8 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 	}
 }
 
-// TestEveryOwnRuleFollowsTheNamingScheme: every house rule builds with a category and no port carries
-// one, and a house rule registered under a name outside the scheme refuses the build.
+// TestEveryOwnRuleFollowsTheNamingScheme: every rule of our own builds with a category and no port carries
+// one, and one of our own rules registered under a name outside the scheme refuses the build.
 func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 	test.Parallel()
 	inputs := sourceInputs(test)
@@ -338,7 +338,7 @@ func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 	for _, row := range rules.Rules {
 		switch {
 		case row.Origin == ownOrigin && row.Category == "":
-			test.Errorf("%s is a house rule with no category", row.Name)
+			test.Errorf("%s is one of our own rules, with no category", row.Name)
 		case row.Origin != ownOrigin && row.Category != "":
 			test.Errorf("%s is a port and carries the category %q", row.Name, row.Category)
 		}
@@ -347,7 +347,7 @@ func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 		}
 	}
 	if own == 0 {
-		test.Fatal("no house rule was built, so the scheme was checked against nothing")
+		test.Fatal("none of our own rules was built, so the scheme was checked against nothing")
 	}
 
 	misnamed := inputs
@@ -358,7 +358,7 @@ func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 	if _, buildError := Build(
 		misnamed,
 	); buildError == nil || !strings.Contains(buildError.Error(), "nexus/docs-data-test-rule") {
-		test.Errorf("a house rule named outside the scheme built: %v", buildError)
+		test.Errorf("one of our own rules named outside the scheme built: %v", buildError)
 	}
 }
 
@@ -900,7 +900,7 @@ func holdsTheResolvedRules(
 }
 
 // sameOptions is whether two option lists hold the same elements in the same order, whitespace aside, since the
-// house format lays an element out differently from the set file it was read from.
+// standard format lays an element out differently from the set file it was read from.
 func sameOptions(test *testing.T, left []json.RawMessage, right []json.RawMessage) bool {
 	test.Helper()
 	if len(left) != len(right) {

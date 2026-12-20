@@ -221,7 +221,7 @@ func TestTheSwiftManifestPrefersTheStatedTreeState(test *testing.T) {
 	}
 }
 
-// A worktree whose TypeScript is a symlink to another checkout's, as most of the house's are, is one git
+// A worktree whose TypeScript is a symlink to another checkout's, as most of ours are, is one git
 // status refuses unless submodules are left out. Its state still reads: clean when clean, modified when a
 // file nobody committed is in it, and never for an ignored one.
 //

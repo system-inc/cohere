@@ -154,9 +154,9 @@ func lowerWords(runes []rune, start int, end int) {
 }
 
 // spellingInRun is where the first listed spelling opening inside the run of capitals from start to end begins, and
-// its house spelling, the longest written form that fits at each place. A spelling fits where the name holds its
+// its spelling of ours, the longest written form that fits at each place. A spelling fits where the name holds its
 // written form whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in SQLiteral. A name
-// already holding the house spelling, Sqlite or IOs, needs no match here, since the fold leaves it as it is. A
+// already holding our spelling, Sqlite or IOs, needs no match here, since the fold leaves it as it is. A
 // spelling opens after capitals of the same run only where its written form marks its own edge (marksItsOwnEdge), so
 // the X of XOAuth1Credentials is a word of its own while `BIOS` is no B and `IOS`, nor `APIOS` an AP and `IOS`.
 func spellingInRun(runes []rune, start int, end int) (int, []rune, bool) {

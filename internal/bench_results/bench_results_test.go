@@ -260,7 +260,7 @@ func TestARecordNarrowedToOneProjectKindIsNamedApart(test *testing.T) {
 	}
 }
 
-// A record is encoded in the house format, so the format check at cohere's root leaves a fresh record exactly as
+// A record is encoded in the standard format, so the format check at cohere's root leaves a fresh record exactly as
 // the benchmark wrote it, and it lands with nothing to fix (#rqmykvm): a whole-root record and a narrowed one,
 // each formatted again under its own file name, read byte-identical.
 func TestAnEncodedRecordIsInTheStandardFormat(test *testing.T) {
@@ -278,7 +278,7 @@ func TestAnEncodedRecordIsInTheStandardFormat(test *testing.T) {
 			test.Fatal(formatError)
 		}
 		if !bytes.Equal(formatted, encoded) {
-			test.Errorf("the house format would rewrite %s:\n%s", FileName(record), formatted)
+			test.Errorf("the standard format would rewrite %s:\n%s", FileName(record), formatted)
 		}
 	}
 }

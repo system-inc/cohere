@@ -2,7 +2,7 @@
 
 // Package rule_names holds every language's rule names, as
 // documentation/generated/rules.json lists them, in its order: a TypeScript port's
-// upstream name, and each language's house rules.
+// upstream name, and each language's own rules.
 package rule_names
 
 // names are the rule names, in rules.json's order.
