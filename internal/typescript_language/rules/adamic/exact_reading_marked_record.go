@@ -38,7 +38,10 @@ import (
  *  - Inside its function the record stays held only while every use of it reads it: an element read, or a pass to
  *    another marked record parameter (exactMarkedRecordOnlyRead). `Readonly` stops no write through a call, so a pass
  *    anywhere else, `Object.assign`, an alias or a spread into it refuses the trust for the whole function. Adamic's
- *    ruling names the acquisitions; this rule for the callee's uses is system_cohere_lint's, form 1's shape.
+ *    ruling names the acquisitions; this rule for the callee's uses is system_cohere_lint's, form 1's shape. The
+ *    record passed on is the caller's own object, so the pass keeps the trust only where the callee is sealed
+ *    (exactMarkedRecordSealed): a function declaration called by its name whose parameter, through every pass on of
+ *    its own, only reads. A method's body may be an override's, which no marker binds.
  *
  * The record rides the parameter contract's carrier (exactTagsOf), so every road there holds for it too: a view
  * dropping the marker, `call`, `apply` and `bind`, overloads and overrides that disagree. It isn't an exact value as a
@@ -232,22 +235,24 @@ func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) boo
 	}
 	return exactMarkedRecordParameter(typeChecker, declaration) != nil &&
 		!type_checking.SymbolWrittenUnder(typeChecker, function, symbol) &&
-		exactMarkedRecordOnlyRead(typeChecker, function.Body(), symbol)
+		exactMarkedRecordOnlyRead(typeChecker, function.Body(), symbol, map[*ast.Node]bool{})
 }
 
 /*
  * exactMarkedRecordOnlyRead is whether every reference to a marked record parameter in its function's body only reads
  * it: the object of an element read, neither written nor deleted, or an argument passed straight to another marked
- * record parameter, whose own acquisition judges its value type's fit (exactMarkedRecordAcquired). `Readonly` keeps
- * no write through a call out, since tsc passes a readonly object wherever an object is wanted, so any other use, a
- * pass to another call, `Object.assign` or `defineProperty`, an alias, a spread into it, refuses the trust for the
- * whole function, whatever its position. A closure that only reads keeps it; one that does anything else refuses it,
- * since it runs whenever it is called.
+ * record parameter that is sealed (exactPassedToMarkedRecord), whose own acquisition judges its value type's fit
+ * (exactMarkedRecordAcquired). `Readonly` keeps no write through a call out, since tsc passes a readonly object
+ * wherever an object is wanted, so any other use, a pass to another call, `Object.assign` or `defineProperty`, an
+ * alias, a spread into it, refuses the trust for the whole function, whatever its position. A closure that only reads
+ * keeps it; one that does anything else refuses it, since it runs whenever it is called. sealing holds the parameters
+ * whose seal is being read further out, so a pass that comes back around ends.
  *
  * Adamic's ruling names the record's acquisitions, not the callee's uses of it; this is system_cohere_lint's rule for
  * those uses, form 1's shape, held until Adamic rules otherwise.
  */
-func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, symbol *ast.Symbol) bool {
+func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, symbol *ast.Symbol,
+	sealing map[*ast.Node]bool) bool {
 	onlyRead := true
 	var visit ast.Visitor
 	visit = func(node *ast.Node) bool {
@@ -255,7 +260,7 @@ func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, sym
 			return true
 		}
 		if node.Kind == ast.KindIdentifier && exactReferenceTo(typeChecker, node, symbol) &&
-			!exactElementReadOf(node) && !exactPassedToMarkedRecord(typeChecker, node) {
+			!exactElementReadOf(node) && !exactPassedToMarkedRecord(typeChecker, node, sealing) {
 			onlyRead = false
 			return true
 		}
@@ -263,6 +268,31 @@ func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, sym
 	}
 	visit(body)
 	return onlyRead
+}
+
+/*
+ * exactMarkedRecordSealed is whether a marked record parameter writes nothing into the record it is passed, through
+ * any road: the parameter declares a marked record (exactMarkedRecordParameter), its function has a body, which a call
+ * naming a function declaration runs (exactPassedToMarkedRecord), and every use of it only reads
+ * (exactMarkedRecordOnlyRead), its every pass on going to a parameter sealed in turn. A record passed in is the caller's object, so a write the callee makes
+ * reaches every later read of it, the caller's and a property's that holds it among them, even where the callee's own
+ * reads are refused. A parameter already in sealing is being read further out, and a pass back to it writes nothing
+ * the rest doesn't.
+ */
+func exactMarkedRecordSealed(typeChecker *checker.Checker, parameter *ast.Node, sealing map[*ast.Node]bool) bool {
+	if sealing[parameter] {
+		return true
+	}
+	// A write of the parameter itself is a reference no read admits, so the walk below refuses it too.
+	function := parameter.Parent
+	symbol := parameter.Symbol()
+	if function == nil || function.Body() == nil || symbol == nil ||
+		exactMarkedRecordParameter(typeChecker, parameter) == nil {
+		return false
+	}
+	sealing[parameter] = true
+	defer delete(sealing, parameter)
+	return exactMarkedRecordOnlyRead(typeChecker, function.Body(), symbol, sealing)
 }
 
 // exactElementReadOf is whether a reference is the object of an element read, `reference[key]`, neither written nor
@@ -275,11 +305,13 @@ func exactElementReadOf(reference *ast.Node) bool {
 	return exactOnlyMemberRead(reference)
 }
 
-// exactPassedToMarkedRecord is whether a reference is an argument of a call or `new`, not spread, that the resolved
-// signature passes as a parameter declaring a marked record (exactMarkedRecordParameter).
-func exactPassedToMarkedRecord(typeChecker *checker.Checker, reference *ast.Node) bool {
+// exactPassedToMarkedRecord is whether a reference is an argument of a call, not spread, that names a function
+// declaration by its own name, as exactResultCalled reads one, and passes it as a parameter declaring a marked record
+// that is sealed (exactMarkedRecordSealed). A method's body may be an override's, which can declare no marker and
+// write, so a pass to one is no read.
+func exactPassedToMarkedRecord(typeChecker *checker.Checker, reference *ast.Node, sealing map[*ast.Node]bool) bool {
 	call := reference.Parent
-	if call == nil || (call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression) {
+	if call == nil || call.Kind != ast.KindCallExpression {
 		return false
 	}
 	position := slices.Index(call.Arguments(), reference)
@@ -287,8 +319,21 @@ func exactPassedToMarkedRecord(typeChecker *checker.Checker, reference *ast.Node
 	if position < 0 || signature == nil || signature.Declaration() == nil {
 		return false
 	}
-	parameter, rest := exactParameterAt(signature.Declaration(), position)
-	return parameter != nil && !rest && exactMarkedRecordParameter(typeChecker, parameter) != nil
+	// Only a function declaration's symbol is the one its bare name resolves to; a method is named through its
+	// receiver, and a binding typed like a function is a symbol of its own.
+	declaration := signature.Declaration()
+	name := ast.SkipParentheses(call.Expression())
+	if name.Kind == ast.KindPropertyAccessExpression &&
+		isNamespaceImport(typeChecker, name.AsPropertyAccessExpression().Expression) {
+		name = name.AsPropertyAccessExpression().Name()
+	}
+	symbol := typeChecker.GetSymbolAtLocation(name)
+	if name.Kind != ast.KindIdentifier || symbol == nil || declaration.Symbol() == nil ||
+		checker.SkipAlias(symbol, typeChecker) != declaration.Symbol() {
+		return false
+	}
+	parameter, rest := exactParameterAt(declaration, position)
+	return parameter != nil && !rest && exactMarkedRecordSealed(typeChecker, parameter, sealing)
 }
 
 // exactMarkedRecordRead is whether an element access reads a value from a marked record its base names
