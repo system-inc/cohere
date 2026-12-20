@@ -1,0 +1,17 @@
+{
+    "why": "rw00: the control, a declared name opening on door, `doorName`, is reported once at its declaration in every language",
+    "control": true,
+    "expect": [
+        {
+            "covers": "doorName",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

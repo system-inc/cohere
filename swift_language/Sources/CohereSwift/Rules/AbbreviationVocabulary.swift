@@ -517,6 +517,29 @@ public struct AbbreviationVocabulary: Sendable {
         return false
     }
 
+    /*
+     `holdsAllowedSegment` where the segment also closes a word: the name ends after it, or what follows is no lowercase
+     letter. Go's `HoldsClosedAllowedSegment`, which a replaced word's allowed segments are read with
+     (`ReplacedWordVocabulary`), so `DoorDash` holds in `DoorDashApi` and not in `DoorDashboard`.
+     */
+    static func holdsClosedAllowedSegment(_ name: String, _ segment: String) -> Bool {
+        let bytes = Array(name.utf8)
+        let word = Array(segment.utf8)
+        let opensAnywhere = word.first.map { !isLowercase($0) } ?? true
+        var start = 0
+        while start + word.count <= bytes.count {
+            let end = start + word.count
+            if bytes[start..<end].elementsEqual(word),
+                opensAnywhere || start == 0 || !isLetter(bytes[start - 1]),
+                end == bytes.count || !isLowercase(bytes[end])
+            {
+                return true
+            }
+            start += 1
+        }
+        return false
+    }
+
     /* The first `[a-z]Ms($|[A-Z])`, as the range from the lowercase letter to the end of `Ms`. */
     static func millisecondWord(in bytes: [UInt8]) -> Range<Int>? {
         var index = 1

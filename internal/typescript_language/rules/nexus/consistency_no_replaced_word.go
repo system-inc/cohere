@@ -20,11 +20,12 @@ var (
 )
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
-// word we have replaced, policy/ReplacedWords.json's, read inside any word of the name, or only as a whole word
-// for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only opening a word for an
-// entry marked so, as door is, which ends `indoor` and `backdoor` (#rdj544w, #dgpahfj, #02havrw). Kirk's word: we moved
-// away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm and drizzle left
-// the projects once their data ran through Nexus, and door once callers called a capability and an adapter plugged in.
+// word we have replaced, an entry of policy/ReplacedWords.json naming TypeScript, read inside any word of the name, or
+// only as a whole word for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only
+// opening a word for an entry marked so, as door is, which ends `indoor` and `backdoor` (#rdj544w, #dgpahfj, #02havrw).
+// Kirk's word: we moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends.
+// orm and drizzle left the projects once their data ran through Nexus, and door once callers called a capability and an
+// adapter plugged in.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
@@ -79,7 +80,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 			name := declaredNameText(node)
 			// The cheapest question first, and the one nearly every name answers no to: does it hold a replaced
 			// word's letters at all.
-			if !replaced_words.Policy.Holds(name) {
+			if !replaced_words.TypeScript.Holds(name) {
 				return
 			}
 			// A quoted key no identifier could spell, an HTTP header's `'sec-fetch-mode'` or a rule's
@@ -92,7 +93,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 			if !declared {
 				return
 			}
-			finding, found := replaced_words.Policy.Find(name)
+			finding, found := replaced_words.TypeScript.Find(name)
 			if !found || !ownership.confirms(node, property) {
 				return
 			}
@@ -113,10 +114,10 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 			literal := node.AsLiteralTypeNode().Literal
 			if literal == nil ||
 				(literal.Kind != ast.KindStringLiteral && literal.Kind != ast.KindNoSubstitutionTemplateLiteral) ||
-				!replaced_words.Policy.Holds(literal.Text()) || !isDeclaredValueLiteral(ruleContext, node) {
+				!replaced_words.TypeScript.Holds(literal.Text()) || !isDeclaredValueLiteral(ruleContext, node) {
 				return
 			}
-			finding, found := replaced_words.Policy.FindInWords(
+			finding, found := replaced_words.TypeScript.FindInWords(
 				registeredRuleNames().WithoutRuleName(file_name_words.WordsOf(literal.Text())),
 			)
 			if !found {
@@ -146,7 +147,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 		if !judged {
 			return listeners
 		}
-		finding, found := replaced_words.Policy.FindInWords(registeredRuleNames().WithoutRuleName(words))
+		finding, found := replaced_words.TypeScript.FindInWords(registeredRuleNames().WithoutRuleName(words))
 		if !found {
 			return listeners
 		}
