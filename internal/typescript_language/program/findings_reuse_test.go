@@ -584,8 +584,8 @@ func TestAnEditToAGlobalDeclarationReachesEveryTypeAwareFinding(test *testing.T)
 // keeps a rule out of the cache even when it also reads the checker. Reading this file's module
 // resolution makes a rule type-aware without a checker, since the type fingerprint is what covers it.
 // Compiler options and the default library leave a rule where its checker puts it, since the key
-// covers both. Reading the design system makes a rule a design-system rule (#35nqkwc), unless it also
-// reads the types, which no key here covers together. Reading other files with a declared program
+// covers both. Reading the design system makes a rule a design-system rule (#35nqkwc), types or not, its
+// findings then held to the type fingerprint as well (#x8nwggv). Reading other files with a declared program
 // fingerprint makes a rule derived, types or not (#kdee854); without one, or beside the design system, it
 // stays uncacheable. Declaring a fingerprint with no other read makes a rule derived too, keyed on what it
 // declared. Reading where a file sits makes a rule derived with or without a fingerprint of its own, since its
@@ -636,10 +636,10 @@ func TestCacheClassesSplitsFiveWays(test *testing.T) {
 		return joined
 	}
 	if names(pure) != "pure options " || names(typeAware) != "typed typed-library resolution " ||
-		names(design) != "design-system " ||
+		names(design) != "design-system design-and-types " ||
 		names(derived) != "program-fingerprinted typed-program-fingerprinted fingerprint-alone location "+
 			"typed-location " ||
-		names(never) != "program both design-and-types design-and-program design-program-fingerprinted "+
+		names(never) != "program both design-and-program design-program-fingerprinted "+
 			"design-location program-location " {
 		test.Errorf(
 			"pure [%s] typed [%s] design [%s] derived [%s] never [%s]",

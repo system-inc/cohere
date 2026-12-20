@@ -63,6 +63,11 @@ func (selection *ruleSelection) classNames() *ruleClassNames {
 				selection.classes.derivedReadsTypes = true
 			}
 		}
+		for _, subject := range design {
+			if subject.NeedsTypeChecker || subject.ProgramReads&rule.ReadsModuleResolution != 0 {
+				selection.classes.designReadsTypes = true
+			}
+		}
 	}
 	return selection.classes
 }

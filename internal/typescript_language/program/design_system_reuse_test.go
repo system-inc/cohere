@@ -185,3 +185,82 @@ func TestAnotherProgramsDesignSystemDoesNotHideThisWalks(test *testing.T) {
 			result.DesignSystemRerun, result.FilesReplayed)
 	}
 }
+
+// typedDesignSystemRule reads the design system and the type checker, as the Tailwind rules do since a theme's class
+// strings are told from plain strings by their contextual type (#x8nwggv): it flags a declaration of type string while
+// theme.css says "flag".
+func typedDesignSystemRule(root string) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:             "fixture/typed-design-system",
+		ProgramReads:     rule.ReadsDesignSystem,
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
+				theme, _ := ruleContext.Program.DesignSystemFileSystem().ReadFile(
+					tspath.RootedFilePath(filepath.Join(root, "theme.css")))
+				typed := ruleContext.TypeChecker.TypeToString(ruleContext.TypeChecker.GetTypeAtLocation(node.Name()))
+				if strings.Contains(theme, "flag") && typed == "string" {
+					ruleContext.ReportNode(node, rule.Message{Id: "flagged", Description: "a string the theme flags"})
+				}
+			}}
+		},
+	}
+}
+
+// A rule that reads the design system and the types is cached, and its findings replay only while both hold
+// (#x8nwggv): an edit to what an importer's types come from runs it again on that importer, which here stops being a
+// string and so stops being flagged, and a stylesheet edit runs it again everywhere. Every step agrees with an uncached
+// walk, and the re-run count is checked both ways.
+func TestADesignSystemRuleThatReadsTypesReplaysUntilEitherChanges(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"theme.css":     "flag\n",
+		"value.ts":      "export const value: string = 'x';\n",
+		"uses.ts":       "import { value } from './value';\nexport const used = value;\n",
+		"other.ts":      "export const other = 'y';\n",
+	})
+	rules := rule_testing.EntriesOf(test, typedDesignSystemRule(root))
+	if _, _, design, _, never := program.CacheClasses(rules); len(design) != 1 || len(never) != 0 {
+		test.Fatalf("a rule reading the design system and types is not in the design-system class: %v, never %v",
+			design, never)
+	}
+	write := func(name string, contents string) func() {
+		return func() {
+			if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+	}
+	_, recorded := walkAndRecord(test, root, rules, nil)
+	for _, step := range []struct {
+		name      string
+		edit      func()
+		wantRerun func(program.Result) bool
+	}{
+		{"nothing changed", func() { /* Edits nothing, so the run replays. */ },
+			func(result program.Result) bool { return result.DesignSystemRerun == 0 }},
+		{"an imported value's type changed", write("value.ts", "export const value: number = 1;\n"),
+			func(result program.Result) bool { return result.DesignSystemRerun >= 1 }},
+		{"nothing changed after the type edit", func() { /* Edits nothing, so the run replays. */ },
+			func(result program.Result) bool { return result.DesignSystemRerun == 0 }},
+		{"the stylesheet edited", write("theme.css", "plain\n"),
+			func(result program.Result) bool { return result.DesignSystemRerun == result.FilesReplayed }},
+	} {
+		step.edit()
+		result, next := walkAndRecord(test, root, rules, recorded)
+		truth := plainWalk(test, root, rules)
+		if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+			test.Errorf("%s: the cached walk differs from an uncached one:\n cached %v\n truth  %v",
+				step.name, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
+		}
+		if result.FilesReplayed == 0 {
+			test.Fatalf("%s: no file was replayed, so whether the rule was cannot be told", step.name)
+		}
+		if !step.wantRerun(result) {
+			test.Errorf("%s: the rule ran again on %d of %d replayed files", step.name, result.DesignSystemRerun,
+				result.FilesReplayed)
+		}
+		recorded = next
+	}
+}

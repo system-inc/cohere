@@ -213,6 +213,9 @@ type cacheKeys struct {
 	shapeFingerprint [sha256.Size]byte
 	design           []string
 
+	// designReadsTypes is whether any of design reads types, so they replay only while typeFingerprint holds too.
+	designReadsTypes bool
+
 	// derived is the rules declaring rule.ProgramFingerprint, and derivedFingerprint their key (derivedKey),
 	// zero when one has no fingerprint this run.
 	derived            []string
@@ -260,7 +263,8 @@ func (reuse *FindingsReuse) lookup(
 		typed:  equalStrings(entry.TypedRules, keys.typed) && entry.TypeFingerprint == keys.typeFingerprint,
 		shaped: equalStrings(entry.ShapedRules, keys.shaped) && entry.ShapeFingerprint == keys.shapeFingerprint,
 		design: equalStrings(entry.DesignRules, keys.design) && (len(keys.design) == 0 ||
-			reuse.designFingerprint != [sha256.Size]byte{} && entry.DesignFingerprint == reuse.designFingerprint),
+			reuse.designFingerprint != [sha256.Size]byte{} && entry.DesignFingerprint == reuse.designFingerprint &&
+				(!keys.designReadsTypes || entry.TypeFingerprint == keys.typeFingerprint)),
 		derived: equalStrings(entry.DerivedRules, keys.derived) && (len(keys.derived) == 0 ||
 			keys.derivedFingerprint != [sha256.Size]byte{} && entry.DerivedFingerprint == keys.derivedFingerprint),
 	}
