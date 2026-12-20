@@ -222,3 +222,22 @@ func TestASubmodulesOwnSettingsAreReadForItsFilesAlone(test *testing.T) {
 		}
 	}
 }
+
+// A rule's options decode under the settings of the file's own repository (#r1wsj43): a relative path option in the
+// library's Cohere.ts anchors at the library's root, where `source` is, never at the run's, where it is not.
+func TestOptionsDecodeUnderTheFilesOwnSettings(test *testing.T) {
+	test.Parallel()
+	root := writeLibraryRepository(test,
+		`{"extends":"./NexusCohere.jsonc","rules":{}}`,
+		`{"extends":"./NexusCohere.jsonc","rules":{"nexus/import-require-path-alias":["error",`+
+			`{"repositoryRoot":"source"}]}}`,
+		map[string]string{
+			"Root.ts":                   "export const root = 1;\n",
+			"library/source/Thing.ts":   "export const thing = 1;\n",
+			"library/source/Another.ts": "import { thing } from './Thing';\n\nexport const another = thing;\n",
+		})
+	output, code := runCohereInProcess(test, root, "--lint")
+	if code != 0 || strings.Contains(output, `repositoryRoot "source"`) {
+		test.Errorf("exit %d, want 0 with repositoryRoot read from library/:\n%s", code, output)
+	}
+}

@@ -41,25 +41,6 @@ func writeLibraryRepository(
 	return writeSettingsRepository(test, rootSettings, tree)
 }
 
-// A rule's options decode under the settings of the file's own repository (#r1wsj43): a relative path option in the
-// library's Cohere.ts anchors at the library's root, where `source` is, never at the run's, where it is not.
-func TestOptionsDecodeUnderTheFilesOwnSettings(test *testing.T) {
-	test.Parallel()
-	root := writeLibraryRepository(test,
-		`{"extends":"./NexusCohere.jsonc","rules":{}}`,
-		`{"extends":"./NexusCohere.jsonc","rules":{"nexus/import-require-path-alias":["error",`+
-			`{"repositoryRoot":"source"}]}}`,
-		map[string]string{
-			"Root.ts":                   "export const root = 1;\n",
-			"library/source/Thing.ts":   "export const thing = 1;\n",
-			"library/source/Another.ts": "import { thing } from './Thing';\n\nexport const another = thing;\n",
-		})
-	output, code := runCohereInProcess(test, root, "--lint")
-	if code != 0 || strings.Contains(output, `repositoryRoot "source"`) {
-		test.Errorf("exit %d, want 0 with repositoryRoot read from library/:\n%s", code, output)
-	}
-}
-
 // A repository root's swift block has a reader when discovery finds a Swift package below it in the same repository
 // (#r1wsj43): the package is governed by the root's file and is handed it. A package in a nested repository is
 // governed by that repository's own settings, so it gives the root's block no reader.

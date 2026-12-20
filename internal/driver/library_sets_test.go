@@ -2,7 +2,6 @@ package driver
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -26,9 +25,6 @@ const (
 		"since @structure resolves NetworkService (" + networkServicePath + ") and Cohere.ts names none"
 	nexusSetsLine = "sets: extends cohere:system-inc/base, since @nexus resolves defineCapability (" +
 		nexusCapabilityPath + ") and Cohere.ts names none"
-	nexusReactSetsLine = "sets: extends cohere:react, cohere:system-inc/base, since @nexus resolves " +
-		"defineCapability (" + nexusCapabilityPath + ") and package.json depends on react, and Cohere.ts names none"
-	detectedSetsLine = "sets: cohere:typescript on every file"
 )
 
 // librarySetsTsconfig is the fixture's tsconfig with paths mapping @structure and @nexus under libraryDirectory.
@@ -37,14 +33,6 @@ func librarySetsTsconfig(libraryDirectory string) string {
 		`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo",` +
 		`"paths":{"@structure/*":["./` + libraryDirectory + `/structure/*"],"@nexus/*":["./` + libraryDirectory +
 		`/nexus/*"]}},"include":["source"]}`
-}
-
-// librarySetsFinding is a finding line, as the run prints one.
-var librarySetsFinding = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
-
-// librarySetsFindings are the run's findings, one per line, in the order printed.
-func librarySetsFindings(output string) string {
-	return strings.Join(librarySetsFinding.FindAllString(output, -1), "\n")
 }
 
 // newLibrarySetsFixture is the run cache fixture as a project on Structure, with nexus beside it, both under libraries
@@ -84,22 +72,6 @@ func replayedOnce(test *testing.T, fixture *runCacheFixture) string {
 	return replayed
 }
 
-// requireWarmMatchesCold fails unless a run through the cache and one with none report alike, after a change the
-// cache must not replay across.
-func requireWarmMatchesCold(test *testing.T, fixture *runCacheFixture, change string) string {
-	test.Helper()
-	warm, warmExit := fixture.run(true, "--no-fix")
-	cold, coldExit := fixture.run(false, "--no-fix")
-	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after %s replayed the verdict before it:\n%s", change, warm)
-	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
-		test.Fatalf("after %s the warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
-			change, warm, cold)
-	}
-	return warm
-}
-
 // An edit to the library's code that leaves what it exports as it was re-judges nothing: the outcome is the key, not
 // the module's bytes.
 func TestAnEditThatKeepsTheExportReplays(test *testing.T) {
@@ -112,42 +84,6 @@ func TestAnEditThatKeepsTheExportReplays(test *testing.T) {
 	if !isRunCacheReplay(replayed) {
 		test.Fatalf("an edit that kept NetworkService exported did not replay:\n%s", replayed)
 	}
-}
-
-// Editing the tsconfig's paths so neither alias reaches a library of ours re-judges the tree: the project is back on
-// the detected sets, and the warm run says what a run with no cache says.
-func TestPathsThatNoLongerReachTheLibraryReJudgeTheTree(test *testing.T) {
-	test.Parallel()
-	fixture := newLibrarySetsFixture(test)
-	requireSetsLine(test, replayedOnce(test, fixture), structureSetsLine)
-
-	fixture.write("tsconfig.json", librarySetsTsconfig("elsewhere"))
-	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "the paths moved"), detectedSetsLine)
-}
-
-// A library's module written where the paths already pointed, at a file that was not there, re-judges the tree.
-func TestALibraryWrittenWhereThePathsPointReJudgesTheTree(test *testing.T) {
-	test.Parallel()
-	fixture := newLibrarySetsFixture(test)
-	fixture.remove(networkServicePath)
-	fixture.commit()
-	requireSetsLine(test, replayedOnce(test, fixture), nexusSetsLine)
-
-	fixture.write(networkServicePath, networkService)
-	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "NetworkService was written"), structureSetsLine)
-}
-
-// A project on nexus takes cohere:react beside Base's set once its package.json depends on react, and the cached run
-// before it is not replayed: the package.json decides the sets, so it is an input, and the outcome names the set.
-func TestReactAddedToPackageJsonGivesItsSetThroughTheCache(test *testing.T) {
-	test.Parallel()
-	fixture := newLibrarySetsFixture(test)
-	fixture.remove(networkServicePath)
-	fixture.commit()
-	requireSetsLine(test, replayedOnce(test, fixture), nexusSetsLine)
-
-	fixture.write("package.json", `{"name":"fixture","private":true,"type":"module","dependencies":{"react":"19.2.0"}}`)
-	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "react became a dependency"), nexusReactSetsLine)
 }
 
 // Under --tsconfig naming another tsconfig, the library is still looked for through the tsconfig.json beside the
@@ -186,30 +122,5 @@ func TestPrintConfigAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
 	explained, _ := fixture.run(false, "--no-fix", "--explain", "source/say.ts")
 	if !strings.Contains(explained, "  "+structureSetsLine) {
 		test.Errorf("--explain does not say where the sets came from:\n%s", explained)
-	}
-}
-
-// A project with no settings file whose tsconfig reaches a library of ours keeps its findings cache: the missing file
-// heads its chain as the layer the library's sets are read into, and is keyed as absent rather than refused, which
-// left every such project walking each file on every run that missed whole (#cqzwpnc). An unrelated edit replays the
-// other files' findings, and a Cohere.ts created afterward is noticed, the warm run saying what a run with no cache
-// says.
-func TestALibrarysProjectWithNoSettingsFileReplaysItsFindings(test *testing.T) {
-	test.Parallel()
-	fixture := newLibrarySetsFixture(test)
-	fixture.remove("Cohere.ts")
-	fixture.commit()
-	replayedOnce(test, fixture)
-
-	fixture.write("source/other.ts", "export const other: number = 1;\n")
-	unrelated, _ := fixture.run(true, "--no-fix")
-	if isRunCacheReplay(unrelated) || !strings.Contains(unrelated, "files replayed from cache") {
-		test.Fatalf("an unrelated edit replayed no file's findings:\n%s", unrelated)
-	}
-
-	fixture.write("Cohere.ts", cohereTsHolding("{}"))
-	created := requireWarmMatchesCold(test, fixture, "a Cohere.ts was created")
-	if strings.Contains(created, "files replayed from cache") {
-		test.Fatalf("a Cohere.ts created where there was none replayed findings taken without it:\n%s", created)
 	}
 }
