@@ -264,7 +264,7 @@ func printPrimitiveValue(value PrimitiveValue) string {
 		return string(typed)
 	case PrimitiveString:
 		return string(typed)
-	case PrimitiveBigInteger:
+	case PrimitiveBigInt:
 		return string(typed)
 	}
 	return "<nil>"

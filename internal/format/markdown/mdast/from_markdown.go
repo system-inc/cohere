@@ -471,14 +471,14 @@ func onEnterListOrdered(context *compileContext, _ *micromark.Token) {
 func onEnterListItemValue(context *compileContext, token *micromark.Token) {
 	if context.data.expectingFirstListItemValue {
 		ancestor := context.stack[len(context.stack)-2]
-		start := parseIntegerPrefix(context.sliceSerialize(token))
+		start := parseIntPrefix(context.sliceSerialize(token))
 		ancestor.Start = &start
 		context.data.expectingFirstListItemValue = false
 	}
 }
 
-// parseIntegerPrefix is Number.parseInt in base 10 for the digits micromark allows in a list item value.
-func parseIntegerPrefix(text string) int {
+// parseIntPrefix is Number.parseInt in base 10 for the digits micromark allows in a list item value.
+func parseIntPrefix(text string) int {
 	// Ignored: micromark allows a list item value only one to nine digits, so Atoi always parses it.
 	value, _ := strconv.Atoi(text)
 	return value

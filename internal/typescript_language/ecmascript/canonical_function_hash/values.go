@@ -92,7 +92,7 @@ func parameterSignature(
 	case ast.KindNumericLiteral:
 		signature.Digest(primitive(high_level_intermediate_representation.PrimitiveNumber(initializer.Text())))
 	case ast.KindBigIntLiteral:
-		signature.Digest(primitive(high_level_intermediate_representation.PrimitiveBigInteger(initializer.Text())))
+		signature.Digest(primitive(high_level_intermediate_representation.PrimitiveBigInt(initializer.Text())))
 	case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
 		signature.Digest(primitive(high_level_intermediate_representation.PrimitiveString(initializer.Text())))
 	case ast.KindTrueKeyword:
@@ -137,7 +137,7 @@ func primitive(value high_level_intermediate_representation.PrimitiveValue) dupl
 		return duplicate_functions.NewDigestBuilder("number").Text(string(typed)).Sum()
 	case high_level_intermediate_representation.PrimitiveString:
 		return duplicate_functions.NewDigestBuilder("string").Text(string(typed)).Sum()
-	case high_level_intermediate_representation.PrimitiveBigInteger:
+	case high_level_intermediate_representation.PrimitiveBigInt:
 		return duplicate_functions.NewDigestBuilder("bigint").Text(string(typed)).Sum()
 	}
 	return duplicate_functions.NewDigestBuilder("primitive").Text(fmt.Sprintf("%T", value)).Sum()

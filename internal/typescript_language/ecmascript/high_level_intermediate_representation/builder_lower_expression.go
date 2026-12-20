@@ -34,7 +34,7 @@ func (builder *builder) lowerExpressionToPlace(node *ast.Node) Place {
 	case ast.KindNullKeyword:
 		return builder.emit(&Primitive{Value: PrimitiveNull{}}, node)
 	case ast.KindBigIntLiteral:
-		return builder.emit(&Primitive{Value: PrimitiveBigInteger(node.Text())}, node)
+		return builder.emit(&Primitive{Value: PrimitiveBigInt(node.Text())}, node)
 
 	case ast.KindRegularExpressionLiteral:
 		pattern, flags := splitRegExp(node.Text())

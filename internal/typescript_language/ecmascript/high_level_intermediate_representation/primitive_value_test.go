@@ -23,7 +23,7 @@ func TestLowerPrimitiveValueKinds(test *testing.T) {
 		PrimitiveNull{},
 		PrimitiveNumber("1"),
 		PrimitiveString("1"),
-		PrimitiveBigInteger("1n"),
+		PrimitiveBigInt("1n"),
 		PrimitiveBoolean(true),
 		PrimitiveUndefined{},
 	}

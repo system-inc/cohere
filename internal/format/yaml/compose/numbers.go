@@ -28,10 +28,10 @@ func digitValue(unit uint16) int {
 	return 99
 }
 
-// parseInteger is the global `parseInt(text, radix)`: leading whitespace and a sign skipped, a 0x prefix
+// parseInt is the global `parseInt(text, radix)`: leading whitespace and a sign skipped, a 0x prefix
 // stripped for radix 16, then the longest run of the radix's digits. Radix 10 rounds the way V8 does,
 // correctly (strconv), and the power-of-two radixes exactly, rounding half to even (big.Float).
-func parseInteger(text []uint16, radix int) float64 {
+func parseInt(text []uint16, radix int) float64 {
 	index := 0
 	for index < len(text) && ecmascripttext.IsWhitespace(rune(text[index])) {
 		index++

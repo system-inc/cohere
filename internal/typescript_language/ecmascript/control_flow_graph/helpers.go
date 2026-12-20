@@ -68,7 +68,7 @@ func isAlwaysTruthyTest(node *ast.Node) bool {
 		// as "0n" and `0x0n` as "0x0n": the `n` suffix survives, and a hex or binary spelling
 		// survives with it, though `0b0n` and `0o0n` do arrive as "0n". So a bare `.Text != "0"`
 		// would call every zero BigInt truthy and mark the code after `while (0n)` unreachable.
-		return normalizeBigIntegerLiteral(unwrapped.AsBigIntLiteral().Text) != "0"
+		return normalizeBigIntLiteral(unwrapped.AsBigIntLiteral().Text) != "0"
 	case ast.KindStringLiteral:
 		return unwrapped.AsStringLiteral().Text != ""
 	}
@@ -111,7 +111,7 @@ func isThrowableIdentifier(node *ast.Node) bool {
 	return true
 }
 
-// normalizeBigIntegerLiteral writes a BigInt literal's text as its decimal digits, which is what
+// normalizeBigIntLiteral writes a BigInt literal's text as its decimal digits, which is what
 // JavaScript's `String(value)` produces and what ESLint compares against.
 //
 // Inlined from rslint's `utils.NormalizeBigIntLiteral` rather than imported, because that package
@@ -121,7 +121,7 @@ func isThrowableIdentifier(node *ast.Node) bool {
 //
 // `big.Int` rather than `strconv.ParseInt` because BigInt is arbitrary precision by definition and
 // routinely exceeds int64: `0x10000000000000000n` is 2^64 and reaches this function unnormalized.
-func normalizeBigIntegerLiteral(text string) string {
+func normalizeBigIntLiteral(text string) string {
 	digits := strings.TrimSuffix(text, "n")
 	if value, ok := new(big.Int).SetString(digits, 0); ok {
 		return value.String()

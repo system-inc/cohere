@@ -161,7 +161,7 @@ var boolTag = &Tag{
 // coreIntegerResolve is int.js's intResolve: `parseInt(str.substring(offset), radix)`. intAsBigInt is never
 // set on this path.
 func coreIntegerResolve(value []uint16, offset int, radix int) float64 {
-	return parseInteger(substring(value, offset, len(value)), radix)
+	return parseInt(substring(value, offset, len(value)), radix)
 }
 
 var coreIntegerOctTag = &Tag{

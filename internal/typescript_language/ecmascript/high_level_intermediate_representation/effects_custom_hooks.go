@@ -82,7 +82,7 @@ func isModuleHookCall(function *Function, producers *calleeProducers, instructio
 				name = string(key)
 			case PrimitiveNumber:
 				name = string(key)
-			case PrimitiveBigInteger:
+			case PrimitiveBigInt:
 				name = string(key)
 			default:
 				return false

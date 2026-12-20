@@ -649,7 +649,7 @@ func TestEqeqeqWithNilOptionsUsesTheDefaults(test *testing.T) {
 // The first is the dangerous direction and the second is the quiet one. Every verdict below was
 // measured against the installed rule before the row was written, because reading the code cannot
 // settle whether upstream's `typeof node.value` separates a number from a bigint.
-func TestEqeqeqSeparatesBigIntegerAndSeesThroughParentheses(test *testing.T) {
+func TestEqeqeqSeparatesBigIntAndSeesThroughParentheses(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {

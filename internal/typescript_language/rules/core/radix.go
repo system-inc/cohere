@@ -163,7 +163,7 @@ var Radix = rule.Rule[RadixMode]{
 				if call == nil || call.Expression == nil {
 					return
 				}
-				if !isAParseIntegerCallee(ruleContext, call.Expression) {
+				if !isAParseIntCallee(ruleContext, call.Expression) {
 					return
 				}
 				checkRadixArguments(ruleContext, node, call)
@@ -172,12 +172,12 @@ var Radix = rule.Rule[RadixMode]{
 	},
 }
 
-// isAParseIntegerCallee says whether a callee names the global `parseInt` or `Number.parseInt`.
+// isAParseIntCallee says whether a callee names the global `parseInt` or `Number.parseInt`.
 //
 // Both spellings of the member form are accepted, since `Number["parseInt"]` and Number[`parseInt`]
 // are the same call and upstream reports all three. A computed access whose key is not a literal
 // string is not, which is what keeps `Number[parseInt]()` clean.
-func isAParseIntegerCallee(ruleContext rule.Context, callee *ast.Node) bool {
+func isAParseIntCallee(ruleContext rule.Context, callee *ast.Node) bool {
 	// The optional-call form `parseInt?.()` and the optional-member form `Number?.parseInt()` reach
 	// here as the same node kinds, so nothing special is needed for them. A parenthesized callee
 	// does need unwrapping: `(Number?.parseInt)("10")` is one of upstream's failing cases, and our

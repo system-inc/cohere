@@ -278,7 +278,7 @@ func parseCharCode(
 	}
 	// `String.fromCodePoint(code)` throws a RangeError for NaN and anything past U+10FFFF.
 	if ok {
-		code := int(parseInteger(cc, 16))
+		code := int(parseInt(cc, 16))
 		if code <= 0x10FFFF {
 			if code < 0x10000 {
 				return []uint16{uint16(code)}

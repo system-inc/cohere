@@ -51,7 +51,7 @@ func yaml11IntegerResolve(value []uint16, offset int, radix int) float64 {
 		digitsOffset++
 	}
 	digits := removeUnderscores(substring(value, digitsOffset, len(value)))
-	number := parseInteger(digits, radix)
+	number := parseInt(digits, radix)
 	if sign == '-' {
 		return -1 * number
 	}

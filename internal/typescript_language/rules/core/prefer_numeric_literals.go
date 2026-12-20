@@ -115,7 +115,7 @@ var PreferNumericLiterals = rule.Rule[rule.NoOptions]{
 				if !isSpellable {
 					return
 				}
-				if !preferNumericLiteralsIsParseInteger(ruleContext, call.Expression) {
+				if !preferNumericLiteralsIsParseInt(ruleContext, call.Expression) {
 					return
 				}
 
@@ -172,9 +172,9 @@ func preferNumericLiteralsRadixValue(node *ast.Node) (int, bool) {
 	return int(value), true
 }
 
-// preferNumericLiteralsIsParseInteger answers upstream's `isParseInt`, which accepts two callee shapes
+// preferNumericLiteralsIsParseInt answers upstream's `isParseInt`, which accepts two callee shapes
 // and requires the name at the root of each to be the global.
-func preferNumericLiteralsIsParseInteger(ruleContext rule.Context, callee *ast.Node) bool {
+func preferNumericLiteralsIsParseInt(ruleContext rule.Context, callee *ast.Node) bool {
 	unwrapped := preferNumericLiteralsUnwrap(callee)
 	if unwrapped == nil {
 		return false
@@ -248,7 +248,7 @@ func preferNumericLiteralsFix(ruleContext rule.Context, node *ast.Node, prefix s
 	// explicitly, and the comparison is the same one.
 	replacement := prefix + stringValue
 	literalValue, literalIsValid := preferNumericLiteralsLiteralValue(replacement)
-	if !literalIsValid || literalValue != preferNumericLiteralsParseInteger(stringValue, radix) {
+	if !literalIsValid || literalValue != preferNumericLiteralsParseInt(stringValue, radix) {
 		return rule.Fix{}, false
 	}
 
@@ -309,7 +309,7 @@ func preferNumericLiteralsLiteralValue(literal string) (float64, bool) {
 	return float64(value), true
 }
 
-// preferNumericLiteralsParseInteger reproduces what `parseInt(string, radix)` returns, for the three
+// preferNumericLiteralsParseInt reproduces what `parseInt(string, radix)` returns, for the three
 // radixes this rule can reach.
 //
 // Not a general implementation and it does not need to be. The string reaching here came from a
@@ -321,7 +321,7 @@ func preferNumericLiteralsLiteralValue(literal string) (float64, bool) {
 // The discard rule is the whole reason the declines exist. `parseInt('7999', 8)` reads `7`, stops at
 // the `9`, and returns 7 while `0o7999` is not a literal; `parseInt('1_0', 2)` reads `1`, stops at
 // the underscore, and returns 1 while `0b1_0` is 2.
-func preferNumericLiteralsParseInteger(text string, radix int) float64 {
+func preferNumericLiteralsParseInt(text string, radix int) float64 {
 	// The whitespace set is written as escapes rather than as literal characters. A non-breaking
 	// space and a byte order mark typed into Go source are invisible, and the second is not
 	// even legal there: the first draft of this line carried both and the compiler rejected it.

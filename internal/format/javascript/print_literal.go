@@ -17,7 +17,7 @@ func printLiteral(path *Path, options *Options) Doc {
 		return concatIn(path, textDoc(printRegex(regex)))
 	}
 	if current.Truthy("bigint") {
-		return concatIn(path, textDoc(printBigInteger(current.String("raw"))))
+		return concatIn(path, textDoc(printBigInt(current.String("raw"))))
 	}
 	switch value := current.Get("value").(type) {
 	case estree.Number:
@@ -52,8 +52,8 @@ func isDirective(path *Path) bool {
 	return parent.Is("ExpressionStatement") && isString
 }
 
-// printBigInteger is upstream's printBigInt.
-func printBigInteger(raw string) string {
+// printBigInt is upstream's printBigInt.
+func printBigInt(raw string) string {
 	return strings.ToLower(raw)
 }
 
