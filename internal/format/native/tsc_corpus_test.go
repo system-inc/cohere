@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/estree"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // TestUpdateTargetsAndTopLevelAwaitMatchTheFork holds inputs stage 1's tsprinter found cohere and Prettier 3.9.6
@@ -50,7 +50,7 @@ func TestUpdateTargetsAndTopLevelAwaitMatchTheFork(test *testing.T) {
 		{"probe.ts", "await;"},
 		{"probe.tsx", "await;"},
 	}
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}
 	compared, refusedByBoth, refusedAsUpdates := 0, 0, 0

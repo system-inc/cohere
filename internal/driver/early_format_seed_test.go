@@ -11,8 +11,8 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -64,7 +64,7 @@ func TestTheEarlyPassFormatsFromTheProgramsBoundTreeAndNeverDuringBinding(test *
 		test.Fatal(writeError)
 	}
 
-	formatter := native.Formatter{Options: format_options.Default()}
+	formatter := native.Formatter{Options: format_testing.StandardForPrinterTests()}
 	transformCounting := func(
 		programs *programOffer,
 		fromProgram *atomic.Int32,

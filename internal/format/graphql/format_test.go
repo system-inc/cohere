@@ -7,6 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // Each snippet goes through this printer and through the embedded Prettier fork, and the two outputs must
@@ -140,18 +141,18 @@ var formatCases = []formatCase{
 	},
 }
 
-// formatOptionSets are the options every case runs under: ahra's defaults (printWidth 120, tabWidth 4),
+// formatOptionSets are the options every case runs under: the standard format (printWidth 120, tabWidth 4),
 // printWidth 80 with Prettier's tabWidth 2, bracketSpacing false, and tabs.
 func formatOptionSets() map[string]format_options.Options {
-	narrow := format_options.Default()
+	narrow := format_testing.StandardForPrinterTests()
 	narrow.PrintWidth = 80
 	narrow.TabWidth = 2
-	noBracketSpacing := format_options.Default()
+	noBracketSpacing := format_testing.StandardForPrinterTests()
 	noBracketSpacing.BracketSpacing = false
-	tabs := format_options.Default()
+	tabs := format_testing.StandardForPrinterTests()
 	tabs.UseTabs = true
 	return map[string]format_options.Options{
-		"defaults":             format_options.Default(),
+		"defaults":             format_testing.StandardForPrinterTests(),
 		"printWidth 80":        narrow,
 		"bracketSpacing false": noBracketSpacing,
 		"useTabs":              tabs,
@@ -230,7 +231,7 @@ func TestFormatMatchesTheFork(test *testing.T) {
 // The option sets have to change the output somewhere, or running under them proves nothing.
 func TestOptionSetsChangeTheOutput(test *testing.T) {
 	test.Parallel()
-	defaults, formatError := Format(formatCases[1].source, format_options.Default())
+	defaults, formatError := Format(formatCases[1].source, format_testing.StandardForPrinterTests())
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
@@ -240,7 +241,7 @@ func TestOptionSetsChangeTheOutput(test *testing.T) {
 		}
 		changed := false
 		for _, testCase := range formatCases {
-			withDefaults, defaultsError := Format(testCase.source, format_options.Default())
+			withDefaults, defaultsError := Format(testCase.source, format_testing.StandardForPrinterTests())
 			withOptions, optionsError := Format(testCase.source, options)
 			if defaultsError == nil && optionsError == nil && withDefaults != withOptions {
 				changed = true
@@ -261,12 +262,12 @@ func TestOptionSetsChangeTheOutput(test *testing.T) {
 func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	for _, source := range []string{"query { }\n", "query { a() }\n", "\"description\" { a }\n", "type T { a: }\n"} {
 		if answer := oracle.Format("Probe.graphql", source); !answer.Refused() {
 			test.Fatalf("the oracle accepted %q: %v", source, answer)
 		}
-		if formatted, formatError := Format(source, format_options.Default()); formatError == nil {
+		if formatted, formatError := Format(source, format_testing.StandardForPrinterTests()); formatError == nil {
 			test.Errorf("%q was printed instead of refused:\n%s", source, formatted)
 		}
 	}
@@ -275,7 +276,7 @@ func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 // PrintToDoc is the same doc without its trailing hardline, which is what the TypeScript embed lays out.
 func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 	test.Parallel()
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	for _, testCase := range formatCases {
 		formatted, formatError := Format(testCase.source, options)
 		if formatError != nil {

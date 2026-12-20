@@ -20,8 +20,8 @@ import (
 // fingerprint, the first 16 hex digits of its SHA-256 and its length, for every one.
 var printerCasesDirectory = filepath.Join("testdata", "printer_cases")
 
-// printerCaseOptions are the options the recorder passed the fork, format_options.Default() as it stood, spelled
-// out so a change to the defaults cannot leave these answers compared under options they were not recorded for.
+// printerCaseOptions are the options the recorder passed the fork, the standard format's as they stood, spelled out
+// so a change to the standard format cannot leave these answers compared under options they were not recorded for.
 var printerCaseOptions = format_options.Options{
 	TabWidth:        4,
 	UseTabs:         false,

@@ -10,6 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // The perturbed markdown documents. Markdown that is already formatted tests preservation far more than
@@ -127,7 +128,7 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 			len(paths),
 		)
 	}
-	defaults := format_options.Default()
+	defaults := format_testing.StandardForPrinterTests()
 	narrow := defaults
 	narrow.PrintWidth, narrow.TabWidth = 40, 2
 	tabs := defaults

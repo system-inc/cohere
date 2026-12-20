@@ -9,9 +9,9 @@ import (
 
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/format_files"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // fakeFormatter stands in for the real formatter so the seam can be tested before the child exists.
@@ -458,9 +458,9 @@ const nonIdempotentUnifiChain = `export function report(networkResults: PromiseS
 // The transform formats to a fixpoint, so what it writes is what the next run would leave alone.
 func TestTheTransformFormatsARealNonIdempotentInputToItsFixpoint(test *testing.T) {
 	test.Parallel()
-	// ahra's options, named rather than resolved: resolving from this test's directory finds no
-	// config and prints at Prettier's default width, where this input settles in one pass.
-	printer := native.Formatter{Options: format_options.Default()}
+	// The standard format's options, named rather than resolved, so what this formats with never depends on the
+	// directory the test runs in.
+	printer := native.Formatter{Options: format_testing.StandardForPrinterTests()}
 	formatter := &fakeFormatter{handled: []string{".ts"}, format: printer.Format}
 
 	// The premise: one pass really does not settle this input. Without it the case below would pass

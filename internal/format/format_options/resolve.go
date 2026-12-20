@@ -86,8 +86,8 @@ type Resolution struct {
 // PrettierDefaults are Prettier 3's own defaults, what a project's own `format` block is applied over:
 // `{}` formats with exactly these.
 //
-// Not Default, and not the house block: a project that writes `"format": {}` chose tab width 2, print
-// width 80 and double quotes, not the house's 4, 120 and single.
+// Not the standard format: a project that writes `"format": {}` chose tab width 2, print width 80 and double
+// quotes, not the standard format's 4, 120 and single.
 func PrettierDefaults() Options {
 	return Options{
 		TabWidth:        2,
@@ -295,8 +295,10 @@ func resolveChain(path string) (Resolution, error) {
 	return resolution, nil
 }
 
-// StandardOptions are the house format's options, what zero config formats with, for a program that writes files a
-// format check reads and has no directory of its own to resolve them from: a generator (see native.FormatStandard).
+// StandardOptions are the standard format's options, read from the block cohere:typescript carries, what zero config
+// formats with, for a program that writes files a format check reads and has no directory of its own to resolve them
+// from: a generator (see native.FormatStandard). It reads a set, so it needs the carried sets installed; a printer's
+// test that installs none formats with format_testing.StandardForPrinterTests, which native's tests hold equal to it.
 func StandardOptions() (Options, error) {
 	resolution, standardResolutionError := standardResolution()
 	if standardResolutionError != nil {

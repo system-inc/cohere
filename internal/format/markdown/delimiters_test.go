@@ -3,9 +3,9 @@ package markdown
 import (
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // delimiterSweep is the slice of TestExhaustiveDelimitersMatchOracle's sweep that is recorded: every string of up
@@ -83,14 +83,14 @@ func TestDelimiterSweepMatchesOracle(test *testing.T) {
 		inputs = append(inputs, sweep[row])
 	}
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	failures := 0
 	for _, input := range inputs {
 		expected := formatter.Format("fixture.md", input)
 		if expected.Refused() {
 			continue
 		}
-		actual, formatError := Format(input, format_options.Default(), nil)
+		actual, formatError := Format(input, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil {
 			failures++
 			if failures <= 20 {

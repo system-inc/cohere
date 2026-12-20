@@ -6,6 +6,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // The corpus differential (internal/format/differential, env-gated) is the acceptance test. These run in
@@ -155,7 +156,7 @@ func TestJavaScriptRefusesWhatTypeScriptReadsDifferently(test *testing.T) {
 	if _, formatJavaScriptError := FormatJavaScript(
 		"Probe.js",
 		"const result = a < b > (c);\n",
-		format_options.Default(),
+		format_testing.StandardForPrinterTests(),
 		nil,
 	); formatJavaScriptError == nil {
 		test.Fatal("a JavaScript file that parses as a TypeScript generic call was printed instead of refused")
@@ -163,7 +164,7 @@ func TestJavaScriptRefusesWhatTypeScriptReadsDifferently(test *testing.T) {
 	if _, formatJavaScriptError := FormatJavaScript(
 		"Probe.js",
 		"const result = a < b;\n",
-		format_options.Default(),
+		format_testing.StandardForPrinterTests(),
 		nil,
 	); formatJavaScriptError != nil {
 		test.Fatalf("plain JavaScript was refused: %v", formatJavaScriptError)
@@ -172,11 +173,11 @@ func TestJavaScriptRefusesWhatTypeScriptReadsDifferently(test *testing.T) {
 
 func TestFormatMatchesTheFork(test *testing.T) {
 	test.Parallel()
-	sameLine := format_options.Default()
+	sameLine := format_testing.StandardForPrinterTests()
 	sameLine.BracketSameLine = true
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	golden := oracle_testing.Open(test, test.Name())
-	for _, options := range []format_options.Options{format_options.Default(), sameLine} {
+	for _, options := range []format_options.Options{format_testing.StandardForPrinterTests(), sameLine} {
 		oracle := golden.Formatter(options)
 		for _, testCase := range formatCases {
 			expected := oracle.Format(testCase.fileName, testCase.source)

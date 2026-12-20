@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // TestEmbeddedCodeMatchesTheFork formats markdown whose fences hold TypeScript, JavaScript and JSON, natively and
@@ -24,7 +25,7 @@ func TestEmbeddedCodeMatchesTheFork(test *testing.T) {
 		"```ts\nfunction identity<T,>(value: T) { return value }\n```\n\n" +
 		"```json\n{ \"a\": 1, b: [1,2,], }\n```\n\n" +
 		"- item\n\n  ```tsx\n  <Nested prop={1} />\n  ```\n"
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	expected := oracle.Format("Probe.md", source)
@@ -111,7 +112,7 @@ func TestCssTemplatesMatchTheFork(test *testing.T) {
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	golden := oracle_testing.Open(test, test.Name())
 	for _, width := range []int{120, 80} {
-		options := format_options.Default()
+		options := format_testing.StandardForPrinterTests()
 		options.PrintWidth = width
 		oracle := golden.Formatter(options)
 		expected := oracle.Format("Probe.tsx", cssTemplatesSource)
@@ -144,7 +145,7 @@ func TestCssTemplatesMatchTheFork(test *testing.T) {
 func TestGraphqlTemplatesMatchTheFork(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	options.PrintWidth = 120
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	expected := oracle.Format("Probe.ts", graphqlTemplatesSource)
@@ -174,7 +175,7 @@ func TestGraphqlTemplatesMatchTheFork(test *testing.T) {
 // frontMatterRowsKept are the css fixtures with yaml front matter TestCssYamlFrontMatterMatchesTheFork compares,
 // by option set: the ones a mutant needs (see the test).
 var frontMatterRowsKept = map[string][]string{
-	"house": {
+	"standard": {
 		filepath.Join("front-matter", "custom-parser.css"),
 		filepath.Join("front-matter", "embedded-language-formatting", "yaml.css"),
 	},
@@ -184,7 +185,7 @@ var frontMatterRowsKept = map[string][]string{
 // TestCssYamlFrontMatterMatchesTheFork formats css fixtures of Prettier's own whose yaml front matter has a value,
 // natively and through the fork, and requires the same bytes (#zmt3tv5). css.Format refuses these alone, with no
 // way to reach the yaml printer, and css's own fork test sets them aside for that reason; through native the embed
-// has the yaml printer, as upstream's front matter embed does. Both in the house options and Prettier's defaults,
+// has the yaml printer, as upstream's front matter embed does. Both in the standard options and Prettier's defaults,
 // since tab width and print width reach the embedded yaml.
 //
 // Every such fixture, 13 of them, under both option sets were 26 rows, and they were cut (#zs1tjbq) to the 3 in
@@ -199,7 +200,7 @@ func TestCssYamlFrontMatterMatchesTheFork(test *testing.T) {
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	golden := oracle_testing.Open(test, test.Name())
 	for name, options := range map[string]format_options.Options{
-		"house":    format_options.Default(),
+		"standard": format_testing.StandardForPrinterTests(),
 		"defaults": format_options.PrettierDefaults(),
 	} {
 		oracle := golden.Formatter(options)

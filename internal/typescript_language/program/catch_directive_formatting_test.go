@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/javascript"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -38,7 +38,8 @@ func TestCatchDirectiveSuppressesItsFindingAfterFormatting(test *testing.T) {
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
-			formatted, formatError := javascript.Format("main.ts", fixture.source, format_options.Default(), nil)
+			formatted, formatError := javascript.Format("main.ts", fixture.source,
+				format_testing.StandardForPrinterTests(), nil)
 			if formatError != nil {
 				test.Fatal(formatError)
 			}

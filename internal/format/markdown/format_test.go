@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // formatFixtures reach the printer's branches the corpora rarely or never do: our markdown is almost all
@@ -317,10 +318,10 @@ func quotedNestedListKeptByTheFork(options format_options.Options) oracle_testin
 }
 
 var formatVariants = func() []format_options.Options {
-	defaults := format_options.Default()
-	narrow := format_options.Default()
+	defaults := format_testing.StandardForPrinterTests()
+	narrow := format_testing.StandardForPrinterTests()
 	narrow.PrintWidth, narrow.TabWidth = 40, 2
-	tabs := format_options.Default()
+	tabs := format_testing.StandardForPrinterTests()
 	tabs.UseTabs, tabs.SingleQuote = true, false
 	return []format_options.Options{defaults, narrow, tabs}
 }()
@@ -380,19 +381,19 @@ func TestFormatFixturesMatchOracle(test *testing.T) {
 func TestFormatOracleCanFail(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	expected := formatter.Format("fixture.md", "* a")
 	if expected.Refused() {
 		test.Fatalf("the oracle failed: %v", expected)
 	}
-	actual, formatError := Format("1. a", format_options.Default(), nil)
+	actual, formatError := Format("1. a", format_testing.StandardForPrinterTests(), nil)
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
 	if expected.Is(actual) {
 		test.Fatal("the comparison found no difference between a bullet list and an ordered one")
 	}
-	same, sameError := Format("* a", format_options.Default(), nil)
+	same, sameError := Format("* a", format_testing.StandardForPrinterTests(), nil)
 	if sameError != nil || !expected.Is(same) {
 		test.Fatalf("the comparison refused the bullet list's own output (%v): %s", sameError, expected.Against(same))
 	}

@@ -19,8 +19,8 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/edit"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/javascript"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -913,8 +913,9 @@ func redundantMemoizationRunPass(test *testing.T, files map[string]string,
 	if parses, reason := edit.Parses(compilerBailoutSubject, applied); !parses {
 		test.Fatalf("the fixed text doesn't parse (%s):\n%s", reason, applied)
 	}
-	// The house format's options without reading the carried sets, which this package doesn't link.
-	formatted, formatError := javascript.Format(compilerBailoutSubject, applied, format_options.Default(), nil)
+	// The standard format's options, without reading the carried sets, which this package doesn't link.
+	formatted, formatError := javascript.Format(compilerBailoutSubject, applied,
+		format_testing.StandardForPrinterTests(), nil)
 	if formatError != nil {
 		test.Fatalf("the formatter refuses the fixed text: %v\n%s", formatError, applied)
 	}

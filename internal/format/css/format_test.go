@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // Each snippet goes through this printer and through the embedded Prettier fork, and the two outputs must
@@ -196,18 +197,18 @@ var formatCases = []formatCase{
 	},
 }
 
-// formatOptionSets are the options every case runs under: ahra's defaults (printWidth 120, tabWidth 4,
+// formatOptionSets are the options every case runs under: the standard format (printWidth 120, tabWidth 4,
 // singleQuote), printWidth 80 with Prettier's tabWidth 2, double quotes, and tabs.
 func formatOptionSets() map[string]format_options.Options {
-	narrow := format_options.Default()
+	narrow := format_testing.StandardForPrinterTests()
 	narrow.PrintWidth = 80
 	narrow.TabWidth = 2
-	doubleQuotes := format_options.Default()
+	doubleQuotes := format_testing.StandardForPrinterTests()
 	doubleQuotes.SingleQuote = false
-	tabs := format_options.Default()
+	tabs := format_testing.StandardForPrinterTests()
 	tabs.UseTabs = true
 	return map[string]format_options.Options{
-		"defaults":          format_options.Default(),
+		"defaults":          format_testing.StandardForPrinterTests(),
 		"printWidth 80":     narrow,
 		"singleQuote false": doubleQuotes,
 		"useTabs":           tabs,
@@ -329,7 +330,7 @@ func TestOptionSetsChangeTheOutput(test *testing.T) {
 		}
 		changed := false
 		for _, testCase := range formatCases {
-			withDefaults, defaultsError := Format(testCase.source, format_options.Default(), nil)
+			withDefaults, defaultsError := Format(testCase.source, format_testing.StandardForPrinterTests(), nil)
 			withOptions, optionsError := Format(testCase.source, options, nil)
 			if defaultsError == nil && optionsError == nil && withDefaults != withOptions {
 				changed = true
@@ -346,12 +347,12 @@ func TestOptionSetsChangeTheOutput(test *testing.T) {
 func TestFormatRefusesWhatTheForkRefuses(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	for _, source := range []string{"a { color: red;\n", "a { color: \"unclosed; }\n", "}\n"} {
 		if answer := oracle.Format("Probe.css", source); !answer.Refused() {
 			test.Fatalf("the oracle accepted %q: %v", source, answer)
 		}
-		if formatted, formatError := Format(source, format_options.Default(), nil); formatError == nil {
+		if formatted, formatError := Format(source, format_testing.StandardForPrinterTests(), nil); formatError == nil {
 			test.Errorf("%q was printed instead of refused:\n%s", source, formatted)
 		}
 	}
@@ -427,7 +428,7 @@ func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 // The css parser's doc entry is the same doc without its trailing hardline, which an embedding printer lays out.
 func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 	test.Parallel()
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	for _, testCase := range formatCases {
 		formatted, formatError := Format(testCase.source, options, nil)
 		if formatError != nil {
@@ -754,7 +755,7 @@ func TestFormatScssMatchesTheFork(test *testing.T) {
 func TestFormatScssIsNotFormat(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
-	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	oracle := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	for _, source := range []string{
 		"a{\n// comment\ncolor:red;\n}",
 		"$map:(key1:value1,key2:value2);",
@@ -773,21 +774,21 @@ func TestFormatScssIsNotFormat(test *testing.T) {
 				source,
 			)
 		}
-		actualScss, formatScssError := FormatScss(source, format_options.Default(), nil)
+		actualScss, formatScssError := FormatScss(source, format_testing.StandardForPrinterTests(), nil)
 		if formatScssError != nil || !asScss.Is(actualScss) {
 			test.Errorf("%q as scss (%v): %s", source, formatScssError, asScss.Against(actualScss))
-		} else if again, againError := FormatScss(actualScss, format_options.Default(), nil); againError != nil ||
-			again != actualScss {
+		} else if again, againError := FormatScss(actualScss, format_testing.StandardForPrinterTests(),
+			nil); againError != nil || again != actualScss {
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
 			test.Errorf("%q as scss: formatted again (%v):\n%s", source, againError,
 				firstDifference(actualScss, again))
 		}
-		actualCss, formatError := Format(source, format_options.Default(), nil)
+		actualCss, formatError := Format(source, format_testing.StandardForPrinterTests(), nil)
 		if (formatError != nil) != asCss.Refused() || formatError == nil && !asCss.Is(actualCss) {
 			test.Errorf("%q as css (native %v): %s", source, formatError, asCss.Against(actualCss))
 		} else if formatError == nil {
-			if again, againError := Format(actualCss, format_options.Default(), nil); againError != nil ||
-				again != actualCss {
+			if again, againError := Format(actualCss, format_testing.StandardForPrinterTests(),
+				nil); againError != nil || again != actualCss {
 				test.Errorf("%q as css: formatted again (%v):\n%s", source, againError,
 					firstDifference(actualCss, again))
 			}
@@ -798,7 +799,7 @@ func TestFormatScssIsNotFormat(test *testing.T) {
 // PrintToDocSCSS is FormatSCSS's doc without its trailing hardline.
 func TestPrintToDocScssIsFormatScssWithoutTheTrailingHardline(test *testing.T) {
 	test.Parallel()
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	for _, testCase := range scssFormatCases {
 		formatted, formatScssError := FormatScss(testCase.source, options, nil)
 		if formatScssError != nil {

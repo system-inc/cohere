@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
 	"github.com/system-inc/cohere/internal/format/yaml/unist"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -365,12 +366,12 @@ var formatFixtures = []string{
 // printWidth 120), narrow (printWidth 40, tabWidth 2, double quotes), tabs, and the less common
 // settings the printer reads (no bracket spacing, no trailing comma, CRLF).
 var formatVariants = func() []format_options.Options {
-	defaults := format_options.Default()
-	narrow := format_options.Default()
+	defaults := format_testing.StandardForPrinterTests()
+	narrow := format_testing.StandardForPrinterTests()
 	narrow.PrintWidth, narrow.TabWidth, narrow.SingleQuote = 40, 2, false
-	tabs := format_options.Default()
+	tabs := format_testing.StandardForPrinterTests()
 	tabs.UseTabs, tabs.SingleQuote, tabs.PrintWidth, tabs.EndOfLine = true, false, 40, "cr"
-	other := format_options.Default()
+	other := format_testing.StandardForPrinterTests()
 	other.PrintWidth, other.BracketSpacing, other.TrailingComma, other.EndOfLine = 40, false, "none", "crlf"
 	return []format_options.Options{defaults, narrow, tabs, other}
 }()
@@ -682,20 +683,20 @@ func TestFormatFixturesMatchOracle(test *testing.T) {
 // against the oracle's for another, while its output for the same input agrees.
 func TestFormatOracleCanFail(test *testing.T) {
 	test.Parallel()
-	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_options.Default())
+	formatter := oracle_testing.Open(test, test.Name()).Formatter(format_testing.StandardForPrinterTests())
 	expected := formatter.Format("fixture.yaml", "a: [b]")
 	if expected.Refused() {
 		test.Fatalf("the oracle failed: %v", expected)
 	}
 	text := "a: [b, c]"
-	actual, printError := Print(parseFixture(test, text), text, format_options.Default(), nil)
+	actual, printError := Print(parseFixture(test, text), text, format_testing.StandardForPrinterTests(), nil)
 	if printError != nil {
 		test.Fatal(printError)
 	}
 	if expected.Is(actual) {
 		test.Fatalf("the comparison found no difference: both printed %q", actual)
 	}
-	same, sameError := Print(parseFixture(test, "a: [b]"), "a: [b]", format_options.Default(), nil)
+	same, sameError := Print(parseFixture(test, "a: [b]"), "a: [b]", format_testing.StandardForPrinterTests(), nil)
 	if sameError != nil || !expected.Is(same) {
 		test.Fatalf("the comparison refused the port's output for the same input (%v): %s", sameError,
 			expected.Against(same))
@@ -707,7 +708,7 @@ func TestFormatOracleCanFail(test *testing.T) {
 func TestPrintDocLeavesTheTrailingHardline(test *testing.T) {
 	test.Parallel()
 	text := "a: b\n"
-	document, printDocError := PrintDoc(parseFixture(test, text), text, format_options.Default(), nil)
+	document, printDocError := PrintDoc(parseFixture(test, text), text, format_testing.StandardForPrinterTests(), nil)
 	if printDocError != nil {
 		test.Fatal(printDocError)
 	}

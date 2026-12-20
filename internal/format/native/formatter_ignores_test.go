@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // ignoreFindingCase is a source, formatted first as the format phase formats it, and the findings its
@@ -144,7 +144,7 @@ var ignoreFindingCases = []ignoreFindingCase{
 
 func TestIgnoreFindingsJudgeEachDirectiveByItsReasonAndItsNode(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	for _, testCase := range ignoreFindingCases {
 		formatted, formatError := formatter.Format(testCase.fileName, testCase.source)
 		if formatError != nil {
@@ -171,7 +171,7 @@ func TestIgnoreFindingsJudgeEachDirectiveByItsReasonAndItsNode(test *testing.T) 
 // range's start and end, and leaves a live one; the result formats to itself.
 func TestWithoutDeadIgnoresRemovesEachDeadDirectiveAndFormatsToItself(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	removals := []struct {
 		fileName string
 		source   string
@@ -228,7 +228,7 @@ func TestWithoutDeadIgnoresRemovesEachDeadDirectiveAndFormatsToItself(test *test
 // as LF. The removal keeps the text's own line endings.
 func TestIgnoreFindingsReadCrlfLineEndingsAsTheFormatterDoes(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	text := "const a = 1;\r\n\r\n// cohere-format-ignore: kept\r\n\r\nconst b = [1, 0, 0];\r\n"
 	findings, findingsError := formatter.IgnoreFindings("Probe.ts", text)
 	if findingsError != nil || len(findings) != 1 || findings[0].Kind != IgnoreOverFormattedNode ||
@@ -245,7 +245,7 @@ func TestIgnoreFindingsReadCrlfLineEndingsAsTheFormatterDoes(test *testing.T) {
 // the formatter returns, where it sits on line 5, and places it on line 3, where the file as written holds it.
 func TestPlacedInSourcePutsAFindingWhereTheTextTheFormatterWasHandedHoldsIt(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	source := "a{color:red}\n\n/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\n"
 	formatted, formatError := formatter.Format("Style.css", source)
 	if formatError != nil {

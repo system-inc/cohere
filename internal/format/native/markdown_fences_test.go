@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // markdownFences are fenced code blocks in languages with a native printer, each code written as no printer writes
@@ -30,7 +30,7 @@ var markdownFences = []struct {
 // change, so a fence that kept its code only because the code was already formatted could not pass.
 func TestMarkdownFencesKeepTheirCode(test *testing.T) {
 	test.Parallel()
-	formatter := Formatter{Options: format_options.Default()}
+	formatter := Formatter{Options: format_testing.StandardForPrinterTests()}
 	for _, fence := range markdownFences {
 		formattedAlone, formatError := formatter.Format(fence.fileName, fence.code)
 		if formatError != nil {
@@ -64,7 +64,7 @@ func TestMarkdownFrontMatterIsStillFormatted(test *testing.T) {
 	test.Parallel()
 	source := "---\ntitle:   Probe\ntags: [ a,  b ]\n---\n\n```json\n{\"a\":1}\n```\n"
 	expected := "---\ntitle: Probe\ntags: [a, b]\n---\n\n```json\n{\"a\":1}\n```\n"
-	formatted, formatError := Formatter{Options: format_options.Default()}.Format("Probe.md", source)
+	formatted, formatError := Formatter{Options: format_testing.StandardForPrinterTests()}.Format("Probe.md", source)
 	if formatError != nil {
 		test.Fatal(formatError)
 	}

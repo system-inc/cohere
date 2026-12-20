@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // byteOrderMarkRowsKeepingMarkers are the rows, by file name and variant, whose emphasis markers the fork rewrites
@@ -60,7 +60,7 @@ func TestByteOrderMarksAndCarriageReturnsMatchTheFork(test *testing.T) {
 		{"probe.yml", "both, crlf + mark"},
 	}
 
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}

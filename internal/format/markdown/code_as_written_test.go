@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/differential"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // linesEndingInWhitespace are texts holding code, math, an html comment or a liquid tag with a line that ends in
@@ -55,7 +55,7 @@ var inlineCodeAsWritten = []string{
 func TestInlineCodeKeepsItsBackticks(test *testing.T) {
 	test.Parallel()
 	for _, input := range inlineCodeAsWritten {
-		formatted, formatError := Format(input, format_options.Default(), nil)
+		formatted, formatError := Format(input, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil {
 			test.Errorf("%q: %v", input, formatError)
 			continue
@@ -95,7 +95,7 @@ func TestCodeKeepsLinesEndingInWhitespace(test *testing.T) {
 		if !strings.Contains(input, " \n") && !strings.Contains(input, "\t\n") {
 			test.Errorf("%q has no line ending in whitespace, so it proves nothing", input)
 		}
-		formatted, formatError := Format(input, format_options.Default(), nil)
+		formatted, formatError := Format(input, format_testing.StandardForPrinterTests(), nil)
 		if formatError != nil {
 			test.Errorf("%q: %v", input, formatError)
 			continue

@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // The proseWrap oracle. Every corpus prints with proseWrap "preserve", where a line break returns before
@@ -106,7 +107,7 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 	test.Parallel()
 	oracle := newProseWrapOracle(test)
 	forkAgain := &proseWrapOracle{golden: oracle_testing.Open(test, test.Name()+"SecondPass")}
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	for _, proseWrap := range []string{"always", "never"} {
 		for _, input := range proseWrapFixtures {
 			expected := oracle.format(input, options, proseWrap)

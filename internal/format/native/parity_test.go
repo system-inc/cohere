@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/estree"
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
+	"github.com/system-inc/cohere/internal/testing/format_testing"
 )
 
 // TestEmptyTextAndNumericSeparatorsMatchTheFork holds inputs @system_adamic's JSON audit found cohere and
@@ -42,7 +42,7 @@ func TestEmptyTextAndNumericSeparatorsMatchTheFork(test *testing.T) {
 		{"package.json", "[.5_5]\n"},
 	}
 
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}
 	compared, refusedByBoth := 0, 0
@@ -99,7 +99,7 @@ func TestModuleAndCommonJsTypeScriptMatchTheFork(test *testing.T) {
 	test.Parallel()
 	text := "import  {join}  from \"node:path\"\nconst a  =   1\nconst b = <number>a\n" +
 		"const identity = <T>(value: T) => value\nexport default join(String(b), String(identity(a)))\n"
-	options := format_options.Default()
+	options := format_testing.StandardForPrinterTests()
 	oracle := oracle_testing.Open(test, test.Name()).Formatter(options)
 	formatter := Formatter{Options: options}
 	printed := map[string]string{}
