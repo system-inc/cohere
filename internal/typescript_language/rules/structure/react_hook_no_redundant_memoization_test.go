@@ -40,6 +40,7 @@ const redundantMemoizationReact = `declare module 'react' {
         Provider: (properties: { value: T; children?: unknown }) => null;
     }
     export function createContext<T>(value: T): Context<T>;
+    export type ReactNode = unknown;
     const React: {
         useState: typeof useState;
         useMemo: typeof useMemo;
@@ -239,6 +240,30 @@ export function Receipt(properties: { dark: boolean }) {
 		notes: map[string]int{
 			redundantMemoizationNoFix("the value's type would change from `string` to `\"light\"`"): 1,
 		},
+	},
+	{
+		// Upstream: Identical, but with useMemo gone the declaration would bring in ReactNode alone, read only as a
+		// type, which @typescript-eslint/consistent-type-imports refuses.
+		name: "an unwrap that would leave a named import read only as a type",
+		source: `import { useMemo, ReactNode } from 'react';
+export function Badge(properties: { variant: string }): ReactNode {
+    const label = useMemo(() => properties.variant.toUpperCase(), [properties.variant]);
+    return <p>{label}</p>;
+}
+`,
+		notes: map[string]int{redundantMemoizationNoFix(reactHookNoRedundantMemoizationTypeOnlyImport): 1},
+	},
+	{
+		// Upstream: Identical, but unwrapped, React is read only in `React.ReactNode`. Reduced from Structure's
+		// buttons and dialog triggers in www, whose `import React` the type-import rule turned into `import type`.
+		name: "an unwrap that would leave a namespace import read only as a type",
+		source: `import * as React from 'react';
+export function Badge(properties: { variant: string }): React.ReactNode {
+    const label = React.useMemo(() => properties.variant.toUpperCase(), [properties.variant]);
+    return <p>{label}</p>;
+}
+`,
+		notes: map[string]int{redundantMemoizationNoFix(reactHookNoRedundantMemoizationTypeOnlyImport): 1},
 	},
 
 	// Silent where the compiler memoizes nothing.
