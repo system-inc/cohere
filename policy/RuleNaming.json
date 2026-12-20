@@ -83,6 +83,10 @@
                     "definition": "A value is not seen as a type with an optional property its own type does not declare."
                 },
                 {
+                    "name": "no-private-state-clone",
+                    "definition": "No value holding an instance of a class with ECMAScript private fields reaches a structured clone, which loses the fields with no error (#vyyq335)."
+                },
+                {
                     "name": "no-type-predicate",
                     "definition": "No written type predicate, which the checker trusts and never verifies."
                 },

@@ -139,6 +139,7 @@ var names = []string{
 	"adamic/no-instanceof-redefinition",
 	"adamic/no-mark-construction",
 	"adamic/no-optional-widening",
+	"adamic/no-private-state-clone",
 	"adamic/no-type-predicate",
 	"adamic/no-unchecked-cast",
 	"adamic/no-void-widening",
