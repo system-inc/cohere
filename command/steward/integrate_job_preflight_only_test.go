@@ -35,7 +35,7 @@ type preflightOnlyRan struct {
 // out, as whoever queues a pull request runs it, environment added to the fixture's. Its user cache, where the
 // documentation check keeps its passes, is under the fixture's home (preflightOnlyReplay), never the
 // account's: `HOME` names it on macOS and `XDG_CACHE_HOME`, which a Linux runner may set, elsewhere. Its land scan is
-// a stand-in passing every text (preflightOnlyLandScanPasses), never the house's a machine that has one names,
+// a stand-in passing every text (preflightOnlyLandScanPasses), never Loom's own a machine that has one names,
 // unless environment names another or none, the last of a name being the one a child reads.
 func (fixture *integrateJobFixture) preflightOnly(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()

@@ -14,14 +14,14 @@ import (
 // brings and the title, held to what Loom's land refuses at the integration since cohere is public, so a message that
 // can't go public is refused in seconds rather than after a queue cycle, as #437 was three times in a night.
 
-// preflightOnlyLandScanPasses is a stand-in land scan that passes every text, as the house's passes a clean one.
+// preflightOnlyLandScanPasses is a stand-in land scan that passes every text, as Loom's own passes a clean one.
 const preflightOnlyLandScanPasses = "#!/bin/sh\ncat > /dev/null\necho 'door-scan 1 text - - passed 1 0 door=stand-in'\n"
 
 // preflightOnlyLandScanBait is the word preflightOnlyLandScanRefuses finds, and preflightOnlyLandScanRule the rule it
 // names.
 const (
 	preflightOnlyLandScanBait = "scanbait"
-	preflightOnlyLandScanRule = "house:planted-rule"
+	preflightOnlyLandScanRule = "loom:planted-rule"
 )
 
 // preflightOnlyLandScanRefuses is a stand-in land scan that refuses a text holding preflightOnlyLandScanBait in its
@@ -44,10 +44,11 @@ func writeLandScanStandIn(test *testing.T, script string) string {
 	return standIn
 }
 
-// preflightOnlyQuoted is what a planted text carries after its house path, which no refusal may say.
+// preflightOnlyQuoted is what a planted text carries after its machine path, which no refusal may say.
 const preflightOnlyQuoted = "quotedtail"
 
-// committedMessage commits nothing on worktree a with a house subject and body after it, and returns the commit.
+// committedMessage commits nothing on worktree a with a subject in our shape and body after it, and returns the
+// commit.
 func (fixture *integrateJobFixture) committedMessage(body string) string {
 	fixture.test.Helper()
 	worktree := fixture.worktree("a")
@@ -56,13 +57,15 @@ func (fixture *integrateJobFixture) committedMessage(body string) string {
 }
 
 // A pull request whose messages Loom's land would refuse at the integration is refused by the preflight alone, exiting
-// 1 before the type-check: a commit's message holding each house path, a title holding one, and a message past the
-// bytes Loom's land scan reads. Each is named by its short commit or as the title with the rule, never a word of the
-// text past its mark, and every one refused is named in the one refusal while a clean commit beside them is not.
+// 1 before the type-check: a commit's message holding each machine path, a title holding one, and a message past the
+// bytes Loom's land scan reads. Each is named by its short commit or as the title with the rule, in Loom's own words,
+// never a word of the text past its mark, and every one refused is named in the one refusal while a clean commit beside
+// them is not.
 func TestThePreflightAloneRefusesAMessageThatCantGoPublic(test *testing.T) {
 	test.Parallel()
-	houseRule := "by the house-path rule (no `" + strings.Join(reportHousePaths[:len(reportHousePaths)-1], "`, `") +
-		"` or `" + reportHousePaths[len(reportHousePaths)-1] + "` in a message)"
+	machineRule := "by the machine-path rule (no `" +
+		strings.Join(reportMachinePaths[:len(reportMachinePaths)-1], "`, `") + "` or `" +
+		reportMachinePaths[len(reportMachinePaths)-1] + "` in a message)"
 	type refusedRow struct {
 		name string
 		// make commits on worktree a and returns the title and the commits the refusal must name and must not.
@@ -71,26 +74,26 @@ func TestThePreflightAloneRefusesAMessageThatCantGoPublic(test *testing.T) {
 		want string
 	}
 	rows := []refusedRow{}
-	for _, mark := range reportHousePaths {
+	for _, mark := range reportMachinePaths {
 		rows = append(rows, refusedRow{"a message naming " + mark,
 			func(fixture *integrateJobFixture) (string, []string, []string) {
 				return preflightOnlyTitle, []string{fixture.committedMessage("read at " + mark + preflightOnlyQuoted)},
 					nil
-			}, houseRule})
+			}, machineRule})
 	}
 	rows = append(rows,
 		refusedRow{"two messages and a clean one between", func(fixture *integrateJobFixture) (string, []string,
 			[]string,
 		) {
-			first := fixture.committedMessage("read at " + reportHousePaths[0] + preflightOnlyQuoted)
+			first := fixture.committedMessage("read at " + reportMachinePaths[0] + preflightOnlyQuoted)
 			clean := fixture.committedMessage("read where it should be")
-			last := fixture.committedMessage("read at " + reportHousePaths[len(reportHousePaths)-1] +
+			last := fixture.committedMessage("read at " + reportMachinePaths[len(reportMachinePaths)-1] +
 				preflightOnlyQuoted)
 			return preflightOnlyTitle, []string{first, last}, []string{clean}
-		}, houseRule},
-		refusedRow{"a title naming a house path", func(fixture *integrateJobFixture) (string, []string, []string) {
-			return "read at " + reportHousePaths[0] + preflightOnlyQuoted, nil, nil
-		}, houseRule},
+		}, machineRule},
+		refusedRow{"a title naming a machine path", func(fixture *integrateJobFixture) (string, []string, []string) {
+			return "read at " + reportMachinePaths[0] + preflightOnlyQuoted, nil, nil
+		}, machineRule},
 		refusedRow{"a message past the scan's bound", func(fixture *integrateJobFixture) (string, []string, []string) {
 			return preflightOnlyTitle, []string{fixture.committedMessage(strings.Repeat("word ", 13200))}, nil
 		}, "bytes, past the 65536 Loom's land scan reads, so it can't be checked; shorten it"},
@@ -192,6 +195,31 @@ func TestThePreflightAloneAsksLoomsLandScanWhereItHasOne(test *testing.T) {
 				(asked.unchecked != "" && !strings.HasSuffix(ran.output, asked.unchecked)) {
 				test.Errorf("the clean line %q, want it to end %q, or to say nothing unchecked when that's empty",
 					ran.output, asked.unchecked)
+			}
+		})
+	}
+}
+
+// A refusal's finds are read by each scanner Loom's land scan names: gitleaks, loom, its own, and house, the word its
+// own wrote before. Each find is said as its scanner and rule, and a scanner the scan never names breaks the line's
+// shape, so nothing of it is said.
+func TestALandScanRefusalIsReadByEachScannerItNames(test *testing.T) {
+	test.Parallel()
+	for _, read := range []struct {
+		name string
+		find string
+		want string
+	}{
+		{"a gitleaks find", "gitleaks:generic-api-key@12", "gitleaks:generic-api-key"},
+		{"a house find", "house:planted-rule@12", "house:planted-rule"},
+		{"a loom find", "loom:planted-rule@12", "loom:planted-rule"},
+		{"a scanner the scan never names", "elsewhere:planted-rule@12", ""},
+	} {
+		test.Run(read.name, func(test *testing.T) {
+			test.Parallel()
+			if said := preflightOnlyLandScanFinds([]string{"1", "python=0123456789ab:3.12.1",
+				"git=0123456789ab:2.47.0", read.find}); said != read.want {
+				test.Errorf("the finds %q read as %q, want %q", read.find, said, read.want)
 			}
 		})
 	}
