@@ -372,6 +372,23 @@ export function useNotice(options: { store: number }) {
 		},
 	},
 	{
+		// Upstream: SameChecks. Reduced from a table in www's Structure: with the memo, the compiled function keeps
+		// `properties.theme?.Grid;` as a statement of its own, and unwrapped it has none.
+		name: "a dependency that is an optional chain",
+		source: `import { useMemo } from 'react';
+declare function mergeTheme(base: { size: number }, override?: { size: number }): { size: number };
+declare const BaseTheme: { size: number };
+export function Grid(properties: { theme?: { Grid?: { size: number } } }) {
+    const gridTheme = useMemo(() => mergeTheme(BaseTheme, properties.theme?.Grid), [properties.theme?.Grid]);
+    return <div title={String(gridTheme.size)} />;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "5:23 unwrapped, the scopes check the same dependencies with other " +
+				"code, which the port can't yet tell from the same code: a dependency is an optional chain": 1,
+		},
+	},
+	{
 		// Upstream: Identical. The port reads SameChecks, since the memo's markers kept its unused value alive, and
 		// SameChecks is a gap, never a finding.
 		name: "a SameChecks unwrap",

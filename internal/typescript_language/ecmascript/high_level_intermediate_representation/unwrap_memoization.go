@@ -162,7 +162,12 @@ func UnwrapPreservesMemoization(ruleContext rule.Context, compilation Compilatio
 		return UnwrapVerdict{State: UnwrapDifferent, Reason: "unwrapped, another memo in the function fails " +
 			"the compiler's preservation check, so it bails on the whole function"}
 	}
-	return compareMemoization(ruleContext, before, beforePipeline, beforeMemoization, after, afterPipeline, memoId)
+	verdict := compareMemoization(ruleContext, before, beforePipeline, beforeMemoization, after, afterPipeline, memoId)
+	if verdict.State == UnwrapIdentical && dependencyHoldsOptionalChain(call) {
+		return UnwrapVerdict{State: UnwrapSameChecks, Reason: "a dependency is an optional chain, which upstream " +
+			"keeps as a statement of its own while the memo holds it, and the unwrap takes away"}
+	}
+	return verdict
 }
 
 // compareMemoization is the verdict on two runs of the pipeline over copies of one lowering, before with memo
@@ -476,6 +481,29 @@ func unmodelledUnwrapPath(lowered *Function, function *Function, memoId int, sha
 			"function-expression effects"
 	}
 	return ""
+}
+
+// dependencyHoldsOptionalChain reports whether call's dependency array holds an optional chain, `[theme?.Table]`.
+// Upstream lowers each dependency for the memo's markers, and an optional chain is a branch dead-code elimination
+// keeps, so the compiled function evaluates it once more as a statement of its own, `theme?.Table;`, where the
+// source the unwrap leaves has none: the same cache checks, other code, which is SameChecks. The port's unwrap takes
+// the markers off one lowering and keeps the branch on both sides, so its two trees match. Measured in 1.0.0 on a
+// chain read once and on one read again inside the factory.
+func dependencyHoldsOptionalChain(call *ast.Node) bool {
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil || len(arguments.Nodes) < 2 {
+		return false
+	}
+	held := false
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Flags&ast.NodeFlagsOptionalChain != 0 {
+			held = true
+		}
+		return held || node.ForEachChild(visit)
+	}
+	visit(arguments.Nodes[1])
+	return held
 }
 
 // handedToSelfReadingHook is why the port can't follow the unwrap of call when its value is handed to a hook whose
