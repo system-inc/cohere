@@ -14,6 +14,9 @@
         },
         "testOutsideTestsFolder": {
             "text": "This file is a test or a web browser test's scenes, so it moves into `{{folder}}`, the `tests/` folder beside the code it tests, as `source/time/tests/Duration.Test.ts` tests `source/time/Duration.ts`. A folder then lists only the product, and all of a module's test material has one home."
+        },
+        "fakeOutsideTestsFolder": {
+            "text": "This file's name says it is a fake or a stub, so it is test material and moves into `{{folder}}`, the `tests/` folder beside the code it stands in for. A fake kept beside the product can be imported by it and ride into what deploys, and in a `tests/` folder every reader sees it is a test's."
         }
     }
 }

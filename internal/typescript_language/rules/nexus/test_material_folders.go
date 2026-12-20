@@ -26,15 +26,15 @@ const (
 )
 
 // testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute, the
-// files of test support kept outside them and outside any `tests` folder, and the tests and scenes files kept outside
-// one.
+// files of test support kept outside them and outside any `tests` folder, and the tests, scenes files and fakes kept
+// outside one.
 type testMaterialFolders struct {
 	reported []string
 	set      map[string]bool
 	// files are the test support files reported alone, absolute, in order (testMaterialSupportFilesOf).
 	files   []string
 	fileSet map[string]bool
-	// misplaced are the tests and scenes files kept outside a `tests` folder, absolute, in order
+	// misplaced are the tests, scenes files and fakes kept outside a `tests` folder, absolute, in order
 	// (testMaterialMisplacedOf).
 	misplaced    []string
 	misplacedSet map[string]bool
@@ -101,6 +101,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		stemsByFolder:     map[string]map[string]bool{},
 		otherRepositories: map[string]bool{},
 		routes:            program.TestsRoutes(),
+		testModules:       map[string]bool{},
 	}
 	survey.submodules = testMaterialSubmodulesOf(survey.fileSystem, survey.projectRoot)
 	for _, sourceFile := range program.SourceFiles() {
@@ -137,6 +138,9 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		for _, reach := range importReaches[fileName] {
 			survey.imports[fileName] = append(survey.imports[fileName], reach.target)
 			importers[reach.target] = append(importers[reach.target], fileName)
+			if slices.Contains(testingRequireStaticRegistrationModules, reach.node.Text()) {
+				survey.testModules[tspath.GetDirectoryPath(reach.target)] = true
+			}
 		}
 		if stems, isTest := test_material.TestFileStems(fileName); isTest {
 			// A test's subject sits where its `tests` folder does, `Run.ts` beside the `tests/` holding `Run.Test.ts`.
@@ -380,7 +384,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	// A library's files are imported by other projects too, so its own program holds only some of their importers,
 	// and a file only its tests import here may be another project's: the file half is an application's alone. A
-	// scenes file only tests import is test support too, and is reported once, as the scenes file it is.
+	// scenes file or a fake only tests import is test support too, and is reported once, as the file it is.
 	if options.ProjectKind != project_kind.Library {
 		folders.files = slices.DeleteFunc(testMaterialSupportFilesOf(survey, folders), func(fileName string) bool {
 			return folders.misplacedSet[fileName]
@@ -392,11 +396,14 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	return folders
 }
 
-// testMaterialMisplacedOf is the tests and scenes files kept outside a `tests` folder (Kirk's ruling of Dec 18), each
-// reported alone, at its start. A file is reported when all of these hold:
+// testMaterialMisplacedOf is the tests, scenes files and fakes kept outside a `tests` folder (Kirk's ruling of Dec 18,
+// #2cmdxr0), each reported alone, at its start. A file is reported when all of these hold:
 //
-//   - It is a test (test_material.IsTestFile) or a scenes file (test_material.IsScenesFile), by its name alone: unlike
-//     test support, nothing about who imports it decides, so a library's are judged as an application's are.
+//   - It is a test (test_material.IsTestFile), a scenes file (test_material.IsScenesFile), or a fake, a file whose
+//     name holds Fake or Stub as a whole word (isNamedFake), by its name alone: unlike test support, nothing about
+//     who imports it decides, so a library's are judged as an application's are, a single fake among them.
+//   - A fake sits outside Nexus's Test module (inTestModule), which builds tests for every house and ships its fakes,
+//     `TestFake.ts`, as its product. The module is known by what its name resolves to, never by a folder's name.
 //   - It sits in the project, in no `tests` folder, and outside the folders the rule never judges
 //     (isTestMaterialName): node_modules, a folder a tool names with a dot, and Go's `testdata`.
 //   - It sits outside every reported folder, which moves whole and is reported once as a folder.
@@ -406,8 +413,11 @@ func testMaterialMisplacedOf(survey *testMaterialSurvey, folders *testMaterialFo
 	var misplaced []string
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if !test_material.IsTestFile(fileName) && !test_material.IsScenesFile(fileName) ||
-			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
+		if !strings.HasPrefix(fileName, survey.projectRoot+"/") {
+			continue
+		}
+		if !test_material.IsTestFile(fileName) && !test_material.IsScenesFile(fileName) &&
+			(!isNamedFake(fileName) || survey.inTestModule(fileName)) {
 			continue
 		}
 		directory := tspath.GetDirectoryPath(fileName)
