@@ -91,9 +91,14 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 //   - Nexus's Test module, the entry of every test file, whose tripwires must be in place before a test file's own
 //     top level runs: that one file, by the name the program's `paths` give it, as
 //     nexus/testing-require-static-registration finds it, and not its folder;
-//   - a module every importer of which is a bare import from an entry, followed through such modules: its top level
-//     is the work the entry starts it for, as Test.ts starts EnterTestEnvironment. One imported for a binding anywhere
-//     is a module like any other.
+//   - a script, by its structure: a file that exports nothing, no export declaration, `export =`, `export default` or
+//     exported declaration, and that no module imports statically, by name, bare, by a re-export or by `import x =
+//     require(...)`. Nothing loads it as a dependency, so it runs only because something starts it on purpose: a
+//     spawned main, a launcher, a preload whose `--import` is written in code, a generated script;
+//   - a module every importer of which starts it from an entry, by a bare import or by `import(...)` of a literal
+//     specifier, awaited or not, followed through such modules: its top level is the work the entry starts it for, as
+//     Test.ts and StewardPreload start EnterTestEnvironment. One imported for a binding anywhere is a module like any
+//     other.
 //
 // A declaration file emits nothing, so it runs nothing.
 //

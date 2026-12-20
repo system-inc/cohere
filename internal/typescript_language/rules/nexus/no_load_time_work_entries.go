@@ -22,8 +22,8 @@ var noLoadTimeWorkRootReasons = []module_roots.Reason{
 }
 
 // noLoadTimeWorkEntries are the files of one program nexus/correctness-no-load-time-work leaves as entries: each told
-// by how it is started (CorrectnessNoLoadTimeWork's "Which files"), and each module whose every importer is a bare
-// import from one, followed through such modules.
+// by how it is started (CorrectnessNoLoadTimeWork's "Which files"), each script, and each module whose every importer
+// starts it from one, followed through such modules.
 type noLoadTimeWorkEntries struct {
 	// byPath holds each entry's path key.
 	byPath map[tspath.PathKey]bool
@@ -31,11 +31,17 @@ type noLoadTimeWorkEntries struct {
 	names []string
 }
 
-// noLoadTimeWorkImport is one import of a project file by another: the importer, and whether it is bare, `import
-// './x'`, which names no binding and runs the file only for its work.
+// noLoadTimeWorkImport is one import of a project file by another, and how it is written.
 type noLoadTimeWorkImport struct {
 	importer *ast.SourceFile
-	bare     bool
+	// bare is `import './x'`, which names no binding and runs the file only for its work.
+	bare bool
+	// dynamic is `import('./x')`, awaited or not, of a literal specifier, which runs the file when the importer
+	// reaches it.
+	dynamic bool
+	// static is an import written in the importer's module syntax, which loads the file with the importer: a bare
+	// import, one naming bindings, a re-export, or `import x = require('./x')`.
+	static bool
 }
 
 // noLoadTimeWorkEntriesCache holds the entries of the run's program for the workers its options name, built the first
@@ -73,9 +79,9 @@ func noLoadTimeWorkEntriesFor(program rule.Program, options rule.Given[WorkersOp
 	return entries
 }
 
-// buildNoLoadTimeWorkEntries finds the program's entries: each project file started with no importer, then, until
-// none is added, each project file whose importers are all bare imports from an entry. A file nothing in the project
-// imports is no entry by that second reading, and neither is a ring of files that only import each other bare.
+// buildNoLoadTimeWorkEntries finds the program's entries: each project file started with no importer, each script,
+// then, until none is added, each project file whose importers all start it from an entry. A file nothing in the
+// project imports is no entry by that last reading, and neither is a ring of files that only start each other.
 func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *noLoadTimeWorkEntries {
 	var projectFiles []*ast.SourceFile
 	var fileNames []string
@@ -106,6 +112,7 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 			mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module))
 	}
 	roots := module_roots.Build(projectRoot, nil)
+	importsOf := noLoadTimeWorkImportsOf(program, projectFiles)
 	entries := &noLoadTimeWorkEntries{byPath: map[tspath.PathKey]bool{}}
 	for _, file := range projectFiles {
 		fileName := file.FileName().AsString()
@@ -113,11 +120,10 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 		if started[named(fileName)] || slices.Contains(noLoadTimeWorkRootReasons, reason) ||
 			slices.ContainsFunc(testModulePaths, func(modulePaths []string) bool {
 				return mapped_module.IsFile(modulePaths, caseSensitive, fileName)
-			}) {
+			}) || noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) {
 			entries.byPath[file.PathKey()] = true
 		}
 	}
-	importsOf := noLoadTimeWorkImportsOf(program, projectFiles)
 	for added := true; added; {
 		added = false
 		for _, file := range projectFiles {
@@ -126,7 +132,7 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 				continue
 			}
 			if !slices.ContainsFunc(imports, func(each noLoadTimeWorkImport) bool {
-				return !each.bare || !entries.byPath[each.importer.PathKey()]
+				return !(each.bare || each.dynamic) || !entries.byPath[each.importer.PathKey()]
 			}) {
 				entries.byPath[file.PathKey()] = true
 				added = true
@@ -144,7 +150,8 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 
 // noLoadTimeWorkImportsOf is, for each project file, every import of it by another project file: each module
 // specifier a file names, static or dynamic, a re-export's and a `require`'s among them, through the compiler's own
-// list (SourceFile.Imports), so a form nobody enumerated here still counts as an import that is not bare.
+// list (SourceFile.Imports), so a form nobody enumerated here still counts as an import that doesn't only start the
+// file.
 func noLoadTimeWorkImportsOf(
 	program rule.Program,
 	projectFiles []*ast.SourceFile,
@@ -167,13 +174,49 @@ func noLoadTimeWorkImportsOf(
 			if target == nil || target == importer || !inProject[target.PathKey()] {
 				continue
 			}
-			importsOf[target.PathKey()] = append(importsOf[target.PathKey()], noLoadTimeWorkImport{
-				importer: importer,
-				bare:     noLoadTimeWorkIsBareImport(specifier.Parent),
-			})
+			importsOf[target.PathKey()] = append(importsOf[target.PathKey()],
+				noLoadTimeWorkImportOf(importer, specifier.Parent))
 		}
 	}
 	return importsOf
+}
+
+// noLoadTimeWorkImportOf is how importer imports a file through the node holding its specifier: a statement, the
+// `require` of an `import x = require(...)`, or a call.
+func noLoadTimeWorkImportOf(importer *ast.SourceFile, holder *ast.Node) noLoadTimeWorkImport {
+	written := noLoadTimeWorkImport{importer: importer}
+	if holder == nil {
+		return written
+	}
+	switch holder.Kind {
+	case ast.KindImportDeclaration:
+		written.bare = noLoadTimeWorkIsBareImport(holder)
+		written.static = true
+	case ast.KindExportDeclaration, ast.KindExternalModuleReference:
+		written.static = true
+	case ast.KindCallExpression:
+		written.dynamic = holder.Expression().Kind == ast.KindImportKeyword
+	}
+	return written
+}
+
+// noLoadTimeWorkIsScript says whether file is a script by its structure: it exports nothing, and no module of the
+// program imports it statically, so nothing loads it as a module's dependency. It runs only because something starts
+// it on purpose: a spawned main, a launcher, a preload whose `--import` is written in code, a generated script. An
+// `import()` of it doesn't make it a module, since that too starts it on purpose.
+func noLoadTimeWorkIsScript(file *ast.SourceFile, imports []noLoadTimeWorkImport) bool {
+	return !noLoadTimeWorkExports(file) && !slices.ContainsFunc(imports, func(each noLoadTimeWorkImport) bool {
+		return each.static
+	})
+}
+
+// noLoadTimeWorkExports says whether file exports anything: an export declaration, `export {}` among them, an
+// `export =` or `export default`, or a declaration marked `export`.
+func noLoadTimeWorkExports(file *ast.SourceFile) bool {
+	return slices.ContainsFunc(file.Statements.Nodes, func(statement *ast.Node) bool {
+		return statement.Kind == ast.KindExportDeclaration || statement.Kind == ast.KindExportAssignment ||
+			ast.HasSyntacticModifier(statement, ast.ModifierFlagsExport)
+	})
 }
 
 // noLoadTimeWorkIsBareImport says whether statement is an import that names no binding, `import './x'`.

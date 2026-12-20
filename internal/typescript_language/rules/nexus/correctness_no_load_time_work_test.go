@@ -35,24 +35,30 @@ const noLoadTimeWorkTsconfig = `{
 	"include": ["**/*.ts", "**/*.tsx", "**/*.mts"]
 }`
 
-// noLoadTimeWorkHeader is the names every case's source may use, each declared ambient, which runs nothing.
-const noLoadTimeWorkHeader = "declare function build(): string;\n" +
+// noLoadTimeWorkDeclarations are the names every case's source may use, each declared ambient, which runs nothing.
+const noLoadTimeWorkDeclarations = "declare function build(): string;\n" +
 	"declare const ready: Promise<void>;\n" +
 	"declare let counter: number | undefined;\n" +
 	"declare const realm: Record<string, number | undefined>;\n" +
 	"declare const key: string;\n"
 
+// noLoadTimeWorkHeader is noLoadTimeWorkDeclarations and an export, so a case's file is a module rather than a
+// script, which the rule leaves (noLoadTimeWorkIsScript).
+const noLoadTimeWorkHeader = noLoadTimeWorkDeclarations + "export {};\n"
+
 // noLoadTimeWorkWork is a statement that does work, which a case puts in a file to learn whether the rule judges it.
 const noLoadTimeWorkWork = "if (counter === undefined) {\n    build();\n}\n"
 
-// noLoadTimeWorkCase is one source, at subject or else noLoadTimeWorkSubject, below noLoadTimeWorkHeader, beside the
-// other files of the program, and the findings it gives in order, none where it is silent.
+// noLoadTimeWorkCase is one source, at subject or else noLoadTimeWorkSubject, below noLoadTimeWorkHeader, or below
+// noLoadTimeWorkDeclarations alone where it exports nothing, beside the other files of the program, and the findings
+// it gives in order, none where it is silent.
 type noLoadTimeWorkCase struct {
-	name    string
-	subject string
-	source  string
-	files   map[string]string
-	wantIds []string
+	name           string
+	subject        string
+	source         string
+	exportsNothing bool
+	files          map[string]string
+	wantIds        []string
 }
 
 // noLoadTimeWorkOptions are the options the run would hand the rule for the fixture: its one worker.
@@ -81,6 +87,9 @@ func runNoLoadTimeWorkCases(test *testing.T, cases []noLoadTimeWorkCase) {
 				files[name] = contents
 			}
 			files[subject] = noLoadTimeWorkHeader + loadTimeWork.source
+			if loadTimeWork.exportsNothing {
+				files[subject] = noLoadTimeWorkDeclarations + loadTimeWork.source
+			}
 			result := rule_testing.RunTypedFilesWithOptionsFor(test, CorrectnessNoLoadTimeWork, files, subject,
 				noLoadTimeWorkOptions)
 			if len(loadTimeWork.wantIds) == 0 {
@@ -295,5 +304,42 @@ func TestCorrectnessNoLoadTimeWorkLeavesWhatAnEntryImportsBare(test *testing.T) 
 			source: noLoadTimeWorkWork,
 			files:  map[string]string{environment: "import './TestTripwires';\nexport {};\n"}, wantIds: refused},
 		{name: "a module nothing imports", subject: environment, source: noLoadTimeWorkWork, wantIds: refused},
+		{name: "a module an entry loads with import()", subject: environment, source: noLoadTimeWorkWork,
+			files: map[string]string{noLoadTimeWorkTestModule: "await import(" +
+				"'@nexus/source/environment/EnterTestEnvironment');\n" +
+				"export const Test = {};\n"}},
+		{name: "a module loaded with import() by a module that is no entry", subject: environment,
+			source: noLoadTimeWorkWork, files: map[string]string{"source/orders/Reader.ts": "export const Read = " +
+				"await import('@nexus/source/environment/EnterTestEnvironment');\n"}, wantIds: refused},
+	})
+}
+
+// TestCorrectnessNoLoadTimeWorkLeavesAScript: a file that exports nothing and that no module imports statically runs
+// only because something starts it on purpose, so it is left; one export, or one static import of it, makes it a
+// module that is judged.
+func TestCorrectnessNoLoadTimeWorkLeavesAScript(test *testing.T) {
+	test.Parallel()
+	const script = "scripts/Spawned.ts"
+	refused := []string{noLoadTimeWorkBranch}
+	runNoLoadTimeWorkCases(test, []noLoadTimeWorkCase{
+		{name: "a file that exports nothing and nothing imports", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true},
+		{name: "the same file loaded only by import()", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true, files: map[string]string{
+				"source/orders/Runner.ts": "export const run = () => import('../../scripts/Spawned');\n",
+			}},
+		{name: "the same file with one export", subject: script,
+			source: noLoadTimeWorkWork + "export const Started = true;\n", exportsNothing: true, wantIds: refused},
+		{name: "the same file with an export default", subject: script,
+			source: noLoadTimeWorkWork + "export default build;\n", exportsNothing: true, wantIds: refused},
+		{name: "the same file imported bare by another module", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true, files: map[string]string{
+				"source/orders/Reader.ts": "import '../../scripts/Spawned';\nexport {};\n",
+			}, wantIds: refused},
+		{name: "the same file imported with import x = require", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true, files: map[string]string{
+				"source/orders/Reader.ts": "import Spawned = require('../../scripts/Spawned');\n" +
+					"export const Read = Spawned;\n",
+			}, wantIds: refused},
 	})
 }

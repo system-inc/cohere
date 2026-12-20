@@ -427,10 +427,10 @@ var Offs = []Off{
 		Rule:      "nexus/correctness-no-load-time-work",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
 		Reason: "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements " +
-			"that do work at its top level to 0: Nexus's mains, links and preloads are started from its own code, " +
-			"which no package.json names, and both libraries keep statements in modules and in tests not yet named " +
-			"`.Test`. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings file, so the " +
-			"debt is said here; Phi's nexus-project reads 0 and has it on.",
+			"that do work at its top level to 0: phi's Nexus holds one, in the test reporter node loads by " +
+			"`--test-reporter`, whose default export makes it no script, and the copies ahra vendors still hold " +
+			"work in modules. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings " +
+			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
 	},
 }
 
