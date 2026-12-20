@@ -92,11 +92,11 @@ const reportShardsMost = 1000
 
 // reportTakes says whether text fits pattern and holds no house path, as Loom takes a run's text.
 func reportTakes(pattern *regexp.Regexp, text string) bool {
-	return pattern.MatchString(text) && !holdsHousePath(text)
+	return pattern.MatchString(text) && !holdsMachinePath(text)
 }
 
-// holdsHousePath says whether text holds any of reportMachinePaths, which no text of the report may hold.
-func holdsHousePath(text string) bool {
+// holdsMachinePath says whether text holds any of reportMachinePaths, which no text of the report may hold.
+func holdsMachinePath(text string) bool {
 	for _, mark := range reportMachinePaths {
 		if strings.Contains(text, mark) {
 			return true
