@@ -29,7 +29,7 @@ func FormatStandard(fileName string, text []byte) ([]byte, error) {
 	}
 	formatted, formatError := Formatter{Options: options}.Format(fileName, string(text))
 	if formatError != nil {
-		return nil, fmt.Errorf("formatting %s in the house format: %w", fileName, formatError)
+		return nil, fmt.Errorf("formatting %s in the standard format: %w", fileName, formatError)
 	}
 	return []byte(formatted), nil
 }

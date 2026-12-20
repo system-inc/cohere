@@ -167,7 +167,7 @@ enum StandardSwiftFormat {
             rule: "cohere-swift/consistency-require-formatting",
             messageId: "leftoverConfiguration",
             message:
-                "this is a .swift-format, and Swift has one house format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; no file is formatted while it is here, so delete it, and bring any setting it needs to the house format (StandardSwiftFormat.swift)",
+                "this is a .swift-format, and Swift has one standard format built into cohere-swift, so this file is never read and anything that still reads it formats differently from cohere; no file is formatted while it is here, so delete it, and bring any setting it needs to the standard format (StandardSwiftFormat.swift)",
         )
     }
 

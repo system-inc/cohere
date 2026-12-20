@@ -51,7 +51,7 @@ const (
 const ruleRequireFormatting = rule.Namespace + "consistency-require-formatting"
 
 // notFormattedMessage is the finding's text, Swift's verbatim, so the two languages' format gates read alike.
-const notFormattedMessage = "not formatted the house way; a run without --no-fix rewrites it"
+const notFormattedMessage = "not in the standard format; a run without --no-fix rewrites it"
 
 // notFormattedMessageId is the finding's messageId, Swift's.
 const notFormattedMessageId = "notFormatted"

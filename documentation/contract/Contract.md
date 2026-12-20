@@ -280,7 +280,7 @@ Rendered, one finding per line. Newlines in `message` are collapsed to spaces, a
 /…/ByteRing.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
 /…/Broken.swift:3:23 - error: cannot convert value of type 'String' to specified type 'Int'
 /…/Warning.swift:2:9 - warning: variable 'neverMutated' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
-/…/Unformatted.swift:12:1 - not formatted the house way; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]
+/…/Unformatted.swift:12:1 - not in the standard format; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]
 ```
 
 The compiler line is the TypeScript shape `file:line:col - error TS2322: message`. Swift
@@ -1579,7 +1579,7 @@ remove it, and to bring any setting it needs to the house format.
 `--lint-configuration` names, and hands the child its settings (`--settings-json`) and the
 file's name (`--settings-source`). When there is none, every house rule runs at `error`, and every run says so in
 one line naming the defaults in force and where a config would go:
-`  config: no Cohere.ts beside Package.swift, so every house rule ran at error — put one at <root>/Cohere.ts to change that`.
+`  config: no Cohere.ts beside Package.swift, so every rule ran at error — put one at <root>/Cohere.ts to change that`.
 That is not the permissive default the TypeScript loader refuses. The TypeScript loader refuses to
 lint with nothing configured because the output would look like a clean run. Here, every rule runs,
 and the line says why. Approved by @system_cohere, 2026-10-01.

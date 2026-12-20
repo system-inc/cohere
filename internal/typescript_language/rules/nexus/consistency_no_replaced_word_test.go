@@ -271,7 +271,7 @@ func TestConsistencyNoReplacedWordMessageSaysWhatToWrite(test *testing.T) {
 		"subject.ts",
 	)
 	rule_testing.ExpectFindings(test, result, "replacedWordInName")
-	want := `Identifier "isRefetching" says "fetch", a word the house has replaced. ` + replacedWordMessage
+	want := `Identifier "isRefetching" says "fetch", a word we have replaced. ` + replacedWordMessage
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}
@@ -304,7 +304,7 @@ func TestConsistencyNoReplacedWordReportsFileNames(test *testing.T) {
 			)
 			rule_testing.ExpectFindings(test, result, "replacedWordInFileName")
 			base := fileName[strings.LastIndex(fileName, "/")+1:]
-			want := `File name "` + base + `" says "fetch", a word the house has replaced. ` + replacedWordMessage
+			want := `File name "` + base + `" says "fetch", a word we have replaced. ` + replacedWordMessage
 			if got := result.Diagnostics[0].Message.Description; got != want {
 				test.Errorf("message = %q, want %q", got, want)
 			}
@@ -489,7 +489,7 @@ func TestConsistencyNoReplacedWordLiteralMessageSaysWhatToWrite(test *testing.T)
 		"subject.ts",
 	)
 	rule_testing.ExpectFindings(test, result, "replacedWordInLiteral")
-	want := "The string literal type `'FetchError'` says \"fetch\", a word the house has replaced. " +
+	want := "The string literal type `'FetchError'` says \"fetch\", a word we have replaced. " +
 		replacedWordMessage
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
@@ -562,9 +562,9 @@ func TestConsistencyNoReplacedWordReadsDoorOpeningAWord(test *testing.T) {
 			"subject.ts",
 		)
 		rule_testing.ExpectFindings(test, result, "replacedWordInName")
-		want := `Identifier "doorName" says "door", a word the house has replaced. Say what it is: what callers call ` +
+		want := `Identifier "doorName" says "door", a word we have replaced. Say what it is: what callers call ` +
 			`is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. ` +
-			`door is a metaphor the house retired.`
+			`door is a metaphor we retired.`
 		if got := result.Diagnostics[0].Message.Description; got != want {
 			test.Errorf("message = %q, want %q", got, want)
 		}

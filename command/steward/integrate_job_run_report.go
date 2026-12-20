@@ -331,7 +331,7 @@ func machinePathNote(withMachinePaths int, linesWithMachinePaths int) string {
 	if len(said) == 0 {
 		return ""
 	}
-	return "(left out for holding a house path: " + strings.Join(said, " and ") + ")"
+	return "(left out for holding a machine path: " + strings.Join(said, " and ") + ")"
 }
 
 // cutText is text cut to at most most bytes, at a character's edge.

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// RuleNaming is RuleNaming.json: the closed lists a house rule's name is built from.
+// RuleNaming is RuleNaming.json: the closed lists our own rules' names are built from.
 type RuleNaming struct {
 	About      string           `json:"about"`
 	Verbs      []RuleNamingWord `json:"verbs"`
@@ -18,7 +18,7 @@ type RuleNaming struct {
 	Namespaces []RuleNamingNamespace `json:"namespaces"`
 }
 
-// ParseOwnRuleName splits a house rule's name after its namespace (`consistency-no-print`, not
+// ParseOwnRuleName splits the name of one of our own rules after its namespace (`consistency-no-print`, not
 // `cohere-swift/consistency-no-print`) into category, verb and object, or says why it does not fit.
 //
 // Categories are tried longest first, so `react-hook-no-any-type` reads as `react-hook`, and a category
@@ -50,7 +50,7 @@ func (naming RuleNaming) ParseOwnRuleName(leaf string) (OwnRuleName, error) {
 	return OwnRuleName{}, fmt.Errorf("%q does not begin with a category from the closed list", leaf)
 }
 
-// ParseRuleName judges a house rule's name in its namespace: against the closed list when the namespace
+// ParseRuleName judges the name of one of our own rules in its namespace: against the closed list when the namespace
 // has one, and by the scheme otherwise. A closed name reads as the namespace for its category and the
 // whole name for its object, since it was never built from a verb.
 func (naming RuleNaming) ParseRuleName(namespace string, leaf string) (OwnRuleName, error) {

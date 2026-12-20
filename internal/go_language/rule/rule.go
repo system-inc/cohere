@@ -83,7 +83,7 @@ func (rule Rule) Validate() error {
 	case OriginOwn:
 		if rule.UpstreamName != "" {
 			return fmt.Errorf(
-				"rule %q is a house rule and names upstream %q; a house rule has no upstream",
+				"rule %q is one of our own rules and names upstream %q; our own rules have no upstream",
 				rule.Name, rule.UpstreamName,
 			)
 		}

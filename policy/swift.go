@@ -28,7 +28,7 @@ type SwiftFile struct {
 	Contents []byte
 }
 
-// swiftStringIndentation is where the house format puts a multi-line string's lines inside a static
+// swiftStringIndentation is where the standard format puts a multi-line string's lines inside a static
 // property of a type.
 const swiftStringIndentation = "        "
 
@@ -87,7 +87,7 @@ func SwiftFiles() ([]SwiftFile, error) {
 //   - A multi-line literal reads every line ending as `\n`. A file with a carriage return is refused rather
 //     than changed.
 //
-// Every line is written in the house format, so cohere-swift's own format check passes the file as
+// Every line is written in the standard format, so cohere-swift's own format check passes the file as
 // generated: each line of text indented to the closing delimiter, which Swift strips from every line, and
 // an empty line left empty, which Swift allows. The line break before the delimiter is not part of the
 // string, so one is written after the text, and the text ends as the file ends, final newline or not.

@@ -143,7 +143,7 @@ func TestAFirstFailuresMessageLeavesOutMachinePaths(test *testing.T) {
 		failure := job.report(1, schema).FirstFailure.Failure
 		if failure == nil || slices.ContainsFunc(strings.Split(failure.Message, "\n"), holdsMachinePath) ||
 			!strings.Contains(failure.Message, "a_test.go:12: want 3, got 4") ||
-			!strings.HasPrefix(failure.Message, "(left out for holding a house path: 2 of this message's lines") {
+			!strings.HasPrefix(failure.Message, "(left out for holding a machine path: 2 of this message's lines") {
 			test.Errorf("schema %d: the first failure's message reads %+v", schema, failure)
 		}
 	}

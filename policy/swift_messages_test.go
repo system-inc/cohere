@@ -139,7 +139,7 @@ func TestOneEditReachesBothLanguages(test *testing.T) {
 	}
 }
 
-// TestALongSignatureTakesOneParameterToALine: past the house format's 120 columns, the signature breaks
+// TestALongSignatureTakesOneParameterToALine: past the standard format's 120 columns, the signature breaks
 // as the format breaks it, so the formatter leaves the generated file as written.
 func TestALongSignatureTakesOneParameterToALine(test *testing.T) {
 	test.Parallel()

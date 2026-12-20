@@ -321,7 +321,7 @@ func standardResolution() (Resolution, error) {
 	block, present := settings["format"]
 	if !present {
 		return Resolution{}, fmt.Errorf(
-			"%s carries no \"format\" block, so cohere has no house format",
+			"%s carries no \"format\" block, so cohere has no standard format",
 			NexusTierSetName,
 		)
 	}

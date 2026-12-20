@@ -109,7 +109,7 @@ const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
 // integrateJobMacMirrorsVariable names others in their place, for a test.
 const (
 	integrateJobMacMirrors         = macBoxMirrors
-	integrateJobMacMirrorsVariable = "COHERE_DEV_INTEGRATE_JOB_HOUSE_MIRRORS"
+	integrateJobMacMirrorsVariable = "COHERE_DEV_INTEGRATE_JOB_MAC_MIRRORS"
 )
 
 // integrateJobSwiftResolvedRoot is where Machines installs the resolved sets of cohere-swift's packages on Shackler,

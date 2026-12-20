@@ -1272,7 +1272,7 @@ struct XcodeProjectPipelineTests {
         let generated = try await Self.run(root: fixture.root, arguments: arguments)
         #expect(
             generated.configurationNote
-                == "config: no Cohere.ts beside project.yml, so every house rule ran at error, "
+                == "config: no Cohere.ts beside project.yml, so every rule ran at error, "
                 + "put one at \(settings) to change that"
         )
 
@@ -1280,7 +1280,7 @@ struct XcodeProjectPipelineTests {
         let committed = try await Self.run(root: fixture.root, arguments: arguments)
         #expect(
             committed.configurationNote
-                == "config: no Cohere.ts beside Fixture.xcodeproj, so every house rule ran at error, "
+                == "config: no Cohere.ts beside Fixture.xcodeproj, so every rule ran at error, "
                 + "put one at \(settings) to change that"
         )
     }

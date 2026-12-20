@@ -380,7 +380,7 @@ phase toolchain
 # off because offline it can't answer, and go asks it for a module whose zip hash go.sum doesn't hold, as an older
 # tree's sums can't be made to (J-r0b69ca). A module go.sum holds is held to it, and go mod verify fails one whose bytes
 # changed since the box installed it; one go.sum doesn't hold is trusted as the box installed it. Outside an integrate
-# job, as on the house Macs and for steward measure over a gap, or with no set named, the modules come from the proxy
+# job, as on our Macs and for steward measure over a gap, or with no set named, the modules come from the proxy
 # into a cache of the measurement's own under the scratch.
 if [ -n "$installedModules" ]; then
   export GOMODCACHE="$installedModules" GOPROXY=off GOSUMDB=off

@@ -241,7 +241,7 @@ func wholeTreeRootShape(root string) (string, string) {
 		for segment := range strings.SplitSeq(filepath.ToSlash(spelled), "/") {
 			if strings.HasPrefix(segment, ".") || strings.HasPrefix(segment, "_") || segment == "testdata" ||
 				segment == "vendor" || segment == "node_modules" {
-				return "", fmt.Sprintf("the root %s has a segment %q, which go and the house's walks treat apart, so "+
+				return "", fmt.Sprintf("the root %s has a segment %q, which go and our walks treat apart, so "+
 					"a key can't stand for it wherever another machine copies it", spelled, segment)
 			}
 		}

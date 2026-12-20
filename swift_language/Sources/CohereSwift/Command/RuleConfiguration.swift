@@ -88,13 +88,13 @@ public struct RuleConfiguration: Equatable, Sendable {
             guard let candidate = candidates.first else {
                 return RuleConfiguration(
                     severities: [:],
-                    note: "config: no settings were handed to cohere-swift, so every house rule ran at error",
+                    note: "config: no settings were handed to cohere-swift, so every rule ran at error",
                 )
             }
             return RuleConfiguration(
                 severities: [:],
                 note:
-                    "config: no \(candidate.lastPathComponent) beside \(definition), so every house rule ran at error, "
+                    "config: no \(candidate.lastPathComponent) beside \(definition), so every rule ran at error, "
                     + "put one at \(candidate.path) to change that",
             )
         }
@@ -139,7 +139,7 @@ public struct RuleConfiguration: Equatable, Sendable {
         guard let swiftBlock = document["swift"] else {
             return RuleConfiguration(
                 severities: [:],
-                note: "config: \(path) has no swift block, so every house rule ran at error",
+                note: "config: \(path) has no swift block, so every rule ran at error",
             )
         }
         guard let block = swiftBlock as? [String: Any] else {
@@ -219,7 +219,7 @@ public struct RuleConfiguration: Equatable, Sendable {
                 throw ReadFailure(
                     path: path,
                     reason:
-                        "\(name)'s \(key) is \(number), above the house's \(largest); an option may only make a rule stricter",
+                        "\(name)'s \(key) is \(number), above the standard \(largest); an option may only make a rule stricter",
                 )
             }
             options[key] = number
@@ -229,6 +229,6 @@ public struct RuleConfiguration: Equatable, Sendable {
 
     /* Why a format key is refused, and what to do instead. */
     static func formatKeyRefusal(named key: String) -> String {
-        "\(key) configures formatting, and Swift has one house format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the house format (StandardSwiftFormat.swift)"
+        "\(key) configures formatting, and Swift has one standard format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the standard format (StandardSwiftFormat.swift)"
     }
 }

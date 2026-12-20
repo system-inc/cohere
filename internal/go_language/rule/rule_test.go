@@ -222,7 +222,7 @@ func TestValidateRefusesEachMalformedRule(test *testing.T) {
 				UpstreamName: "lll",
 				Analyzer:     plantedAnalyzer,
 			},
-			saying: "a house rule has no upstream",
+			saying: "our own rules have no upstream",
 		},
 		{
 			name:   "a vet rule with no upstream name",

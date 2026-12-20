@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 29,
                 "messageId": "notPascalCase",
-                "message": "The string literal type `'1a'` is not PascalCase. The house spells every value it declares one way, so a value reads the same in code, in stored data and in logs. Rename it to PascalCase at every call site, and where the value is written to data or a file, migrate what is stored with it. If someone outside the house decides this spelling, as an API, a protocol or a file format does, declare it in a type whose name ends in `ExternalType` or `ExternalInterface`. If it names a property or method of another type, write it from that type's keys, as `Extract<keyof Error, 'name' | 'message'>`, so the compiler checks the names exist."
+                "message": "The string literal type `'1a'` is not PascalCase. We spell every value we declare one way, so a value reads the same in code, in stored data and in logs. Rename it to PascalCase at every call site, and where the value is written to data or a file, migrate what is stored with it. If someone outside the project decides this spelling, as an API, a protocol or a file format does, declare it in a type whose name ends in `ExternalType` or `ExternalInterface`. If it names a property or method of another type, write it from that type's keys, as `Extract<keyof Error, 'name' | 'message'>`, so the compiler checks the names exist."
             }
         ]
     },

@@ -9,7 +9,7 @@ import (
 
 // ErrorOpeningWords.json is the closed vocabulary of ordinary English words cohere-go's
 // consistency-require-error-clause flags when an error's text opens on one capitalized. It is data rather than
-// code so a word joins or leaves the list as a decision about the house, in one place.
+// code so a word joins or leaves the list as a decision about how we write, in one place.
 //
 //go:embed ErrorOpeningWords.json
 var errorOpeningWordsFile []byte

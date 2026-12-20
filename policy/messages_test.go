@@ -77,7 +77,7 @@ func TestTheMessageLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	}
 }
 
-// A lone house rule has no twin to differ from, so a term on one is refused, and without terms it loads.
+// A lone rule of our own has no twin to differ from, so a term on one is refused, and without terms it loads.
 func TestALoneRuleCarriesNoTerms(test *testing.T) {
 	test.Parallel()
 	lone := `{"rules": {"TypeScript": "base/consistency-no-thing"}, "messages": {"thing": {"text": "This is %s."}}}`

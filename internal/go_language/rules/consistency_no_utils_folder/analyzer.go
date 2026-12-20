@@ -3,7 +3,7 @@
 //
 // A folder named for nothing in particular collects everything, and Go's own guidance on package names says the same
 // of util: a caller reads utils.Parse and learns nothing from the qualifier. "utilities" is not meaningfully better
-// at that, but it is the spelling the house settled on, and one spelling searched is worth two spellings guessed.
+// at that, but it is the spelling we settled on, and one spelling searched is worth two spellings guessed.
 // This is the Go form of nexus/consistency-no-utils-folder and cohere-swift's rule of the same name, and reads a
 // folder's name the way they do (textrules-decisions.md, "Utils folder"), through file_name_words.IsUtils, which
 // cohere-go/consistency-no-utils-file-name reads too.

@@ -127,7 +127,7 @@ func TestASwiftRunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testin
 			}
 			cold := run("--no-cache")
 			for name, output := range map[string]string{"warm": warm, "cold": cold} {
-				if !strings.Contains(output, "Scratch.swift:1:1 - not formatted") {
+				if !strings.Contains(output, "Scratch.swift:1:1 - not in the standard format") {
 					test.Errorf("the %s run after `git add -f` does not report Scratch.swift, now tracked and "+
 						"unformatted:\n%s", name, output)
 				}
@@ -243,7 +243,7 @@ func TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgno
 	}
 	cold := run("--no-cache")
 	for name, output := range map[string]string{"warm": warm, "cold": cold} {
-		if !strings.Contains(output, "Scratch.swift:1:1 - not formatted") {
+		if !strings.Contains(output, "Scratch.swift:1:1 - not in the standard format") {
 			test.Errorf("the %s run after `git add -f` does not report Scratch.swift, now tracked and "+
 				"unformatted:\n%s", name, output)
 		}

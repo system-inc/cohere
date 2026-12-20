@@ -640,7 +640,7 @@ public struct Pipeline {
                     severity: .error,
                     rule: "cohere-swift/consistency-require-formatting",
                     messageId: "notFormatted",
-                    message: "not formatted the house way; a run without --no-fix rewrites it",
+                    message: "not in the standard format; a run without --no-fix rewrites it",
                 )
             }
             for (file, outcome) in formatting.outcomes {

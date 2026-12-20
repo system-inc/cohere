@@ -91,7 +91,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Phase: report.PhasePreflight,
 					Description: "the job's mirrors made from the history, and in seconds, before any gate, a " +
 						"merge refused whose candidate main already holds, or whose subjects, task or gitlinks " +
-						"break the house's",
+						"break our conventions",
 					Run: func(*steward.Context) error { return job.preflightStep() },
 				},
 				{

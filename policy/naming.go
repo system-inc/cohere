@@ -1,5 +1,5 @@
-// Package policy is the house policy every language reads as data: what cohere's binary embeds here for its
-// TypeScript linter and cohere-go, cohere-swift reads from the same file, so a decision about the house lands
+// Package policy is our policy every language reads as data: what cohere's binary embeds here for its
+// TypeScript linter and cohere-go, cohere-swift reads from the same file, so a decision about how we write lands
 // once and cannot drift between them.
 package policy
 
@@ -27,7 +27,7 @@ type RuleNamingNamespace struct {
 	Names      []RuleNamingWord `json:"names"`
 }
 
-// OwnRuleName is a house rule's name after its namespace, split into the scheme's three parts.
+// OwnRuleName is the name of one of our own rules after its namespace, split into the scheme's three parts.
 type OwnRuleName struct {
 	Category string
 	Verb     string

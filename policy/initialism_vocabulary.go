@@ -25,8 +25,8 @@ type SpellingGroup struct {
 	Words  []Spelling `json:"words"`
 }
 
-// Spelling is one word as a name may write it and as the house spells it there: SQLite written, Sqlite spelled. The
-// two differ only in case, so the house spelling replaces the written one letter for letter.
+// Spelling is one word as a name may write it and as we spell it there: SQLite written, Sqlite spelled. The
+// two differ only in case, so our spelling replaces the written one letter for letter.
 type Spelling struct {
 	Written string `json:"written"`
 	Spelled string `json:"spelled"`

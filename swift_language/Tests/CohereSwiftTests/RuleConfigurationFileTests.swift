@@ -87,7 +87,7 @@ struct RuleConfigurationFileTests {
             #expect(configuration.severity(of: Self.consistencyNoPrint) == .error)
             #expect(
                 configuration.note
-                    == "config: no Cohere.ts beside Package.swift, so every house rule ran at error, "
+                    == "config: no Cohere.ts beside Package.swift, so every rule ran at error, "
                     + "put one at \(first.path) to change that"
             )
         }
@@ -98,7 +98,7 @@ struct RuleConfigurationFileTests {
         let configuration = try RuleConfiguration.load(source: nil, json: nil, candidates: [])
         #expect(configuration.severity(of: Self.consistencyNoPrint) == .error)
         #expect(
-            configuration.note == "config: no settings were handed to cohere-swift, so every house rule ran at error"
+            configuration.note == "config: no settings were handed to cohere-swift, so every rule ran at error"
         )
     }
 

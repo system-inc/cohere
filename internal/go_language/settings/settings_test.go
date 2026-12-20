@@ -214,7 +214,7 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 				test.Fatalf("loading with no config: %v", loadError)
 			}
 			requireEveryRuleAtError(test, loaded)
-			want := "config: no Cohere.ts beside " + testCase.manifest + ", so every house rule ran at " +
+			want := "config: no Cohere.ts beside " + testCase.manifest + ", so every rule ran at " +
 				"error; put one at " + filepath.Join(root, "Cohere.ts") + " to change that"
 			if loaded.Note != want {
 				test.Errorf("note is %q, want %q", loaded.Note, want)
@@ -277,7 +277,7 @@ func TestAFileWithNoGoBlockRunsEveryRuleAtError(test *testing.T) {
 		test.Fatalf("a file with the TypeScript linter's keys and no go block was refused: %v", loadError)
 	}
 	requireEveryRuleAtError(test, loaded)
-	want := "config: " + path + " has no go block, so every house rule ran at error"
+	want := "config: " + path + " has no go block, so every rule ran at error"
 	if loaded.Note != want {
 		test.Errorf("note is %q, want %q", loaded.Note, want)
 	}
@@ -641,7 +641,7 @@ func TestAGoRootBelowItsRepositorysRootReadsTheRootsGoBlock(test *testing.T) {
 		test.Fatal(defaultedError)
 	}
 	requireEveryRuleAtError(test, defaulted)
-	want := "config: no Cohere.ts at the root of the repository go.mod is in, so every house rule ran at error; put " +
+	want := "config: no Cohere.ts at the root of the repository go.mod is in, so every rule ran at error; put " +
 		"one at " + filepath.Join(unsettled, "Cohere.ts") + " to change that"
 	if defaulted.Note != want {
 		test.Errorf("note is %q, want %q", defaulted.Note, want)

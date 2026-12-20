@@ -41,8 +41,8 @@ func TestALooseningOptionWithNoDepartureIsRefused(test *testing.T) {
 	if configureError == nil {
 		test.Fatal("a max of 3000 with no departure was configured, loosening the house limit for no stated reason")
 	}
-	for _, fragment := range []string{consistency_no_long_file.Name, `option "max"`, "3000", "house's 2000",
-		"departure", "reason"} {
+	for _, fragment := range []string{consistency_no_long_file.Name, `option "max"`, "3000",
+		"its standard value, 2000,", "departure", "reason"} {
 		if !strings.Contains(configureError.Error(), fragment) {
 			test.Errorf("the refusal %q does not say %q", configureError, fragment)
 		}

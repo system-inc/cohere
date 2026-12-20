@@ -1,5 +1,5 @@
 // Package replaced_words is the house's replaced words, read from cohere's policy/ReplacedWords.json, and the one
-// reading of a name against them: which word of the name holds a word the house has replaced (#rdj544w).
+// reading of a name against them: which word of the name holds a word we have replaced (#rdj544w).
 //
 // A replaced word is not an abbreviation. An abbreviation is short for one spelling, and is judged only as a whole
 // camelCase word, so `Buffer` never reads as `Buf`. A replaced word is a word the house stopped using, along with

@@ -22,7 +22,7 @@ import (
 // RuleMessages.sourceDigest from policy/messages/ on disk. The digest covers only what reaches Swift
 // (swiftMessagesDigest), so a TypeScript-only edit leaves the generated file alone.
 
-// swiftLineLength is the house Swift format's line length (StandardSwiftFormat.swift).
+// swiftLineLength is the standard Swift format's line length (StandardSwiftFormat.swift).
 const swiftLineLength = 120
 
 // swiftMessagesSource is RuleMessages.generated.swift for the catalog, carrying digest as what it was
@@ -75,7 +75,7 @@ func swiftMessagesSource(catalog *MessageCatalog, digest string) ([]byte, error)
 			entries = append(entries, `"`+each.typeName+"."+id+`"`)
 		}
 	}
-	// The house format puts a trailing comma after the last of several elements and none after a lone one.
+	// The standard format puts a trailing comma after the last of several elements and none after a lone one.
 	switch len(entries) {
 	case 0:
 		source.WriteString("    static let all: [String] = []\n")
@@ -157,7 +157,7 @@ func writeSwiftMessage(source *bytes.Buffer, id string, template messageTemplate
 		source.WriteString("        }\n\n")
 	}
 
-	// A signature past the house format's 120 columns takes one parameter to a line, as the format breaks it.
+	// A signature past the standard format's 120 columns takes one parameter to a line, as the format breaks it.
 	signature := fmt.Sprintf("        static func %s(%s) -> Message {", id, strings.Join(parameters, ", "))
 	if len(signature) > swiftLineLength {
 		signature = fmt.Sprintf(
@@ -174,7 +174,7 @@ func writeSwiftMessage(source *bytes.Buffer, id string, template messageTemplate
 			optionNames = append(optionNames, name)
 		}
 		sort.Strings(optionNames)
-		// Each option's text sits on the line below its case, where the house format puts a long one and
+		// Each option's text sits on the line below its case, where the standard format puts a long one and
 		// keeps a short one.
 		fmt.Fprintf(source, "            let %sText =\n                switch %s {\n", phrase, phrase)
 		for _, name := range optionNames {
@@ -210,7 +210,7 @@ func writeSwiftMessage(source *bytes.Buffer, id string, template messageTemplate
 		return swiftInterpolatedLiteralError
 	}
 	// A function of one expression returns it, and one that first picks its options returns explicitly.
-	// The call is broken one argument to a line, the house format's shape for a call this long, which it
+	// The call is broken one argument to a line, the standard format's shape for a call this long, which it
 	// keeps for a shorter one because it respects the breaks it finds.
 	call := "Message("
 	if len(phraseNames) > 0 {

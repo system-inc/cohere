@@ -62,8 +62,8 @@ func configureRules(ruleSettings settings.Settings, registered []rule.Rule) erro
 			}
 			loosened[name] = true
 			if _, hasDeparture := ruleSettings.Departures[name]; !hasDeparture {
-				return fmt.Errorf("configuring %s: option %q of %s loosens the house's %s, so the go block must state "+
-					"a departure for %s under \"departures\" with the reason the project loosens it",
+				return fmt.Errorf("configuring %s: option %q of %s loosens its standard value, %s, so the go block "+
+					"must state a departure for %s under \"departures\" with the reason the project loosens it",
 					name, option, text, loosening.StandardValue(), name)
 			}
 		}
@@ -71,7 +71,7 @@ func configureRules(ruleSettings settings.Settings, registered []rule.Rule) erro
 	for _, name := range slices.Sorted(maps.Keys(ruleSettings.Departures)) {
 		if !loosened[name] {
 			return fmt.Errorf("configuring %s: the go block states a departure for it, %q, and none of its options "+
-				"loosens the house's, so the departure is dead and exempts nothing; remove it", name,
+				"loosens its standard value, so the departure is dead and exempts nothing; remove it", name,
 				ruleSettings.Departures[name])
 		}
 	}

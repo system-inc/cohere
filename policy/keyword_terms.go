@@ -13,7 +13,7 @@ import (
 // abbreviation, JavaScript's `var` above all, with the exact spellings in which the capitalized keyword means the
 // keyword (#hvyvfr5). internal/text_rules/abbreviation reads it, so the TypeScript linter and cohere-go share the one
 // reading, and cohere-swift compiles in the same bytes (SwiftFiles). It is data rather than code, beside Brands.json,
-// so a spelling joins as a reviewed decision about the house made once for every language, never a project's
+// so a spelling joins as a reviewed decision about how we write, made once for every language, never a project's
 // allowedSegments entry.
 //
 //go:embed KeywordTerms.json

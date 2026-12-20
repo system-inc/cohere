@@ -180,7 +180,7 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 		if filepath.Dir(path) != filepath.Clean(root) {
 			where = "at the root of the repository " + rootManifest(root) + " is in"
 		}
-		defaulted := defaults(knownRules, fmt.Sprintf("config: no %s %s, so every house rule ran at error; put one "+
+		defaulted := defaults(knownRules, fmt.Sprintf("config: no %s %s, so every rule ran at error; put one "+
 			"at %s to change that", settings_file.FileName, where, path))
 		defaulted.File = path
 		return defaulted, nil
@@ -281,11 +281,11 @@ func parse(contents []byte, path string, knownRules []string, modulePaths []stri
 		return Settings{}, blockError
 	}
 	if !hasBlock {
-		return defaults(knownRules, fmt.Sprintf("config: %s has no go block, so every house rule ran at error",
+		return defaults(knownRules, fmt.Sprintf("config: %s has no go block, so every rule ran at error",
 			path)), nil
 	}
 	if _, hasFormat := block["format"]; hasFormat {
-		return Settings{}, fmt.Errorf("reading %s: the go block's \"format\" configures formatting, and Go's house "+
+		return Settings{}, fmt.Errorf("reading %s: the go block's \"format\" configures formatting, and Go's standard "+
 			"format is gofmt, which no project's settings change; remove the key", path)
 	}
 	var unknownKeys []string

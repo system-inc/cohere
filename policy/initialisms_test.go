@@ -68,7 +68,7 @@ const minimalSpellings = `{"about": "a", "groups": [{"reason": "r", "initialisms
 	`[{"reason": "k", "words": [{"written": "SQLite", "spelled": "Sqlite"}, {"written": "OAuth", "spelled": "OAuth"}]}]}`
 
 // The minimal spellings load longest first, and each one-place change that would misread is refused: a written form
-// word casing would never change, one that is no identifier's letters, and a house spelling with other letters or
+// word casing would never change, one that is no identifier's letters, and a spelling of ours with other letters or
 // another first capital, any of which would let the list rewrite a name into something else.
 func TestInitialismsLoaderRefusesASpellingThatWouldReadAsSomethingElse(test *testing.T) {
 	test.Parallel()

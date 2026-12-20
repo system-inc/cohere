@@ -235,7 +235,7 @@ func testRunsOf(parts []testPart, module string, causes map[string]string, most 
 			named := belowModule(importPath, module)
 			if !reportTakes(reportRunPackagePattern, named) {
 				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Loom takes, %s, or holds a "+
-					"house path", importPath, part.name, reportRunPackagePattern))
+					"machine path", importPath, part.name, reportRunPackagePattern))
 				continue
 			}
 			// Ignored: elapsed seconds are never negative, and reportTenths says only that.
