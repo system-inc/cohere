@@ -476,8 +476,8 @@ func sumRuleNotes(notes map[string]program.RuleNotes) map[string]map[string]int 
 }
 
 // writeRuleNotes lists what each rule counted rather than reported, by rule and then by key, each with
-// its count over the run. A `@processState` tag lands here as the type and how many writes it exempted,
-// so a tag on a widely used type shows up as a number someone reads rather than as a silence.
+// its count over the run. A ProcessStateType marker lands here as the type and how many writes it exempted,
+// so a marker on a widely used type shows up as a number someone reads rather than as a silence.
 func writeRuleNotes(out *bufio.Writer, notes map[string]map[string]int) {
 	ruleNames := make([]string, 0, len(notes))
 	total := 0

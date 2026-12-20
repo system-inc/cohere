@@ -84,9 +84,23 @@ TypeScript sees straight through: `MutatedType<Value>`, `ProcessStateType<Value>
   once. A generic alias wrapping the marker, and a union or an array holding it, are no marker.
 - **No reason is required.** The reason is an ordinary comment beside the declaration.
 
-Each contract was a doc tag first, and the tags are still read beside the markers until each house
-has moved to them (#6bjfem3). A tag carries its reason after its name, and a bare tag is reported where
-it is written and exempts nothing.
+### The tags the markers replaced
+
+Each contract was a doc tag first: `@processState <why>`, `@mutates <parameter> <why>` and
+`@installsAccessor <why>`. A tag is invisible to TypeScript and names its subject as text, so a renamed
+parameter silently turned its `@mutates` off (#6bjfem3). None is read now. Each is reported
+(`contractTag`) wherever a doc comment in the file carries it, on any declaration or statement, with a
+message naming the marker that replaced it, and it exempts nothing, so the write it once excused reports
+too. The repair is the marker, with the tag's reason kept as an ordinary comment beside the declaration:
+
+```ts
+// Before: /** @mutates entity the scheduler persists the record after run returns */
+// The scheduler persists the record after run returns.
+protected abstract run(entity: MutatedType<JobRecordInterface>, context: ContextInterface): Promise<void>;
+```
+
+A mention of a tag in backticks, inside a word or in a string is no tag, since the JSDoc parser reads none
+of them as one.
 
 ## Process state: `ProcessStateType<Value>`
 
@@ -105,11 +119,6 @@ A write through a parameter whose own annotation names the marker is then exempt
 
 - **Only the marked parameter.** A name destructured from it, and an unmarked parameter of the same type
   (`hub: LiveHubInterface`), still report.
-- **The tag** `@processState <why>` on an interface, a class or a type alias says the same, and exempts a
-  write through a parameter whose declared type, after alias resolution, is the tagged type itself. The
-  match is exact: a union containing it, `Partial<Hub>`, `Readonly<Hub>`, `Hub[]`, an interface extending
-  it, and an optional parameter are each a different type and still report. A bare `@processState` is
-  reported where it is written (`processStateWithoutReason`).
 
 ## An out-parameter by contract: `MutatedType<Value>`
 
@@ -133,10 +142,6 @@ method signature or a function declaration (below).
 - **The parameter is matched by position** in the marked declaration, since an override may rename it.
   Every other parameter of the method still reports, and so does a plain function's, since a method's
   contract reaches only methods. A destructured parameter can carry the marker too.
-- **The tag** `@mutates <parameter> <why>` in the declaration's doc says the same, naming the parameter
-  as text. One without a reason (`mutatesWithoutReason`), or whose first word names none of its
-  method's or function's parameters (`mutatesUnknownParameter`), is reported where it is written and
-  exempts nothing.
 - Each write a contract excuses is counted in `--coverage`, under the contract's method or function, its
   parameter and the file declaring them.
 
@@ -152,8 +157,7 @@ function times(into: MutatedType<number[]>, vector: number[]): void { ... }
 That exempts writes through the marked parameter in that function alone: every other parameter of it
 still reports, and so does every other function in the file. It is the same contract
 `cohere-go/correctness-no-caller-data-mutation` reads from a Go function's doc comment,
-`// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read, as
-its doc tag is not.
+`// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read.
 
 ## A property written through an accessor: `InstallsAccessorType<Value>`
 
@@ -177,9 +181,6 @@ that resolves to a marked function is then declined, and counted in `--coverage`
 - **Only the decorated property itself.** A write into its value (`entity.meta.reason = 'x'`), a
   collection call on it (`entity.tags.push(tag)`) and a `delete` of it reach no setter, so each still
   reports. So does a property whose decorators are all unmarked: a relation, a label.
-- **The tag** `@installsAccessor <why>` on the decorator's declaration says the same. A bare
-  `@installsAccessor` is reported where it is written (`installsAccessorWithoutReason`), and it declines
-  nothing.
 
 ## What it declines
 
@@ -190,7 +191,7 @@ Each is a missed finding, never a false one.
   over belongs to the code iterating it, on the same page. The cost: `Object.entries(byGroup).map(function([group, items]) { return items.sort(...); })`
   reorders the caller's arrays and is not reported.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
-  assigning a property a marked or tagged decorator installs an accessor on (above).
+  assigning a property a marked decorator installs an accessor on (above).
 - **A parameter the function reassigns** anywhere, its defaults included: a write may land in the copy.
 - **A chain through `this`, an unknown call's result, or a cast**, and a target typed `any`.
   The array contracts above are the supported call results.

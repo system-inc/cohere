@@ -28,15 +28,17 @@ var messageEmptyInterfaceWithSuper = rule.Message{
 		"members of its own.",
 }
 
-var messageAugmentationTargetWithoutReason = rule.Message{
-	Id: "augmentationTargetWithoutReason",
-	Description: "This `@augmentationTarget` tag gives no reason. The tag lets its interface stay empty, so it " +
-		"has to say why other files merge members into it: `@augmentationTarget <why>`. Until it does, it " +
-		"exempts nothing.",
+var messageContractTag = rule.Message{
+	Id: "contractTag",
+	Description: "This `@augmentationTarget` tag is no longer read, so it changes nothing. Its contract is written " +
+		"in the type now, as `extends AugmentationTargetInterface` on the interface, where TypeScript sees it and a " +
+		"rename carries it along. Write the marker instead, and keep the tag's reason as an ordinary comment beside " +
+		"the declaration.",
 }
 
-// augmentationTargetTag declares an empty interface the declaration other files merge their members into.
-const augmentationTargetTag = "augmentationTarget"
+// contractTagName is the doc tag an augmentation target was once written with, `@augmentationTarget`, refused
+// wherever a doc comment carries it.
+const contractTagName = "augmentationTarget"
 
 var messageEmptyObject = rule.Message{
 	Id: "noEmptyObject",
@@ -176,13 +178,11 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // same identity. Reading either takes the checker, so without one the marker exempts nothing and the interface reports
 // as upstream's rule does.
 //
-// The doc tag says the same, and is still read beside the marker until each house has moved to it (#6bjfem3): an
-// empty interface whose doc comment carries `@augmentationTarget <why>` is not reported, whether it extends nothing or
-// one type. Only the tagged declaration is read: another declaration of the same name, a type alias of `{}` and an
-// interface whose comment does not carry the tag report as before. The reason is required. A bare
-// `@augmentationTarget` is reported where it is written, on any interface the rule reads, and exempts nothing, as
-// nexus/correctness-no-caller-data-mutation holds a bare `@processState`. Upstream reads no marker and no tag, so this
-// is where cohere and typescript-eslint part: no_empty_object_type.md says how.
+// The contract was a doc tag first, `@augmentationTarget <why>`, which TypeScript can't see. It is read nowhere now
+// (#6bjfem3): a doc comment carrying it, on an interface or anywhere else in the file, is reported (`contractTag`),
+// whatever the options, naming the marker that replaced it, and the tag exempts nothing, so its empty interface reports
+// as any other does. Upstream reads no marker and no tag, so this is where cohere and typescript-eslint part:
+// no_empty_object_type.md says how.
 //
 // # The declaration marker: `DeclarationInterface`
 //
@@ -205,7 +205,15 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 			settings = DefaultNoEmptyObjectTypeOptions()
 		}
 
-		listeners := rule.Listeners{}
+		listeners := rule.Listeners{
+			// The contract tag exempts nothing, so it is refused wherever a doc comment carries it rather than left to
+			// look like it does.
+			ast.KindSourceFile: func(node *ast.Node) {
+				for _, tag := range doc_tags.InFile(ruleContext.SourceFile, contractTagName) {
+					ruleContext.ReportNode(tag, messageContractTag)
+				}
+			},
+		}
 		if settings.AllowInterfaces != "always" {
 			markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
 			listeners[ast.KindInterfaceDeclaration] = func(node *ast.Node) {
@@ -221,9 +229,9 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	},
 }
 
-// checkEmptyInterface reports an interface with no members, unless its extends clause, its name, its
-// AugmentationTargetInterface supertype or its `@augmentationTarget` tag exempts it, or it is the declaration of
-// AugmentationTargetInterface or DeclarationInterface itself, and reports that tag where it gives no reason.
+// checkEmptyInterface reports an interface with no members, unless its extends clause, its name or its
+// AugmentationTargetInterface supertype exempts it, or it is the declaration of AugmentationTargetInterface or
+// DeclarationInterface itself.
 func checkEmptyInterface(
 	ruleContext rule.Context,
 	settings NoEmptyObjectTypeOptions,
@@ -234,14 +242,6 @@ func checkEmptyInterface(
 	name := declaration.Name()
 	if name == nil {
 		return
-	}
-	isAugmentationTarget := false
-	for _, tag := range doc_tags.Named(ruleContext.SourceFile, node, augmentationTargetTag) {
-		if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
-			ruleContext.ReportNode(tag, messageAugmentationTargetWithoutReason)
-			continue
-		}
-		isAugmentationTarget = true
 	}
 	// An allow pattern: a match that overruns the time bound allows too, since no answer here is a report, and the
 	// run names the overrun as a gap.
@@ -254,10 +254,6 @@ func checkEmptyInterface(
 	}
 	extended := heritageTypes(declaration.HeritageClauses)
 	if len(extended) > 1 || (len(extended) == 1 && settings.AllowInterfaces == "with-single-extends") {
-		return
-	}
-	if isAugmentationTarget {
-		ruleContext.Note("@" + augmentationTargetTag + " " + name.Text())
 		return
 	}
 	// A marker's own declaration, by identity: every declaration of its symbol is the empty marker, so one another

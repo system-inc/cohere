@@ -21,7 +21,7 @@ import (
  * matching when a folder moves (#krzykxb). The shape (IsContractMarkerDeclaration) is what keeps a same-named
  * declaration that does something else from counting: an alias whose body isn't its own type parameter changes the
  * type it marks, and an interface with members or a supertype holds something. A house that declares its own copy in
- * the right shape declares the same contract, which is no wider than a doc tag any file could write.
+ * the right shape declares the same contract, no wider than the doc tag it replaced, which any file could write.
  */
 type ContractMarker struct {
 	// Name is the marker's declared name.
@@ -37,23 +37,23 @@ type ContractMarker struct {
 
 var (
 	// MutatedMarker marks an out-parameter by contract: a write through it is the function's job
-	// (nexus/correctness-no-caller-data-mutation, beside `@mutates`).
+	// (nexus/correctness-no-caller-data-mutation, which refuses the `@mutates` tag it replaced).
 	MutatedMarker = ContractMarker{Name: "MutatedType"}
 
 	// ProcessStateMarker marks a parameter as state the whole process shares
-	// (nexus/correctness-no-caller-data-mutation, beside `@processState`).
+	// (nexus/correctness-no-caller-data-mutation, which refuses the `@processState` tag it replaced).
 	ProcessStateMarker = ContractMarker{Name: "ProcessStateType"}
 
 	// InstallsAccessorMarker marks a decorator's return type: the decorator installs an accessor on the property it
-	// decorates (nexus/correctness-no-caller-data-mutation, beside `@installsAccessor`).
+	// decorates (nexus/correctness-no-caller-data-mutation, which refuses the `@installsAccessor` tag it replaced).
 	InstallsAccessorMarker = ContractMarker{Name: "InstallsAccessorType"}
 
 	// RunsInOrderMarker marks a method's return type: its calls run in turn by contract
-	// (nexus/performance-no-independent-await-in-loop, beside `@runsInOrder`).
+	// (nexus/performance-no-independent-await-in-loop, which refuses the `@runsInOrder` tag it replaced).
 	RunsInOrderMarker = ContractMarker{Name: "RunsInOrderType"}
 
 	// AugmentationTargetMarker is the empty interface an interface extends to stay empty for declaration merging
-	// (@typescript-eslint/no-empty-object-type, beside `@augmentationTarget`).
+	// (@typescript-eslint/no-empty-object-type, which refuses the `@augmentationTarget` tag it replaced).
 	AugmentationTargetMarker = ContractMarker{Name: "AugmentationTargetInterface", Interface: true}
 
 	// DeclarationMarker is the empty interface a class implements to make its instances declarations: values a module

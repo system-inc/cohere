@@ -5,7 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -194,16 +193,12 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemCalled(operand *ast.N
 		analysis.awaitsTheItemItself(unwrapped.AsCallExpression().Expression)
 }
 
-// independentAwaitLoopRunsInOrderTag declares a method one whose calls run in turn by contract.
-const independentAwaitLoopRunsInOrderTag = "runsInOrder"
-
 // awaitsAMethodThatRunsInOrder answers whether an await's operand calls a method whose declaration, or a method it
 // overrides or implements at any depth, says its calls run in turn: its return type is marked RunsInOrderType, read
-// from the annotation as written (type_checking.ContractMarkers.Annotates), or its doc carries `@runsInOrder <why>`.
-// A module's `onInitialize`, a processor chain's `process`: hooks whose contract is that each finishes before the next
-// starts, which the loop calling them cannot show and the method's own declaration can say once. The method is the
-// one the call resolves to through the checker, so a method that only shares the marked one's name is not it. A bare
-// tag declines nothing.
+// from the annotation as written (type_checking.ContractMarkers.Annotates). A module's `onInitialize`, a processor
+// chain's `process`: hooks whose contract is that each finishes before the next starts, which the loop calling them
+// cannot show and the method's own declaration can say once. The method is the one the call resolves to through the
+// checker, so a method that only shares the marked one's name is not it.
 func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(operand *ast.Node) bool {
 	unwrapped := independentAwaitLoopSkipWrappers(operand)
 	if unwrapped.Kind != ast.KindCallExpression {
@@ -231,12 +226,6 @@ func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(opera
 		for _, contract := range contracts {
 			if marked, _ := analysis.markers.Annotates(contract.Type(), type_checking.RunsInOrderMarker); marked {
 				return true
-			}
-			file := ast.GetSourceFileOfNode(contract)
-			for _, tag := range doc_tags.Named(file, contract, independentAwaitLoopRunsInOrderTag) {
-				if doc_tags.Reason(file, tag) != "" {
-					return true
-				}
 			}
 		}
 	}

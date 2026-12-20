@@ -408,7 +408,7 @@ func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.
 }
 
 // What rules counted rather than reported is listed under `--coverage`, summed across files and sorted
-// by rule and key, so a `@processState` tag reads as its type and how many writes it exempted (#dz42gce).
+// by rule and key, so a ProcessStateType marker reads as its type and how many writes it exempted (#dz42gce).
 // A default run counts and names nothing of it: it is a fact to read, not an action.
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestCoverageListsWhatRulesNoted(test *testing.T) {

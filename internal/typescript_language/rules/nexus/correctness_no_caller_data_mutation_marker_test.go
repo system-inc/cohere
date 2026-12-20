@@ -46,8 +46,8 @@ func correctnessNoCallerDataMutationRunMarkerRows(
 // as written, through a renamed import, a namespace import, a re-export and one non-generic alias, in the function
 // itself and in every method overriding or implementing a marked one. A name declared in another shape, a generic
 // alias wrapping the marker and a union holding it are no marker, so the write reports, as it does through an
-// unmarked parameter and through the marked function's other parameter. A `@mutates` tag beside a marker still
-// exempts the parameter it names (#6bjfem3).
+// unmarked parameter and through the marked function's other parameter. A `@mutates` tag beside a marker exempts
+// nothing and is reported, while the marker still exempts its own parameter (#6bjfem3).
 func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarker(test *testing.T) {
 	test.Parallel()
 
@@ -129,7 +129,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarker(test *testing.T) {
 					"/** @mutates from the caller hands its running total to be added to */",
 					"export function add(into: MutatedType<number[]>, from: number[]): void { into.push(1); from.push(1); }",
 				},
-				nil},
+				[]string{"@mutates", "from.push"}},
 		})
 }
 
@@ -137,7 +137,8 @@ func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarker(test *testing.T) {
 // annotation as written, through a renamed import, a namespace import, a re-export, and one non-generic alias whose
 // body is the marker, the form a hub's type is declared once in. A name declared in another shape, a generic alias
 // wrapping the marker, an unmarked parameter of the same type and a name destructured from a marked parameter report.
-// A type tagged `@processState` beside a marked parameter still exempts its own (#6bjfem3).
+// A type tagged `@processState` beside a marked parameter exempts nothing and is reported, while the marker still
+// exempts its own (#6bjfem3).
 func TestCorrectnessNoCallerDataMutationReadsTheProcessStateMarker(test *testing.T) {
 	test.Parallel()
 
@@ -207,12 +208,13 @@ func TestCorrectnessNoCallerDataMutationReadsTheProcessStateMarker(test *testing
 				"export function feed(hub: FeedHubInterface): void { hub.count = 1; }",
 				"export function watch(hub: ProcessStateType<HubInterface>): void { hub.debounceTimer = 1; }",
 			},
-			nil},
+			[]string{"@processState", "hub.count"}},
 	})
 }
 
 // correctnessNoCallerDataMutationMarkedColumns declares column decorators whose return type says they install an
-// accessor, each way the marker can be reached, beside the shapes that are no marker and one tagged the old way.
+// accessor, each way the marker can be reached, beside the shapes that are no marker and one carrying the tag the
+// marker replaced, which is read nowhere.
 var correctnessNoCallerDataMutationMarkedColumns = strings.Join([]string{
 	"import type { InstallsAccessorType } from './Markers';",
 	"import type { InstallsAccessorType as AccessorType } from './Markers';",
@@ -254,11 +256,10 @@ var correctnessNoCallerDataMutationMarkedEntity = strings.Join([]string{
 	"",
 }, "\n")
 
-// A write to a property whose decorator's return type is marked InstallsAccessorType is declined, as a decorator
-// tagged `@installsAccessor` declines one: the marker read from the decorator's return type as written, through a
-// renamed import, a namespace import, a re-export and one non-generic alias, beside a tagged decorator. A decorator
-// whose return type names the marker in another shape or through a generic wrapper, and an unmarked one, leave the
-// write reported (#6bjfem3).
+// A write to a property whose decorator's return type is marked InstallsAccessorType is declined: the marker read
+// from the decorator's return type as written, through a renamed import, a namespace import, a re-export and one
+// non-generic alias. A decorator whose return type names the marker in another shape or through a generic wrapper, an
+// unmarked one, and one tagged `@installsAccessor` the way the marker replaced, leave the write reported (#6bjfem3).
 func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *testing.T) {
 	test.Parallel()
 
@@ -281,14 +282,15 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 		"/repository/source/MarkedColumns.ts": correctnessNoCallerDataMutationMarkedColumns,
 		"/repository/source/Invoice.ts":       correctnessNoCallerDataMutationMarkedEntity,
 	}), correctnessNoCallerDataMutationFile)
-	correctnessNoCallerDataMutationExpect(test, result, "invoice.memo", "invoice.reference", "invoice.label")
+	correctnessNoCallerDataMutationExpect(test, result,
+		"invoice.currency", "invoice.memo", "invoice.reference", "invoice.label")
 	notes := 0
 	for note, count := range result.Notes {
 		if strings.Contains(note, "Column in ") {
 			notes += count
 		}
 	}
-	if notes != 6 {
-		test.Errorf("want 6 writes counted under their decorator, got notes %v", result.Notes)
+	if notes != 5 {
+		test.Errorf("want 5 writes counted under their decorator, got notes %v", result.Notes)
 	}
 }

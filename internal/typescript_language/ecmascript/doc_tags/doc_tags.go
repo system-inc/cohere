@@ -1,11 +1,12 @@
-// Package doc_tags reads the tags a declaration's own doc comment carries in the form `@name <why>`, the way a
-// rule lets a declaration say once, where it is declared, what would otherwise be a suppression at every use:
-// nexus/correctness-no-caller-data-mutation's `@processState` and `@mutates`,
-// nexus/performance-no-independent-await-in-loop's `@runsInOrder`, and
-// @typescript-eslint/no-empty-object-type's `@augmentationTarget`.
+// Package doc_tags reads the tags doc comments carry in the form `@name <why>`, the way a contract was once written
+// where it is declared: nexus/correctness-no-caller-data-mutation's `@processState`, `@mutates` and
+// `@installsAccessor`, nexus/performance-no-independent-await-in-loop's `@runsInOrder`,
+// @typescript-eslint/no-empty-object-type's `@augmentationTarget`, and adamic's `@exact`.
 //
-// It lives on the shared shelf because each of those rules holds a tag to the same grammar, a name and then a
-// reason, and a reason read two ways would let one rule accept a tag another calls bare.
+// A tag is invisible to TypeScript and names its subject as text, so a rename turns it off silently, and each
+// contract is a marker in the type now (type_checking.ContractMarkers, #6bjfem3). The rules that read the first five
+// find them only to refuse them, wherever a file writes them (InFile). It lives on the shared shelf so each rule
+// reads a tag as the JSDoc parser does, one way.
 package doc_tags
 
 import (
@@ -38,6 +39,26 @@ func Named(file *ast.SourceFile, declaration *ast.Node, name string) []*ast.Node
 			}
 		}
 	}
+	return tags
+}
+
+// InFile returns the tags of one name in every doc comment of a file, in source order, whatever declaration or
+// statement each comment sits on: how a rule finds a tag it refuses wherever it is written, not only where a rule once
+// read it. A tag is one the JSDoc parser reads as a tag, so a mention in backticks, one inside a word and a string
+// such as `'@exact'` are none.
+//
+// A file whose text never spells `@name` holds no such tag, so it is answered without a walk.
+func InFile(file *ast.SourceFile, name string) []*ast.Node {
+	if file == nil || !strings.Contains(file.Text(), "@"+name) {
+		return nil
+	}
+	var tags []*ast.Node
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		tags = append(tags, Named(file, node, name)...)
+		return node.ForEachChild(visit)
+	}
+	visit(file.AsNode())
 	return tags
 }
 
