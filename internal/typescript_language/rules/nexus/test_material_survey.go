@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
@@ -37,6 +38,31 @@ type testMaterialSurvey struct {
 	submodules map[string]bool
 	// routes are the `tests` folders Next serves as routes (rule.TestsRoutesOf), which are product, not tests folders.
 	routes source_name.TestsRoutes
+	// testModules are the folders holding Nexus's Test, absolute: each folder of a file an import of Test's modules
+	// (testingRequireStaticRegistrationModules) resolves to, as nexus/testing-require-static-registration knows Test.
+	testModules map[string]bool
+}
+
+// inTestModule reports whether a file sits in Nexus's Test module, a folder holding the Test an import of its module
+// resolves to, or below one (testModules). The module is known by what the program resolves its name to, never by a
+// folder named `test`, so a house's own `test/` is judged as any folder is, and Nexus's module keeps its place if its
+// folder moves.
+func (survey *testMaterialSurvey) inTestModule(fileName string) bool {
+	for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory); directory =
+		tspath.GetDirectoryPath(directory) {
+		if survey.testModules[directory] {
+			return true
+		}
+	}
+	return false
+}
+
+// isNamedFake reports whether a file's name holds Fake or Stub as a whole word (test_material.NamesFake), cut into
+// words as file_name_words cuts a TypeScript name: `FakeClock.ts`, `stub-network.ts`, `Order.Stub.ts`. A generated
+// file's name is its generator's, and file_name_words reads no words of it.
+func isNamedFake(fileName string) bool {
+	words, judged := file_name_words.Words(tspath.GetBaseFileName(fileName), file_name_words.LanguageTypeScript)
+	return judged && test_material.NamesFake(words)
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.

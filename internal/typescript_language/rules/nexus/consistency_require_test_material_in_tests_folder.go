@@ -38,12 +38,20 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 	"testOutsideTestsFolder",
 )
 
+// consistencyRequireFakeInTestsFolderText is the rule's message for a fake, a file named for a fake or a stub, in the
+// same catalog.
+var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
+	"nexus/consistency-require-test-material-in-tests-folder",
+	"fakeOutsideTestsFolder",
+)
+
 // ConsistencyRequireTestMaterialInTestsFolder reports a folder that holds only what tests read and is not named
-// `tests`, a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5), and a test or a scenes file
-// kept outside one (Kirk's ruling of Dec 18). Every test sits in the `tests/` folder beside the code it tests,
-// `source/time/tests/Duration.Test.ts` for `source/time/Duration.ts`, and everything else tests need, fixtures,
-// helpers and what a web browser test shows alike, sits there with it, so a folder lists only the product and a mind
-// looking for a test's material never has to guess between `fixtures/`, `testdata/`, `data/` and `samples/`. A
+// `tests`, a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5), a test or a scenes file
+// kept outside one (Kirk's ruling of Dec 18), and a file named for a fake or a stub kept outside one (#2cmdxr0).
+// Every test sits in the `tests/` folder beside the code it tests, `source/time/tests/Duration.Test.ts` for
+// `source/time/Duration.ts`, and everything else tests need, fixtures, helpers, fakes and what a web browser test
+// shows alike, sits there with it, so a folder lists only the product and a mind looking for a test's material never
+// has to guess between `fixtures/`, `testdata/`, `data/` and `samples/`. A
 // crowded `tests/` takes a subfolder named for its contents in kebab-case, `tests/recorded-streams/`, which this rule
 // leaves alone. Go keeps `testdata/`, since its toolchain skips that name, so a `testdata` beside a Go package's files
 // is never judged.
@@ -98,6 +106,17 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 // A test or a scenes file, `Page.WebBrowser.Scenes.tsx` (test_material.IsScenesFile), kept outside a `tests` folder is
 // reported once, at its start, by its name alone (testMaterialMisplacedOf), in a library as in an application. One
 // in another repository kept in the project is that repository's.
+//
+// So is a fake (#2cmdxr0): a file whose name holds the whole word Fake or Stub, `FakeClock.ts`, `UserFake.ts`,
+// `stub-network.ts` or `Order.Stub.ts`, cut into words as file_name_words cuts a TypeScript name, at capitals, dashes,
+// underscores and dots. The words are test_material.FakeWords, the one list in cohere, which Nexus's
+// `source/test/TestMaterial.ts` matches for steward's check that no deployed bundle carries a fake. A word holding
+// one inside it is a word of its own, so `Stubborn.ts`, `Fakery.ts` and `Stubbed.ts` are product. A single fake in a
+// library is judged, as a test is, since its name alone decides. Nexus's Test module ships fakes that build every
+// house's tests, `TestFake.ts`, as its product, so a fake in it is never reported: the module is the folder holding
+// the file an import of `@nexus/source/test/Test` resolves to, as nexus/testing-require-static-registration knows
+// Test, and never a folder named `test`. A fake takes a test's allowances in other rules only once it sits in a
+// `tests` folder (test_material.IsTestMaterial).
 //
 // The same ruling read from the folder's side: a folder holding a `.Test.` file is named `tests`. So which of two
 // messages a misplaced test reads turns on whether its folder holds product. A folder holding product keeps it, and
@@ -155,12 +174,17 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 				Description: consistencyRequireTestSupportInTestsFolderText.Render(nil),
 			})
 		}
-		// A test or a scenes file kept outside a `tests` folder is reported at its start too.
+		// A test, a scenes file or a fake kept outside a `tests` folder is reported at its start too, a test's message
+		// for a file that is a test or a scenes file whatever else its name says.
 		if folders.misplacedSet[fileName] {
+			text := consistencyRequireFakeInTestsFolderText
+			if test_material.IsTestFile(fileName) || test_material.IsScenesFile(fileName) {
+				text = consistencyRequireTestInTestsFolderText
+			}
 			start := ruleContext.SourceFile.AsNode().Loc
 			ruleContext.ReportRange(start.WithEnd(start.Pos()), rule.Message{
-				Id: consistencyRequireTestInTestsFolderText.Id,
-				Description: consistencyRequireTestInTestsFolderText.Render(map[string]string{
+				Id: text.Id,
+				Description: text.Render(map[string]string{
 					"folder": strings.TrimPrefix(tspath.GetDirectoryPath(fileName)+"/", projectRoot) +
 						source_name.TestsFolder + "/",
 				}),
@@ -208,12 +232,12 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 }
 
 // testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, each marked when it
-// holds a test and so takes the rename message, then the reported files of test support, then the reported tests and
-// scenes files, each named relative to the run's directory, in order. A test's verdict reads its own reaches, which
-// its bytes and its own resolution key, and whether each lands in a reported folder, which this holds; any file's is
-// whether it is a reported file, which this holds too. A file
-// added to a reported folder that no test reaches, an import of one from the product, a new test's reach that
-// completes a folder, or a test moved into a `tests` folder moves the set, and so this.
+// holds a test and so takes the rename message, then the reported files of test support, then the reported tests,
+// scenes files and fakes, each named relative to the run's directory, in order. A test's verdict reads its own
+// reaches, which its bytes and its own resolution key, and whether each lands in a reported folder, which this holds;
+// any file's is whether it is a reported file, which this holds too. A file added to a reported folder that no test
+// reaches, an import of one from the product, a new test's reach that completes a folder, or a test moved into a
+// `tests` folder moves the set, and so this.
 func testMaterialInTestsFolderFingerprint(
 	program rule.Program,
 	options rule.Given[TestMaterialOptions],

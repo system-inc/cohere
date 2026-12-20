@@ -60,6 +60,29 @@ func IsScenesFile(fileName string) bool {
 	return false
 }
 
+// FakeWords are the words of a file's name that say it stands in for something real, a fake or a stub, so the file is
+// test material wherever it sits (#2cmdxr0): `FakeClock.ts`, `UserFake.ts`, `stub-network.ts` and `Order.Stub.ts`.
+// They are the one list in cohere, and Nexus's `source/test/TestMaterial.ts` holds the same words for steward's
+// deployed-material check, so the two read a fake alike. A row pins exactly these two.
+var FakeWords = []string{"Fake", "Stub"}
+
+// NamesFake reports whether a file name's words, as file_name_words.Words cuts them (capitals, dashes, underscores
+// and dotted parts), hold one of FakeWords whole, in any case. A word holding one inside it is a word of its own, so
+// `Stubborn`, `Fakery` and `Stubbed` are not. It takes the words rather than the name so this package links nothing
+// of the vocabulary file_name_words reads (#9hrmtjk); nexus/consistency-require-test-material-in-tests-folder cuts
+// them. It is not part of IsTestMaterial: Nexus's Test module ships modules named for a fake, `TestFake.ts`, which
+// are its product, and only that rule knows the module by its identity.
+func NamesFake(words []string) bool {
+	for _, word := range words {
+		for _, fakeWord := range FakeWords {
+			if strings.EqualFold(word, fakeWord) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // IsInTestsFolder reports whether a path from the project root (rule.Context.FilePathFromRoot, rule.PathFromRoot)
 // holds a folder named exactly `tests` (source_name.TestsFolder) above its last segment:
 // `/source/tests/Run.Test.ts` and `/source/tests/recorded-streams/Stream.json` do, and `/source/contests/Entry.ts`,
