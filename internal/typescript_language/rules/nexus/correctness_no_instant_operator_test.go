@@ -25,7 +25,7 @@ func instantOperatorCases() []instantValueCase {
 			instantValueCase{name: "two Dates by " + operator,
 				source: instantOperatorSource("Date", "left "+operator+" right"), wantIds: []string{id}},
 			instantValueCase{name: "two InstantTypes by " + operator,
-				source:  instantDoorsImport + instantOperatorSource("InstantType", "left "+operator+" right"),
+				source:  instantMembersImport + instantOperatorSource("InstantType", "left "+operator+" right"),
 				wantIds: []string{id}},
 		)
 	}
@@ -41,7 +41,7 @@ func instantOperatorCases() []instantValueCase {
 			source:  "export const judge = (left: Date | null, right: Date): boolean => left === right;\n",
 			wantIds: []string{instantIdentityId}},
 		{name: "a Date against an InstantType",
-			source: instantDoorsImport +
+			source: instantMembersImport +
 				"export const judge = (left: Date, right: InstantType): boolean => left < right;\n",
 			wantIds: []string{instantOrderId}},
 		{name: "a subclass of Date against a Date",
@@ -66,7 +66,7 @@ func instantOperatorCases() []instantValueCase {
 		{name: "a Date against undefined",
 			source: "export const judge = (left: Date | undefined): boolean => left !== undefined;\n"},
 		{name: "two Dates joined by plus", source: instantOperatorSource("Date", "left + right")},
-		{name: "two Dates by a door", source: instantDoorsImport +
+		{name: "two Dates by a member", source: instantMembersImport +
 			instantOperatorSource("InstantType", "Instant.isBefore(left, right)")},
 		{name: "two values of a local class named Date",
 			source: "class Date {\n    valueOf(): number {\n        return 1;\n    }\n}\n" +
@@ -83,12 +83,12 @@ func TestCorrectnessNoInstantOperatorJudgesEachOperator(test *testing.T) {
 	runInstantValueCases(test, CorrectnessNoInstantOperator, instantOperatorCases())
 }
 
-// TestCorrectnessNoInstantOperatorNamesTheDoors: each message names its operator and the doors for it, and equality
+// TestCorrectnessNoInstantOperatorNamesTheMembers: each message names its operator and the members for it, and equality
 // names `Instant.equals` where the program's Instant has it, and `Instant.compare` where it doesn't.
-func TestCorrectnessNoInstantOperatorNamesTheDoors(test *testing.T) {
+func TestCorrectnessNoInstantOperatorNamesTheMembers(test *testing.T) {
 	test.Parallel()
 	source := instantOperatorSource("Date", "[left >= right, left - right, left !== right]")
-	files := instantDoorsFiles(instantSubject, source, instantDoorsFixture)
+	files := instantMembersFiles(instantSubject, source, instantMembersFixture)
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, instantOrderId, instantDifferenceId, instantIdentityId)
 	wants := [][]string{
@@ -105,8 +105,8 @@ func TestCorrectnessNoInstantOperatorNamesTheDoors(test *testing.T) {
 		}
 	}
 
-	withoutEquals := instantDoorsFiles(instantSubject, instantOperatorSource("Date", "left === right"),
-		instantDoorsWithout(instantEqualsMember))
+	withoutEquals := instantMembersFiles(instantSubject, instantOperatorSource("Date", "left === right"),
+		instantMembersWithout(instantEqualsMember))
 	comparing := rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, withoutEquals, instantSubject)
 	rule_testing.ExpectFindings(test, comparing, instantIdentityId)
 	description := comparing.Diagnostics[0].Message.Description

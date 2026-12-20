@@ -15,7 +15,7 @@ const instantCapabilityModule = "@nexus/source/time/Instant"
 // instantCapabilityName is the object the module exports as nexus's Instant, and the name every fix calls through.
 const instantCapabilityName = "Instant"
 
-// The doors of nexus's Instant the fixes write, each offered only where the program's Instant has it: a fixed instant
+// The members of nexus's Instant the fixes write, each offered only where the program's Instant has it: a fixed instant
 // from RFC 3339 text naming its zone, one from milliseconds since the Unix epoch, and an instant's milliseconds.
 const (
 	instantFromRfc3339DateTime            = "fromRfc3339DateTime"
@@ -54,7 +54,7 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // CorrectnessRequireInstant reports a Date made from a value anywhere but nexus's Instant. A Date made from text reads
 // that text as the platform's parser guesses, a zone-less time as the host's wall clock, and a Date made from parts
 // reads them in the host's zone, or in `Date.UTC` with a year below 100 as one in the 1900s and every part out of range
-// rolled into the next. `Instant` from `@nexus/source/time/Instant` is the one place a Date is made, each door named
+// rolled into the next. `Instant` from `@nexus/source/time/Instant` is the one place a Date is made, each member named
 // for what it takes: `Instant.fromRfc3339DateTime` a fixed instant written in code, text naming its zone,
 // `Instant.fromMillisecondsSinceUnixEpoch` milliseconds, `Instant.parse` a value off the wire, strictly, and
 // `Instant.fromZonedDateTime` a date and time in a zone it names.
@@ -96,8 +96,8 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // # The fix
 //
 // Each is offered only where it is exact, the same instant the Date made, and only where the program's Instant has
-// every door it writes, a property of Instant's type asked of the checker by name. Where one is missing the finding
-// stands with no fix, counted under a note naming the door.
+// every member it writes, a property of Instant's type asked of the checker by name. Where one is missing the finding
+// stands with no fix, counted under a note naming the member.
 //
 //   - `new Date('<text>')` becomes `Instant.fromRfc3339DateTime('<text>')` when the text is an RFC 3339 date-time
 //     naming its zone, `Z` or an offset, with the `T` and the `Z` uppercase and a day its month has. Text with no zone
@@ -111,18 +111,18 @@ var instantTexts = func() map[string]policy.MessageHandle {
 //     and a year past 9999 has no RFC 3339 text, so each of those has no fix.
 //   - `Date.parse('<text>')` becomes
 //     `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('<text>'))` under the same condition as
-//     `new Date`, where the program's Instant has both doors.
+//     `new Date`, where the program's Instant has both members.
 //
 // The fix writes the import of `Instant` when the file has none, with every refusal nexus/correctness-require-clock's
 // fix makes, through the same capability fix: a local `Instant`, a comment inside the replaced code, a script, a
 // CommonJS file by its extension. Each refusal is counted under a note that says why. Anything else, a value computed
-// at run time or parts of a wall-clock time, is the caller's choice among Instant's doors, which the message names.
+// at run time or parts of a wall-clock time, is the caller's choice among Instant's members, which the message names.
 //
 // # Which programs
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant`, read through the checker by name. The gate asks nothing of Instant's members, so a program
-// is judged on every nexus whose Instant module exports it, whatever its doors are named. Those files, each by its
+// is judged on every nexus whose Instant module exports it, whatever its members are named. Those files, each by its
 // path and its text, are the rule's program fingerprint.
 //
 // # Which files
@@ -157,7 +157,7 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		judgment := &instantCapabilityJudgment{
-			// No members: the program is judged on the export alone, and each fix asks after the door it writes.
+			// No members: the program is judged on the export alone, and each fix asks after the member it writes.
 			capability: newCapabilityJudgment(
 				ruleContext,
 				program,
@@ -166,7 +166,7 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 				nil,
 			),
 			program: program,
-			doors:   map[string]bool{},
+			members: map[string]bool{},
 		}
 		return rule.Listeners{
 			ast.KindCallExpression: judgment.checkCall,

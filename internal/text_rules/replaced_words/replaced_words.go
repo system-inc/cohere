@@ -9,7 +9,9 @@
 //
 // An entry marked whole-word is read as an abbreviation is, only as a whole word of the name, for a word whose
 // letters sit inside the house's ordinary words: `OrmAdapter`, `userOrm` and `UserOrm.ts` say orm, and `format`,
-// `platform`, `normalize` and `transformer` never do.
+// `platform`, `normalize` and `transformer` never do. An entry marked opening a word is found only where it opens one,
+// for a word the house's ordinary words end on: `door`, `doorway`, `doorName` and `DoorKeeper` say door, and `indoor`,
+// `outdoor` and `backdoor` never do.
 //
 // A word of two or more capitals and nothing else is never read. It spells another system's constant, as
 // `GIT_NO_LAZY_FETCH` and `FETCH_HEAD` are git's, or an initialism, as file_name_words.Identifier keeps one whole.
@@ -47,6 +49,16 @@ type Entry struct {
 	// sit inside ordinary words, as orm's do in `format` and `platform`. Absent, it is false, and the word is read
 	// inside any word, as fetch is.
 	WholeWord bool `json:"wholeWord"`
+	// OpensWord says the word is found only where it opens a word of a name, as the whole word or the start of a longer
+	// one, for a word ordinary words end on, as door is in `indoor` and `backdoor`. Absent, it is false. An entry sets
+	// it or WholeWord, never both.
+	OpensWord bool `json:"opensWord"`
+	// AllowedSegments are proper nouns holding the word, in policy/Abbreviations.json's shape and read as its are, and
+	// closing a word too (abbreviation.HoldsClosedAllowedSegment), against the name spelled as one identifier
+	// (file_name_words.Identifier): a name holding one is not read for this entry. `DoorDash` and `doorDash` keep
+	// `DoorDashApi`, `doorDashApi` and `DoorDashClient.ts` from saying door, and `DoorDashboard` still says it, since
+	// neither closes a word there.
+	AllowedSegments []abbreviation.AllowedSegment `json:"allowedSegments"`
 }
 
 // Finding is a name's word holding a replaced word.
@@ -72,8 +84,10 @@ func mustLoad(data []byte, abbreviations *abbreviation.Vocabulary) *Vocabulary {
 }
 
 // Load reads a replaced-words file, refusing an unknown key and any entry the rule would read as something other than
-// meant: a word that is not lowercase letters, an entry with no message, a word listed twice, and a word the
-// abbreviation vocabulary holds, since one name would then be told two things about one word.
+// meant: a word that is not lowercase letters, an entry with no message, an entry read both whole and opening a word,
+// an allowed segment that is not letters holding the word, which could never be read where the word is found, or that
+// gives no reason, a word listed twice, and a word the abbreviation vocabulary holds, since one name would then be told
+// two things about one word.
 func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -93,6 +107,21 @@ func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, err
 		if strings.TrimSpace(entry.Message) == "" {
 			return nil, fmt.Errorf("entry %q: no message, so its finding would say nothing of what to write",
 				entry.Word)
+		}
+		if entry.WholeWord && entry.OpensWord {
+			return nil, fmt.Errorf("entry %q: whole word and opening a word are two readings, so it sets one",
+				entry.Word)
+		}
+		for _, allowed := range entry.AllowedSegments {
+			// Letters alone, since the name it is read against is spelled as an identifier, letters and nothing else.
+			if strings.TrimLeft(allowed.Segment, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" ||
+				!strings.Contains(strings.ToLower(allowed.Segment), entry.Word) {
+				return nil, fmt.Errorf("entry %q: allowed segment %q must be letters holding the word", entry.Word,
+					allowed.Segment)
+			}
+			if strings.TrimSpace(allowed.Reason) == "" {
+				return nil, fmt.Errorf("entry %q: allowed segment %q gives no reason", entry.Word, allowed.Segment)
+			}
 		}
 		if seen[entry.Word] {
 			return nil, fmt.Errorf("entry %q appears twice", entry.Word)

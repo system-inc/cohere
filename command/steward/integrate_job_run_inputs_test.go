@@ -16,8 +16,8 @@ import (
 )
 
 // The tests of verify reading the runner's STEWARD_ variables (integrate_job_run_inputs.go, #yz8zhmj), and beside two
-// of them the older names Loom's door still hands (#2eac2mg): each read alone, both read as one value when equal, both
-// refused when they differ, and none read as none.
+// of them the older names Loom's runner still hands (#2eac2mg): each read alone, both read as one value when equal,
+// both refused when they differ, and none read as none.
 
 // Each of the runner's variables verify reads is read by the contract's grammar, a relative directory from the
 // working directory, and one that isn't set is nil, never empty, but the run reason, Local when none is set. One set

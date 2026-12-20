@@ -33,10 +33,11 @@ func unitlessNumberCases() []instantValueCase {
 		{name: "getTime on a Date a call answers",
 			source: "export const read = (): number => new Date().getTime();\n", wantIds: reported},
 		{name: "valueOf on an InstantType",
-			source:  instantDoorsImport + "export const read = (instant: InstantType): bigint => instant.valueOf();\n",
+			source: instantMembersImport +
+				"export const read = (instant: InstantType): bigint => instant.valueOf();\n",
 			wantIds: reported},
 		{name: "Number of an InstantType",
-			source:  instantDoorsImport + "export const read = (instant: InstantType): number => Number(instant);\n",
+			source:  instantMembersImport + "export const read = (instant: InstantType): number => Number(instant);\n",
 			wantIds: reported},
 		{name: "getTime on a subclass of Date",
 			source:  "class Stamp extends Date {}\nexport const read = (stamp: Stamp): number => stamp.getTime();\n",
@@ -101,11 +102,11 @@ func unitlessNumberCases() []instantValueCase {
 		{name: "unary plus on a Date or a number",
 			source: "export const read = (value: Date | number): number => +value;\n"},
 		{name: "an InstantType the module doesn't export",
-			instant: strings.Replace(instantDoorsFixture, "export type InstantType", "type InstantType", 1) +
+			instant: strings.Replace(instantMembersFixture, "export type InstantType", "type InstantType", 1) +
 				"export const made = (): InstantType => 0n as InstantType;\n",
 			source: "import { made } from '@nexus/source/time/Instant';\n" +
 				"export const read = (): bigint => made().valueOf();\n"},
-		{name: "the door itself", source: instantDoorsImport +
+		{name: "the member itself", source: instantMembersImport +
 			"export const read = (instant: InstantType): number => Instant.toMillisecondsSinceUnixEpoch(instant);\n"},
 	}
 }
@@ -117,12 +118,12 @@ func TestCorrectnessNoUnitlessInstantNumberJudgesEachRead(test *testing.T) {
 	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber, unitlessNumberCases())
 }
 
-// TestCorrectnessNoUnitlessInstantNumberNamesTheDoors: the message names how the number was read, both doors and
+// TestCorrectnessNoUnitlessInstantNumberNamesTheMembers: the message names how the number was read, both members and
 // Instant's module.
-func TestCorrectnessNoUnitlessInstantNumberNamesTheDoors(test *testing.T) {
+func TestCorrectnessNoUnitlessInstantNumberNamesTheMembers(test *testing.T) {
 	test.Parallel()
 	source := "export const read = (date: Date): number[] => [date.getTime(), +date];\n"
-	files := instantDoorsFiles(instantSubject, source, instantDoorsFixture)
+	files := instantMembersFiles(instantSubject, source, instantMembersFixture)
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, unitlessInstantNumberId, unitlessInstantNumberId)
 	wants := [][]string{{"`getTime()` reads"}, {"Unary `+` reads"}}
@@ -161,7 +162,7 @@ func TestCorrectnessNoUnitlessInstantNumberFindsItsHomeByModuleName(test *testin
 // instantArithmeticSource is a function taking an InstantType, `instant`, and a bigint, `count`, whose body is
 // statements.
 func instantArithmeticSource(statements string) string {
-	return instantDoorsImport + "export const work = (instant: InstantType, count: bigint): unknown => {\n" +
+	return instantMembersImport + "export const work = (instant: InstantType, count: bigint): unknown => {\n" +
 		"    let held: InstantType = instant;\n    let total: bigint = count;\n" + statements +
 		"    return [held, total];\n};\n"
 }
@@ -194,28 +195,28 @@ func instantArithmeticCases() []instantValueCase {
 			source: instantArithmeticSource("    total = count - held;\n"), wantIds: arithmetic},
 
 		{name: "two InstantTypes subtracted, which the operator rule reports",
-			source: instantDoorsImport +
+			source: instantMembersImport +
 				"export const work = (left: InstantType, right: InstantType): bigint => left - right;\n"},
 		{name: "a bigint with no instant", source: instantArithmeticSource("    total = count / 2n + -count;\n")},
 		{name: "an InstantType or a bigint",
-			source: instantDoorsImport +
+			source: instantMembersImport +
 				"export const work = (value: InstantType | bigint): bigint => value / 2n;\n"},
 		{name: "an InstantType compared, which the operator rule reports",
 			source: instantArithmeticSource("    total = held < count ? 1n : 0n;\n")},
-		{name: "an InstantType through the door",
+		{name: "an InstantType through the member",
 			source: instantArithmeticSource("    total = BigInt(Instant.toMillisecondsSinceUnixEpoch(held));\n")},
 	}...)
 }
 
 // TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber: every arithmetic or bitwise operator given an
 // InstantType operand is reported under its own message, and a bigint, a union, two InstantTypes subtracted and the
-// door are left alone.
+// member are left alone.
 func TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber(test *testing.T) {
 	test.Parallel()
 	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber, instantArithmeticCases())
 
-	files := instantDoorsFiles(instantSubject, instantArithmeticSource("    total = held >> count;\n"),
-		instantDoorsFixture)
+	files := instantMembersFiles(instantSubject, instantArithmeticSource("    total = held >> count;\n"),
+		instantMembersFixture)
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, unitlessInstantArithmeticId)
 	description := result.Diagnostics[0].Message.Description

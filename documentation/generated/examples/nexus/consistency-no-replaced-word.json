@@ -2,15 +2,15 @@
     "rule": "nexus/consistency-no-replaced-word",
     "firing": {
         "file": "subject.ts",
-        "source": "export const isRefetching = true;\n",
+        "source": "export const doorName = 1;\n",
         "findings": [
             {
                 "line": 1,
                 "column": 14,
                 "endLine": 1,
-                "endColumn": 26,
+                "endColumn": 22,
                 "messageId": "replacedWordInName",
-                "message": "Identifier \"isRefetching\" says \"fetch\", a word the house has replaced. Code asks through Http.request and its typed members; an adapter sends. fetch is the platform's name, said only where we hand a library the function it demands."
+                "message": "Identifier \"doorName\" says \"door\", a word the house has replaced. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. door is a metaphor the house retired."
             }
         ]
     },

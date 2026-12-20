@@ -67,7 +67,7 @@ var unitlessInstantUnaryOperators = map[ast.Kind]string{
 // CorrectnessNoUnitlessInstantNumber reports a number taken off an instant by hand, in a unit nothing at the line
 // names. An instant is a moment, and the number it turns into is a count in one unit since the Unix epoch: a Date's
 // is milliseconds, and nexus's `InstantType` holds nanoseconds, so `Number(instant)`, `instant.valueOf()` and
-// `instant / 1_000_000n` answer a count in a unit the reader has to know. A number leaves an instant through a door
+// `instant / 1_000_000n` answer a count in a unit the reader has to know. A number leaves an instant through a member
 // named for its unit, `Instant.toMillisecondsSinceUnixEpoch` or `Instant.toSecondsSinceUnixEpoch`, from
 // `@nexus/source/time/Instant`.
 //
@@ -109,24 +109,23 @@ var unitlessInstantUnaryOperators = map[ast.Kind]string{
 //
 // # No fix
 //
-// The doors take nexus's `InstantType`, and a `getTime()` today is mostly called on a Date, so rewriting the call
-// would hand a door a value of a type it doesn't take. Which door is the caller's, by the unit the number means.
+// The members take nexus's `InstantType`, and a `getTime()` today is mostly called on a Date, so rewriting the call
+// would hand a member a value of a type it doesn't take. Which member is the caller's, by the unit the number means.
 //
 // # Which programs
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that
 // exports a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks
 // nothing of Instant's members, so a program is judged on every nexus whose Instant module exports the two, whatever
-// its doors are named, and the message names the doors as they are today. Those files, each by its path and its text,
-// are the rule's program fingerprint. `Instant` and `InstantType` are read as the
-// module exports them, so one declared in another file and exported through Instant's module is judged, but an edit
-// to that other file alone moves no fingerprint, a limit nexus/correctness-require-instant's own read of Instant
-// shares.
+// its members are named, and the message names the members as they are today. Those files, each by its path and its
+// text, are the rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one
+// declared in another file and exported through Instant's module is judged, but an edit to that other file alone moves
+// no fingerprint, a limit nexus/correctness-require-instant's own read of Instant shares.
 //
 // # Which files
 //
 // Every file, tests and `tests` folders among them, but nexus's Instant module itself, where an instant's number is
-// read as the door's own work. The module is told by the name the program's `paths` give its file, the module's whole
+// read as the member's own work. The module is told by the name the program's `paths` give its file, the module's whole
 // name, never by a folder's name, so Instant's siblings and a project's own `Instant.ts` are judged.
 var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-unitless-instant-number",

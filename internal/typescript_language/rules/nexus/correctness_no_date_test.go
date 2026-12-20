@@ -30,8 +30,8 @@ const noDateTsconfig = `{
 	"include": ["**/*.ts", "**/*.tsx"]
 }`
 
-// noDateInstantFixture stands in for nexus's Instant once it has the doors: the type an instant is held as, and the
-// two doors a Date crosses by.
+// noDateInstantFixture stands in for nexus's Instant once it has the members: the type an instant is held as, and the
+// two members a Date crosses by.
 const noDateInstantFixture = `
 declare const instantBrand: unique symbol;
 export type InstantType = bigint & { readonly [instantBrand]: true };
@@ -235,7 +235,7 @@ func TestCorrectnessNoDateReportsEveryDateHeld(test *testing.T) {
 }
 
 // TestCorrectnessNoDateLeavesTheEdgeIn: a Date is left alone as the direct argument of Instant.fromDate, inside
-// parentheses or a non-null assertion at most, and anywhere else, inside a choice, given to a door taken out under
+// parentheses or a non-null assertion at most, and anywhere else, inside a choice, given to a member taken out under
 // another name, or given to a look-alike of another module, it is held.
 func TestCorrectnessNoDateLeavesTheEdgeIn(test *testing.T) {
 	test.Parallel()
@@ -295,8 +295,8 @@ func TestCorrectnessNoDateLeavesTheEdgeOut(test *testing.T) {
 	})
 }
 
-// TestCorrectnessNoDateNamesTheDoors: each message names what to hold or call instead, and Instant's module.
-func TestCorrectnessNoDateNamesTheDoors(test *testing.T) {
+// TestCorrectnessNoDateNamesTheMembers: each message names what to hold or call instead, and Instant's module.
+func TestCorrectnessNoDateNamesTheMembers(test *testing.T) {
 	test.Parallel()
 	source := noDateHeader + "export function day(stamp: Date): unknown {\n" +
 		"    return [new Date(), stamp, Instant.toDate(at)];\n}\n"
@@ -505,10 +505,10 @@ func TestCorrectnessNoDateJudgesAnyProgramWithInstant(test *testing.T) {
 	}
 }
 
-// noDateDoorsElsewhereFixture is an Instant module whose `InstantDates` carries both doors, with Instant's type
-// written in as instantType, so a call of InstantDates' door resolves into Instant's module whether Instant has that
-// door or not.
-func noDateDoorsElsewhereFixture(instantType string) string {
+// noDateMembersElsewhereFixture is an Instant module whose `InstantDates` carries both members, with Instant's type
+// written in as instantType, so a call of InstantDates' member resolves into Instant's module whether Instant has that
+// member or not.
+func noDateMembersElsewhereFixture(instantType string) string {
 	return "declare const instantBrand: unique symbol;\n" +
 		"export type InstantType = bigint & { readonly [instantBrand]: true };\n" +
 		"export interface InstantDatesInterface {\n    readonly fromDate: (date: Date) => InstantType;\n" +
@@ -517,11 +517,11 @@ func noDateDoorsElsewhereFixture(instantType string) string {
 		"export declare const Instant: " + instantType + ";\n"
 }
 
-// TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsDoor: an edge is Instant's door, so where the program's Instant
+// TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsMember: an edge is Instant's member, so where the program's Instant
 // has no fromDate, a library's Date given to a fromDate declared elsewhere in Instant's module is held, and where it
-// has no toDate, a toDate's Date given to a library is held, each counted under a note naming the missing door. The
-// same calls in a program whose Instant has the door are edges, and read nothing.
-func TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsDoor(test *testing.T) {
+// has no toDate, a toDate's Date given to a library is held, each counted under a note naming the missing member. The
+// same calls in a program whose Instant has the member are edges, and read nothing.
+func TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsMember(test *testing.T) {
 	test.Parallel()
 	importDates := "import { InstantDates } from '@nexus/source/time/Instant';\n"
 	cases := []struct {
@@ -547,7 +547,7 @@ func TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsDoor(test *testing.T) {
 		test.Run(edgeCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := noDateFiles(noDateSubject, noDateHeader+edgeCase.source, map[string]string{
-				instantCapabilityFile: noDateDoorsElsewhereFixture(edgeCase.instant),
+				instantCapabilityFile: noDateMembersElsewhereFixture(edgeCase.instant),
 			})
 			result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
 			if edgeCase.wantNote == "" {

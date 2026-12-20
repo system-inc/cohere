@@ -109,10 +109,10 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //
 // # Inputs
 //
-// An input, a schema a door decodes, will end in `InputSchema` once nexus declares that role as a type of its own,
-// `Schema.input(...)` beside Schema.entity() (#ap1fq6m). nexus has no such type yet, and telling an input from the
-// doors that take it, or from its name, would judge by use or by the very name the rule checks. Until nexus declares
-// it, an input is judged as every other schema is, by its `Schema` suffix.
+// An input, a schema a route decodes from outside the program, will end in `InputSchema` once nexus declares that role
+// as a type of its own, `Schema.input(...)` beside Schema.entity() (#ap1fq6m). nexus has no such type yet, and telling
+// an input from the routes that take it, or from its name, would judge by use or by the very name the rule checks.
+// Until nexus declares it, an input is judged as every other schema is, by its `Schema` suffix.
 //
 // # Which programs
 //

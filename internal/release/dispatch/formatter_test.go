@@ -47,7 +47,7 @@ func TestFormatterIdentityMovesWithEveryInputAndNotWithOrder(test *testing.T) {
 }
 
 // A launcher is compiled once and builds trees from every layout the run has had: command/cohere, then
-// internal/front_door (#kvxzwaa), then internal/driver (#sbty59e). One build of this code must find the pass loop in
+// `internal/front_door` (#kvxzwaa), then internal/driver (#sbty59e). One build of this code must find the pass loop in
 // each, name it by the path it stood at, and refuse a tree holding none. Dropping any path from FormatterPassLoops
 // fails here.
 func TestFormatterPassLoopIsFoundInATreeFromBeforeAndAfterTheMove(test *testing.T) {

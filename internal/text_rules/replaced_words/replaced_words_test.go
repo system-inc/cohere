@@ -1,6 +1,7 @@
 package replaced_words
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,43 +132,135 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 	}
 }
 
+// door, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
+// case; never where ordinary words end on its letters, never in capitals, and never in a name holding one of
+// DoorDash's spellings, its allowed segments.
+func TestFindReadsDoorOnlyOpeningAWord(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name string
+		word string
+	}{
+		{"door", "door"},
+		{"Door", "Door"},
+		{"doors", "doors"},
+		{"doorway", "doorway"},
+		{"Doorways", "Doorways"},
+		{"doorName", "door"},
+		{"DoorKeeper", "Door"},
+		{"stewardDoorAt", "Door"},
+		{"isDoorCall", "Door"},
+		{"missingDoor", "Door"},
+		{"door_rows", "door"},
+		{"front-door", "door"},
+		{"HTTPDoor", "Door"},
+		{"v2door", "door"},
+		{"DOOR_doorway", "doorway"},
+		// DoorDash's spellings hold here but close no word, so neither is DoorDash's name.
+		{"DoorDashboard", "Door"},
+		{"doordashboard", "doordashboard"},
+		{"doorDa", "door"},
+	}
+	for _, testCase := range cases {
+		finding, found := Policy.Find(testCase.name)
+		if !found {
+			test.Errorf("Find(%q) found nothing, want the word %q for door", testCase.name, testCase.word)
+			continue
+		}
+		if finding.Word != testCase.word || finding.Entry.Word != "door" {
+			test.Errorf("Find(%q) = %q for %q, want %q for door", testCase.name, finding.Word, finding.Entry.Word,
+				testCase.word)
+		}
+	}
+
+	for _, name := range []string{
+		// Ordinary words ending on door's letters, or holding them inside.
+		"indoor",
+		"indoors",
+		"outdoor",
+		"isOutdoors",
+		"backdoor",
+		"trapdoor",
+		"Apeldoorn",
+		"tandoori",
+		// DoorDash's name, in each spelling its allowed segments list, read as one identifier.
+		"DoorDash",
+		"doordash",
+		"DoorDashApi",
+		"doorDashApi",
+		"doordashLink",
+		"FinanceDoorDashByRestaurant",
+		"DoordashCookies",
+		"door_dash_orders",
+		// Capitals spell another system's constant.
+		"DOOR",
+		"DOOR_SCAN",
+		// The letters only meet across a word boundary.
+		"badOor",
+		"",
+	} {
+		if finding, found := Policy.Find(name); found {
+			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
+		}
+	}
+}
+
 // Holds admits every name Find reports, so a rule may ask it first and pass over the rest.
 func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED", "orm",
-		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "userOrms", "isDrizzled"} {
+		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "userOrms", "isDrizzled", "door",
+		"doorway", "doorName", "DoorKeeper", "HTTPDoor", "front-door", "DOOR"} {
 		if !Policy.Holds(name) {
 			test.Errorf("Holds(%q) is false, though the name holds the letters", name)
 		}
 	}
-	// orm's letters inside a word are not orm, so the ordinary words holding them cost a rule no more than a name
-	// without them.
+	// orm's letters inside a word are not orm, and door's ending a word are not door, so the ordinary words holding
+	// them cost a rule no more than a name without them.
 	for _, name := range []string{"request", "fetc", "etch", "", "format", "platform", "normalize", "transformer",
-		"performance", "forms", "platforms"} {
+		"performance", "forms", "platforms", "indoor", "outdoors", "backdoor", "Apeldoorn"} {
 		if Policy.Holds(name) {
 			test.Errorf("Holds(%q) is true, though the name lacks the letters", name)
 		}
 	}
 }
 
-// policy/ReplacedWords.json loads with fetch, orm, orms and drizzle, orm and orms alone read whole, and no message
-// calls its word an abbreviation.
+// policy/ReplacedWords.json loads with fetch, orm, orms, drizzle and door, orm and orms alone read whole and door
+// alone opening a word, and no message calls its word an abbreviation.
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
 	want := []struct {
 		word      string
 		wholeWord bool
-	}{{"fetch", false}, {"orm", true}, {"orms", true}, {"drizzle", false}}
+		opensWord bool
+	}{{"fetch", false, false}, {"orm", true, false}, {"orms", true, false}, {"drizzle", false, false},
+		{"door", false, true}}
 	if len(Policy.Entries) != len(want) {
 		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
 	for index, entry := range Policy.Entries {
-		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord {
-			test.Errorf("entry %d is %q, whole word %v, want %q, whole word %v", index, entry.Word, entry.WholeWord,
-				want[index].word, want[index].wholeWord)
+		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord ||
+			entry.OpensWord != want[index].opensWord {
+			test.Errorf("entry %d is %q, whole word %v, opening a word %v, want %q, whole word %v, opening a word %v",
+				index, entry.Word, entry.WholeWord, entry.OpensWord, want[index].word, want[index].wholeWord,
+				want[index].opensWord)
 		}
 		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
+		}
+	}
+	// door alone lists allowed segments, DoorDash's spellings.
+	for _, entry := range Policy.Entries {
+		want := []string(nil)
+		if entry.Word == "door" {
+			want = []string{"DoorDash", "doorDash", "doordash"}
+		}
+		var got []string
+		for _, allowed := range entry.AllowedSegments {
+			got = append(got, allowed.Segment)
+		}
+		if !slices.Equal(got, want) {
+			test.Errorf("%s's allowed segments are %q, want %q", entry.Word, got, want)
 		}
 	}
 }
@@ -189,6 +282,29 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 		{"hyphen", `{"replacedWords": [{"word": "re-fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"empty word", `{"replacedWords": [{"word": "", "message": "Send."}]}`, "lowercase letters"},
 		{"empty message", `{"replacedWords": [{"word": "fetch", "message": " "}]}`, "no message"},
+		{
+			"whole and opening",
+			`{"replacedWords": [{"word": "door", "message": "Say.", "wholeWord": true, "opensWord": true}]}`,
+			"two readings",
+		},
+		{
+			"an allowed segment not holding the word",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "UberEats", "reason": "r"}]}]}`,
+			"letters holding the word",
+		},
+		{
+			"an allowed segment holding more than letters",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "Door-Dash", "reason": "r"}]}]}`,
+			"letters holding the word",
+		},
+		{
+			"an allowed segment with no reason",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "DoorDash", "reason": " "}]}]}`,
+			"gives no reason",
+		},
 		{
 			"twice",
 			`{"replacedWords": [{"word": "fetch", "message": "Send."}, {"word": "fetch", "message": "Send."}]}`,

@@ -21,9 +21,10 @@ var (
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
 // word the house has replaced, policy/ReplacedWords.json's, read inside any word of the name, or only as a whole word
-// for an entry marked so, as orm is, whose letters sit inside `format` and `platform` (#rdj544w, #dgpahfj). Kirk's
-// word: we moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm
-// and drizzle left the houses once their data ran through Nexus.
+// for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only opening a word for an
+// entry marked so, as door is, which ends `indoor` and `backdoor` (#rdj544w, #dgpahfj, #02havrw). Kirk's word: we moved
+// away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm and drizzle left
+// the houses once their data ran through Nexus, and door once callers called a capability and an adapter plugged in.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
@@ -31,6 +32,8 @@ var (
 //	valid:   const FETCH_HEAD = '...'                    (capitals spell another system's constant)
 //	valid:   import { sql } from 'drizzle-orm'           (a package's specifier, and its export referenced)
 //	valid:   const format = ...                          (orm is read only as a whole word)
+//	valid:   const indoor = ...                          (door is read only opening a word)
+//	valid:   const scanCommand = 'loom-door-scan'        (a string value, Loom's grammar)
 //	invalid: function fetchUser() {}
 //	invalid: const isRefetching = true
 //	invalid: interface OptionsInterface { fetch: () => void }
@@ -39,6 +42,8 @@ var (
 //	invalid: const ormAdapter = ...
 //	invalid: UserOrm.ts
 //	invalid: const drizzleClient = ...
+//	invalid: const doorName = ...
+//	invalid: DoorKeeper.ts
 //
 // Whose a name is, it never decides itself: it asks the judgment nexus/consistency-no-abbreviated-identifier asks
 // (declared_name_ownership.go), so a reference, an import, a member of an External type, a key a library's parameter

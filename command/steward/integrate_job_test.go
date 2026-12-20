@@ -374,7 +374,7 @@ func (fixture *integrateJobFixture) runJob(arguments []string, environment ...st
 }
 
 // judging is the runner's variables for verify to judge change on a run of reason, an Integrate or a Preview, as Loom's
-// door hands them (#2eac2mg): the run reason, the change, its base, the change's first parent read from the fixture's
+// runner hands them (#2eac2mg): the run reason, the change, its base, the change's first parent read from the fixture's
 // repository, which the library's FirstParent holds it to, and the history holding it.
 func (fixture *integrateJobFixture) judging(reason report.RunReason, change string) []string {
 	fixture.test.Helper()
@@ -383,7 +383,7 @@ func (fixture *integrateJobFixture) judging(reason report.RunReason, change stri
 		steward.VariableBaseCommit + "=" + base, steward.VariableGitRepository + "=" + fixture.historyRepository()}
 }
 
-// warming is the runner's variables for a Warm, Loom's fill of main's tip, as Loom's door hands them: the run reason
+// warming is the runner's variables for a Warm, Loom's fill of main's tip, as Loom's runner hands them: the run reason
 // and the base, main's tip, the commit a Warm judges and runs at.
 func (fixture *integrateJobFixture) warming() []string {
 	fixture.test.Helper()
@@ -1439,8 +1439,8 @@ func TestAnIntegrateJobWithNoBaseIsRefused(test *testing.T) {
 	}
 }
 
-// Through Loom's door the job's tree is the change itself, so the commit it runs at, LOOM_JOB_COMMIT, is not main: an
-// Integrate judges the merge against the base the runner names, and lands it saying it merged onto that base.
+// Launched by Loom's runner, the job's tree is the change itself, so the commit it runs at, LOOM_JOB_COMMIT, is not
+// main: an Integrate judges the merge against the base the runner names, and lands it saying it merged onto that base.
 func TestAnIntegrateJobJudgesAgainstItsBaseNotTheCommitItRunsAt(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

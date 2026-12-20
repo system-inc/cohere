@@ -25,14 +25,14 @@ var instantOperatorTexts = map[string]policy.MessageHandle{
 	instantIdentityId:   policy.MessageOf(instantOperatorRule, instantIdentityId),
 }
 
-// instantSameMoment is the door the identity message names for asking whether two instants are one moment, by
+// instantSameMoment is the member the identity message names for asking whether two instants are one moment, by
 // whether the program's Instant has `equals`.
 var instantSameMoment = map[bool]policy.MessageOption{
 	true:  instantOperatorTexts[instantIdentityId].Option("sameInstant", "equals"),
 	false: instantOperatorTexts[instantIdentityId].Option("sameInstant", "compare"),
 }
 
-// instantEqualsMember is Instant's door for asking whether two instants are one moment, which the identity message
+// instantEqualsMember is Instant's member for asking whether two instants are one moment, which the identity message
 // names where the program's Instant has it.
 const instantEqualsMember = "equals"
 
@@ -82,24 +82,24 @@ var instantOperatorIds = map[ast.Kind]string{
 //
 // # No fix
 //
-// The doors take nexus's `InstantType`, and two Dates compared today would be handed to a door that doesn't take
-// them. Which door an order means, before or after, inclusive or not, is the caller's to say.
+// The members take nexus's `InstantType`, and two Dates compared today would be handed to a member that doesn't take
+// them. Which member an order means, before or after, inclusive or not, is the caller's to say.
 //
 // # Which programs
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, whatever its doors
-// are named, and the messages name the doors as they are today. Those files, each by its path and its text, are the
-// rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one
-// declared in another file and exported through Instant's module is judged, but an edit to that other file alone moves
-// no fingerprint, a limit nexus/correctness-require-instant's own read of Instant shares.
+// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its
+// members are named, and the messages name the members as they are today. Those files, each by its path and its text,
+// are the rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one declared
+// in another file and exported through Instant's module is judged, but an edit to that other file alone moves no
+// fingerprint, a limit nexus/correctness-require-instant's own read of Instant shares.
 //
 // # Which files
 //
 // Every file, tests and `tests` folders among them, but nexus's Instant module itself, where two instants are compared
-// as the doors' own work. The module is told by the name the program's `paths` give its file, the module's whole name,
-// never by a folder's name, so Instant's siblings and a project's own `Instant.ts` are judged.
+// as the members' own work. The module is told by the name the program's `paths` give its file, the module's whole
+// name, never by a folder's name, so Instant's siblings and a project's own `Instant.ts` are judged.
 var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-instant-operator",
 

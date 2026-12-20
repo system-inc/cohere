@@ -6,7 +6,7 @@ import (
 )
 
 // A proof (#chcdkq3, the seat's ruling on #dn91att): Loom asks one, on GitHub's `pull_request enqueued`, for a pull
-// request that waits behind another, on the pool Macs, as a Preview through its door, the change the test merge. It
+// request that waits behind another, on the pool Macs, as a Preview its runner launches, the change the test merge. It
 // judges GitHub's test merge of the pull request, `refs/pull/<N>/merge`, copied as the job's tree, exactly as an
 // integration judges a merge: the same copy, build, tests and checks. It lands nothing, pushes nothing, measures
 // nothing and keeps nothing of its own, and its verdict is its exit and its last line, `proved <tree>`.

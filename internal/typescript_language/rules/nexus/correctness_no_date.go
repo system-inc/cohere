@@ -14,7 +14,7 @@ import (
 // `Instant.fromDate` is shown refusing a Date that names no instant, which only `new Date(...)` can make.
 const noDateHomeTestModule = "@nexus/source/time/tests/Instant.Test"
 
-// The members of nexus's Instant the rule's edges are, and its messages name: the door a library's Date comes in by,
+// The members of nexus's Instant the rule's edges are, and its messages name: the member a library's Date comes in by,
 // and the one a Date leaves by for a library that demands one. Each is an edge only where the program's Instant has
 // it.
 const (
@@ -46,7 +46,7 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 }()
 
 // CorrectnessNoDate reports `Date` anywhere but nexus's Instant. An instant is held as `InstantType`, exact to the
-// nanosecond and readable only through Instant's doors, and a Date exists only where a library hands one over or
+// nanosecond and readable only through Instant's members, and a Date exists only where a library hands one over or
 // demands one: `Instant.fromDate(date)` takes one in, and `Instant.toDate(instant)` makes one for the library's own
 // parameter. A Date held anywhere else carries the host's zone in its getters, a setter that changes it under every
 // holder, a millisecond floor and an invalid state, which is what InstantType exists to leave behind.
@@ -61,7 +61,7 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 //
 // # What it reports
 //
-// Two shapes, every one with no fix, since what replaces a Date is the caller's choice among Instant's doors:
+// Two shapes, every one with no fix, since what replaces a Date is the caller's choice among Instant's members:
 //
 //   - The name `Date` written in our code, wherever it resolves to the global Date: the symbol the name resolves to
 //     with no scope around it, declared only in declaration files, so a local class named Date is someone else's.
@@ -95,17 +95,17 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 //     A `toDate` anywhere else, returned from our function or bound to our variable, is reported as kept
 //     (toDateKept).
 //
-// Each edge is a door of Instant's, asked of the checker by name off the type of the value Instant's module exports,
+// Each edge is a member of Instant's, asked of the checker by name off the type of the value Instant's module exports,
 // at the call. Where the program's Instant has no fromDate, or no toDate, that edge doesn't exist: a Date there is
-// reported as any other use is, never left alone, and a note names the missing door.
+// reported as any other use is, never left alone, and a note names the missing member.
 //
 // # Which programs
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, whatever its doors
-// are named. Those files, with Clock's module, whose capability says which adapters are the clock's, each by its path
-// and its text, are the rule's program fingerprint.
+// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its
+// members are named. Those files, with Clock's module, whose capability says which adapters are the clock's, each by
+// its path and its text, are the rule's program fingerprint.
 //
 // So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates.
 // cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A house whose Dates Kirk's time

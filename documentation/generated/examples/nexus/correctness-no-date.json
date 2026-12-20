@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 32,
                 "messageId": "dateValue",
-                "message": "Date is used only inside Instant ('@nexus/source/time/Instant'). Make and read instants through Instant's doors, which answer an `InstantType`; a library's Date comes in through `Instant.fromDate(...)`, and one goes out through `Instant.toDate(...)`."
+                "message": "Date is used only inside Instant ('@nexus/source/time/Instant'). Make and read instants through Instant's members, which answer an `InstantType`; a library's Date comes in through `Instant.fromDate(...)`, and one goes out through `Instant.toDate(...)`."
             }
         ]
     },

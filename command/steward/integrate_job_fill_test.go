@@ -161,7 +161,7 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	}
 }
 
-// Loom's door hands a Warm the base it judges as STEWARD_BASE_COMMIT, which is the commit the fill runs at: the fill
+// Loom's runner hands a Warm the base it judges as STEWARD_BASE_COMMIT, which is the commit the fill runs at: the fill
 // runs as it does without one. A base that isn't that commit would be judged in its place, so it is refused, exiting 2,
 // before anything is copied or run.
 func TestAFillTakesItsOwnCommitAsItsBase(test *testing.T) {

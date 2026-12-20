@@ -7,7 +7,7 @@
 //	go run ./command/steward exec -- <command>     any other heavy command: a bench, a cohere run, clang
 //	go run ./command/steward exec --gate -- <cmd>  a commit gate's command, ahead of everyone else in line (pool.go)
 //	go run ./command/steward test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
-//	go tool steward verify --task <id>             Loom's job, launched through its door: what it judges, the runner
+//	go tool steward verify --task <id>             Loom's job, launched by its runner: what it judges, the runner
 //	                                               says in STEWARD_RUN_REASON and the STEWARD_ variables beside it
 //	go run ./command/steward describe              what cohere checks and needs
 //	go run ./command/steward explain <record>      a record in plain words
