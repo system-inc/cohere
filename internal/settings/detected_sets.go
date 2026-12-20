@@ -14,7 +14,7 @@ import (
 )
 
 /*
- * Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m).
+ * Zero config applies the detected sets (Kirk, 2026-10-04, #bfxz13m).
  *
  * A project with no settings file, or one whose chain names no `cohere:` set, and whose tsconfig reaches no
  * library of ours (settings_file.DetectionFor), gets every set we pick, each where the program shows it
@@ -30,7 +30,7 @@ import (
  * configured it.
  */
 
-// The house sets zero config applies, by name.
+// The detected sets, by name.
 const (
 	TypeScriptSetName = settings_file.SetPrefix + "typescript"
 	ReactSetName      = settings_file.SetPrefix + "react"
@@ -38,7 +38,7 @@ const (
 	TailwindSetName   = settings_file.SetPrefix + "tailwind"
 )
 
-// DetectedSets is what the program showed about which house sets fit where, gathered by the command
+// DetectedSets is what the program showed about which sets fit where, gathered by the command
 // (internal/typescript_language/detected_sets) and handed to LoadDetectedSets.
 type DetectedSets struct {
 	// ReactFiles and NextFiles are the absolute file names each per-file set applies to.
@@ -51,7 +51,7 @@ type DetectedSets struct {
 	TailwindSkipped    string
 }
 
-// AppliedSet is one house set and the evidence it was applied on, for the run's first line.
+// AppliedSet is one of the detected sets and the evidence it was applied on, for the run's first line.
 type AppliedSet struct {
 	Name     string
 	Evidence string
@@ -66,7 +66,7 @@ type detectedSetsVariant struct {
 	next  bool
 }
 
-// IsZeroConfiguration reports whether the configuration at path takes the house stack: there is no file
+// IsZeroConfiguration reports whether the configuration at path takes the detected sets: there is no file
 // there, or its chain names no set cohere carries, and its tsconfig reaches no library of ours
 // (settings_file.DetectionFor).
 //
@@ -97,7 +97,7 @@ func IsZeroConfiguration(path string, projectDirectory string, enclosingDirector
 	return true, nil
 }
 
-// DetectedSetsSources is every source a zero-config configuration at path reads: the house sets, then the
+// DetectedSetsSources is every source a zero-config configuration at path reads: the detected sets, then the
 // project's own file and what it extends when there is one. Anything keyed on a configuration's bytes
 // reads these, so an edit to the project's file still changes the key. projectDirectory and enclosingDirectory are as
 // IsZeroConfiguration reads them.
@@ -133,9 +133,9 @@ func OwnSettingsOf(
 }
 
 // LoadDetectedSets loads the zero-config configuration for the project whose settings would live at path,
-// applying each house set where detection shows it fits, with the project's own file, if any, on top.
+// applying each set where detection shows it fits, with the project's own file, if any, on top.
 //
-// The returned configuration is the whole house stack: its rules are every rule any set asks for,
+// The returned configuration is every detected set at once: its rules are every rule any set asks for,
 // which is what parity, coverage and selector validation read. Resolve answers per file from the
 // variant that file gets. projectDirectory and enclosingDirectory are as IsZeroConfiguration reads them.
 //
@@ -223,7 +223,7 @@ func loadDetectedSets(
 		if loadDetectedSetsVariantError != nil {
 			return nil, loadDetectedSetsVariantError
 		}
-		// The house ignores what it ignores for every file, whichever set wrote the pattern.
+		// The detected sets ignore what they ignore for every file, whichever set wrote the pattern.
 		loaded.IgnorePatterns = whole.IgnorePatterns
 		loaded.IgnoreEntries = whole.IgnoreEntries
 		dispatch.variants[variant] = loaded

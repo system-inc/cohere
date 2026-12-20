@@ -16,7 +16,7 @@ import (
 // startedInTree writes ahra's shape with real git: a top repository holding a TypeScript program and one tracked
 // Swift file, so a run there is a root of several projects; a middle repository, its submodule; and a leaf, the
 // middle's submodule, whose `.git` is a file naming a git directory two superprojects up, as nexus's is. Every
-// committed file is in the house format. It returns the top and the leaf.
+// committed file is in the standard format. It returns the top and the leaf.
 func startedInTree(test *testing.T) (string, string) {
 	test.Helper()
 	temporary := test.TempDir()

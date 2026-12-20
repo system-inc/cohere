@@ -42,7 +42,7 @@ type projectLocation struct {
 	EnclosingRoot string
 
 	// LintConfigFileNameGiven is whether `--lint-configuration` named it. A named file that is missing is an
-	// error; the default one missing is zero config, the house stack (#bfxz13m).
+	// error; the default one missing is zero config, the detected sets (#bfxz13m).
 	LintConfigFileNameGiven bool
 
 	// ArgumentBase is the directory a path typed on the command line resolves against.

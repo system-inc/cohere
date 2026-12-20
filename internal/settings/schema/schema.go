@@ -80,7 +80,7 @@ func Build(catalogs RuleCatalogs) (map[string][]byte, error) {
 		return nil, typeDeclarationsError
 	}
 	files[schema_files.TypeDeclarations] = []byte(typeDeclarationText)
-	// In the house format, as the format check at cohere's root reads every file there (#4wjhppw).
+	// In the standard format, as the format check at cohere's root reads every file there (#4wjhppw).
 	for path, contents := range files {
 		formatted, formatStandardError := native.FormatStandard(path, contents)
 		if formatStandardError != nil {
@@ -117,7 +117,7 @@ func document(ruleNames []string, nexusTier bool) (*schemaNode, error) {
 
 	title := settings_file.JsoncFileName
 	summary := "cohere's settings for one repository: what it checks, how strictly, how it formats, and which paths " +
-		"it never touches. With no file at all, cohere applies the house stack and the house format."
+		"it never touches. With no file at all, cohere applies the detected sets and the standard format."
 	if nexusTier {
 		title = settings_file.NexusFileName
 		summary = "The Nexus tier our repositories' settings reach. In a chain extending a cohere:system-inc set " +
@@ -317,7 +317,7 @@ func ignoreEntryShape() *schemaNode {
 }
 
 // goShape is cohere-go's block, as internal/go_language/settings reads it: rules, each a severity or
-// [severity] or [severity, options object], departures, each rule's reason for loosening it past the house,
+// [severity] or [severity, options object], departures, each rule's reason for loosening it past its standard value,
 // reasons, why each off is off, and targets, the platforms checked beside the ones the files name.
 // Its severities are that loader's own list, exact, so the schema never allows what the language refuses. Rule
 // names are left open, in rules, departures and reasons alike, since cohere-go's registry is not the TypeScript
@@ -351,7 +351,7 @@ func goShape() *schemaNode {
 			},
 			"departures": {
 				Type: "object",
-				Description: "For each cohere-go/<rule> whose options loosen it past the house's value, why, in a " +
+				Description: "For each cohere-go/<rule> whose options loosen it past its standard value, why, in a " +
 					"sentence. The language refuses a loosening option with no departure, and a departure for a rule " +
 					"whose options loosen nothing.",
 				AdditionalProperties: &additionalProperties{

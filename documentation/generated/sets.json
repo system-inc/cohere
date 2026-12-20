@@ -577,7 +577,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -1168,7 +1168,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -1422,7 +1422,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -2126,7 +2126,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -3111,7 +3111,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -3700,7 +3700,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }
@@ -4198,7 +4198,7 @@
             {
                 "definedIn": "cohere:style",
                 "files": ["**/*.Generated.*"],
-                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
+                "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the same standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
                 }

@@ -9,7 +9,7 @@ import (
 )
 
 // An override's `rulesFrom` (#xm60qr6): for the files it matches, the lint rules that run are exactly the rules the
-// named house sets configure, each as that set configures it on its own, and every other rule is off. The block's
+// named sets configure, each as that set configures it on its own, and every other rule is off. The block's
 // own rules apply after the narrowing, and a later block still applies on top, as any override's rules do. Adamic's
 // fixed measurement set is the case: the type check and format run there, and of lint only the language's rules.
 
@@ -147,12 +147,12 @@ func TestRulesFromIsRefusedForWhatItCannotRead(test *testing.T) {
 		settings string
 		want     string
 	}{
-		"a name that is no house set": {
+		"a name that is no carried set": {
 			block(`["./adamic.json"]`, reason),
 			`names "./adamic.json" under "rulesFrom", which takes only the rule sets cohere carries, each named ` +
 				`cohere:<name>: cohere:adamic, `,
 		},
-		"a house set cohere does not carry": {
+		"a set name cohere does not carry": {
 			block(`["cohere:adamic", "cohere:nope"]`, reason),
 			`names "cohere:nope" under "rulesFrom": reading lint config cohere:nope: cohere:nope is not a rule set ` +
 				`cohere carries; the sets are cohere:adamic, `,

@@ -32,7 +32,7 @@ func TestADefaultRunPrintsNoNotes(test *testing.T) {
 	// repository's root is (ignoreRulesRoot), and nothing here is about its index or history.
 	plantClone(test, root)
 
-	// The fixture's JSON is not in the house format, and a run that rewrites it lists the files it cohered
+	// The fixture's JSON is not in the standard format, and a run that rewrites it lists the files it cohered
 	// above the footer. Formatting is not this test's subject.
 	run := func(arguments ...string) (string, int) {
 		test.Helper()

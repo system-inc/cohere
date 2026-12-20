@@ -24,7 +24,7 @@ const (
 	treeBaseMarker      = "export class BaseModule {}\n"
 )
 
-// The sets lines a root run prints for each submodule, recognized by its tree or on the house stack, and the root's
+// The sets lines a root run prints for each submodule, recognized by its tree or on the detected sets, and the root's
 // own, which no submodule's outcome reaches.
 const (
 	treeNexusSetsLine = "\nlibraries/nexus sets: extends cohere:system-inc/nexus, since " +
@@ -67,7 +67,7 @@ func newLibraryTreeFixture(test *testing.T) *runCacheFixture {
 }
 
 // A root run recognizes each submodule by its tree, and an edit to nexus's marker that drops its export misses the
-// cache and judges nexus's files by the house stack, while Base and the root keep the sets they had: the warm run
+// cache and judges nexus's files by the detected sets, while Base and the root keep the sets they had: the warm run
 // says what a run with no cache says.
 func TestARootRunRecognizesASubmoduleByItsTreeAndAMarkerEditReJudgesItAlone(test *testing.T) {
 	test.Parallel()
@@ -153,7 +153,7 @@ const (
 
 // A root run recognizes the nexus-project its own tsconfig mounts under @nexus-project, a repository keeping no
 // tsconfig or settings file of its own (#c8hbhd2), and an edit to the run's `paths` that stops mapping the alias onto
-// it misses the cache and judges it by the house stack, while the root keeps its sets: the warm run says what a run
+// it misses the cache and judges it by the detected sets, while the root keeps its sets: the warm run says what a run
 // with no cache says.
 func TestARootRunRecognizesTheNexusProjectItsAliasMountsAndAMappingEditReJudgesIt(test *testing.T) {
 	test.Parallel()
@@ -203,7 +203,7 @@ func runAsAChildUnderAnotherTsconfig(fixture *runCacheFixture, cached bool) (str
 
 // A child run under --tsconfig naming a file that does not extend tsconfig.json still recognizes the nexus-project
 // through tsconfig.json, which its program never reads, so an edit there moving @nexus-project off the repository
-// misses the replay and judges it by the house stack, as a run with no cache does (#c8hbhd2). The root's Cohere.ts
+// misses the replay and judges it by the detected sets, as a run with no cache does (#c8hbhd2). The root's Cohere.ts
 // names its sets, so the root looks up no library through tsconfig.json either, and only the nested repository's
 // tree inputs declare it.
 func TestUnderAnotherTsconfigAnEditMovingTheAliasMissesTheReplay(test *testing.T) {

@@ -49,7 +49,7 @@ type goReplayFixture struct {
 }
 
 // goReplaySettings is the replay fixtures' settings: no Go rule changed, and the settings file itself left out of
-// the format walk, the one file of theirs the house formatter reads, so a root of them is the Go module alone. A
+// the format walk, the one file of theirs cohere's formatter reads, so a root of them is the Go module alone. A
 // format project beside it (#4wjhppw) would make every run two projects, whose replays are each their own, and these
 // tests are about cohere-go's.
 const goReplaySettings = `{"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]}`

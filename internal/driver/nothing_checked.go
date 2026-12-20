@@ -95,7 +95,7 @@ func addTypeScriptExcluded(
 }
 
 // ignoreEntrySource is the settings file that wrote the ignore entry with pattern, relative to root, or the set's
-// name, and empty when no entry of these settings wrote it, as a house variant's own may.
+// name, and empty when no entry of these settings wrote it, as may happen in a variant of the detected sets.
 func ignoreEntrySource(projectSettings *settings.Configuration, pattern string, root string) string {
 	for _, entry := range projectSettings.IgnoreEntries {
 		if entry.Pattern != pattern {

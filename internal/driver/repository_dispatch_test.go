@@ -254,7 +254,7 @@ func TestAParentOverrideIntoASubmoduleIsRefused(test *testing.T) {
 	}
 }
 
-// A nested repository judged by the house stack alone says so on a sets line of its own, prefixed by its directory,
+// A nested repository judged by the detected sets alone says so on a sets line of its own, prefixed by its directory,
 // so a repository that loses its consumer's sets is never silent (#r1wsj43).
 func TestANestedRepositoryOnTheDetectedSetsIsNamedOnItsOwnSetsLine(test *testing.T) {
 	test.Parallel()

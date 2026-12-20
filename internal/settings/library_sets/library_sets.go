@@ -1,4 +1,4 @@
-// Package library_sets writes the house sets that judge our libraries from their own roots (#c8hbhd2):
+// Package library_sets writes the carried sets that judge our libraries from their own roots (#c8hbhd2):
 // cohere:system-inc/nexus, cohere:system-inc/nexus-project, cohere:system-inc/base-library and
 // cohere:system-inc/structure-library. Each is the strictest reading of what the repositories that vendor the library
 // already hold its code to: the union of every rule any consumer chain turns on for the library's files, the stricter
@@ -106,7 +106,7 @@ var Libraries = []Library{
 	},
 }
 
-// librarySetBase is what every library set extends: the house sets every consumer chain already stands on, so a
+// librarySetBase is what every library set extends: the set every consumer chain already stands on, so a
 // library set writes only where the union departs from them.
 const librarySetBase = "cohere:typescript"
 
@@ -129,7 +129,7 @@ type RankingKind string
 const RankingAllowance RankingKind = "Allowance"
 
 // RankingChainsAgreement keeps the one form the row names, AgreedOption, over cohere:typescript's, where every
-// chain that turns the rule on gives exactly that form. It is for an allowance the house default refuses and every
+// chain that turns the rule on gives exactly that form. It is for an allowance cohere:typescript refuses and every
 // consumer grants for a reason the row states, which the departure it writes repeats. Chains that give anything
 // else, from one another or from AgreedOption, are ranked as RankingAllowance ranks them, cohere:typescript's form
 // among the inputs, so the row never keeps more than it names.
@@ -176,7 +176,7 @@ type Ranking struct {
 var Rankings = map[string]Ranking{
 	// Structure and Base allow @ts-expect-error with a description, and @ts-check, where cohere:adamic bans all four.
 	"@typescript-eslint/ban-ts-comment": {Kind: RankingTypeScriptSetForm},
-	// Structure and Base allow an interface that extends one type and adds nothing, where the house allows none.
+	// Structure and Base allow an interface that extends one type and adds nothing, which cohere:typescript bans.
 	"@typescript-eslint/no-empty-object-type": {Kind: RankingTypeScriptSetForm},
 	// Structure and Base allow the escape and bell bytes written as escapes, where cohere:typescript allows no
 	// control character.

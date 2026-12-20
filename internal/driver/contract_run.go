@@ -221,7 +221,7 @@ type contractLintRecord struct {
 	// low, additive within contract 3 (#ghb3rcn), absent when the first build's holding was measured instead.
 	BuildsWidthFromHostLive bool `json:"buildsWidthFromHostLive"`
 	// WithheldAsGenerated and WithheldAsCopied are cohere-go's, additive within contract 3: by rule, how many findings
-	// of a house rule it dropped because their file is generated, or a copy of upstream source, `{}` when none.
+	// of our own rules it dropped because their file is generated, or a copy of upstream source, `{}` when none.
 	// cohere-swift sends neither, which decodes as nil and says nothing (#gqy2c8a).
 	WithheldAsGenerated map[string]int `json:"withheldAsGenerated"`
 	WithheldAsCopied    map[string]int `json:"withheldAsCopied"`
@@ -1156,7 +1156,7 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	if record.ConfigurationNote != "" {
 		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigurationNote)
 	}
-	// What a house rule found in a file it does not judge, said so a withheld finding is never invisible
+	// What one of our own rules found in a file it does not judge, said so a withheld finding is never invisible
 	// (#gqy2c8a): counted in the footer, by rule here and in `--json`. A child that sends neither count says nothing.
 	if record.WithheldAsGenerated != nil || record.WithheldAsCopied != nil {
 		withheld := newWithheldFindings(record.WithheldAsGenerated, record.WithheldAsCopied)

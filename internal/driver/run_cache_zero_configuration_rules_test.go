@@ -37,7 +37,7 @@ func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T
 				test.Fatalf("an unchanged zero-config tree did not replay:\n%s", replayed)
 			}
 
-			// The settings file turns off a rule the house stack reports here.
+			// The settings file turns off a rule the detected sets report here.
 			fixture.write(created.name, created.contents)
 			warm, warmExit := fixture.run(true, "--no-fix")
 			cold, coldExit := fixture.run(false, "--no-fix")

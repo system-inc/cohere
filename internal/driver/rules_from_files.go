@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// rulesFromFiles is the files an override's `rulesFrom` narrowed to the same house sets: linted by those sets' rules
+// rulesFromFiles is the files an override's `rulesFrom` narrowed to the same carried sets: linted by those sets' rules
 // alone, every other rule off for them (#xm60qr6). They are among the files checked, since lint read them, and they
 // are no gap, since the narrowing is a ruling with its reason; what they are not is fully linted, and this is what
 // says so.

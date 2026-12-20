@@ -167,7 +167,7 @@ func TestTheTestsFileCheckReadsItsOwnSetting(test *testing.T) {
 		test.Fatal(folderCheckSeveritiesError)
 	}
 	if severities[settings.PascalCaseTestsFileName] != settings.SeverityError {
-		test.Errorf("the house stack sets %s to %v, want error", settings.PascalCaseTestsFileName,
+		test.Errorf("the detected sets give %s %v, want error", settings.PascalCaseTestsFileName,
 			severities[settings.PascalCaseTestsFileName])
 	}
 	findings := []folderFinding{

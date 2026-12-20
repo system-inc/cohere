@@ -93,7 +93,7 @@ func nestedOffsOf(graph *program.Graph, lintConfiguration *settings.Configuratio
 }
 
 // ownOffKeys is the rule keys resolution has off at path where a file of the governing chain wrote the setting in
-// force, never a set: a set's off is the house's ruling, not the repository's debt.
+// force, never a set: a set's off is the set's ruling, not the repository's debt.
 func ownOffKeys(lintConfiguration *settings.Configuration, path string, resolution settings.Resolved) []string {
 	var keys []string
 	for key, setting := range resolution.Rules {

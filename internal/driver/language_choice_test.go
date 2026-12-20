@@ -55,7 +55,7 @@ func TestTheTwoFlagsMakeOneChoiceAndRefuseWhatTheyDoNotTake(test *testing.T) {
 	}
 }
 
-// Every file the house formatter formats is in exactly one language, so a run naming some languages never formats
+// Every file cohere's formatter formats is in exactly one language, so a run naming some languages never formats
 // the rest in silence, and a printer added later fails here until it has a name (#s7gt4bj).
 func TestEveryFormattedExtensionIsOneLanguages(test *testing.T) {
 	test.Parallel()

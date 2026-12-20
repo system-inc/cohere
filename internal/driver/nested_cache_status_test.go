@@ -27,7 +27,7 @@ func TestALibrarysCacheLeavesBothRepositoriesClean(test *testing.T) {
 		test.Fatalf("the fixture is not clean before the run:\n%s", before)
 	}
 
-	// The fixtures' JSON is not in the house format, and formatting is not this test's subject.
+	// The fixtures' JSON is not in the standard format, and formatting is not this test's subject.
 	output, exitCode := runCohereInProcessWithEnvironment(test, root, nil, "--no-fix", "--no-format")
 	if exitCode != 0 {
 		test.Fatalf("exit %d from a clean fixture:\n%s", exitCode, output)

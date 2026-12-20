@@ -33,7 +33,7 @@ import (
  * files a project's `extends` names follow the sets, as if it had written the sets before them, since a file is the
  * project's own settings shared out of it, not a choice of sets. An `extends` that names any set, or none at all, is
  * taken whole, so an explicit choice of sets always wins and the two are never merged. A stranger's alias of the same
- * name reaches no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
+ * name reaches no module of ours, so the stranger keeps the detected sets and is never judged as one of ours.
  *
  * A library's own repository keeps no tsconfig that reaches itself, and is checked out inside the projects that
  * stand on it, where each nested repository is judged as a project of its own with its root as the project's
@@ -359,7 +359,7 @@ func ownRepositoryPurpose(recognition Recognition) string {
 // statOrAbsent is what is at path, nil when nothing is: the path is missing, or a directory above it is a file. Any
 // other failure, a permission refused among them, is an error naming the path and purpose, why the row looked, never
 // an absence, since reading a library's marker or module as absent would drop the project to the next row or the
-// house stack, which holds fewer of the library's rules, and the run would pass on what the library's set refuses.
+// detected sets, which hold fewer of the library's rules, and the run would pass on what the library's set refuses.
 func statOrAbsent(path string, purpose string) (fs.FileInfo, error) {
 	information, statError := os.Stat(path)
 	if errors.Is(statError, fs.ErrNotExist) || errors.Is(statError, syscall.ENOTDIR) {

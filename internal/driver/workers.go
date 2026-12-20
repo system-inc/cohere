@@ -57,8 +57,8 @@ func attachWorkers(graph *program.Graph, lintConfiguration *settings.Configurati
 }
 
 // ruleOnForSomeFile says whether the configuration turns ruleName on for any of fileNames. Each file is resolved as
-// the walk resolves it, so an override or a house set's variant that turns the rule on for one folder counts, and a
-// file every rule ignores doesn't.
+// the walk resolves it, so an override or a variant of the detected sets that turns the rule on for one folder counts,
+// and a file every rule ignores doesn't.
 func ruleOnForSomeFile(lintConfiguration *settings.Configuration, ruleName string, fileNames []string) bool {
 	for _, fileName := range fileNames {
 		if lintConfiguration.Resolve(fileName).Enabled(ruleName) {

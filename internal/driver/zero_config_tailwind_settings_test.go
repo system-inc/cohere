@@ -21,7 +21,7 @@ const tailwindProjectConfiguration = `{
 }`
 
 // zeroConfigTailwindProject writes a project whose Cohere.ts, when it has one, names no
-// cohere: set, so the run takes the house stack, with tailwindcss linked into its node_modules.
+// cohere: set, so the run takes the detected sets, with tailwindcss linked into its node_modules.
 func zeroConfigTailwindProject(test *testing.T, files map[string]string) string {
 	test.Helper()
 	// The vendored snapshot of tailwindcss, since cohere installs no npm packages, so this runs on any
@@ -75,7 +75,7 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 		}
 	})
 
-	test.Run("settings the house would not apply are refused by name", func(test *testing.T) {
+	test.Run("settings the detected sets would not apply are refused by name", func(test *testing.T) {
 		test.Parallel()
 		root := zeroConfigTailwindProject(test, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(

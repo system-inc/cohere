@@ -1639,7 +1639,7 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 // settingsFingerprintOf is the digest of everything configuration, loaded for location, judges its files by:
 //
 //   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
-//     by its text, read the way the loader reads it. Under zero config they are the house sets and the project's own
+//     by its text, read the way the loader reads it. Under zero config they are the detected sets and the project's own
 //     file when it has one (detectedSetsSources). A base edited alone changes which rules run and with what options,
 //     and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is
 //     absent, since a Cohere.ts created where a repository kept none changes what judges its files. A project with no
@@ -1669,7 +1669,7 @@ func settingsFingerprintOf(
 		}
 		fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source), sha256.Sum256(contents))
 	}
-	fmt.Fprintf(digest, "house-sets=%s\n", configuration.DetectionFingerprint())
+	fmt.Fprintf(digest, "detected-sets=%s\n", configuration.DetectionFingerprint())
 	fmt.Fprintf(digest, "library=%s\n", configuration.Detection.Outcome(anchor.Stable))
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], digest.Sum(nil))

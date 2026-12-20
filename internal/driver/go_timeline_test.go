@@ -151,7 +151,7 @@ func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {
 		"mapped.go": "// Package mapped is a module with one function to map a run over.\npackage mapped\n\n" +
 			"// Mapped is one.\nfunc Mapped() int {\n\treturn 1\n}\n",
 	})
-	// A finding of a house rule would exit 1 and still be a whole run, so only a run that did not end is refused here.
+	// A finding would exit 1 and still be a whole run, so only a run that did not end is refused here.
 	output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--timeline", "--json")
 	if exit != 0 && exit != 1 {
 		test.Fatalf("the run exited %d, want a run that ended:\n%s", exit, output)

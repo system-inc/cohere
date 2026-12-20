@@ -65,7 +65,7 @@ import (
 // the root is labelled `. (Formats)`: no directory's label can be it.
 const folderCheckLabel = ". (folders)"
 
-// folderFinding is one finding of the folder check: a folder whose name abbreviates a word the house spells out, or a
+// folderFinding is one finding of the folder check: a folder whose name abbreviates a word we spell out, or a
 // file directly in a `tests` folder whose name is not PascalCase.
 type folderFinding struct {
 	// Directory is the folder, or the file when IsFile, relative to the discovery root and slash-separated.
@@ -165,7 +165,7 @@ const testsFileNameMessageId = "testsFileNotPascalCase"
 // `verdict-cases.json` and `stack_gift.golden` do not. A file in a subfolder of `tests`, named for its contents in
 // kebab-case, is that subfolder's, and not judged here.
 //
-// There is no exemption, the rule's framework and tool names among them: what sits in a `tests` folder is the house's
+// There is no exemption, the rule's framework and tool names among them: what sits in a `tests` folder is the project's
 // own material. A name another system dictates may keep its spelling once it carries an External marker, which does
 // not exist yet. A name opening on a dot, `.gitkeep`, has no stem, as the rule reads one, so it is not judged. Which
 // files are listed is the walk's to say, as for the folders: nothing .gitignore ignores, nothing the root's
@@ -329,7 +329,7 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 
 // folderCheckSeverities are the folder check's two settings, settings.AbbreviatedFolderName's and
 // settings.PascalCaseTestsFileName's, by key, in the settings governing root (governingSettingsFile), or in the
-// lint config the command line named: the chain's top-level one, under zero config the house stack's, and off where it
+// lint config the command line named: the chain's top-level one, under zero config the detected sets', and off where it
 // is unconfigured. root is the project whose tsconfig recognizes its library.
 //
 // A chain that does not load is the run's failure, named, never an off: a Go or Swift project's run never loads the

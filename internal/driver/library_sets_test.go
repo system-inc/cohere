@@ -48,7 +48,7 @@ func librarySetsFindings(output string) string {
 }
 
 // newLibrarySetsFixture is the run cache fixture as a project on Structure, with nexus beside it, both under libraries
-// and reached through the tsconfig's aliases, and a file only nexus's house tier reports.
+// and reached through the tsconfig's aliases, and a file only the Nexus tier reports.
 func newLibrarySetsFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
 	fixture := newRunCacheFixture(test)
@@ -115,7 +115,7 @@ func TestAnEditThatKeepsTheExportReplays(test *testing.T) {
 }
 
 // Editing the tsconfig's paths so neither alias reaches a library of ours re-judges the tree: the project is back on
-// the house stack, and the warm run says what a run with no cache says.
+// the detected sets, and the warm run says what a run with no cache says.
 func TestPathsThatNoLongerReachTheLibraryReJudgeTheTree(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)

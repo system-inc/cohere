@@ -374,7 +374,7 @@ func TestDiscoveryAppliesOnlyToARunThatNamesNoProject(test *testing.T) {
 	}
 }
 
-// A root no TypeScript project holds gets the format project when it holds a file the house formatter handles
+// A root no TypeScript project holds gets the format project when it holds a file cohere's formatter handles
 // outside every TypeScript project's directory (#4wjhppw), and the project yields each TypeScript project's
 // directory to that project's own run. Controls, each without it: a TypeScript project at the root, which
 // formats the repository itself; a root whose only such files are inside a TypeScript project below it; one
@@ -413,7 +413,7 @@ func TestARootNoTypeScriptProjectHoldsGetsTheFormatProject(test *testing.T) {
 			wantFormat:    true,
 			wantYieldFrom: []string{"web"},
 		},
-		// A script Node runs as ES or CommonJS is TypeScript the house formatter reads (#9v2x63d).
+		// A script Node runs as ES or CommonJS is TypeScript cohere's formatter reads (#9v2x63d).
 		"a `.mts` script beside the module": {
 			files:      withFiles(map[string]string{"scripts/release.mts": "export const release = 1;\n"}),
 			wantFormat: true,
@@ -558,7 +558,7 @@ func TestTheFormatProjectsRecordSaysWhatItCovered(test *testing.T) {
 }
 
 // TestANamedGoRootFormatsItsOtherFilesToo is #gzngx0d, through the binary: at a Go module's root, policy JSON that
-// is not in the house format fails a run that only formats, named by its directory with `--directory .` or naming
+// is not in the standard format fails a run that only formats, named by its directory with `--directory .` or naming
 // none, as `. (Formats)`, and a run that writes folds it, after which both pass. `--directory .` once ran the Go
 // project alone, so cohere's own root read green over a misformatted policy/Shouting.json, and a run meant to fold it
 // wrote nothing. Control: a Go root with nothing else to format still runs its one project, with no format project.
@@ -595,7 +595,7 @@ func TestANamedGoRootFormatsItsOtherFilesToo(test *testing.T) {
 		test.Fatal(readError)
 	}
 	if exitCode != 0 || string(folded) == misformatted {
-		test.Fatalf("a run that writes exited %d and left policy/Words.json %q, want 0 and the house format:\n%s",
+		test.Fatalf("a run that writes exited %d and left policy/Words.json %q, want 0 and the standard format:\n%s",
 			exitCode, folded, output)
 	}
 	for _, gate := range gates {
@@ -678,7 +678,7 @@ func TestANamedFileAtAGoRootReachesItsFormatProject(test *testing.T) {
 			test.Fatal(readError)
 		}
 		if string(folded) == before {
-			test.Errorf("a run that writes left %s as it was, %q, want the house format", named, folded)
+			test.Errorf("a run that writes left %s as it was, %q, want the standard format", named, folded)
 		}
 	}
 	for _, named := range [][]string{{"policy/Words.json"}, {"docs/Guide.md"}, {"main.go"},

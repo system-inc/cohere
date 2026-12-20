@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// withheldFindings is what a Go run withheld of house rules' findings, by rule: in generated files, which a generator
+// withheldFindings is what a Go run withheld of our own rules' findings, by rule: in generated files, which a generator
 // wrote and our standards do not judge, and in copies of upstream source, which stay byte for byte upstream's
 // (#gqy2c8a). Each is `{}` when none, so `--json` says a run withheld nothing rather than leave it unsaid.
 type withheldFindings struct {
@@ -87,7 +87,7 @@ func (withheld *withheldFindings) accountLines() []string {
 		for _, rule := range slices.Sorted(maps.Keys(kind.counts)) {
 			byRule = append(byRule, fmt.Sprintf("%s %d", rule, kind.counts[rule]))
 		}
-		lines = append(lines, fmt.Sprintf("withheld %s of house rules in %s: %s",
+		lines = append(lines, fmt.Sprintf("withheld %s of our own rules in %s: %s",
 			counted(total, "finding", "findings"), kind.where, strings.Join(byRule, ", ")))
 	}
 	return lines

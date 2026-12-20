@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// Zero config is the house stack, each per-file set where the program shows it fits (#bfxz13m,
+// Zero config applies the detected sets, each per-file set where the program shows it fits (#bfxz13m,
 // #j6p9t1g). These use stand-in sets so each fact is about the loader, not about today's rulings.
 
 func withDetectedSetsForTest(test *testing.T) {
@@ -87,7 +87,7 @@ func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 		}
 	}
 
-	// A set's ignore pattern is the house's, for every file, whichever set wrote it.
+	// A set's ignore pattern holds for every file, whichever set wrote it.
 	if !loaded.Resolve(filepath.Join(root, ".next", "server", "chunk.ts")).Ignored {
 		test.Error("cohere:next's ignore pattern must hold for a file no per-file set fits")
 	}

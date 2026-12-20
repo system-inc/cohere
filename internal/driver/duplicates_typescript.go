@@ -24,7 +24,7 @@ import (
 // defineDuplicatesFlag defines `--duplicates` on a run's flags: a report beside --unused, never a gate (#jfvhbj7,
 // @system_cohere's ruling on #6rj7jw7). Opt-in for unused's reason: it answers "was this written twice", which no
 // build can enforce, so it never moves the exit code. Defined here rather than among run's flags, which is where
-// every other flag is, only because main.go is at the house's length limit; run parses and reads it all the same.
+// every other flag is, only because main.go is at the file length limit; run parses and reads it all the same.
 func defineDuplicatesFlag(commandLine *flag.FlagSet) {
 	commandLine.Bool("duplicates", false,
 		"report functions that compute the same thing, written more than once: groups whose canonical IR is one "+

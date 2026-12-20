@@ -71,7 +71,7 @@ func submoduleScanner(launches []projectLaunch) int {
 // Nothing else reads such a file, since the nested format pass leaves an undeclared clone alone.
 //
 // Each submodule is walked as the nested format pass walks it (format_files.SettingsFilesGovernedBy), so a file that
-// git's rules, the house list or the ignorePatterns of any repository enclosing it leave out is never refused:
+// git's rules, the format ignore list or the ignorePatterns of any repository enclosing it leave out is never refused:
 // nothing reads it. A submodule whose walk can't be read is left to the nested pass, which names that gap on a run
 // that formats, rather than ending a run that doesn't (#71njcj8). Nil outside every repository, where a folder
 // holding a settings file is a boundary of its own.

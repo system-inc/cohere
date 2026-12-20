@@ -47,7 +47,7 @@ type Report struct {
 	On []string
 }
 
-// Build is every library set's file, keyed by its path from the module root and house-formatted, and what each
+// Build is every library set's file, keyed by its path from the module root and in the standard format, and what each
 // holds. registeredNames are the registered rules, so a chain loads as a command loads it; scratch is a directory
 // the consumer chains' settings files are written into and removed from.
 func Build(scratch string, registeredNames []string) (map[string][]byte, []Report, error) {
@@ -165,7 +165,7 @@ func loadChain(scratch string, chain ConsumerChain, registeredNames []string) (*
 	return configuration, nil
 }
 
-// setFile is a library set as it is written, its keys in the order the house sets keep them.
+// setFile is a library set as it is written, its keys in the order the carried sets keep them.
 type setFile struct {
 	Extends        string                     `json:"extends"`
 	Settings       map[string]json.RawMessage `json:"settings,omitempty"`
@@ -189,8 +189,8 @@ type overrideFile struct {
 	Reason string                     `json:"reason,omitempty"`
 }
 
-// writeSet is one library's set, house-formatted, and its report. projectImport is projectImportRule's setting in
-// it (projectImportSetting).
+// writeSet is one library's set, in the standard format, and its report. projectImport is projectImportRule's setting
+// in it (projectImportSetting).
 func writeSet(
 	library Library,
 	base baseSet,

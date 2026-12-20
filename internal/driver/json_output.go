@@ -187,7 +187,7 @@ type summaryJson struct {
 	// Gaps is every way the run fell short of checking everything. A reader deciding whether a green run
 	// can be trusted reads this, not the verdict alone.
 	Gaps runGaps `json:"gaps"`
-	// Withheld is what a Go run withheld of house rules' findings, by rule, in generated files (`asGenerated`) and in
+	// Withheld is what a Go run withheld of our own rules' findings, by rule, in generated files (`asGenerated`) and in
 	// copies of upstream source (`asCopied`), each `{}` when none. Present on every Go run and absent for every other
 	// (#gqy2c8a).
 	Withheld *withheldFindings `json:"withheld,omitempty"`

@@ -330,8 +330,8 @@ func (scope formatScope) narrowToEnumeration(enumeration format_files.Enumeratio
 	}
 
 	// A file found under a named directory is formatted only if the format walk offers it: never one .gitignore,
-	// the house list, the ignorePatterns or testdata keep out. One inside a nested repository stays, since the walk
-	// never enters those and a named directory there is the caller asking for it, as it was before.
+	// the format ignore list, the ignorePatterns or testdata keep out. One inside a nested repository stays, since the
+	// walk never enters those and a named directory there is the caller asking for it, as it was before.
 	offered := scope.FileNames[:0:0]
 	leftOut := 0
 	for _, fileName := range scope.FileNames {

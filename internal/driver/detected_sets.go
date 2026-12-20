@@ -16,12 +16,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
-// Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m): a project with no Cohere.ts,
+// Zero config applies the detected sets (Kirk, 2026-10-04, #bfxz13m): a project with no Cohere.ts,
 // or one whose chain names no `cohere:` set, gets every set we pick, each where the program shows it
 // fits, and the run's first line names each set and its evidence so nothing is applied silently.
 
 // loadLintConfiguration loads the configuration a run lints with: the project's own chain when it names its
-// sets, or the house stack detected from graph when it does not.
+// sets, or the sets detected from graph when it does not.
 //
 // A `--lint-configuration` that names a missing file is still an error, as it always was: the person asked for
 // that file. Only the default file's absence means zero config.
@@ -29,7 +29,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 	return loadLintConfigurationOver(graph.ProjectFiles(), graph, location, false)
 }
 
-// loadLintConfigurationOver is loadLintConfiguration with the house sets detected from files alone: the program's, or
+// loadLintConfigurationOver is loadLintConfiguration with the sets detected from files alone: the program's, or
 // a nested repository's, whose sets are what its own files show (attachNestedConfigurations).
 //
 // nested is whether the settings are a nested repository's, whose `cohere` pin a release does not meet is kept on the
@@ -70,7 +70,7 @@ func loadLintConfigurationOver(
 		ownSettings,
 		settingsDirectory,
 	)
-	// Settings for rules the house does not apply would be read by nothing, which is the silent drop
+	// Settings for rules the detected sets do not apply would be read by nothing, which is the silent drop
 	// reading them exists to end (#gj5nm6e). The run says so instead, with the way out.
 	if detection.TailwindEntryPoint == "" && tailwind_entry_point.WritesSettings(ownSettings) {
 		return nil, fmt.Errorf("%s writes settings[\"better-tailwindcss\"], and zero config does not apply %s: %s. "+
@@ -121,7 +121,7 @@ func refuseMissingNamedSettings(path string, named bool) error {
 	return nil
 }
 
-// usesDetectedSets reports whether the run takes the house stack: its settings file is the default one and
+// usesDetectedSets reports whether the run takes the detected sets: its settings file is the default one and
 // is missing, or names no set cohere carries.
 func usesDetectedSets(location projectLocation) bool {
 	if _, statError := os.Stat(location.LintConfigFileName); statError != nil && location.LintConfigFileNameGiven {
@@ -136,7 +136,7 @@ func usesDetectedSets(location projectLocation) bool {
 	return isZeroConfigurationError == nil && zero
 }
 
-// detectedSetsSources is lintConfigSources under zero config: the house sets and the project's own file, when it
+// detectedSetsSources is lintConfigSources under zero config: the detected sets and the project's own file, when it
 // has one, so a cache keyed on them changes when either does.
 func detectedSetsSources(location projectLocation) []string {
 	if !usesDetectedSets(location) {
@@ -153,9 +153,9 @@ func detectedSetsSources(location projectLocation) []string {
 	return sources
 }
 
-// writeSetsLine prints the line that says, under zero config, which house sets apply where, and which
+// writeSetsLine prints the line that says, under zero config, which sets apply where, and which
 // were looked for and not applied, with the evidence for each. Nothing for a configuration that names
-// its own sets. Then the same line for each nested repository judged by the house stack or its library's sets,
+// its own sets. Then the same line for each nested repository judged by the detected sets or its library's sets,
 // prefixed by its directory. Then the line that says which wrangler configs the project holds and what each runs on
 // workerd, nothing for a project with none.
 //
@@ -173,11 +173,11 @@ func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration)
 	}
 }
 
-// errorDetectedSetsPerFile is --print-configuration's and --list-rules-enabled's answer under zero config. Which house
+// errorDetectedSetsPerFile is --print-configuration's and --list-rules-enabled's answer under zero config. Which
 // sets a file gets is read from the program, which those two flags do not build, so an answer without it
 // would be a guess; --explain builds it and says what ran on one file and why.
 var errorDetectedSetsPerFile = errors.New(
-	"this project has no settings file that names its sets, so which house sets " +
+	"this project has no settings file that names its sets, so which sets " +
 		"apply to a file is decided from the program per file, and --print-configuration does not build the program: " +
 		"run cohere --explain <file> to see what runs on it and why",
 )

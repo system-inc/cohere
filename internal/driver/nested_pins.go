@@ -191,7 +191,7 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 }
 
 // loadEnclosingSettings loads location's settings as the lint loads them, with no program to detect per-file sets
-// from, which ignores never depend on: the whole house stack's under zero config. nested is whether they are a nested
+// from, which ignores never depend on: every detected set's under zero config. nested is whether they are a nested
 // repository's, whose unmet pin is kept rather than refused.
 func loadEnclosingSettings(location projectLocation, nested bool) (*settings.Configuration, error) {
 	switch {

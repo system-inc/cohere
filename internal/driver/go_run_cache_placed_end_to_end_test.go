@@ -157,7 +157,7 @@ func TestAPlacedGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			added := "\n// Count is how many oracles registered.\nfunc Count() int {\n\treturn len(registered)\n}\n"
 			fixture.write(relative, string(contents)+added)
 		}},
-		// The same size, its initialism spelled as the house spells it, so only the bytes and the time moved.
+		// The same size, its initialism spelled as we spell it, so only the bytes and the time moved.
 		{"a placed file edited", func(fixture *goReplayFixture) {
 			relative := filepath.Join("oracles", "rules", "alpha", "oracle.go")
 			contents, readError := os.ReadFile(filepath.Join(fixture.root, relative))

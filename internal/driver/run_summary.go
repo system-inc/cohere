@@ -172,7 +172,7 @@ type runSummary struct {
 
 	Gaps runGaps
 
-	// Withheld is what a Go run withheld of house rules' findings in generated and copied files, nil for every other
+	// Withheld is what a Go run withheld of our own rules' findings in generated and copied files, nil for every other
 	// run (#gqy2c8a). Not a gap: those files are not ours to restyle, so nothing went unchecked that should have been.
 	// A replay keeps it, since the verdict it repeats left those findings out.
 	Withheld *withheldFindings

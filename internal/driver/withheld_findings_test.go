@@ -35,9 +35,9 @@ func withheldOf(test *testing.T, output string) []*withheldFindings {
 	return withheld
 }
 
-// A Go run says what it withheld of house rules' findings (#gqy2c8a). Over a module with no generated or copied file,
+// A Go run says what it withheld of our own rules' findings (#gqy2c8a). Over a module with no generated or copied file,
 // `--json` says `{}` for each, a count and not a silence. A file a generator wrote and a file copied from upstream
-// each declare an abbreviated name a house rule reports, which cohere-go withholds: neither file is named by a
+// each declare an abbreviated name one of our own rules reports, which cohere-go withholds: neither file is named by a
 // finding, `--json` counts one a kind by rule, the footer counts them, `--verbose` names each rule, and a replay of
 // the run says the same, since the verdict it repeats left them out.
 func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
@@ -59,7 +59,11 @@ func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
 	withJson := fixture.run(true, append(arguments, "--json")...)
 	for _, file := range []string{"generated.go", "copied.go"} {
 		if strings.Contains(withJson.stdout, `"path":"`+file+`"`) {
-			test.Errorf("a house finding in %s was reported rather than withheld:\n%s", file, withJson.stdout)
+			test.Errorf(
+				"a finding of our own rules in %s was reported rather than withheld:\n%s",
+				file,
+				withJson.stdout,
+			)
 		}
 	}
 	withheld := withheldOf(test, withJson.stdout)
@@ -77,7 +81,7 @@ func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
 
 	verbose := fixture.run(true, append(arguments, "--verbose")...)
 	for rule := range withheld[0].AsGenerated {
-		want := "lint: withheld 1 finding of house rules in generated files: " + rule + " 1"
+		want := "lint: withheld 1 finding of our own rules in generated files: " + rule + " 1"
 		if !strings.Contains(verbose.stdout, want) {
 			test.Errorf("--verbose does not say %q:\n%s", want, verbose.stdout)
 		}
@@ -94,7 +98,7 @@ func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
 }
 
 // A root holding several projects ends its default run on one line, which sums what each Go project withheld
-// (#gqy2c8a): two modules, each with a generated file whose abbreviated name a house rule reports, read as two
+// (#gqy2c8a): two modules, each with a generated file whose abbreviated name one of our own rules reports, read as two
 // findings withheld, as one project's footer would say its own.
 func TestARootOfSeveralGoModulesSumsWhatEachWithheld(test *testing.T) {
 	test.Parallel()

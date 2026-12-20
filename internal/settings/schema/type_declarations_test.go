@@ -125,7 +125,7 @@ func cohereSource(test *testing.T, replacements map[string]string) string {
 		"output":     `{ phases: true }`,
 		"rules":      `{ '` + registered.TypeScript[0] + `': ['Error', { a: 1 }], 'no-debugger': 'off' }`,
 		"reasons":    `{ 'no-debugger': 'Debugging builds keep it.' }`,
-		"departures": `{ '` + registered.TypeScript[0] + `': 'The house value is too strict here.' }`,
+		"departures": `{ '` + registered.TypeScript[0] + `': 'The standard value is too strict here.' }`,
 		"overrides": `[{ files: ['**/*.Test.ts'], rules: { 'no-debugger': 'off' }, reason: 'Tests print.', ` +
 			`rulesFrom: ['cohere:react'] }]`,
 		"ignorePatterns": `['dist/**', { pattern: 'data/**', reason: 'Exports.', kind: 'Input', check: 'Types' }]`,
