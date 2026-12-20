@@ -218,7 +218,8 @@ func TestConsistencyRequireTestMaterialInTestsFolderNeverJudgesAFakeInNodeModule
 	"include": ["source/**/*.ts", "node_modules/clock-fakes/StubTimer.ts"],
 	"exclude": []
 }`
-	files["node_modules/clock-fakes/package.json"] = `{ "name": "clock-fakes", "types": "FakeTimer.d.ts", "main": "FakeTimer.js" }`
+	files["node_modules/clock-fakes/package.json"] =
+		`{ "name": "clock-fakes", "types": "FakeTimer.d.ts", "main": "FakeTimer.js" }`
 	files["node_modules/clock-fakes/FakeTimer.d.ts"] = `export declare const timer: number;`
 	files["node_modules/clock-fakes/FakeTimer.js"] = `export const timer = 1;`
 	files["node_modules/clock-fakes/StubTimer.ts"] = `export const stubTimer = 1;`
