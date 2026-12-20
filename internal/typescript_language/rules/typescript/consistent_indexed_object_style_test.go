@@ -1193,6 +1193,87 @@ func TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone
 	}
 }
 
+// TestConsistentIndexedObjectStyleLeavesAPhantomBrandAlone pins cohere's other difference from upstream, in both
+// directions.
+//
+// Nexus's ValidatedType is an Adamic phantom brand, minted only in its mapped form, so its mapped type is silent
+// where upstream reports it and repairs it to a Record the brand rule refuses. The same mapped type made optional,
+// valued other than undefined, writable, or held by no alias is no brand, and still reports and repairs as upstream's
+// does, as does a plain mapped type.
+func TestConsistentIndexedObjectStyleLeavesAPhantomBrandAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		reason     string
+		sourceText string
+		wantSpan   string
+		wantFixed  string
+	}{
+		{
+			reason: "nexus's ValidatedType is a phantom brand",
+			sourceText: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    readonly [Key in Validation]: undefined;\n};\n",
+		},
+		{
+			reason: "optional, it is no brand",
+			sourceText: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    readonly [Key in Validation]?: undefined;\n};\n",
+			wantSpan: "{\n    readonly [Key in Validation]?: undefined;\n}",
+			wantFixed: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & " +
+				"Readonly<Partial<Record<Validation, undefined>>>;\n",
+		},
+		{
+			reason: "valued other than undefined, it is no brand",
+			sourceText: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    readonly [Key in Validation]: string;\n};\n",
+			wantSpan: "{\n    readonly [Key in Validation]: string;\n}",
+			wantFixed: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & " +
+				"Readonly<Record<Validation, string>>;\n",
+		},
+		{
+			reason: "without readonly, it is no brand",
+			sourceText: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    [Key in Validation]: undefined;\n};\n",
+			wantSpan: "{\n    [Key in Validation]: undefined;\n}",
+			wantFixed: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & " +
+				"Record<Validation, undefined>;\n",
+		},
+		{
+			reason:     "held by no alias, it is no brand",
+			sourceText: "export function take(value: { readonly [Key in 'Email' | 'Phone']: undefined }) {}\n",
+			wantSpan:   "{ readonly [Key in 'Email' | 'Phone']: undefined }",
+			wantFixed:  "export function take(value: Readonly<Record<'Email' | 'Phone', undefined>>) {}\n",
+		},
+		{
+			reason:     "a plain mapped type",
+			sourceText: "export type Labels<Keys extends string> = { [K in Keys]: string };\n",
+			wantSpan:   "{ [K in Keys]: string }",
+			wantFixed:  "export type Labels<Keys extends string> = Record<Keys, string>;\n",
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedWithOptions(test, ConsistentIndexedObjectStyle,
+				consistentIndexedObjectStyleFile, testCase.sourceText, DefaultConsistentIndexedObjectStyleSettings())
+			if testCase.wantSpan == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "preferRecord")
+			diagnostic := result.Diagnostics[0]
+			gotSpan := testCase.sourceText[diagnostic.Range.Pos():diagnostic.Range.End()]
+			if gotSpan != testCase.wantSpan {
+				test.Fatalf("span: expected %q, got %q", testCase.wantSpan, gotSpan)
+			}
+			if len(diagnostic.Suggestions) != 0 {
+				test.Fatalf("expected an unattended fix, got %d suggestions", len(diagnostic.Suggestions))
+			}
+			rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
+		})
+	}
+}
+
 // TestConsistentIndexedObjectStyleNeedsTheTypedHarness pins the checker declaration.
 //
 // The circularity test resolves an identifier to its declaration, which is a checker call. Under

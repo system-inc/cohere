@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 )
 
 /*
@@ -14,10 +15,10 @@ import (
  *         readonly [Key in Validation]: undefined;
  *     };
  *
- * It is the same brand as the written-out one when the mapped type is phantom-shaped (mappedPhantomAlias): held by a
- * type alias, every value written `undefined`, every member readonly and required, no `as` clause; and its key
- * resolves to a finite union of string literals. Each key it resolves to is judged as a written key is: named like
- * the base's own (primitiveMember), it is no brand.
+ * It is the same brand as the written-out one when the mapped type is phantom-shaped (phantom_brand.MappedAlias):
+ * held by a type alias, every value written `undefined`, every member readonly and required, no `as` clause; and its
+ * key resolves to a finite union of string literals. Each key it resolves to is judged as a written key is: named
+ * like the base's own (primitiveMember), it is no brand.
  *
  * A cast mints it only when every phantom member of the target was made by that alias's own mapped type node, read
  * from the checker's link from a mapped member to the mapped type it belongs to (mappedMemberDeclaration), and the
@@ -109,9 +110,9 @@ func mappedMemberDeclaration(typeChecker *checker.Checker, member *ast.Symbol) *
 }
 
 // mappedBrandAlias is the type alias declaration holding node as a mapped phantom brand, or nil when node is none: a
-// phantom-shaped mapped alias (mappedPhantomAlias) whose keys are a finite union of string literals.
+// phantom-shaped mapped alias (phantom_brand.MappedAlias) whose keys are a finite union of string literals.
 func mappedBrandAlias(typeChecker *checker.Checker, node *ast.Node) *ast.Node {
-	alias := mappedPhantomAlias(node)
+	alias := phantom_brand.MappedAlias(node)
 	if alias == nil {
 		return nil
 	}
@@ -119,41 +120,6 @@ func mappedBrandAlias(typeChecker *checker.Checker, node *ast.Node) *ast.Node {
 		return nil
 	}
 	return alias
-}
-
-// mappedPhantomAlias is the type alias declaration holding node as a phantom-shaped mapped type, or nil when node is
-// none: written as the alias's type, or a part of it through parentheses and intersections, as
-// `Base & { readonly [Key in Validation]: undefined }`, with every value written `undefined`, no `as` clause, and
-// modifiers that keep every member readonly and required. It reads only what is written, so the key index's walk
-// asks it with no checker, and every alias that can mint is one the seal counts.
-func mappedPhantomAlias(node *ast.Node) *ast.Node {
-	if node.Kind != ast.KindMappedType {
-		return nil
-	}
-	mapped := node.AsMappedTypeNode()
-	if !phantomTypeNode(mapped.Type) || mapped.NameType != nil ||
-		mapped.Members != nil && len(mapped.Members.Nodes) != 0 || !mappedPhantomModifiers(mapped) {
-		return nil
-	}
-	alias := node.Parent
-	for alias != nil && (alias.Kind == ast.KindIntersectionType || alias.Kind == ast.KindParenthesizedType) {
-		alias = alias.Parent
-	}
-	if alias == nil || alias.Kind != ast.KindTypeAliasDeclaration {
-		return nil
-	}
-	return alias
-}
-
-// mappedPhantomModifiers is a mapped type's modifiers making every member readonly and required: `readonly` or
-// `+readonly` written, and no `?` or `+?`. `-?` only says what an unmodified member already is. Requiring readonly
-// written is stricter than refusing `-readonly` alone, and fails closed: a writable mapped type is no phantom alias,
-// so it neither mints nor seals (accepted on #x4mtxmv), and ValidatedType writes it.
-func mappedPhantomModifiers(mapped *ast.MappedTypeNode) bool {
-	if mapped.ReadonlyToken == nil || mapped.ReadonlyToken.Kind == ast.KindMinusToken {
-		return false
-	}
-	return mapped.QuestionToken == nil || mapped.QuestionToken.Kind == ast.KindMinusToken
 }
 
 // mappedPhantomKeys is every key a mapped type node admits, its key constraint read through the checker down to its

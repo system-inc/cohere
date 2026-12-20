@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -116,6 +117,23 @@ func DecodeConsistentIndexedObjectStyleOptions(raw []byte) (ConsistentIndexedObj
 // library or in a file the compiler found searching node_modules (rule.MergesWithLibrary), and a
 // module's own interface of a lib name, which merges with nothing, still reports. Zero false
 // positives is the reason cohere differs from upstream here.
+//
+// # An Adamic phantom brand's mapped type is left alone, where upstream reports it
+//
+// Nexus marks a checked value with a phantom brand written once for a whole union of keys:
+//
+//	export type ValidatedType<Base, Validation extends SchemaValidationIdentifierType> = Base & {
+//	    readonly [Key in Validation]: undefined;
+//	};
+//
+// adamic/no-unchecked-cast admits a cast minting that brand only when its members were made by the alias's own mapped
+// type node (Adamic's ruling on #x4mtxmv), and lib's `Record` makes its own, so the repair's
+// `Readonly<Record<Validation, undefined>>` is no brand and refuses every mint. The two rules would loop. So a mapped
+// type the brand rule reads as a phantom-shaped mapped alias is neither reported nor repaired, decided by the same
+// predicate the brand rule asks (phantom_brand.MappedAlias), so the two can't drift: held by a type alias through
+// intersections and parentheses, every value written `undefined`, written `readonly`, not optional, no `as` clause.
+// One with a `?`, another value, no `readonly`, or no alias holding it is no brand, and still reports as upstream's
+// does.
 //
 // # Cost
 //
@@ -532,6 +550,10 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 		}
 
 		listeners[ast.KindMappedType] = func(node *ast.Node) {
+			// An Adamic phantom brand is minted only in its mapped form; see the rule's doc comment.
+			if phantom_brand.MappedAlias(node) != nil {
+				return
+			}
 			mapped := node.AsMappedTypeNode()
 			if mapped.TypeParameter == nil {
 				return

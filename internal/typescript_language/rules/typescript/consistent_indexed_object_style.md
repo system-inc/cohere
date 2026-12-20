@@ -41,6 +41,26 @@ Fixtures: `TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibrar
 `consistent_indexed_object_style_test.go`, which type-checks each row's source and the alias it would
 take.
 
+An Adamic phantom brand's mapped type is neither reported nor repaired. Nexus marks a checked value
+with one written for a whole union of keys:
+
+```ts
+export type ValidatedType<Base, Validation extends SchemaValidationIdentifierType> = Base & {
+    readonly [Key in Validation]: undefined;
+};
+```
+
+`adamic/no-unchecked-cast` admits a cast minting that brand only when its members were made by the
+alias's own mapped type, and lib's `Record` makes its own, so ESLint's repair,
+`Readonly<Record<Validation, undefined>>`, is no brand and refuses every mint. The two rules would
+undo each other. The mapped type left alone is exactly the one the brand rule reads as a brand, asked
+of the same shared predicate (`phantom_brand.MappedAlias`) so the two can't drift: held by a type
+alias, alone or through `&` and parentheses, every value written `undefined`, written `readonly`, not
+optional, no `as` clause. One with a `?`, another value, no `readonly`, or no alias holding it is no
+brand, and still reports and repairs as ESLint's does.
+
+Fixtures: `TestConsistentIndexedObjectStyleLeavesAPhantomBrandAlone` in the same test file.
+
 ## Why this recommendation
 
 Stylistic. Small enough to adopt if we want the convention, not urgent if we do not.
