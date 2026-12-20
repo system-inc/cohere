@@ -10,19 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
-
-// swiftTestsStandIn stands in for swift in the integrate job's Swift tests: it appends its arguments, joined, to
-// `swift.calls` and keeps them one a line in `swift.arguments`, prints `swift.reply` and exits `swift.exit`, 0 when
-// there is none.
-const swiftTestsStandIn = `#!/bin/sh
-replies="$INTEGRATE_JOB_REPLIES"
-printf '%s\n' "$*" >> "$replies/swift.calls"
-printf '%s\n' "$@" > "$replies/swift.arguments"
-cat "$replies/swift.reply" 2>/dev/null
-exit "$(cat "$replies/swift.exit" 2>/dev/null || echo 0)"
-`
 
 // Swift Testing's own lines of a run that passed, of a run whose test failed, and of a run of no tests, beside
 // XCTest's count of none.
@@ -45,16 +33,14 @@ var swiftTestsBuriedIssue = "◇ Test run started.\n◇ Test aBuriedFailure() st
 	"✘ Test aBuriedFailure() failed after 0.001 seconds with 1 issue.\n" + strings.Repeat("note: unrelated\n", 70) +
 	"✘ Test run with 1240 tests in 110 suites failed after 147.000 seconds with 1 issue.\n"
 
-// withSwiftTests gives the fixture a swift that is swiftTestsStandIn, first on its path, answering reply, and, with
-// manifest, commits a Swift package on worktree a's head: its Package.swift, a source, and the Package.resolved whose
-// set is installed (withSwiftPackage). It returns the environment every job of the test adds: the tests' Swift
-// toolchain asked of stand-in tools (standInSwiftTools), so the Swift tests' key has a toolchain to read.
+// withSwiftTests gives the fixture a swift first on its path that is this test binary standing in for the Swift
+// tests' swift (swiftStandInTests), answering reply, and, with manifest, commits a Swift package on worktree a's
+// head: its Package.swift, a source, and the Package.resolved whose set is installed (withSwiftPackage). It returns
+// the environment every job of the test adds: the stand-in's kind, and the tests' Swift toolchain asked of stand-in
+// tools (standInSwiftTools), so the Swift tests' key has a toolchain to read.
 func (fixture *integrateJobFixture) withSwiftTests(manifest bool, reply string) []string {
 	fixture.test.Helper()
-	if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "swift"),
-		[]byte(swiftTestsStandIn), 0o755); writeError != nil {
-		fixture.test.Fatal(writeError)
-	}
+	linkThisTestBinary(fixture.test, filepath.Join(filepath.Dir(fixture.log), "swift"))
 	fixture.reply("swift.reply", reply)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	if manifest {
@@ -65,7 +51,8 @@ func (fixture *integrateJobFixture) withSwiftTests(manifest bool, reply string) 
 			"Alpha.swift"), "let alpha = 1\n")
 		fixture.withSwiftPackage(true)
 	}
-	return []string{swiftPathVariable + "=" + standInSwiftTools(fixture.test, true)}
+	return []string{swiftStandInSetting(swiftStandInTests), swiftPathVariable + "=" + standInSwiftTools(fixture.test,
+		true)}
 }
 
 // swiftTestsCalls is how many times the stand-in swift ran.
@@ -226,5 +213,50 @@ func TestTheSwiftTestsCheckNothingInATreeWithNoSwiftPackage(test *testing.T) {
 	}
 	if want := "no " + swiftTestsManifest + " here, so no Swift tests to run"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	}
+}
+
+// Every swift the fixture installs is this test binary, never a script, so a test that asks for swift starts no
+// program but its own (servedSwiftStandIn): the swift on the fixture's path is this binary, under withSwiftTests and
+// under withMarkingSwift, and the environment each returns names the stand-in it is, once.
+func TestTheSwiftStandInsAreThisTestBinary(test *testing.T) {
+	test.Parallel()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	this, statError := os.Stat(executable)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	fixture := newIntegrateJobFixture(test)
+	swift := filepath.Join(filepath.Dir(fixture.log), "swift")
+	for _, row := range []struct {
+		name    string
+		install func() []string
+		kind    swiftStandInKind
+	}{
+		{"withSwiftTests", func() []string { return fixture.withSwiftTests(false, swiftTestsPassing) },
+			swiftStandInTests},
+		{"withMarkingSwift", func() []string { return fixture.withMarkingSwift(swiftTestsPassing) },
+			swiftStandInMarking},
+	} {
+		environment := row.install()
+		installed, installedError := os.Stat(swift)
+		if installedError != nil {
+			test.Fatalf("%s installed no swift: %v", row.name, installedError)
+		}
+		if !os.SameFile(installed, this) {
+			test.Errorf("the swift %s installs at %s isn't this test binary, %s", row.name, swift, executable)
+		}
+		kinds := []string{}
+		for _, variable := range environment {
+			if kind, found := strings.CutPrefix(variable, swiftStandInVariable+"="); found {
+				kinds = append(kinds, kind)
+			}
+		}
+		if !slices.Equal(kinds, []string{string(row.kind)}) {
+			test.Errorf("%s hands the job the stand-in kinds %q, want %s alone", row.name, kinds, row.kind)
+		}
 	}
 }
