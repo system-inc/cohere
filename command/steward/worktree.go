@@ -177,7 +177,11 @@ func namedWorktreePath(name string) (string, string, int) {
 // checkoutOfMain is the worktree that has main checked out, beside which every named worktree is made and from whose
 // submodule repositories each copies its own submodules (copySubmodules).
 func checkoutOfMain(worktree string) (string, error) {
-	listing, gitOutputError := gitOutput(worktree, "worktree", "list", "--porcelain")
+	common, commonError := commonGitDirectory(worktree)
+	if commonError != nil {
+		return "", commonError
+	}
+	listing, gitOutputError := registeredGitOutput(common, worktree, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
 		return "", fmt.Errorf("listing the repository's worktrees: %w", gitOutputError)
 	}
@@ -200,10 +204,17 @@ func checkoutOfMain(worktree string) (string, error) {
 // fails is refused in git's words: a worktree checked out at a base that may be stale is what this verb exists to stop.
 // A nonzero code is the exit code of a failure it has said.
 func fetchOriginMain(mainCheckout string) (string, int) {
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", commonError)
+		return "", 1
+	}
 	// Submodules are not fetched here: copySubmodules fetches a submodule's pin into its repository only when it
 	// copies or moves that submodule and the repository lacks it. The refspec is spelled out so origin/main moves
-	// even where the remote's configuration names none.
-	if output, gitCombinedError := gitCombined(
+	// even where the remote's configuration names none. A fetch reads every worktree the repository registers, so it
+	// holds them.
+	if output, gitCombinedError := registeredGitCombined(
+		common,
 		mainCheckout,
 		"-c",
 		"fetch.recurseSubmodules=false",
@@ -231,14 +242,13 @@ func fetchOriginMain(mainCheckout string) (string, int) {
 // createNamedWorktree adds a worktree at base, origin/main's commit, each of its submodules at the pin it names, linked
 // to the shared checkout or, when own, copied (copySubmodules).
 func createNamedWorktree(mainCheckout string, path string, base string, own bool) int {
-	if output, gitCombinedError := gitCombined(
-		mainCheckout,
-		"worktree",
-		"add",
-		"--detach",
-		path,
-		base,
-	); gitCombinedError != nil {
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", commonError)
+		return 1
+	}
+	if output, gitCombinedError := addRegisteredWorktree(common, mainCheckout, nil, path, base,
+		false); gitCombinedError != nil {
 		fmt.Fprintf(streams.Errors, "steward: adding a worktree at %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
 	}
@@ -448,7 +458,11 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 // Both sides are compared with symlinks resolved, since git may record a path through /private where the
 // caller's has /tmp.
 func isWorktreeOf(mainCheckout string, path string) (bool, error) {
-	listing, gitOutputError := gitOutput(mainCheckout, "worktree", "list", "--porcelain")
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		return false, commonError
+	}
+	listing, gitOutputError := registeredGitOutput(common, mainCheckout, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
 		return false, fmt.Errorf("listing the repository's worktrees: %w", gitOutputError)
 	}
@@ -471,7 +485,8 @@ func isWorktreeOf(mainCheckout string, path string) (bool, error) {
 // asked of the repository by its git directory, so it reads the same wherever the checkout of main holds the
 // submodule. Both sides are compared with symlinks resolved, as isWorktreeOf compares them.
 func isCopiedFrom(repository string, path string) (bool, error) {
-	listing, gitOutputError := gitOutput("", "--git-dir="+repository, "worktree", "list", "--porcelain")
+	listing, gitOutputError := registeredGitOutput(repository, "", "--git-dir="+repository, "worktree", "list",
+		"--porcelain")
 	if gitOutputError != nil {
 		return false, fmt.Errorf("listing the worktrees of %s: %w", repository, gitOutputError)
 	}
@@ -633,8 +648,8 @@ func copyWorktreeSubmodule(repository string, worktree string, link project.Gitl
 			}
 			// A clean copied checkout the hand didn't ask for, moveCopiedSubmodule's checks passed: retired, and
 			// linked in its place.
-			if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "remove",
-				directory); gitCombinedError != nil {
+			if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository,
+				"worktree", "remove", directory); gitCombinedError != nil {
 				return fmt.Errorf("retiring %s's own copy %s for the shared checkout: %w\n%s", worktree, directory,
 					gitCombinedError, output)
 			}
@@ -658,8 +673,8 @@ func copyWorktreeSubmodule(repository string, worktree string, link project.Gitl
 	// worktree's registration and leaves its copy's, and git then refuses the path as "missing but already
 	// registered". directory is this worktree's own and was found empty or taken out above, so the registration is its
 	// own too. A detached add names no branch, so --force overrides nothing else.
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "add", "--quiet", "--force",
-		"--detach", directory, link.Pin); gitCombinedError != nil {
+	if output, gitCombinedError := addRegisteredWorktree(repository, "", []string{"--git-dir=" + repository},
+		directory, link.Pin, true); gitCombinedError != nil {
 		return fmt.Errorf("copying %s at %s from %s: %w\n%s", directory, shortCommit(link.Pin), repository,
 			gitCombinedError, output)
 	}
@@ -726,8 +741,8 @@ func submoduleHoldsPin(repository string, link project.Gitlink) error {
 		link.Pin+"^{commit}"); gitOutputError == nil {
 		return nil
 	}
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "fetch", "--quiet", "origin",
-		link.Pin); gitCombinedError != nil {
+	if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository, "fetch", "--quiet",
+		"origin", link.Pin); gitCombinedError != nil {
 		return fmt.Errorf("%s holds no %s, the pin, and fetching it from its origin failed: %w\n%s", repository,
 			shortCommit(link.Pin), gitCombinedError, output)
 	}
@@ -862,8 +877,8 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 		}
 	}
 	for directory, repository := range copied {
-		if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "remove",
-			directory); gitCombinedError != nil {
+		if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository, "worktree",
+			"remove", directory); gitCombinedError != nil {
 			fmt.Fprintf(streams.Errors, "steward: retiring %s from %s: %v\n%s\n", directory, repository,
 				gitCombinedError, output)
 			putBackSubmodules(mainCheckout, path)
@@ -879,12 +894,20 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 	// Read while the worktree's .gitmodules is still there, and after its links went: a pin only this worktree linked
 	// is retired once old enough.
 	retireUnlinkedSharedSubmodules(mainCheckout, path)
-	if output, gitCombinedError := gitCombined(mainCheckout, "worktree", "remove", path); gitCombinedError != nil {
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		putBackSubmodules(mainCheckout, path)
+		fmt.Fprintf(streams.Errors, "steward: %v\n", commonError)
+		return 1
+	}
+	if output, gitCombinedError := registeredGitCombined(common, mainCheckout, "worktree", "remove",
+		path); gitCombinedError != nil {
 		putBackSubmodules(mainCheckout, path)
 		fmt.Fprintf(streams.Errors, "steward: removing %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
 	}
-	if output, gitCombinedError := gitCombined(mainCheckout, "worktree", "prune"); gitCombinedError != nil {
+	if output, gitCombinedError := registeredGitCombined(common, mainCheckout, "worktree",
+		"prune"); gitCombinedError != nil {
 		fmt.Fprintf(
 			streams.Errors,
 			"steward: removed %s, and pruning the repository's worktrees failed: %v\n%s\n",
@@ -919,8 +942,8 @@ func pruneSubmoduleRepositories(repositories map[string]string) {
 		if _, statError := os.Stat(repository); statError != nil {
 			continue
 		}
-		if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "prune",
-			"--expire="+expire); gitCombinedError != nil {
+		if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository, "worktree",
+			"prune", "--expire="+expire); gitCombinedError != nil {
 			fmt.Fprintf(streams.Errors, "steward: pruning the worktrees of %s: %v\n%s\n", repository, gitCombinedError,
 				output)
 		}
