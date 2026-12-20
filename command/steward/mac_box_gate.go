@@ -8,10 +8,10 @@ import (
 )
 
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
-// gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
-// feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
-// it from there. The integrate job copies its tree itself (macBoxCopiedTreeLine), and the script now tests only a tree
-// the integrate job copied; the house mirrors are what `steward measure` reads on Shackler (performance.go).
+// gate box ran when a landing's tests went to one of our Macs through Loom's gap (#rr818c8): the commit went into
+// Loom's feed, Operations' bridge carried it to each of our Macs' root-owned /opt/loom-mirrors/cohere.git, and the box
+// fetched it from there. The integrate job copies its tree itself (macBoxCopiedTreeLine), and the script now tests only
+// a tree the integrate job copied; our mirrors are what `steward measure` reads on Shackler (performance.go).
 
 // The Mac's mirrors, which Operations' bridge fills; the words a box refuses with when hers lacks the commit; the one
 // directory the box's script works in, under loom's home; and the configuration file it names the mirrors safe in.

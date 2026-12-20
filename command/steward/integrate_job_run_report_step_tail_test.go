@@ -102,7 +102,7 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 }
 
 // A step's last lines are at most reportFailureLinesMost, its last, each cut to reportTextBounds.line, and those
-// holding a house path among them are left out and counted in the message.
+// holding a machine path among them are left out and counted in the message.
 func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	test.Parallel()
 	said := []string{}
@@ -125,7 +125,7 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	}
 }
 
-// A first failure's message is a public comment's text, so each line of it holding a house path is left out, and the
+// A first failure's message is a public comment's text, so each line of it holding a machine path is left out, and the
 // message says how many were, and how many of its lines were, at every schema (#550).
 func TestAFirstFailuresMessageLeavesOutMachinePaths(test *testing.T) {
 	test.Parallel()

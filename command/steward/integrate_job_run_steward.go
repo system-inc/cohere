@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/steward-go/source/steward"
 )
 
-// cohere's steward as the house's steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows
+// cohere's steward as our steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows
 // one contract, its commands, their steps, their report and their exit codes, on a library per language, and cohere's
 // verify, the integrate job Loom's runner runs on every pull request, is the Go library's first user. Its steps are the
 // integrate job's own, each one job.step of today's name and work; the library orders them, writes their report, which

@@ -219,8 +219,8 @@ func TestAKeyNamesAPathFromTheTreeOrGosRoot(test *testing.T) {
 	}
 }
 
-// A root a key can't name gets no key, and one reached through a link is keyed as such (#zbaxvhs): a segment go or the
-// house's walks treat apart, a space, a quote or a byte outside ASCII refuse it, as given or by its real path, since
+// A root a key can't name gets no key, and one reached through a link is keyed as such (#zbaxvhs): a segment go or our
+// walks treat apart, a space, a quote or a byte outside ASCII refuse it, as given or by its real path, since
 // code that reads the root's own path could answer otherwise at another place; Shackler's tree is keyed; and a root
 // behind a link, as /var and /tmp are on macOS, names its shape apart from one reached directly, so a reader comparing
 // a path with its real path or with git's never shares a key across the two.

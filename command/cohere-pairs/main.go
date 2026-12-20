@@ -3,7 +3,7 @@
 // It is one command so a Loom job, which copies a cohere commit to a machine and runs one command there, can measure a
 // pair with nothing else running. It runs the same on two roads:
 //
-//	# A house box (Pupa, Home): from a cohere checkout, with clones adamic and loom under one directory.
+//	# One of our boxes (Pupa, Home): from a cohere checkout, with clones adamic and loom under one directory.
 //	GOWORK=off go build -buildvcs=false -o cohere-pairs ./command/cohere-pairs
 //	./cohere-pairs --prepare --base <sha> --corpora <directory> --out <new directory>
 //	./cohere-pairs --base <sha> --corpora <directory> --out <new directory> [--rounds 3]

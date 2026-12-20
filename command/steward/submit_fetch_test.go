@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Submit's fetch works in a worktree whose TypeScript links to another checkout, as most of the house's do (#xg8w9hk):
+// Submit's fetch works in a worktree whose TypeScript links to another checkout, as most of ours do (#xg8w9hk):
 // submit's first run, on its own head, was refused by git's recursion into the submodule, "expected submodule path
 // 'TypeScript' not to be a symbolic link", once origin's main had moved the submodule's pin. The fixture is that shape:
 // a checkout whose submodule is copied, a worktree of it whose TypeScript is a link to the checkout's, and origin's

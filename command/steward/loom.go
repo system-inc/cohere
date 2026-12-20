@@ -8,10 +8,10 @@ import (
 
 // loomStandInVariable names a command run in place of ahra for a test, called with ahra's own arguments: the
 // measurement's push (`loom push --feed <sha> ...`) and gap (`loom gap --box Shackler ...`), as `steward measure`
-// runs them (performance.go). Unset, the house's ahra runs.
+// runs them (performance.go). Unset, our ahra runs.
 const loomStandInVariable = "COHERE_DEV_LOOM"
 
-// loomCommand is ahra run with arguments: the stand-in loomStandInVariable names, in the worktree, or the house's ahra
+// loomCommand is ahra run with arguments: the stand-in loomStandInVariable names, in the worktree, or our ahra
 // from its own checkout.
 func loomCommand(worktree string, arguments ...string) (*exec.Cmd, error) {
 	if standIn := os.Getenv(loomStandInVariable); standIn != "" {

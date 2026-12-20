@@ -12,7 +12,7 @@ import (
 
 // A measurement's record renders as its JSON, four spaces to a level and a newline at its end, and reads back field for
 // field, both as a plain decode, which is how Loom reads it, and through readPerformanceBaseline, as the next job reads
-// the record Loom hands it. Its bytes are the record's alone, never the house format's, whose options are a rule set
+// the record Loom hands it. Its bytes are the record's alone, never the standard format's, whose options are a rule set
 // steward never installs (#fhsb5ay).
 func TestAMeasurementsRecordReadsBackFieldForField(test *testing.T) {
 	test.Parallel()

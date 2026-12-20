@@ -185,7 +185,7 @@ func TestTheMeasureVerbResolvesTheReferenceTag(test *testing.T) {
 // The integrate job resolves the reference's tag before its measurement's script runs, in the history alone, which
 // Loom's runner copied (#kc2fw7y), and never trusts it. A tag that peels to another commit refuses, naming both; one
 // the history doesn't hold refuses as the road's gap, naming the history and whether it exists, and never as a red of
-// the merge, even when the house's mirror holds it. With performanceReferenceVariable unset, as in production, a
+// the merge, even when our mirror holds it. With performanceReferenceVariable unset, as in production, a
 // missing tag refuses in the same words. Each refusal runs no script, and is a measurement that failed, which holds
 // nothing back (#pxdcbdv): the merge integrates with no performance line.
 func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
@@ -218,7 +218,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
 				"owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
-		{name: "the house's mirror alone holds the tag", moveTag: func(fixture *integrateJobFixture) string {
+		{name: "our mirror alone holds the tag", moveTag: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+tag)
 			macMirror := filepath.Join(fixture.macMirrors, "cohere.git")
 			fixture.git(fixture.repository, "init", "-q", "--bare", macMirror)

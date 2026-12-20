@@ -12,7 +12,7 @@ import (
 const processNoun = "processes"
 
 // errorUnbounded says why a bounded run is refused here: it counts processes and holds them to a limit as
-// macOS and Linux do, the machines the house develops and tests on.
+// macOS and Linux do, the machines we develop and test on.
 var errorUnbounded = errors.New("a bounded run runs on macOS and Linux, which count an account's processes")
 
 // backstopFactor is unused here, where a bounded run is refused.

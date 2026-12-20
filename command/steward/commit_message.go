@@ -18,7 +18,7 @@ import (
 // its merges of main included, stays one hop off main's line, and the line reads as one landing per unit. The
 // integrate job writes the landing's whole message (landingLines), and Loom's finisher makes the commit from it.
 //
-// A landing's commits are held to the subject the house writes, `area: what changed (#task)`, up to
+// A landing's commits are held to the subject we write, `area: what changed (#task)`, up to
 // subjectLimit characters, the story in the body, since those subjects are what a reader of the branch sees.
 
 // subjectLimit is the longest subject a landing or any commit it brings may have.
@@ -170,7 +170,7 @@ func nearestArea(vocabulary map[string]bool, area string) string {
 	return names[0]
 }
 
-// checkSubjects refuses a landing whose commits break the house's subject: one over subjectLimit characters,
+// checkSubjects refuses a landing whose commits break our subject convention: one over subjectLimit characters,
 // or, for a commit that is not a merge, one without an area the vocabulary holds before its colon. Every
 // commit that breaks it is named, with its subject and why, so one refusal says everything to fix.
 func checkSubjects(commits []branchCommit, vocabulary map[string]bool) error {

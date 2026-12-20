@@ -30,7 +30,7 @@ func typeScriptGitmodules(path string) string {
 
 // A merge whose .gitmodules holds the compiler at libraries/typescript_go has it copied there, never at TypeScript: the
 // first job copies it afresh from the TypeScript the runner copied into the job's own tree, found where that tree's own
-// .gitmodules file holds it, so the house's mirror is never borrowed, and keeps it there; the next job moves the kept
+// .gitmodules file holds it, so our mirror is never borrowed, and keeps it there; the next job moves the kept
 // files onto the next merge with the compiler's nested beneath libraries, left as they were kept, but for a .git the
 // last job planted in TypeScript's tracked library, which TypeScript's proof removes and the account names (#4ve2x0b),
 // while TypeScript's own .git, the gitlink's in cohere's checkout, stays for its settle.
@@ -75,7 +75,7 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 		"TypeScript.git", "objects", "info", "alternates")))
 	if strings.Contains(alternates, fixture.macMirrors) {
-		test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
+		test.Errorf("the job's TypeScript.git borrows ours though its own was copied:\n%s", alternates)
 	}
 	// As Shackler's runner wipes the job's home but its caches, so only the kept tree outlives the job.
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {

@@ -124,8 +124,8 @@ func TestARedSelfChecksOneFindingIsSaidSo(test *testing.T) {
 }
 
 // A finding's absolute path is read against the tree as given and with its links resolved, so each line names its
-// file relative to the tree either way; a path outside the tree under a house is left out of the lines and counted in
-// the message, and a message split across lines is said on one.
+// file relative to the tree either way; a path outside the tree under a machine path is left out of the lines and
+// counted in the message, and a message split across lines is said on one.
 func TestASelfCheckFindingsPathIsSaidRelativeToTheTree(test *testing.T) {
 	test.Parallel()
 	job, _ := selfCheckRedJob(test)
@@ -313,7 +313,7 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 		test.Fatalf("the copy exited %d, copied %t, its gap %q:\n%s", code, job.copied, gap, said)
 	}
 	if holdsMachinePath(gap) {
-		test.Fatalf("the test's own scratch is under a house, so the gap is never said: %q", gap)
+		test.Fatalf("the test's own scratch is under a machine path, so the gap is never said: %q", gap)
 	}
 	wantFirstFailure(
 		test,
@@ -324,14 +324,14 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	)
 }
 
-// A refusal sentence naming the house's stores, as production's pin gap does, is still said: each word holding a house
+// A refusal sentence naming our stores, as production's pin gap does, is still said: each word holding a machine
 // path reads `…/` and its last element, and the rest of the sentence is kept. The line itself, which says the paths
 // whole, is left out of the lines and counted.
 func TestAStepsRefusalUnderAMachinePathSaysItsSentence(test *testing.T) {
 	test.Parallel()
 	var account bytes.Buffer
 	refusal := "the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 is in none of the object stores " +
-		"the job's TypeScript.git borrows: %s/history/TypeScript.git/objects (missing), %s/house/TypeScript.git/" +
+		"the job's TypeScript.git borrows: %s/history/TypeScript.git/objects (missing), %s/mirrors/TypeScript.git/" +
 		"objects/ (present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
 		"(#qt2bbyx), so this is the road's to fix and never a red of this merge"
 	mirrors := loomMachinePaths[2] + "-mirrors"

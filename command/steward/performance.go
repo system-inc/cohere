@@ -25,7 +25,7 @@ import (
 )
 
 // Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".
-// After the gate passes and before the landing is made, cohere-go is run on Shackler, the quiet house Mac that holds
+// After the gate passes and before the landing is made, cohere-go is run on Shackler, the quiet Mac of ours that holds
 // numbers of record, and what it measured is a record, the JSON performanceFile, read against the baseline, main's last
 // landed record. The record lives beside main, never in its tree (#6v8r4nn, Kirk's ruling): the integrate job prints
 // it on its last lines (landingLines), Loom keeps it by main's commit, and Loom hands the next job its baseline in
@@ -1802,7 +1802,7 @@ func buildNamed(tools performanceTools) string {
 	return how + " with " + tools.Go
 }
 
-// renderPerformance is the record's bytes: its JSON, indented four spaces and ending in a newline. Not the house
+// renderPerformance is the record's bytes: its JSON, indented four spaces and ending in a newline. Not the standard
 // format, which reads the format block of a rule set steward never installs (#fhsb5ay): the record lives off the
 // tree (#6v8r4nn), on the job's log and `steward measure`'s output, and Loom parses it as JSON, so no format check
 // reads its bytes.

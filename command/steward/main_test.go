@@ -78,7 +78,7 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 	wrapper := cohereDevBinary(test)
 	// A go that logs when it starts and ends, on the front of the path. The first to start leaves a mark, which
 	// only a run holding the slot reaches, so the second run starts once the first holds it. A fixed stagger
-	// instead lost the race under the house's load, where the second run's process could start first and take
+	// instead lost the race under our load, where the second run's process could start first and take
 	// the slot. The first then holds the slot until the second has said it waits, an event rather than a sleep a
 	// loaded machine can outrun, or until the second's go has started beside it, which is the overlap the log
 	// shows. The count only keeps a run whose waiter never speaks from hanging the test, about ten minutes.
@@ -309,7 +309,7 @@ func printOwnNiceness(test *testing.T) {
 
 // A run makes itself nice, so the go command and test binaries it starts inherit it and yield the machine
 // to a person; --full-priority keeps the priority it was started with, for a timed measurement, and never
-// reaches go test (#2qc6j8g). Shown at nice 19 through COHERE_DEV_NICENESS, since the house runs its tests
+// reaches go test (#2qc6j8g). Shown at nice 19 through COHERE_DEV_NICENESS, since we run our tests
 // at nice 10 already, where a run that failed to lower itself would look the same as one that did. Each nice is read
 // in process (process_reading), never through ps, which is setuid on macOS and refused in an integrate job's sandbox,
 // so the stand-in go is this test binary, run as niceHelperVariable says.

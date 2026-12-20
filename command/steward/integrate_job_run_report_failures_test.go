@@ -42,7 +42,7 @@ type schemaSevenReport struct {
 // Loom's schema 7 grammar, written out here rather than read from the job's own, so the report is held to the reader's
 // (the team lead's word of Loom's reader on #20xf3gz): failedStep's step and check from closed lists, a failure's part
 // one of its words or a plain shard's place, at most 20 failures and 20 tests apiece, failuresMore said only above 0,
-// and at most 30 lines of at most 400 characters, none holding a house path.
+// and at most 30 lines of at most 400 characters, none holding a machine path.
 var (
 	loomFailedSteps  = []string{"preflight", "copy", "build", "measure", "tests", "checks", "none"}
 	loomFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
@@ -98,7 +98,7 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 	}
 	for _, line := range report.FirstFailure.Lines {
 		if utf8.RuneCountInString(line) > loomFailureLength || loomHoldsMachinePath(line) {
-			return errors.New("firstFailure holds a line past 400 characters or holding a house path")
+			return errors.New("firstFailure holds a line past 400 characters or holding a machine path")
 		}
 	}
 	return nil
@@ -362,10 +362,10 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 	}
 }
 
-// A failure names at most reportFailureTestsMost tests and counts the rest, a test whose name holds a house path among
-// them; the first failure's lines are at most reportFailureLinesMost, each cut to its bound, and a line holding a house
-// path is left out. A -v run's lines, printed before its result, are its test's as well. A test whose name Loom
-// doesn't take, a backtick in it, is counted as one holding a house path is. Failures past reportFailuresMost are
+// A failure names at most reportFailureTestsMost tests and counts the rest, a test whose name holds a machine path
+// among them; the first failure's lines are at most reportFailureLinesMost, each cut to its bound, and a line holding a
+// machine path is left out. A -v run's lines, printed before its result, are its test's as well. A test whose name Loom
+// doesn't take, a backtick in it, is counted as one holding a machine path is. Failures past reportFailuresMost are
 // counted in failuresMore, and the module's own package is named `.`.
 func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	test.Parallel()

@@ -26,7 +26,7 @@ import (
 // names none (wholeTreeRootShape). What the machine is beyond its tools is keyed by its operating system's build, host;
 // the job's sandbox, the account and the file system's case are not, on purpose: the read proof holds every read a
 // reader makes to what its key vouches for, all of it under the tree, the temporary root and the tools' own roots,
-// which no sandbox the house runs denies, so a pass proven outside Shackler's sandbox read nothing there it would be
+// which no sandbox we run denies, so a pass proven outside Shackler's sandbox read nothing there it would be
 // refused. What it doesn't hold is a write: a reader writing outside its temporary root could pass on a Mac and be
 // refused in the sandbox, and no whole tree reader writes outside it. Each part is one input:
 //

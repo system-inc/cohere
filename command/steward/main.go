@@ -1,4 +1,4 @@
-// Command steward runs the house's heavy Go work within the machine's budget (#3kr3x59, #qhg0ntb).
+// Command steward runs our heavy Go work within the machine's budget (#3kr3x59, #qhg0ntb).
 //
 //	go run ./command/steward test ./...            every package: the landing gate
 //	go run ./command/steward test ./internal/edit  one package
@@ -111,7 +111,7 @@ func runCommandLine() int {
 		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
 	case "describe", "explain":
-		// What cohere checks and needs (describe), or a report in plain words (explain), as the house's steward
+		// What cohere checks and needs (describe), or a report in plain words (explain), as our steward
 		// contract says them. Neither runs a step, so neither needs a job.
 		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "release":

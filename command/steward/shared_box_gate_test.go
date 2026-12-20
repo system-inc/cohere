@@ -412,7 +412,8 @@ func TestTheIntegrateJobsTestsRunOnThePathAProofsRowNames(test *testing.T) {
 	test.Parallel()
 	const proofRowPath = "/Applications/Xcode.app/Contents/Developer/usr/bin:/opt/loom-tools/go1.27.5/bin:" +
 		"/opt/loom-tools/node-v24.19.0/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-	// The git the integrate job runs on a Mac whose developer directory is Xcode's (realGit), as every house Mac's is.
+	// The git the integrate job runs on a Mac whose developer directory is Xcode's (realGit), as it is on every one of
+	// our Macs.
 	git := "/Applications/Xcode.app/Contents/Developer/usr/bin/git"
 	if path := integrateJobTestsPath(git); path != proofRowPath {
 		test.Errorf("the integrate job's tests run on %q, and a proof's row names %q", path, proofRowPath)

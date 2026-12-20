@@ -34,7 +34,7 @@ import (
 // own (integrateJobGit), never macOS's shim. It reads the merge from the history Loom's runner copies for the job,
 // which STEWARD_GIT_REPOSITORY names, and copies the merge's tree under its scratch; the library's FirstParent step
 // has already held the merge's first parent to the base the runner names, STEWARD_BASE_COMMIT. Its
-// steps are cohere's verify as the house's steward contract declares it (cohereProject,
+// steps are cohere's verify as our steward contract declares it (cohereProject,
 // integrate_job_run_steward.go), run in order by the steward library, which writes their report, each step's end,
 // seconds and outcome in it, and the first refusal stops it:
 //
@@ -103,7 +103,7 @@ const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
 // library reads, and TypeScript.git is read beside it.
 const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
 
-// integrateJobMacMirrors are the house's mirrors, whose objects the integrate job's own borrow after the history's,
+// integrateJobMacMirrors are our mirrors, whose objects the integrate job's own borrow after the history's,
 // for TypeScript pins root copies there at a job's start (#qt2bbyx, road (ii)). The merge is never read from them, nor
 // is the measurement's reference tag, which the runner copies into the history alone (#kc2fw7y).
 // integrateJobMacMirrorsVariable names others in their place, for a test.
@@ -849,7 +849,7 @@ func (job *integrateJobRun) fillPreflight() (string, int) {
 // dangling, and reads its tree.
 func (job *integrateJobRun) reachMerge() int {
 	// TypeScript borrows the history's moved pin, copied as TypeScript.git beside the history's repository, and the
-	// job's own copied TypeScript, main's pin, and only when the job's own can't be found the house's mirror, for the
+	// job's own copied TypeScript, main's pin, and only when the job's own can't be found our mirror, for the
 	// measurement's reference's pin (integrateJobMacMirrors).
 	macMirrors := settingOr(integrateJobMacMirrorsVariable, integrateJobMacMirrors)
 	typeScriptObjects := []string{filepath.Join(filepath.Dir(job.historyRepository), "TypeScript.git", "objects")}
@@ -874,9 +874,9 @@ func (job *integrateJobRun) reachMerge() int {
 		fmt.Fprintf(job.errorStream, "steward: carrying the history's shallow file: %v\n", shallowError)
 		return 1
 	}
-	// What it judges is checked in the history itself, never through the job's repository, whose house objects could
-	// vouch for a commit the runner never copied. The history is root's, and git refuses another owner's repository
-	// unless safe.directory names it, as it is named here, symlinks resolved as git resolves the path.
+	// What it judges is checked in the history itself, never through the job's repository, whose objects from our
+	// mirrors could vouch for a commit the runner never copied. The history is root's, and git refuses another owner's
+	// repository unless safe.directory names it, as it is named here, symlinks resolved as git resolves the path.
 	if _, lookError := job.historyGit("cat-file", "-e", job.merge+"^{commit}"); lookError != nil {
 		judged := "merge " + job.merge + " of two parents"
 		if job.options.Fill {
@@ -909,7 +909,7 @@ func (job *integrateJobRun) historyGit(arguments ...string) (string, error) {
 	return trustedGit(job.historyRepository, arguments...)
 }
 
-// trustedGit runs git in repository, which another account may own, as the history and the house's mirrors are: git
+// trustedGit runs git in repository, which another account may own, as the history and our mirrors are: git
 // refuses another owner's repository unless safe.directory names it, so it is named for this one call, symlinks
 // resolved as git resolves the path.
 func trustedGit(repository string, arguments ...string) (string, error) {
@@ -1147,7 +1147,7 @@ func (job *integrateJobRun) copyTree() (string, int) {
 }
 
 // typeScriptPinGap is empty when the job's TypeScript.git reaches pin's commit through the stores it borrows
-// (reachMerge), git following each store's own alternates on, as a history that borrows the house's mirror is copied.
+// (reachMerge), git following each store's own alternates on, as a history that borrows our mirror is copied.
 // Or else it is the gap naming pin and each store with whether it exists: Loom's runner copies the pin into those
 // stores at a job's start (#qt2bbyx, road (ii)), so a pin none holds is the road's to fix, never a red of the merge.
 func (job *integrateJobRun) typeScriptPinGap(pin string) string {
@@ -1198,7 +1198,7 @@ func carryShallow(history string, repository string) error {
 	return os.WriteFile(filepath.Join(repository, "shallow"), shallow, 0o644)
 }
 
-// makeIntegrateJobMirrors makes the mirrors the integrate job's scripts read in place of the house's (macBoxMirrors),
+// makeIntegrateJobMirrors makes the mirrors the integrate job's scripts read in place of ours (macBoxMirrors),
 // in directory: cohere.git, a bare repository borrowing each of cohereObjects that exists, in order, through git's
 // alternates, and TypeScript.git, borrowing each of typeScriptObjects that exists. Nothing is copied. Both are kept
 // across jobs, and each job writes their borrowing anew. The history is the job's and read-only to it, so the scripts
@@ -1810,7 +1810,7 @@ func (job *integrateJobRun) landingMessageOf() string {
 }
 
 // withIntegrateJobMirrors is script with its mirror line, macBoxMirrorLine, naming the integrate job's mirrors in place
-// of the house's, read once, without waiting: the integrate job makes them itself just before.
+// of ours, read once, without waiting: the integrate job makes them itself just before.
 func withIntegrateJobMirrors(script string, mirrors string) (string, error) {
 	return replacedOnce(script, macBoxMirrorLine, "mirrors="+shellQuoted(mirrors)+"; tries=1; pause=0")
 }

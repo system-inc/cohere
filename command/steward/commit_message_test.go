@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// A landing whose commits break the house's subject is refused, naming each commit, its subject and why: over 72
+// A landing whose commits break our subject convention is refused, naming each commit, its subject and why: over 72
 // characters, no area, or an area that names no folder or top-level file in the tree, with the one it likely meant.
 // A merge needs no area but is held to the length. A branch that names no task, or two, is refused unless one is
 // given, and several commits need a message. The integrate job's preflight reads them so (integrateJobPreflight).
@@ -85,12 +85,12 @@ func TestALandingRefusesSubjectsWeDoNotWrite(test *testing.T) {
 		})
 	}
 
-	// The control: the same branch, its subject the house's and its task and message given, makes its subject.
+	// The control: the same branch, its subject in our shape and its task and message given, makes its subject.
 	fixture := newRepositoryFixture(test)
 	fixture.git(fixture.worktree("a"), "merge", "-q", "--no-edit", "-m", "Merge main", "main")
 	subject, refused := subjectOf(fixture, landingOptions{Task: "other1", Message: "a.txt added"})
 	if refused != "" || subject != "Land #other1: a.txt added" {
-		test.Errorf("a landing in the house's shape made the subject %q, refused %q, want the task and message given",
+		test.Errorf("a landing in our shape made the subject %q, refused %q, want the task and message given",
 			subject, refused)
 	}
 }

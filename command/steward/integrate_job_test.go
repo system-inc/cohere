@@ -33,7 +33,7 @@ import (
 // measure; the history, a directory holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge
 // is put in, as Loom's runner copies it (#tbtmxpd), though whole where the runner's is shallow at main, and holding the
 // measurement's reference's tag at reference, main's first commit, standing for the commit no test's repository can
-// hold (performanceReferenceVariable); the house's mirrors, an empty directory the job reads in place of the house's;
+// hold (performanceReferenceVariable); our mirrors, an empty directory the job reads in place of ours;
 // the job's own tree, a directory with no history; go stood in for by one that records each call and lists the
 // module's packages; cohere on the tree by a clean run, keeping its arguments one a line in cohereArguments and the
 // installed Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two scripts, by
@@ -1223,7 +1223,7 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 }
 
 // A merge its history doesn't hold ends the run not now, in the library's FirstParent, saying the runner's copy of the
-// history is behind it, though the house's mirrors hold it: the merge is read from the history alone, so the house's
+// history is behind it, though our mirrors hold it: the merge is read from the history alone, so our mirrors'
 // objects, which the job's own cohere.git borrows after the history's for the measurement's reference
 // (integrateJobMacMirrors), never vouch for a merge the runner didn't copy. Nothing is copied, measured or tested.
 func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
@@ -1249,7 +1249,7 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	}
 }
 
-// The job's own cohere.git borrows the history's objects first and the house's after them, which the measurement's
+// The job's own cohere.git borrows the history's objects first and ours after them, which the measurement's
 // reference reads (integrateJobMacMirrors), so the merge, which the history holds, is read from the history.
 func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheMacMirrors(test *testing.T) {
 	test.Parallel()
@@ -1267,7 +1267,7 @@ func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheMacMirrors(test *testing
 		"cohere.git", "objects", "info", "alternates")))
 	if want := filepath.Join(fixture.historyRepository(), "objects") + "\n" + filepath.Join(macMirror, "objects") +
 		"\n"; alternates != want {
-		test.Errorf("the job's cohere.git borrows %q, want the history's objects, then the house's: %q", alternates,
+		test.Errorf("the job's cohere.git borrows %q, want the history's objects, then ours: %q", alternates,
 			want)
 	}
 }
@@ -1275,7 +1275,7 @@ func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheMacMirrors(test *testing
 // The merge's TypeScript is copied at the pin it records (#tbtmxpd): a pin the merge moves from the history's
 // TypeScript.git, which holds it alone, and a pin it doesn't move from the TypeScript the runner copied into the job's
 // own tree at main's pin, whose `.git` is a directory, a file naming one, or a worktree's file whose commondir names
-// its repository. The house's TypeScript mirror is borrowed only when the job's tree holds none, so here it never is.
+// its repository. Our TypeScript mirror is borrowed only when the job's tree holds none, so here it never is.
 func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -1349,7 +1349,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 			alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 				"TypeScript.git", "objects", "info", "alternates")))
 			if strings.Contains(alternates, fixture.macMirrors) {
-				test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
+				test.Errorf("the job's TypeScript.git borrows ours though its own was copied:\n%s", alternates)
 			}
 		})
 	}

@@ -32,7 +32,7 @@ import (
 // the newest Go always. A daily workflow runs it in a checkout of main, then builds and tests on the Go it moved to and
 // opens a pull request. It reads go.dev's listing of every release, and when its newest stable Go is newer than the one
 // CHANGELOG.md's `Built with` line names, it fetches that Go's darwin-arm64 tarball, refuses one whose sha256 isn't the
-// listing's or that holds a symbolic link, digests its tree as the house Macs' gate does (sharedBoxToolchainCheck), and
+// listing's or that holds a symbolic link, digests its tree as our Macs' gate does (sharedBoxToolchainCheck), and
 // moves every pin that names the Go from the old to the new: each an exact replacement found the number of times it
 // should be, or the verb refuses naming the file, writing nothing. Its last line on stdout is goBumpMovedLine's, or
 // says cohere already builds with the newest. documentation/generated/changelog.json is the workflow's to regenerate.
@@ -198,7 +198,7 @@ type goBumpReplacement struct {
 }
 
 // goBumpReplacements are the pins that name the Go cohere builds with, moved from the old Go and its tree's digest to
-// the new: the changelog's `Built with` line, release.yml's Go; the house Macs' goroot and digest, which the gate
+// the new: the changelog's `Built with` line, release.yml's Go; our Macs' goroot and digest, which the gate
 // checks a box's toolchain against; and the tests that hold the gate's script and the proof row's path to them. Each
 // is spelled with the characters around it, so another version that merely starts with the old one never matches.
 func goBumpReplacements(fromGo string, toGo string, fromDigest string, toDigest string) []goBumpReplacement {
@@ -276,7 +276,7 @@ func goBump(root string, fetch goBumpFetch) ([]string, error) {
 	}
 	toGo := newest.Version
 
-	// The house Macs' toolchain, the platform their gate compiles for, as go.dev names its tarball.
+	// Our Macs' toolchain, the platform their gate compiles for, as go.dev names its tarball.
 	filename := toGo + "." + strings.ReplaceAll(macBoxPlatform, "/", "-") + ".tar.gz"
 	listedFile := goReleaseFile{}
 	for _, file := range newest.Files {

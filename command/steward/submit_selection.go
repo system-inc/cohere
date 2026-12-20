@@ -38,7 +38,7 @@ func submitChangedFiles(worktree string, head string) ([]string, error) {
 }
 
 // submitCohereTargets are what submit's cohere checks of changed, in order: the folder of each changed Go file, its
-// package, `.` for the root's, and each changed file the house formatter formats; and the Swift files it leaves to the
+// package, `.` for the root's, and each changed file cohere's formatter formats; and the Swift files it leaves to the
 // job, since checking one builds cohere-swift. A file the change deleted is left out, and so is one in a testdata
 // folder or the compiler's submodule, which cohere never checks as ours, though a deleted Go file's package is still
 // checked, since its siblings may have lost their last use. So is a file the root's Cohere.ts ignorePatterns leave

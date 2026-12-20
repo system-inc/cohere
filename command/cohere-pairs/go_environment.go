@@ -2,7 +2,7 @@ package main
 
 // offlineGoEnvironment is base with the go command held off the network, for every go command a measurement starts:
 // the preflight's checks, both release builds and the standard library's tables they generate, and every Go child run,
-// which starts go list. A rented machine measures with its network off, and a house box measures what the rented
+// which starts go list. A rented machine measures with its network off, and one of our boxes measures what the rented
 // one would, so neither reaches it.
 //
 // `GOPROXY=off` stops every module and toolchain fetch. The checksum database is kept out by `GONOSUMDB=*`, which

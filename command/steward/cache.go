@@ -14,7 +14,7 @@ import (
 
 // The Go build cache holds itself under a cap (#jc6ca7r).
 //
-// Go trims its cache only of entries unused for five days. The house writes far faster than that: on
+// Go trims its cache only of entries unused for five days. We write far faster than that: on
 // 2026-10-05 the cache went from cleared at 09:01 to 200 GB by 11:30, and had been 347 GB with the disk at
 // 99% before. The launcher's trim, since removed (#cpxc2d7), ran every few minutes all morning and
 // removed almost nothing, because it spares every entry used in the last 90 minutes, and nearly all of a
@@ -38,7 +38,7 @@ import (
 // cacheCapVariable sets the Go build cache's cap, in gigabytes, a fraction allowed.
 const cacheCapVariable = "COHERE_DEV_CACHE_GB"
 
-// defaultCacheGigabytes is the cap, set where a trim at cacheTrimSpare can reach it. Under the house's load
+// defaultCacheGigabytes is the cap, set where a trim at cacheTrimSpare can reach it. Under our load
 // about 28 GB of the cache is used each hour (27.9 and 28.9 GB used within the hour, listed on 2026-11-08 at
 // 15:31 and 15:44), so the two hours the trim spares hold about 56 GB it cannot remove, and a cap under that
 // is one no trim brings the cache back to. A cold whole-module run writes about 11 GB, and a run after a
