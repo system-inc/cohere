@@ -139,7 +139,8 @@ func (reuse *TypeDiagnosticsReuse) FinishGlobals(clean bool) {
 }
 
 // typesEntryFor stores a file's semantic diagnostics, or reports false when any of them cannot be replayed
-// faithfully: located in another file, or repopulated from program state.
+// faithfully: located in another file, repopulated from program state, or holding words that can differ in a copy of
+// the project (replaysInACopy).
 func typesEntryFor(
 	sourceFile *ast.SourceFile,
 	fingerprint [sha256.Size]byte,
@@ -149,12 +150,34 @@ func typesEntryFor(
 	entry := TypesEntry{Fingerprint: fingerprint, Diagnostics: make([]StoredDiagnostic, 0, len(diagnostics))}
 	for _, diagnostic := range diagnostics {
 		stored, keepable := storeDiagnostic(diagnostic, sourceFile)
-		if !keepable || storedNamesRoot(stored, anchor) {
+		if !keepable || !replaysInACopy(stored, anchor) {
 			return TypesEntry{}, false
 		}
 		entry.Diagnostics = append(entry.Diagnostics, stored)
 	}
 	return entry, true
+}
+
+// pathRelativeToTheCopyCodes are the diagnostics whose words carry a path relative to where a file resolves: TS2876
+// names the file a relative import resolves to, relative to the importer, and through a symbolic link that path can
+// differ between a project and a copy of it whose links lead elsewhere, with no anchored spelling of the root in it.
+var pathRelativeToTheCopyCodes = map[int32]bool{2876: true}
+
+// replaysInACopy reports whether a stored diagnostic, and every one in its chain and related information, reads the
+// same in any copy of the project its file's fingerprint matches: none of its words names the root in a spelling the
+// anchor knows (storedNamesRoot), and none is a diagnostic whose path is relative to where the copy's links lead.
+func replaysInACopy(stored StoredDiagnostic, anchor PathAnchor) bool {
+	if storedNamesRoot(stored, anchor) || pathRelativeToTheCopyCodes[stored.Code] {
+		return false
+	}
+	for _, parts := range [][]StoredDiagnostic{stored.Chain, stored.Related} {
+		for _, part := range parts {
+			if !replaysInACopy(part, anchor) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // storedNamesRoot reports whether a stored diagnostic's words, or any in its chain or related information, name the
