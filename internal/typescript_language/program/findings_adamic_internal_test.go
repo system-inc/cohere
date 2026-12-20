@@ -256,3 +256,30 @@ func TestATypeDiagnosticThatNamesTheRootIsNeverRecorded(test *testing.T) {
 		}
 	}
 }
+
+// A TS2876 is never recorded, whether it is the diagnostic or a part of its chain or related information: its path is
+// relative to where an import resolves, which a copy's links can move with no spelling of the root in it (#w3e7ns3).
+// Another code with plain words replays.
+func TestATypeDiagnosticWithAPathRelativeToTheCopyIsNeverRecorded(test *testing.T) {
+	test.Parallel()
+	anchor := NewPathAnchor(test.TempDir())
+	resolvesTo := StoredDiagnostic{Code: 2876, MessageKey: "k", MessageArguments: []string{"./shared/Value.ts"}}
+	for _, testCase := range []struct {
+		name    string
+		stored  StoredDiagnostic
+		replays bool
+	}{
+		{"another code", StoredDiagnostic{Code: 2322, MessageKey: "k", MessageArguments: []string{"string"}}, true},
+		{"the diagnostic", resolvesTo, false},
+		{"its chain", StoredDiagnostic{Code: 2322, MessageKey: "k", Chain: []StoredDiagnostic{resolvesTo}}, false},
+		{
+			"its related information",
+			StoredDiagnostic{Code: 2322, MessageKey: "k", Related: []StoredDiagnostic{resolvesTo}},
+			false,
+		},
+	} {
+		if got := replaysInACopy(testCase.stored, anchor); got != testCase.replays {
+			test.Errorf("%s: replays %v, want %v", testCase.name, got, testCase.replays)
+		}
+	}
+}
