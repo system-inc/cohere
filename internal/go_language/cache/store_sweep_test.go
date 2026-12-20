@@ -449,3 +449,39 @@ func TestAnIdentityWhosePacksCannotBeReadIsKept(test *testing.T) {
 		test.Errorf("want y, the oldest identity the sweep could read, removed, got %v", statError)
 	}
 }
+
+// A run marks its identity used again however long ago the mark was first written, once it is more than an hour old
+// (markUsed), so an executable in daily use, a release first run days ago, reads as recently used and is kept: a's
+// mark, two days old, is refreshed by a's run, and d's sweep keeps a, the most recently used other, beside c, and
+// removes b, the oldest, though b and c were each used after a's first mark.
+func TestARunRefreshesItsIdentitysMark(test *testing.T) {
+	test.Parallel()
+
+	directory := test.TempDir()
+	usedAt := func(executable string, at time.Time) {
+		test.Helper()
+		store := Open(directory, executable, nil)
+		if markError := store.MarkIdentityUsed(); markError != nil {
+			test.Fatal(markError)
+		}
+		if timesError := os.Chtimes(filepath.Join(store.directory, usedFileName), at, at); timesError != nil {
+			test.Fatal(timesError)
+		}
+	}
+	now := time.Now()
+	usedAt("a", now.Add(-48*time.Hour))
+	if markError := Open(directory, "a", nil).MarkIdentityUsed(); markError != nil {
+		test.Fatal(markError)
+	}
+	usedAt("b", now.Add(-24*time.Hour))
+	usedAt("c", now.Add(-time.Hour))
+	usedAt("d", now.Add(-30*time.Minute))
+	if left := Open(directory, "d", nil).RemoveOtherIdentities(); len(left) != 0 {
+		test.Errorf("the sweep left %v, which it recognizes", left)
+	}
+	for executable, kept := range map[string]bool{"a": true, "b": false, "c": true, "d": true} {
+		if _, statError := os.Stat(identityDirectoryOf(directory, executable)); kept != (statError == nil) {
+			test.Errorf("want %s's directory kept %v, got %v", executable, kept, statError)
+		}
+	}
+}
