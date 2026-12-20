@@ -22,7 +22,7 @@ const apiFunctionIdentifierProperty = "identifier"
 const apiFunctionExportNameId = "exportNotNamedForIdentifier"
 
 // apiFunctionExportNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-api-function-export-name.json`.
+// `policy/messages/typescript/consistency-require-api-function-export-name.json`.
 var apiFunctionExportNameText = policy.MessageOf(
 	"nexus/consistency-require-api-function-export-name",
 	apiFunctionExportNameId,

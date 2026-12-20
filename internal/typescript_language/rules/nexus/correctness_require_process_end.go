@@ -26,7 +26,7 @@ const (
 var processEndCapabilityMembers = []string{"end", "exitWithError"}
 
 // processEndExitId is the rule's one message, and processEndExitText its wording, which lives in
-// `policy/messages/correctness-require-process-end.json`.
+// `policy/messages/typescript/correctness-require-process-end.json`.
 const processEndExitId = "exit"
 
 var processEndExitText = policy.MessageOf("nexus/correctness-require-process-end", processEndExitId)

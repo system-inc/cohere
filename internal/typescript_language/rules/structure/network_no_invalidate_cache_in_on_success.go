@@ -10,7 +10,7 @@ import (
 )
 
 // networkNoInvalidateCacheInOnSuccessText is the rule's message, whose wording lives in
-// `policy/messages/network-no-invalidate-cache-in-on-success.json`.
+// `policy/messages/typescript/network-no-invalidate-cache-in-on-success.json`.
 var networkNoInvalidateCacheInOnSuccessText = policy.MessageOf(
 	"structure/network-no-invalidate-cache-in-on-success",
 	"noInvalidateCacheInOnSuccess",

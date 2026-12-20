@@ -7,7 +7,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/network-no-invalidate-cache-literal-key.json`.
+// `policy/messages/typescript/network-no-invalidate-cache-literal-key.json`.
 var (
 	networkNoInvalidateCacheLiteralKeyNoStringLiteralInvalidateCacheText = policy.MessageOf(
 		"structure/network-no-invalidate-cache-literal-key",

@@ -7,8 +7,8 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The two rules' messages, whose wording lives in `policy/messages/react-element-no-anchor.json` and
-// `policy/messages/react-element-no-horizontal-rule.json`.
+// The two rules' messages, whose wording lives in `policy/messages/typescript/react-element-no-anchor.json` and
+// `policy/messages/typescript/react-element-no-horizontal-rule.json`.
 var (
 	reactElementNoAnchorText         = policy.MessageOf("structure/react-element-no-anchor", "noAnchorElement")
 	reactElementNoHorizontalRuleText = policy.MessageOf("structure/react-element-no-horizontal-rule", "noHrElement")

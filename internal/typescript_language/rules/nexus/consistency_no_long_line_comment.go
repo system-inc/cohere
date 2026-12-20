@@ -27,7 +27,7 @@ var directivePrefixes = []string{
 const consistencyNoLongLineCommentId = "longLineComment"
 
 // consistencyNoLongLineCommentText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-long-line-comment.json`.
+// `policy/messages/typescript/consistency-no-long-line-comment.json`.
 var consistencyNoLongLineCommentText = policy.MessageOf(
 	"nexus/consistency-no-long-line-comment",
 	consistencyNoLongLineCommentId,

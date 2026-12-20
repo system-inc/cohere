@@ -10,7 +10,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/network-no-forbidden-import.json`.
+// `policy/messages/typescript/network-no-forbidden-import.json`.
 var (
 	networkNoForbiddenImportNoDirectTanStackQueryText = policy.MessageOf(
 		"structure/network-no-forbidden-import",

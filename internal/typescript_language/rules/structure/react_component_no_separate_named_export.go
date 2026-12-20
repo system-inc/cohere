@@ -11,7 +11,7 @@ import (
 )
 
 // reactComponentNoSeparateNamedExportText is the rule's message, whose wording lives in
-// `policy/messages/react-component-no-separate-named-export.json`.
+// `policy/messages/typescript/react-component-no-separate-named-export.json`.
 var reactComponentNoSeparateNamedExportText = policy.MessageOf(
 	"structure/react-component-no-separate-named-export",
 	"noSeparateNamedExport",

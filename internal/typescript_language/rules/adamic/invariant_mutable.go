@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/invariant-mutable.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/invariant-mutable.json`.
 var (
 	invariantMutableText     = policy.MessageOf("adamic/invariant-mutable", "mutableWidening")
 	readonlyMadeWritableText = policy.MessageOf("adamic/invariant-mutable", "readonlyMadeWritable")

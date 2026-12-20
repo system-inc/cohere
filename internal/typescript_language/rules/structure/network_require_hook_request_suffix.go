@@ -10,7 +10,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/network-require-hook-request-suffix.json`.
+// `policy/messages/typescript/network-require-hook-request-suffix.json`.
 var (
 	networkRequireHookRequestSuffixHookShouldEndWithRequestText = policy.MessageOf(
 		"structure/network-require-hook-request-suffix",

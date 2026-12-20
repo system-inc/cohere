@@ -11,7 +11,7 @@ import (
 )
 
 // messageNoDestructuringText is the rule's `noDestructuring` message, whose wording lives in
-// `policy/messages/react-component-no-destructuring.json`.
+// `policy/messages/typescript/react-component-no-destructuring.json`.
 var messageNoDestructuringText = policy.MessageOf("structure/react-component-no-destructuring", "noDestructuring")
 
 // messageNoDestructuring is the finding, rendered when it is reported so the text comes from the
@@ -21,7 +21,7 @@ func messageNoDestructuring() rule.Message {
 }
 
 // messageNoDestructuringFromPropsSourceText is the rule's `noDestructuringFromPropsSource` message,
-// whose wording lives in `policy/messages/react-component-no-destructuring.json`.
+// whose wording lives in `policy/messages/typescript/react-component-no-destructuring.json`.
 var messageNoDestructuringFromPropsSourceText = policy.MessageOf(
 	"structure/react-component-no-destructuring",
 	"noDestructuringFromPropsSource",
@@ -37,7 +37,7 @@ func messageNoDestructuringFromPropsSource() rule.Message {
 }
 
 // messageRequirePropertiesSuffixText is the rule's `requirePropertiesSuffix` message, whose wording
-// lives in `policy/messages/react-component-no-destructuring.json`.
+// lives in `policy/messages/typescript/react-component-no-destructuring.json`.
 var messageRequirePropertiesSuffixText = policy.MessageOf(
 	"structure/react-component-no-destructuring",
 	"requirePropertiesSuffix",
@@ -53,7 +53,7 @@ func messageRequirePropertiesSuffix() rule.Message {
 }
 
 // messageSemanticSpreadNameText is the rule's `semanticSpreadName` message, whose wording lives in
-// `policy/messages/react-component-no-destructuring.json`.
+// `policy/messages/typescript/react-component-no-destructuring.json`.
 var messageSemanticSpreadNameText = policy.MessageOf("structure/react-component-no-destructuring", "semanticSpreadName")
 
 // messageSemanticSpreadName is the finding, rendered when it is reported so the text comes from the
@@ -63,7 +63,7 @@ func messageSemanticSpreadName() rule.Message {
 }
 
 // messageSpreadMustBeUsedText is the rule's `spreadMustBeUsed` message, whose wording lives in
-// `policy/messages/react-component-no-destructuring.json`.
+// `policy/messages/typescript/react-component-no-destructuring.json`.
 var messageSpreadMustBeUsedText = policy.MessageOf("structure/react-component-no-destructuring", "spreadMustBeUsed")
 
 // messageSpreadMustBeUsed is the finding, rendered when it is reported so the text comes from the

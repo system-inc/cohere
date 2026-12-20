@@ -9,7 +9,7 @@ import (
 )
 
 // messageNoForwardRefCallText is the rule's `noForwardRefCall` message, whose wording lives in
-// `policy/messages/react-component-no-forward-ref.json`.
+// `policy/messages/typescript/react-component-no-forward-ref.json`.
 var messageNoForwardRefCallText = policy.MessageOf("structure/react-component-no-forward-ref", "noForwardRefCall")
 
 // messageNoForwardRefCall is the finding, rendered when it is reported so the text comes from the
@@ -19,7 +19,7 @@ func messageNoForwardRefCall() rule.Message {
 }
 
 // messageNoForwardRefImportText is the rule's `noForwardRefImport` message, whose wording lives in
-// `policy/messages/react-component-no-forward-ref.json`.
+// `policy/messages/typescript/react-component-no-forward-ref.json`.
 var messageNoForwardRefImportText = policy.MessageOf("structure/react-component-no-forward-ref", "noForwardRefImport")
 
 // messageNoForwardRefImport is the finding, rendered when it is reported so the text comes from the

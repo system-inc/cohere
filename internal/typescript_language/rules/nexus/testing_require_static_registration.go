@@ -16,7 +16,7 @@ const (
 	testingRequireStaticRegistrationGroupBodyId = "workInGroupBody"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/testing-require-static-registration.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/testing-require-static-registration.json`.
 var (
 	testingRequireStaticRegistrationNestedText = policy.MessageOf(
 		"nexus/testing-require-static-registration",

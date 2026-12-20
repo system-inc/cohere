@@ -21,7 +21,7 @@ var graphQlQueryMethods = map[string]bool{
 }
 
 // networkNoStringLiteralQueryText is the rule's message, whose wording lives in
-// `policy/messages/network-no-string-literal-query.json`.
+// `policy/messages/typescript/network-no-string-literal-query.json`.
 var networkNoStringLiteralQueryText = policy.MessageOf(
 	"structure/network-no-string-literal-query",
 	"noStringLiteralGraphQlQuery",

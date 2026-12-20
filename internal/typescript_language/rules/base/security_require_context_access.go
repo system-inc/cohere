@@ -13,7 +13,7 @@ import (
 )
 
 // securityRequireContextAccessText is the rule's message, whose wording lives in
-// `policy/messages/security-require-context-access.json`.
+// `policy/messages/typescript/security-require-context-access.json`.
 var securityRequireContextAccessText = policy.MessageOf("base/security-require-context-access", "missingProtector")
 
 // securityRequireContextAccessGapText holds the message for each way a `parameters` option can't be read.

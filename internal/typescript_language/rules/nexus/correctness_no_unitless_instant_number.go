@@ -14,7 +14,7 @@ const (
 )
 
 // unitlessInstantNumberTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-no-unitless-instant-number.json`.
+// `policy/messages/typescript/correctness-no-unitless-instant-number.json`.
 var unitlessInstantNumberTexts = map[string]policy.MessageHandle{
 	unitlessInstantNumberId: policy.MessageOf("nexus/correctness-no-unitless-instant-number",
 		unitlessInstantNumberId),

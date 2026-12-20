@@ -54,7 +54,7 @@ var (
 )
 
 // workingDirectoryTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-working-directory.json`.
+// `policy/messages/typescript/correctness-require-working-directory.json`.
 var workingDirectoryTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, reach := range []workingDirectoryReach{workingDirectoryRead, workingDirectoryChange} {

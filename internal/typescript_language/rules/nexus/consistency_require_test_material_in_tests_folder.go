@@ -12,7 +12,7 @@ import (
 )
 
 // consistencyRequireTestMaterialInTestsFolderText is the rule's message for a folder, whose wording lives in
-// `policy/messages/consistency-require-test-material-in-tests-folder.json`.
+// `policy/messages/typescript/consistency-require-test-material-in-tests-folder.json`.
 var consistencyRequireTestMaterialInTestsFolderText = policy.MessageOf(
 	"nexus/consistency-require-test-material-in-tests-folder",
 	"testMaterialOutsideTestsFolder",

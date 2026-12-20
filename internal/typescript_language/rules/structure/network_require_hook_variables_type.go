@@ -19,7 +19,7 @@ const graphQlDocumentModule = "@nexus/source/protocols/graphql/GraphQlDocument"
 const graphQlDocumentVariablesTypeName = "GraphQlDocumentVariablesType"
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/network-require-hook-variables-type.json`.
+// `policy/messages/typescript/network-require-hook-variables-type.json`.
 var (
 	networkRequireHookVariablesTypeInlineVariablesTypeText = policy.MessageOf(
 		"structure/network-require-hook-variables-type",

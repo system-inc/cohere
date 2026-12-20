@@ -13,7 +13,7 @@ import (
 )
 
 // tailwindNoPhysicalDirectionText is the rule's message, whose wording lives in
-// `policy/messages/tailwind-no-physical-direction.json`.
+// `policy/messages/typescript/tailwind-no-physical-direction.json`.
 var tailwindNoPhysicalDirectionText = policy.MessageOf("structure/tailwind-no-physical-direction", "useLogicalClass")
 
 // messagePhysicalDirection names both the class and its replacement.

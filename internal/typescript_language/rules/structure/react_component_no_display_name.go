@@ -8,7 +8,7 @@ import (
 )
 
 // reactComponentNoDisplayNameText is the rule's message, whose wording lives in
-// `policy/messages/react-component-no-display-name.json`.
+// `policy/messages/typescript/react-component-no-display-name.json`.
 var reactComponentNoDisplayNameText = policy.MessageOf(
 	"structure/react-component-no-display-name",
 	"noDisplayNameAssignment",

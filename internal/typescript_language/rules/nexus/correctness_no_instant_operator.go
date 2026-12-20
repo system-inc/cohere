@@ -18,7 +18,7 @@ const (
 )
 
 // instantOperatorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-no-instant-operator.json`.
+// `policy/messages/typescript/correctness-no-instant-operator.json`.
 var instantOperatorTexts = map[string]policy.MessageHandle{
 	instantOrderId:      policy.MessageOf(instantOperatorRule, instantOrderId),
 	instantDifferenceId: policy.MessageOf(instantOperatorRule, instantDifferenceId),

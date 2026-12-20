@@ -12,7 +12,8 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// noUncheckedCastText is the rule's message, whose wording lives in `policy/messages/no-unchecked-cast.json`.
+// noUncheckedCastText is the rule's message, whose wording lives in
+// `policy/messages/typescript/no-unchecked-cast.json`.
 var noUncheckedCastText = policy.MessageOf("adamic/no-unchecked-cast", "uncheckedCast")
 
 // noUncheckedCastUnderTscText is uncheckedCast when no runtime check is emitted, from the same file: the

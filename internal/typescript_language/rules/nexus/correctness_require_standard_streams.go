@@ -45,7 +45,7 @@ var standardStreamsLevels = map[string]string{
 }
 
 // standardStreamsLogText is the rule's message, a write the log takes at its level, whose wording lives in
-// `policy/messages/correctness-require-standard-streams.json`.
+// `policy/messages/typescript/correctness-require-standard-streams.json`.
 var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standard-streams", "log")
 
 // CorrectnessRequireStandardStreams reports code that writes to the machine's own console rather than the log its run

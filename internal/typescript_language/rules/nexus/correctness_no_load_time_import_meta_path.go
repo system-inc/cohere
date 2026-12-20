@@ -11,7 +11,7 @@ import (
 )
 
 // correctnessNoLoadTimeImportMetaPathText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-load-time-import-meta-path.json`.
+// `policy/messages/typescript/correctness-no-load-time-import-meta-path.json`.
 var correctnessNoLoadTimeImportMetaPathText = policy.MessageOf(
 	"nexus/correctness-no-load-time-import-meta-path",
 	"loadTimeImportMetaPath",

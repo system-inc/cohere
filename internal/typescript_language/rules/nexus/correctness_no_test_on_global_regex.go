@@ -12,7 +12,7 @@ import (
 const correctnessNoTestOnGlobalRegexId = "globalRegexTest"
 
 // correctnessNoTestOnGlobalRegexText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-test-on-global-regex.json`.
+// `policy/messages/typescript/correctness-no-test-on-global-regex.json`.
 var correctnessNoTestOnGlobalRegexText = policy.MessageOf(
 	"nexus/correctness-no-test-on-global-regex",
 	correctnessNoTestOnGlobalRegexId,

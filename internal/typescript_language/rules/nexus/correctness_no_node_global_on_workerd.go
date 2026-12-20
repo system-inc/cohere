@@ -59,7 +59,7 @@ var workerdCompatibleGlobals = map[string]bool{
 }
 
 // correctnessNoNodeGlobalOnWorkerdTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-no-node-global-on-workerd.json`.
+// `policy/messages/typescript/correctness-no-node-global-on-workerd.json`.
 var correctnessNoNodeGlobalOnWorkerdTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, id := range []string{"buffer", "process", "global", "immediate", "moduleScope", "commonJs"} {

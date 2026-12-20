@@ -9,7 +9,7 @@ import (
 )
 
 // reactHookNoDestructuringText is the rule's message, whose wording lives in
-// `policy/messages/react-hook-no-destructuring.json`.
+// `policy/messages/typescript/react-hook-no-destructuring.json`.
 var reactHookNoDestructuringText = policy.MessageOf("structure/react-hook-no-destructuring", "noDestructuringInHook")
 
 // messageNoDestructuringInHook is the finding, rendered when it is reported so the text comes from the current catalog.

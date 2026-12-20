@@ -18,7 +18,8 @@ const verifyIsOptionalDecorator = "VerifyIsOptional"
 // verifyDecoratorPrefix is what marks a decorator as belonging to the validator.
 const verifyDecoratorPrefix = "Verify"
 
-// The rule's messages, whose wording lives in `policy/messages/correctness-require-verify-optional-parity.json`.
+// The rule's messages, whose wording lives in
+// `policy/messages/typescript/correctness-require-verify-optional-parity.json`.
 var (
 	correctnessRequireVerifyOptionalParityOptionalButTypeNotText = policy.MessageOf(
 		"base/correctness-require-verify-optional-parity",

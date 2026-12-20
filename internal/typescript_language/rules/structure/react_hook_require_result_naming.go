@@ -10,7 +10,7 @@ import (
 )
 
 // messageHookResultNamingGenericText is the rule's `hookResultNamingGeneric` message, whose wording
-// lives in `policy/messages/react-hook-require-result-naming.json`.
+// lives in `policy/messages/typescript/react-hook-require-result-naming.json`.
 var messageHookResultNamingGenericText = policy.MessageOf(
 	"structure/react-hook-require-result-naming",
 	"hookResultNamingGeneric",
@@ -26,7 +26,7 @@ func messageHookResultNamingGeneric() rule.Message {
 }
 
 // messageHookResultNamingBadSuffixText is the rule's `hookResultNamingBadSuffix` message, whose
-// wording lives in `policy/messages/react-hook-require-result-naming.json`.
+// wording lives in `policy/messages/typescript/react-hook-require-result-naming.json`.
 var messageHookResultNamingBadSuffixText = policy.MessageOf(
 	"structure/react-hook-require-result-naming",
 	"hookResultNamingBadSuffix",
@@ -42,7 +42,7 @@ func messageHookResultNamingBadSuffix() rule.Message {
 }
 
 // messageHookResultNamingMismatchText is the rule's `hookResultNamingMismatch` message, whose
-// wording lives in `policy/messages/react-hook-require-result-naming.json`.
+// wording lives in `policy/messages/typescript/react-hook-require-result-naming.json`.
 var messageHookResultNamingMismatchText = policy.MessageOf(
 	"structure/react-hook-require-result-naming",
 	"hookResultNamingMismatch",

@@ -12,7 +12,7 @@ import (
 const consistencyNoReturnVoidId = "returnVoid"
 
 // consistencyNoReturnVoidText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-return-void.json`.
+// `policy/messages/typescript/consistency-no-return-void.json`.
 var consistencyNoReturnVoidText = policy.MessageOf("nexus/consistency-no-return-void", consistencyNoReturnVoidId)
 
 func consistencyNoReturnVoidMessage() rule.Message {

@@ -9,7 +9,7 @@ import (
 )
 
 // noNonNullText and suggestOptionalChainText are the rule's messages, whose wording lives in
-// `policy/messages/no-non-null-assertion.json`. The ids are upstream's. The wording is not: it gives
+// `policy/messages/typescript/no-non-null-assertion.json`. The ids are upstream's. The wording is not: it gives
 // the repairs in the order the house's three migration waves settled on (guard, fix the type,
 // restructure, then `assert` or `required`), and upstream's recommends `?.`, which those waves found
 // hides a missing value as often as it handles one.

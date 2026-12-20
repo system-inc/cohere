@@ -14,8 +14,8 @@ import (
 )
 
 // consistencyRequireKebabCaseFolderNameText are the rule's two messages, whose wording lives in
-// `policy/messages/consistency-require-kebab-case-folder-name.json`: one for a folder whose name is not kebab-case, and
-// one for a dynamic segment whose parameter is not camelCase.
+// `policy/messages/typescript/consistency-require-kebab-case-folder-name.json`: one for a folder whose name is not
+// kebab-case, and one for a dynamic segment whose parameter is not camelCase.
 var consistencyRequireKebabCaseFolderNameText = struct {
 	folder    policy.MessageHandle
 	parameter policy.MessageHandle

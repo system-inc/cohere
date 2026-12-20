@@ -10,7 +10,7 @@ import (
 
 // arrayEveryDefinedText, builtinPredicateAssignedText, globalAssignedText, globalKeyUnknownText, hasInstanceDefinedText
 // and prototypeTakenText are the rule's messages, whose wording lives in
-// `policy/messages/no-instanceof-redefinition.json`.
+// `policy/messages/typescript/no-instanceof-redefinition.json`.
 var (
 	arrayEveryDefinedText        = policy.MessageOf("adamic/no-instanceof-redefinition", "arrayEveryDefined")
 	builtinPredicateAssignedText = policy.MessageOf(

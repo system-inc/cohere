@@ -12,7 +12,7 @@ import (
 )
 
 // patternDoesNotProveText is the message for a cast in the true arm of a pattern test that doesn't prove it, from
-// `policy/messages/no-unchecked-cast.json`, naming why.
+// `policy/messages/typescript/no-unchecked-cast.json`, naming why.
 var patternDoesNotProveText = policy.MessageOf("adamic/no-unchecked-cast", "patternDoesNotProve")
 
 // PatternProvenCastNote is the note a cast a pattern test proves records: counted under --coverage, never a

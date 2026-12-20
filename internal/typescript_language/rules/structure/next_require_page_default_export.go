@@ -11,7 +11,7 @@ import (
 )
 
 // messagePageRequireDefaultExportText is the rule's `pageRequireDefaultExport` message, whose
-// wording lives in `policy/messages/next-require-page-default-export.json`.
+// wording lives in `policy/messages/typescript/next-require-page-default-export.json`.
 var messagePageRequireDefaultExportText = policy.MessageOf(
 	"structure/next-require-page-default-export",
 	"pageRequireDefaultExport",
@@ -27,7 +27,7 @@ func messagePageRequireDefaultExport() rule.Message {
 }
 
 // messagePageDefaultExportInlineText is the rule's `pageDefaultExportInline` message, whose wording
-// lives in `policy/messages/next-require-page-default-export.json`.
+// lives in `policy/messages/typescript/next-require-page-default-export.json`.
 var messagePageDefaultExportInlineText = policy.MessageOf(
 	"structure/next-require-page-default-export",
 	"pageDefaultExportInline",
@@ -43,7 +43,7 @@ func messagePageDefaultExportInline() rule.Message {
 }
 
 // messagePageDefaultExportNameSuffixText is the rule's `pageDefaultExportNameSuffix` message, whose
-// wording lives in `policy/messages/next-require-page-default-export.json`.
+// wording lives in `policy/messages/typescript/next-require-page-default-export.json`.
 var messagePageDefaultExportNameSuffixText = policy.MessageOf(
 	"structure/next-require-page-default-export",
 	"pageDefaultExportNameSuffix",

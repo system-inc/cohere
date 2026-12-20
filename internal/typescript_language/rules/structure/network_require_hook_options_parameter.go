@@ -18,7 +18,7 @@ const networkRequestOptionsModule = "@structure/source/services/network/NetworkR
 const optionsOverDefaultsName = "optionsOverDefaults"
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/network-require-hook-options-parameter.json`.
+// `policy/messages/typescript/network-require-hook-options-parameter.json`.
 var (
 	networkRequireHookOptionsParameterMissingOptionsParameterText = policy.MessageOf(
 		"structure/network-require-hook-options-parameter",

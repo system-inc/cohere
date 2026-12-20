@@ -14,7 +14,7 @@ import (
 )
 
 // nextNoNearMissRouteExportNearMissText and nextNoNearMissRouteExportPagesRouterText are the rule's
-// messages, whose wording lives in `policy/messages/next-no-near-miss-route-export.json`.
+// messages, whose wording lives in `policy/messages/typescript/next-no-near-miss-route-export.json`.
 var (
 	nextNoNearMissRouteExportNearMissText = policy.MessageOf(
 		"structure/next-no-near-miss-route-export",

@@ -18,8 +18,8 @@ import (
 )
 
 // consistencyRequirePascalCaseFileNameText are the rule's five messages, whose wording lives in
-// `policy/messages/consistency-require-pascal-case-file-name.json`: one naming the PascalCase spelling, one for a
-// name with no letter to capitalize first, where no spelling can be offered, one for a stem whose last word is
+// `policy/messages/typescript/consistency-require-pascal-case-file-name.json`: one naming the PascalCase spelling, one
+// for a name with no letter to capitalize first, where no spelling can be offered, one for a stem whose last word is
 // `Implementation`, and two for a PascalCase stem whose role segments are not, with and without a spelling.
 var consistencyRequirePascalCaseFileNameText = struct {
 	spelled          policy.MessageHandle

@@ -9,7 +9,7 @@ import (
 )
 
 // reactComponentRequireNamedExportText is the rule's message, whose wording lives in
-// `policy/messages/react-component-require-named-export.json`.
+// `policy/messages/typescript/react-component-require-named-export.json`.
 var reactComponentRequireNamedExportText = policy.MessageOf(
 	"structure/react-component-require-named-export",
 	"componentRequiresNamedExport",

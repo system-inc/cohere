@@ -11,7 +11,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/import-require-react-namespace.json`.
+// `policy/messages/typescript/import-require-react-namespace.json`.
 var (
 	importRequireReactNamespaceNoNamedImportText = policy.MessageOf(
 		"structure/import-require-react-namespace",

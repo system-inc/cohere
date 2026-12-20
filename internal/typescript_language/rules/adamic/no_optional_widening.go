@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/no-optional-widening.json`: a hidden key
+// The rule's messages, whose wording lives in `policy/messages/typescript/no-optional-widening.json`: a hidden key
 // read through the view, and, for an exact source, a key written through it.
 var (
 	noOptionalWideningText = policy.MessageOf("adamic/no-optional-widening", "optionalWidening")

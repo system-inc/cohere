@@ -10,9 +10,9 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's three messages, whose wording lives in `policy/messages/consistency-no-replaced-word.json`. Each names
-// the word and then says the entry's own message, what the house writes instead, so no message calls the word an
-// abbreviation.
+// The rule's three messages, whose wording lives in `policy/messages/typescript/consistency-no-replaced-word.json`.
+// Each names the word and then says the entry's own message, what the house writes instead, so no message calls the
+// word an abbreviation.
 var (
 	replacedWordInNameText     = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInName")
 	replacedWordInFileNameText = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInFileName")

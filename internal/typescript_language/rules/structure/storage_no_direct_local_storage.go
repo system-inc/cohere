@@ -7,7 +7,7 @@ import (
 )
 
 // messageDirectLocalStorageText is the rule's `directLocalStorage` message, whose wording lives in
-// `policy/messages/storage-no-direct-local-storage.json`.
+// `policy/messages/typescript/storage-no-direct-local-storage.json`.
 var messageDirectLocalStorageText = policy.MessageOf("structure/storage-no-direct-local-storage", "directLocalStorage")
 
 // messageDirectLocalStorage is the finding, rendered when it is reported so the text comes from the
@@ -17,7 +17,7 @@ func messageDirectLocalStorage() rule.Message {
 }
 
 // messageWindowLocalStorageText is the rule's `windowLocalStorage` message, whose wording lives in
-// `policy/messages/storage-no-direct-local-storage.json`.
+// `policy/messages/typescript/storage-no-direct-local-storage.json`.
 var messageWindowLocalStorageText = policy.MessageOf("structure/storage-no-direct-local-storage", "windowLocalStorage")
 
 // messageWindowLocalStorage is the finding, rendered when it is reported so the text comes from the

@@ -15,7 +15,7 @@ import (
 )
 
 // boundaryNoWorkerTranslationsImportMessage is the rule's one message, whose wording lives in
-// `policy/messages/boundary-no-worker-translations-import.json`.
+// `policy/messages/typescript/boundary-no-worker-translations-import.json`.
 var boundaryNoWorkerTranslationsImportMessage = policy.MessageOf(
 	"nexus/boundary-no-worker-translations-import",
 	"workerImportsTranslations",

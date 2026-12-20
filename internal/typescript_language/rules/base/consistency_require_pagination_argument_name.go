@@ -10,7 +10,7 @@ import (
 )
 
 // consistencyRequirePaginationArgumentNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-pagination-argument-name.json`.
+// `policy/messages/typescript/consistency-require-pagination-argument-name.json`.
 var consistencyRequirePaginationArgumentNameText = policy.MessageOf(
 	"base/consistency-require-pagination-argument-name",
 	"invalidName",

@@ -9,7 +9,7 @@ import (
 const consistencyNoForInId = "forIn"
 
 // consistencyNoForInText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-for-in.json`.
+// `policy/messages/typescript/consistency-no-for-in.json`.
 var consistencyNoForInText = policy.MessageOf("nexus/consistency-no-for-in", consistencyNoForInId)
 
 func consistencyNoForInMessage() rule.Message {

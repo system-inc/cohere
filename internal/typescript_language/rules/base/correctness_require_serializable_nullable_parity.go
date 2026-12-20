@@ -117,7 +117,8 @@ var CorrectnessRequireSerializableNullableParity = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// The rule's messages, whose wording lives in `policy/messages/correctness-require-serializable-nullable-parity.json`.
+// The rule's messages, whose wording lives in
+// `policy/messages/typescript/correctness-require-serializable-nullable-parity.json`.
 var (
 	correctnessRequireSerializableNullableParityDecoratorOptionalButTypeNotText = policy.MessageOf(
 		"base/correctness-require-serializable-nullable-parity",

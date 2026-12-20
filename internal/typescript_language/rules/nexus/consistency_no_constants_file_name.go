@@ -8,7 +8,7 @@ import (
 )
 
 // consistencyNoConstantsFileNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-constants-file-name.json`.
+// `policy/messages/typescript/consistency-no-constants-file-name.json`.
 var consistencyNoConstantsFileNameText = policy.MessageOf(
 	"nexus/consistency-no-constants-file-name",
 	"constantsFileName",

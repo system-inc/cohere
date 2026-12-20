@@ -10,7 +10,7 @@ import (
 )
 
 // consistencyNoSingleLineJsDocText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-single-line-jsdoc.json`.
+// `policy/messages/typescript/consistency-no-single-line-jsdoc.json`.
 var consistencyNoSingleLineJsDocText = policy.MessageOf("nexus/consistency-no-single-line-jsdoc", "useSimpleComment")
 
 func messageUseSimpleComment() rule.Message {

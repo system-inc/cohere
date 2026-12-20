@@ -28,7 +28,7 @@ const (
 type consistencyRequireMatchingReturnTypeOptions = map[consistencyRequireMatchingReturnTypeOrigin]policy.MessageOption
 
 // The rule's two messages and the options they pick from, whose wording lives in
-// `policy/messages/consistency-require-matching-return-type.json`.
+// `policy/messages/typescript/consistency-require-matching-return-type.json`.
 var (
 	consistencyRequireMatchingReturnTypeBareText = policy.MessageOf(
 		"nexus/consistency-require-matching-return-type",

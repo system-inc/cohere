@@ -71,7 +71,8 @@ func decodeLocalizationNoLiteralTextOptions(raw []byte) (LocalizationNoLiteralTe
 	return decoded, nil
 }
 
-// The rule's messages, one handle per id, whose wording lives in `policy/messages/localization-no-literal-text.json`.
+// The rule's messages, one handle per id, whose wording lives in
+// `policy/messages/typescript/localization-no-literal-text.json`.
 var (
 	localizationNoLiteralTextChildText = policy.MessageOf(
 		"structure/localization-no-literal-text",

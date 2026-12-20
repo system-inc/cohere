@@ -32,7 +32,7 @@ var importNoNodeBuiltinReplacementIds = map[string]string{
 }
 
 // importNoNodeBuiltinTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/import-no-node-builtin.json`.
+// `policy/messages/typescript/import-no-node-builtin.json`.
 var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, id := range []string{

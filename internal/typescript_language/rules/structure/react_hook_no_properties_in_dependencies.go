@@ -9,7 +9,7 @@ import (
 )
 
 // reactHookNoPropertiesInDependenciesText is the rule's message, whose wording lives in
-// `policy/messages/react-hook-no-properties-in-dependencies.json`.
+// `policy/messages/typescript/react-hook-no-properties-in-dependencies.json`.
 var reactHookNoPropertiesInDependenciesText = policy.MessageOf(
 	"structure/react-hook-no-properties-in-dependencies",
 	"extractPropertiesFirst",

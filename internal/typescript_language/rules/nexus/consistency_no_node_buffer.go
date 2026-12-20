@@ -31,7 +31,7 @@ const (
 const consistencyNoNodeBufferNoCallPrefix = "no nexus call: "
 
 // consistencyNoNodeBufferTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/consistency-no-node-buffer.json`.
+// `policy/messages/typescript/consistency-no-node-buffer.json`.
 var consistencyNoNodeBufferTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, id := range []string{

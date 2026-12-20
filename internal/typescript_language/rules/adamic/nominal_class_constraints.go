@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The constraint findings' messages, beside the rule's others in `policy/messages/nominal-class.json`.
+// The constraint findings' messages, beside the rule's others in `policy/messages/typescript/nominal-class.json`.
 var (
 	nominalClassConstraintNotAnInstanceText = policy.MessageOf(
 		"adamic/nominal-class",

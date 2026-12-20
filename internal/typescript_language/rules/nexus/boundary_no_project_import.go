@@ -10,7 +10,7 @@ import (
 )
 
 // boundaryNoProjectImportText is the rule's message, whose wording lives in
-// `policy/messages/boundary-no-project-import.json`.
+// `policy/messages/typescript/boundary-no-project-import.json`.
 var boundaryNoProjectImportText = policy.MessageOf("nexus/boundary-no-project-import", "forbiddenProjectImport")
 
 func messageForbiddenProjectImport() rule.Message {

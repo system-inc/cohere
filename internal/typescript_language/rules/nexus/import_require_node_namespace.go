@@ -161,7 +161,7 @@ func expectedAlias(source string) string {
 // under a different name. The reasons are cohere's own and stay; the specifics are the original's.
 
 // importRequireNodeNamespaceRequireNamespaceImportText is the rule's `requireNamespaceImport` message,
-// whose wording lives in `policy/messages/import-require-node-namespace.json`.
+// whose wording lives in `policy/messages/typescript/import-require-node-namespace.json`.
 var importRequireNodeNamespaceRequireNamespaceImportText = policy.MessageOf(
 	"nexus/import-require-node-namespace",
 	"requireNamespaceImport",
@@ -179,7 +179,7 @@ func messageRequireNamespaceImport(source string, expected string, bare string) 
 }
 
 // importRequireNodeNamespaceRequireNodePrefixText is the rule's `requireNodePrefix` message,
-// whose wording lives in `policy/messages/import-require-node-namespace.json`.
+// whose wording lives in `policy/messages/typescript/import-require-node-namespace.json`.
 var importRequireNodeNamespaceRequireNodePrefixText = policy.MessageOf(
 	"nexus/import-require-node-namespace",
 	"requireNodePrefix",
@@ -197,7 +197,7 @@ func messageRequireNodePrefix(source string, expected string, bare string) rule.
 }
 
 // importRequireNodeNamespaceRequireCorrectAliasText is the rule's `requireCorrectAlias` message,
-// whose wording lives in `policy/messages/import-require-node-namespace.json`.
+// whose wording lives in `policy/messages/typescript/import-require-node-namespace.json`.
 var importRequireNodeNamespaceRequireCorrectAliasText = policy.MessageOf(
 	"nexus/import-require-node-namespace",
 	"requireCorrectAlias",

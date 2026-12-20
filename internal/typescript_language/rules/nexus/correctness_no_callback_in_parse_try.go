@@ -12,7 +12,7 @@ import (
 const correctnessNoCallbackInParseTryId = "callbackInParseTry"
 
 // correctnessNoCallbackInParseTryText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-callback-in-parse-try.json`.
+// `policy/messages/typescript/correctness-no-callback-in-parse-try.json`.
 var correctnessNoCallbackInParseTryText = policy.MessageOf(
 	"nexus/correctness-no-callback-in-parse-try",
 	correctnessNoCallbackInParseTryId,
