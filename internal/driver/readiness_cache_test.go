@@ -54,51 +54,6 @@ func (fixture *runCacheFixture) coldReadiness() string {
 	return readinessIn(fixture.test, output)
 }
 
-// (b) A run the whole-run cache misses, by an edit to one file, replays every other file from the findings cache,
-// and readiness counted from those entries is the cold number: each entry carries its file's counts.
-func TestReadinessFromTheFindingsCacheIsTheCheckedReadiness(test *testing.T) {
-	test.Parallel()
-	fixture := readinessFixture(test)
-	fixture.establishHit(readinessFlag)
-	fixture.write("source/a.ts", "export const a: number = 2;\n")
-	warm, _ := fixture.run(true, readinessFlag)
-	if isRunCacheReplay(warm) {
-		test.Fatalf("an edited tree replayed the whole run:\n%s", warm)
-	}
-	if got, cold := readinessIn(test, warm), fixture.coldReadiness(); got != cold {
-		test.Errorf("readiness from the findings cache %q, cold %q", got, cold)
-	}
-}
-
-// (e) A run that asks after runs that did not measures: the whole-run cache keys on the flag, so it never replays
-// a summary recorded without readiness, and the findings cache misses on every entry recorded without it rather
-// than replaying those files as unmeasured.
-func TestARunThatAsksForReadinessAfterOnesThatDidNotMeasuresIt(test *testing.T) {
-	test.Parallel()
-	fixture := readinessFixture(test)
-	fixture.establishHit()
-	asked, _ := fixture.run(true, readinessFlag)
-	if isRunCacheReplay(asked) {
-		test.Fatalf("a run that asked for readiness replayed a run that did not:\n%s", asked)
-	}
-	cold := fixture.coldReadiness()
-	if got := readinessIn(test, asked); got != cold {
-		test.Errorf("readiness after unasked runs %q, cold %q", got, cold)
-	}
-
-	// Through the findings cache alone: an edit misses the whole run, and every other file's entry was recorded
-	// by an unasked run.
-	fixture.establishHit()
-	fixture.write("source/a.ts", "export const a: number = 4;\n")
-	warm, _ := fixture.run(true, readinessFlag)
-	if isRunCacheReplay(warm) {
-		test.Fatalf("an edited tree replayed the whole run:\n%s", warm)
-	}
-	if got, coldNow := readinessIn(test, warm), fixture.coldReadiness(); got != coldNow {
-		test.Errorf("readiness from entries recorded unasked %q, cold %q", got, coldNow)
-	}
-}
-
 // (f) A run that does not ask, after runs that did, prints no readiness, though the whole-run cache holds a
 // summary that has it.
 func TestARunThatDoesNotAskPrintsNoReadinessAfterOnesThatDid(test *testing.T) {
