@@ -5,6 +5,7 @@
         "source": "import { doubled } from '../Run'; export const doublesTwo = doubled(2) === 4;\n"
     },
     "assertedMessageIds": [
+        "fakeOutsideTestsFolder",
         "testMaterialOutsideTestsFolder",
         "testOutsideTestsFolder",
         "testSupportOutsideTestsFolder",

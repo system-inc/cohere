@@ -1,8 +1,10 @@
 package test_material_test
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
@@ -169,9 +171,53 @@ func TestTestMaterialIsATestAScenesFileOrAFileInATestsFolder(test *testing.T) {
 		{"/work/tests/project/source/Fixture.ts", "/source/Fixture.ts", false},
 		{"/work/tests/project/source/Run.ts", "/source/Run.ts", false},
 		{"/outside/tests/Fixture.ts", "", false},
+		// A file named for a fake is placed by nexus/consistency-require-test-material-in-tests-folder, which knows
+		// Nexus's Test module by its identity, so it takes no test's allowances until it sits in a tests folder.
+		{"/repo/source/tests/FakeClock.ts", "/source/tests/FakeClock.ts", true},
+		{"/repo/source/FakeClock.ts", "/source/FakeClock.ts", false},
 	} {
 		if got := test_material.IsTestMaterial(row.fileName, row.pathFromRoot, nil); got != row.want {
 			test.Errorf("IsTestMaterial(%q, %q) = %t, want %t", row.fileName, row.pathFromRoot, got, row.want)
+		}
+	}
+}
+
+// The words that name a fake are exactly Fake and Stub, the words Nexus's `source/test/TestMaterial.ts` holds for
+// steward, so the two read a fake alike.
+func TestTheFakeWordsAreFakeAndStub(test *testing.T) {
+	test.Parallel()
+	if want := []string{"Fake", "Stub"}; !slices.Equal(test_material.FakeWords, want) {
+		test.Errorf("FakeWords = %q, want %q", test_material.FakeWords, want)
+	}
+}
+
+// A name names a fake when one of its words, as file_name_words cuts a TypeScript name at capitals, dashes,
+// underscores and dots, is Fake or Stub whole, in any case. A word holding one inside it is a word of its own.
+func TestANameNamesAFakeByAWholeWord(test *testing.T) {
+	test.Parallel()
+	for name, want := range map[string]bool{
+		"UserFake.ts":                 true,
+		"FakeClock.ts":                true,
+		"stub-network.ts":             true,
+		"Order.Stub.ts":               true,
+		"fake_clock.ts":               true,
+		"STUB.ts":                     true,
+		"StubbornFake.ts":             true,
+		"FakeClock.Test.ts":           true,
+		"DurableObjectStorageFake.ts": true,
+		"Stubborn.ts":                 false,
+		"Fakery.ts":                   false,
+		"Stubbed.ts":                  false,
+		"Unfaked.ts":                  false,
+		"Clock.ts":                    false,
+		"Faker.ts":                    false,
+	} {
+		words, judged := file_name_words.Words(name, file_name_words.LanguageTypeScript)
+		if !judged {
+			test.Fatalf("file_name_words.Words(%q) judged nothing", name)
+		}
+		if got := test_material.NamesFake(words); got != want {
+			test.Errorf("NamesFake(%q, words %q) = %t, want %t", name, words, got, want)
 		}
 	}
 }
