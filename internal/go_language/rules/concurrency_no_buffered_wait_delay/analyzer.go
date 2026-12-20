@@ -92,7 +92,7 @@ var Analyzer = newAnalyzer(dispatch.SharedSyntax())
 // Rule is this rule's entry in cohere-go's registry.
 var Rule = rule.Rule{
 	Name:      Name,
-	Origin:    rule.OriginHouse,
+	Origin:    rule.OriginOwn,
 	TypeAware: true,
 	Analyzer:  Analyzer,
 	Listener:  &listener,

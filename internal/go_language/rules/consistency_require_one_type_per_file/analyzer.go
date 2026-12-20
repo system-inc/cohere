@@ -35,7 +35,7 @@ var Analyzer = &analysis.Analyzer{
 
 // Rule is this rule's entry in cohere-go's registry. It resolves every receiver through the types, so a pointer,
 // an alias or a generic receiver's type arguments never hide the type a method belongs to.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer}
 
 var extraTypeMessage = policy.MessageOf(Name, "extraType")
 

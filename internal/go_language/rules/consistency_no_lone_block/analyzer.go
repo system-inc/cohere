@@ -43,7 +43,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_lone_block", "Flags a
 
 // Rule is this rule's entry in cohere-go's registry. A bare block and what it declares are syntax, so the rule
 // reads no types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var redundantBlockMessage = policy.MessageOf(Name, "redundantBlock")
 

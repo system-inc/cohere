@@ -40,7 +40,7 @@ func runTimingMarginChild(arguments []string, standardOutput io.Writer, standard
 	var spun atomic.Bool
 	spinning := rule.Rule{
 		Name:   spinningRuleName,
-		Origin: rule.OriginHouse,
+		Origin: rule.OriginOwn,
 		Analyzer: &analysis.Analyzer{
 			Name: "spinonce",
 			Doc:  "spinonce spends a known amount of CPU on the first package it runs on, so the run has work to bill.",

@@ -13,7 +13,7 @@ import SwiftSyntax
  */
 public struct ConsistencyNoLabel: FileRule {
     public let name = "cohere-swift/consistency-no-label"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

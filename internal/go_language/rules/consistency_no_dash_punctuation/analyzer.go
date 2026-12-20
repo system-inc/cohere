@@ -51,7 +51,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_dash_punctuation", "F
 	"escape, or in a comment is reported with no fix.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var dashPunctuationMessage = policy.MessageOf(Name, "dashPunctuation")
 

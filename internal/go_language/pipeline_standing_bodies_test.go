@@ -70,7 +70,7 @@ func standingProbe(heard *heardLiterals) rule.Rule {
 	}
 	analyzer := dispatch.NewSyntax().RuleAnalyzer(standingProbeName, "probe_standing",
 		"reports each planted function and literal", listener)
-	return rule.Rule{Name: standingProbeName, Origin: rule.OriginHouse, Analyzer: analyzer, Listener: listener}
+	return rule.Rule{Name: standingProbeName, Origin: rule.OriginOwn, Analyzer: analyzer, Listener: listener}
 }
 
 // representationProbeName is the representation probe's rule name.
@@ -102,7 +102,7 @@ func representationProbe(held *heldRepresentations) rule.Rule {
 	}}
 	analyzer := dispatch.NewIntermediateRepresentation().RuleAnalyzer(representationProbeName,
 		"probe_representation", "keeps the package each build's walk over the representation hands it", listener)
-	return rule.Rule{Name: representationProbeName, Origin: rule.OriginHouse, Analyzer: analyzer, Listener: listener}
+	return rule.Rule{Name: representationProbeName, Origin: rule.OriginOwn, Analyzer: analyzer, Listener: listener}
 }
 
 // runStanding runs cohere-go over a copy of the standing-bodies fixture with the registry's rules, the standing probe

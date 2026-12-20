@@ -38,7 +38,7 @@ var Analyzer = &analysis.Analyzer{
 
 // Rule is this rule's entry in cohere-go's registry. It reads type information for the name in the imported
 // package's own package clause.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer}
 
 var redundantImportAliasMessage = policy.MessageOf(Name, "redundantImportAlias")
 

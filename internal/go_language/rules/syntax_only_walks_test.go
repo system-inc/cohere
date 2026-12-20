@@ -86,9 +86,9 @@ func TestAMarkedSyntaxOnlyWalkIsHandedOnlyTheFilesItDoesNotInherit(test *testing
 			return nil, nil
 		},
 	}
-	walking := rule.Rule{Name: rule.Namespace + "consistency-test-walking", Origin: rule.OriginHouse,
+	walking := rule.Rule{Name: rule.Namespace + "consistency-test-walking", Origin: rule.OriginOwn,
 		Analyzer: analyzer}
-	dispatched := rule.Rule{Name: rule.Namespace + "consistency-test-listening", Origin: rule.OriginHouse,
+	dispatched := rule.Rule{Name: rule.Namespace + "consistency-test-listening", Origin: rule.OriginOwn,
 		Analyzer: &analysis.Analyzer{Name: "listening", Doc: "listens", Run: analyzer.Run},
 		Listener: &rule.Listener{FileEnter: func(*rule.Context, *ast.File) {
 			// Never called: the mark is refused before anything runs.

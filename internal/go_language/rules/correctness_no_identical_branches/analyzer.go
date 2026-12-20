@@ -86,7 +86,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_no_identical_branches", 
 
 // Rule is this rule's entry in cohere-go's registry. It reads the type information to tell a name that means the
 // same thing in both branches from one that only looks the same.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var identicalBranchesMessage = policy.MessageOf(Name, "identicalBranches")
 

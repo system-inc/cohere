@@ -42,7 +42,7 @@ func spliceProbe() (rule.Rule, *heldSplices) {
 			return nil, nil
 		},
 	}
-	return rule.Rule{Name: rule.Namespace + "correctness-probe-splice", Origin: rule.OriginHouse,
+	return rule.Rule{Name: rule.Namespace + "correctness-probe-splice", Origin: rule.OriginOwn,
 		Analyzer: analyzer}, held
 }
 

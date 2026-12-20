@@ -40,7 +40,7 @@ var Analyzer = &analysis.Analyzer{
 // Rule is this rule's entry in cohere-go's registry. It reads the types a file serves from package served, which
 // resolves every receiver through the types and which the one type per file rule reads too, so the type a file is
 // judged against is the one that rule counts.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer}
 
 var requireMatchingFileNameMessage = policy.MessageOf(Name, "requireMatchingFileName")
 

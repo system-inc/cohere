@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_useless_concatenation
 
 // Rule is this rule's entry in cohere-go's registry. It reads no type information: a + with a string literal
 // beside it is string concatenation in any package that compiles, so the literals' syntax is the whole judgment.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var uselessConcatenationMessage = policy.MessageOf(Name, "uselessConcatenation")
 

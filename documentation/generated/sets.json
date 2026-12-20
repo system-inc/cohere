@@ -2190,11 +2190,11 @@
             "rankings": [
                 {
                     "rule": "@typescript-eslint/ban-ts-comment",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-empty-object-type",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-extraneous-class",
@@ -2271,11 +2271,11 @@
             "rankings": [
                 {
                     "rule": "@typescript-eslint/ban-ts-comment",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-empty-object-type",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-extraneous-class",
@@ -2373,11 +2373,11 @@
             "rankings": [
                 {
                     "rule": "@typescript-eslint/ban-ts-comment",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-empty-object-type",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-extraneous-class",
@@ -3169,11 +3169,11 @@
             "rankings": [
                 {
                     "rule": "@typescript-eslint/ban-ts-comment",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "@typescript-eslint/no-empty-object-type",
-                    "kind": "HouseDefault"
+                    "kind": "TypeScriptSetForm"
                 },
                 {
                     "rule": "adamic/no-optional-widening",

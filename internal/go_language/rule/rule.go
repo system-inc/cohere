@@ -18,8 +18,8 @@ const Namespace = "cohere-go/"
 type Origin string
 
 const (
-	// OriginHouse is a rule cohere wrote, named from policy/RuleNaming.json's closed lists.
-	OriginHouse Origin = "house"
+	// OriginOwn is a rule cohere wrote, named from policy/RuleNaming.json's closed lists.
+	OriginOwn Origin = "own"
 	// OriginVet is one of the analyzers cmd/vet runs, ported under its own name.
 	OriginVet Origin = "vet"
 	// OriginStaticcheck is one of staticcheck's checks, ported under its own name.
@@ -80,7 +80,7 @@ func (rule Rule) Validate() error {
 		return fmt.Errorf("rule %q has no analyzer, so nothing would run", rule.Name)
 	}
 	switch rule.Origin {
-	case OriginHouse:
+	case OriginOwn:
 		if rule.UpstreamName != "" {
 			return fmt.Errorf(
 				"rule %q is a house rule and names upstream %q; a house rule has no upstream",
@@ -97,7 +97,7 @@ func (rule Rule) Validate() error {
 	default:
 		return fmt.Errorf(
 			"rule %q has origin %q, which is none of %q, %q, %q and %q",
-			rule.Name, rule.Origin, OriginHouse, OriginVet, OriginStaticcheck, OriginTools,
+			rule.Name, rule.Origin, OriginOwn, OriginVet, OriginStaticcheck, OriginTools,
 		)
 	}
 	if rule.Listener != nil {

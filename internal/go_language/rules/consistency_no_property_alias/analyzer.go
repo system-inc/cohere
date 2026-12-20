@@ -68,7 +68,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_property_alias", "Fla
 	"a call, may be a snapshot, so it is not judged.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var noPropertyAliasMessage = policy.MessageOf(Name, "noPropertyAlias")
 

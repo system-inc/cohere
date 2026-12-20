@@ -22,7 +22,7 @@ import SwiftSyntax
  */
 public struct ToolchainRequireStrictMemorySafety: PackageRule {
     public let name = "cohere-swift/toolchain-require-strict-memory-safety"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

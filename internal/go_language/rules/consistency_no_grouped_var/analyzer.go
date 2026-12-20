@@ -38,7 +38,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_grouped_var", "Flags,
 // Rule is this rule's entry in cohere-go's registry. It reads the type of a lone value to tell a multi-return
 // call or comma-ok read, whose names cannot be split, from a list of names that can, and resolves each `iota` to the
 // predeclared one, so a local that shadows the name does not excuse a block.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var groupedDeclarationMessage = policy.MessageOf(Name, "groupedDeclaration")
 

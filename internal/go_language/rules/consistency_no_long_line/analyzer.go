@@ -50,7 +50,7 @@ var Analyzer = &analysis.Analyzer{
 }
 
 // Rule is this rule's entry in cohere-go's registry. It reads the syntax tree and the source, never the types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer}
 
 var longLineMessage = policy.MessageOf(Name, "longLine")
 

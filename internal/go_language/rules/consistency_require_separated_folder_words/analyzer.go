@@ -59,7 +59,7 @@ var Analyzer = &analysis.Analyzer{
 
 // Rule is this rule's entry in the Go engine's registry. It reads the import path, the file names and the package
 // clause, all of which a load has before any type is checked, so it reads no type information.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer}
 
 var runTogetherFolderMessage = policy.MessageOf(Name, "runTogetherFolder")
 

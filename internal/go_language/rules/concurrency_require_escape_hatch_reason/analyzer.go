@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "concurrency_require_escape_hatch_rea
 	"they only measure a type.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var escapeHatchWithoutReasonMessage = policy.MessageOf(Name, "escapeHatchWithoutReason")
 

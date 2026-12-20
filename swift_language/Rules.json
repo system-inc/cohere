@@ -7,97 +7,97 @@
     },
     {
         "name": "cohere-swift/concurrency-no-check-then-write",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/concurrency-no-lost-update",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/concurrency-require-escape-hatch-reason",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-abbreviated-file-name",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-abbreviated-identifier",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-ambiguous-identifier",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-bare-throw",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-boolean-outcome",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-hand-rolled-delay",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-iso-string-date-cut",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/consistency-no-label",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-print",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-property-alias",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-shouting",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-stuttering-name",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-utils-file-name",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-no-utils-folder",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-require-matching-file-name",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/consistency-require-separated-folder-words",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
@@ -114,37 +114,37 @@
     },
     {
         "name": "cohere-swift/correctness-no-default-for-owned-enum",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/correctness-no-discarded-try-optional",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/correctness-no-identical-branches",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/correctness-no-uncleared-race-timeout",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/correctness-no-write-only-collection",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/correctness-require-drained-child-output",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/correctness-require-response-status-check",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
@@ -245,7 +245,7 @@
     },
     {
         "name": "cohere-swift/performance-no-independent-await-in-loop",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
@@ -268,12 +268,12 @@
     },
     {
         "name": "cohere-swift/security-no-interpolated-shell-command",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
         "name": "cohere-swift/security-no-interpolated-sql-string",
-        "origin": "house",
+        "origin": "own",
         "typeAware": true
     },
     {
@@ -290,17 +290,17 @@
     },
     {
         "name": "cohere-swift/toolchain-require-strict-memory-safety",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/toolchain-require-swift-6-language-mode",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {
         "name": "cohere-swift/toolchain-require-upcoming-features",
-        "origin": "house",
+        "origin": "own",
         "typeAware": false
     },
     {

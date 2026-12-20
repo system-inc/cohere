@@ -79,7 +79,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_screaming_snake_case"
 	"name whose suggested form would not be an identifier (type_ would be the keyword type).", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var screamingSnakeCaseMessage = policy.MessageOf(Name, "screamingSnakeCase")
 

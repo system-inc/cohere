@@ -99,12 +99,12 @@ var ruleSourceNotes = map[string]string{
 	"typeScriptRules": "swift_language/HouseRuleVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
 }
 
-// houseOrigin is the origin of a rule this organization wrote rather than ported.
-const houseOrigin = "house"
+// ownOrigin is the origin of a rule this organization wrote rather than ported.
+const ownOrigin = "own"
 
 // swiftOrigins are the origins a Swift rule may declare. One outside them refuses the build, so a new
 // upstream tool cannot publish without being named here.
-var swiftOrigins = map[string]bool{houseOrigin: true, "swiftlint": true, "swift-format": true}
+var swiftOrigins = map[string]bool{ownOrigin: true, "swiftlint": true, "swift-format": true}
 
 // swiftNamespace is the namespace every Swift rule registers under.
 const swiftNamespace = "cohere-swift"
@@ -119,10 +119,10 @@ var namespaceOrigins = map[string]string{
 	"better-tailwindcss":                "tailwind",
 	"boundaries":                        "boundaries",
 	"@eslint-community/eslint-comments": "eslint-comments",
-	"base":                              "house",
-	"structure":                         "house",
-	"nexus":                             "house",
-	"adamic":                            "house",
+	"base":                              "own",
+	"structure":                         "own",
+	"nexus":                             "own",
+	"adamic":                            "own",
 }
 
 // corePackage is the Go package ESLint core's ports register from. A bare name registered anywhere else
@@ -167,7 +167,7 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 			return Rules{}, fmt.Errorf("documentation_data: %s: %w", name, originOfError)
 		}
 		row.Origin = origin
-		if origin != houseOrigin {
+		if origin != ownOrigin {
 			row.UpstreamName = name
 		} else {
 			// A house rule whose name does not fit the scheme refuses the build, so it cannot publish.
@@ -231,7 +231,7 @@ func buildSwiftRows(registry []byte, verdicts map[string]SwiftVerdict) ([]RuleRo
 		}
 		if !swiftOrigins[entry.Origin] {
 			return nil, fmt.Errorf(
-				"documentation_data: %s: the origin %q is not one of house, swiftlint, swift-format",
+				"documentation_data: %s: the origin %q is not one of own, swiftlint, swift-format",
 				entry.Name,
 				entry.Origin,
 			)
@@ -244,7 +244,7 @@ func buildSwiftRows(registry []byte, verdicts map[string]SwiftVerdict) ([]RuleRo
 			UpstreamName: entry.UpstreamName,
 			TypeAware:    entry.TypeAware,
 		}
-		if entry.Origin == houseOrigin {
+		if entry.Origin == ownOrigin {
 			parsed, parseRuleNameError := policy.Naming.ParseRuleName(swiftNamespace, leaf)
 			if parseRuleNameError != nil {
 				return nil, fmt.Errorf("documentation_data: %s: %w", entry.Name, parseRuleNameError)
@@ -290,7 +290,7 @@ func buildGoRows(registered []golanguagerule.Rule, fixing []string) ([]RuleRow, 
 			UpstreamName: goRule.UpstreamName,
 			TypeAware:    goRule.TypeAware,
 		}
-		if goRule.Origin == golanguagerule.OriginHouse {
+		if goRule.Origin == golanguagerule.OriginOwn {
 			leaf := strings.TrimPrefix(goRule.Name, golanguagerule.Namespace)
 			parsed, parseError := policy.Naming.ParseRuleName(namespace, leaf)
 			if parseError != nil {
@@ -320,7 +320,7 @@ func originOf(namespace string, packagePath string) (string, error) {
 		if packagePath == corePackage {
 			return "core", nil
 		}
-		return houseOrigin, nil
+		return ownOrigin, nil
 	}
 	origin, known := namespaceOrigins[namespace]
 	if !known {

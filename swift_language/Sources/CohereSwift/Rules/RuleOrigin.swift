@@ -9,7 +9,7 @@
  is this declaration as data, one row per registered rule, and `RulesJsonTests` holds the two together.
  */
 public enum RuleOrigin: String, Codable, Sendable {
-    case house
+    case own
     case swiftLint = "swiftlint"
     case swiftFormat = "swift-format"
 }

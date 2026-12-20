@@ -37,7 +37,7 @@ var Analyzer = &analysis.Analyzer{
 }
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer}
 
 var exitAfterOutputMessage = policy.MessageOf(Name, "exitAfterOutput")
 

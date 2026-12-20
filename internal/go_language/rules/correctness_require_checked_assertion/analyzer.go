@@ -34,7 +34,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_checked_assertio
 	"the variable between the switch and the assertion is not looked for.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var uncheckedAssertionMessage = policy.MessageOf(Name, "uncheckedAssertion")
 

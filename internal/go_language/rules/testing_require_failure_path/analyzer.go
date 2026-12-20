@@ -39,7 +39,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "testing_require_failure_path", "Flag
 	"judged.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var cannotFailMessage = policy.MessageOf(Name, "cannotFail")
 

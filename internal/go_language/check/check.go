@@ -700,11 +700,11 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 					continue
 				}
 				seenFindings[key] = true
-				if analyzerRule.Origin == rule.OriginHouse && generated[finding.File] {
+				if analyzerRule.Origin == rule.OriginOwn && generated[finding.File] {
 					result.WithheldAsGenerated[finding.Rule]++
 					continue
 				}
-				if analyzerRule.Origin == rule.OriginHouse && copies[finding.File] {
+				if analyzerRule.Origin == rule.OriginOwn && copies[finding.File] {
 					result.WithheldAsCopied[finding.Rule]++
 					continue
 				}

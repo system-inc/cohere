@@ -47,7 +47,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_handled_error", 
 	"checked call, a *bufio.Writer's Flush, are exempt by type.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var unhandledErrorMessage = policy.MessageOf(Name, "unhandledError")
 

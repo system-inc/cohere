@@ -58,7 +58,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "security_no_interpolated_shell_comma
 	"<< in it, or one not built at the call or in a local assigned once, is not judged.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var interpolatedShellCommandMessage = policy.MessageOf(Name, "interpolatedShellCommand")
 

@@ -68,7 +68,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_response_status_
 	"nil error on a 4xx or 5xx and the error body then reads as data.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var bodyReadWithoutStatusCheckMessage = policy.MessageOf(Name, "bodyReadWithoutStatusCheck")
 

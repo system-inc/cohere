@@ -71,7 +71,7 @@ func NewAnalyzer() *analysis.Analyzer {
 var Analyzer = NewAnalyzer()
 
 // Rule is this rule's entry in cohere-go's registry. It reads the files' line tables, never the types.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer}
 
 var tooManyLinesMessage = policy.MessageOf(Name, "tooManyLines")
 

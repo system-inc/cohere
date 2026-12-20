@@ -37,7 +37,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_require_default_last", "
 	"the clause before falls through into, is left alone, since there its place is the program's meaning.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. It reads only the order of clauses in the syntax tree.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analyzer: Analyzer, Listener: &listener}
 
 var defaultNotLastMessage = policy.MessageOf(Name, "defaultNotLast")
 

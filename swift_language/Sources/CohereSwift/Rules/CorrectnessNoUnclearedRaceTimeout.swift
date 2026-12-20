@@ -72,7 +72,7 @@ import SwiftSyntax
  */
 public struct CorrectnessNoUnclearedRaceTimeout: FileRule {
     public let name = "cohere-swift/correctness-no-uncleared-race-timeout"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

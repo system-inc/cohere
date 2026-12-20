@@ -39,7 +39,7 @@ import Foundation
 public struct ConsistencyRequireSeparatedFolderWords: FileRule {
     public static let ruleName = "cohere-swift/consistency-require-separated-folder-words"
     public let name = ruleName
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     let words: WordList

@@ -14,7 +14,7 @@ import SwiftSyntax
  */
 public struct ConcurrencyRequireEscapeHatchReason: FileRule {
     public let name = "cohere-swift/concurrency-require-escape-hatch-reason"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

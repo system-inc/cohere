@@ -46,7 +46,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_parameter_reassignmen
 	"variable, and named results are left alone entirely, since assigning them is what Go names them for.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var parameterReassignedMessage = policy.MessageOf(Name, "parameterReassigned")
 

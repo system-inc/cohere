@@ -37,7 +37,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "correctness_require_wrapped_error", 
 	"argument or a spread slice, is not judged.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var unwrappedErrorMessage = policy.MessageOf(Name, "unwrappedError")
 

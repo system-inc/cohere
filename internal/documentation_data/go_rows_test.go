@@ -28,7 +28,7 @@ func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 	inputs.GoRules = []golanguagerule.Rule{
 		{
 			Name:     "cohere-go/performance-require-parallel-test",
-			Origin:   golanguagerule.OriginHouse,
+			Origin:   golanguagerule.OriginOwn,
 			Analyzer: placeholderAnalyzer,
 		},
 		{
@@ -55,7 +55,7 @@ func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 		test.Fatalf("rules.json has %d Go rows, expected the 2 registered: %v", len(rowsByName), rowsByName)
 	}
 	ownRow := rowsByName["cohere-go/performance-require-parallel-test"]
-	if ownRow.Namespace != "cohere-go" || ownRow.Origin != "house" || ownRow.Category != "performance" ||
+	if ownRow.Namespace != "cohere-go" || ownRow.Origin != "own" || ownRow.Category != "performance" ||
 		ownRow.UpstreamName != "" {
 		test.Errorf("the house rule's row is %+v", ownRow)
 	}
@@ -72,8 +72,8 @@ func TestAGoRuleARunFixesIsMarkedFix(test *testing.T) {
 	test.Parallel()
 	inputs := sourceInputs(test)
 	inputs.GoRules = []golanguagerule.Rule{
-		{Name: "cohere-go/consistency-no-long-line", Origin: golanguagerule.OriginHouse, Analyzer: placeholderAnalyzer},
-		{Name: "cohere-go/performance-require-parallel-test", Origin: golanguagerule.OriginHouse,
+		{Name: "cohere-go/consistency-no-long-line", Origin: golanguagerule.OriginOwn, Analyzer: placeholderAnalyzer},
+		{Name: "cohere-go/performance-require-parallel-test", Origin: golanguagerule.OriginOwn,
 			Analyzer: placeholderAnalyzer},
 	}
 	inputs.GoFixingRules = []string{"cohere-go/consistency-no-long-line"}
@@ -98,7 +98,7 @@ func TestAGoRuleARunFixesIsMarkedFix(test *testing.T) {
 func TestAFixingRuleTheRegistryDoesNotHoldRefusesTheBuild(test *testing.T) {
 	test.Parallel()
 	registered := []golanguagerule.Rule{
-		{Name: "cohere-go/performance-require-parallel-test", Origin: golanguagerule.OriginHouse,
+		{Name: "cohere-go/performance-require-parallel-test", Origin: golanguagerule.OriginOwn,
 			Analyzer: placeholderAnalyzer},
 	}
 	_, buildError := buildGoRows(registered, []string{"cohere-go/consistency-no-long-line"})
@@ -120,7 +120,7 @@ func TestAMalformedGoRuleRefusesTheBuild(test *testing.T) {
 			name: "a house name outside the scheme",
 			goRule: golanguagerule.Rule{
 				Name:     "cohere-go/nothing-like-a-category",
-				Origin:   golanguagerule.OriginHouse,
+				Origin:   golanguagerule.OriginOwn,
 				Analyzer: placeholderAnalyzer,
 			},
 			expected: "cohere-go/nothing-like-a-category",

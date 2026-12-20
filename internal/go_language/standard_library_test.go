@@ -165,7 +165,7 @@ func probeFactsRule() rule.Rule {
 		Run:       func(*analysis.Pass) (any, error) { return nil, nil },
 	}
 	analyzer.Flags.String("mode", "", "changes nothing it does")
-	return rule.Rule{Name: rule.Namespace + "correctness-probe-facts", Origin: rule.OriginHouse, Analyzer: analyzer}
+	return rule.Rule{Name: rule.Namespace + "correctness-probe-facts", Origin: rule.OriginOwn, Analyzer: analyzer}
 }
 
 // The system cache's entries written while a fact analyzer had one option value restore nothing in a run where it has

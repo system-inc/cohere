@@ -51,7 +51,7 @@ var Analyzer = dispatch.RuleAnalyzer(Name, "testing_no_uncached_run", "Flags an 
 	"call's statement or at the end of it.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry.
-var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
+var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
 
 var uncachedRunMessage = policy.MessageOf(Name, "uncachedRun")
 

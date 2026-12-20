@@ -52,7 +52,7 @@ import SwiftSyntax
  */
 public struct CorrectnessNoDiscardedTryOptional: TypedFileRule {
     public let name = "cohere-swift/correctness-no-discarded-try-optional"
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     public init() {}

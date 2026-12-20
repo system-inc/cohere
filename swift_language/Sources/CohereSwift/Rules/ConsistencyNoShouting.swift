@@ -36,7 +36,7 @@ import SwiftSyntax
 public struct ConsistencyNoShouting: FileRule {
     public static let ruleName = "cohere-swift/consistency-no-shouting"
     public let name = ruleName
-    public let origin = RuleOrigin.house
+    public let origin = RuleOrigin.own
     public let upstreamName: String? = nil
 
     let vocabulary: ShoutingVocabulary
