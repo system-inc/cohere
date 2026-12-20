@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/nominal-class.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/nominal-class.json`.
 var (
 	nominalClassNotAnInstanceText       = policy.MessageOf("adamic/nominal-class", "notAnInstance")
 	nominalClassTypeArgumentsDifferText = policy.MessageOf("adamic/nominal-class", "typeArgumentsDiffer")

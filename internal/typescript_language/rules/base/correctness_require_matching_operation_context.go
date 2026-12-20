@@ -323,7 +323,8 @@ func unwrapToElementType(ruleContext rule.Context, subject *checker.Type) *check
 	return element
 }
 
-// The rule's messages, whose wording lives in `policy/messages/correctness-require-matching-operation-context.json`.
+// The rule's messages, whose wording lives in
+// `policy/messages/typescript/correctness-require-matching-operation-context.json`.
 var (
 	graphQlOperationContextMatchesReturnMismatchText = policy.MessageOf(
 		"base/correctness-require-matching-operation-context",

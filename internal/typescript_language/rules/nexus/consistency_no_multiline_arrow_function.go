@@ -11,7 +11,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/consistency-no-multiline-arrow-function.json`.
+// `policy/messages/typescript/consistency-no-multiline-arrow-function.json`.
 var (
 	consistencyNoMultilineArrowFunctionReactHookArrowText = policy.MessageOf(
 		"nexus/consistency-no-multiline-arrow-function",

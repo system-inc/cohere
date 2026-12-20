@@ -8,7 +8,7 @@ import (
 )
 
 // nextNoPageStateText is the rule's message, whose wording lives in
-// `policy/messages/next-no-page-state.json`.
+// `policy/messages/typescript/next-no-page-state.json`.
 var nextNoPageStateText = policy.MessageOf("structure/next-no-page-state", "pageStateRemounts")
 
 // messagePageStateRemounts is the finding, rendered when it is reported so the text comes from the current catalog.

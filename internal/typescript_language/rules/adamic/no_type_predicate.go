@@ -10,7 +10,7 @@ import (
 )
 
 // noTypePredicateText, unprovenPredicateText and unprovenInferredPredicateText are the rule's messages, whose
-// wording lives in `policy/messages/no-type-predicate.json`.
+// wording lives in `policy/messages/typescript/no-type-predicate.json`.
 var (
 	noTypePredicateText           = policy.MessageOf("adamic/no-type-predicate", "typePredicate")
 	unprovenPredicateText         = policy.MessageOf("adamic/no-type-predicate", "unprovenPredicate")

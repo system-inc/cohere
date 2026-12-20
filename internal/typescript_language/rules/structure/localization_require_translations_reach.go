@@ -25,7 +25,7 @@ const translationsBindingName = "translations"
 const transparentExpressions = ast.OEKParentheses | ast.OEKAssertions
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/localization-require-translations-reach.json`.
+// `policy/messages/typescript/localization-require-translations-reach.json`.
 var (
 	localizationRequireTranslationsReachNotNamedText = policy.MessageOf(
 		"structure/localization-require-translations-reach",

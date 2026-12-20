@@ -19,7 +19,7 @@ import (
 const baseWorkerRuntimeModule = "@base/source/foundation/base/BaseWorkerRuntime"
 
 // boundaryNoModuleWorkerImportMessage is the rule's one message, whose wording lives in
-// `policy/messages/boundary-no-module-worker-import.json`.
+// `policy/messages/typescript/boundary-no-module-worker-import.json`.
 var boundaryNoModuleWorkerImportMessage = policy.MessageOf(
 	"base/boundary-no-module-worker-import",
 	"moduleImportsWorker",

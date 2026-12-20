@@ -13,7 +13,7 @@ import (
 const correctnessRequireChildProcessErrorListenerId = "childProcessWithoutErrorListener"
 
 // correctnessRequireChildProcessErrorListenerText is the rule's message, whose wording lives in
-// `policy/messages/correctness-require-child-process-error-listener.json`.
+// `policy/messages/typescript/correctness-require-child-process-error-listener.json`.
 var correctnessRequireChildProcessErrorListenerText = policy.MessageOf(
 	"nexus/correctness-require-child-process-error-listener",
 	correctnessRequireChildProcessErrorListenerId,

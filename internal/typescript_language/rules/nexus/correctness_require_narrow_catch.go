@@ -47,7 +47,7 @@ const (
 )
 
 // correctnessRequireNarrowCatchText is the rule's message, whose wording lives in
-// `policy/messages/correctness-require-narrow-catch.json`.
+// `policy/messages/typescript/correctness-require-narrow-catch.json`.
 var correctnessRequireNarrowCatchText = policy.MessageOf("nexus/correctness-require-narrow-catch", "catchTakesAll")
 
 func correctnessRequireNarrowCatchMessage() rule.Message {

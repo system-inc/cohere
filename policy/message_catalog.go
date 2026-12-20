@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -16,6 +18,29 @@ type MessageCatalog struct {
 	templates map[string]map[string]messageTemplate
 	// languages holds each rule's language.
 	languages map[string]string
+}
+
+// addFiles reads every `.json` file at the root of files into the catalog, refusing what LoadMessages does.
+//
+// A refusal can leave the catalog holding the files read before the bad one, so a caller that gets an error drops it.
+func (catalog *MessageCatalog) addFiles(files fs.FS) error {
+	names, globError := fs.Glob(files, "*.json")
+	if globError != nil {
+		return globError
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no message files, so no house rule could render a finding")
+	}
+	for _, name := range names {
+		data, readFileError := fs.ReadFile(files, name)
+		if readFileError != nil {
+			return readFileError
+		}
+		if addError := catalog.add(strings.TrimSuffix(path.Base(name), ".json"), data); addError != nil {
+			return fmt.Errorf("%s: %w", name, addError)
+		}
+	}
+	return nil
 }
 
 // add reads one file into the catalog.

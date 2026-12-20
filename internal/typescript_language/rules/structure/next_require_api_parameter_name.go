@@ -7,7 +7,7 @@ import (
 )
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/next-require-api-parameter-name.json`.
+// `policy/messages/typescript/next-require-api-parameter-name.json`.
 var (
 	nextRequireApiParameterNameUseParamsNotParametersText = policy.MessageOf(
 		"structure/next-require-api-parameter-name",

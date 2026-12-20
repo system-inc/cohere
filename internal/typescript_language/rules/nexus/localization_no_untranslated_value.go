@@ -29,7 +29,7 @@ const minimumLengthToFlagAsUntranslated = 4
 const untranslatedValuePreviewLength = 40
 
 // localizationNoUntranslatedValueMissingTranslationText is the rule's `missingTranslation` message,
-// whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+// whose wording lives in `policy/messages/typescript/localization-no-untranslated-value.json`.
 var localizationNoUntranslatedValueMissingTranslationText = policy.MessageOf(
 	"nexus/localization-no-untranslated-value",
 	"missingTranslation",
@@ -46,7 +46,7 @@ func messageMissingTranslation(key string, locale string) rule.Message {
 }
 
 // localizationNoUntranslatedValueAmbiguousEnglishSiblingText is the rule's `ambiguousEnglishSibling`
-// message, whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+// message, whose wording lives in `policy/messages/typescript/localization-no-untranslated-value.json`.
 var localizationNoUntranslatedValueAmbiguousEnglishSiblingText = policy.MessageOf(
 	"nexus/localization-no-untranslated-value",
 	"ambiguousEnglishSibling",
@@ -63,7 +63,7 @@ func messageAmbiguousEnglishSibling(first string, second string) rule.Message {
 }
 
 // localizationNoUntranslatedValueMissingEnglishSiblingText is the rule's `missingEnglishSibling`
-// message, whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+// message, whose wording lives in `policy/messages/typescript/localization-no-untranslated-value.json`.
 var localizationNoUntranslatedValueMissingEnglishSiblingText = policy.MessageOf(
 	"nexus/localization-no-untranslated-value",
 	"missingEnglishSibling",
@@ -80,7 +80,7 @@ func messageMissingEnglishSibling(expected string, alternative string) rule.Mess
 }
 
 // localizationNoUntranslatedValueIdenticalToSourceText is the rule's `identicalToSource` message,
-// whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+// whose wording lives in `policy/messages/typescript/localization-no-untranslated-value.json`.
 var localizationNoUntranslatedValueIdenticalToSourceText = policy.MessageOf(
 	"nexus/localization-no-untranslated-value",
 	"identicalToSource",
@@ -102,7 +102,7 @@ func messageIdenticalToSource(key string, locale string, value string) rule.Mess
 }
 
 // localizationNoUntranslatedValueStaleSameAsEnglishText is the rule's `staleSameAsEnglish` message,
-// whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+// whose wording lives in `policy/messages/typescript/localization-no-untranslated-value.json`.
 var localizationNoUntranslatedValueStaleSameAsEnglishText = policy.MessageOf(
 	"nexus/localization-no-untranslated-value",
 	"staleSameAsEnglish",

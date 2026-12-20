@@ -18,7 +18,7 @@ const (
 )
 
 // correctnessNoCollectionMisuseInOnArrayText is one of the rule's messages, whose wording lives in
-// `policy/messages/correctness-no-collection-misuse.json`.
+// `policy/messages/typescript/correctness-no-collection-misuse.json`.
 var correctnessNoCollectionMisuseInOnArrayText = policy.MessageOf(
 	"nexus/correctness-no-collection-misuse",
 	correctnessNoCollectionMisuseInOnArrayId,
@@ -32,7 +32,7 @@ func correctnessNoCollectionMisuseInOnArrayMessage() rule.Message {
 }
 
 // correctnessNoCollectionMisuseSizeComparisonText is one of the rule's messages, whose wording lives in
-// `policy/messages/correctness-no-collection-misuse.json`.
+// `policy/messages/typescript/correctness-no-collection-misuse.json`.
 var correctnessNoCollectionMisuseSizeComparisonText = policy.MessageOf(
 	"nexus/correctness-no-collection-misuse",
 	correctnessNoCollectionMisuseSizeComparisonId,
@@ -46,7 +46,7 @@ func correctnessNoCollectionMisuseSizeComparisonMessage() rule.Message {
 }
 
 // correctnessNoCollectionMisuseBracketAccessText is one of the rule's messages, whose wording lives in
-// `policy/messages/correctness-no-collection-misuse.json`.
+// `policy/messages/typescript/correctness-no-collection-misuse.json`.
 var correctnessNoCollectionMisuseBracketAccessText = policy.MessageOf(
 	"nexus/correctness-no-collection-misuse",
 	correctnessNoCollectionMisuseBracketAccessId,
@@ -60,7 +60,7 @@ func correctnessNoCollectionMisuseBracketAccessMessage() rule.Message {
 }
 
 // correctnessNoCollectionMisuseObjectMethodText is one of the rule's messages, whose wording lives in
-// `policy/messages/correctness-no-collection-misuse.json`.
+// `policy/messages/typescript/correctness-no-collection-misuse.json`.
 var correctnessNoCollectionMisuseObjectMethodText = policy.MessageOf(
 	"nexus/correctness-no-collection-misuse",
 	correctnessNoCollectionMisuseObjectMethodId,

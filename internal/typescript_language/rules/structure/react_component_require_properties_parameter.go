@@ -7,7 +7,7 @@ import (
 )
 
 // messageUsePropertiesParameterText is the rule's `usePropertiesNotProps` message, whose wording
-// lives in `policy/messages/react-component-require-properties-parameter.json`.
+// lives in `policy/messages/typescript/react-component-require-properties-parameter.json`.
 var messageUsePropertiesParameterText = policy.MessageOf(
 	"structure/react-component-require-properties-parameter",
 	"usePropertiesNotProps",
@@ -25,7 +25,7 @@ func messageUsePropertiesParameter() rule.Message {
 }
 
 // messageRenameToPropertiesText is the rule's `renameToProperties` message, whose wording lives in
-// `policy/messages/react-component-require-properties-parameter.json`.
+// `policy/messages/typescript/react-component-require-properties-parameter.json`.
 var messageRenameToPropertiesText = policy.MessageOf(
 	"structure/react-component-require-properties-parameter",
 	"renameToProperties",

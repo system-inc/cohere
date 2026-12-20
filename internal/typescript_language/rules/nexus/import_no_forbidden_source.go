@@ -19,7 +19,7 @@ type forbiddenSource struct {
 	// Replacement is the module the fix rewrites the specifier to.
 	Replacement string
 	// Message is the entry's message, whose wording lives in
-	// `policy/messages/import-no-forbidden-source.json`.
+	// `policy/messages/typescript/import-no-forbidden-source.json`.
 	Message policy.MessageHandle
 
 	// Owners are where the sanctioned wrapper lives, matched as path substrings. The wrapper imports

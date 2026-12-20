@@ -21,7 +21,7 @@ type ConsistencyRequireConstantCasingOptions struct {
 	FrameworkConstantNames []string `json:"frameworkConstantNames"`
 }
 
-// The rule's messages, whose wording lives in `policy/messages/consistency-require-constant-casing.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/consistency-require-constant-casing.json`.
 // The reasoning behind each message is the part that ports. A rule that says only what is wrong gets
 // disabled the first time it is inconvenient; one that says why gets fixed.
 var (

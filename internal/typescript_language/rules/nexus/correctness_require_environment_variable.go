@@ -57,7 +57,7 @@ var (
 )
 
 // environmentVariableTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-environment-variable.json`.
+// `policy/messages/typescript/correctness-require-environment-variable.json`.
 var environmentVariableTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, reach := range []environmentVariableReach{

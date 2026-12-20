@@ -7,8 +7,8 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages by id, whose wording lives in `policy/messages/correctness-no-load-time-work.json`, each naming
-// the shape it refuses.
+// The rule's messages by id, whose wording lives in
+// `policy/messages/typescript/correctness-no-load-time-work.json`, each naming the shape it refuses.
 const (
 	noLoadTimeWorkLoop             = "loop"
 	noLoadTimeWorkBranch           = "branch"

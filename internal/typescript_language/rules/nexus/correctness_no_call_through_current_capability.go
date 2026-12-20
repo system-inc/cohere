@@ -32,7 +32,7 @@ const (
 const fileSystemFunction = "currentFileSystem"
 
 // currentCapabilityTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-no-call-through-current-capability.json`.
+// `policy/messages/typescript/correctness-no-call-through-current-capability.json`.
 var currentCapabilityTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, id := range []string{"callThrough", "noMember", "clockForWait", "fileSystem"} {

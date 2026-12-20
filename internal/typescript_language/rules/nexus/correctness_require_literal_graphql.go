@@ -23,7 +23,7 @@ const (
 )
 
 // literalGraphQlText is the rule's one message, whose wording lives in
-// `policy/messages/correctness-require-literal-graphql.json`.
+// `policy/messages/typescript/correctness-require-literal-graphql.json`.
 var literalGraphQlText = policy.MessageOf("nexus/correctness-require-literal-graphql", "nonLiteralText")
 
 // CorrectnessRequireLiteralGraphql reports a query handed to nexus's gql as anything but literal text. nexus's typed

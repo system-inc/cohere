@@ -7,7 +7,7 @@ import (
 )
 
 // noDefiniteAssignmentText is the rule's message, whose wording lives in
-// `policy/messages/no-definite-assignment.json`.
+// `policy/messages/typescript/no-definite-assignment.json`.
 var noDefiniteAssignmentText = policy.MessageOf("adamic/no-definite-assignment", "definiteAssignment")
 
 /*

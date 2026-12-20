@@ -11,7 +11,7 @@ import (
 )
 
 // consistencyRequirePascalCaseStringLiteralText is the rule's one message, whose wording lives in
-// `policy/messages/consistency-require-pascal-case-string-literal.json`.
+// `policy/messages/typescript/consistency-require-pascal-case-string-literal.json`.
 var consistencyRequirePascalCaseStringLiteralText = policy.MessageOf(
 	"nexus/consistency-require-pascal-case-string-literal",
 	"notPascalCase",

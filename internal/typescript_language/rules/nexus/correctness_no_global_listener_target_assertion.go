@@ -11,7 +11,7 @@ import (
 const correctnessNoGlobalListenerTargetAssertionId = "globalListenerTargetAssertion"
 
 // correctnessNoGlobalListenerTargetAssertionText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-global-listener-target-assertion.json`.
+// `policy/messages/typescript/correctness-no-global-listener-target-assertion.json`.
 var correctnessNoGlobalListenerTargetAssertionText = policy.MessageOf(
 	"nexus/correctness-no-global-listener-target-assertion",
 	correctnessNoGlobalListenerTargetAssertionId,

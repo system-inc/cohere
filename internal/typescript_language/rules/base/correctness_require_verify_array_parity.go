@@ -80,7 +80,7 @@ var verifyKnownNonValueDecorators = func() map[string]struct{} {
 }()
 
 // correctnessRequireVerifyArrayParityText is the rule's message, whose wording lives in
-// `policy/messages/correctness-require-verify-array-parity.json`.
+// `policy/messages/typescript/correctness-require-verify-array-parity.json`.
 var correctnessRequireVerifyArrayParityText = policy.MessageOf(
 	"base/correctness-require-verify-array-parity",
 	"missingArrayRule",

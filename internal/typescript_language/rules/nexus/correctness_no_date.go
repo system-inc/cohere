@@ -26,9 +26,9 @@ const (
 // clock's own edge.
 const noDateClockCapability = "Clock"
 
-// The rule's messages by id, whose wording lives in `policy/messages/correctness-no-date.json`: Date written as a type,
-// the global Date written as a value, a Date-typed value held anywhere but an edge, and `Instant.toDate`'s Date kept
-// rather than handed to a library.
+// The rule's messages by id, whose wording lives in `policy/messages/typescript/correctness-no-date.json`: Date written
+// as a type, the global Date written as a value, a Date-typed value held anywhere but an edge, and `Instant.toDate`'s
+// Date kept rather than handed to a library.
 const (
 	noDateType       = "dateType"
 	noDateValue      = "dateValue"

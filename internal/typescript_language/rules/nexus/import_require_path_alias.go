@@ -161,7 +161,7 @@ func pathsNest(first string, second string) bool {
 }
 
 // importRequirePathAliasUseAliasText is the rule's `useAlias` message,
-// whose wording lives in `policy/messages/import-require-path-alias.json`.
+// whose wording lives in `policy/messages/typescript/import-require-path-alias.json`.
 var importRequirePathAliasUseAliasText = policy.MessageOf("nexus/import-require-path-alias", "useAlias")
 
 func messageUseAlias(importPath string, levels int, suggestion string) rule.Message {
@@ -176,7 +176,7 @@ func messageUseAlias(importPath string, levels int, suggestion string) rule.Mess
 }
 
 // importRequirePathAliasUseAliasInStrictRootText is the rule's `useAliasInStrictRoot` message,
-// whose wording lives in `policy/messages/import-require-path-alias.json`.
+// whose wording lives in `policy/messages/typescript/import-require-path-alias.json`.
 var importRequirePathAliasUseAliasInStrictRootText = policy.MessageOf(
 	"nexus/import-require-path-alias",
 	"useAliasInStrictRoot",

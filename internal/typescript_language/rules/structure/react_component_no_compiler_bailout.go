@@ -15,7 +15,7 @@ import (
 )
 
 // The rule's messages, one handle per kind of reason it reports, whose wording lives in
-// `policy/messages/react-component-no-compiler-bailout.json`.
+// `policy/messages/typescript/react-component-no-compiler-bailout.json`.
 var (
 	reactComponentNoCompilerBailoutTodoText = policy.MessageOf(
 		"structure/react-component-no-compiler-bailout",

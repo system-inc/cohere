@@ -6,7 +6,8 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// consistencyNoEnumText is the rule's message, whose wording lives in `policy/messages/consistency-no-enum.json`.
+// consistencyNoEnumText is the rule's message, whose wording lives in
+// `policy/messages/typescript/consistency-no-enum.json`.
 var consistencyNoEnumText = policy.MessageOf("nexus/consistency-no-enum", "noEnum")
 
 func messageNoEnum() rule.Message {

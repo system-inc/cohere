@@ -49,7 +49,8 @@ import (
  * the same whichever it was asked first, so a verdict never turns on the order files are walked in.
  */
 
-// The ways a holder's value is reached unchecked, beside the contract's others in `policy/messages/single-spread.json`.
+// The ways a holder's value is reached unchecked, beside the contract's others in
+// `policy/messages/typescript/single-spread.json`.
 var (
 	holderSeenAsUnmarkedText = policy.MessageOf(singleSpreadName, "holderSeenAsUnmarked")
 	reflectedHolderText      = policy.MessageOf(singleSpreadName, "reflectedHolder")

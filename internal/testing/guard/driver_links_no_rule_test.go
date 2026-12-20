@@ -16,6 +16,9 @@ const (
 	processBoundaryPackage = "github.com/system-inc/cohere/internal/process_boundary"
 	ruleTreePackage        = "github.com/system-inc/cohere/internal/typescript_language/rules"
 	ruleFrameworkPackage   = "github.com/system-inc/cohere/internal/typescript_language/rule"
+	// typeScriptMessagesPackage embeds the message files that speak for TypeScript alone, and only the TypeScript
+	// rule packages link it (#m6wfcwn): a binary that linked it would rerun for an edit to a TypeScript rule's wording.
+	typeScriptMessagesPackage = "github.com/system-inc/cohere/policy/messages/typescript"
 )
 
 // The driver's own build links no TypeScript rule (#ed15d0h). Go keys a package's test result on the linked test
@@ -44,6 +47,10 @@ func TestTheDriversBuildLinksNoRulePackage(test *testing.T) {
 			test.Errorf("the driver's build links %s, so a change to a rule reruns every test of the driver: the "+
 				"driver names a rule by internal/typescript_language/rule_names, and a binary that runs it imports "+
 				"every_rule itself", each.ImportPath)
+		}
+		if each.ImportPath == typeScriptMessagesPackage {
+			test.Errorf("the driver's build links %s, so an edit to a TypeScript rule's wording reruns every test of "+
+				"the driver: policy/messages/typescript is for the TypeScript rule packages alone", each.ImportPath)
 		}
 	}
 	if !readsFramework {
@@ -146,6 +153,11 @@ func TestTheStubCohereBuildLinksNoRulePackage(test *testing.T) {
 			strings.HasPrefix(each.ImportPath, ruleTreePackage+"/") {
 			test.Errorf("the stub cohere's build links %s, so a change to a rule rebuilds it and reruns every test "+
 				"that starts it: the stub main registers stub_rules and imports no rule", each.ImportPath)
+		}
+		if each.ImportPath == typeScriptMessagesPackage {
+			test.Errorf("the stub cohere's build links %s, so an edit to a TypeScript rule's wording rebuilds it and "+
+				"reruns every test that starts it: policy/messages/typescript is for the TypeScript rule packages "+
+				"alone, and the stub's findings never render a TypeScript rule's message", each.ImportPath)
 		}
 	}
 	for _, expected := range []string{stubRulesPackage, processBoundaryPackage} {

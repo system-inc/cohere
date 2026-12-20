@@ -21,8 +21,8 @@ const exactContractTagName = "exact"
 // field as written, so it stays a literal, and TestSingleSpreadNameIsOneName holds the two equal.
 const singleSpreadName = "adamic/single-spread"
 
-// The rule's messages, whose wording lives in `policy/messages/single-spread.json`, and each one's two ways of
-// saying whether the trust in an exact value held: nothing, or why it was withdrawn.
+// The rule's messages, whose wording lives in `policy/messages/typescript/single-spread.json`, and each one's two ways
+// of saying whether the trust in an exact value held: nothing, or why it was withdrawn.
 var (
 	singleSpreadText    = policy.MessageOf(singleSpreadName, "laterSpread")
 	hiddenUndefinedText = policy.MessageOf(singleSpreadName, "hiddenUndefined")

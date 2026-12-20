@@ -17,7 +17,7 @@ import (
 )
 
 // reactHookNoRedundantMemoizationText is the rule's one message, whose wording lives in
-// `policy/messages/react-hook-no-redundant-memoization.json`.
+// `policy/messages/typescript/react-hook-no-redundant-memoization.json`.
 var reactHookNoRedundantMemoizationText = policy.MessageOf(
 	"structure/react-hook-no-redundant-memoization",
 	"redundantMemoization",

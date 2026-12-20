@@ -61,7 +61,7 @@ var (
 )
 
 // clockTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-clock.json`.
+// `policy/messages/typescript/correctness-require-clock.json`.
 var clockTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	reads := []clockRead{

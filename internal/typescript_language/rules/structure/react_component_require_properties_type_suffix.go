@@ -15,7 +15,7 @@ import (
 )
 
 // messageUseComponentPropertyTypeSuffixText is the rule's `useComponentPropertyTypeSuffix` message,
-// whose wording lives in `policy/messages/react-component-require-properties-type-suffix.json`.
+// whose wording lives in `policy/messages/typescript/react-component-require-properties-type-suffix.json`.
 var messageUseComponentPropertyTypeSuffixText = policy.MessageOf(
 	"structure/react-component-require-properties-type-suffix",
 	"useComponentPropertyTypeSuffix",
@@ -31,7 +31,7 @@ func messageUseComponentPropertyTypeSuffix() rule.Message {
 }
 
 // messageUseInterfaceSuffixText is the rule's `useInterfaceSuffix` message, whose wording lives in
-// `policy/messages/react-component-require-properties-type-suffix.json`.
+// `policy/messages/typescript/react-component-require-properties-type-suffix.json`.
 var messageUseInterfaceSuffixText = policy.MessageOf(
 	"structure/react-component-require-properties-type-suffix",
 	"useInterfaceSuffix",
@@ -44,7 +44,7 @@ func messageUseInterfaceSuffix() rule.Message {
 }
 
 // messageUseTypeAliasSuffixText is the rule's `useTypeAliasSuffix` message, whose wording lives in
-// `policy/messages/react-component-require-properties-type-suffix.json`.
+// `policy/messages/typescript/react-component-require-properties-type-suffix.json`.
 var messageUseTypeAliasSuffixText = policy.MessageOf(
 	"structure/react-component-require-properties-type-suffix",
 	"useTypeAliasSuffix",

@@ -13,7 +13,7 @@ import (
 )
 
 // consistencyRequireTestBesideSubjectText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-test-beside-subject.json`.
+// `policy/messages/typescript/consistency-require-test-beside-subject.json`.
 var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 	"nexus/consistency-require-test-beside-subject",
 	"testApartFromSubject",

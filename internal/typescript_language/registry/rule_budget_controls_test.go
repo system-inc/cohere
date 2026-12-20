@@ -157,7 +157,7 @@ func TestRuleBudgetRefuses6911526cThroughGoOverlay(test *testing.T) {
 import "github.com/system-inc/cohere/internal/typescript_language/rule"
 func init() { rule.Register(rule.Registration[rule.NoOptions]{Rule: NoCrossEnumNarrowing}) }
 `))
-		add("policy/messages/no-cross-enum-narrowing.json", []byte(
+		add("policy/messages/typescript/no-cross-enum-narrowing.json", []byte(
 			`{"rules":{"TypeScript":"adamic/no-cross-enum-narrowing"},"messages":{"crossEnumNarrowing":{"text":"{{other}} collides with {{member}} at {{value}}"}}}`,
 		))
 	} else if statError != nil {

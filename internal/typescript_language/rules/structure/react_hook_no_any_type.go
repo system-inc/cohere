@@ -298,7 +298,7 @@ func reactHookNoAnyTypeBlindedRules() []string {
 }
 
 // The rule's message and the two ways it can go, whose wording lives in
-// `policy/messages/react-hook-no-any-type.json`.
+// `policy/messages/typescript/react-hook-no-any-type.json`.
 var (
 	reactHookNoAnyTypeText     = policy.MessageOf("structure/react-hook-no-any-type", reactHookNoAnyTypeMessageId)
 	reactHookNoAnyTypeNamed    = reactHookNoAnyTypeText.Option("blindedRules", "named")

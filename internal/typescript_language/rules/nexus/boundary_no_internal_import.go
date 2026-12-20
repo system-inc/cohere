@@ -11,7 +11,7 @@ import (
 )
 
 // boundaryNoInternalImportAliasedInternalText and boundaryNoInternalImportOutsideInternalText are the
-// rule's messages, whose wording lives in `policy/messages/boundary-no-internal-import.json`.
+// rule's messages, whose wording lives in `policy/messages/typescript/boundary-no-internal-import.json`.
 var (
 	boundaryNoInternalImportAliasedInternalText = policy.MessageOf(
 		"nexus/boundary-no-internal-import",

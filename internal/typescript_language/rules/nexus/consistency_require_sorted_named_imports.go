@@ -13,7 +13,7 @@ import (
 )
 
 // consistencyRequireSortedNamedImportsText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-sorted-named-imports.json`.
+// `policy/messages/typescript/consistency-require-sorted-named-imports.json`.
 var consistencyRequireSortedNamedImportsText = policy.MessageOf(
 	"nexus/consistency-require-sorted-named-imports",
 	"namesNotSorted",

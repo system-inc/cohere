@@ -15,7 +15,7 @@ import (
 const consistencyRequireAdapterNameId = "adapterNotNamedForCapability"
 
 // consistencyRequireAdapterNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-adapter-name.json`.
+// `policy/messages/typescript/consistency-require-adapter-name.json`.
 var consistencyRequireAdapterNameText = policy.MessageOf(
 	"nexus/consistency-require-adapter-name",
 	consistencyRequireAdapterNameId,

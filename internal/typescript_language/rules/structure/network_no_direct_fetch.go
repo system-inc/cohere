@@ -13,7 +13,7 @@ import (
 )
 
 // networkNoDirectFetchText is the rule's message, whose wording lives in
-// `policy/messages/network-no-direct-fetch.json`.
+// `policy/messages/typescript/network-no-direct-fetch.json`.
 var networkNoDirectFetchText = policy.MessageOf("structure/network-no-direct-fetch", "noDirectFetch")
 
 // messageNoDirectFetch is the finding, rendered when it is reported so the text comes from the current catalog.

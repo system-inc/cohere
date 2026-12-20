@@ -13,7 +13,7 @@ import (
 const correctnessNoLeakedNumberRenderId = "leakedNumberRender"
 
 // correctnessNoLeakedNumberRenderText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-leaked-number-render.json`.
+// `policy/messages/typescript/correctness-no-leaked-number-render.json`.
 var correctnessNoLeakedNumberRenderText = policy.MessageOf(
 	"nexus/correctness-no-leaked-number-render",
 	correctnessNoLeakedNumberRenderId,

@@ -10,7 +10,7 @@ import (
 )
 
 // consistencyRequireOrganizedImportsText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-organized-imports.json`.
+// `policy/messages/typescript/consistency-require-organized-imports.json`.
 var consistencyRequireOrganizedImportsText = policy.MessageOf(
 	"structure/consistency-require-organized-imports",
 	"importsNotOrganized",

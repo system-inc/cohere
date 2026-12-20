@@ -12,7 +12,7 @@ import (
 )
 
 // reactHookRequireEffectCommentText is the rule's message, whose wording lives in
-// `policy/messages/react-hook-require-effect-comment.json`.
+// `policy/messages/typescript/react-hook-require-effect-comment.json`.
 var reactHookRequireEffectCommentText = policy.MessageOf(
 	"structure/react-hook-require-effect-comment",
 	"missingEffectComment",

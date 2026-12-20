@@ -18,7 +18,7 @@ import (
 const correctnessNoImportCycleLoadTimeReadId = "loadTimeReadInImportCycle"
 
 // correctnessNoImportCycleLoadTimeReadText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-import-cycle-load-time-read.json`.
+// `policy/messages/typescript/correctness-no-import-cycle-load-time-read.json`.
 var correctnessNoImportCycleLoadTimeReadText = policy.MessageOf(
 	"nexus/correctness-no-import-cycle-load-time-read",
 	correctnessNoImportCycleLoadTimeReadId,

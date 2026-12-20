@@ -44,7 +44,7 @@ const (
 )
 
 // schemaNameTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/consistency-require-schema-name.json`.
+// `policy/messages/typescript/consistency-require-schema-name.json`.
 var schemaNameTexts = map[string]policy.MessageHandle{
 	schemaNameSchemaId:     policy.MessageOf("nexus/consistency-require-schema-name", schemaNameSchemaId),
 	schemaNameEntityId:     policy.MessageOf("nexus/consistency-require-schema-name", schemaNameEntityId),

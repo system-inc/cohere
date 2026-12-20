@@ -25,7 +25,7 @@ const (
 )
 
 // correctnessRequireUsedOutcomeTexts are the rule's messages, one for each way an outcome is dropped,
-// whose wording lives in `policy/messages/correctness-require-used-outcome.json`.
+// whose wording lives in `policy/messages/typescript/correctness-require-used-outcome.json`.
 var correctnessRequireUsedOutcomeTexts = map[string]policy.MessageHandle{
 	correctnessRequireUsedOutcomeStatementId: policy.MessageOf(
 		"nexus/correctness-require-used-outcome",

@@ -32,7 +32,7 @@ const (
 )
 
 // jsonParseText is the rule's one message, whose wording lives in
-// `policy/messages/correctness-require-json-decode.json`.
+// `policy/messages/typescript/correctness-require-json-decode.json`.
 var jsonParseText = policy.MessageOf("nexus/correctness-require-json-decode", "jsonParse")
 
 // CorrectnessRequireJsonDecode reports a use of `JSON.parse` on the global `JSON`, sent to nexus's JSON module:

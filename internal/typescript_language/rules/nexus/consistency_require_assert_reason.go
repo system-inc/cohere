@@ -12,7 +12,7 @@ import (
 const consistencyRequireAssertReasonId = "assertWithoutReason"
 
 // consistencyRequireAssertReasonText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-assert-reason.json`.
+// `policy/messages/typescript/consistency-require-assert-reason.json`.
 var consistencyRequireAssertReasonText = policy.MessageOf(
 	"nexus/consistency-require-assert-reason",
 	consistencyRequireAssertReasonId,

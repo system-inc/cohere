@@ -47,7 +47,7 @@ var (
 )
 
 // randomTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-random.json`.
+// `policy/messages/typescript/correctness-require-random.json`.
 var randomTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, draw := range []randomDraw{randomMathRandom, randomCryptoRandomUuid, randomGetRandomValues} {

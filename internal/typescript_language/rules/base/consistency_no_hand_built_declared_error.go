@@ -9,7 +9,7 @@ import (
 )
 
 // consistencyNoHandBuiltDeclaredErrorText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-hand-built-declared-error.json`.
+// `policy/messages/typescript/consistency-no-hand-built-declared-error.json`.
 var consistencyNoHandBuiltDeclaredErrorText = policy.MessageOf(
 	"base/consistency-no-hand-built-declared-error",
 	"consistencyNoHandBuiltDeclaredError",

@@ -9,7 +9,7 @@ import (
 )
 
 // reactComponentNoConstAssignmentText is the rule's message, whose wording lives in
-// `policy/messages/react-component-no-const-assignment.json`.
+// `policy/messages/typescript/react-component-no-const-assignment.json`.
 var reactComponentNoConstAssignmentText = policy.MessageOf(
 	"structure/react-component-no-const-assignment",
 	"noConstAssignment",

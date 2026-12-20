@@ -12,7 +12,7 @@ import (
 const correctnessNoMockOnModuleNamespaceId = "mockOnModuleNamespace"
 
 // correctnessNoMockOnModuleNamespaceText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-mock-on-module-namespace.json`.
+// `policy/messages/typescript/correctness-no-mock-on-module-namespace.json`.
 var correctnessNoMockOnModuleNamespaceText = policy.MessageOf(
 	"nexus/correctness-no-mock-on-module-namespace",
 	correctnessNoMockOnModuleNamespaceId,

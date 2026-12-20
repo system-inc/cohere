@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The ExactType contract's messages, beside the rule's others in `policy/messages/single-spread.json`.
+// The ExactType contract's messages, beside the rule's others in `policy/messages/typescript/single-spread.json`.
 var (
 	inexactArgumentText        = policy.MessageOf(singleSpreadName, "inexactArgument")
 	hiddenKeyArgumentText      = policy.MessageOf(singleSpreadName, "hiddenKeyArgument")

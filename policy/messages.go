@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -37,6 +36,12 @@ import (
 // Nothing nests: a term holds no term or phrase, and a phrase holds no phrase or term. Swift's
 // generator resolves string phrases when it generates, and an object phrase becomes an enum parameter
 // of the message's typed function.
+//
+// The files split by who renders them. The ones here speak for Go or Swift, alone or beside TypeScript. The
+// ones that speak for TypeScript alone are in policy/messages/typescript, an embed of its own that the TypeScript
+// rule packages link, so editing one reruns only what links those rules and not every binary that reads
+// this package (#m6wfcwn). The pattern below names `.json` files at the root only, so it never reaches the
+// subdirectory.
 //
 //go:embed messages/*.json
 var messageFiles embed.FS
@@ -102,11 +107,13 @@ var requestedMessages = struct {
 	options map[MessageOption]bool
 }{handles: map[MessageHandle]bool{}, options: map[MessageOption]bool{}}
 
-// Messages is the embedded catalog, read once. An invalid file panics at startup: a message read
-// wrongly would print the wrong words in every finding while every check reported the file clean.
+// Messages is the embedded catalog, read once, then added to by each package that registers message files of its
+// own with AddMessageFiles while it initializes. An invalid file panics at startup: a message read wrongly would
+// print the wrong words in every finding while every check reported the file clean.
 var Messages = mustLoadEmbeddedMessages()
 
-// MessageFiles is the embedded messages directory, its files at the root, for a test that edits one.
+// MessageFiles is the messages this package embeds, its files at the root, for a test that edits one. It holds
+// the files that speak for Go or Swift, and not those policy/messages/typescript registers.
 func MessageFiles() fs.FS {
 	files, subError := fs.Sub(messageFiles, "messages")
 	if subError != nil {
@@ -128,30 +135,30 @@ func mustLoadEmbeddedMessages() *MessageCatalog {
 	return catalog
 }
 
+// AddMessageFiles registers the message files at the root of files in the catalog every rule renders from. A
+// package whose messages live outside this one, policy/messages/typescript, calls it while it initializes, and the
+// packages that take handles on those messages import it, so Go has run it before their package-level MessageOf
+// calls. It panics on a file LoadMessages would refuse and on a rule a registered file names that another file
+// already names, so a binary that registers wrongly fails when it starts and not in a finding.
+func AddMessageFiles(files fs.FS) {
+	if addFilesError := Messages.addFiles(files); addFilesError != nil {
+		// Invariant: the files are embedded at build and registered when their package initializes, so an invalid
+		// one fails every test binary that links that package, and no build that passed its tests reaches here.
+		panic(fmt.Sprintf("policy/messages: %v", addFilesError))
+	}
+}
+
 // LoadMessages reads every `.json` file at the root of files as a message file and checks it. It
 // refuses an unknown key, a file named for something other than its idea, a rule named by two files,
 // an id that is not camelCase, a placeholder that is malformed or names nothing, a term missing a
 // language or given one the file does not speak for, a term no text uses, and a term on a lone rule.
 func LoadMessages(files fs.FS) (*MessageCatalog, error) {
-	names, globError := fs.Glob(files, "*.json")
-	if globError != nil {
-		return nil, globError
-	}
-	if len(names) == 0 {
-		return nil, fmt.Errorf("no message files, so no house rule could render a finding")
-	}
 	catalog := &MessageCatalog{
 		templates: map[string]map[string]messageTemplate{},
 		languages: map[string]string{},
 	}
-	for _, name := range names {
-		data, readFileError := fs.ReadFile(files, name)
-		if readFileError != nil {
-			return nil, readFileError
-		}
-		if addError := catalog.add(strings.TrimSuffix(path.Base(name), ".json"), data); addError != nil {
-			return nil, fmt.Errorf("%s: %w", name, addError)
-		}
+	if addFilesError := catalog.addFiles(files); addFilesError != nil {
+		return nil, addFilesError
 	}
 	return catalog, nil
 }

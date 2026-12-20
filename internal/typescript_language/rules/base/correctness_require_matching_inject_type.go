@@ -11,7 +11,7 @@ import (
 )
 
 // correctnessRequireMatchingInjectTypeText is the rule's message, whose wording lives in
-// `policy/messages/correctness-require-matching-inject-type.json`.
+// `policy/messages/typescript/correctness-require-matching-inject-type.json`.
 var correctnessRequireMatchingInjectTypeText = policy.MessageOf(
 	"base/correctness-require-matching-inject-type",
 	"mismatch",

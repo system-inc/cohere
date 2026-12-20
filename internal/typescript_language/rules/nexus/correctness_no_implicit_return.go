@@ -9,7 +9,7 @@ import (
 )
 
 // correctnessNoImplicitReturnText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-implicit-return.json`.
+// `policy/messages/typescript/correctness-no-implicit-return.json`.
 var correctnessNoImplicitReturnText = policy.MessageOf("nexus/correctness-no-implicit-return", "implicitReturn")
 
 /*

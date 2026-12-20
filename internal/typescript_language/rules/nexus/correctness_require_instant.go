@@ -42,7 +42,7 @@ var (
 )
 
 // instantTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-instant.json`.
+// `policy/messages/typescript/correctness-require-instant.json`.
 var instantTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, made := range []instantMaking{instantMade, instantWallClock} {

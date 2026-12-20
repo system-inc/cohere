@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The ExactType marker's messages, beside the contract's others in `policy/messages/single-spread.json`.
+// The ExactType marker's messages, beside the contract's others in `policy/messages/typescript/single-spread.json`.
 var (
 	misplacedExactMarkerText = policy.MessageOf(singleSpreadName, "misplacedExactMarker")
 	genericExactMarkerText   = policy.MessageOf(singleSpreadName, "genericExactMarker")

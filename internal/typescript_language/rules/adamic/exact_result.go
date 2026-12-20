@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The exact result's messages, beside the contract's others in `policy/messages/single-spread.json`.
+// The exact result's messages, beside the contract's others in `policy/messages/typescript/single-spread.json`.
 var (
 	inexactReturnText          = policy.MessageOf(singleSpreadName, "inexactReturn")
 	hiddenKeyReturnText        = policy.MessageOf(singleSpreadName, "hiddenKeyReturn")

@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/no-hidden-key-write.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/no-hidden-key-write.json`.
 var (
 	hiddenKeyText                     = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
 	hiddenKeyOnArrayText              = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnArray")

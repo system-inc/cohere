@@ -17,7 +17,7 @@ import (
 )
 
 // boundaryNoProjectThemeValueText is the rule's message, whose wording lives in
-// `policy/messages/boundary-no-project-theme-value.json`.
+// `policy/messages/typescript/boundary-no-project-theme-value.json`.
 var boundaryNoProjectThemeValueText = policy.MessageOf(
 	"structure/boundary-no-project-theme-value",
 	"forbiddenThemeValue",

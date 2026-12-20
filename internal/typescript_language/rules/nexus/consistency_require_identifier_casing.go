@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/consistency-require-identifier-casing.json`.
+// The rule's messages, whose wording lives in `policy/messages/typescript/consistency-require-identifier-casing.json`.
 var (
 	identifierCasingValueText = policy.MessageOf(
 		"nexus/consistency-require-identifier-casing",

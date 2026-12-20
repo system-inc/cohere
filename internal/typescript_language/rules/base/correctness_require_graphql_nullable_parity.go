@@ -329,7 +329,8 @@ func typeIncludesNull(subjectType *checker.Type) bool {
 	return false
 }
 
-// The rule's messages, whose wording lives in `policy/messages/correctness-require-graphql-nullable-parity.json`.
+// The rule's messages, whose wording lives in
+// `policy/messages/typescript/correctness-require-graphql-nullable-parity.json`.
 var (
 	graphQlNullableParityDecoratorNullableButInputExcludesNullText = policy.MessageOf(
 		"base/correctness-require-graphql-nullable-parity",

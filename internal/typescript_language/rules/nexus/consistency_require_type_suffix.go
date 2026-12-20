@@ -40,7 +40,7 @@ var externalRoleWords = []string{kindSuffix, "Type", "Interface", "Schema"}
 const implementationSuffix = "Implementation"
 
 // The rule's messages, one handle per id, whose wording lives in
-// `policy/messages/consistency-require-type-suffix.json`.
+// `policy/messages/typescript/consistency-require-type-suffix.json`.
 var (
 	consistencyRequireTypeSuffixNoTypeAliasSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",

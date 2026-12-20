@@ -11,7 +11,7 @@ import (
 const correctnessNoDiscardedPureResultId = "discardedPureResult"
 
 // correctnessNoDiscardedPureResultText is the rule's message, whose wording lives in
-// `policy/messages/correctness-no-discarded-pure-result.json`.
+// `policy/messages/typescript/correctness-no-discarded-pure-result.json`.
 var correctnessNoDiscardedPureResultText = policy.MessageOf(
 	"nexus/correctness-no-discarded-pure-result",
 	correctnessNoDiscardedPureResultId,

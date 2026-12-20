@@ -14,7 +14,7 @@ import (
 )
 
 // consistencyNoRepeatedModulePathNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-no-repeated-module-path-name.json`.
+// `policy/messages/typescript/consistency-no-repeated-module-path-name.json`.
 var consistencyNoRepeatedModulePathNameText = policy.MessageOf(
 	"nexus/consistency-no-repeated-module-path-name",
 	"repeatedModulePathName",
