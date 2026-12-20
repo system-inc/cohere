@@ -418,7 +418,7 @@ func TestStructureLibraryReadsTailwindFromItsOwnStylesheet(test *testing.T) {
 // library at all, or giving no reason, fails by name.
 func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
 	test.Parallel()
-	if declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs,
+	if declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs, Ons,
 		Libraries); declaredError != nil {
 		test.Errorf("the tables cohere carries fail: %v", declaredError)
 	}
@@ -433,24 +433,30 @@ func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
 		allowances []ProjectImportAllowance
 		overrides  []SettingOverride
 		offs       []Off
+		ons        []On
 		want       string
 	}{
 		{[]ProjectImportAllowance{{Library: "cohere:system-inc/bases", Source: "cohere:system-inc/base",
-			Reason: "a reason"}}, nil, nil, "cohere:system-inc/bases"},
+			Reason: "a reason"}}, nil, nil, nil, "cohere:system-inc/bases"},
 		{[]ProjectImportAllowance{{Library: structureLibrarySet, Source: "cohere:system-inc/structure"}}, nil, nil,
-			"gives no reason"},
+			nil, "gives no reason"},
 		{nil, []SettingOverride{{Library: "cohere:system-inc/structures", Namespace: "better-tailwindcss",
-			Key: "entryPoint", Value: `"./a.css"`, Reason: "a reason"}}, nil, "cohere:system-inc/structures"},
+			Key: "entryPoint", Value: `"./a.css"`, Reason: "a reason"}}, nil, nil, "cohere:system-inc/structures"},
 		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Libraries: []string{"cohere:system-inc/structures"},
-			Reason: "a reason"}}, "cohere:system-inc/structures"},
+			Reason: "a reason"}}, nil, "cohere:system-inc/structures"},
 		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Libraries: []string{structureLibrarySet}, Reason: " "}},
-			"gives no reason"},
-		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Reason: "a reason"}}, "no library set"},
+			nil, "gives no reason"},
+		{nil, nil, []Off{{Rule: "nexus/correctness-no-date", Reason: "a reason"}}, nil, "no library set"},
+		{nil, nil, nil, []On{{Rule: "nexus/correctness-no-load-time-work",
+			Libraries: []string{"cohere:system-inc/structures"}, Reason: "a reason"}}, "cohere:system-inc/structures"},
+		{nil, nil, nil, []On{{Rule: "nexus/correctness-no-load-time-work", Libraries: []string{structureLibrarySet},
+			Reason: " "}}, "gives no reason"},
+		{nil, nil, nil, []On{{Rule: "nexus/correctness-no-load-time-work", Reason: "a reason"}}, "no library set"},
 	} {
-		declaredError := declaredPerLibraryError(check.allowances, check.overrides, check.offs, Libraries)
+		declaredError := declaredPerLibraryError(check.allowances, check.overrides, check.offs, check.ons, Libraries)
 		if declaredError == nil || !strings.Contains(declaredError.Error(), check.want) {
-			test.Errorf("%+v %+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
-				check.offs, declaredError, check.want)
+			test.Errorf("%+v %+v %+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
+				check.offs, check.ons, declaredError, check.want)
 		}
 	}
 }

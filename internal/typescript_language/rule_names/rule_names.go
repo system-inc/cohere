@@ -9,9 +9,10 @@ const (
 	BoundaryNoModuleWorkerImport = "base/boundary-no-module-worker-import"
 
 	// CorrectnessNoNodeGlobalOnWorkerd and BoundaryNoWorkerTranslationsImport are the rules that judge a file by the
-	// workers that run it.
+	// workers that run it, and CorrectnessNoLoadTimeWork leaves a worker's main as an entry.
 	CorrectnessNoNodeGlobalOnWorkerd   = "nexus/correctness-no-node-global-on-workerd"
 	BoundaryNoWorkerTranslationsImport = "nexus/boundary-no-worker-translations-import"
+	CorrectnessNoLoadTimeWork          = "nexus/correctness-no-load-time-work"
 
 	// ConsistencyRequireTestMaterialInTestsFolder is the rule whose file half a library's run leaves to another.
 	ConsistencyRequireTestMaterialInTestsFolder = "nexus/consistency-require-test-material-in-tests-folder"

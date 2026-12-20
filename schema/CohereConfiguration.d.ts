@@ -400,6 +400,7 @@ export type CohereRuleName =
     | 'nexus/correctness-no-instant-operator'
     | 'nexus/correctness-no-leaked-number-render'
     | 'nexus/correctness-no-load-time-import-meta-path'
+    | 'nexus/correctness-no-load-time-work'
     | 'nexus/correctness-no-mock-on-module-namespace'
     | 'nexus/correctness-no-node-global-on-workerd'
     | 'nexus/correctness-no-nullish-stripping-assertion'

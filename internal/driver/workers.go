@@ -12,10 +12,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 )
 
-// workerRuleNames are the rules that judge a file by the workers that run it, the only readers of the run's workers.
+// workerRuleNames are the rules that read the run's workers: two judge a file by the workers that run it, and one
+// leaves a worker's main as an entry.
 var workerRuleNames = []string{
 	rule_names.CorrectnessNoNodeGlobalOnWorkerd,
 	rule_names.BoundaryNoWorkerTranslationsImport,
+	rule_names.CorrectnessNoLoadTimeWork,
 }
 
 // attachWorkers finds the wrangler configs in the project's directories and what each runs on workerd
