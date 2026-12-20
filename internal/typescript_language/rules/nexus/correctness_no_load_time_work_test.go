@@ -336,6 +336,14 @@ func TestCorrectnessNoLoadTimeWorkLeavesAScript(test *testing.T) {
 			exportsNothing: true, files: map[string]string{
 				"source/orders/Reader.ts": "import '../../scripts/Spawned';\nexport {};\n",
 			}, wantIds: refused},
+		{name: "the same file re-exported with export *", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true, files: map[string]string{
+				"source/orders/Reader.ts": "export * from '../../scripts/Spawned';\n",
+			}, wantIds: refused},
+		{name: "the same file re-exported with export {} from", subject: script, source: noLoadTimeWorkWork,
+			exportsNothing: true, files: map[string]string{
+				"source/orders/Reader.ts": "export {} from '../../scripts/Spawned';\n",
+			}, wantIds: refused},
 		{name: "the same file imported with import x = require", subject: script, source: noLoadTimeWorkWork,
 			exportsNothing: true, files: map[string]string{
 				"source/orders/Reader.ts": "import Spawned = require('../../scripts/Spawned');\n" +
