@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -32,7 +34,9 @@ var (
  *    (exactHeld), whose type names no key the declared result's leaves out. `undefined` holds no key. One named form
  *    fits beside those exactKeysFit shows, Adamic's merge fit: `{ ...a, ...b }` returned where the result is
  *    declared `ExactType<Omit<A, keyof B> & B>` (exactMergeFits).
- *  - A call to it, and a read of such a getter, is an exact origin (exactResultCalled, exactResultRead).
+ *  - A call to it, and a read of such a getter, is an exact origin (exactResultCalled, exactResultRead) where the body
+ *    that runs is its own: a function called by its name, and a method or getter through a receiver trusted to be an
+ *    instance of its class (exactReceiverTrusted), while adamic/no-hidden-key-write reports every write replacing it.
  *  - Every overload, the implementation and every override agree, as an exact parameter's do
  *    (exact_parameter_reach.go). An override without the marker is reported, since a read through the base type
  *    trusts it, and so is an overload without it.
@@ -90,30 +94,154 @@ func exactResultMarked(typeChecker *checker.Checker, declaration *ast.Node) bool
 }
 
 // exactResultCalled is whether a call's result is exact: the declaration its resolved signature comes from declares
-// its result exact.
-func exactResultCalled(typeChecker *checker.Checker, call *ast.Node) bool {
+// its result exact, and the body that runs is that declaration's. A function's is when the call names it, by its own
+// name or through a namespace import, never through a binding typed like it. A method's is when the receiver is one
+// the contract trusts to be an instance of its class (exactReceiverTrusted).
+func exactResultCalled(typeChecker *checker.Checker, nominalClasses func() bool, call *ast.Node) bool {
 	signature := typeChecker.GetResolvedSignature(call)
-	return signature != nil && exactResultMarked(typeChecker, signature.Declaration())
+	if signature == nil || !exactResultMarked(typeChecker, signature.Declaration()) {
+		return false
+	}
+	declaration := signature.Declaration()
+	callee := ast.SkipParentheses(call.Expression())
+	if declaration.Kind == ast.KindFunctionDeclaration {
+		name := callee
+		if callee.Kind == ast.KindPropertyAccessExpression &&
+			isNamespaceImport(typeChecker, callee.AsPropertyAccessExpression().Expression) {
+			name = callee.AsPropertyAccessExpression().Name()
+		}
+		symbol := typeChecker.GetSymbolAtLocation(name)
+		return name.Kind == ast.KindIdentifier && symbol != nil && declaration.Symbol() != nil &&
+			checker.SkipAlias(symbol, typeChecker) == declaration.Symbol()
+	}
+	if callee.Kind != ast.KindPropertyAccessExpression && callee.Kind != ast.KindElementAccessExpression {
+		return false
+	}
+	return exactReceiverTrusted(typeChecker, nominalClasses, callee.Expression(), declaration)
 }
 
-// exactResultRead is whether a read of property is a getter that declares its result exact.
-func exactResultRead(typeChecker *checker.Checker, property *ast.Symbol) bool {
+// exactResultRead is whether a read of property through base is a getter that declares its result exact, read
+// through a receiver the contract trusts (exactReceiverTrusted).
+func exactResultRead(typeChecker *checker.Checker, nominalClasses func() bool, base *ast.Node,
+	property *ast.Symbol) bool {
 	if property == nil || property.Flags()&ast.SymbolFlagsGetAccessor == 0 {
 		return false
 	}
 	for _, declaration := range property.Declarations() {
-		if declaration.Kind == ast.KindGetAccessor && exactResultMarked(typeChecker, declaration) {
+		if declaration.Kind == ast.KindGetAccessor && exactResultMarked(typeChecker, declaration) &&
+			exactReceiverTrusted(typeChecker, nominalClasses, base, declaration) {
 			return true
 		}
 	}
 	return false
 }
 
+/*
+ * exactReceiverTrusted is whether a call of member, a method or getter declaring its result exact, through receiver
+ * runs member's body or an override's, which the contract holds to the marker (Adamic's ruling on form 2's receiver,
+ * #3b0v08n). A class type is structural to tsc, so an object literal holding any function can stand where it is
+ * wanted, and the trust is in the receiver being an instance of the class:
+ *
+ *  - `this` inside one of the class's instance members, `super`, and a fresh `new`, always;
+ *  - a receiver typed as a class tsc itself holds nominal: one with a `private`, `protected` or `#private` member,
+ *    inherited ones included (exactClassNominal), and any class where adamic/nominal-class is on for every file
+ *    (nominalClasses, asked only for a class without that tell), which makes every class nominal;
+ *  - never an interface, a union or any other type: an interface carries no body.
+ *
+ * A static member is never trusted: it is replaced through the class itself, a write the reports below don't read. The
+ * trust holds only while nothing replaces the member, and adamic/no-hidden-key-write reports every write of its name
+ * through a type holding it (exactResultNames).
+ */
+func exactReceiverTrusted(typeChecker *checker.Checker, nominalClasses func() bool, receiver *ast.Node,
+	member *ast.Node) bool {
+	if receiver == nil || ast.HasStaticModifier(member) {
+		return false
+	}
+	node := ast.SkipParentheses(receiver)
+	switch node.Kind {
+	case ast.KindSuperKeyword, ast.KindNewExpression:
+		return true
+	case ast.KindThisKeyword:
+		container := ast.GetThisContainer(node, false, false)
+		return container != nil && container.Parent != nil && ast.IsClassLike(container.Parent) &&
+			!ast.HasStaticModifier(container) && container.Kind != ast.KindClassStaticBlockDeclaration
+	}
+	receiverType := typeChecker.GetTypeAtLocation(node)
+	if receiverType == nil || receiverType.Flags()&checker.TypeFlagsObject == 0 {
+		return false
+	}
+	symbol := receiverType.Symbol()
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsClass == 0 {
+		return false
+	}
+	// tsc's own tell first, so the guard is asked only for a class without it.
+	return exactClassNominal(typeChecker, receiverType) || (nominalClasses != nil && nominalClasses())
+}
+
+// exactClassNominal is whether tsc holds a class type nominal: it has a `private`, `protected` or `#private` member,
+// its own or inherited, so no object literal or unrelated class is assignable to it.
+func exactClassNominal(typeChecker *checker.Checker, classType *checker.Type) bool {
+	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, classType) {
+		for _, declaration := range property.Declarations() {
+			if ast.HasSyntacticModifier(declaration, ast.ModifierFlagsPrivate|ast.ModifierFlagsProtected) {
+				return true
+			}
+			if name := declaration.Name(); name != nil && name.Kind == ast.KindPrivateIdentifier {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// exactResultNames are the names of the instance methods and getters declaring their result exact that a value of
+// subjectType holds, its own and inherited: a type parameter's constraint's, an object's or an intersection's, and
+// every member's of a union. A write of one of them replaces a body the contract trusts (exactReceiverTrusted).
+func exactResultNames(typeChecker *checker.Checker, subjectType *checker.Type) []string {
+	if subjectType == nil {
+		return nil
+	}
+	if subjectType.Flags()&checker.TypeFlagsUnion != 0 {
+		var names []string
+		for _, member := range subjectType.Types() {
+			for _, name := range exactResultNames(typeChecker, member) {
+				if !slices.Contains(names, name) {
+					names = append(names, name)
+				}
+			}
+		}
+		return names
+	}
+	subject := subjectType
+	if subject.Flags()&checker.TypeFlagsTypeParameter != 0 {
+		subject = checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType)
+		if subject == nil || subject == subjectType || subject.Flags()&checker.TypeFlagsTypeParameter != 0 {
+			return nil
+		}
+	}
+	if subject.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+		return nil
+	}
+	var names []string
+	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker,
+		checker.CheckerGetApparentType(typeChecker, subject)) {
+		if property.Flags()&(ast.SymbolFlagsMethod|ast.SymbolFlagsGetAccessor) == 0 {
+			continue
+		}
+		if slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
+			return !ast.HasStaticModifier(declaration) && exactResultMarked(typeChecker, declaration)
+		}) {
+			names = append(names, property.Name())
+		}
+	}
+	return names
+}
+
 // exactResultJudge reports, for a declaration that may declare its result exact, each return its marker holds to
 // the contract that isn't exact or names a key the result's type leaves out, and each declaration of its chain that
 // disagrees: an overload without the marker where another has it, and an override without it of a member with it.
-func exactResultJudge(typeChecker *checker.Checker, program rule.Program, report func(*ast.Node, policy.MessageHandle,
-	map[string]string)) func(node *ast.Node) {
+func exactResultJudge(typeChecker *checker.Checker, program rule.Program, nominalClasses func() bool,
+	report func(*ast.Node, policy.MessageHandle, map[string]string)) func(node *ast.Node) {
 	return func(declaration *ast.Node) {
 		if !exactResultHolder(declaration) {
 			return
@@ -131,7 +259,7 @@ func exactResultJudge(typeChecker *checker.Checker, program rule.Program, report
 				if value == nil || exactUndefined(typeChecker, value) {
 					return false
 				}
-				if !exactHeld(typeChecker, value) {
+				if !exactHeld(typeChecker, nominalClasses, value) {
 					report(value, inexactReturnText, values)
 					return false
 				}

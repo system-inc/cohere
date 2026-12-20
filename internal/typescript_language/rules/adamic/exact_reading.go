@@ -6,18 +6,23 @@ import (
 )
 
 // exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether `@exact`-held
-// values count (held), and the declarations being judged further out (judging). A variable declaration, a member's
-// property assignment or a field is added while its value is judged and taken back out after, so a value two paths
-// reach (a diamond) is judged twice and only a true cycle ends as not exact.
+// values count (held), whether every class is nominal (nominalClasses, adamic/nominal-class on for every file the
+// program lints, asked only when a receiver needs it), which a method's declared exact result reads its receiver by
+// (exactReceiverTrusted), and the
+// declarations being judged further out (judging). A variable declaration, a member's property assignment or a field
+// is added while its value is judged and taken back out after, so a value two paths reach (a diamond) is judged twice
+// and only a true cycle ends as not exact.
 type exactReading struct {
-	typeChecker *checker.Checker
-	held        bool
-	judging     map[*ast.Node]bool
+	typeChecker    *checker.Checker
+	held           bool
+	nominalClasses func() bool
+	judging        map[*ast.Node]bool
 }
 
 // newExactReading is a reading with nothing being judged yet.
-func newExactReading(typeChecker *checker.Checker, held bool) *exactReading {
-	return &exactReading{typeChecker: typeChecker, held: held, judging: map[*ast.Node]bool{}}
+func newExactReading(typeChecker *checker.Checker, held bool, nominalClasses func() bool) *exactReading {
+	return &exactReading{typeChecker: typeChecker, held: held, nominalClasses: nominalClasses,
+		judging: map[*ast.Node]bool{}}
 }
 
 // value is whether expression is exact under the reading.
@@ -39,7 +44,7 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindCallExpression:
 		// A call to a function that declares its result exact, which holds its body to it (#3b0v08n, form 2).
-		return reading.held && exactResultCalled(reading.typeChecker, node)
+		return reading.held && exactResultCalled(reading.typeChecker, reading.nominalClasses, node)
 	case ast.KindIdentifier:
 		symbol := reading.typeChecker.GetSymbolAtLocation(node)
 		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node)) {
@@ -60,7 +65,8 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 // field held exact, or a property base's type tags `@exact` (exactPropertyCarried), and under any reading a readonly
 // property of an exact value whose own value is exact.
 func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
-	if reading.held && (reading.heldField(property) || exactResultRead(reading.typeChecker, property)) {
+	if reading.held && (reading.heldField(property) ||
+		exactResultRead(reading.typeChecker, reading.nominalClasses, base, property)) {
 		return true
 	}
 	if reading.held && property != nil &&

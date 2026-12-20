@@ -26,6 +26,12 @@
         },
         "unknownKeyOntoExact": {
             "text": "This call writes a key from `{{key}}` onto `{{target}}`, whose type declares a property `@exact`, and the key can be that property, so the call may replace a value the `@exact` contract checked with one it never saw. Write the key as a literal the type declares and isn't tagged, or build a new object."
+        },
+        "exactResultWrite": {
+            "text": "This writes `{{key}}` onto `{{target}}`, whose class declares `{{key}}`'s result `ExactType`. A call of `{{key}}` through the class is trusted to run the body the contract holds to that result, and this replaces the body, on one instance or on every one through the prototype, with a function nothing checked. Leave the member in place; for another behavior, override it in a subclass that declares its result `ExactType` too."
+        },
+        "unknownKeyOntoExactResult": {
+            "text": "This writes a key from `{{key}}` onto `{{target}}`, whose class declares a method's or getter's result `ExactType`, and the key can be that member's name, so it may replace a body the contract holds to its result with a function nothing checked. Write the key as a literal naming another member, or leave the object as its class made it."
         }
     }
 }

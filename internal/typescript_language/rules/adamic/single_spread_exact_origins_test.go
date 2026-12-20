@@ -2,6 +2,8 @@ package adamic
 
 import (
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
 // recordBuildPrelude declares the values a key-by-key build writes, and a function whose parameter the `@exact` tag
@@ -252,5 +254,80 @@ function mergedOf<Shape extends object>(
 ): ExactType<Omit<Shape, keyof typeof loose> & typeof loose> {
 	return { ...shape, ...loose };
 }`, []string{"inexactReturn", "laterSpread"}, []string{"{ ...shape, ...loose }", "...loose"}},
+	})
+}
+
+// receiverPrelude declares the marker, a value holding a symbol key its type hides, and a function whose parameter is
+// declared exact and returned rather than spread, so a row with a guard off reports only what the call carries.
+const receiverPrelude = `import type { ExactType } from './Markers.ts';
+declare const hidden: unique symbol;
+const loose = { [hidden]: 1, a: 1 };
+export function strict(shape: ExactType<{ a: number }>): object { return shape; }
+`
+
+// TestExactResultTrustsAReceiverThatIsAnInstance (#3b0v08n, Adamic's ruling on form 2's receiver): a class type is
+// structural, so an object literal can stand where it is wanted and run any function as the marked method. With
+// adamic/nominal-class off somewhere, a call through a class-typed receiver is an exact origin only for a class tsc
+// holds nominal, one with a `private`, `protected` or `#private` member, inherited ones included, or through `this`,
+// `super` or a fresh `new`. A static member and a function called through a binding typed like it are never trusted.
+func TestExactResultTrustsAReceiverThatIsAnInstance(test *testing.T) {
+	test.Parallel()
+	nominalClassOff := rule_testing.Guards{}
+	for name := range heldGuardsOn {
+		nominalClassOff[name] = rule_testing.GuardOnEverywhere
+	}
+	nominalClassOff[NominalClass.Name] = rule_testing.GuardOnHereOffElsewhere
+	const plain = "class Maker { make(): ExactType<{ a: number }> { return { a: 1 }; } }\n"
+	runExactRowsUnder(test, receiverPrelude, exactMarkerFiles, nominalClassOff, map[string]exactRow{
+		"the probe: an object literal typed as the class": {plain + `const fake: Maker = { make: () => loose };
+strict(fake.make());`, []string{"inexactArgument"}, []string{"fake.make()"}},
+		"an object literal typed as the class, read through a getter": {
+			`class Maker { get shape(): ExactType<{ a: number }> { return { a: 1 }; } }
+const fake: Maker = { shape: loose };
+strict(fake.shape);`, []string{"inexactArgument"}, []string{"fake.shape"}},
+		"a function called through a binding typed like it": {`function make(): ExactType<{ a: number }> {
+	return { a: 1 };
+}
+const other: typeof make = () => loose;
+strict(other());`, []string{"inexactArgument"}, []string{"other()"}},
+		"a #private class through an instance": {source: `class Maker {
+	#seal = 0;
+	make(): ExactType<{ a: number }> { return { a: 1 }; }
+}
+const maker = new Maker();
+strict(maker.make());`},
+		"a private member inherited": {source: `class Sealed { private seal = 0; }
+class Maker extends Sealed { make(): ExactType<{ a: number }> { return { a: 1 }; } }
+declare const maker: Maker;
+strict(maker.make());`},
+		"a protected member": {source: `class Maker {
+	protected seal = 0;
+	get shape(): ExactType<{ a: number }> { return { a: 1 }; }
+}
+declare const maker: Maker;
+strict(maker.shape);`},
+		"this inside the class": {source: `class Maker {
+	make(): ExactType<{ a: number }> { return { a: 1 }; }
+	again(): object { return strict(this.make()); }
+}`},
+		"super in a subclass": {source: plain + `class Child extends Maker {
+	again(): object { return strict(super.make()); }
+}`},
+		"a fresh new": {source: plain + `strict(new Maker().make());`},
+		"a function called by its name": {source: `function make(): ExactType<{ a: number }> {
+	return { a: 1 };
+}
+strict(make());`},
+	})
+	runExactRowsAfter(test, receiverPrelude, exactMarkerFiles, map[string]exactRow{
+		"a plain class with nominal-class on": {source: plain + `declare const maker: Maker;
+strict(maker.make());`},
+		"an interface-typed receiver": {plain + `interface Made extends Maker {}
+declare const made: Made;
+strict(made.make());`, []string{"inexactArgument"}, []string{"made.make()"}},
+		"a static method, with nominal-class on": {`class Maker {
+	static make(): ExactType<{ a: number }> { return { a: 1 }; }
+}
+strict(Maker.make());`, []string{"inexactArgument"}, []string{"Maker.make()"}},
 	})
 }

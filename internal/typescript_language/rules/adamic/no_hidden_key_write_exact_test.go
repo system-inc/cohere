@@ -77,6 +77,89 @@ func TestNoHiddenKeyWriteReportsATaggedKeyWritten(test *testing.T) {
 	}
 }
 
+// resultTarget declares the marker's home, a class whose method and getter declare their results exact behind a
+// `#private` field, an instance of it, a subclass, and a value nothing checked to write in their place.
+const resultTarget = `export type ExactType<T> = T;
+declare const hidden: unique symbol;
+const loose = { [hidden]: 1, a: 1 };
+class Maker {
+	#seal = 0;
+	other = 0;
+	make(): ExactType<{ a: number }> { return { a: 1 }; }
+	get shape(): ExactType<{ a: number }> { return { a: 2 }; }
+}
+class Child extends Maker {}
+const maker = new Maker();
+declare const child: Child;
+`
+
+// TestNoHiddenKeyWriteReportsAnExactResultReplaced (#3b0v08n, Adamic's ruling on form 2's receiver): a call of a
+// method declaring its result exact through a class-typed receiver is trusted to run the body the contract holds, so
+// every write of its name through a type holding it is reported: an assignment on an instance, on a subclass's, or
+// on the prototype, a compound one, a destructuring target, each of lib's five calls, and a key the rule can't name.
+func TestNoHiddenKeyWriteReportsAnExactResultReplaced(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		id     string
+		span   string
+	}{
+		"an instance's method assigned": {source: "maker.make = () => loose;",
+			id: "exactResultWrite", span: "maker.make"},
+		"the prototype's method assigned": {source: "Maker.prototype.make = () => loose;",
+			id: "exactResultWrite", span: "Maker.prototype.make"},
+		"a subclass instance's method assigned": {source: "child.make = () => loose;",
+			id: "exactResultWrite", span: "child.make"},
+		"by element access": {source: "maker['make'] = () => loose;",
+			id: "exactResultWrite", span: "maker['make']"},
+		"a compound assignment": {source: "maker.make ||= () => loose;",
+			id: "exactResultWrite", span: "maker.make"},
+		"a destructuring target": {source: "[maker.make] = [() => loose];",
+			id: "exactResultWrite", span: "maker.make"},
+		"Object.assign": {source: "Object.assign(maker, { make: () => loose });",
+			id: "exactResultWrite", span: "Object.assign(maker, { make: () => loose })"},
+		"Object.defineProperty of the getter": {
+			source: "Object.defineProperty(Maker.prototype, 'shape', { get: () => loose });",
+			id:     "exactResultWrite", span: "Object.defineProperty(Maker.prototype, 'shape', { get: () => loose })"},
+		"Object.defineProperties": {source: "Object.defineProperties(maker, { make: { value: () => loose } });",
+			id: "exactResultWrite", span: "Object.defineProperties(maker, { make: { value: () => loose } })"},
+		"Reflect.set": {source: "Reflect.set(maker, 'make', () => loose);",
+			id: "exactResultWrite", span: "Reflect.set(maker, 'make', () => loose)"},
+		"Reflect.defineProperty": {source: "Reflect.defineProperty(maker, 'make', { value: () => loose });",
+			id: "exactResultWrite", span: "Reflect.defineProperty(maker, 'make', { value: () => loose })"},
+		"a key the rule can't read, assigned": {
+			source: "export function write(key: any): void {\n    maker[key] = 0;\n}",
+			id:     "unknownKeyOntoExactResult", span: "maker[key]"},
+		"a key the rule can't read, by a call": {
+			source: "export function write(key: string): void {\n    Reflect.set(maker, key, () => loose);\n}",
+			id:     "unknownKeyOntoExactResult", span: "Reflect.set(maker, key, () => loose)"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := resultTarget + fixture.source
+			result := runAdamic(test, NoHiddenKeyWrite, source)
+			rule_testing.ExpectFindings(test, result, fixture.id)
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
+}
+
+// TestNoHiddenKeyWritePassesAnExactResultLeftInPlace: a write of another member of the class, a read of the method,
+// and a write of the same name onto a value whose type declares no exact result replace nothing the contract trusts.
+func TestNoHiddenKeyWritePassesAnExactResultLeftInPlace(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"another member":  "maker.other = 1;\nReflect.set(maker, 'other', 2);",
+		"a read":          "const made = maker.make();\nconst read = maker.shape;",
+		"an unmarked one": "const plain = { make: () => 1 };\nplain.make = () => 2;",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, resultTarget+source))
+		})
+	}
+}
+
 // TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType: a key the type declares and doesn't tag, onto a value of
 // the interface, writes no value the contract checked, and a fresh target is nobody's yet.
 func TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType(test *testing.T) {

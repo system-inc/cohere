@@ -4344,13 +4344,15 @@
             "typeAware": true,
             "messageIds": [
                 "exactKeyWrite",
+                "exactResultWrite",
                 "hiddenKey",
                 "hiddenKeyOnArray",
                 "hiddenKeyOnFunction",
                 "hiddenKeyOnFunctionExpression",
                 "memberBeyondBase",
                 "unknownKey",
-                "unknownKeyOntoExact"
+                "unknownKeyOntoExact",
+                "unknownKeyOntoExactResult"
             ],
             "sets": [
                 {
