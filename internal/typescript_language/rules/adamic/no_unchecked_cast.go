@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -97,7 +98,9 @@ const CheckedDowncastNote = "checked downcast"
  *   naming the module that may mint it (#gvecn08, ruled on #c9cnbv3). So is a mint whose phantom key another
  *   module declares too, since a brand is structural (phantomKeyIndex), which makes the verdict read every file
  *   and keys it on the program fingerprint. A mint checks nothing on Adamic or on tsc alike, so
- *   runtimeChecksEmitted leaves it as it is.
+ *   runtimeChecksEmitted leaves it as it is. A brand written once for a union of keys,
+ *   `Base & { readonly [Key in Validation]: undefined }`, is minted the same way, in its alias's module
+ *   (mappedPhantomBrand, #x4mtxmv).
  * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
  *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
  *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
@@ -135,8 +138,10 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	// (phantomKeysOf), and the fingerprint keys its findings on exactly that, named from the current directory.
 	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
 	// the fingerprint, as every rule with a program fingerprint and the checker is. A pattern proof asks whether a
-	// test calls the default library's RegExp method (patternTestRefusal).
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	// test calls the default library's RegExp method (patternTestRefusal). The fingerprint follows the imports of
+	// each module holding a mapped phantom type (mappedPhantomClosure), the file it is handed among them.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
+		rule.ReadsOtherFiles,
 	ProgramFingerprint: noUncheckedCastFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUncheckedCastOptions]) rule.Listeners {
@@ -171,8 +176,8 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 			// brand, or one no single module declares, keeps the refusal every unchecked cast gets below.
 			if mint, minted := brandMintOf(typeChecker, node, target); minted && mint.overPrimitive() &&
 				ruleContext.Program != nil {
-				if module := mint.declaringModule(); module != nil {
-					judgeBrandMint(ruleContext, node, target, mint, module)
+				if module := mint.declaringModule(); module != nil &&
+					judgeBrandMint(ruleContext, node, target, mint, module) {
 					return
 				}
 			}
@@ -243,17 +248,28 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 // judgeBrandMint admits a recognized mint of a primitive's brand, declared whole in module, when the key seal holds
 // and the mint is module's own, and names it in the run's account. A key declared in another module refuses it
 // first, naming every file that declares the key, since no one module seals it; a mint in any other file is refused
-// naming the module that may make it.
+// naming the module that may make it. It returns false, judging nothing, for a written-out mint of a key a mapped
+// phantom type in its own module admits: that is no mint of the mapped brand, and the cast keeps the plain refusal.
 func judgeBrandMint(
 	ruleContext rule.Context,
 	node *ast.Node,
 	target *checker.Type,
 	mint brandMint,
 	module *ast.SourceFile,
-) {
+) bool {
 	typeChecker := ruleContext.TypeChecker
-	sealed, key, files := phantomKeysOf(ruleContext.Program).declaredOnlyIn(mint.keys, module.FileName().AsString())
-	if !sealed {
+	index := phantomKeysOf(ruleContext.Program)
+	for _, key := range mint.keys {
+		files, admittedByMapped := index.declaringFiles(typeChecker, key)
+		// A mint's own declaration is always among them: a written member's own file, or the mapped alias's, which
+		// admits every key its brand has (mappedPhantomBrand).
+		ownOnly := !slices.ContainsFunc(files, func(file string) bool { return file != module.FileName().AsString() })
+		if ownOnly && mint.mapped == nil && admittedByMapped {
+			return false
+		}
+		if ownOnly {
+			continue
+		}
 		modules := make([]string, 0, len(files))
 		for _, file := range files {
 			modules = append(modules, modulePathFrom(ruleContext.SourceFile, file))
@@ -267,7 +283,7 @@ func judgeBrandMint(
 				"modules": strings.Join(modules, ", "),
 			}),
 		})
-		return
+		return true
 	}
 	if module != ruleContext.SourceFile {
 		ruleContext.ReportNode(node, rule.Message{
@@ -278,9 +294,10 @@ func judgeBrandMint(
 				"module": modulePathFrom(ruleContext.SourceFile, module.FileName().AsString()),
 			}),
 		})
-		return
+		return true
 	}
 	ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
+	return true
 }
 
 // checkedDowncast is a cast from a union to some of its members that the runtime can check.
