@@ -50,7 +50,9 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 		return reading.held && exactMarkedRecordRead(reading.typeChecker, node)
 	case ast.KindIdentifier:
 		symbol := reading.typeChecker.GetSymbolAtLocation(node)
-		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node)) {
+		// A binding of one of a marked record's values, straight off lib's `Object.values` or `Object.entries`.
+		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node) ||
+			exactYieldOf(reading.typeChecker, node, node) == yieldValue) {
 			return true
 		}
 		return reading.binding(symbol)

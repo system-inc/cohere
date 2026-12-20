@@ -34,14 +34,20 @@ import (
  * whose same-named property doesn't carry it (recordSeenAsUnmarked), is reported too, since a use through that view
  * is no use of the property.
  *
+ * The property's whole type may also be a type parameter of its interface, of the type alias whose type literal holds
+ * it, or of a function around it, whose constraint, as written, is the marked record (exactMarkedRecordTypeParameterOf,
+ * Adamic's ruling): the holder's acquisitions are the check, each against the value type of its instantiation.
+ * `Object.keys`, `Object.values` and `Object.entries` of the record read it (exact_reading_marked_record_yield.go).
+ *
  * What it doesn't see: reflection over the holder, `Object.values(holder)`, `Object.entries(holder)` or a `for...in`,
  * which reaches the record without naming the property.
  */
 
 // exactMarkedRecordPropertyMarker is the marker a property signature declares a marked record with, or nil: the
 // signature sits outside a declaration file, its whole type, or `| undefined`, is the record as 2a reads one
-// (exactMarkedRecordOf), never a function type a carrier holds, its key is one Adamic admits, and its V names no type
-// parameter. Whether it is readonly is exactMarkedRecordPropertyDeclared's.
+// (exactMarkedRecordOf), never a function type a carrier holds, or a type parameter constrained to it
+// (exactMarkedRecordTypeParameterOf), its key is one Adamic admits, and its V names no type parameter. Whether it is
+// readonly is exactMarkedRecordPropertyDeclared's.
 func exactMarkedRecordPropertyMarker(typeChecker *checker.Checker, declaration *ast.Node) *ast.Node {
 	if declaration == nil || declaration.Kind != ast.KindPropertySignature || declaration.Type() == nil {
 		return nil
@@ -54,11 +60,40 @@ func exactMarkedRecordPropertyMarker(typeChecker *checker.Checker, declaration *
 		return nil
 	}
 	marker, key := exactMarkedRecordOf(typeChecker, annotation)
+	if marker == nil {
+		marker, key = exactMarkedRecordTypeParameterOf(typeChecker, annotation)
+	}
 	if marker == nil || !exactMarkedRecordKeyAllowed(typeChecker, key) ||
 		exactMarkerTypeParameter(typeChecker, marker) != nil {
 		return nil
 	}
 	return marker
+}
+
+/*
+ * exactMarkedRecordTypeParameterOf is the marker and key of the marked record a property's whole type, annotation,
+ * names through a type parameter (Adamic's ruling on 2b): one declared by an interface or a type alias, whose type
+ * literal holds the property, or by a function around it, whose constraint, as written, is the marked record through
+ * the one alias hop (exactMarkedRecordOf). The holder's acquisitions are the check, at whatever instantiation, so the
+ * parameter declares something though no call binds it. A class's type parameter, a mapped type's, an `infer` and any
+ * other annotation give nil and nil.
+ */
+func exactMarkedRecordTypeParameterOf(typeChecker *checker.Checker, annotation *ast.Node) (*ast.Node, *checker.Type) {
+	if annotation.Kind != ast.KindTypeReference {
+		return nil, nil
+	}
+	symbol := typeChecker.GetSymbolAtLocation(annotation.AsTypeReferenceNode().TypeName)
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsTypeParameter == 0 || len(symbol.Declarations()) == 0 {
+		return nil, nil
+	}
+	declaration := symbol.Declarations()[0]
+	owner := declaration.Parent
+	if owner == nil || owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindTypeAliasDeclaration &&
+		!ast.IsFunctionLike(owner) {
+		return nil, nil
+	}
+	// A missing constraint names no record, which exactMarkedRecordOf reads as nil.
+	return exactMarkedRecordOf(typeChecker, declaration.AsTypeParameterDeclaration().Constraint)
 }
 
 // exactMarkedRecordPropertyDeclared is whether a declaration is a `readonly` property signature declaring a marked
@@ -117,14 +152,16 @@ func exactMarkedRecordFits(typeChecker *checker.Checker, source *checker.Type, s
 // exactMarkedRecordUseAllowed is whether a read of a property declaring a marked record, access, only reads the
 // record: the object of a member read, neither written nor deleted (exactOnlyMemberRead), an argument passed straight
 // to a sealed marked record parameter (exactRecordSeal.passedOn), a value put under another such property
-// (exactPutUnderMarkedRecord), or one only inspected (exactInspectedOnly).
+// (exactPutUnderMarkedRecord), one only inspected (exactInspectedOnly), or the argument of lib's `Object.keys`,
+// `Object.values` or `Object.entries` (exactReadByObjectReader).
 func exactMarkedRecordUseAllowed(typeChecker *checker.Checker, access *ast.Node) bool {
 	outer := access
 	for outer.Parent != nil && outer.Parent.Kind == ast.KindParenthesizedExpression {
 		outer = outer.Parent
 	}
 	return exactOnlyMemberRead(outer) || newExactRecordSeal(typeChecker).passedOn(outer) ||
-		exactPutUnderMarkedRecord(typeChecker, outer) || exactInspectedOnly(outer)
+		exactPutUnderMarkedRecord(typeChecker, outer) || exactInspectedOnly(outer) ||
+		exactReadByObjectReader(typeChecker, outer)
 }
 
 // exactInspectedOnly is whether a reference is only inspected, a use through which nothing can write the record or

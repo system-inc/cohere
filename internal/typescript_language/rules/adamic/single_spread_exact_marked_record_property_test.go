@@ -260,3 +260,186 @@ strict(holder.byKey['k']);
 	rule_testing.ExpectClean(test, runGuarded(test, map[string]string{"Case.ts": source, "Markers.ts": exactMarkerHome,
 		"Declared.ts": declarations}, heldGuardsOn))
 }
+
+// shapesOfPrelude declares a generic alias whose body is the marked record, its key the use's type argument, as
+// Nexus's EntityStatusShapesType is.
+const shapesOfPrelude = "type ShapesOf<Status extends string> = Readonly<Record<Status, ExactType<{ a: number }>>>;\n"
+
+// TestExactRecordPropertyThroughATypeParameter (Adamic's ruling on 2b): a readonly property whose whole type is a type
+// parameter of its own interface or type alias, or of a function around it, holds a marked record when the parameter's
+// constraint, as written, is one through the one alias hop. Every acquisition of the holder, at any instantiation, is
+// judged by origin, and another holder is an exact origin. A class's type parameter, an unmarked constraint and a
+// second alias declare nothing.
+func TestExactRecordPropertyThroughATypeParameter(test *testing.T) {
+	test.Parallel()
+	runExactRowsAfter(test, recordPropertyPrelude+shapesOfPrelude, exactMarkerFiles, map[string]exactRow{
+		"an interface's type parameter, as Nexus's facts are": {source: `
+interface Facts<Status extends string, ByStatus extends ShapesOf<Status>> { readonly byStatus: ByStatus }
+function factsOf<Status extends string, ByStatus extends ShapesOf<Status>>(
+	byStatus: ByStatus,
+): Facts<Status, ByStatus> {
+	return { byStatus };
+}
+function valueOf<Status extends string, ByStatus extends ShapesOf<Status>>(
+	facts: Facts<Status, ByStatus>,
+	status: Status,
+): object {
+	return { ...base, ...facts.byStatus[status] };
+}
+const facts = factsOf({ Open: Exact, Done: { a: 2 } });
+strict(facts.byStatus['Open']);
+valueOf(facts, 'Open');`},
+		"a type alias's type parameter": {source: `type Holding<Held extends Shapes> = { readonly byKey: Held };
+const holding: Holding<Shapes> = { byKey: { k: Exact } };
+strict(holding.byKey['k']);`},
+		"a function's type parameter in its parameter's type literal": {source: `
+function viaOptions<Held extends Shapes>(options: { readonly byKey?: Held }, key: string): object {
+	return strict(options.byKey?.[key]);
+}
+viaOptions({ byKey: { k: Exact } }, 'k');
+viaOptions({}, 'k');`},
+		"an interface's constraint written inline": {source: `
+interface Inline<Held extends Readonly<Record<string, ExactType<{ a: number }>>>> { readonly byKey: Held }
+declare const inline: Inline<Shapes>;
+strict(inline.byKey['k']);`},
+		"a type alias's constraint written inline": {source: `
+type HoldingInline<Held extends Readonly<Record<string, ExactType<{ a: number }>>>> = { readonly byKey: Held };
+declare const holdingInline: HoldingInline<Shapes>;
+strict(holdingInline.byKey['k']);`},
+		"another holder at another instantiation": {source: `
+interface Facts<Status extends string, ByStatus extends ShapesOf<Status>> { readonly byStatus: ByStatus }
+declare const open: Facts<'Open', ShapesOf<'Open'>>;
+const seen: { readonly byStatus: ShapesOf<'Open'> } = open;
+const copy: Facts<'Open', ShapesOf<'Open'>> = { byStatus: open.byStatus };`},
+	})
+	property := []string{"inexactRecordProperty"}
+	runExactRowsAfter(test, recordPropertyPrelude+shapesOfPrelude, exactMarkerFiles, map[string]exactRow{
+		"an inexact record at an instantiation": {`type Holding<Held extends Shapes> = { readonly byKey: Held };
+const holding: Holding<Shapes> = { byKey: { k: loose } };`, property, []string{"{ byKey: { k: loose } }"}},
+		"an inexact record bound through a function's type parameter": {`
+function viaOptions<Held extends Shapes>(options: { readonly byKey: Held }): void {}
+viaOptions({ byKey: { k: loose } });`, property, []string{"{ byKey: { k: loose } }"}},
+		"a class's type parameter": {`
+class Kept<Held extends Shapes> {
+	read(options: { readonly byKey: Held }, key: string): object { return strict(options.byKey[key]); }
+}`, []string{"inexactArgument"}, []string{"options.byKey[key]"}},
+		"an unmarked constraint": {`
+interface Plain<Held extends Readonly<Record<string, { a: number }>>> { readonly byKey: Held }
+declare const plainHeld: Plain<Readonly<Record<string, { a: number }>>>;
+strict(plainHeld.byKey['k']);`, []string{"inexactArgument"}, []string{"plainHeld.byKey['k']"}},
+		"a constraint through a second alias": {`type Outer = Shapes;
+interface Deep<Held extends Outer> { readonly byKey: Held }
+declare const deep: Deep<Shapes>;
+strict(deep.byKey['k']);`, []string{"inexactArgument"}, []string{"deep.byKey['k']"}},
+	})
+}
+
+// TestExactRecordReadThroughObjectReaders (Adamic's ruling on 2b): lib's `Object.keys`, `Object.values` and
+// `Object.entries` of a marked record read it, a parameter's or a property's, and a value they yield is exact read
+// straight off the call: an index on it, a `for...of` over it, a destructuring of it, an entry's second slot the same
+// way, or a const binding nothing touches before the read. Adamic's pin, the bound array written before the read, and
+// every other use of the array read inexact.
+func TestExactRecordReadThroughObjectReaders(test *testing.T) {
+	test.Parallel()
+	const marked = "function reads(marked: Readonly<Record<string, ExactType<{ a: number }>>>): void {\n"
+	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+		"the property's record read by each reader, as Nexus's declaration does": {source: `
+const shapes = Object.entries(holder.byKey);
+const names = Object.keys(holder.byKey);
+const values = Object.values(holder.byKey);`},
+		"an index on the call": {source: marked + `	strict(Object.values(marked)[0]);
+	strict(Object.entries(marked)[0][1]);
+	strict(Object.values(holder.byKey)[0]);
+}`},
+		"a for...of over the call": {source: marked + `	for (const value of Object.values(marked)) strict(value);
+	for (const [, value] of Object.entries(marked)) strict(value);
+	for (const entry of Object.entries(holder.byKey)) strict(entry[1]);
+}`},
+		"a destructuring of the call": {source: marked + `	const [first, second] = Object.values(marked);
+	strict(first);
+	strict(second);
+}`},
+		"a destructuring of an entry off the call": {
+			source: marked + `	const [[, firstValue]] = Object.entries(marked);
+	const spread = { ...base, ...firstValue };
+}`,
+		},
+		"a const binding read before anything touches it": {source: marked + `	const values = Object.values(marked);
+	const entries = Object.entries(marked);
+	strict(values[0]);
+	strict(values[1]);
+	strict(entries[0][1]);
+}`},
+		"a values binding read by element before the read": {source: marked + `	const values = Object.values(marked);
+	use(values[0]);
+	strict(values[1]);
+}`},
+	})
+	argument := []string{"inexactArgument"}
+	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+		"the pin: the bound array written before the read": {marked + `	const values = Object.values(marked);
+	values[0] = loose;
+	strict(values[0]);
+}`, argument, []string{"values[0]"}},
+		"the bound array passed before the read": {marked + `	const values = Object.values(marked);
+	use(values);
+	strict(values[0]);
+}`, argument, []string{"values[0]"}},
+		"the bound array's method called before the read": {marked + `	const values = Object.values(marked);
+	values.fill(loose);
+	strict(values[0]);
+}`, argument, []string{"values[0]"}},
+		"the bound array captured": {marked + `	const values = Object.values(marked);
+	const later = (): unknown => values[0];
+	strict(values[0]);
+}`, argument, []string{"values[0]"}},
+		"an entry written before its second slot is read": {marked + `	for (const entry of Object.entries(marked)) {
+		entry[1] = loose;
+		strict(entry[1]);
+	}
+}`, argument, []string{"entry[1]"}},
+		"an entry's first slot": {marked + `	const spread = { ...base, ...Object.entries(marked)[0][0] };
+}`, []string{"laterSpread"}, []string{"...Object.entries(marked)[0][0]"}},
+		"an annotated binding of the array": {
+			marked + `	const values: readonly { a: number }[] = Object.values(marked);
+	strict(values[0]);
+}`,
+			argument,
+			[]string{"values[0]"},
+		},
+		"a let binding in a for...of": {marked + `	for (let value of Object.values(marked)) strict(value);
+}`, argument, []string{"value"}},
+		"a destructured element with a default": {marked + `	const [first = loose] = Object.values(marked);
+	strict(first);
+}`, argument, []string{"first"}},
+		"an entries binding read before the read": {marked + `	const entries = Object.entries(marked);
+	use(entries[0]);
+	strict(entries[1][1]);
+}`, argument, []string{"entries[1][1]"}},
+		"a read in a closure": {marked + `	const values = Object.values(marked);
+	const later = (): object => strict(values[0]);
+}`, argument, []string{"values[0]"}},
+		"a for await over the call": {`
+async function awaited(marked: Readonly<Record<string, ExactType<{ a: number }>>>): Promise<void> {
+	for await (const value of Object.values(marked)) strict(value);
+}`, argument, []string{"value"}},
+		"a rest element of the values": {marked + `	const [...rest] = Object.values(marked);
+	const spread = { ...base, ...rest };
+}`, []string{"laterSpread"}, []string{"...rest"}},
+		"an entry's first slot in a for...of": {marked + `	for (const [first, second] of Object.entries(marked)) {
+		const spread = { ...base, ...first, ...second };
+	}
+}`, []string{"laterSpread"}, []string{"...first"}},
+		"the property's record passed to another of Object's functions": {`Object.freeze(holder.byKey);`,
+			[]string{"exactRecordPropertyUse"}, []string{"holder.byKey"}},
+		"a reader of an unmarked record": {`declare const typed: Readonly<Record<string, { a: number }>>;
+strict(Object.values(typed)[0]);`, argument, []string{"Object.values(typed)[0]"}},
+		"a module's own Object": {
+			marked + `	const Object = { values: (record: unknown): { a: number }[] => [loose] };
+	strict(Object.values(marked)[0]);
+}`,
+			argument,
+			[]string{"Object.values(marked)[0]"},
+		},
+	})
+}

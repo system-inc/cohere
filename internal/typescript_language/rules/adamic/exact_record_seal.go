@@ -37,10 +37,11 @@ func newExactRecordSeal(typeChecker *checker.Checker) *exactRecordSeal {
  * object of an element read, neither written nor deleted (exactElementReadOf), an argument passed straight to another
  * marked record parameter that is sealed (passedOn), whose own acquisition judges its value type's fit
  * (exactMarkedRecordAcquired), a value put under a readonly property declaring one (exactPutUnderMarkedRecord), whose
- * every later use the property's only-read rule reads, or one only inspected, compared or tested
- * (exactInspectedOnly). Any other use, a pass to another call, `Object.assign` or `defineProperty`, an alias, a spread
- * into it, refuses the trust for the whole function, whatever its position. A closure that only reads keeps it; one
- * that does anything else refuses it, since it runs whenever it is called.
+ * every later use the property's only-read rule reads, one only inspected, compared or tested (exactInspectedOnly),
+ * or the argument of lib's `Object.keys`, `Object.values` or `Object.entries` (exactReadByObjectReader). Any other
+ * use, a pass to another call, `Object.assign` or `defineProperty`, an alias, a spread into it, refuses the trust for
+ * the whole function, whatever its position. A closure that only reads keeps it; one that does anything else refuses
+ * it, since it runs whenever it is called.
  */
 func (seal *exactRecordSeal) onlyRead(body *ast.Node, symbol *ast.Symbol) bool {
 	onlyRead := true
@@ -51,7 +52,7 @@ func (seal *exactRecordSeal) onlyRead(body *ast.Node, symbol *ast.Symbol) bool {
 		}
 		if node.Kind == ast.KindIdentifier && exactReferenceTo(seal.typeChecker, node, symbol) &&
 			!exactElementReadOf(node) && !seal.passedOn(node) && !exactPutUnderMarkedRecord(seal.typeChecker, node) &&
-			!exactInspectedOnly(node) {
+			!exactInspectedOnly(node) && !exactReadByObjectReader(seal.typeChecker, node) {
 			onlyRead = false
 			return true
 		}

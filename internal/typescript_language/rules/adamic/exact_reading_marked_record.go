@@ -248,20 +248,22 @@ func exactElementReadOf(reference *ast.Node) bool {
 
 // exactMarkedRecordRead is whether an element access reads a value from a marked record its base names: a parameter
 // held as one (exactMarkedRecordHeld), or a read off a property declaring one (exactMarkedRecordPropertyRead), so the
-// value is exact whatever the key.
+// value is exact whatever the key, or reads one straight off lib's `Object.values` or `Object.entries` of one
+// (exactYieldOf).
 func exactMarkedRecordRead(typeChecker *checker.Checker, access *ast.Node) bool {
 	base := ast.SkipParentheses(access.AsElementAccessExpression().Expression)
-	if base.Kind == ast.KindIdentifier {
-		return exactMarkedRecordHeld(typeChecker, typeChecker.GetSymbolAtLocation(base))
+	if base.Kind == ast.KindIdentifier && exactMarkedRecordHeld(typeChecker, typeChecker.GetSymbolAtLocation(base)) ||
+		exactMarkedRecordPropertyRead(typeChecker, base) {
+		return true
 	}
-	return exactMarkedRecordPropertyRead(typeChecker, base)
+	return exactYieldOf(typeChecker, access, access) == yieldValue
 }
 
 // exactMarkedRecordPlaced is whether a marker reference is a marked record's value where (b) admits one for form 3,
 // and whether its key is one Adamic admits: the record is the whole type, or `| undefined`, of a parameter a tag could
-// name or of a readonly property signature (2b, exact_reading_marked_record_property.go), the
-// constraint of a carrier's own type parameter, or the body of a type alias, whose key each use fills and so is judged
-// there. placed false for any other reference, for a writable property, and for a writable Record.
+// name or of a readonly property signature (2b, exact_reading_marked_record_property.go), the constraint of a
+// carrier's, an interface's or a type alias's own type parameter, or the body of a type alias, whose key each use fills
+// and so is judged there. placed false for any other reference, for a writable property, and for a writable Record.
 func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) (placed bool, keyAllowed bool) {
 	record := reference.Parent
 	for record != nil && record.Kind == ast.KindParenthesizedType {
@@ -303,7 +305,10 @@ func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) 
 		}
 		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
 	case holder.Kind == ast.KindTypeParameter:
-		if holder.AsTypeParameterDeclaration().Constraint != outer || exactTagCarrier(holder.Parent) == nil {
+		// An interface's or a type alias's parameter types a readonly property that holds the record (2b).
+		owner := holder.Parent
+		if holder.AsTypeParameterDeclaration().Constraint != outer || exactTagCarrier(owner) == nil &&
+			owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindTypeAliasDeclaration {
 			return false, false
 		}
 		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
