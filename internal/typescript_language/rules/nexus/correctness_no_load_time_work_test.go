@@ -374,6 +374,15 @@ func TestCorrectnessNoLoadTimeWorkAdmitsByDeclarationNeverByName(test *testing.T
 		{name: "a helper whose body does more than answer its parameter",
 			source: "function counted(value: string): string {\n    counter += 1;\n    return value;\n}\n" +
 				"export const Label = counted('Minimum');\n", wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a helper whose returned arrow does work", source: "function makeRunner() {\n" +
+			"    return () => {\n        (globalThis as { count?: number }).count = 1;\n        return 1;\n" +
+			"    };\n}\nexport const value = makeRunner()();\n", wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a helper whose returned function expression does work", source: "function makeRunner() {\n" +
+			"    return function() {\n        (globalThis as { count?: number }).count = 1;\n        return 1;\n" +
+			"    };\n}\nexport const value = makeRunner()();\n", wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a helper whose returned function only answers its parameter", source: "function keyList() {\n" +
+			"    return function(keys: readonly string[]) {\n        return keys;\n    };\n}\n" +
+			"export const Keys = keyList()(['a', 'b']);\n"},
 		{name: "a helper answering something else", source: "const first = (values: string[]): string | undefined => " +
 			"values[0];\nexport const Label = first(['a']);\n", wantIds: []string{noLoadTimeWorkCall}},
 		{name: "a local object named Schema", source: "namespace Shadow {\n    const Schema = {\n" +
