@@ -64,14 +64,17 @@ func recordingGoAt(recorded string) string {
 }
 
 // testsNamedSettings are a value for every variable sharedBoxTestsVariables names that the gate keeps from what it is
-// handed rather than sets itself, as an integrate job on the runner's declared cache and program hands them.
+// handed rather than sets itself, as an integrate job on the runner's shared Go cache hands them: the one folder,
+// named twice, and no cache program, so the go it starts writes its own cache.
 func testsNamedSettings(test *testing.T) []string {
 	test.Helper()
+	cache := test.TempDir()
 	return []string{"HOME=" + test.TempDir(), "USER=loom", "LOGNAME=loom", homeVariable + "=" + test.TempDir(),
 		release.SwiftResolvedVariable + "=/opt/loom-tools/swiftpm-cohere/set", needs.SwiftToolchainVariable + "=xcode",
-		swiftEngineSharedVariable + "=/shared", swiftEngineLayerVariable + "=/layer", "GOCACHE=" + test.TempDir(),
-		"GOCACHEPROG=/runner/program", own_go_cache.TestsGoCacheVariable + "=" + test.TempDir(),
-		"GOMODCACHE=" + test.TempDir(), boxCoreBudgetVariable + "=4", "integrateJob=1"}
+		swiftEngineSharedVariable + "=/shared", swiftEngineLayerVariable + "=/layer", "GOCACHE=" + cache,
+		"GOCACHEPROG=", runnerSharedCacheVariable + "=" + cache,
+		own_go_cache.TestsGoCacheVariable + "=" + test.TempDir(), "GOMODCACHE=" + test.TempDir(),
+		boxCoreBudgetVariable + "=4", "integrateJob=1"}
 }
 
 // The tests start with the variables sharedBoxTestsVariables names and none other (#eamnw9x), so a variable a runner
@@ -112,13 +115,16 @@ func TestTheTestsStartWithTheNamedVariablesAlone(test *testing.T) {
 	if environment == "\n" {
 		test.Fatalf("the stand-in go recorded no environment:\n%s", output)
 	}
-	for _, name := range named {
+	// The shared cache names no program, so the one named variable the gate isn't handed here is `GOCACHEPROG`, which a
+	// job on the runner's program alone is.
+	started := slices.DeleteFunc(slices.Clone(named), func(name string) bool { return name == "GOCACHEPROG" })
+	for _, name := range started {
 		if !strings.Contains(environment, "\n"+name+"=") {
 			test.Errorf("the tests' environment lacks %s:\n%s", name, environment)
 		}
 	}
 	for _, kept := range []string{swiftEngineSharedVariable + "=/shared", swiftEngineLayerVariable + "=/layer",
-		"USER=loom", "GOMAXPROCS=" + boxCoreBudgetThreads, "GOCACHEPROG=/runner/program"} {
+		"USER=loom", "GOMAXPROCS=" + boxCoreBudgetThreads} {
 		if !strings.Contains(environment, "\n"+kept+"\n") {
 			test.Errorf("the tests' environment lacks %s:\n%s", kept, environment)
 		}
@@ -135,7 +141,7 @@ func TestTheTestsStartWithTheNamedVariablesAlone(test *testing.T) {
 			dropped = " " + rest + " "
 		}
 	}
-	if want := slices.Sorted(slices.Values(named)); !slices.Equal(listed, want) {
+	if want := slices.Sorted(slices.Values(started)); !slices.Equal(listed, want) {
 		test.Errorf("the tests start with\n  %q\nwant the named variables\n  %q", listed, want)
 	}
 	for _, name := range unnamed {
