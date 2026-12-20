@@ -387,6 +387,30 @@ const seen: { readonly inner: Record<string, Plain> } = wrapped;`, widened, []st
 	})
 }
 
+// linkPrelude chains types to a holder: Link0 reaches it at depth 7, past exactPropertyDepth, and Link1 at depth 6.
+const linkPrelude = `interface Link6 { readonly next: Holder }
+interface Link5 { readonly next: Link6 }
+interface Link4 { readonly next: Link5 }
+interface Link3 { readonly next: Link4 }
+interface Link2 { readonly next: Link3 }
+interface Link1 { readonly next: Link2 }
+interface Link0 { readonly next: Link1 }
+declare const near: Link1;
+declare const far: Link0;
+`
+
+// TestExactHolderSetAnswersAlikeInAnyOrder: whether a type is in the set is its own answer, the same whichever types
+// the checker was asked of first. A holder past exactPropertyDepth is out of reach from Link0 alone, and stays out of
+// reach after Link1, which reaches it within the depth, was asked first.
+func TestExactHolderSetAnswersAlikeInAnyOrder(test *testing.T) {
+	test.Parallel()
+	runExactRowsAfter(test, recordPropertyPrelude+linkPrelude, exactMarkerFiles, map[string]exactRow{
+		"the far type alone": {source: `use(far);`},
+		"the far type after the near one": {`use(near);
+use(far);`, []string{"holderSeenAsUnmarked"}, []string{"near"}},
+	})
+}
+
 // TestExactRecordPropertyInADeclarationFileIsNotRead: a declaration file's marker is never read, so a holder declared
 // there holds no marked record, and a read off it is no exact value, where the same holder in a source file holds one.
 func TestExactRecordPropertyInADeclarationFileIsNotRead(test *testing.T) {

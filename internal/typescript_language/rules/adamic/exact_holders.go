@@ -45,7 +45,8 @@ import (
  * The set is program-wide. A holder's property names are read once per program (exactHolderNameSets) from every file
  * that may declare one, and a type is in the set when a holder's names cover every required property it names and
  * share one (a holder assignable to it, by names, which reads more than assignability does and so fails closed), or
- * when such a type is reachable from it within exactPropertyDepth. Each file's walk keeps its own answers per type.
+ * when such a type is reachable from it within exactPropertyDepth. Each checker keeps every type's answer it was asked,
+ * the same whichever it was asked first, so a verdict never turns on the order files are walked in.
  */
 
 // The ways a holder's value is reached unchecked, beside the contract's others in `policy/messages/single-spread.json`.
@@ -175,10 +176,10 @@ var exactHolderAnswers struct {
 	byChecker map[*checker.Checker]*exactHolderAnswer
 }
 
-// exactHolderAnswer is one checker's answers, by type, under its lock.
+// exactHolderAnswer is one checker's answers under its lock: each type's distance (exactHolders.distance).
 type exactHolderAnswer struct {
 	sync.Mutex
-	byType map[*checker.Type]bool
+	byType map[*checker.Type]int
 }
 
 // exactHolderAnswerFor is typeChecker's answers for program, made when first asked.
@@ -191,7 +192,7 @@ func exactHolderAnswerFor(program rule.Program, typeChecker *checker.Checker) *e
 	}
 	answer := cache.byChecker[typeChecker]
 	if answer == nil {
-		answer = &exactHolderAnswer{byType: map[*checker.Type]bool{}}
+		answer = &exactHolderAnswer{byType: map[*checker.Type]int{}}
 		cache.byChecker[typeChecker] = answer
 	}
 	return answer
@@ -205,8 +206,6 @@ type exactHolders struct {
 	sets        [][]string
 	read        bool
 	answer      *exactHolderAnswer
-	byType      map[*checker.Type]bool
-	walking     map[*checker.Type]bool
 }
 
 // newExactHolders is a reading with nothing read yet.
@@ -227,83 +226,93 @@ func (holders *exactHolders) any() bool {
 	return len(holders.sets) > 0
 }
 
-// holds is whether subjectType is in the set: a holder is reachable from a value of it (holdsAt), read from the
-// checker's answers under their lock.
+// holds is whether subjectType is in the set: a holder is reachable from a value of it within exactPropertyDepth
+// (distance), read from the checker's answers under their lock.
 func (holders *exactHolders) holds(subjectType *checker.Type) bool {
-	if !holders.any() {
+	if subjectType == nil || !holders.any() {
 		return false
 	}
 	holders.answer.Lock()
 	defer holders.answer.Unlock()
-	holders.byType, holders.walking = holders.answer.byType, map[*checker.Type]bool{}
-	held, _ := holders.holdsAt(subjectType, 0)
-	return held
+	return holders.distance(subjectType) <= exactPropertyDepth
 }
 
+// exactHolderUnreached is the distance of a type no holder is reachable from within exactPropertyDepth.
+const exactHolderUnreached = exactPropertyDepth + 1
+
 /*
- * holdsAt is holds within depth: a union's or an intersection's member is in the set, a type parameter's constraint
- * is, or an object type is a holder's by names (namesFit), or a property's type or an index signature's value type
- * reachable from it is. `any`, `unknown` and a primitive are not: a value widened into a top type is reported where it
- * is widened. A type being walked further out reads as not held, so one that holds itself ends. complete is whether
- * the answer is whole: a walk cut off at exactPropertyDepth, or back to a type still being walked, may have missed a
- * holder, so only a held or a whole answer is kept, and every file reads the same answer for a type whatever it asked
- * first.
+ * distance is the fewest steps from subjectType to a holder (step), found breadth first, or
+ * exactHolderUnreached when there is none within exactPropertyDepth. It is subjectType's own answer, whatever the
+ * checker was asked first: a type the walk meets whose distance is already known is not walked again but counts as the
+ * steps to it and its distance, and that sum is its fewest through it, since a breadth-first walk meets every type
+ * first at its fewest steps. Only the asked type's distance is kept: a type met on the way was walked within what
+ * depth was left, so its own fewest steps are unknown.
  */
-func (holders *exactHolders) holdsAt(subjectType *checker.Type, depth int) (
-	held bool,
-	complete bool,
-) {
-	if subjectType == nil {
-		return false, true
+func (holders *exactHolders) distance(subjectType *checker.Type) int {
+	known := holders.answer.byType
+	if answer, read := known[subjectType]; read {
+		return answer
 	}
-	// A type being walked further out may yet be held by another of its parts, so a walk back to it is no whole
-	// answer for what lies between.
-	if holders.walking[subjectType] || depth > exactPropertyDepth {
-		return false, false
+	fewest := exactHolderUnreached
+	met := map[*checker.Type]bool{subjectType: true}
+	level := []*checker.Type{subjectType}
+	for steps := 0; steps < fewest && len(level) > 0; steps++ {
+		var next []*checker.Type
+		for _, reached := range level {
+			if answer, read := known[reached]; read && reached != subjectType {
+				fewest = min(fewest, steps+answer)
+				continue
+			}
+			held, parts := holders.step(reached)
+			if held {
+				fewest = steps
+				break
+			}
+			for _, part := range parts {
+				if part != nil && !met[part] {
+					met[part] = true
+					next = append(next, part)
+				}
+			}
+		}
+		level = next
 	}
-	if answer, read := holders.byType[subjectType]; read {
-		return answer, true
-	}
-	holders.walking[subjectType] = true
-	defer delete(holders.walking, subjectType)
+	known[subjectType] = fewest
+	return fewest
+}
+
+// step reads one type of a walk to a holder: whether it is a holder's, an object type a holder is assignable to by
+// names (namesFit), and the parts a holder may be reached through from it: a union's or an intersection's members, a
+// type parameter's constraint, and an object type's property types and index signatures' value types. `any`, `unknown`
+// and a primitive are none: a value widened into a top type is reported where it is widened.
+func (holders *exactHolders) step(subjectType *checker.Type) (bool, []*checker.Type) {
 	typeChecker := holders.typeChecker
-	complete = true
-	part := func(partType *checker.Type) bool {
-		partHeld, partComplete := holders.holdsAt(partType, depth+1)
-		complete = complete && partComplete
-		return partHeld
-	}
 	flags := subjectType.Flags()
 	switch {
 	case flags&checker.TypeFlagsUnionOrIntersection != 0:
-		held = slices.ContainsFunc(subjectType.Types(), part)
+		return false, subjectType.Types()
 	case flags&checker.TypeFlagsTypeParameter != 0:
 		if constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType); constraint != nil &&
 			constraint != subjectType {
-			held = part(constraint)
+			return false, []*checker.Type{constraint}
 		}
 	case flags&checker.TypeFlagsObject != 0:
 		properties := checker.CheckerGetPropertiesOfType(typeChecker, subjectType)
-		held = holders.namesFit(properties)
+		if holders.namesFit(properties) {
+			return true, nil
+		}
+		var parts []*checker.Type
 		for _, property := range properties {
-			if held {
-				break
-			}
 			if property.Flags()&ast.SymbolFlagsProperty != 0 {
-				held = part(checker.CheckerGetTypeOfSymbol(typeChecker, property))
+				parts = append(parts, checker.CheckerGetTypeOfSymbol(typeChecker, property))
 			}
 		}
 		for _, index := range typeChecker.GetIndexInfosOfType(subjectType) {
-			if held {
-				break
-			}
-			held = part(index.ValueType())
+			parts = append(parts, index.ValueType())
 		}
+		return false, parts
 	}
-	if held || complete {
-		holders.byType[subjectType] = held
-	}
-	return held, held || complete
+	return false, nil
 }
 
 // namesFit is whether some holder's names cover every required property of properties and share one with them: a
