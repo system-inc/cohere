@@ -1,6 +1,7 @@
 package react
 
 import (
+	"crypto/sha256"
 	"regexp"
 	"sort"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/next_configuration"
 )
 
 var (
@@ -361,10 +363,33 @@ var (
 // effect that sets state, removing a useEffectEvent function from the array, and wrapping a function
 // used outside the Hook in useCallback. That is the hazard "The repair" above describes, and it is the
 // author's explicit choice by an option named for it, so it is the one place this rule writes code.
+//
+// # Where React Compiler already memoizes the construction, a stated divergence from upstream
+//
+// The construction finding asks for a useMemo or useCallback. Inside a function React Compiler compiles,
+// that memo can be one the compiler makes anyway, and structure/react-hook-no-redundant-memoization
+// unwraps exactly those, so the two would ask for opposite edits forever, and with the repair above on,
+// two fixers would loop (#7c2y6ad). So the finding goes quiet on a `const` whose value the compiler
+// memoizes the same with the memo or without it: hir.Compilation calls the function Compiled, and
+// hir.WrapPreservesMemoization reads Identical for the memo this finding asks for, with the array this
+// rule would ask that memo to name (compilerMemoizesConstruction). That is the redundant-memo rule's own
+// verdict, so the declaration its unwrap writes is the one this stays quiet on. Everywhere else, the
+// compiler off, a function it bails on or the port can't decide, and a memo that would change what it
+// memoizes, the finding stands. Upstream reports either way, since its rule doesn't read the compiler.
 var ExhaustiveDeps = rule.Rule[ExhaustiveDepsOptions]{
 	Name:             "react-hooks/exhaustive-deps",
 	NeedsTypeChecker: true,
-	Run:              runExhaustiveDeps,
+	// The compiler verdict reads next.config and the files it spreads, and the import graph, all reached through
+	// the project's tsconfig (compilerMemoizesConstruction).
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: exhaustiveDepsFingerprint,
+	Run:                runExhaustiveDeps,
+}
+
+// exhaustiveDepsFingerprint is the rule's program fingerprint, the compiler verdict's, which is all it reads beyond
+// the file and its checker.
+func exhaustiveDepsFingerprint(program rule.Program, options rule.Given[ExhaustiveDepsOptions]) [sha256.Size]byte {
+	return next_configuration.CompilerVerdictFingerprint(program, next_configuration.ReactCompilerLocation(program))
 }
 
 // ExhaustiveDepsOptions is the rule's option surface.
@@ -1329,6 +1354,10 @@ func reportEveryRenderConstructions(ruleContext rule.Context, run exhaustiveDeps
 			continue
 		}
 		if !isEveryRenderConstruction(declaration) {
+			continue
+		}
+		// The memo this asks for is one the compiler makes anyway; see the rule's doc comment.
+		if compilerMemoizesConstruction(ruleContext, ruleContext.Program, declaration) {
 			continue
 		}
 		run.report(ruleContext, declaration, messageExhaustiveDepsConstruction,
