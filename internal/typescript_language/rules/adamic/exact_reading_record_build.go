@@ -20,8 +20,11 @@ import (
  *    `string`, `number` or a union of their literals. tsc refuses a symbol key there (TS2538), and holds the value to
  *    the record's value type;
  *  - nothing else touches it before the read: no other form of write (`Object.assign`, `defineProperty`, a spread into
- *    it), no alias, no pass to a call, no capture by a closure. A reference inside a loop the read sits in, and the
- *    declaration doesn't, runs before the read's next pass, so it counts as before.
+ *    it), no alias, no pass to a call. A reference inside a loop the read sits in, and the declaration doesn't, runs
+ *    before the read's next pass, so it counts as before;
+ *  - no function or class static block captures it anywhere in its region, before the read or after: a capture runs
+ *    whenever it is called, and a function declaration written after the read is hoisted, so a call before the read
+ *    runs its body first. A capture is a write whose order can't be read.
  *
  * The read itself sits where the binding is declared, never in a function nested inside, which could run at any time.
  */
@@ -59,8 +62,11 @@ func (reading *exactReading) recordBuilt(symbol *ast.Symbol, read *ast.Node) boo
 			return true
 		}
 		if node.Kind == ast.KindIdentifier && node != read && node != variable.Name() &&
-			exactReferenceTo(reading.typeChecker, node, symbol) && exactBefore(node, read, loops) {
-			if exactCapturedBetween(node, container) || !exactIndexedWrite(reading.typeChecker, node) {
+			exactReferenceTo(reading.typeChecker, node, symbol) {
+			// A capture runs whenever its function is called, a hoisted declaration's before the read included, so
+			// one anywhere refuses the build whatever its position. A plain reference counts only before the read.
+			if exactCapturedBetween(node, container) ||
+				(exactBefore(node, read, loops) && !exactIndexedWrite(reading.typeChecker, node)) {
 				built = false
 				return true
 			}

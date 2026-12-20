@@ -79,6 +79,23 @@ for (const question of questions) {
 	merged(fields);
 	use(fields);
 }`, []string{"inexactArgument"}, []string{"fields"}},
+		"written by a hoisted function called before the read": {`declare const hidden: unique symbol;
+const fields: Record<string, number> = {};
+fields['a'] = 1;
+writeHidden();
+merged(fields);
+function writeHidden() { Object.assign(fields, { [hidden]: 1 }); }`, []string{"inexactArgument"}, []string{"fields"}},
+		"written by a hoisted generator run before the read": {`declare const hidden: unique symbol;
+const fields: Record<string, number> = {};
+fields['a'] = 1;
+writeHidden().next();
+merged(fields);
+function* writeHidden() { Object.assign(fields, { [hidden]: 1 }); yield 1; }`,
+			[]string{"inexactArgument"}, []string{"fields"}},
+		"captured after the read and never written": {`const fields: Record<string, number> = {};
+fields['a'] = 1;
+merged(fields);
+const later = (): object => fields;`, []string{"inexactArgument"}, []string{"fields"}},
 		"a type with a property": {`const fields: { a?: number; [key: string]: number | undefined } = {};
 fields['b'] = 1;
 merged(fields);`, []string{"inexactArgument"}, []string{"fields"}},
