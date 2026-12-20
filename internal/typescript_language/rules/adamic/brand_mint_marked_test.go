@@ -230,19 +230,22 @@ func TestCastsThatAreNoMintOfAMarkedBrandKeepTheirRefusal(test *testing.T) {
 			file:   "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
 		},
 		"a key with a value at run time": {
-			others: map[string]string{"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol",
+			others: map[string]string{"Validated.ts": markedValidatedWith(test,
+				"declare const validated: unique symbol",
 				"const validated: unique symbol = Symbol('validated')")},
 			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
 		},
 		// tsc refuses each of the next two keys, an ambient initializer and a const with none, and the rule still
 		// reads a file that doesn't compile, so each is held to both conditions apart.
 		"a declared key given a value anyway": {
-			others: map[string]string{"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol",
+			others: map[string]string{"Validated.ts": markedValidatedWith(test,
+				"declare const validated: unique symbol",
 				"declare const validated: unique symbol = Symbol('validated')")},
 			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
 		},
 		"a key neither declared nor given a value": {
-			others: map[string]string{"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol",
+			others: map[string]string{"Validated.ts": markedValidatedWith(test,
+				"declare const validated: unique symbol",
 				"const validated: unique symbol")},
 			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
 		},
@@ -264,6 +267,19 @@ func TestCastsThatAreNoMintOfAMarkedBrandKeepTheirRefusal(test *testing.T) {
 					"GlobalValidatedType<") + "export {};\n",
 			},
 			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
+		},
+		// Two mapped aliases under the one key are two brands, and a cast to both has no one alias's keys to mint.
+		"marks from two mapped aliases": {
+			others: map[string]string{"Validated.ts": markedValidatedModule + `export type OtherValidatedType<
+	Base,
+	Validation extends SchemaValidationIdentifierType,
+> = Base & {
+	readonly [validated]: { readonly [Key in Validation]: undefined };
+};
+export const both = (raw: string) => raw as unknown as ValidatedType<OtherValidatedType<string, 'Slug'>, 'Slug'>;
+`},
+			file: "Validated.ts", span: "raw as unknown as ValidatedType<OtherValidatedType<string, 'Slug'>, 'Slug'>",
+			id: "uncheckedCast",
 		},
 		"fields not frozen": {
 			others: map[string]string{"CalendarDate.ts": strings.Replace(markedCalendarDateModule,
@@ -413,8 +429,8 @@ func TestTheFingerprintMovesWithAMarksKey(test *testing.T) {
 		return fingerprint
 	}
 	sealed := fingerprintOf(markedFiles(nil))
-	if fingerprintOf(markedFiles(map[string]string{"Validated.ts": markedValidatedModule + "export { validated };\n"})) ==
-		sealed {
+	exported := markedFiles(map[string]string{"Validated.ts": markedValidatedModule + "export { validated };\n"})
+	if fingerprintOf(exported) == sealed {
 		test.Error("the mark's key was exported and the fingerprint held, so the mint's admission would replay")
 	}
 	global := map[string]string{
