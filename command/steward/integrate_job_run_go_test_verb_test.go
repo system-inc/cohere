@@ -108,8 +108,11 @@ exit "$status"
 // Any other go test fails, saying so there, so a recorded run that didn't go through the verb is red. A go that holds
 // the verb's end, in its environment or at the descriptor the script is handed it at, says so there too. Its platform
 // is VERB_GOOS's, darwin unless it names another, and a module directory's import path is under VERB_MODULE's, or
-// example.com/module. With VERB_MEET set, a run of VERB_ACCOUNT_RUN's says its threads and meets (verbMeet) as plain
-// or race.
+// example.com/module. With VERB_MEET set, a run of VERB_ACCOUNT_RUN's says its threads, and whether VERB_GATE reached
+// it, and meets (verbMeet) as plain or race. The one VERB_ACCOUNT_UNENDED names, plain or race, leaves a folder where
+// the account's lane writes its end, so the end is never written, and after VERB_MEET_SECONDS, or 10, writes that end
+// itself, a passing one, saying so. With VERB_LANE_UNENDED set it also leaves a link to nowhere where the lane writes
+// its own end, so the lane's write of it fails and the lane exits without it.
 const verbBoxGo = `#!/bin/bash
 ` + verbMeet + `case "$1" in
 env) [ "$2" = GOOS ] && echo "${VERB_GOOS:-darwin}"; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
@@ -146,10 +149,22 @@ test)
   if [ -n "${VERB_ACCOUNT_RUN:-}" ] && [ "$run" = "$VERB_ACCOUNT_RUN" ]; then
     race=""; case " $* " in *" -race "*) race="-race " ;; esac
     echo "the account's go ran $race$run $package" >> "$VERB_CALLS"
+    party=plain; [ -z "$race" ] || party=race
     if [ -n "${VERB_MEET:-}" ]; then
-      party=plain; [ -z "$race" ] || party=race
       echo "$party on ${GOMAXPROCS:-unset} threads" >> "$VERB_CALLS"
+      [ -z "${VERB_GATE:-}" ] || echo "$party gated" >> "$VERB_CALLS"
       meet "$party"
+    fi
+    if [ "${VERB_ACCOUNT_UNENDED:-}" = "$party" ]; then
+      for unended in "$TMPDIR"/cohere-gate-beside.*; do
+        mkdir "$unended/own-go-$party.ending"
+        [ -z "${VERB_LANE_UNENDED:-}" ] || ln -s "$unended/nowhere/own-go.end" "$unended/own-go.end"
+        (
+          sleep "${VERB_MEET_SECONDS:-10}"
+          echo "0 1" > "$unended/own-go-$party.end"
+          echo "$party ended late" >> "$VERB_CALLS"
+        ) < /dev/null > /dev/null 2>&1 &
+      done
     fi
     accountFailed=""
     for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
