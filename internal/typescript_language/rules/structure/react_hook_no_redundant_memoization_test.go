@@ -404,6 +404,25 @@ export function Label(properties: { label: string; count: number }) {
 		},
 	},
 	{
+		// Upstream: Identical, but the memo's dependency array is what keeps `const timeInterval =
+		// properties.timeInterval` from being an alias nexus/consistency-no-property-alias refuses. Reduced from a
+		// chart axis in www's Structure.
+		name: "an unwrap that would take the dependency array keeping an alias",
+		source: `import { useCallback } from 'react';
+export function Axis(properties: { timeInterval: number; label: string }) {
+    const timeInterval = properties.timeInterval;
+    const format = useCallback(function (value: number) {
+        return value * timeInterval;
+    }, [timeInterval]);
+    return <p title={properties.label}>{format(2)}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, its dependency array would no longer read " +
+				"`timeInterval`": 1,
+		},
+	},
+	{
 		// Upstream: Identical, so a property read under another name is no alias and is fixed.
 		name: "a property read under another name",
 		source: `import { useMemo } from 'react';

@@ -266,6 +266,8 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 //   - `const label = useMemo(() => properties.label, [...])` would leave `const label = properties.label`, a bare
 //     read of a property named as the local, which nexus/consistency-no-property-alias refuses. A fix inlining the
 //     reads is a later unit's (#7c2y6ad).
+//   - A dependency that is such an alias, `[timeInterval]` over `const timeInterval = properties.timeInterval`: the
+//     alias rule lets the `const` stand while a hook's dependency array reads it, and the unwrap takes the array.
 //   - `const Item = useCallback(function(itemProperties) {...}, [])` would leave a `const` named as a component
 //     holding a function, a component made during render, which react/no-unstable-nested-components,
 //     structure/react-component-no-const-assignment and react/no-multi-comp refuse. Under the compiler the memo
@@ -275,9 +277,23 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 // reports.
 func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, call *ast.Node,
 	hook reactHookNoRedundantMemoizationHook) string {
-	declaration := reactHookNoRedundantMemoizationDeclarationOf(call)
 	arguments := call.AsCallExpression().Arguments
-	if declaration == nil || arguments == nil || len(arguments.Nodes) == 0 {
+	if arguments == nil || len(arguments.Nodes) == 0 {
+		return ""
+	}
+	if len(arguments.Nodes) > 1 {
+		if dependencies := ast.SkipParentheses(arguments.Nodes[1]); dependencies.Kind ==
+			ast.KindArrayLiteralExpression {
+			for _, dependency := range dependencies.AsArrayLiteralExpression().Elements.Nodes {
+				if alias := reactHookNoRedundantMemoizationExemptAlias(ruleContext, dependency); alias != "" {
+					return "unwrapped, its dependency array would no longer read `" + alias + "`, which keeps `const " +
+						alias + "` from being an alias nexus/consistency-no-property-alias refuses"
+				}
+			}
+		}
+	}
+	declaration := reactHookNoRedundantMemoizationDeclarationOf(call)
+	if declaration == nil {
 		return ""
 	}
 	name := declaration.Name().Text()
@@ -300,6 +316,36 @@ func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, c
 			"react/no-unstable-nested-components and structure/react-component-no-const-assignment refuse"
 	}
 	return ""
+}
+
+// reactHookNoRedundantMemoizationExemptAlias is the name dependency reads when it is a `const` declared as a plain
+// read of a property named as it, `const timeInterval = properties.timeInterval`, or empty. Such a `const` is an
+// alias nexus/consistency-no-property-alias lets stand only while a hook's dependency array reads it, so the memo's
+// array may be what keeps it.
+func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, dependency *ast.Node) string {
+	if dependency.Kind != ast.KindIdentifier {
+		return ""
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(dependency)
+	if symbol == nil || len(symbol.Declarations()) != 1 {
+		return ""
+	}
+	declaration := symbol.Declarations()[0]
+	if declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) {
+		return ""
+	}
+	initializer := declaration.AsVariableDeclaration().Initializer
+	if initializer == nil {
+		return ""
+	}
+	initializer = ast.SkipParentheses(initializer)
+	name := dependency.Text()
+	if initializer.Kind != ast.KindPropertyAccessExpression ||
+		initializer.AsPropertyAccessExpression().Name().Text() != name ||
+		!reactHookNoRedundantMemoizationPlainChain(initializer) {
+		return ""
+	}
+	return name
 }
 
 // reactHookNoRedundantMemoizationDeclarationOf is the `const` or `let` declaration call initializes under a plain
