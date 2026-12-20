@@ -179,12 +179,13 @@ func TestABoxIsJudgedByWhatOthersUsedWhileTheRunsRan(test *testing.T) {
 func TestTheSettlesCpuLineIsNeverASampleOfTheRuns(test *testing.T) {
 	test.Parallel()
 	said := strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}), "COMMIT", performancePreviousCommit)
-	measurement, problem := readPerformance([]byte(said), performancePreviousCommit, nil)
+	tag := measuredReference(test).Tag
+	measurement, problem := readPerformance([]byte(said), performancePreviousCommit, tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
 	withSettle, settleProblem := readPerformance([]byte(said+performanceMarker+"cpu before 97\n"),
-		performancePreviousCommit, nil)
+		performancePreviousCommit, tag, nil)
 	if settleProblem != "" {
 		test.Fatal(settleProblem)
 	}
@@ -201,6 +202,7 @@ func TestTheSettlesCpuLineIsNeverASampleOfTheRuns(test *testing.T) {
 // since dropping it would read her as settled.
 func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 	test.Parallel()
+	reference := measuredReference(test)
 	quiet := strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}), "COMMIT", performancePreviousCommit)
 	gaveUp := func(said string) string {
 		return strings.Replace(quiet, performanceMarker+"load before ", performanceMarker+"cpu before 33\n"+
@@ -219,11 +221,11 @@ func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 		// Her load before is the stand-in's quiet 0.89, so a settle that read nothing leaves her judged quiet.
 		{"a settle that read nothing", gaveUp("180 s, busy unread of 12"), &performanceUnsettled{Seconds: 180}, ""},
 	} {
-		measurement, problem := readPerformance([]byte(row.said), performancePreviousCommit, nil)
+		measurement, problem := readPerformance([]byte(row.said), performancePreviousCommit, reference.Tag, nil)
 		if problem != "" {
 			test.Fatalf("%s: %s", row.name, problem)
 		}
-		record := performanceFileOf(measurement, performancePreviousCommit, "", performanceReference, time.Unix(0, 0))
+		record := performanceFileOf(measurement, performancePreviousCommit, "", reference, time.Unix(0, 0))
 		if got, want := settleNamed(record.Machine.Unsettled), settleNamed(row.unsettled); got != want {
 			test.Errorf("%s: the record's settle reads %s, want %s", row.name, got, want)
 		}
@@ -233,7 +235,8 @@ func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 	}
 	for _, said := range []string{"182 s", "182 s, busy many of 12", "soon s, busy 8.04 of 12",
 		"182 s, busy 13.00 of 12", "182 s, idle 8.04 of 12"} {
-		if _, problem := readPerformance([]byte(gaveUp(said)), performancePreviousCommit, nil); problem !=
+		if _, problem := readPerformance([]byte(gaveUp(said)), performancePreviousCommit, reference.Tag,
+			nil); problem !=
 			fmt.Sprintf("Shackler's settle line %q doesn't read as a give-up, its seconds and her busy cores",
 				"gave up after "+said) {
 			test.Errorf("a give-up of %q read as %q, want it refused by name", said, problem)

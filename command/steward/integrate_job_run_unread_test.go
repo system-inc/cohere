@@ -130,7 +130,8 @@ func TestTheMeasurementsReadersSayALinePastTheirBuffer(test *testing.T) {
 	test.Parallel()
 	commit := strings.Repeat("0123456789", 4)
 	cut := []byte(performanceSameBinaryMarker + "\n" + pastTheBuffer() + "\n")
-	if _, refusal := readPerformance(cut, commit, nil); !strings.Contains(refusal,
+	// No reference tag: the read refuses before it names any row.
+	if _, refusal := readPerformance(cut, commit, "", nil); !strings.Contains(refusal,
 		"measurement output couldn't be read whole") {
 		test.Errorf("a measurement read in part refuses with %q, want the read as its cause", refusal)
 	}

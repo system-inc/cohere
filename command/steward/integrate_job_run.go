@@ -1340,7 +1340,7 @@ func (job *integrateJobRun) measure() (string, int) {
 	// A baseline whose binary can't be trusted, missing, unread, skipped, loaded or another box's, hands none, so the
 	// script measures, and the note says why it compares with nothing.
 	mainBinary := baselineBinary(baseline)
-	script, scriptError := withIntegrateJobMirrors(performanceScript, job.mirrors)
+	script, scriptError := withIntegrateJobMirrors(performanceScript(reference.tag), job.mirrors)
 	if scriptError == nil {
 		// The integrate job's own setting, so the script reads the module set Loom installed for the job offline.
 		script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
@@ -1357,7 +1357,7 @@ func (job *integrateJobRun) measure() (string, int) {
 		reference, mainBinary), os.Environ(), job.errorStream)
 	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary,
-			reference: reference.commit})
+			reference: performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}})
 	if measureCode != 0 {
 		return "", measureCode
 	}
