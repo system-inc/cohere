@@ -72,6 +72,7 @@ var instantTexts = func() map[string]policy.MessageHandle {
 //	valid:   const renewedAt = Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z');
 //	valid:   const today = new Date();
 //	valid:   const isDate = value instanceof Date;
+//	valid:   const invalid = new Date(Number.NaN);
 //
 // # What it reports
 //
@@ -82,9 +83,15 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // own methods make no Date and are never reported. A `Date.UTC` that is all a `new Date` is given is one finding, on
 // the `new Date`.
 //
-// A Date made on purpose as no instant, `new Date(Number.NaN)` or `new Date('not a date')` in a test of how code
-// holds an invalid Date, takes a reasoned disable: Instant makes no invalid Date, and an allowance by the argument's
-// shape would pass a NaN that wasn't deliberate too.
+// # What it leaves alone
+//
+// `new Date(value)` given exactly one argument that is provably no instant: the default library's `NaN` or `Infinity`,
+// or its `Number.NaN`, `Number.POSITIVE_INFINITY` or `Number.NEGATIVE_INFINITY`, through any parentheses and any unary
+// minus, `-Infinity` among them, as a test of how code holds an invalid Date writes it. An invalid Date names no
+// instant, so Instant has nothing to make in its place. Each is known by the symbol the checker resolves it to,
+// declared in the default library, so a local or a parameter named `NaN` or `Infinity`, and a `Number` the program
+// declares, are reported. Text is never left alone, whatever it says: what Date reads of a string is the engine's
+// parser, so no text is provably no instant, and `new Date('not a date')` is reported.
 //
 // # The fix
 //
@@ -132,8 +139,8 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports
 	// Instant is a read of that other file, so its text is the program fingerprint. nexus's time folder is told by
-	// the same `paths`.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// the same `paths`. A value left alone as no instant is one the default library declares.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
 	ProgramFingerprint: instantCapabilityFingerprint,
 
 	// nexus's time folder is declined by the name its files are imported by.
@@ -158,7 +165,8 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 				instantCapabilityName,
 				nil,
 			),
-			doors: map[string]bool{},
+			program: program,
+			doors:   map[string]bool{},
 		}
 		return rule.Listeners{
 			ast.KindCallExpression: judgment.checkCall,

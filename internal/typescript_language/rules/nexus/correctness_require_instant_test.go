@@ -214,8 +214,18 @@ func instantUnfixedCases() []instantUnfixedCase {
 			wantIds: []string{"instant"}},
 		{name: "the parts of a wall-clock time in the host's zone",
 			source: "export const local = new Date(2026, 0, 16);\n", wantIds: []string{"instant"}},
-		{name: "NaN, an invalid Date on purpose",
-			source: "export const invalid = new Date(Number.NaN);\n", wantIds: []string{"instant"}},
+		{name: "a local named NaN", source: "const NaN = 0;\nexport const made = new Date(NaN);\n",
+			wantIds: []string{"instant"}},
+		{name: "a parameter named NaN",
+			source:  "export function made(NaN: number): Date {\n    return new Date(NaN);\n}\n",
+			wantIds: []string{"instant"}},
+		{name: "a local named Infinity", source: "const Infinity = 0;\nexport const made = new Date(-Infinity);\n",
+			wantIds: []string{"instant"}},
+		{name: "NaN off a Number declared here",
+			source:  "const Number = { NaN: 0 };\nexport const made = new Date(Number.NaN);\n",
+			wantIds: []string{"instant"}},
+		{name: "NaN given with a second argument", source: "export const made = new Date(Number.NaN, 1);\n",
+			wantIds: []string{"instant"}},
 		{name: "a Date copied", source: "export function copy(date: Date): Date {\n    return new Date(date);\n}\n",
 			wantIds: []string{"instant"}},
 		{name: "text with no zone", source: "export const local = new Date('2026-01-16T09:00:00');\n",
@@ -362,8 +372,8 @@ type instantSilentCase struct {
 	source  string
 }
 
-// instantSilentCases are the uses of Date that make none from a value, a Date that is no global, and nexus's time
-// folder, where Dates are made.
+// instantSilentCases are the uses of Date that make none from a value, a Date that is no global, an invalid Date made
+// of a value the default library declares as no instant, and nexus's time folder, where Dates are made.
 func instantSilentCases() []instantSilentCase {
 	return []instantSilentCase{
 		{"new Date()", instantSubject, "export const today = new Date();\n"},
@@ -384,6 +394,16 @@ func instantSilentCases() []instantSilentCase {
 				"    static UTC(year: number, month: number): number {\n        return year + month;\n    }\n}\n" +
 				"export const made = [new Date('2026-01-16T09:00:00Z'), Date.parse('2026-01-16T09:00:00Z'), " +
 				"Date.UTC(2026, 0)];\n"},
+		{"Number.NaN, an invalid Date on purpose", instantSubject, "export const invalid = new Date(Number.NaN);\n"},
+		{"NaN", instantSubject, "export const invalid = new Date(NaN);\n"},
+		{"Number.NaN in parentheses", instantSubject, "export const invalid = new Date((Number.NaN));\n"},
+		{"NaN negated", instantSubject, "export const invalid = new Date(-NaN);\n"},
+		{"Infinity", instantSubject, "export const invalid = new Date(Infinity);\n"},
+		{"Infinity negated", instantSubject, "export const invalid = new Date(-Infinity);\n"},
+		{"Number.POSITIVE_INFINITY", instantSubject,
+			"export const invalid = new Date(Number.POSITIVE_INFINITY);\n"},
+		{"Number.NEGATIVE_INFINITY", instantSubject,
+			"export const invalid = new Date(Number.NEGATIVE_INFINITY);\n"},
 		{"a module of nexus's time folder", "libraries/nexus/source/time/FormatTime.ts",
 			"export const invalid = new Date('invalid-date');\nexport const parsed = Date.parse('2026-01-16');\n"},
 		{"a test in nexus's time folder", "libraries/nexus/source/time/tests/FormatTime.Test.ts",
@@ -393,8 +413,8 @@ func instantSilentCases() []instantSilentCase {
 	}
 }
 
-// TestCorrectnessRequireInstantStaysSilent: none of these makes a Date from a value through the global, or each is in
-// nexus's time folder, where Dates are made.
+// TestCorrectnessRequireInstantStaysSilent: none of these makes a Date from a value through the global, or each makes
+// an invalid Date, which names no instant, or each is in nexus's time folder, where Dates are made.
 func TestCorrectnessRequireInstantStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range instantSilentCases() {
