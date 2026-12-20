@@ -184,9 +184,12 @@ func TestAMintAddingAKeyItsModuleDoesNotOwnIsRefused(test *testing.T) {
 			span: ipV4AddressFromRaw,
 			says: "adds the key 'IpAddress', which only ./IpAddressValidation.ts mints",
 		},
+		// The stray's module imports the email format's, so EmailAddressType, inside it, owns EmailAddress.
 		"a stray alias naming another format's key": {
 			file: "Stray.ts",
 			source: `import type { ValidatedType } from './Validated.ts';
+import type { EmailAddressType } from './EmailAddressValidation.ts';
+export const emailLabel = (email: EmailAddressType): string => email;
 export type StrayType = ValidatedType<string, 'EmailAddress' | 'Junk'>;
 export const forged = (raw: string) => raw as unknown as StrayType;
 `,
@@ -221,11 +224,14 @@ export const forged = (raw: string) => raw as unknown as EmailAddressType;
 	}
 }
 
-// TestAStrayAliasOwnsOnlyItsOwnKey: the stray alias owns Junk, which no smaller alias names, so it mints Junk in its
-// module, and EmailAddressValidation.ts still owns EmailAddress, reported nowhere.
+// TestAStrayAliasOwnsOnlyItsOwnKey: a stray alias whose module imports the email format owns Junk, which no smaller
+// alias names, so it mints Junk in its module, and EmailAddressValidation.ts, inside it, still owns EmailAddress,
+// reported nowhere.
 func TestAStrayAliasOwnsOnlyItsOwnKey(test *testing.T) {
 	test.Parallel()
 	stray := `import type { ValidatedType } from './Validated.ts';
+import type { EmailAddressType } from './EmailAddressValidation.ts';
+export const emailLabel = (email: EmailAddressType): string => email;
 export type StrayType = ValidatedType<string, 'EmailAddress' | 'Junk'>;
 export const junkOf = (raw: string) => raw as unknown as ValidatedType<string, 'Junk'>;
 `
@@ -282,6 +288,79 @@ export const mine = (raw: string) => raw as unknown as MineType;
 		rule_testing.ExpectClean(test, email)
 		expectMintNotes(test, email, mintNote(test, source, formatEmailMint, "EmailAddressType"))
 	})
+}
+
+// TestAStrayTheFormatDoesNotBuildOnTakesNoKey: a narrower alias takes a key from a larger one only when the larger
+// one's module reaches the narrower one's by import. A narrower stray naming IpV4Address alone, importing the IPv4
+// format or nothing, and a superset stray naming EmailAddress beside Junk in a module that never imports the email
+// format, each leave the key two owners: both aliases are reported, and every cast adding it is refused, the real
+// format's own maker among them, so the stray silences the format loudly and never forges it (#9crvbxd).
+func TestAStrayTheFormatDoesNotBuildOnTakesNoKey(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		stray     string
+		strayCast string
+		key       string
+		owner     string
+		ownerType string
+		ownerCast string
+	}{
+		"a narrower stray importing the larger format": {
+			stray: `import type { ValidatedType } from './Validated.ts';
+import type { IpAddressType } from './IpAddressValidation.ts';
+import type { IpV4AddressType } from './IpV4AddressValidation.ts';
+export type StrayType = ValidatedType<string, 'IpV4Address'>;
+export const forged = (ip: IpAddressType) => ip as unknown as IpV4AddressType;
+`,
+			strayCast: "ip as unknown as IpV4AddressType",
+			key:       "'IpV4Address'",
+			owner:     "IpV4AddressValidation.ts",
+			ownerType: "IpV4AddressType",
+			ownerCast: ipV4AddressMint,
+		},
+		"a narrower stray importing nothing": {
+			stray: `import type { ValidatedType } from './Validated.ts';
+export type StrayType = ValidatedType<string, 'IpV4Address'>;
+export const forged = (raw: string) => raw as unknown as StrayType;
+`,
+			strayCast: "raw as unknown as StrayType",
+			key:       "'IpV4Address'",
+			owner:     "IpV4AddressValidation.ts",
+			ownerType: "IpV4AddressType",
+			ownerCast: ipV4AddressMint,
+		},
+		"a superset stray not importing the format": {
+			stray: `import type { ValidatedType } from './Validated.ts';
+export type StrayType = ValidatedType<string, 'EmailAddress' | 'Junk'>;
+export const forged = (raw: string) => raw as unknown as StrayType;
+`,
+			strayCast: "raw as unknown as StrayType",
+			key:       "'EmailAddress'",
+			owner:     "EmailAddressValidation.ts",
+			ownerType: "EmailAddressType",
+			ownerCast: formatEmailMint,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := formatFiles(map[string]string{"Stray.ts": fixture.stray})
+			for file, sides := range map[string]struct{ source, alias, cast string }{
+				"Stray.ts":    {fixture.stray, "StrayType", fixture.strayCast},
+				fixture.owner: {files[fixture.owner], fixture.ownerType, fixture.ownerCast},
+			} {
+				result := runAdamicIn(test, NoUncheckedCast, files, file)
+				rule_testing.ExpectFindings(test, result, "brandTypeSharesItsKey", "brandKeyOwnedByManyModules")
+				expectSpans(test, sides.source, result, sides.alias, sides.cast)
+				expectMintNotes(test, result)
+				for _, diagnostic := range result.Diagnostics {
+					if !strings.Contains(diagnostic.Message.Description, fixture.key) {
+						test.Errorf("%s: message %q does not name the key %s", file, diagnostic.Message.Description,
+							fixture.key)
+					}
+				}
+			}
+		})
+	}
 }
 
 // TestASmallerAliasIsOneWhoseKeysLieInsideAnother: an alias owns a key unless another alias naming it has keys
@@ -408,8 +487,8 @@ export const widened = (ip: IpV4AddressType) => ip as unknown as IpAddressType;
 
 // TestTheFingerprintMovesWithABrandKeysOwners: which module owns a key is read from every alias that may own one, so a
 // second owner in a file no mint imports moves the fingerprint, and so does an edit to a barrel between such an alias
-// and the mapped alias, which changes what its reference resolves to with its own text unchanged. An alias whose
-// reference can't reach the mapped alias holds it.
+// and the mapped alias, which changes what its reference resolves to with its own text unchanged, or an import between
+// two owners' modules. An alias whose reference can't reach the mapped alias holds it.
 func TestTheFingerprintMovesWithABrandKeysOwners(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
@@ -461,6 +540,27 @@ export type MineType = ValidatedType<string, 'EmailAddress'>;
 	if fingerprintOf(formatFiles(map[string]string{"Second.ts": second, "Barrel.ts": ownAlias})) ==
 		fingerprintOf(formatFiles(map[string]string{"Second.ts": second, "Barrel.ts": reExport})) {
 		test.Error("a barrel between an alias and ValidatedType was edited to re-export it, and the fingerprint held")
+	}
+	// Whether IPv4's module reaches IpAddressType's decides who owns IpAddress, so an import between the two owners'
+	// modules moves the fingerprint when added or removed, written in IPv4's module or in a barrel between them.
+	ipV4Through := func(from string) string {
+		return strings.Replace(ipV4AddressValidationModule, "from './IpAddressValidation.ts'", "from '"+from+"'", 1)
+	}
+	reexport := "export { ipAddressFrom } from './IpAddressValidation.ts';\n"
+	ownImplementation := "export const ipAddressFrom = (raw: string): string | undefined => raw;\n"
+	for name, pair := range map[string][2]map[string]string{
+		"an import written in the larger owner's module": {
+			{"IpV4AddressValidation.ts": ipV4Through("./Mid.ts"), "Mid.ts": ownImplementation},
+			{"IpV4AddressValidation.ts": ipV4Through("./IpAddressValidation.ts"), "Mid.ts": ownImplementation},
+		},
+		"a barrel between the two owners": {
+			{"IpV4AddressValidation.ts": ipV4Through("./Mid.ts"), "Mid.ts": ownImplementation},
+			{"IpV4AddressValidation.ts": ipV4Through("./Mid.ts"), "Mid.ts": reexport},
+		},
+	} {
+		if fingerprintOf(formatFiles(pair[0])) == fingerprintOf(formatFiles(pair[1])) {
+			test.Errorf("%s reached the smaller owner's module or stopped, and the fingerprint held", name)
+		}
 	}
 	// A mapped alias a file declaring global types holds, or one its module names as a global with `export as
 	// namespace`, is named with no import, so an owner naming it is in no import closure, and an `import name = ...`

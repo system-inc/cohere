@@ -251,11 +251,12 @@ func globalConstraintUnionFlips(test *testing.T, script string, wrap func(union 
 }
 
 // TestASecondOwnerOfAKeyReachesItsMint: a mapped brand's key is minted in the module exporting the alias that names it
-// with no other such alias's keys strictly inside its own (#9crvbxd), and a second such alias in another module
-// makes the key minted nowhere. That alias sits in a file the mint never imports, so no import closure carries it.
-// EmailAddressValidation.ts mints its format, admitted; then a second owner appears, as a new file, or as a file
-// whose reference already reads ValidatedType through a barrel the barrel's edit makes the real one, and the warm
-// run, keyed on the run before, must refuse the mint exactly as a cold run does.
+// with no alias its module reaches having keys strictly inside its own (#9crvbxd), and a second such alias in another
+// module makes the key minted nowhere. That alias sits in a file the mint never imports, so no import closure carries
+// it. EmailAddressValidation.ts mints its format, admitted; then a second owner appears, as a new file, as a file
+// whose reference already reads ValidatedType through a barrel the barrel's edit makes the real one, or as a larger
+// alias whose module stops reaching the email format's when a barrel between them is edited, and the warm run, keyed
+// on the run before, must refuse the mint exactly as a cold run does.
 func TestASecondOwnerOfAKeyReachesItsMint(test *testing.T) {
 	test.Parallel()
 	second := "import type { ValidatedType } from './Barrel';\n" +
@@ -277,6 +278,19 @@ func TestASecondOwnerOfAKeyReachesItsMint(test *testing.T) {
 			after: map[string]string{
 				"Barrel.ts": "export { slugFrom } from './Validated';\n" +
 					"export type { ValidatedType } from './Validated';\n",
+			},
+		},
+		// A larger alias takes nothing from EmailAddressType once its module no longer reaches the email format's.
+		"an import between two owners, through a barrel, removed": {
+			before: map[string]string{
+				"Larger.ts": "import type { ValidatedType } from './Validated';\n" +
+					"import { emailAddressFrom } from './Mid';\n" +
+					"export type LargerType = ValidatedType<string, 'EmailAddress' | 'Junk'>;\n" +
+					"export const larger = emailAddressFrom;\n",
+				"Mid.ts": "export { emailAddressFrom } from './EmailAddressValidation';\n",
+			},
+			after: map[string]string{
+				"Mid.ts": "export const emailAddressFrom = (raw: string): string | undefined => raw;\n",
 			},
 		},
 	} {
@@ -302,7 +316,10 @@ func secondOwnerFlips(test *testing.T, before map[string]string, after map[strin
 	}
 	files := map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Validated.ts": "export type ValidatedType<Base, Validation extends 'EmailAddress' | 'Slug'> = Base & {\n" +
+		"Validated.ts": "export type ValidatedType<\n" +
+			"  Base,\n" +
+			"  Validation extends 'EmailAddress' | 'Slug' | 'Junk',\n" +
+			"> = Base & {\n" +
 			"  readonly [Key in Validation]: undefined;\n" +
 			"};\n" +
 			"export function slugFrom(raw: string): ValidatedType<string, 'Slug'> | undefined {\n" +

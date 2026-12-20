@@ -18,14 +18,17 @@ import (
  *     export type IpAddressType = ValidatedType<string, 'IpAddress'>;                     owns IpAddress
  *     export type IpV4AddressType = ValidatedType<string, 'IpAddress' | 'IpV4Address'>;   owns IpV4Address
  *
- * An alias owns the keys no smaller alias names. An exported, non-generic type alias whose type is a reference to a
- * mapped phantom alias, resolved through the checker to that alias's declaration, never by its name or path, and
- * instantiated with a finite key set S, owns each key of S that no other such alias names with a key set strictly
- * inside S. So `type Stray = ValidatedType<string, 'EmailAddress' | 'Junk'>` owns Junk alone, since EmailAddressType's
- * set lies inside its own, while EmailAddressType owns EmailAddress. A stray naming a key beside one of its own,
- * where the format's type names it beside others, takes nothing: neither set lies inside the other, so both own the
- * key and it is minted nowhere, failing closed. An alias naming another alias, a generic one, an unexported one, or
- * one written as `import('...')`, owns nothing and is no smaller alias for any other.
+ * An alias owns the keys no smaller alias it is built on names. An exported, non-generic type alias whose type is a
+ * reference to a mapped phantom alias, resolved through the checker to that alias's declaration, never by its name or
+ * path, and instantiated with a finite key set S, owns each key of S unless another such alias names it with a key
+ * set strictly inside S, in a module S's module reaches by import, itself or one it imports transitively (Adamic's
+ * ruling replacing the first, on #9crvbxd). So IpV4AddressType's module, importing ipAddressFrom's, gives IpAddress
+ * to IpAddressType. A nested format depends on its parent, and a forger can't make the real format depend on it: a
+ * narrower stray, `ValidatedType<string, 'IpV4Address'>` in a module importing IPv4's, takes nothing, and nor does a
+ * stray naming a key beside one of its own, where neither set lies inside the other. Each such contest leaves the
+ * key two owners, both reported and the key minted nowhere, failing closed: a stray can silence a format's mint until
+ * it goes, never forge it. An alias naming another alias, a generic one, an unexported one, or one written as
+ * `import('...')`, owns nothing and is no smaller alias for any other.
  *
  * A cast mints only the keys it adds, its target's keys less those its source's type already carries from the same
  * mapped type (carriedMappedKeys), and only in a module owning every key it adds. So IPv4's maker casts the value
@@ -35,7 +38,8 @@ import (
  *
  * Which aliases own a key is read from every file of the program, so the index is made once per program beside the
  * key seal's, and the fingerprint names each file that may hold an owner with its import closure
- * (brandOwnerCandidates), since the checker reads S and the reference's target through those imports.
+ * (brandOwnerCandidates), since the checker reads S and the reference's target through those imports, and whether
+ * one owner's module reaches another's is read through them too, a barrel between them among them.
  */
 type brandKeyOwners struct {
 	// owners is, for each mapped phantom alias's mapped type node, each key and the aliases owning it, in the order
@@ -103,17 +107,34 @@ func brandKeyOwnersOf(program rule.Program, typeChecker *checker.Checker) brandK
 		}
 	}
 	ownership := brandKeyOwners{owners: map[*ast.Node]map[string][]*ast.Node{}}
+	// importsReach is whether from is to, or imports it, transitively, by the compiler's module resolution, never by
+	// path text, each file's import closure walked once.
+	closures := map[string]map[string]bool{}
+	importsReach := func(from *ast.SourceFile, to *ast.SourceFile) bool {
+		closure, walked := closures[from.FileName().AsString()]
+		if !walked {
+			closure = map[string]bool{}
+			for _, file := range importClosure(program, []*ast.SourceFile{from}) {
+				closure[file.FileName().AsString()] = true
+			}
+			closures[from.FileName().AsString()] = closure
+		}
+		return closure[to.FileName().AsString()]
+	}
 	for mapped, aliases := range naming {
 		owned := map[string][]*ast.Node{}
 		for _, candidate := range aliases {
 			for _, key := range candidate.keys {
-				// A smaller alias is one whose keys lie strictly inside this one's. One with fewer keys that aren't
-				// all here is no smaller, so a stray naming the key beside one of its own takes nothing from it.
+				// A smaller alias is one whose keys lie strictly inside this one's, in a module this one's module
+				// imports, so the larger format is built on it. One with fewer keys that aren't all here is no
+				// smaller, so a stray naming the key beside one of its own takes nothing from it; and one this
+				// module never reaches is no part of it, so a narrower stray downstream takes nothing either.
 				smaller := slices.ContainsFunc(aliases, func(other namingAlias) bool {
 					return len(other.keys) < len(candidate.keys) && slices.Contains(other.keys, key) &&
 						!slices.ContainsFunc(other.keys, func(otherKey string) bool {
 							return !slices.Contains(candidate.keys, otherKey)
-						})
+						}) &&
+						importsReach(ast.GetSourceFileOfNode(candidate.alias), ast.GetSourceFileOfNode(other.alias))
 				})
 				if !smaller {
 					owned[key] = append(owned[key], candidate.alias)
