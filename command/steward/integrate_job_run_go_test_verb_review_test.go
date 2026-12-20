@@ -223,7 +223,8 @@ func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
 	script := "set -euo pipefail\ngoroot=" + shellQuoted(filepath.Dir(stand)) + "\n" +
 		goTestVerbBlock(runner, "", "", nil, ownGoLaneThreadsFor("", 0)) + sharedBoxRunnerVariablesBlock +
 		"go probe\ngoTestVerb probe\n"
-	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, handedEnvironment, handed,
+	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, withTestsKept(handedEnvironment),
+		handed,
 		discarded())
 	if runError != nil {
 		test.Fatalf("the script failed (%v):\n%s", runError, output)

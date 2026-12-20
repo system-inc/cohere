@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/steward-go/source/gotest"
@@ -124,6 +125,73 @@ func TestTheTestsPlansEnvironmentIsTheScriptsLineForLine(test *testing.T) {
 		"GONOSUMCHECK", "GONOSUMDB", "GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT"}
 	if !slices.Equal(plan.Unset, wantUnset) {
 		test.Errorf("the plan unsets %q, want %q", plan.Unset, wantUnset)
+	}
+}
+
+// The plan's environment keeps the variables sharedBoxTestsVariables names and none other, as the script's does: with
+// no escape, as a runner hands it, every named variable reaches the tests, and neither a variable nothing names nor
+// one that moves every job, the measure's baseline, both of them unset; and testsKeptVariable keeps more, for a test's
+// fixture, the escape itself kept out.
+func TestTheTestsPlansEnvironmentKeepsTheNamedVariablesAlone(test *testing.T) {
+	test.Parallel()
+	inputs := fixedTestsPlanInputs()
+	inputs.cache.program = "/runner/program"
+	named := []string{"HOME=/home/job", "USER=loom", "LOGNAME=loom", "GOMAXPROCS=4", homeVariable + "=/pool/home",
+		release.SwiftResolvedVariable + "=/swift/set", swiftEngineLayerVariable + "=/swift/layer"}
+	inputs.handed = append(append(inputs.handed, named...), "EXAMPLE_NEW_RUNNER_VARIABLE=1")
+	inputs.running = append(inputs.running, "EXAMPLE_NEW_RUNNER_VARIABLE=1")
+	plan, planError := testsPlan(inputs)
+	if planError != nil {
+		test.Fatal(planError)
+	}
+	if want := slices.Sorted(slices.Values(strings.Fields(sharedBoxTestsVariables))); !slices.Equal(
+		slices.Sorted(maps.Keys(plan.Variables)), want) {
+		test.Errorf("the plan's tests start with %q, want the named variables %q",
+			slices.Sorted(maps.Keys(plan.Variables)), want)
+	}
+	for _, dropped := range []string{"EXAMPLE_NEW_RUNNER_VARIABLE", performanceBaselineVariable} {
+		if _, set := plan.Variables[dropped]; set || !slices.Contains(plan.Unset, dropped) {
+			test.Errorf("the plan keeps %s: variables %v, unset %q", dropped, plan.Variables, plan.Unset)
+		}
+	}
+	for _, setting := range named {
+		name, value, _ := strings.Cut(setting, "=")
+		if plan.Variables[name] != value {
+			test.Errorf("the plan's %s is %q, want the handed %q", name, plan.Variables[name], value)
+		}
+	}
+	inputs.handed = append(inputs.handed, testsKeptVariable+"=EXAMPLE_NEW_RUNNER_VARIABLE")
+	escaped, escapedError := testsPlan(inputs)
+	if escapedError != nil {
+		test.Fatal(escapedError)
+	}
+	if _, kept := escaped.Variables[testsKeptVariable]; kept ||
+		escaped.Variables["EXAMPLE_NEW_RUNNER_VARIABLE"] != "1" {
+		test.Errorf("the escape didn't keep the variable it names alone: %v", escaped.Variables)
+	}
+}
+
+// The escape is a test's alone: the plan handed testsKeptVariable in a job of Loom's, which runnerKindFolderVariable
+// says, is refused in words naming both, as the script refuses it; either alone makes a plan.
+func TestTheTestsPlanRefusesTheTestsEscapeInAJobOfLoomsRunner(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		handed  []string
+		refused bool
+	}{
+		{handed: []string{testsKeptVariable + "=EXAMPLE", runnerKindFolderVariable + "=/kinds/integrate"},
+			refused: true},
+		{handed: []string{testsKeptVariable + "=EXAMPLE"}},
+		{handed: []string{runnerKindFolderVariable + "=/kinds/integrate"}},
+	} {
+		inputs := fixedTestsPlanInputs()
+		inputs.handed = append(inputs.handed, row.handed...)
+		_, planError := testsPlan(inputs)
+		refused := planError != nil && strings.Contains(planError.Error(), testsKeptVariable+" keeps variables") &&
+			strings.Contains(planError.Error(), runnerKindFolderVariable+" says this is a job of Loom's runner")
+		if refused != row.refused || (planError != nil) != row.refused {
+			test.Errorf("handed %q the plan was refused %v (%v), want %v", row.handed, refused, planError, row.refused)
+		}
 	}
 }
 
@@ -364,9 +432,10 @@ func TestAnOpenGateReachesOnlyItsOwnPackagesJobAndKeepsItsMembership(test *testi
 }
 
 // Under a core budget the plan keeps it as the script's budget block does: each test binary on boxCoreBudgetThreads
-// threads, go test's -p the budget over them in the tests' flags, the budget itself still in their environment, the
-// parts in series whatever the forecast asks, shards on the same threads, and the budget's cores what a row asking for
-// 0 shards is dealt by. The script's block reads the threads from the same constant.
+// threads, go test's -p the budget over them in the tests' flags, the budget itself out of their environment, which
+// keeps the named variables alone, the parts in series whatever the forecast asks, shards on the same threads, and the
+// budget's cores what a row asking for 0 shards is dealt by. The script's block reads the threads from the same
+// constant.
 func TestTheTestsPlanKeepsACoreBudgetAsTheScriptDoes(test *testing.T) {
 	test.Parallel()
 	inputs := fixedTestsPlanInputs()
@@ -377,9 +446,9 @@ func TestTheTestsPlanKeepsACoreBudgetAsTheScriptDoes(test *testing.T) {
 	if planError != nil {
 		test.Fatal(planError)
 	}
-	if plan.Variables["GOMAXPROCS"] != boxCoreBudgetThreads || plan.Variables["GOFLAGS"] !=
-		own_go_cache.TestsGoFlags+" -p=4" || plan.Variables[boxCoreBudgetVariable] != "9" ||
-		slices.Contains(plan.Unset, "GOMAXPROCS") {
+	if _, budgetKept := plan.Variables[boxCoreBudgetVariable]; plan.Variables["GOMAXPROCS"] != boxCoreBudgetThreads ||
+		plan.Variables["GOFLAGS"] != own_go_cache.TestsGoFlags+" -p=4" || budgetKept ||
+		!slices.Contains(plan.Unset, boxCoreBudgetVariable) || slices.Contains(plan.Unset, "GOMAXPROCS") {
 		test.Errorf("under a budget of 9 the plan's variables are %v and its unset %q", plan.Variables, plan.Unset)
 	}
 	if plan.Beside || plan.Cores != 9 || plan.ShardGoMaxProcs != 2 {

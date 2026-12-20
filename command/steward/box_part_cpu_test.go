@@ -143,7 +143,7 @@ func TestEachTestPartSaysItsOwnCpu(test *testing.T) {
 			installedNode, installedNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode, installedNodeDigest,
 				"./internal/edit", "./...")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
 			if (gateError != nil) != (len(row.silent) > 0) {

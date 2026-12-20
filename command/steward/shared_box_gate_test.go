@@ -264,7 +264,7 @@ func TestASharedBoxGateTrustsNothingTheBoxKept(test *testing.T) {
 			// planted above.
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, node, nodeDigest,
 				"./internal/edit,./internal/go_language@AtOnce|SideBy.*", "./...")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			// Ignored: a gate that refused before any go ran asked nothing, and its log was never written.
 			asked, _ := os.ReadFile(log)
@@ -382,8 +382,8 @@ func TestASharedBoxGateDigestsOnAPathWithoutTheSystemsDirectories(test *testing.
 		"./...",
 	)
 	gate.Dir = tree
-	gate.Env = append(withoutModuleCache(os.Environ()), "PATH="+filepath.Join(goroot, "bin"), "GATE_LOG="+log,
-		"TMPDIR="+test.TempDir())
+	gate.Env = withTestsKept(append(withoutModuleCache(os.Environ()), "PATH="+filepath.Join(goroot, "bin"),
+		"GATE_LOG="+log, "TMPDIR="+test.TempDir()))
 	output, gateError := gate.CombinedOutput()
 	if gateError != nil || !strings.Contains(string(output), boxStepMarker+"toolchain ") {
 		test.Fatalf("on a path of the toolchain alone the gate didn't digest it (%v):\n%s", gateError, output)
@@ -459,8 +459,8 @@ func TestAnIntegrateJobsBuildAndTestsNameOneGoCache(test *testing.T) {
 				gate.Dir = tree
 				// The test's own process may run under a runner's cache, so the run starts from a stray one of its own,
 				// which no runner's variable names.
-				gate.Env = append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
-					"GATE_LOG="+log, "TMPDIR="+temporary)
+				gate.Env = withTestsKept(append(own_go_cache.Environment(withoutModuleCache(os.Environ()),
+					test.TempDir()), "GATE_LOG="+log, "TMPDIR="+temporary))
 				output, gateError := gate.CombinedOutput()
 				if gateError != nil {
 					test.Fatalf("the gate failed: %v\n%s", gateError, output)
@@ -550,8 +550,8 @@ func TestAnIntegrateJobRefusesAGoCacheItCannotOwn(test *testing.T) {
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode, installedNodeDigest, "",
 				"1", "", "./...")
 			gate.Dir = tree
-			gate.Env = append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
-				"GATE_LOG="+log, "TMPDIR="+row.temporary(test))
+			gate.Env = withTestsKept(append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+				"GATE_LOG="+log, "TMPDIR="+row.temporary(test)))
 			output, gateError := gate.CombinedOutput()
 			if gateError == nil || !strings.Contains(string(output), sharedBoxRefusedMarker) ||
 				!strings.Contains(string(output), row.refused) {

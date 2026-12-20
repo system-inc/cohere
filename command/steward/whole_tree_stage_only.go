@@ -19,21 +19,22 @@ const wholeTreeOnlyBox = "this machine"
 // tool opens of its own and apart from the go-test verb's (goTestEndInScript).
 const testExecEndInScript = 8
 
-// sharedBoxTestsRunnerKept is where sharedBoxRunnerVariablesBlock lists the runner's variables it keeps.
-const sharedBoxTestsRunnerKept = `LOOM_*) case " ` + sharedBoxTestsRunnerVariables + ` " in`
+// sharedBoxTestsKept is where sharedBoxRunnerVariablesBlock lists the variables its tests start with
+// (sharedBoxTestsVariables).
+const sharedBoxTestsKept = `case " ` + sharedBoxTestsVariables + ` ${`
 
-// withTestExecKept is script with testExecFdVariable kept among the runner's variables its tests start with
+// withTestExecKept is script with testExecFdVariable kept among the variables its tests start with
 // (sharedBoxRunnerVariablesBlock), so go test hands it to each reader's wrapper, whose exec prefix, the runner's
 // test-exec, reads it, or why it can't be: a script that lists the kept variables other than once. go test starts
 // the wrapper with every descriptor it was started with that isn't close-on-exec, as the script and the shell before
 // it do, and the script keeps the end open for the readers' go tests (withTestExecLent), so the end the variable names
 // is open there too.
 func withTestExecKept(script string) (string, error) {
-	if count := strings.Count(script, sharedBoxTestsRunnerKept); count != 1 {
-		return "", fmt.Errorf("the script lists the runner's variables its tests keep %d times, not once", count)
+	if count := strings.Count(script, sharedBoxTestsKept); count != 1 {
+		return "", fmt.Errorf("the script lists the variables its tests keep %d times, not once", count)
 	}
-	return strings.Replace(script, sharedBoxTestsRunnerKept, `LOOM_*) case " `+sharedBoxTestsRunnerVariables+" "+
-		testExecFdVariable+` " in`, 1), nil
+	return strings.Replace(script, sharedBoxTestsKept, `case " `+sharedBoxTestsVariables+" "+testExecFdVariable+
+		` ${`, 1), nil
 }
 
 // testExecLent is what withTestExecLent replaces in the script of the due readers' run alone behind test-exec, each

@@ -335,7 +335,7 @@ func verbGateRun(test *testing.T, gate string, races string, packages []string, 
 		own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null", "VERB_CALLS="+calls, "VERB_LOCK="+filepath.Join(test.TempDir(), "running"),
 		boxBesideVariable+"=on"), environment...))
-	bash.Env, bash.ExtraFiles = handedEnvironment, handed
+	bash.Env, bash.ExtraFiles = withTestsKept(handedEnvironment), handed
 	// A group of its own, and what the gate leaves running in it stopped once it ends, as the integrate job's run
 	// does (runIntegrateJobScriptHanding): a stage stopped at a red leaves the account's lane running.
 	bash.SysProcAttr = ownGroup()

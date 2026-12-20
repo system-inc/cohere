@@ -112,8 +112,8 @@ func TestTheIntegrateJobsBuildAndTestsRunThePinnedGoBesideAnotherInGitsDirectory
 		bash := exec.Command("bash", "-s", "--", commit, "", "", "TypeScript", "example.com/fixture/alpha")
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(own(script))
 		// The runner's shared Go cache, so the build compiles rather than leave it to the tests.
-		bash.Env = own_go_cache.Environment(append(slices.Clip(environment), "HOME="+home, "TMPDIR="+temporary,
-			"GOMODCACHE="+modules, runnerSharedCacheVariable+"="+shared), shared)
+		bash.Env = withTestsKept(own_go_cache.Environment(append(slices.Clip(environment), "HOME="+home,
+			"TMPDIR="+temporary, "GOMODCACHE="+modules, runnerSharedCacheVariable+"="+shared), shared))
 		output, bashError := bash.CombinedOutput()
 		if bashError != nil {
 			test.Errorf("the script failed: %v\n%s", bashError, output)

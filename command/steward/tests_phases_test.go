@@ -318,7 +318,7 @@ func TestTheGatesScriptSaysTheStepsAroundItsPartsAndItsEnd(test *testing.T) {
 			// The driver's token is a row of the shard table, so its row is looked for with go list.
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
 				installedNodeDigest, "./internal/driver,./internal/go_language@AtOnce", "./...")
-			gate.Dir, gate.Env = tree, environment
+			gate.Dir, gate.Env = tree, withTestsKept(environment)
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
 			if (gateError != nil) != row.fails {

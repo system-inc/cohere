@@ -47,7 +47,7 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	}
 	for line := range strings.SplitSeq(string(tests.output), "\n") {
 		if dropped, isDropped := strings.CutPrefix(line, boxDroppedMarker); isDropped {
-			job.say("test environment dropped %s, the runner's, which move every job and no test reads", dropped)
+			job.say("test environment dropped %s, which no name of the tests' variables keeps", dropped)
 		}
 	}
 	ran, ranRead := job.sayPackagesOf(tests)
