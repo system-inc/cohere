@@ -146,9 +146,10 @@ func taggedPositions(tagged map[int]*ast.Node) []int {
 	return positions
 }
 
-// exactTagsOf reads what a carrier declares exact: each parameter its `@exact` tags name, and each parameter whose own
-// annotation is the ExactType marker (exactMarkerOf), on a type parameter only where (c) admits it. A carrier in a
-// declaration file declares nothing.
+// exactTagsOf reads what a carrier declares exact: each parameter its `@exact` tags name, each parameter whose own
+// annotation is the ExactType marker (exactMarkerOf), on a type parameter only where (c) admits it, and each declaring
+// a marked readonly record (exactMarkedRecordParameter), whose every call the record's acquisition judges. A carrier
+// in a declaration file declares nothing.
 func exactTagsOf(typeChecker *checker.Checker, carrier *ast.Node) exactTagging {
 	var tagging exactTagging
 	if carrier == nil {
@@ -179,8 +180,10 @@ func exactTagsOf(typeChecker *checker.Checker, carrier *ast.Node) exactTagging {
 			position++
 			continue
 		}
-		if reference, typeParameter := exactMarkerOf(typeChecker, parameter); reference != nil &&
-			(typeParameter == nil || exactTypeParameterBound(typeChecker, typeParameter, reference, parameter)) {
+		reference, typeParameter := exactMarkerOf(typeChecker, parameter)
+		if (reference != nil &&
+			(typeParameter == nil || exactTypeParameterBound(typeChecker, typeParameter, reference, parameter))) ||
+			exactMarkedRecordParameter(typeChecker, parameter) != nil {
 			if tagging.tagged == nil {
 				tagging.tagged = map[int]*ast.Node{}
 			}
@@ -229,13 +232,15 @@ func exactParameterAt(carrier *ast.Node, position int) (*ast.Node, bool) {
 }
 
 // exactParameterHeld is whether symbol is a parameter its own function's doc tags `@exact`, a function with a body
-// of its own that never writes the parameter.
+// of its own that never writes the parameter. A marked readonly record isn't one: what its contract holds exact is a
+// value read from it (exactMarkedRecordRead), never the record as a whole.
 func exactParameterHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	declaration := symbol.ValueDeclaration()
-	if declaration == nil || declaration.Kind != ast.KindParameter {
+	if declaration == nil || declaration.Kind != ast.KindParameter ||
+		exactMarkedRecordParameter(typeChecker, declaration) != nil {
 		return false
 	}
 	function := declaration.Parent

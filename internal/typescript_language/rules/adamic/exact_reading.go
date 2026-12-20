@@ -45,6 +45,9 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 	case ast.KindCallExpression:
 		// A call to a function that declares its result exact, which holds its body to it (#3b0v08n, form 2).
 		return reading.held && exactResultCalled(reading.typeChecker, reading.nominalClasses, node)
+	case ast.KindElementAccessExpression:
+		// A value read from a marked readonly record, exact for any key (#3b0v08n, form 3).
+		return reading.held && exactMarkedRecordRead(reading.typeChecker, node)
 	case ast.KindIdentifier:
 		symbol := reading.typeChecker.GetSymbolAtLocation(node)
 		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node)) {
@@ -93,7 +96,8 @@ func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
 }
 
 // binding is whether a symbol, followed through any import or re-export, is an exact const, or under a held reading
-// an unannotated const whose initializer is exact.
+// a const whose initializer is exact: unannotated, or, when the initializer is no object literal, annotated with a type
+// that adds nothing (annotationAddsNothing).
 func (reading *exactReading) binding(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
@@ -105,10 +109,15 @@ func (reading *exactReading) binding(symbol *ast.Symbol) bool {
 		return false
 	}
 	variable := declaration.AsVariableDeclaration()
-	if variable.Name().Kind != ast.KindIdentifier || variable.Type != nil || variable.Initializer == nil {
+	if variable.Name().Kind != ast.KindIdentifier || variable.Initializer == nil {
 		return false
 	}
 	literal := objectLiteralPastWrappers(variable.Initializer)
+	// An annotated literal is the exact-const contract's, which never holds one exact; the annotated-const ruling
+	// reads a const whose initializer is another exact origin.
+	if variable.Type != nil && (!reading.held || literal != nil || !reading.annotationAddsNothing(variable)) {
+		return false
+	}
 	if literal == nil && !reading.held {
 		return false
 	}
@@ -118,6 +127,29 @@ func (reading *exactReading) binding(symbol *ast.Symbol) bool {
 		return reading.value(variable.Initializer)
 	}
 	return reading.literal(literal)
+}
+
+/*
+ * annotationAddsNothing is whether a const's annotation leaves its initializer's type as it is, so a held reading of
+ * the const keeps the initializer's exactness (Adamic's ruling on form 3's annotated const, #3b0v08n): the annotation
+ * is identical to the initializer's own type by the checker's identity relation. The ruling's other case, the
+ * indexed-access type of the same marked record, `ByStatus[Each]` over `byStatus[status]`, is one of these: the
+ * checker types that read as that very indexed-access type.
+ *
+ * A type the initializer merely fits is a widening, the very thing the contract exists to catch, and holds nothing.
+ * An annotated object literal is left to the exact-const contract, which holds no annotated const exact; whether the
+ * identity clause reaches it too is a question for Adamic, so it fails closed.
+ */
+func (reading *exactReading) annotationAddsNothing(variable *ast.VariableDeclaration) bool {
+	return exactTypesIdentical(reading.typeChecker,
+		checker.CheckerGetTypeFromTypeNode(reading.typeChecker, variable.Type),
+		reading.typeChecker.GetTypeAtLocation(variable.Initializer))
+}
+
+// exactTypesIdentical is whether two types are one, by the checker's identity relation.
+func exactTypesIdentical(typeChecker *checker.Checker, first *checker.Type, second *checker.Type) bool {
+	return first != nil && second != nil &&
+		(first == second || checker.CheckerIsTypeIdenticalTo(typeChecker, first, second))
 }
 
 // literal is whether an object literal's members each write a key its type names, and nothing else.
