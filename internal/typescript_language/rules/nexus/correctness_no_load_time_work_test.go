@@ -31,12 +31,18 @@ const noLoadTimeWorkTsconfig = `{
 	"include": ["**/*.ts", "**/*.tsx"]
 }`
 
-// noLoadTimeWorkNexus are the Nexus modules the cases call: Schema's builders and a schema class whose methods answer
-// a schema or do its work, an Api function constructor, and the four no-op helpers, each written as Nexus writes it.
+// noLoadTimeWorkNexus are the Nexus modules the cases call: Schema's builders and schema classes carrying the
+// declaration marker through BaseSchema, whose methods answer a schema or do its work, a schema helper whose return
+// type carries no marker, an Api function constructor, and the four no-op helpers, each written as Nexus writes it.
 var noLoadTimeWorkNexus = map[string]string{
+	"libraries/nexus/source/schema/BaseSchema.ts": `
+import type { DeclarationInterface } from '@nexus/source/types/Declaration';
+export class BaseSchema implements DeclarationInterface {}
+`,
 	"libraries/nexus/source/schema/StringSchema.ts": `
+import { BaseSchema } from '@nexus/source/schema/BaseSchema';
 import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
-export class StringSchema implements SchemaInterface<string> {
+export class StringSchema extends BaseSchema implements SchemaInterface<string> {
     optional(): StringSchema {
         return this;
     }
@@ -52,7 +58,8 @@ export class StringSchema implements SchemaInterface<string> {
 }
 `,
 	"libraries/nexus/source/schema/SchemaInterface.ts": `
-export interface SchemaInterface<Output> {
+import type { DeclarationInterface } from '@nexus/source/types/Declaration';
+export interface SchemaInterface<Output> extends DeclarationInterface {
     readonly optional: () => SchemaInterface<Output | undefined>;
     readonly decode: (value: unknown) => { readonly outcome: 'Success'; readonly value: Output } | {
         readonly outcome: 'Failure';
@@ -60,12 +67,24 @@ export interface SchemaInterface<Output> {
 }
 `,
 	"libraries/nexus/source/schema/Schema.ts": `
+import { BaseSchema } from '@nexus/source/schema/BaseSchema';
 import { StringSchema } from '@nexus/source/schema/StringSchema';
+export class ObjectSchema<Shape extends object> extends BaseSchema {
+    constructor(readonly shape: Shape) {
+        super();
+    }
+}
+export class UnmarkedSchema {
+    readonly unmarked = true;
+}
 export function string(): StringSchema {
     return new StringSchema();
 }
-export function object<Shape extends object>(shape: Shape): Shape {
-    return shape;
+export function object<Shape extends object>(shape: Shape): ObjectSchema<Shape> {
+    return new ObjectSchema(shape);
+}
+export function unmarked(): UnmarkedSchema {
+    return new UnmarkedSchema();
 }
 `,
 	"libraries/nexus/source/api/ApiReadFunction.ts": `
@@ -119,6 +138,30 @@ export function shape(name: string): ShapeInterface {
 }
 export function inferredRoute(path: string) {
     return new ApiRoute(path);
+}
+export interface ReadAccessInterface extends DeclarationInterface {
+    readonly read: true;
+}
+export class WriteAccess implements DeclarationInterface {
+    readonly write = true;
+}
+export type AccessType = ReadAccessInterface | WriteAccess;
+export function access(name: string): AccessType {
+    return name === 'read' ? { read: true } : new WriteAccess();
+}
+export function accessOrName(name: string): AccessType | string {
+    return name === 'write' ? new WriteAccess() : name;
+}
+export type DocumentFunctionType = (variables: object) => string;
+export function document(text: string): DocumentFunctionType & DeclarationInterface {
+    return function() {
+        return text;
+    };
+}
+export function looseDocument(text: string): DocumentFunctionType & { readonly text: string } {
+    return Object.assign(function() {
+        return text;
+    }, { text });
 }
 `,
 	"node_modules/next/package.json": `{ "name": "next" }`,
@@ -253,6 +296,9 @@ func TestCorrectnessNoLoadTimeWorkAdmitsDeclarations(test *testing.T) {
 			"from '@nexus/source/api/Api';\nexport const OrdersRoute = route({ path: '/orders' });\n" +
 			"export const OrdersStreamRoute = streamRoute('/orders/stream');\n" +
 			"export const OrderKind = kind('Order');\n"},
+		{name: "a union of declarations and an intersection with the marker", source: "import { access, document } " +
+			"from '@nexus/source/api/Api';\nexport const ReadAccess = access('read');\n" +
+			"export const OrdersDocument = document('query Orders');\n"},
 		{name: "a symbol and a frozen literal", source: "export const Hold = Symbol('hold');\n" +
 			"export const SharedHold = Symbol.for('nexus.hold');\n" +
 			"export const Limits = Object.freeze({ most: 10, names: Object.freeze(['a']) });\n"},
@@ -354,6 +400,13 @@ func TestCorrectnessNoLoadTimeWorkAdmitsByDeclarationNeverByName(test *testing.T
 			wantIds: []string{noLoadTimeWorkCall}},
 		{name: "a return type that is no declaration", source: "import { shape } from '@nexus/source/api/Api';\n" +
 			"export const OrderShape = shape('Order');\n", wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a union with one unmarked member", source: "import { accessOrName } from '@nexus/source/api/Api';\n" +
+			"export const ReadAccess = accessOrName('read');\n", wantIds: []string{noLoadTimeWorkCall}},
+		{name: "an intersection without the marker", source: "import { looseDocument } from " +
+			"'@nexus/source/api/Api';\nexport const OrdersDocument = looseDocument('query Orders');\n",
+			wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a schema builder with no marked return type",
+			source: "export const LooseSchema = Schema.unmarked();\n", wantIds: []string{noLoadTimeWorkCall}},
 		{name: "a declaration's argument that calls", source: "import { route } from '@nexus/source/api/Api';\n" +
 			"export const OrdersRoute = route({ path: build() });\n", wantIds: []string{noLoadTimeWorkCall}},
 		{name: "a symbol of a computed description", source: "declare const prefix: string;\n" +

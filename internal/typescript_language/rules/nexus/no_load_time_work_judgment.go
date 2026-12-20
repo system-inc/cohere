@@ -11,13 +11,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
-// noLoadTimeWorkSchemaModule is Nexus's Schema module, whose exported functions are Schema's builders.
-const noLoadTimeWorkSchemaModule = "@nexus/source/schema/Schema"
-
-// noLoadTimeWorkSchemaFolder opens the name of every module of Nexus's schema folder, where the schema classes whose
-// methods answer another schema are declared.
-const noLoadTimeWorkSchemaFolder = "@nexus/source/schema/"
-
 // noLoadTimeWorkApiFolder opens the name of each Api function constructor's module: the class ApiReadFunction is
 // declared in `@nexus/source/api/ApiReadFunction`, and each sibling in its own.
 const noLoadTimeWorkApiFolder = "@nexus/source/api/"
@@ -389,23 +382,22 @@ func (judgment *noLoadTimeWorkJudgment) judgeNew(construction *ast.Node) {
 	judgment.report(construction, noLoadTimeWorkFilledCollection, map[string]string{"collection": collection})
 }
 
-// isAdmittedCall says whether a call only declares: one of Nexus's Schema builders, one of React's or Next's declaring
-// functions, a call whose declared return type is a declaration, a symbol or a frozen literal of the default
-// library's, or a call of a function proven to do nothing but answer its parameter or undefined.
+// isAdmittedCall says whether a call only declares: one of React's or Next's declaring functions, a call whose
+// declared return type is a declaration, Nexus's Schema builders among them, a symbol or a frozen literal of the
+// default library's, or a call of a function proven to do nothing but answer its parameter or undefined.
 func (judgment *noLoadTimeWorkJudgment) isAdmittedCall(call *ast.Node) bool {
 	if call.Expression().Kind == ast.KindImportKeyword {
 		return false
 	}
-	return judgment.isSchemaBuilder(call) || judgment.isPackageDeclaring(call) || judgment.answersDeclaration(call) ||
+	return judgment.isPackageDeclaring(call) || judgment.answersDeclaration(call) ||
 		judgment.isLibraryDeclaring(call) ||
 		judgment.noOperationFunctionOf(ast.SkipOuterExpressions(call.Expression(), ast.OEKAll)) != nil
 }
 
 // answersDeclaration says whether a call's resolved signature declares, in a return type written on its declaration
-// and never one inferred from a body, a declaration: a class carrying the declaration marker on its own `implements`
-// list or up its `extends` chain, or an interface extending the marker, read by symbol through the identity
-// nexus/consistency-require-constant-casing reads it by (type_checking.DeclarationMarker). The type is trusted, as
-// every contract marker is, and the helper's own module is judged by this rule like any other.
+// and never one inferred from a body, a declaration (isDeclarationType). The type is trusted, as every contract marker
+// is, and the helper's own module is judged by this rule like any other. Nexus's schema helpers are admitted this
+// way, their schema classes carrying the marker through BaseSchema, and by no knowledge of the schema module.
 func (judgment *noLoadTimeWorkJudgment) answersDeclaration(call *ast.Node) bool {
 	signature := judgment.ruleContext.TypeChecker.GetResolvedSignature(call)
 	if signature == nil || signature.Declaration() == nil || !ast.IsFunctionLike(signature.Declaration()) {
@@ -415,12 +407,36 @@ func (judgment *noLoadTimeWorkJudgment) answersDeclaration(call *ast.Node) bool 
 	if declared == nil {
 		return false
 	}
-	answered := judgment.ruleContext.TypeChecker.GetTypeFromTypeNode(declared)
-	if answered == nil || answered.Symbol() == nil {
+	return judgment.isDeclarationType(judgment.ruleContext.TypeChecker.GetTypeFromTypeNode(declared))
+}
+
+// isDeclarationType says whether a declared return type is a declaration, each type read by symbol through the
+// identity nexus/consistency-require-constant-casing reads the marker by (type_checking.DeclarationMarker):
+//
+//   - a class carrying the marker on its own `implements` list or up its `extends` chain, `this` among them, or an
+//     interface extending it, or the marker itself;
+//   - a union whose every member is one, `AccessType`; a union with any other member may be something else, and is
+//     refused;
+//   - an intersection with one member that is one, `GraphQlDocumentFunctionType & DeclarationInterface`.
+func (judgment *noLoadTimeWorkJudgment) isDeclarationType(answered *checker.Type) bool {
+	if answered == nil {
+		return false
+	}
+	switch {
+	case answered.Flags()&checker.TypeFlagsUnion != 0:
+		members := answered.Types()
+		return len(members) > 0 && !slices.ContainsFunc(members, func(member *checker.Type) bool {
+			return !judgment.isDeclarationType(member)
+		})
+	case answered.Flags()&checker.TypeFlagsIntersection != 0:
+		return slices.ContainsFunc(answered.Types(), judgment.isDeclarationType)
+	}
+	if answered.Symbol() == nil {
 		return false
 	}
 	return slices.ContainsFunc(answered.Symbol().Declarations(), func(declaration *ast.Node) bool {
-		return judgment.carriesDeclarationMarker(declaration, 0)
+		return type_checking.IsContractMarkerDeclaration(declaration, type_checking.DeclarationMarker) ||
+			judgment.carriesDeclarationMarker(declaration, 0)
 	})
 }
 
@@ -523,61 +539,6 @@ func (judgment *noLoadTimeWorkJudgment) isLibraryGlobal(callee *ast.Node, global
 	}
 	return named.Kind == ast.KindIdentifier && named.Text() == global &&
 		rule.IsSymbolFromDefaultLibrary(judgment.program, judgment.symbolOf(named))
-}
-
-// isSchemaBuilder says whether a call is one of Nexus's Schema builders, by the declaration the checker resolves it
-// to: a function Nexus's Schema module declares, `Schema.object(...)`, or a member a schema class or interface of
-// Nexus's schema folder declares, a method or a function-typed property, whose call answers a schema (isSchemaType):
-// `.optional()`, `.merge(...)`, `.in([...])`. A member answering anything else, `.parse(value)` or
-// `.validate(value)`, does the schema's work, and is refused.
-func (judgment *noLoadTimeWorkJudgment) isSchemaBuilder(call *ast.Node) bool {
-	signature := judgment.ruleContext.TypeChecker.GetResolvedSignature(call)
-	if signature == nil || signature.Declaration() == nil {
-		return false
-	}
-	declaration := signature.Declaration()
-	if declaration.Kind == ast.KindFunctionDeclaration &&
-		mapped_module.IsDeclaredIn(judgment.program, noLoadTimeWorkSchemaModule, declaration) {
-		return true
-	}
-	if !judgment.isInSchemaFolder(declaration) {
-		return false
-	}
-	return judgment.isSchemaType(judgment.ruleContext.TypeChecker.GetTypeAtLocation(call))
-}
-
-// isSchemaType says whether a type is a schema: a class or interface Nexus's schema folder declares, or an
-// intersection of them, `this & BaseSchema<...>`. A union is refused, since a value that may be something else is
-// no schema a declaration made.
-func (judgment *noLoadTimeWorkJudgment) isSchemaType(answered *checker.Type) bool {
-	if answered == nil {
-		return false
-	}
-	if answered.Flags()&checker.TypeFlagsIntersection != 0 {
-		constituents := answered.Types()
-		return len(constituents) > 0 && !slices.ContainsFunc(constituents, func(constituent *checker.Type) bool {
-			return !judgment.isSchemaType(constituent)
-		})
-	}
-	if answered.Symbol() == nil {
-		return false
-	}
-	return slices.ContainsFunc(answered.Symbol().Declarations(), func(answeredDeclaration *ast.Node) bool {
-		return (answeredDeclaration.Kind == ast.KindClassDeclaration ||
-			answeredDeclaration.Kind == ast.KindInterfaceDeclaration) && judgment.isInSchemaFolder(answeredDeclaration)
-	})
-}
-
-// isInSchemaFolder says whether a declaration sits in a module of Nexus's schema folder, by the name the program's
-// `paths` import its file as.
-func (judgment *noLoadTimeWorkJudgment) isInSchemaFolder(declaration *ast.Node) bool {
-	file := ast.GetSourceFileOfNode(declaration)
-	if file == nil {
-		return false
-	}
-	_, mapped := mapped_module.NameOf(judgment.program.Options(), judgment.program.GetCurrentDirectory(),
-		judgment.program.UseCaseSensitiveFileNames(), noLoadTimeWorkSchemaFolder, file.FileName().AsString())
-	return mapped
 }
 
 // isPackageDeclaring says whether a call is one of noLoadTimeWorkPackagesDeclaring, React's `memo`, `forwardRef` or

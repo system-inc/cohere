@@ -49,7 +49,7 @@
             "text": "A `{{collection}}` filled from anything but a literal array of entries runs that work when the module loads, in every program that imports it. A Nexus or Structure module only declares: write the entries as a literal array, or build the collection in a function on first use and keep it."
         },
         "call": {
-            "text": "This call runs when the module loads, in every program that imports it, whether or not anything reads its result. A Nexus or Structure module only declares: make the value in a function on first use and keep it. The calls a declaration may make are Nexus's Schema builders, its Api function constructors, a call whose declared return type is a `DeclarationInterface`, React's `memo`, `forwardRef` and `createContext`, Next's `dynamic`, a `Map`, `Set`, `WeakMap` or `WeakSet` of literal entries, `Symbol` of a literal, `Object.freeze` of a literal, and a helper whose body only returns its parameter."
+            "text": "This call runs when the module loads, in every program that imports it, whether or not anything reads its result. A Nexus or Structure module only declares: make the value in a function on first use and keep it. The calls a declaration may make are a call whose declared return type is a `DeclarationInterface`, Nexus's Schema builders among them, its Api function constructors, React's `memo`, `forwardRef` and `createContext`, Next's `dynamic`, a `Map`, `Set`, `WeakMap` or `WeakSet` of literal entries, `Symbol` of a literal, `Object.freeze` of a literal, and a helper whose body only returns its parameter."
         }
     }
 }

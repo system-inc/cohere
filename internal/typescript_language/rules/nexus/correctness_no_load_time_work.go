@@ -78,10 +78,6 @@ var noLoadTimeWorkEntryReasons = []module_roots.Reason{
 // operators, and an arrow or a function expression, whose body runs only when called. Inside one, these calls only
 // declare, each known by the declaration the checker resolves it to, never by its name:
 //
-//   - Nexus's Schema builders: a function Nexus's Schema module declares, `Schema.object(...)`, and a method a class of
-//     Nexus's schema folder declares that answers a schema class of that folder, `.optional()` or `.merge(...)`. A
-//     method answering anything else, `.parse(value)`, does the schema's work. Each module is told by the name the
-//     program's `paths` give its file (mapped_module).
 //   - The four Api function constructors, `new ApiReadFunction(...)`, `new ApiWriteFunction(...)`,
 //     `new ApiReadStreamFunction(...)` and `new ApiWriteStreamFunction(...)`: the class the `new` names, through any
 //     alias, is the class of that name its own module of Nexus's api folder declares.
@@ -89,9 +85,13 @@ var noLoadTimeWorkEntryReasons = []module_roots.Reason{
 //     fills on first render, each resolved to its declaration in the package's installed types.
 //   - A call whose resolved signature declares, in a return type written on its declaration and never one inferred,
 //     a declaration: a class carrying the declaration marker, `implements DeclarationInterface`, on its own list or up
-//     its `extends` chain, or an interface extending the marker, read through the identity
-//     nexus/consistency-require-constant-casing reads it by (type_checking.DeclarationMarker). So `Api.route(...)`,
-//     a kind builder or `defineCapability(...)` is admitted once its return type says it makes a declaration.
+//     its `extends` chain, `this` among them, an interface extending the marker, or the marker itself, read through
+//     the identity nexus/consistency-require-constant-casing reads it by (type_checking.DeclarationMarker); a union
+//     whose every member is one, `AccessType`; or an intersection with a member that is one,
+//     `GraphQlDocumentFunctionType & DeclarationInterface`. This is the one way a builder is admitted: Nexus's Schema
+//     builders and their chained `.optional()` and `.merge(...)` pass as their schema classes carry the marker
+//     through BaseSchema, and `.parse(value)`, answering a value, does the schema's work. So `Api.route(...)`, a kind
+//     builder or `defineCapability(...)` is admitted once its return type says it makes a declaration.
 //   - A `new Map`, `new Set`, `new WeakMap` or `new WeakSet` of the default library given nothing, or one array
 //     literal of entries.
 //   - The default library's `Symbol('...')` and `Symbol.for('...')` given one string literal, which make an
@@ -148,10 +148,10 @@ var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	// through the checker.
 	NeedsTypeChecker: true,
 
-	// The Schema and Api modules are where the program's `paths` map their names, and an entry file is measured from
-	// the project root, both compiler options; React's and Next's declarations are files the compiler found in
-	// node_modules; and the collections, Symbol and Object are the default library's. The workers' entries come from
-	// the run, so the fingerprint holds them.
+	// The Api modules and the Test module are where the program's `paths` map their names, and an entry file is
+	// measured from the project root, both compiler options; React's and Next's declarations are files the compiler
+	// found in node_modules; and the collections, Symbol and Object are the default library's. The workers' entries
+	// come from the run, so the fingerprint holds them.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	ProgramFingerprint: noLoadTimeWorkFingerprint,
 
