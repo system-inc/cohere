@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -24,8 +25,10 @@ const (
 // messageReads is what one Go file does with policy's message catalog.
 type messageReads struct {
 	// wholeCatalog is the file asking for every message at once: the embedded files (policy.MessageFiles), the
-	// catalog itself (policy.Messages), or its lists (a call to MessagesFor or OptionsFor). Such a reader judges the
-	// catalog as a whole, so a catalog missing the TypeScript messages is a wrong answer and not an error.
+	// catalog itself (policy.Messages), its lists (a call to MessagesFor or OptionsFor), or a catalog loaded from
+	// files the file did not build in memory (policy.LoadMessages over anything but an fstest.MapFS literal or nil,
+	// such as the messages folder on disk). Such a reader judges the catalog as a whole, so a catalog missing the
+	// TypeScript messages is a wrong answer and not an error.
 	wholeCatalog bool
 	// takesHandle is the file taking a handle on one message (policy.MessageOf).
 	takesHandle bool
@@ -36,7 +39,8 @@ type messageReads struct {
 
 // readsOfMessages reads source's syntax for what it does with policy's messages. A file that does not import policy
 // reads nothing of them; a call to MessagesFor or OptionsFor counts on any receiver, since the catalog is reached
-// through a variable as often as through policy.Messages.
+// through a variable as often as through policy.Messages. A dot import of policy is refused, since its names would
+// stand bare and no reading of the syntax could tell a use of them from a local name.
 func readsOfMessages(name string, source []byte) (messageReads, error) {
 	file, parseError := parser.ParseFile(token.NewFileSet(), name, source, parser.SkipObjectResolution)
 	if parseError != nil {
@@ -52,6 +56,10 @@ func readsOfMessages(name string, source []byte) (messageReads, error) {
 		if imported.Name != nil {
 			alias = imported.Name.Name
 		}
+		if alias == "." {
+			return messageReads{}, fmt.Errorf("%s imports %s with a dot, so which of its names the file uses can't "+
+				"be read: import it by name", name, policyPackage)
+		}
 	}
 	reads := messageReads{}
 	if alias == "" {
@@ -59,6 +67,14 @@ func readsOfMessages(name string, source []byte) (messageReads, error) {
 	}
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch typed := node.(type) {
+		case *ast.CallExpr:
+			selector, isSelector := typed.Fun.(*ast.SelectorExpr)
+			if isSelector && selector.Sel.Name == "LoadMessages" {
+				if identifier, isIdentifier := selector.X.(*ast.Ident); isIdentifier && identifier.Name == alias &&
+					(len(typed.Args) != 1 || !builtInMemory(typed.Args[0])) {
+					reads.wholeCatalog = true
+				}
+			}
 		case *ast.SelectorExpr:
 			if identifier, isIdentifier := typed.X.(*ast.Ident); isIdentifier && identifier.Name == alias {
 				switch typed.Sel.Name {
@@ -79,6 +95,21 @@ func readsOfMessages(name string, source []byte) (messageReads, error) {
 		return true
 	})
 	return reads, nil
+}
+
+// builtInMemory is whether argument, given to policy.LoadMessages, is files the call's own file wrote: an fstest.MapFS
+// literal, or nil. Anything else, a folder opened with os.DirFS or a variable, may hold the messages folder, and is
+// counted as reading it.
+func builtInMemory(argument ast.Expr) bool {
+	if identifier, isIdentifier := argument.(*ast.Ident); isIdentifier {
+		return identifier.Name == "nil"
+	}
+	literal, isLiteral := argument.(*ast.CompositeLit)
+	if !isLiteral {
+		return false
+	}
+	typeName, isSelector := literal.Type.(*ast.SelectorExpr)
+	return isSelector && typeName.Sel.Name == "MapFS"
 }
 
 // readsOfMessagesInFile is readsOfMessages for the file at path.
@@ -107,7 +138,13 @@ func TestReadsOfMessagesTellsTheWholeCatalogFromOneHandle(test *testing.T) {
 			messageReads{wholeCatalog: true}},
 		{"a name for the folder", header + "var d = \"policy/messages/typescript\"\n",
 			messageReads{namesTypeScriptFolder: true}},
-		{"an edited copy a test built itself", header + "var c, e = policy.LoadMessages(nil)\n", messageReads{}},
+		{"an empty catalog a test built itself", header + "var c, e = policy.LoadMessages(nil)\n", messageReads{}},
+		{"an edited copy a test built itself", header + "var c, e = policy.LoadMessages(fstest.MapFS{})\n",
+			messageReads{}},
+		{"the messages folder on disk", header + "var c, e = policy.LoadMessages(os.DirFS(\"policy/messages\"))\n",
+			messageReads{wholeCatalog: true}},
+		{"files from a variable", header + "func f(files fs.FS) { policy.LoadMessages(files) }\n",
+			messageReads{wholeCatalog: true}},
 		{"no import of policy", "package thing\n\nvar f = other.MessageFiles()\n", messageReads{}},
 	} {
 		got, readError := readsOfMessages("thing.go", []byte(row.source))
@@ -118,6 +155,10 @@ func TestReadsOfMessagesTellsTheWholeCatalogFromOneHandle(test *testing.T) {
 			test.Errorf("%s reads %+v, want %+v", row.name, got, row.want)
 		}
 	}
+	dotted := "package thing\n\nimport . \"github.com/system-inc/cohere/policy\"\n\nvar c = Messages\n"
+	if _, dotError := readsOfMessages("thing.go", []byte(dotted)); dotError == nil {
+		test.Error("a dot import of policy was read, so its bare uses of the catalog went uncounted")
+	}
 }
 
 // Every program or test that reads the whole message catalog links policy/messages/typescript, or says it reads that
@@ -126,11 +167,11 @@ func TestReadsOfMessagesTellsTheWholeCatalogFromOneHandle(test *testing.T) {
 // those messages and report it whole: a generator would write files without them, and a test that every message is
 // rendered would pass on the messages it saw.
 //
-// A reader is told by its syntax (readsOfMessages): a use of policy.MessageFiles or policy.Messages, or a call to
-// MessagesFor or OptionsFor. A reader in a package's own files needs the package's build to link the TypeScript
-// messages; a reader in its test files, its test binary. Package policy is the one the check cannot reach, since the
-// package that registers into it imports it: its own tests read the files it embeds, which hold every Go and Swift
-// message and the shared ones.
+// A reader is told by its syntax (readsOfMessages): a use of policy.MessageFiles or policy.Messages, a call to
+// MessagesFor or OptionsFor, or policy.LoadMessages over files the reader did not build in memory. A reader in a
+// package's own files needs the package's build to link the TypeScript messages; a reader in its test files, its test
+// binary. Package policy is the one the check cannot reach, since the package that registers into it imports it: its
+// own tests read the files it embeds, which hold every Go and Swift message and the shared ones.
 func TestEveryReaderOfTheWholeCatalogLinksTheTypeScriptMessages(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join("..", "..", "..")

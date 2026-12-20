@@ -85,19 +85,39 @@ func TestTheEmbedHoldsOnlyTheFilesAtItsRoot(test *testing.T) {
 
 const missingMessageChildVariable = "COHERE_POLICY_MESSAGE_CHILD"
 
+// handleTakenAtStart is a package-level handle, as a TypeScript rule package takes its handles: in the copy of this
+// test binary that TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage starts, it names a
+// TypeScript-only message, so taking it runs while the package initializes, before main and before any test.
+var handleTakenAtStart = takeHandleNamedByTheParent()
+
+// takeHandleNamedByTheParent takes the handle the parent names in missingMessageChildVariable, as "rule id", and
+// none when the variable is unset, so every other run of this binary initializes as it would without it.
+func takeHandleNamedByTheParent() MessageHandle {
+	named := os.Getenv(missingMessageChildVariable)
+	if named == "" {
+		return MessageHandle{}
+	}
+	rule, id, _ := strings.Cut(named, " ")
+	return MessageOf(rule, id)
+}
+
 // TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage: this test binary links policy and not
 // policy/messages/typescript, as a program would that took a TypeScript rule's handle and left out the import. It
-// starts a copy of itself that takes the handle on the first message of a TypeScript-only file, and the copy must
-// stop with a panic naming the rule and the message, rather than carry on with an empty text or the id (#m6wfcwn).
+// starts a copy of itself whose package-level handleTakenAtStart names the first message of a TypeScript-only file,
+// and the copy must stop while it initializes, with a panic naming the rule and the message, rather than start and
+// carry on with an empty text or the id (#m6wfcwn). The copy runs verbose, so a test it reached would print its
+// run line, and the panic's stack names the package's initialization.
 func TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage(test *testing.T) {
 	test.Parallel()
-	if named := os.Getenv(missingMessageChildVariable); named != "" {
-		rule, id, _ := strings.Cut(named, " ")
-		MessageOf(rule, id)
-		return
+	if handleTakenAtStart != (MessageHandle{}) {
+		test.Fatalf("this binary took a handle on %+v at start and reached its tests", handleTakenAtStart)
 	}
 	rule, id := firstTypeScriptOnlyMessage(test)
-	child := exec.Command(os.Args[0], "-test.run=^TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage$")
+	child := exec.Command(
+		os.Args[0],
+		"-test.v",
+		"-test.run=^TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage$",
+	)
 	child.Env = append(os.Environ(), missingMessageChildVariable+"="+rule+" "+id)
 	output, childError := child.CombinedOutput()
 	if childError == nil {
@@ -106,6 +126,13 @@ func TestABinaryWithoutTheTypeScriptMessagesFailsAtStartNamingTheMessage(test *t
 	}
 	if want := `policy/messages: ` + rule + ` has no message "` + id + `"`; !strings.Contains(string(output), want) {
 		test.Errorf("the binary stopped without naming the missing message, want %q in:\n%s", want, output)
+	}
+	if strings.Contains(string(output), "=== RUN") {
+		test.Errorf("the binary reached a test before it stopped, so the handle was taken after start:\n%s", output)
+	}
+	if !strings.Contains(string(output), "cohere/policy.init") {
+		test.Errorf("the binary's panic is not in the package's initialization, so it did not stop at start:\n%s",
+			output)
 	}
 }
 
