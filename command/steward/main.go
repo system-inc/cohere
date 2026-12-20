@@ -22,13 +22,12 @@
 //	go run ./command/steward worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
-//	go run ./command/steward copy-paths            what an integrate job's runner copies for steward (copy_paths.go)
 //	go run ./command/steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]
 //	                                               the whole tree readers' stage alone on a checkout of the merge
 //	go run ./command/steward global-update install|uninstall
 //	                                               the agent keeping the npm global cohere new (global_update.go)
 //
-// Every one of them but describe, explain, release, status, quiet, worktree, swift-toolchain, copy-paths and whole-tree
+// Every one of them but describe, explain, release, status, quiet, worktree, swift-toolchain and whole-tree
 // takes a token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores
 // (pool.go). A dozen members each running go on all sixteen cores held the machine at load 110 to 180, and made every
 // run slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with
@@ -95,8 +94,6 @@ func runCommandLine() int {
 		return namedWorktree(os.Args[2:])
 	case swiftToolchainVerb:
 		return printSwiftToolchain(settingOr(swiftPathVariable, os.Getenv("PATH")), streams.Output)
-	case copyPathsVerb:
-		return printCopyPaths(os.Args[2:], streams.Output)
 	case "measure":
 		return measure(os.Args[2:])
 	case "binaries-changed":
@@ -153,7 +150,6 @@ func usage() int {
 		"       steward go-bump   cohere's pins moved onto go.dev's newest stable Go, or that it builds with it\n"+
 		"       steward global-update install|uninstall   the launchd agent that keeps the npm global cohere on the "+
 		"newest release\n"+
-		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
 		"       steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]\n"+
 		"         the whole tree readers' stage alone, run at the top of a checkout of the merge\n"+
 		"       steward verify --task <id> [--message <what it integrates>]   what the runner's STEWARD_RUN_REASON "+

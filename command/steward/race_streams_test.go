@@ -18,7 +18,6 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/system-inc/cohere/command/steward/internal/integrate_copy_paths"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
@@ -33,8 +32,15 @@ const fixtureStreamsPath = "github.com/system-inc/cohere/command/steward/testdat
 // streams, read, and Finish, called or handed on, which flushes them.
 var packageWideStreams = []string{"Output", "Errors", "Finish"}
 
+// raceGatePlatforms are the platforms the gate's -race build compiles on, with raceGateContext's cgo: darwin/arm64
+// (Shackler and the Macs) and linux/amd64 (the Linux boxes).
+var raceGatePlatforms = []build_inputs.Platform{
+	{OperatingSystem: "darwin", Architecture: "arm64", CgoEnabled: raceGateContext.CgoEnabled},
+	{OperatingSystem: "linux", Architecture: "amd64", CgoEnabled: raceGateContext.CgoEnabled},
+}
+
 // packageCallGraph is a package's functions and methods as the gate's -race build compiles them on every platform the
-// gate runs (integrate_copy_paths.Platforms), with raceGateContext's cgo on and race tag, of its test files and the
+// gate runs (raceGatePlatforms), with raceGateContext's cgo on and race tag, of its test files and the
 // rest alike: a file only one platform compiles, a `_linux_test.go` or one under `//go:build linux`, is read beside the
 // rest. A function calls each function or method of the package its body names, under any platform's build, a
 // function literal's body counting as its enclosing function's and a function named as a value counting as called,
@@ -76,8 +82,8 @@ func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *
 	// The load types every file the package's test binary is built from on each platform, which go list names in a
 	// process of its own: recorded for each, so a file added to a package any platform's binary links, one only a
 	// `_linux.go` file imports among them, reruns the guard (#tbhxvrw, #2dg96q1).
-	for _, platform := range integrate_copy_paths.Platforms {
-		build_inputs.RecordFor(test, raceGatePlatform(platform), directory, "-tags",
+	for _, platform := range raceGatePlatforms {
+		build_inputs.RecordFor(test, platform, directory, "-tags",
 			strings.Join(raceGateContext.BuildTags, ","), "-test", ".")
 	}
 	// Keyed by the directory's whole path, so a package named from two places is read once.
@@ -98,12 +104,6 @@ func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *
 		test.Fatalf("typing %s's calls: %v", directory, reading.failure)
 	}
 	return reading.graph
-}
-
-// raceGatePlatform is platform as the gate's -race build compiles for it, with raceGateContext's cgo.
-func raceGatePlatform(platform integrate_copy_paths.Platform) build_inputs.Platform {
-	return build_inputs.Platform{OperatingSystem: platform.System, Architecture: platform.Architecture,
-		CgoEnabled: raceGateContext.CgoEnabled}
 }
 
 // parallelTest is a test that runs in parallel: a top-level test whose own body calls Parallel, or a subtest, a
@@ -238,7 +238,7 @@ func parallelStreamReachers(test *testing.T, directory string, streamsPath strin
 }
 
 // readPackageCallGraph is the packageCallGraph of the package at directory, its streams those of the package at
-// streamsPath, read by typing the package under the gate's -race build on each of integrate_copy_paths.Platforms in
+// streamsPath, read by typing the package under the gate's -race build on each of raceGatePlatforms in
 // turn. A file more than one platform compiles is read once: each of its functions and parallel tests is the first
 // build's object for it, by where it lies, and each later build adds the calls it resolves the file's names to, so a
 // name each platform declares a function of its own for calls both.
@@ -256,10 +256,10 @@ func readPackageCallGraph(directory string, streamsPath string) (*packageCallGra
 	// Each function of the package's, and each parallel test's place in graph.parallel, by where it lies.
 	functions := map[sourceAt]*types.Func{}
 	parallelIndexes := map[sourceAt]int{}
-	for _, platform := range integrate_copy_paths.Platforms {
+	for _, platform := range raceGatePlatforms {
 		typed, typingError := typeOwnPackages(absolute, packageDirectory, streamsPath, platform)
 		if typingError != nil {
-			return nil, fmt.Errorf("under %s/%s: %w", platform.System, platform.Architecture, typingError)
+			return nil, fmt.Errorf("under %s/%s: %w", platform.OperatingSystem, platform.Architecture, typingError)
 		}
 		for _, listed := range typed.own {
 			// first is the graph's object for function, the first build's to read where it lies.
@@ -354,7 +354,7 @@ type ownPackagesTyping struct {
 // typeOwnPackages types the package at absolute, whose directory is packageDirectory, as the gate's -race build
 // compiles it on platform, its streams those of the package at streamsPath.
 func typeOwnPackages(absolute string, packageDirectory os.FileInfo, streamsPath string,
-	platform integrate_copy_paths.Platform) (*ownPackagesTyping, error) {
+	platform build_inputs.Platform) (*ownPackagesTyping, error) {
 	// The files parsed with their bodies, and whether each directory go list names a file in is the package's, its
 	// links followed, so a package read through a linked path still keeps its own bodies. A directory named as
 	// absolute is the package's as text; any other is when it is the same directory as absolute's, its links followed
@@ -379,7 +379,7 @@ func typeOwnPackages(absolute string, packageDirectory os.FileInfo, streamsPath 
 	loaded, loadError := packages.Load(&packages.Config{
 		Mode:       packages.LoadAllSyntax,
 		Dir:        absolute,
-		Env:        append(os.Environ(), raceGatePlatform(platform).Environment()...),
+		Env:        append(os.Environ(), platform.Environment()...),
 		BuildFlags: []string{"-tags=" + strings.Join(raceGateContext.BuildTags, ",")},
 		Tests:      true,
 		// A file of another package is typed by its declarations alone: the graph is the package's own bodies, and
