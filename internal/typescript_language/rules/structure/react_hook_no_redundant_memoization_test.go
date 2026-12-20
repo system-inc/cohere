@@ -415,6 +415,53 @@ export function Counter(properties: { label: string }) {
 `,
 	},
 	{
+		// Upstream: Identical. A function declaration render calls is a function below the root, as an arrow is, so
+		// the read inside it is none and the memo is fixed.
+		name: "a property read off a hook in a function declaration render calls",
+		source: `import { useMemo } from 'react';
+declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    function helper() {
+        return useStore.getState().count;
+    }
+    return <p title={label}>{helper()}</p>;
+}
+`,
+		fixed: `declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = properties.label.trim();
+    function helper() {
+        return useStore.getState().count;
+    }
+    return <p title={label}>{helper()}</p>;
+}
+`,
+	},
+	{
+		// Upstream: Identical. The same read in a function expression render calls is none either.
+		name: "a property read off a hook in a function expression render calls",
+		source: `import { useMemo } from 'react';
+declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    const helper = function () {
+        return useStore.getState().count;
+    };
+    return <p title={label}>{helper()}</p>;
+}
+`,
+		fixed: `declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = properties.label.trim();
+    const helper = function () {
+        return useStore.getState().count;
+    };
+    return <p title={label}>{helper()}</p>;
+}
+`,
+	},
+	{
 		// Upstream bails, as written and unwrapped: [PruneHoistedContexts] Rewrite hoisted function references
 		// (Todo). Reduced from a color picker hook in Structure, whose setter from hex calls the setter from RGB
 		// declared after it, and returns both.
