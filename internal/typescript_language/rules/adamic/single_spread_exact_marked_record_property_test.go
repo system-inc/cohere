@@ -64,10 +64,6 @@ const picked = holder.byKey ? 1 : 2;`},
 const seen: Holder = either;`},
 		"a holder asserted as a holder":  {source: `const seen = aliased as Holder;`},
 		"holders in an array of holders": {source: `const list: Holder[] = [holder, aliased];`},
-		"a holder seen as a type naming no such property": {source: `
-interface Labeled extends Holder { readonly label: string }
-declare const labeled: Labeled;
-const seen: { readonly label: string } = labeled;`},
 		"a conditional of two fresh holders": {source: `declare const flag: boolean;
 const made: Holder = flag ? { byKey: { k: Exact } } : { byKey: {} };`},
 		"a conditional of a fresh holder or nothing": {source: `declare const flag: boolean;
@@ -234,6 +230,65 @@ declare const writable: Writable;
 strict(writable.byKey['k']);
 use(writable.byKey);`, []string{"misplacedExactMarker", "inexactArgument"},
 			[]string{"ExactType<{ a: number }>", "writable.byKey['k']"}},
+	})
+}
+
+// TestExactRecordHolderKeepsItsMarker (system_cohere_lint's review of #3b0v08n): a holder put anywhere its type
+// doesn't keep the record marked is a write path no rule sees, so it is reported where it goes (recordSeenAsUnmarked):
+// lib's `Object.values` and `Object.entries`, which take `{}`, an `any` assertion, a `for...in`, an `unknown`
+// parameter, an interface without the property, an element read by a key it can't name, a spread into a literal no
+// type marks, a rest, and a literal member typed `unknown`. A read of a known member, a test, `in`, an alias of its
+// own type, a place that keeps the marker, and `Object.keys`, whose keys are strings, keep it.
+func TestExactRecordHolderKeepsItsMarker(test *testing.T) {
+	test.Parallel()
+	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+		"members read by name, tested and aliased": {source: `const alias = holder;
+strict(alias.byKey['k']);
+const has = 'byKey' in holder;
+const same = holder === aliased;
+const keyed = holder['byKey']['k'];
+holder;`},
+		"a shorthand under a property that keeps the marker": {source: `
+const made: { readonly holder: Holder } = { holder };`},
+		"Object.keys, whose keys are strings": {source: `const names = Object.keys(holder);`},
+		"a readonly field written in its constructor": {source: `class Kept {
+	readonly kept: Holder;
+	constructor(given: Holder) {
+		this.kept = given;
+	}
+}`},
+		"a place that keeps the marker": {source: `declare function take(value: Holder): void;
+take(holder);
+const list: readonly Holder[] = [holder];
+const copy: Holder = { ...holder };`},
+	})
+	unmarked := []string{"recordSeenAsUnmarked"}
+	at := []string{"holder"}
+	runExactRowsAfter(test, recordPropertyPrelude, exactMarkerFiles, map[string]exactRow{
+		"the probe: Object.values, then a value written": {`
+for (const value of Object.values(holder)) Object.assign(value, { x: loose });
+strict(holder.byKey['x']);`, unmarked, at},
+		"the probe: an any assertion": {`Object.assign((holder as any).byKey, { x: loose });`, unmarked, at},
+		"the probe: a for...in":       {`for (const key in holder) use(key);`, unmarked, at},
+		"an unknown parameter":        {`use(holder);`, unmarked, at},
+		"Object.entries":              {`const entries = Object.entries(holder);`, unmarked, at},
+		"an interface without the property": {`
+interface Labeled extends Holder { readonly label: string }
+declare const labeled: Labeled;
+const seen: { readonly label: string } = labeled;`, unmarked, []string{"labeled"}},
+		"an element read by a key it can't name": {`declare const name: keyof Holder;
+use(holder[name]);`, unmarked, at},
+		"a spread into a literal no type marks": {`const copy = { ...holder };`, unmarked, at},
+		"a rest":                                {`const { ...rest } = holder;`, unmarked, at},
+		"a rest assigned": {`let restOf: object;
+({ ...restOf } = holder);`, unmarked, at},
+		"a shorthand under a property typed unknown": {`
+const made: { readonly holder: unknown } = { holder };`, unmarked, at},
+		"a literal member typed unknown": {`
+const wrapper: { readonly inner: unknown } = { inner: holder };`, unmarked, at},
+		"nested in a value seen as unknown": {`
+declare const wrapped: { readonly inner: Holder };
+const seen: { readonly inner: unknown } = wrapped;`, unmarked, []string{"wrapped"}},
 	})
 }
 

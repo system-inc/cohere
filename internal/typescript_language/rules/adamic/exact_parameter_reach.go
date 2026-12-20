@@ -416,6 +416,15 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			}
 			source = constraint
 		}
+		// A holder of a marked record nested in a value, seen as a type that doesn't keep it marked, `any` and
+		// `unknown` among them: a use through the view is no use of the property, which the only-read rule reads. A
+		// holder at the site's top is judgeHolderUse's, where it is written.
+		if len(pair.Path) > 0 {
+			if name := exactMarkedRecordShed(typeChecker, recordNames(source), pair.Target); name != "" {
+				shedRecord = name
+				return true, false
+			}
+		}
 		if pair.Target.Flags()&checker.TypeFlagsAnyOrUnknown != 0 {
 			return false, true
 		}
@@ -424,12 +433,6 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				continue
 			}
 			untagged, shedRecord = member, ""
-			return true, false
-		}
-		// A marked record seen through a property that doesn't carry it: a use through the view is no use of the
-		// property, which the only-read rule reads.
-		if name := exactMarkedRecordShed(typeChecker, recordNames(source), pair.Target); name != "" {
-			shedRecord = name
 			return true, false
 		}
 		// A function whose signature tags a parameter, seen as a function type whose signature doesn't: a call
@@ -449,7 +452,9 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	reportView := func(node *ast.Node, found flow.Pair) {
 		target := typeChecker.TypeToString(found.Target)
 		if shedRecord != "" {
-			report(node, recordSeenAsUnmarkedText, map[string]string{"property": shedRecord, "target": target})
+			report(node, recordSeenAsUnmarkedText, map[string]string{
+				"property": shedRecord, "where": "where `" + target + "` is wanted",
+			})
 			return
 		}
 		if untagged.symbol == nil {
@@ -621,6 +626,24 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			report(access, exactRecordPropertyUseText, map[string]string{"property": name.Text()})
 		}
 	}
+	// judgeHolderUse reports a holder of a marked record, a value whose type carries one (recordNames), put where its
+	// type keeps the record unmarked or gone (exactHolderShed): `Object.values(holder)`, `use(holder)` for an
+	// `unknown`, `holder as any`, a `for...in`. A name that is no value read, a declaration's or a property's, is none.
+	judgeHolderUse := func(node *ast.Node) {
+		if node.Kind == ast.KindIdentifier {
+			parent := node.Parent
+			if parent == nil || parent.Kind == ast.KindPropertyAccessExpression && parent.Name() == node ||
+				parent.Kind != ast.KindShorthandPropertyAssignment && ast.IsDeclarationName(node) ||
+				ast.IsPartOfTypeNode(node) || ast.IsPartOfTypeQuery(node) ||
+				parent.Kind == ast.KindShorthandPropertyAssignment && flow.IsDestructuringTarget(parent.Parent) {
+				return
+			}
+		}
+		names := recordNames(typeChecker.GetTypeAtLocation(node))
+		if name, where := exactHolderShed(typeChecker, node, names); name != "" {
+			report(node, recordSeenAsUnmarkedText, map[string]string{"property": name, "where": where})
+		}
+	}
 	judgeRecordAccess := func(access *ast.Node) {
 		var name *ast.Node
 		switch access.Kind {
@@ -749,6 +772,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindPropertySignature, judgeExactProperty)
 	add(ast.KindPropertyAccessExpression, judgeRecordAccess)
 	add(ast.KindElementAccessExpression, judgeRecordAccess)
+	for _, kind := range []ast.Kind{ast.KindIdentifier, ast.KindPropertyAccessExpression,
+		ast.KindElementAccessExpression, ast.KindCallExpression} {
+		add(kind, judgeHolderUse)
+	}
 	add(ast.KindBindingElement, judgeRecordBinding)
 	add(ast.KindBinaryExpression, judgeRecordDestructuring)
 	add(ast.KindAsExpression, judgeCast)
