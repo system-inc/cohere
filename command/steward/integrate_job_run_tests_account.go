@@ -121,7 +121,7 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 		fmt.Fprintf(
 			job.errorStream,
 			"steward: no verdict from %s's own run, so nothing integrates: %s\n",
-			integrateJobBox,
+			integrateJobBox(),
 			noVerdict,
 		)
 		return "", 1

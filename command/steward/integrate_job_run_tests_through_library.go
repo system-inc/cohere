@@ -158,7 +158,7 @@ func (job *integrateJobRun) testsOnLibrary(stepContext *steward.Context, forecas
 	}
 	tests := libraryTestsRun(ran, plan.Beside, wall, plan.Variables)
 	job.libraryRun = &tests
-	verdict, unavailable := libraryVerdict(ran, tests, runError, integrateJobBox, job.merge,
+	verdict, unavailable := libraryVerdict(ran, tests, runError, integrateJobBox(), job.merge,
 		len(gated.races)+len(dueRaceTokens(dueReaders)) > 0)
 	tested, code := job.testsAccount(tests, verdict, unavailable, after)
 	if unitsError := ran.WriteUnits(stepContext, job.rerunReport); unitsError != nil {
