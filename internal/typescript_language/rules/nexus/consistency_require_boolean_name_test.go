@@ -164,7 +164,7 @@ func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing
 			want:   []string{},
 		},
 		{
-			name: "a boolean variable, local or at the top, bound or assigned later",
+			name: "a boolean variable may be plain, local or at the top, bound or assigned later",
 			source: `export const loading = true;
 export let done = false;
 export function scan(values: number[], row: { a: boolean }, pair: [boolean]): boolean {
@@ -172,8 +172,20 @@ export function scan(values: number[], row: { a: boolean }, pair: [boolean]): bo
     found = values.length > 0;
     const { a: ready } = row;
     const [open] = pair;
-    const shouldRun = found && ready && open;
-    return shouldRun;
+    return found && ready && open;
+}`,
+			want: []string{},
+		},
+		{
+			name: "a refused word on a variable that is no boolean",
+			source: `export function scan(values: number[]): string {
+    const shouldLabel = 'yes';
+    let wasCount;
+    wasCount = values.length;
+    let didMix;
+    didMix = values.length > 0;
+    didMix = 'none';
+    return shouldLabel + String(wasCount) + String(didMix);
 }`,
 			want: []string{},
 		},
@@ -299,6 +311,17 @@ func TestConsistencyRequireBooleanNameReportsRefusedWords(test *testing.T) {
 			name:   "a lone parameter's",
 			source: `export function retry(wasCancelled: boolean, didLoad: boolean): void {}`,
 			want:   []string{"refusedWord wasCancelled", "refusedWord didLoad"},
+		},
+		{
+			name: "a variable's, at the top, bound, or typed by a later assignment",
+			source: `export const shouldRun = true;
+export function scan(values: number[], pair: [boolean]): boolean {
+    let wasFound;
+    wasFound = values.length > 0;
+    const [didLoad] = pair;
+    return wasFound && didLoad;
+}`,
+			want: []string{"refusedWord shouldRun", "refusedWord wasFound", "refusedWord didLoad"},
 		},
 		{
 			name:   "anywhere in the name",
