@@ -406,12 +406,21 @@ var Offs = []Off{
 		Rule:      "nexus/correctness-no-instant-operator",
 		Libraries: everyLibrarySet,
 		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two " +
-			"instants onto Instant's doors, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
+			"instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 	{
 		Rule:      "nexus/correctness-no-unitless-instant-number",
 		Libraries: everyLibrarySet,
 		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto " +
-			"Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
+			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
+	},
+	{
+		Rule:      "nexus/consistency-no-replaced-word",
+		Libraries: []string{"cohere:system-inc/nexus"},
+		Reason: "Off in the Nexus set until phi_api's rename wave (#6mjsbse) renames the names Nexus still spells " +
+			"with door, which joined the replaced words (#02havrw): `doorName` in its time folder and the steward " +
+			"launcher's door types and their tests among them. The off holds fetch, orm and drizzle too, which " +
+			"Nexus's own tree reads none of; the wave turns the rule on here once Nexus reads 0, in the change " +
+			"renaming the last.",
 	},
 }
