@@ -189,27 +189,31 @@ const goTestVerbPreviewThreads = 2
 const ownGoLaneLeast = 2
 
 // ownGoLaneThreads is the threads, `GOMAXPROCS`, the account's own go runs the Swift pin on beside the verb
-// (goTestVerbLaneBlock), which the threads marker says of a sharded package's shards under the verb too, and why.
+// (goTestVerbLaneBlock), which the threads marker says under the verb, and why. together is the threads each of the
+// pin's plain and -race runs takes when the lane runs them beside each other, so the two share what the lane holds.
 type ownGoLaneThreads struct {
-	threads int
-	why     string
+	threads  int
+	together int
+	why      string
 }
 
 // ownGoLaneThreadsFor is the lane's threads on a box of cores in a run of runReason: the cores the verb leaves, those
 // less goTestVerbPreviewThreads, on a Preview, and else ownGoLaneLeast, since the verb runs on every core; never fewer
-// than ownGoLaneLeast.
+// than ownGoLaneLeast. Its runs beside each other take half of those each, never fewer than ownGoLaneLeast either.
 func ownGoLaneThreadsFor(runReason report.RunReason, cores int) ownGoLaneThreads {
+	lane := ownGoLaneThreads{
+		threads: ownGoLaneLeast,
+		why:     "beside the runner's go-test verb, whose go runs on every core",
+	}
 	if runReason == report.RunReasonPreview {
-		return ownGoLaneThreads{
+		lane = ownGoLaneThreads{
 			threads: max(cores-goTestVerbPreviewThreads, ownGoLaneLeast),
 			why: fmt.Sprintf("the box's %d cores less the %d the runner's go-test verb runs on in a Preview", cores,
 				goTestVerbPreviewThreads),
 		}
 	}
-	return ownGoLaneThreads{
-		threads: ownGoLaneLeast,
-		why:     "beside the runner's go-test verb, whose go runs on every core",
-	}
+	lane.together = max(lane.threads/2, ownGoLaneLeast)
+	return lane
 }
 
 // goTestVerbLaneStartsBefore and goTestVerbLaneEndsBefore are the lines of the gate's script the account's lane is
@@ -244,8 +248,10 @@ goTestVerb() { ` + goTestFileVariable + `=3 "$goTestRunner" go-test "$@" 3<&` + 
 if { true <&` + end + `; } 2>/dev/null; then go() { "$goroot/bin/go" "$@" ` + end + `<&-; }; fi
 # The Swift pin the account's own go runs, its package and its tests' run.
 ownGoPackage=` + shellQuoted(swiftPackage) + `; ownGoRun=` + shellQuoted(swiftRun) + `
-# The threads the account's own lane runs it on, and why (ownGoLaneThreadsFor).
-ownGoThreads=` + strconv.Itoa(lane.threads) + `; ownGoThreadsWhy=` + shellQuoted(lane.why) + `
+# The threads the account's own lane runs it on, each of its two runs' when they run beside each other, and why
+# (ownGoLaneThreadsFor).
+ownGoThreads=` + strconv.Itoa(lane.threads) + `; ownGoThreadsTogether=` + strconv.Itoa(lane.together) +
+		`; ownGoThreadsWhy=` + shellQuoted(lane.why) + `
 # goTestShard runs one shard, its tests' run $1 and its package $2, through the verb, but internal/driver's Swift
 # pin, whose tests read what the verb's environment can't carry, on the account's own go, recorded nowhere. When the
 # account's own lane runs the pin under this shard's flag, the shard runs nothing and leaves its flag beside its output,
@@ -285,10 +291,15 @@ goTestModule() {
 // row of the shard table among the arguments, and its -race run when a plain race token is that row's package, found
 // as the -race shards find it, each only on darwin, the one platform the pin holds on. Each planned run is marked
 // before the lane starts, so a shard that joins it (goTestShard) never asks before the lane has begun. Within the lane
-// its two runs keep the forecast's choice: beside each other when it asks and the box holds no core budget, and else
-// the plain run first. The lane's run of each writes its end once whole, whether it failed and its seconds, and the
-// lane's own end is a job's (ended), its CPU among it. The library's road (testsThroughLibrary) runs its own plan of
-// the tests and never this script, so it has no such lane.
+// its two runs keep the forecast's choice: beside each other when it asks and the box holds no core budget, sharing
+// the lane's threads (ownGoLaneThreads.together), and else the plain run first. The plain run opens the Tests run's
+// gates (macBoxTestsGatesLine), as the plain shards it stands in for do, and the -race run none, as no -race run does.
+// The lane's run of each writes its end once whole, whether it failed and its seconds, and the lane's own end is a
+// job's (ended), its CPU among it, written only once both runs have returned. A lane that exits without it, at a
+// signal it can catch or an early exit under set -e, writes it on its way out, failed and with no CPU, so the shard
+// that joins it (goTestVerbLaneJoin) still stops waiting; only an uncatchable kill writes nothing, and the integrate
+// job's own stop ends the job then. The library's road (testsThroughLibrary) runs its own plan of the tests and never
+// this script, so it has no such lane.
 const goTestVerbLaneBlock = `# The account's own lane (#m69cgj3): the Swift pin, on the account's own go, beside
 # the verb's lane.
 ownGoLane=""; ownGoPlain=""; ownGoRace=""
@@ -304,14 +315,25 @@ if [ -z "${wholeTreeOnly:-}" ] && tabled "$ownGoPackage" && [ "$(go env GOOS)" =
     done
   fi
 fi
+# Beside each other the two runs share the lane's threads, half each and never fewer than 2, so together they hold
+# what the lane holds; one after another each takes the lane's whole threads.
+ownGoTogether=""
+if [ "${besideAsked:-}" = on ] && [ -z "${` + boxCoreBudgetVariable + `:-}" ] && [ -n "$ownGoPlain" ] &&
+  [ -n "$ownGoRace" ]; then
+  ownGoTogether=1; ownGoThreads=$ownGoThreadsTogether
+  ownGoThreadsWhy="$ownGoThreadsWhy, halved between its plain and -race runs beside each other"
+fi
 # ownGoPin runs the pin under the flag $1, empty or -race, into the lane's file named by $2, and writes its end,
-# whether it failed and its seconds, moved into place whole, so the shard that joins it never reads half of one.
+# whether it failed and its seconds, moved into place whole, so the shard that joins it never reads half of one. Its
+# go runs in a subshell of its own, so the gates the plain run opens never reach the -race run after it.
 ownGoPin() {
   local pinStarted pinFailed=0
   pinStarted=$(date +%s)
-  GOMAXPROCS=$ownGoThreads go test $countFlag $1 -timeout ` + sharedBoxTestTimeout +
-	` -json -run "$ownGoRun" "$ownGoPackage" \
-    > "$beside/own-go-$2" 2>&1 || pinFailed=1
+  (
+    [ -n "$1" ] || [ -z "${testsGates:-}" ] || export ${testsGates}
+    GOMAXPROCS=$ownGoThreads go test $countFlag $1 -timeout ` + sharedBoxTestTimeout +
+	` -json -run "$ownGoRun" "$ownGoPackage"
+  ) > "$beside/own-go-$2" 2>&1 || pinFailed=1
   echo "$pinFailed $(($(date +%s) - pinStarted))" > "$beside/own-go-$2.ending"
   mv "$beside/own-go-$2.ending" "$beside/own-go-$2.end"
   return "$pinFailed"
@@ -321,9 +343,16 @@ if [ -n "$ownGoPlain$ownGoRace" ]; then
   [ -z "$ownGoRace" ] || touch "$beside/own-go-race.planned"
   (
     started=$(date +%s); failed=0
-    [ -z "${testsGates:-}" ] || export ${testsGates}
-    if [ "${besideAsked:-}" = on ] && [ -z "${` + boxCoreBudgetVariable + `:-}" ] && [ -n "$ownGoPlain" ] &&
-      [ -n "$ownGoRace" ]; then
+    # The lane's end, failed, moved into place whole, when the lane exits without having written its own. A caught
+    # signal exits, so the exit trap runs for it too; the pins' subshells keep no trap of the lane's.
+    ownGoLaneUnended() {
+      [ ! -e "$beside/own-go.end" ] || return 0
+      echo "1 $(($(date +%s) - started))" > "$beside/own-go.ending"
+      mv "$beside/own-go.ending" "$beside/own-go.end"
+    }
+    trap ownGoLaneUnended EXIT
+    trap 'exit 1' HUP INT TERM
+    if [ -n "$ownGoTogether" ]; then
       ownGoPin "" plain & ownGoPlainPin=$!
       ownGoPin -race race & ownGoRacePin=$!
       wait "$ownGoPlainPin" || failed=1
@@ -341,11 +370,27 @@ fi
 // goTestVerbLaneJoin is the account's lane joined in its pin's package's job, after the shards through the verb have
 // run, so the verb's lane runs them while the pin may still run: each shard that left its flag (goTestShard) takes the
 // lane's run of that flag, its output, its wall and its end, waited for once a second, since bash 3.2 can't wait for
-// a process its own shell didn't start.
+// a process its own shell didn't start. The wait is bounded by the lane's own end (ended, or its exit trap's):
+// ownGoPin moves the pin's end into place before it returns, and the lane writes its own only after both its runs have
+// returned or as it exits, so the lane's end standing without the pin's means the pin's never comes, a run whose end
+// didn't write or whose subshell died, or a lane that exited before it. The
+// shard then reads red with no test of its own ended, saying so, within a second of the lane's end, which comes within
+// the pin's own go test timeout, rather than holding the package's job to the integrate job's ceiling. The lane's end
+// is looked for before the pin's, so a pin's end moved in between is never missed.
 const goTestVerbLaneJoin = `  for ownGoShard in "$shards"/*.own-go; do
     [ -e "$ownGoShard" ] || continue
     read -r ownGoFlag < "$ownGoShard"
-    until [ -e "$beside/own-go-$ownGoFlag.end" ]; do sleep 1; done
+    ownGoUnended=""
+    until [ -e "$beside/own-go-$ownGoFlag.end" ]; do
+      if [ -e "$beside/own-go.end" ] && [ ! -e "$beside/own-go-$ownGoFlag.end" ]; then ownGoUnended=1; break; fi
+      sleep 1
+    done
+    if [ -n "$ownGoUnended" ]; then
+      echo "the account's own lane ended without the Swift pin's $ownGoFlag end, so the pin's run is none" \
+        > "${ownGoShard%.own-go}"
+      shardsFailedInSeries=1
+      continue
+    fi
     read -r ownGoFailed ownGoWall < "$beside/own-go-$ownGoFlag.end"
     cp "$beside/own-go-$ownGoFlag" "${ownGoShard%.own-go}"
     echo "$ownGoWall" > "${ownGoShard%.own-go}.wall"
@@ -426,6 +471,11 @@ var goTestVerbRewrites = []struct {
 		`  elif [ -n "${goTestRunner:-}" ]; then` + "\n" +
 			`    shardThreads=$ownGoThreads; shardThreadsWhy="$ownGoThreadsWhy"` + "\n" +
 			`  elif [ -n "${besideAtOnce:-}" ]; then`, 2},
+	// The threads marker under the verb: the shards through it run on root's threads, and only the Swift pin on the
+	// account's lane's, whatever a core budget says of the shards'.
+	{`    "$shardThreads threads each, $shardThreadsWhy"`,
+		`    "root's threads through the runner's go-test verb, and only the Swift pin on the account's lane," \` +
+			"\n" + `    "on $ownGoThreads threads, $ownGoThreadsWhy"`, 2},
 	// The account's lane, started before the stage's first job (goTestVerbLaneBlock), and waited for once the jobs have
 	// ended (goTestVerbLaneEnd).
 	{goTestVerbLaneStartsBefore, goTestVerbLaneBlock + goTestVerbLaneStartsBefore, 1},
