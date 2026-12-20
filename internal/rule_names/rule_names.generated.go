@@ -137,6 +137,7 @@ var names = []string{
 	"adamic/no-hidden-key-write",
 	"adamic/no-indexed-access-write",
 	"adamic/no-instanceof-redefinition",
+	"adamic/no-mark-construction",
 	"adamic/no-optional-widening",
 	"adamic/no-type-predicate",
 	"adamic/no-unchecked-cast",

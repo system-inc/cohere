@@ -122,7 +122,8 @@ const CheckedDowncastNote = "checked downcast"
  *   module names, `Base & { readonly [validated]: { readonly [Key in Validation]: undefined } }`, is minted
  *   and owned the same way by the literals inside the mark (markedBrand, #dbm1b37), by a plain cast as well as
  *   through unknown, and over object fields too, when every field is readonly and the value is lib's
- *   `Object.freeze` of them: `Object.freeze(fields) as CalendarDateType`.
+ *   `Object.freeze` of them: `Object.freeze(fields) as CalendarDateType`. A spread copies a mark with its
+ *   fields open to change, so every other making of a marked value is adamic/no-mark-construction's to report.
  * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
  *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
  *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
