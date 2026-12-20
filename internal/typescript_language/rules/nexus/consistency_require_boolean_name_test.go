@@ -1,0 +1,372 @@
+package nexus
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// booleanNameFixture is the program every row runs in: lib's DOM, a library whose options, handler and attribute
+// types declare booleans of their own spelling, and an External interface's file.
+func booleanNameFixture(subjectFileName string, source string) map[string]string {
+	return map[string]string{
+		subjectFileName: source,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], ` +
+			`"jsx": "preserve", "types": [] }, "include": ["**/*.ts", "**/*.tsx"] }`,
+		"node_modules/client-kit/index.d.ts": `export interface ClientOptionsInterface {
+    url: string;
+    keepalive?: boolean;
+}
+export declare function createClient(options: ClientOptionsInterface): void;
+export interface HandlerInterface {
+    enabled: boolean;
+}
+export interface ButtonAttributesInterface {
+    disabled?: boolean;
+    autoFocus?: boolean;
+}
+`,
+	}
+}
+
+// expectBooleanNameReports runs the rule on one file of the fixture and asserts its findings, each as its message id
+// and the text of its range, through ExpectFindings or ExpectClean so every row is a case the documentation can show.
+func expectBooleanNameReports(test *testing.T, subjectFileName string, source string, want []string) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyRequireBooleanName,
+		booleanNameFixture(subjectFileName, source),
+		subjectFileName,
+	)
+	reported := []string{}
+	for _, diagnostic := range result.Diagnostics {
+		reported = append(reported, diagnostic.Message.Id+" "+
+			strings.TrimSpace(result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]))
+	}
+	if !slices.Equal(reported, want) {
+		test.Fatalf("got %q, want %q", reported, want)
+	}
+	if len(want) == 0 {
+		rule_testing.ExpectClean(test, result)
+		return
+	}
+	wantIds := []string{}
+	for _, finding := range want {
+		wantIds = append(wantIds, strings.Fields(finding)[0])
+	}
+	rule_testing.ExpectFindings(test, result, wantIds...)
+}
+
+// booleanNameCase is one row: a file's name, its source, and the findings it gives.
+type booleanNameCase struct {
+	name     string
+	fileName string
+	source   string
+	want     []string
+}
+
+// runBooleanNameCases runs each row as its own parallel subtest.
+func runBooleanNameCases(test *testing.T, cases []booleanNameCase) {
+	test.Helper()
+	for _, row := range cases {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fileName := row.fileName
+			if fileName == "" {
+				fileName = "subject.ts"
+			}
+			expectBooleanNameReports(test, fileName, row.source, row.want)
+		})
+	}
+}
+
+// A boolean that describes state, wherever it is declared, opens with is, has or can as a whole word.
+func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{name: "a const", source: `export const loading = true;`, want: []string{"stateQuestion loading"}},
+		{name: "a widened let", source: `export let done = false;`, want: []string{"stateQuestion done"}},
+		{
+			name:   "an interface member, optional or nullable",
+			source: `export interface PanelStateInterface { open: boolean; visible?: boolean; empty: boolean | null }`,
+			want:   []string{"stateQuestion open", "stateQuestion visible", "stateQuestion empty"},
+		},
+		{
+			name:   "a class's property, private field and getter",
+			source: `export class Batch { ready = false; #committed = false; get empty(): boolean { return this.#committed; } }`,
+			want:   []string{"stateQuestion ready", "stateQuestion #committed", "stateQuestion empty"},
+		},
+		{
+			name:   "a constructor's parameter property",
+			source: `export class Batch { constructor(private readonly sealed: boolean) {} }`,
+			want:   []string{"stateQuestion sealed"},
+		},
+		{
+			name:   "a key of an untyped literal, quoted or not",
+			source: `export const page = { truncated: true, 'complete': false, count: 1 };`,
+			want:   []string{"stateQuestion truncated", "stateQuestion 'complete'"},
+		},
+		{
+			name:   "a binding that names itself",
+			source: `export function read(row: { a: boolean }, pair: [boolean]): void { const { a: done } = row; const [open] = pair; }`,
+			want:   []string{"stateQuestion done", "stateQuestion open"},
+		},
+		{
+			name:   "is, has and can only as whole words",
+			source: `export const isolated = true; export const hashed = true; export const cancel = false;`,
+			want:   []string{"stateQuestion isolated", "stateQuestion hashed", "stateQuestion cancel"},
+		},
+		{
+			name:     "a component's properties interface",
+			fileName: "Button.tsx",
+			source: `export interface ButtonPropertiesInterface { loading: boolean }
+export function Button(properties: ButtonPropertiesInterface): null { return properties.loading ? null : null; }`,
+			want: []string{"stateQuestion loading"},
+		},
+		{
+			name:     "a component's inline properties, its own disabled among them",
+			fileName: "Button.tsx",
+			source:   `export const Button = (properties: { loading: boolean; disabled: boolean }): null => null;`,
+			want:     []string{"stateQuestion loading", "stateQuestion disabled"},
+		},
+		{
+			name:     "a test's untyped payload",
+			fileName: "Verifier.test.ts",
+			source:   `export const cases = [{ input: 'a', valid: true }];`,
+			want:     []string{"stateQuestion valid"},
+		},
+		{
+			name:   "a flag with no companion field is no envelope",
+			source: `export interface LookupInterface { success: boolean; count: number }`,
+			want:   []string{"stateQuestion success"},
+		},
+		{
+			name:   "an alias naming a bag's type makes no member an option",
+			source: `export interface PanelStateInterface { open: boolean; isShown: boolean } export type PanelOptionsType = PanelStateInterface;`,
+			want:   []string{"stateQuestion open"},
+		},
+	})
+}
+
+// A state's name that is a question, and a name that is no boolean, a function or a read, give nothing.
+func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:   "is, has and can",
+			source: `export const isOpen = true; export interface ListInterface { hasItems: boolean; canEdit?: boolean; is_shown: boolean }`,
+			want:   []string{},
+		},
+		{
+			name:   "names of other types",
+			source: `export const loading = 'yes'; export interface ModeInterface { open: boolean | string; done: () => boolean }`,
+			want:   []string{},
+		},
+		{
+			name:   "functions and methods are predicates",
+			source: `export function empty(): boolean { return true; } export class Box { full(): boolean { return false; } } export interface ProbeInterface { ready(): boolean }`,
+			want:   []string{},
+		},
+		{
+			name:   "a read and a write of a member",
+			source: `export function toggle(element: HTMLButtonElement): boolean { element.disabled = true; return element.hidden; }`,
+			want:   []string{},
+		},
+		{
+			name:   "a destructured member takes the member's name",
+			source: `export function read(row: { done: boolean }): boolean { const { done } = row; return done; }`,
+			want:   []string{},
+		},
+	})
+}
+
+// A member of a bag named ...Options or ...Settings, or of a parameter's inline type, names its behavior plainly.
+func TestConsistencyRequireBooleanNameReportsOptionsAskedAsQuestions(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:   "a member of an Options interface",
+			source: `export interface CopyOptionsInterface { isRecursive: boolean; overwrite: boolean }`,
+			want:   []string{"optionPlain isRecursive"},
+		},
+		{
+			name:   "a member of a Settings type and a Settings class",
+			source: `export type PoolSettingsType = { canRetry?: boolean }; export class CacheSettings { hasCache = true; }`,
+			want:   []string{"optionPlain canRetry", "optionPlain hasCache"},
+		},
+		{
+			name:   "a member of a parameter's inline type",
+			source: `export function copy(source: string, options: { isForce: boolean; deep: boolean }): string { return source; }`,
+			want:   []string{"optionPlain isForce"},
+		},
+		{
+			name:   "a member of a type literal in a bag's member",
+			source: `export interface RequestOptionsInterface { retry: { hasJitter: boolean } }`,
+			want:   []string{"optionPlain hasJitter"},
+		},
+		{
+			name:   "a parameter's inline type in a method signature",
+			source: `export interface RunnerInterface { run(options: { isDetached: boolean }): void }`,
+			want:   []string{"optionPlain isDetached"},
+		},
+		{
+			name:   "a function in a .ts file is no component",
+			source: `export function Button(properties: { isLoading: boolean }): null { return null; }`,
+			want:   []string{"optionPlain isLoading"},
+		},
+		{
+			name:     "a function with two parameters is no component",
+			fileName: "Button.tsx",
+			source:   `export function Button(properties: { isLoading: boolean }, other: number): null { return null; }`,
+			want:     []string{"optionPlain isLoading"},
+		},
+	})
+}
+
+// An option named plainly, and a component's inline properties, which are state, give nothing.
+func TestConsistencyRequireBooleanNameLeavesPlainOptions(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:   "plain members of bags",
+			source: `export interface CopyOptionsInterface { recursive: boolean } export type PoolSettingsType = { jitter?: boolean };`,
+			want:   []string{},
+		},
+		{
+			name:   "a plain member of a parameter's inline type",
+			source: `export function copy(options: { overwrite: boolean }): boolean { return options.overwrite; }`,
+			want:   []string{},
+		},
+		{
+			name:     "a component's inline properties are state",
+			fileName: "Button.tsx",
+			source:   `export function Button(properties: { isLoading: boolean }): null { return null; }`,
+			want:     []string{},
+		},
+	})
+}
+
+// A lone parameter may be plain or a question.
+func TestConsistencyRequireBooleanNameLeavesLoneParameters(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "plain, a question, inferred, or destructured under a name of its own",
+			source: `export function cloneNode(deep: boolean): void {}
+export function start(canStartAgain: boolean): void {}
+export const send = (force = false): boolean => force;
+export function read({ a: keep }: { a: boolean }): boolean { return keep; }`,
+			want: []string{},
+		},
+	})
+}
+
+// should, did and was open no boolean's name, in any position.
+func TestConsistencyRequireBooleanNameReportsRefusedWords(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{name: "a state's", source: `export const shouldRun = true;`, want: []string{"refusedWord shouldRun"}},
+		{
+			name:   "an option's",
+			source: `export interface RetryOptionsInterface { shouldJitter: boolean }`,
+			want:   []string{"refusedWord shouldJitter"},
+		},
+		{
+			name:   "a lone parameter's",
+			source: `export function retry(wasCancelled: boolean, didLoad: boolean): void {}`,
+			want:   []string{"refusedWord wasCancelled", "refusedWord didLoad"},
+		},
+		{
+			name:   "only as a whole word",
+			source: `export const wasmLoaded = true; export function load(wasmReady: boolean): void {}`,
+			want:   []string{"stateQuestion wasmLoaded"},
+		},
+	})
+}
+
+// A name declared by a library, the DOM or an External type, or one repeating a declaration judged elsewhere, gives
+// nothing; a name of ours beside it still does.
+func TestConsistencyRequireBooleanNameLeavesNamesDeclaredElsewhere(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a library's members, implemented, passed and redeclared",
+			source: `import { createClient, type ButtonAttributesInterface, type HandlerInterface } from 'client-kit';
+export class Handler implements HandlerInterface { enabled = true; }
+createClient({ url: 'x', keepalive: true });
+export interface ButtonPropertiesInterface extends ButtonAttributesInterface { disabled?: boolean }`,
+			want: []string{},
+		},
+		{
+			name: "a member added to a library's or the global scope's interface",
+			source: `declare module 'client-kit' { interface HandlerInterface { visible: boolean } }
+declare global { interface Window { debug: boolean } }
+export {};`,
+			want: []string{},
+		},
+		{
+			name:   "the DOM's members",
+			source: `export const element: Partial<HTMLButtonElement> = { disabled: true, hidden: false };`,
+			want:   []string{},
+		},
+		{
+			name:   "an External type's members",
+			source: `export interface ChargeExternalInterface { paid: boolean; refunded: boolean } export type EventExternalType = { livemode: boolean };`,
+			want:   []string{},
+		},
+		{
+			name: "a key a declared member types follows the member",
+			source: `export interface PanelStateInterface { isOpen: boolean }
+export interface CopyOptionsInterface { recursive: boolean }
+export const state: PanelStateInterface = { isOpen: true };
+export const options: CopyOptionsInterface = { recursive: true };`,
+			want: []string{},
+		},
+		{
+			name: "a key a mapped type gives follows the type",
+			source: `type RelationLoadsType = { [Relation in 'role' | 'team']?: boolean };
+export const loads: RelationLoadsType = { role: true };`,
+			want: []string{},
+		},
+		{
+			name:   "a key an index signature gives is the literal's",
+			source: `export const flags: Record<string, boolean> = { verbose: true };`,
+			want:   []string{"stateQuestion verbose"},
+		},
+		{
+			name:   "an untyped bag is state",
+			source: `export const options = { recursive: true };`,
+			want:   []string{"stateQuestion recursive"},
+		},
+		{
+			name: "a member our own base declares is judged at the base",
+			source: `export interface PanelStateInterface { open: boolean }
+export class Panel implements PanelStateInterface { open = true; }
+export interface WidePanelStateInterface extends PanelStateInterface { open: boolean }`,
+			want: []string{"stateQuestion open"},
+		},
+		{
+			name:   "a setter beside its getter",
+			source: `export class Toggle { #value = true; get on(): boolean { return this.#value; } set on(value: boolean) { this.#value = value; } }`,
+			want:   []string{"stateQuestion #value", "stateQuestion on"},
+		},
+		{
+			name:   "a shorthand key reading a judged variable",
+			source: `const loading = true; export const view = { loading };`,
+			want:   []string{"stateQuestion loading"},
+		},
+		{
+			name:   "a shorthand key reading a parameter is the literal's",
+			source: `export function wrap(force: boolean) { return { force }; }`,
+			want:   []string{"stateQuestion force"},
+		},
+		{
+			name:   "a result envelope's flag is the outcome rule's",
+			source: `export interface LookupResultInterface { success: boolean; error: string }`,
+			want:   []string{},
+		},
+	})
+}

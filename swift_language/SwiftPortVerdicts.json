@@ -288,6 +288,12 @@
         "reason": "Nexus's Assert is TypeScript's; a Swift claim is the language's own assert or precondition, which Nexus does not wrap."
     },
     {
+        "typeScriptRule": "nexus/consistency-require-boolean-name",
+        "verdict": "Port",
+        "swiftRule": null,
+        "reason": "Swift's API Design Guidelines already ask a Boolean property to read as an assertion about its receiver (isEmpty), so Kirk's two kinds hold there too; the twin waits for a census of the house's Swift, whose options are an argument label more often than a member of a bag."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-constant-casing",
         "verdict": "NotApplicable",
         "swiftRule": null,

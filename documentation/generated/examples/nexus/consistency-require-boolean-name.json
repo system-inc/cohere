@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-boolean-name",
+    "firing": {
+        "file": "subject.ts",
+        "source": "export let done = false;\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 12,
+                "endLine": 1,
+                "endColumn": 16,
+                "messageId": "stateQuestion",
+                "message": "Boolean \"done\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
+            }
+        ]
+    },
+    "clean": {
+        "file": "subject.ts",
+        "source": "export interface LookupResultInterface { success: boolean; error: string }\n"
+    },
+    "assertedMessageIds": ["optionPlain", "refusedWord", "stateQuestion"]
+}
