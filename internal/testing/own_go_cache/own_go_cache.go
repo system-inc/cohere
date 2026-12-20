@@ -51,7 +51,7 @@ const TestsGoFlags = "-buildvcs=false -trimpath"
 
 // Seal keeps the machine's Go configuration away from every go command this process starts, for this process and
 // every process it starts, which inherit it: `GOCACHE` names the tests' own cache (testsGoCache), `GOCACHEPROG` is
-// empty, `GOFLAGS` is the house's own, TestsGoFlags, and `GOENV` is off. Every test package's TestMain calls it
+// empty, `GOFLAGS` is our own, TestsGoFlags, and `GOENV` is off. Every test package's TestMain calls it
 // before its tests run, as the guard in internal/testing/guard holds, since a test never reads the machine's
 // configuration: with a runner's cache program inherited, every go command a test starts is served through it,
 // writing its own lines on go's stderr, or fails when it can't start (#kapk3mn, #v0ncj77), and a person's flags would

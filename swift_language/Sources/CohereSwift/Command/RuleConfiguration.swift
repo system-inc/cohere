@@ -17,13 +17,13 @@ import Foundation
  (`optionsRead`). Any other key, a value of the wrong type, or an option cohere-swift does not read is refused by
  name, never dropped: a setting that looks chosen and does nothing is worse than none (#4x9h976, after a
  `file-length` `max` was silently ignored). An option may only make a rule stricter, so `file-length`'s `max`
- is read at or below the house limit and refused above it, since a looser limit is an allowance.
+ is read at or below the standard limit and refused above it, since a looser limit is an allowance.
 
- Formatting is not configured here. Swift has one house format built into cohere-swift (`StandardSwiftFormat`),
+ Formatting is not configured here. Swift has one standard format built into cohere-swift (`StandardSwiftFormat`),
  so a `format` key, at the top level or in the `swift` block, is refused by name rather than read or
  ignored: a setting that looks chosen and does nothing is worse than none.
 
- When the run is handed no settings, every house rule runs at `error`. That is not the permissive default the
+ When the run is handed no settings, every rule runs at `error`. That is not the permissive default the
  TypeScript loader refuses, because every rule runs, and the note this carries says so on every run, so a
  missing config never reads as a configured clean tree. Settings handed over that cannot be read are an
  error, never a fallback to the defaults.
@@ -61,7 +61,7 @@ public struct RuleConfiguration: Equatable, Sendable {
         FileLength().name: ["max": FileLength.maximumLines]
     ]
 
-    /* The severity a rule runs at: what the config says, or `error` for a house rule the config does not mention. */
+    /* The severity a rule runs at: what the config says, or `error` for a rule the config does not mention. */
     public func severity(of ruleName: String) -> Severity {
         severities[ruleName] ?? .error
     }
@@ -88,13 +88,13 @@ public struct RuleConfiguration: Equatable, Sendable {
             guard let candidate = candidates.first else {
                 return RuleConfiguration(
                     severities: [:],
-                    note: "config: no settings were handed to cohere-swift, so every house rule ran at error",
+                    note: "config: no settings were handed to cohere-swift, so every rule ran at error",
                 )
             }
             return RuleConfiguration(
                 severities: [:],
                 note:
-                    "config: no \(candidate.lastPathComponent) beside \(definition), so every house rule ran at error, "
+                    "config: no \(candidate.lastPathComponent) beside \(definition), so every rule ran at error, "
                     + "put one at \(candidate.path) to change that",
             )
         }
@@ -139,7 +139,7 @@ public struct RuleConfiguration: Equatable, Sendable {
         guard let swiftBlock = document["swift"] else {
             return RuleConfiguration(
                 severities: [:],
-                note: "config: \(path) has no swift block, so every house rule ran at error",
+                note: "config: \(path) has no swift block, so every rule ran at error",
             )
         }
         guard let block = swiftBlock as? [String: Any] else {
@@ -219,7 +219,7 @@ public struct RuleConfiguration: Equatable, Sendable {
                 throw ReadFailure(
                     path: path,
                     reason:
-                        "\(name)'s \(key) is \(number), above the house's \(largest); an option may only make a rule stricter",
+                        "\(name)'s \(key) is \(number), above the standard \(largest); an option may only make a rule stricter",
                 )
             }
             options[key] = number
@@ -229,6 +229,6 @@ public struct RuleConfiguration: Equatable, Sendable {
 
     /* Why a format key is refused, and what to do instead. */
     static func formatKeyRefusal(named key: String) -> String {
-        "\(key) configures formatting, and Swift has one house format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the house format (StandardSwiftFormat.swift)"
+        "\(key) configures formatting, and Swift has one standard format built into cohere-swift that no project's settings change; remove the key, and bring any setting it needs to the standard format (StandardSwiftFormat.swift)"
     }
 }

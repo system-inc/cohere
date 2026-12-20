@@ -19,7 +19,7 @@ import (
 // upstream is staticcheck's own fixture for S1003, copied unchanged from simple/s1003/testdata/go1.0/
 // CheckStringsContains into testdata/src/CheckStringsContains with its golden file. The go1.0 folder sets the language
 // version of staticcheck's run, which S1003 never reads, so the fixture loads from a tree laid out by import path as
-// the house's fixtures do.
+// our fixtures do.
 const upstream = "CheckStringsContains"
 
 // fixtures is every fixture package where the original and the port agree, fixes and all: staticcheck's, and

@@ -24,7 +24,7 @@ type heldSplices struct {
 	spliced []unused_code.SplicedBodies
 }
 
-// spliceProbe is a house rule of its own that requires U1000 and keeps what U1000's result on each package says of
+// spliceProbe is a rule of our own that requires U1000 and keeps what U1000's result on each package says of
 // the bodies it spliced (unused_code.SplicedOf), in the heldSplices it returns beside it. It reports nothing, so a
 // run's findings are the same with it or without it.
 func spliceProbe() (rule.Rule, *heldSplices) {

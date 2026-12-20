@@ -127,7 +127,7 @@ func TestTheGitlinkCheckPassesARepositoryWithNoSubmodules(test *testing.T) {
 	}
 }
 
-// A worktree whose submodule is a symlink to the main checkout's, as most of the house's are made, passes the submodule
+// A worktree whose submodule is a symlink to the main checkout's, as most of ours are made, passes the submodule
 // check when that checkout is at the pin, and is refused, naming both commits, when it is not. git status refuses such
 // a worktree outright, which once read as uncommitted changes with none named (#fz6xejy).
 func TestTheSubmoduleCheckHoldsASymlinkedSubmoduleToItsPin(test *testing.T) {

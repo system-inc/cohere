@@ -92,7 +92,7 @@ const compilerBailoutPage = "import { Receipt } from '../components/Receipt';\n"
 
 // compilerBailoutRows are the rule's rows.
 var compilerBailoutRows = []compilerBailoutRow{
-	// The Todo families measured on the house's trees, each reported with upstream's reason.
+	// The Todo families measured on our trees, each reported with upstream's reason.
 	{
 		name:     "a try with a finally",
 		source:   compilerBailoutReceiptTodo,

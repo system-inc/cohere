@@ -106,9 +106,9 @@ func IsDependencyDeclaration(program Program, declaration *ast.Node) bool {
 // IsExternalContractName reports a type name that declares an outside contract: one ending in
 // `ExternalType` or `ExternalInterface`, or the alias an External kind is paired with, an IsExternalKindName name
 // and then `Type`, as `BaseRpcCallExternalKindType = 'request'` reads the wire's kind of call. `ExternalKindType`
-// alone is the alias of a kind of the house's. Such a type writes down a shape whose spelling someone outside the
-// house decides, a JSON API, a device's protocol, a file format, so the rules about names leave its members'
-// spellings alone. The type's own name is still the house's, and is judged as any other.
+// alone is the alias of a kind of the project's. Such a type writes down a shape whose spelling someone outside the
+// project decides, a JSON API, a device's protocol, a file format, so the rules about names leave its members'
+// spellings alone. The type's own name is still the project's, and is judged as any other.
 func IsExternalContractName(name string) bool {
 	kindName, isAlias := strings.CutSuffix(name, "Type")
 	return strings.HasSuffix(name, "ExternalType") || strings.HasSuffix(name, "ExternalInterface") ||
@@ -131,7 +131,7 @@ const ExternalKindSuffix = "ExternalKind"
 // IsExternalKindName reports a kind's name that ends in ExternalKindSuffix after a word of its own, the name that says
 // its keys and values are another system's spellings. nexus/consistency-no-uppercase-initialism leaves such a kind's
 // members, and the name ends in `Kind`, the role suffix nexus/consistency-require-type-suffix asks of a kind, so one
-// spelling satisfies both. `ExternalKind` alone names no outside system's thing, so it is a kind of the house's.
+// spelling satisfies both. `ExternalKind` alone names no outside system's thing, so it is a kind of the project's.
 func IsExternalKindName(name string) bool {
 	return len(name) > len(ExternalKindSuffix) && strings.HasSuffix(name, ExternalKindSuffix)
 }
@@ -150,7 +150,7 @@ func IsExternalKindName(name string) bool {
 // `as const` assertion. So a key nested in `Schema.array(Schema.object({...})).nullable()` is the contract's,
 // and so is a key of `HttpMethodExternalKind = { GET: 'GET' } as const`, while a function or arrow the
 // initializer holds ends the walk, an assertion to a type ends it, and a key the initializer reaches by calling a
-// function declared elsewhere is that function's, judged as any other. The const's own name is the house's and is
+// function declared elsewhere is that function's, judged as any other. The const's own name is the project's and is
 // judged.
 //
 // It reads syntax alone, so a rule without the checker can ask it of a member it holds.
@@ -225,8 +225,8 @@ func isExternalValueMember(member *ast.Node) bool {
 }
 
 // IsDeclaredByAContract reports whether any declaration of symbol is a contract's. A contract is a shape
-// whose spelling someone outside the house decides: a dependency's declaration (IsDependencyDeclaration),
-// or a member of a type the house names `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, or of
+// whose spelling someone outside the project decides: a dependency's declaration (IsDependencyDeclaration),
+// or a member of a type the project names `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, or of
 // a schema or a kind it names `...ExternalSchema` or `...ExternalKind` (IsExternalContractMember). "External"
 // names those suffixes alone, and "contract" both kinds. A rule about
 // names asks this of a property it reached through the checker, an inherited member or a constituent's,

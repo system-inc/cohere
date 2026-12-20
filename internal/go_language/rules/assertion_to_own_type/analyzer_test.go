@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for S1040, copied unchanged from
 // simple/s1040/testdata/go1.0/CheckSameTypeTypeAssertion into testdata/src/CheckSameTypeTypeAssertion. It has no
 // golden file, since S1040 suggests no fix. The go1.0 folder sets the language version of staticcheck's run, which
-// S1040 never reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// S1040 never reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckSameTypeTypeAssertion"
 
 // Every `//@ diag(...)` note the upstream fixture holds, the port reports on the same line with a message the note

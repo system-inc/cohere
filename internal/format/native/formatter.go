@@ -15,12 +15,12 @@ type Formatter struct {
 	Options format_options.Options
 }
 
-// standardOptions reads the house options once: the block is compiled into the binary, so every read gives the same.
+// standardOptions reads the standard options once: the block is compiled into the binary, so every read gives the same.
 var standardOptions = sync.OnceValues(format_options.StandardOptions)
 
-// FormatStandard is the house format of a file a program writes, named by its path so its printer is chosen as the
+// FormatStandard is the standard format of a file a program writes, named by its path so its printer is chosen as the
 // format phase chooses it. A generator writes through it, so what it writes is what the format check reads as
-// formatted, and a regeneration leaves the tree as it was (#4wjhppw). The house options, never a resolution from
+// formatted, and a regeneration leaves the tree as it was (#4wjhppw). The standard options, never a resolution from
 // the directory the generator happens to run in, so the same inputs give the same bytes wherever it runs.
 func FormatStandard(fileName string, text []byte) ([]byte, error) {
 	options, standardOptionsError := standardOptions()
@@ -29,7 +29,7 @@ func FormatStandard(fileName string, text []byte) ([]byte, error) {
 	}
 	formatted, formatError := Formatter{Options: options}.Format(fileName, string(text))
 	if formatError != nil {
-		return nil, fmt.Errorf("formatting %s in the house format: %w", fileName, formatError)
+		return nil, fmt.Errorf("formatting %s in the standard format: %w", fileName, formatError)
 	}
 	return []byte(formatted), nil
 }

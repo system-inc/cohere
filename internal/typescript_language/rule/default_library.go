@@ -467,7 +467,7 @@ func IsDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 // IsExportOfModuleImplementedElsewhere reports whether a declaration is exported from an ambient module
 // declaration, `declare module 'shop/http' { export interface HttpRequest {} }`, whose module no source
 // file of this program implements: a runtime, a host or a package provides it. Programs import its
-// exports by that module's name, so their spelling is the module's API, and a house convention for the
+// exports by that module's name, so their spelling is the module's API, and our convention for the
 // repository's own types does not reach it.
 //
 // It is the third case of one question, whether a name is someone else's surface. A lib file declares

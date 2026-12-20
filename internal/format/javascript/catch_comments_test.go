@@ -9,7 +9,7 @@ import (
 // A comment between a block's `}` and the `catch` or `finally` after it, or ending the `catch (error) {` line,
 // stays where it was written (#nfrvjes). The fork moves it into the next block's first line, where a
 // `cohere-disable-next-line` meant for the catch line covers the block's first statement instead. Each fixture
-// is written in the house format, so it formats to itself, and formatting that again changes nothing.
+// is written in the standard format, so it formats to itself, and formatting that again changes nothing.
 var catchCommentFixtures = []struct {
 	name   string
 	source string

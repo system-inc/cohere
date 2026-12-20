@@ -30,8 +30,8 @@
 // What it leaves alone, and why: a function's (value, ok) or (value, error) results, which are Go's idiom for this and
 // not a field set; an interface's methods; and a struct type spelled inline, in a var, a composite literal, a slice's
 // element or a function's result, as the twins leave an inline object type or tuple alone, since none of them is a
-// declaration a reader looks the shape up by. Go spells the acronym OK, which the twins' list does not hold and the
-// house spells Ok, so a field named OK is a miss. A type parenthesized in its declaration is not the bare literal and
+// declaration a reader looks the shape up by. Go spells the acronym OK, which the twins' list does not hold and we
+// spell Ok, so a field named OK is a miss. A type parenthesized in its declaration is not the bare literal and
 // is not read, as in both twins. The TypeScript rule's allowedTypeNames option has no counterpart, as in the Swift
 // port.
 //

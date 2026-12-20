@@ -22,7 +22,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), upstream)
 }
 
-// Over staticcheck's fixture and the house's two parity modules, the one older than Go 1.18 with a file tagged newer
+// Over staticcheck's fixture and our two parity modules, the one older than Go 1.18 with a file tagged newer
 // and the one newer with a file tagged older, holding the shapes the pattern accepts and refuses and the slices that
 // do and do not convert, the original and the port find the same findings.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {

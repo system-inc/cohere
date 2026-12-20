@@ -16,8 +16,8 @@ import (
 /*
  * Which options a directory is formatted with.
  *
- * Zero config is the house stack, our format included (Kirk, 2026-10-04, #bfxz13m): a tree with no
- * Cohere.ts, or settings that never say how to format, formats with the house block that
+ * Zero config applies the detected sets and the standard format (Kirk, 2026-10-04, #bfxz13m): a tree with no
+ * Cohere.ts, or settings that never say how to format, formats with the standard block that
  * cohere:typescript carries. A project going its own way sets a `format` block in its own settings,
  * applied over Prettier's defaults, so `{}` means Prettier's defaults.
  *
@@ -27,7 +27,7 @@ import (
  *
  * So this resolves from the Cohere.ts at the root of the repository the directory is in, the one that
  * governs it for every language (#r1wsj43), and follows its `extends` chain as the lint loader does. A
- * repository that keeps none formats with the house, never with a parent repository's options, and a
+ * repository that keeps none formats with the standard format, never with a parent repository's options, and a
  * Cohere.ts in a folder between is refused by name. Outside every repository the nearest Cohere.ts walking
  * up still governs, since there is no boundary to stop at. Prettier config left behind in its old place is
  * refused wherever the walk meets it, whatever it says: cohere reads format options from Cohere.ts
@@ -74,7 +74,7 @@ type Resolution struct {
 	// FormatIgnore is the format block's `ignore` list: paths no repository formats, written once in the
 	// Nexus tier beside the options. Each pattern reads as a line of an ignore file does. Declared says
 	// the block has the key at all, which is what retires Structure's PrettierIgnoreDefaults and a
-	// project's .prettierignore: once the house list exists, the old files may only agree with it.
+	// project's .prettierignore: once the format ignore list exists, the old files may only agree with it.
 	FormatIgnore         []string
 	FormatIgnoreDeclared bool
 
@@ -175,7 +175,7 @@ func chainOf(path string) (Resolution, error) {
 }
 
 // NexusTierSetName is the Nexus tier as the rule set cohere carries. Every set extends it, and its
-// format block is the house format, what zero config formats with.
+// format block is the standard format, what zero config formats with.
 const NexusTierSetName = settings_file.SetPrefix + "typescript"
 
 // isNexusTier reports whether a chain source is the Nexus tier, the set every chain of ours reaches.
@@ -192,7 +192,7 @@ func isNexusTier(source string) bool {
 //
 // Outside them (Kirk, 2026-10-04, #bfxz13m), the project goes its own way: the most derived file of
 // the chain with a `format` block decides, applied over Prettier's defaults, and its `ignore` is the
-// house list when it has one. A chain with no block formats the house way, the block cohere:typescript
+// format ignore list when it has one. A chain with no block formats in the standard format, the block cohere:typescript
 // carries, whether or not the chain names that set.
 //
 // The chain is read by the lint loader's own ReadLayers rather than by a second walk of `extends` here,
@@ -307,7 +307,7 @@ func StandardOptions() (Options, error) {
 	return resolution.Options, nil
 }
 
-// standardResolution is the house format and ignore list, from the block cohere:typescript carries: what
+// standardResolution is the standard format and ignore list, from the block cohere:typescript carries: what
 // zero config formats with. It names no Source, since no settings file chose it.
 func standardResolution() (Resolution, error) {
 	contents, sourceContentsError := settings_chain.SourceContents(NexusTierSetName)
@@ -321,7 +321,7 @@ func standardResolution() (Resolution, error) {
 	block, present := settings["format"]
 	if !present {
 		return Resolution{}, fmt.Errorf(
-			"%s carries no \"format\" block, so cohere has no house format",
+			"%s carries no \"format\" block, so cohere has no standard format",
 			NexusTierSetName,
 		)
 	}
@@ -329,7 +329,7 @@ func standardResolution() (Resolution, error) {
 	if blockResolutionError != nil {
 		return Resolution{}, blockResolutionError
 	}
-	// The house always declares its list, an empty one included, so the walk never treats zero config as
+	// The standard block always declares its list, an empty one included, so the walk never treats zero config as
 	// a chain that forgot to say.
 	resolution.FormatIgnoreDeclared = true
 	return resolution, nil
@@ -506,7 +506,7 @@ func applyFormatBlock(path string, raw json.RawMessage, over Options) (Options, 
 		value := block[key]
 		blockKey, known := blockKeyNamed(key)
 		if known && blockKey.Decode == nil {
-			// The house ignore list rides in the format block but is no printing option: resolveChain
+			// The format ignore list rides in the format block but is no printing option: resolveChain
 			// reads it.
 			continue
 		}

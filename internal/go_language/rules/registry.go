@@ -301,10 +301,10 @@ var typeFree = map[string]bool{
 // stylecheckRuledOn is the ST checks ruled on for cohere, from a census of what each found in cohere's own
 // code. ST1016 is among them although staticcheck leaves it off by default.
 //
-// Ruled off: ST1003, whose initialisms (`ID`, `JSON`) contradict the house's `Id` and `Json` and whose
-// underscores are this repository's package names, ST1005, and ST1015, whose default-in-the-middle finding is the
-// house rule cohere-go/consistency-require-default-last's, so one misplaced default would be two findings (and
-// ST1015 also accepts a default first, which the house rule does not).
+// Ruled off: ST1003, whose initialisms (`ID`, `JSON`) contradict our `Id` and `Json` and whose
+// underscores are this repository's package names, ST1005, and ST1015, whose default-in-the-middle finding is our
+// own rule cohere-go/consistency-require-default-last's, so one misplaced default would be two findings (and
+// ST1015 also accepts a default first, which our own rule does not).
 //
 // Off until ruled: ST1000, ST1020, ST1021 and ST1022, the form of package and exported declarations'
 // comments, and ST1023, a declared type the right-hand side would infer. Comment form and declared types
@@ -591,13 +591,13 @@ func All() []rule.Rule {
 		// (honnef.co/go/tools@v0.8.1 lintcmd/lint.go:264): code is unused only if it is unused in every build.
 		MergeIfAll: true,
 	})
-	// The house rules come last, each from its own package, which holds its name, origin and analyzer
+	// Our own rules come last, each from its own package, which holds its name, origin and analyzer
 	// together so the registry restates none of them.
 	registered = append(registered, Own()...)
 	return registered
 }
 
-// Own is every house rule, in the order the registry lists them after the ported ones.
+// Own is every rule of our own, in the order the registry lists them after the ported ones.
 func Own() []rule.Rule {
 	return []rule.Rule{
 		concurrency_no_buffered_wait_delay.Rule,

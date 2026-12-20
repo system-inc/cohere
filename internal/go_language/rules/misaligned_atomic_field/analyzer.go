@@ -1,6 +1,6 @@
 // Package misaligned_atomic_field is staticcheck's SA1027, the address of a struct field that is not 64-bit aligned
-// given to one of sync/atomic's 64-bit functions on a 32-bit platform, ported onto staticcheck_call, the house's
-// translation of the callcheck framework the original rides.
+// given to one of sync/atomic's 64-bit functions on a 32-bit platform, ported onto staticcheck_call, our translation
+// of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1027/sa1027.go, whose rules it keeps
 // and whose message it reports word for word over the same range, the address argument's expression. The platform is
@@ -8,7 +8,7 @@
 // original asserts the shape of the field's struct and panics should the representation hand it another; the port
 // asserts with a check and judges nothing there, a shape the representation never builds. The registry runs the port in
 // the original's place, under its name, and the original stays only as the oracle: the parity tests beside this file
-// run both over staticcheck's own fixture and the house's, on 32-bit and 64-bit platforms. staticcheck_call departs
+// run both over staticcheck's own fixture and ours, on 32-bit and 64-bit platforms. staticcheck_call departs
 // from callcheck only on calls sync/atomic's functions are never part of, as testdata/src/differences records, and the
 // two differ in one place. In a generic function's own body, a field placed after one sized by a type parameter has no
 // offset, and go/types panics when the original asks for one: its Offsetsof asks Alignof of the type parameter, which

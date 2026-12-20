@@ -22,7 +22,7 @@ var consistencyRequireSeparatedFolderWordsText = policy.MessageOf(
 // after a lowercase letter or an acronym's end: serviceTypes, ProfileImages and URLSession separate their words by
 // case, and whether a folder should be kebab-case is a casing question, not this rule's. A split takes the separator
 // the folder already uses between two parts, by case where it separates them by case, and a hyphen where it uses
-// none, since every multi-word folder in the house's TypeScript trees that uses no capitals is spelled with hyphens
+// none, since every multi-word folder in our TypeScript trees that uses no capitals is spelled with hyphens
 // (net-worth, sign-in, social-media), and a Next.js route folder is a URL segment, where the hyphen is the web's
 // separator.
 var typeScriptFolderSpelling = folder_words.Spelling{Separators: "-_", Joiner: "-", CaseSeparates: true}

@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA4019, copied unchanged from
 // staticcheck/sa4019/testdata/go1.1/CheckDuplicateBuildConstraints into testdata/src/CheckDuplicateBuildConstraints.
 // The go1.1 folder sets the language version of staticcheck's run, which SA4019 never reads, so the fixture loads from
-// a tree laid out by import path as the house's fixtures do; its constraints name go1.1, which every release satisfies,
+// a tree laid out by import path as our fixtures do; its constraints name go1.1, which every release satisfies,
 // so the file builds.
 const upstream = "CheckDuplicateBuildConstraints"
 

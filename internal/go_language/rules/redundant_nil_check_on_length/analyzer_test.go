@@ -50,7 +50,7 @@ func TestPortMatchesOriginal(test *testing.T) {
 		slices.Concat(upstreamPackages, parityPackages)...)
 }
 
-// The pattern looks through doubled parentheses, a shape the house's testdata cannot hold, since its guard holds
+// The pattern looks through doubled parentheses, a shape our testdata cannot hold, since its guard holds
 // testdata to gofmt, which folds them to one pair, so the fixture is kept as testdata/unformatted/unformatted.go.txt
 // and written out as Go into a tree of the test's own.
 func TestPortMatchesOriginalWhereGofmtWouldRewrite(test *testing.T) {

@@ -11,7 +11,7 @@ import (
 
 // upstream is staticcheck's own fixture for SA1007, copied unchanged from staticcheck/sa1007/testdata/go1.0/CheckURLs
 // into testdata/src/CheckURLs. The go1.0 folder sets the language version of staticcheck's run, which no part of
-// SA1007 reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// SA1007 reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckURLs"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

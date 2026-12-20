@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "5f693a1f6d4a7ad941d9e9beeeae1ee879655c1c4b83841d22f4c55457650ad0"
+    static let sourceDigest = "485437ba3cbb6a077c5f4a005c248b6dc6f61e563e20c117a2f49b240213c2c3"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -260,7 +260,7 @@ enum RuleMessages {
             Message(
                 id: "handRolledDelayDoCatch",
                 text:
-                    #"This do/catch around Task.sleep, with nothing in the catch, is the house's Task.sleepUnlessCancelled written out by hand: Task.sleep throws only CancellationError, so the catch does nothing but let the pause end early when the task is cancelled, which is all the primitive does. Write await Task.sleepUnlessCancelled with the same duration (declared once per project, in Task+SleepUnlessCancelled.swift, taking for: or nanoseconds:), so the pause reads as a plain pause and the one place that says why cancellation is let go says it for every call."#,
+                    #"This do/catch around Task.sleep, with nothing in the catch, is Task.sleepUnlessCancelled written out by hand: Task.sleep throws only CancellationError, so the catch does nothing but let the pause end early when the task is cancelled, which is all the primitive does. Write await Task.sleepUnlessCancelled with the same duration (declared once per project, in Task+SleepUnlessCancelled.swift, taking for: or nanoseconds:), so the pause reads as a plain pause and the one place that says why cancellation is let go says it for every call."#,
             )
         }
     }
@@ -357,7 +357,7 @@ enum RuleMessages {
             Message(
                 id: "utilsFileName",
                 text:
-                    #"File name "\#(fileName)" holds "\#(word)", which names nothing in particular, so the file collects whatever has no other home. Name the file for what it holds, or at the least spell the word "\#(replacement)", as the house spells it in a folder's name."#,
+                    #"File name "\#(fileName)" holds "\#(word)", which names nothing in particular, so the file collects whatever has no other home. Name the file for what it holds, or at the least spell the word "\#(replacement)", as we spell it in a folder's name."#,
             )
         }
     }

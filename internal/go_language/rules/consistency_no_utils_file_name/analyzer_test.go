@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
+// The registry's entry is well formed and its name fits our naming scheme, so the rule reaches a finding line as a
 // name a reader can look up.
 func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
@@ -22,7 +22,7 @@ func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 
 // The flagged fixtures carry a // want on the first line of each file the rule must report, at the file's start: a
 // name that is the word, one holding it after an underscore, a test file, whose _test is set aside, and the word
-// capitalized, whose house spelling keeps its case. The allowed fixtures prove the rule stays quiet on the house
+// capitalized, whose spelling of ours keeps its case. The allowed fixtures prove the rule stays quiet on our
 // spelling, on a name that runs the word into another, and on a file named for what it holds; the generated and
 // third_party fixtures, on names that are not the project's.
 func TestAnalyzer(test *testing.T) {

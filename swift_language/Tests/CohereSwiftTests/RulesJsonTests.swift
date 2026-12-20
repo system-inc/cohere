@@ -57,8 +57,8 @@ struct RulesJsonTests {
     }
 
     /*
-     The file's text: four-space JSON, one key per line in the row's order, which is the house format the format
-     check at cohere's root holds it to (#4wjhppw), so a regeneration leaves the file as it is. A house row has no
+     The file's text: four-space JSON, one key per line in the row's order, which is the standard format the format
+     check at cohere's root holds it to (#4wjhppw), so a regeneration leaves the file as it is. A row of our own rules has no
      `upstreamName` key at all, as the brief the Go reader is written against says.
      */
     static func rendered(_ rows: [Row]) throws -> String {
@@ -120,7 +120,7 @@ struct RulesJsonTests {
         }
     }
 
-    /* A port names the check it ports, and a house rule names none. */
+    /* A port names the check it ports, and one of our own rules names none. */
     @Test func aRuleHasAnUpstreamNameExactlyWhenItIsAPort() {
         for rule in Self.declaredRows() {
             #expect((rule.origin == .own) == (rule.upstreamName == nil), "\(rule.name)")

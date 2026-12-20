@@ -13,7 +13,7 @@ import (
 
 // typeScriptPinMerge commits a TypeScript at a fresh pin in a repository of its own, records that pin as the merge's
 // gitlink on main, and returns the pin and the repository that alone holds it. Nothing is copied into the job's tree,
-// as a Mac's runner copies no `.git` there, so the job's TypeScript.git borrows the history's store and the house's.
+// as a Mac's runner copies no `.git` there, so the job's TypeScript.git borrows the history's store and ours.
 func typeScriptPinMerge(test *testing.T, fixture *integrateJobFixture) (string, string) {
 	test.Helper()
 	source := filepath.Join(test.TempDir(), "TypeScript")

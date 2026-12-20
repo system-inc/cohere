@@ -150,7 +150,7 @@ func runRules(test *testing.T, options Options, rules ...rule.Rule) *Result {
 	return result
 }
 
-// ownRule is analyzer as a house rule named for it.
+// ownRule is analyzer as a rule of our own named for it.
 func ownRule(analyzer *analysis.Analyzer) rule.Rule {
 	return rule.Rule{Name: rule.Namespace + "test-" + analyzer.Name, Origin: rule.OriginOwn, Analyzer: analyzer}
 }
@@ -634,7 +634,7 @@ func TestRulesThatCannotBeTiedToTheirFindingsAreRefused(test *testing.T) {
 	}
 }
 
-// A house rule's finding in a generated file is withheld and counted, the same rule's finding in a file written by
+// A finding of our own rules in a generated file is withheld and counted, the same rule's finding in a file written by
 // hand is kept, and a rule ported from vet keeps its finding in the generated file, since a vet finding there is
 // still a bug in what ships.
 func TestAnOwnRuleIsWithheldFromGeneratedFilesAndAPortedRuleIsNot(test *testing.T) {

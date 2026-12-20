@@ -274,10 +274,10 @@ func TestConcurrencyTestsAreFoundByNameAndFile(test *testing.T) {
 	}
 }
 
-// goroutineStartersDirectory is the package whose exported functions are the house's ways to start goroutines.
+// goroutineStartersDirectory is the package whose exported functions are our ways to start goroutines.
 var goroutineStartersDirectory = filepath.Join("..", "..", "internal", "go_language", "bounded")
 
-// skippersDirectories are the packages whose exported functions are the house's ways for a test to skip: the needs a
+// skippersDirectories are the packages whose exported functions are our ways for a test to skip: the needs a
 // test states (needs.Tool, OptIn, NoRace, Platform), cgo translation's requirement, and a tree test's gate
 // (tree_gate.SkipUnlessOpen), closed in every -race run.
 var skippersDirectories = []string{

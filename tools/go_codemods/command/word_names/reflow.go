@@ -1,6 +1,6 @@
 package main
 
-// A comment line a respelling pushes past the house's 120 columns. The line wrap after a pass settles code, not
+// A comment line a respelling pushes past our 120 columns. The line wrap after a pass settles code, not
 // prose, so a respelled citation that lengthens its line would leave a long-line finding the pass created. The
 // pass reflows such a paragraph itself: from the line the respelling made too long to the paragraph's end, the
 // words are filled back to the limit, and every line before it stays as it was. A paragraph is a run of plain
@@ -19,7 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
 
-// maximumColumns is the house's line limit, a tab counted as tabColumns.
+// maximumColumns is our line limit, a tab counted as tabColumns.
 const (
 	maximumColumns = 120
 	tabColumns     = 4

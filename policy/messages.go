@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 )
 
-// The house rules' message text, one file per idea: a rule and its twin in the other language, or a
-// lone house rule. Each language renders its findings from these files, so the same idea reads the same in
+// Our own rules' message text, one file per idea: a rule and its twin in the other language, or a
+// lone rule of our own. Each language renders its findings from these files, so the same idea reads the same in
 // Go and Swift, and a fix to the wording lands once (#xd6f0n6, under #s05t0hs).
 //
 // A file holds the rules it speaks for, by language, and their messages by id. The id is one for both

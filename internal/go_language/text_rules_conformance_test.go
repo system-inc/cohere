@@ -6,8 +6,8 @@ package go_language
 // through settings.Load and configureRules, which this package keeps unexported.
 //
 // Each case runs as cohere-go runs a project: a module of its own on disk, loaded and type-checked by
-// load.Packages, and linted by check.Run. So the adapter sees what cohere-go reports, cohere-go's drop of a
-// house rule's findings in a file go/ast.IsGenerated accepts included (check.go, generatedFiles). Whether that
+// load.Packages, and linted by check.Run. So the adapter sees what cohere-go reports, cohere-go's drop of
+// our own rules' findings in a file go/ast.IsGenerated accepts included (check.go, generatedFiles). Whether that
 // drop is right is a separate cohere-go question, for @system_cohere_go (textrules-decisions.md, "Whole-file drop
 // in Go"); this adapter measures it rather than ruling on it, and a case whose findings it drops fails its verdict,
 // so the drop can't pass a case as clean.

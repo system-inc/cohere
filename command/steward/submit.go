@@ -53,7 +53,7 @@ const (
 
 // submitFetchArguments are the fetch of what the preflight merges onto (preflightOnlyOntoRefs), pruned so a group the
 // queue dropped isn't kept as a base. It is the one network read besides the push and gh. It never recurses into a
-// submodule: most of the house's worktrees link TypeScript to another checkout, which git refuses to fetch into
+// submodule: most of our worktrees link TypeScript to another checkout, which git refuses to fetch into
 // ("expected submodule path 'TypeScript' not to be a symbolic link", submit's first run on its own head), and the
 // preflight copies each submodule's pin from this repository's own checkout of it, never from a fetch. The queue's
 // groups are taken as GitHub holds them, forced: GitHub writes a pull request's group again when it is queued again,

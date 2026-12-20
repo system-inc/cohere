@@ -24,7 +24,7 @@ func CamelWords(name string) []string {
 	return append(words, string(runes[start:]))
 }
 
-// WordCased writes a name's word as the house writes it: an initialism as any other word (`CSS` after the
+// WordCased writes a name's word as we write it: an initialism as any other word (`CSS` after the
 // first word is `Css`), and the first word lowered whole.
 func WordCased(word string, index int) string {
 	if index == 0 {

@@ -79,8 +79,8 @@ func TestNoUnsafeNegationFires(test *testing.T) {
 
 // The clean cases carry the two distinctions this rule turns on.
 //
-// The first is parenthesisation of the left operand, and it is the case that punishes the house
-// reflex. `(!a) in b` is already unambiguous: the author wrote the parentheses to say the negation
+// The first is parenthesisation of the left operand, and it is the case that punishes
+// our reflex. `(!a) in b` is already unambiguous: the author wrote the parentheses to say the negation
 // applies to `a` alone, and reporting it would be telling them their explicit grouping is a
 // mistake. Our AST keeps a ParenthesizedExpression node there, so the kind check declines it with
 // no paren logic at all, and `ast.SkipParentheses` (which ten rules in this package reach for)

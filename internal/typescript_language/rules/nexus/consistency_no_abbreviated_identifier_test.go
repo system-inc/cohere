@@ -1668,9 +1668,9 @@ const abbreviatedSchemaPrelude = `interface Built { optional(): Built; nullable(
 // (#y6z69s2). So a key of an object literal anywhere in its initializer is the contract's spelling: in a
 // nested object, an array's element, an array literal, under `.nullable().optional()`, and in the
 // argument of a `.merge({...})` onto another schema. The walk climbs through the expressions a schema
-// is built from and no others, so a function the initializer holds or calls is the house's own code,
+// is built from and no others, so a function the initializer holds or calls is the project's own code,
 // judged as any other, and so is the const's own name and a look-alike suffix. Each quiet row follows
-// its reporting twin, the same shape under a house name.
+// its reporting twin, the same shape under a name of the project's own.
 func TestConsistencyNoAbbreviatedIdentifierLeavesExternalSchemaKeysAlone(test *testing.T) {
 	test.Parallel()
 	shape := `Schema.object({ maxResults: Schema.number(), ` +
@@ -1681,14 +1681,14 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalSchemaKeysAlone(test *t
 		want         []string
 	}{
 		{
-			"control, a schema of the house's own",
+			"control, a schema of the project's own",
 			`const SearchSchema = ` + shape + `;`,
 			[]string{"maxResults", "itemMs", "choiceMs"},
 		},
 		{"an External schema's keys at every depth", `const SearchExternalSchema = ` + shape + `;`, nil},
 		{"an exported External schema", `export const SearchExternalSchema = ` + shape + `;`, nil},
 		{
-			"control, a merge onto a schema of the house's own",
+			"control, a merge onto a schema of the project's own",
 			`const BoundsSchema = RangeSchema.merge({ min: Schema.number(), max: Schema.number() });`,
 			[]string{"min", "max"},
 		},
@@ -1768,9 +1768,9 @@ func abbreviatedExternalContractFiles(source string) map[string]string {
 }
 
 // An External type, one whose name ends in `ExternalType` or `ExternalInterface`, writes down a spelling
-// someone outside the house decides, so its members are not judged at any depth of its shape, and a
+// someone outside the project decides, so its members are not judged at any depth of its shape, and a
 // member another type restates from it by extending, intersecting or picking is not judged either
-// (#84dm6sr). Each quiet row has a reporting twin where the same shape is the house's own, or where the
+// (#84dm6sr). Each quiet row has a reporting twin where the same shape is the project's own, or where the
 // name only looks External, so the silence is shown to come from the suffix rather than from the words.
 // The rule judges no property read, and a literal key a type declares is judged at that declaration,
 // so a read through an External type and a literal typed by one are quiet with no code of their own;
@@ -1789,14 +1789,14 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			nil,
 		},
 		{
-			"control, the same shape as the house's own",
+			"control, the same shape as the project's own",
 			`interface SearchShape { maxResults: number; timestampMs: number; ` +
 				`nested: { pageMs: number; items: { itemMs: number }[] }; fetchMs(callback: { resultMs: number }): void }`,
 			[]string{"maxResults", "timestampMs", "pageMs", "itemMs", "fetchMs", "resultMs"},
 		},
 		{"an External type alias", `type SearchExternalType = { maxResults: number } | { timestampMs: number };`, nil},
 		{
-			"control, a type alias of the house's own",
+			"control, a type alias of the project's own",
 			`type SearchType = { maxResults: number } | { timestampMs: number };`,
 			[]string{"maxResults", "timestampMs"},
 		},
@@ -1816,7 +1816,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			`type ctxExternalType = { maxResults: number };`,
 			[]string{"ctxExternalType"},
 		},
-		// The suffix is the house's and the name before it the house's choice, so `Impl` in it is judged (#ftpcgxt).
+		// The suffix is ours and the name before it the project's choice, so `Impl` in it is judged (#ftpcgxt).
 		{
 			"an External interface's own name holding Impl is judged",
 			`interface FooImplExternalInterface { maxResults: number }`,
@@ -1829,7 +1829,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			nil,
 		},
 		{
-			"control, a read through the house's own interface",
+			"control, a read through the project's own interface",
 			`interface SearchShape { maxResults: number } declare const search: SearchShape; const total = search.maxResults;`,
 			[]string{"maxResults"},
 		},
@@ -1840,7 +1840,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			nil,
 		},
 		{
-			"control, a literal typed by the house's own interface",
+			"control, a literal typed by the project's own interface",
 			`interface SearchShape { maxResults: number; timestampMs: number } ` +
 				`const search: SearchShape = { maxResults: 5, timestampMs: 1 };`,
 			[]string{"maxResults", "timestampMs"},
@@ -1852,7 +1852,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			[]string{"ownMs"},
 		},
 		{
-			"control, an interface extending the house's own",
+			"control, an interface extending the project's own",
 			`interface SearchShape { maxResults: number } interface Narrow extends SearchShape { maxResults: number; ownMs: number }`,
 			[]string{"maxResults", "maxResults", "ownMs"},
 		},
@@ -1863,7 +1863,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			[]string{"ownMs"},
 		},
 		{
-			"control, an intersection with the house's own",
+			"control, an intersection with the project's own",
 			`interface SearchShape { maxResults: number } type Combined = SearchShape & { maxResults: number; ownMs: number };`,
 			[]string{"maxResults", "maxResults", "ownMs"},
 		},
@@ -1875,7 +1875,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			[]string{"ownMs"},
 		},
 		{
-			"control, a member picked from the house's own",
+			"control, a member picked from the project's own",
 			`interface SearchShape { maxResults: number; timestampMs: number } ` +
 				`type Narrow = Pick<SearchShape, 'maxResults'> & { maxResults: number; ownMs: number }; ` +
 				`declare const narrow: Narrow; const total = narrow.maxResults; const literal: Narrow = { maxResults: 1, ownMs: 2 };`,
@@ -1894,12 +1894,12 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			[]string{"itemMs"},
 		},
 		{
-			"a type parameter's constraint is the house's own",
+			"a type parameter's constraint is the project's own",
 			`type SearchExternalType<Value extends { ownMs: number }> = { value: Value; pageMs: number };`,
 			[]string{"ownMs"},
 		},
 		{
-			"a variable's type literal is the house's own",
+			"a variable's type literal is the project's own",
 			`const search: { maxResults: number } = { maxResults: 5 };`,
 			[]string{"maxResults"},
 		},
@@ -1935,7 +1935,7 @@ func abbreviatedImplementationFiles(source string) map[string]string {
 	}
 }
 
-// `impl` is short for implementation, and the house names an interface with the `Interface` suffix so the class
+// `impl` is short for implementation, and we name an interface with the `Interface` suffix so the class
 // implementing it takes the plain name, so a name holding it is told to drop it, with no fix and no spelling to rename
 // to, since `OrmDatabaseImplementation` would be as wrong (#ftpcgxt). The words that only hold its letters read clean,
 // as does a dependency's name this file only reads. Each row names the text every finding covers, in order.

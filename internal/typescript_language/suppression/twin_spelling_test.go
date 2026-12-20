@@ -11,11 +11,11 @@ func twinSpelling(named string, ruleName string) bool {
 	return named == "nexus/no-use-before-define" && ruleName == "no-use-before-define"
 }
 
-// A directive may name a rule by the id ESLint runs it under in a house repo, the Nexus twin of a core
+// A directive may name a rule by the id ESLint runs it under in one of our repositories, the Nexus twin of a core
 // rule, and cohere honors it as naming the core rule it pairs with (#004vj72).
 //
 // ESLint matches a directive by exact id, and where Nexus' twin replaces a core rule only the twin's id
-// silences it, so a house directive has to be twin-spelled. cohere registers the core id, and the rule
+// silences it, so a directive of ours has to be twin-spelled. cohere registers the core id, and the rule
 // declares the twin as its alias, so one spelling works in both linters. The core spelling keeps working
 // too: cohere ships to users with no Nexus, whose core-spelled directives must not change meaning.
 func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing.T) {

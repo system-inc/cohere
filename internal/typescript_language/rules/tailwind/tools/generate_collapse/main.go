@@ -203,7 +203,7 @@ func familySignature(families []family) string {
 
 // verifiedSystem is one design system CollapseFamilies was re-measured against: its entry point, and its registry's
 // size, written on a line of their own under it, since a path from the repository's root and its counts together
-// pass the house's 120 columns.
+// pass our 120 columns.
 type verifiedSystem struct {
 	entryPoint string
 	counts     string
@@ -705,7 +705,7 @@ var CollapseFamilies = []CollapseFamily{
 			fmt.Sprintf("RequiresLogicalToPhysical: %t", entry.RequiresLogicalToPhysical),
 		}
 		oneLine := "{" + strings.Join(fields, ", ") + "},"
-		// The tab and the family. One whose line would pass the house's limit, an absorption of two long roots
+		// The tab and the family. One whose line would pass our line limit, an absorption of two long roots
 		// such as `-backdrop-hue-rotate`, is written a field to a line, which gofmt keeps and aligns.
 		if consistency_no_long_line.TabColumns+utf8.RuneCountInString(oneLine) <= consistency_no_long_line.Limit {
 			fmt.Fprintf(&buffer, "\t%s\n", oneLine)

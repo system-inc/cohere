@@ -583,7 +583,7 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 
 // An object type's keys follow our casing unless the type says it is another system's, by a name ending in
 // `ExternalInterface` or `ExternalType` (#dfmvbkt). A key is judged at any depth of a type, bare or quoted,
-// and each quiet row has a reporting twin in the house's own type or a look-alike name.
+// and each quiet row has a reporting twin in the project's own type or a look-alike name.
 func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
@@ -883,8 +883,8 @@ func TestConsistencyRequireIdentifierCasingRenamesWhatTheFileOwns(test *testing.
 
 // A method signature of an External type, one whose name ends in `ExternalType` or `ExternalInterface`,
 // at any depth of its shape, is the outside contract's spelling, so its casing is not judged (#84dm6sr).
-// Each quiet row has a reporting twin with the house's own type or a look-alike name, and the External
-// type's own name and a parameter of its method are still the house's to spell.
+// Each quiet row has a reporting twin with the project's own type or a look-alike name, and the External
+// type's own name and a parameter of its method are still the project's to spell.
 func TestConsistencyRequireIdentifierCasingLeavesExternalContractMethodsAlone(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
@@ -897,7 +897,7 @@ func TestConsistencyRequireIdentifierCasingLeavesExternalContractMethodsAlone(te
 			nil,
 		},
 		{
-			"control, the same shape as the house's own",
+			"control, the same shape as the project's own",
 			"interface StatusShape { get_status(): string; nested: { read_value(): void }[] }\n",
 			[]string{"get_status", "read_value"},
 		},
@@ -909,7 +909,7 @@ func TestConsistencyRequireIdentifierCasingLeavesExternalContractMethodsAlone(te
 		},
 		{"a look-alike ending in External", "interface MyExternal { get_status(): string }\n", []string{"get_status"}},
 		{
-			"an External type's own name and a method's parameter are the house's",
+			"an External type's own name and a method's parameter are the project's",
 			"interface Status_ExternalInterface { get_status(status_code: number): string }\n",
 			[]string{"Status_ExternalInterface", "status_code"},
 		},

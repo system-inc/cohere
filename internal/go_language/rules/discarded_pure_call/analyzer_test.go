@@ -26,7 +26,7 @@ import (
 // upstream is staticcheck's own fixture for SA4017, copied unchanged from
 // staticcheck/sa4017/testdata/go1.0/CheckSideEffectFreeCalls into testdata/src/CheckSideEffectFreeCalls, its test file
 // included. The go1.0 folder sets the language version of staticcheck's run, which SA4017 never reads, so the fixture
-// loads from a tree laid out by import path as the house's fixtures do.
+// loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckSideEffectFreeCalls"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

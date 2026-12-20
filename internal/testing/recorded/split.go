@@ -15,7 +15,7 @@ import (
 const PartLimit = 50_000
 
 // lineLimit is the most compact bytes a container is written in on one line of a part before it is opened onto
-// a line per member, so a part reads in review a record to a line, as the house's answers files do.
+// a line per member, so a part reads in review a record to a line, as our answers files do.
 const lineLimit = 1000
 
 // splitPartName is a part's file name under a split document's directory, its number in the one group.

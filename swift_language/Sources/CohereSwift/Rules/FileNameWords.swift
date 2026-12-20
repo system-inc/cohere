@@ -8,7 +8,7 @@ import Foundation
  A name is read in three steps, as Go reads it:
    - What a tool reads off the name is set aside: the `.swift` extension.
    - A name nobody inside the package chose is never judged: a generated file's (`Name.generated.swift`, the
-     house's marker), and one SwiftPM reads by its exact spelling, `Package.swift`, a version-specific
+     our marker), and one SwiftPM reads by its exact spelling, `Package.swift`, a version-specific
      `Package@swift-6.0.swift`, and `main.swift`.
    - What is left is cut into words: each run of ASCII letters, cut again before a capital that follows a lowercase
      letter and before the last capital of a run that a lowercase letter follows, the parts
@@ -19,7 +19,7 @@ import Foundation
  (`foreignFolders`, Go's `foreignFolders` word for word).
  */
 enum FileNameWords {
-    /* What the house puts between a generated file's name and `.swift`. */
+    /* What we put between a generated file's name and `.swift`. */
     static let generatedMarker = "generated"
 
     /* The stems SwiftPM reads by their exact spelling. */
@@ -68,7 +68,7 @@ enum FileNameWords {
             .map { words[$0] }
     }
 
-    /* The house spelling for a `util` or `utils` word, in its letters' casing: Go's `UtilitiesReplacement`. */
+    /* Our spelling for a `util` or `utils` word, in its letters' casing: Go's `UtilitiesReplacement`. */
     static func utilitiesReplacement(for word: String) -> String {
         if word == word.uppercased() {
             return "UTILITIES"

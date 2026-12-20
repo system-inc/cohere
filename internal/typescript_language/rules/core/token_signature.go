@@ -1,7 +1,7 @@
 // Package core ports ESLint's own core rules, the ones that guard JavaScript rather than any
 // convention of ours.
 //
-// These rules carry no house style. They catch code that reads as a mistake in any codebase: a
+// These rules carry no style of ours. They catch code that reads as a mistake in any codebase: a
 // switch arm that can never run, a binding whose scope is wider than its initialization, a catch
 // that does nothing but hand the error back. Porting them here rather than leaving them to a
 // JavaScript linter is the whole point of the tool, since a rule living inside the checker costs

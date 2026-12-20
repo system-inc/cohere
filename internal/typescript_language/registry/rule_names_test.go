@@ -53,7 +53,7 @@ var knownNamespaces = map[string]bool{
 //
 // A plugin rule must carry its plugin's namespace; an ESLint core rule must carry none, because
 // upstream has none. Today that is 272 namespaced against 146 bare, and both halves are correct:
-// the shape of a name is decided by what upstream calls it, never by a house preference for one
+// the shape of a name is decided by what upstream calls it, never by our preference for one
 // form. Anything else is the inconsistency this guard exists to catch.
 //
 // This test once lived beside the parity suite and was argued in its terms, because a namespaced

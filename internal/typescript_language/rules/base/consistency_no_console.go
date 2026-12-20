@@ -74,7 +74,7 @@ import (
 //
 // Console calls are exempt in tests, in every language (Kirk, 2026-11-06, #4b337jk): a test's output
 // is read by the person running it and never ingested, so none of the trace budget above is spent. Test
-// material is the house's notion, `test_material.IsTestMaterial`: a `.Test` name before any TypeScript or
+// material is our notion, `test_material.IsTestMaterial`: a `.Test` name before any TypeScript or
 // JavaScript script extension (`Thing.Test.ts`, `Thing.Test.tsx`, `Thing.Test.js`) or Adamic's
 // `Thing.Test.a`, a scenes file, and any file in a `tests` folder below the project root, fixtures and
 // helpers alike (Kirk, Dec 18), the same one `base/consistency-no-bare-throw` exempts by. Go's twin

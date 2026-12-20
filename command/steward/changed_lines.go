@@ -27,7 +27,7 @@ var wholeFileRules = []string{"fix", "format"}
 var diffHunkNewSide = regexp.MustCompile(`^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,([0-9]+))? @@`)
 
 // readChangedLines reads the lines commit, a landing's merge, changes against its first parent in repository. Each
-// option that config could turn is named, so a house's diff settings never change what is read: no external diff or
+// option that config could turn is named, so a machine's diff settings never change what is read: no external diff or
 // text conversion, no color, the a/ and b/ prefixes, and renames found, so a file the merge moves keeps main's lines
 // as main's.
 func readChangedLines(repository string, commit string) (changedLines, error) {

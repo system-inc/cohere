@@ -82,7 +82,7 @@ func resolvedTemporaryDirectory(test *testing.T) string {
 	return temporary
 }
 
-// goInDirectory is cmd/go's search.InDir as go1.27.4 writes it (search.go:549), renamed to the house's words, with
+// goInDirectory is cmd/go's search.InDir as go1.27.4 writes it (search.go:549), renamed to our words, with
 // str.TrimFilePathPrefix's test for a match folded into hasFilePathPrefix and Windows' volume names left out: whether
 // go reads path as under directory, which is the only line it hashes.
 func goInDirectory(path string, directory string) bool {

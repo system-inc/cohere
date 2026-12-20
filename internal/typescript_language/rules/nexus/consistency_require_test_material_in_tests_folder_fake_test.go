@@ -157,9 +157,9 @@ export const read = Test.case('fakes') + testFake() + networkStub;`,
 	}
 }
 
-// Nexus's Test module ships fakes that build every house's tests, so a fake in it, at any depth, is its product: the
+// Nexus's Test module ships fakes that build every project's tests, so a fake in it, at any depth, is its product: the
 // module is the folder holding the file `@nexus/source/test/Test` resolves to. A folder named `test` that holds no
-// Test is judged as any folder is, so a house's own `source/test/FakeClock.ts` is reported.
+// Test is judged as any folder is, so a project's own `source/test/FakeClock.ts` is reported.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesNexussTestModulesFakes(test *testing.T) {
 	test.Parallel()
 
@@ -167,7 +167,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesNexussTestModulesFakes
 	rule_testing.ExpectClean(test, runTestPlacement(test, files, "source/test/TestFake.ts"))
 	rule_testing.ExpectClean(test, runTestPlacement(test, files, "source/test/simulated-network/NetworkStub.ts"))
 
-	// The same files with Test imported by a relative path, which names no module, are a house's own `test/`.
+	// The same files with Test imported by a relative path, which names no module, are a project's own `test/`.
 	relative := maps.Clone(files)
 	relative["source/test/tests/TestFake.Test.ts"] = `import { Test } from '../Test';
 import { testFake } from '../TestFake';

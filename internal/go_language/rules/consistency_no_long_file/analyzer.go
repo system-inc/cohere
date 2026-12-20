@@ -1,14 +1,14 @@
 // Package consistency_no_long_file is cohere-go's rule that a file holds at most 2,000 lines.
 //
 // The size of a file is what a reader pays for: a file past the limit is one no reader can hold whole, and it has
-// seams in it to split along. The limit is the house max-lines and cohere-swift's file-length, and lines are counted
+// seams in it to split along. The limit is our max-lines and cohere-swift's file-length, and lines are counted
 // the way both count them and an editor shows them: every line, comments and blank lines included, with a final
 // newline ending the last line rather than starting another. A comment is part of what a reader holds, and a count
 // that skipped comments would reward moving explanation out of the file.
 //
 // The finding covers the lines past the limit, from the start of the first one over to the end of the file, which is
 // what a split has to move out. A file whose base name has the `*.generated.*` shape, such as SecretKey.generated.ts
-// or schema.generated.go, gets no finding whatever its length or header: the name is the house's mark of a file a
+// or schema.generated.go, gets no finding whatever its length or header: the name is our mark of a file a
 // generator writes, and its size is the generator's to keep, not a reader's to split. cohere-go's separate drop of a
 // file go/ast.IsGenerated accepts still applies on top of this.
 //
@@ -41,7 +41,7 @@ const maximumOption = "max"
 // generated_long.go, is not the mark.
 const generatedNamePattern = "*.generated.*"
 
-// defaultLimit is the house limit, Kirk's ruling of 2026-10-03 (#r3hfpe8), shared with cohere-swift's file-length.
+// defaultLimit is the standard limit, Kirk's ruling of 2026-10-03 (#r3hfpe8), shared with cohere-swift's file-length.
 const defaultLimit = 2000
 
 // NewAnalyzer builds the rule's analyzer with a flag set of its own. The rule reads its max option from the
@@ -57,9 +57,9 @@ func NewAnalyzer() *analysis.Analyzer {
 			"runs only beside a departure in the settings that says why.",
 		Run: run,
 	}
-	// A repository may hold its files to fewer lines than the house does, or to more, so the limit is the max option.
-	// A looser limit departs from a ruling, so cohere-go runs it only where the settings state a departure with a
-	// reason, which it learns from the value's Loosens. The value is refused below one when it is set, so a bad
+	// A repository may hold its files to fewer lines than the standard limit, or to more, so the limit is the max
+	// option. A looser limit departs from a ruling, so cohere-go runs it only where the settings state a departure with
+	// a reason, which it learns from the value's Loosens. The value is refused below one when it is set, so a bad
 	// setting fails the run's configuration rather than this rule.
 	limit := lineLimit(defaultLimit)
 	analyzer.Flags.Var(&limit, maximumOption, "the most lines a file may hold, 1 or more; above 2000 needs a "+
@@ -78,7 +78,7 @@ var tooManyLinesMessage = policy.MessageOf(Name, "tooManyLines")
 // LimitOf is the max option of analyzer, the most lines the rule lets a file hold as the settings configure it, read
 // the way the rule's run reads it, so the fix phase's long-line wrap and the rule never disagree on the limit.
 // NewAnalyzer is the only way the rule's analyzer is built, but an analyzer assembled some other way has no limit of
-// its own, so it runs at the house limit.
+// its own, so it runs at the standard limit.
 func LimitOf(analyzer *analysis.Analyzer) int {
 	option := analyzer.Flags.Lookup(maximumOption)
 	if option == nil {

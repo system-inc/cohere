@@ -165,7 +165,7 @@ func TestAWholeRunAfterANarrowedOneFindsWhatTheNarrowedRunSavedAsADependency(tes
 	root := excludedModule(test, map[string]string{
 		"inside/inside.go": "// Package inside reports through outside.\npackage inside\n\n" +
 			"import \"example.com/value/outside\"\n\n// Run reports.\nfunc Run() { outside.Report() }\n",
-		"outside/outside.go": "// Package outside holds one line past the house limit.\npackage outside\n\n" +
+		"outside/outside.go": "// Package outside holds one line past the standard limit.\npackage outside\n\n" +
 			"// Report reports nothing, and its comment runs past the limit, which the long-line rule finds" +
 			strings.Repeat(" and finds", 4) + ".\nfunc Report() {}\n",
 	})

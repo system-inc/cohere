@@ -84,7 +84,7 @@ var (
 // augmentations are silent. So are the members of an External type, one whose name ends in
 // `ExternalType`, `ExternalInterface` or `ExternalKindType`, at any depth of its declared shape, along with a
 // member another type restates from one by extending or intersecting it: the type writes down a spelling someone
-// outside the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
+// outside the project decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
 // the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
 // it builds (#y6z69s2), and so is a key of an External kind, `HttpMethodExternalKind = { ... } as const`. A key of
 // a schema's object literal is silent where the interface the schema's check is annotated to declares it,
@@ -599,10 +599,10 @@ func abbreviatedContextDeclaresProperty(
 
 // A key an index signature gives has no member of its own to sit in an External type's shape, so
 // rule.IsInExternalContractType never reaches it, and a literal typed `Record<string, LocaleInterface>` would report
-// a locale code someone outside the house chose. The External type says it instead (#8q4bfg9): a literal's key is
+// a locale code someone outside the project chose. The External type says it instead (#8q4bfg9): a literal's key is
 // the contract's when its contextual type, or an alternative of it, is an alias whose name is External, as
 // `type LocaleTableExternalType = Record<string, LocaleInterface>` is, or when the index signature that gives the key
-// sits in an External type's shape. The same Record unaliased, or an alias of a name of the house's own, is judged.
+// sits in an External type's shape. The same Record unaliased, or an alias of a name of the project's own, is judged.
 func abbreviatedExternalContextKey(ruleContext rule.Context, contextual *checker.Type, name string) bool {
 	if contextual == nil || rule.IsUnresolvedType(contextual) {
 		return false

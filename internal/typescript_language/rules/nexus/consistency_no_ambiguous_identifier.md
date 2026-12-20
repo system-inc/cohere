@@ -2,7 +2,7 @@
 
 |                        |                                      |
 | ---------------------- | ------------------------------------ |
-| Plugin                 | Nexus house rule, `nexus`            |
+| Plugin                 | Our own Nexus rule, `nexus`          |
 | Auto-fixable           | no; the suggestion is in the message |
 | Needs type information | no                                   |
 
@@ -16,7 +16,7 @@ carries the reasoning.
 ## External types
 
 A type alias or interface whose name ends in `ExternalType` or `ExternalInterface` declares an outside
-contract, a shape whose spelling someone outside the house decides (#84dm6sr). A member anywhere in its
+contract, a shape whose spelling someone outside the project decides (#84dm6sr). A member anywhere in its
 declared shape is the contract's name and is not judged: `interface SearchExternalInterface { q(): string }`
 passes.
 

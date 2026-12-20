@@ -13,7 +13,7 @@ import (
 // simple/s1030/testdata/go1.0/CheckBytesBufferConversions and go1.9/CheckBytesBufferConversions into testdata/src
 // under the same two folders, since the two fixtures share one folder name. The go1.N folder sets the language version
 // of staticcheck's run, which S1030 never reads, gating nothing, so the fixtures load from a tree laid out by import
-// path as the house's fixtures do, where the aliases of the go1.9 one type-check under the newest language.
+// path as our fixtures do, where the aliases of the go1.9 one type-check under the newest language.
 var upstreams = []string{"go1.0/CheckBytesBufferConversions", "go1.9/CheckBytesBufferConversions"}
 
 // fixtures is every fixture package the tree holds where the original and the port agree, fixes and all:

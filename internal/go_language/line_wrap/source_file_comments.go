@@ -18,7 +18,7 @@ var exampleOutput = regexp.MustCompile(`(?i)^[[:space:]]*(unordered )?output:`)
 
 // ProseComment reports whether a comment-only line is a prose line a reflow may touch: `// ` then a word, not
 // a directive, not a doc-comment code block (`//\t` or `//` with extra spaces), not a list item, not a heading,
-// not a marker line. It is exported so every reflow in the house (word_names' after a respelling, as well as this
+// not a marker line. It is exported so every reflow we do (word_names' after a respelling, as well as this
 // package's) reads a paragraph the same way and none of them can join a marker line into one.
 func ProseComment(comment string) bool {
 	if !strings.HasPrefix(comment, "// ") || len(comment) < 4 {
@@ -32,10 +32,10 @@ func ProseComment(comment string) bool {
 		!exampleOutput.MatchString(comment[3:]) && !ruleMarker(comment[3:])
 }
 
-// ruleMarker reports whether a comment line's text, after its `// `, opens with a marker a house rule reads, taken
-// from the rules' own list rather than from the shape markerWord guesses at, so `Not parallel:` and
-// `Not a machine path:`, which open with a word and no colon, are refused as surely as `Ignored:`. A paragraph joined
-// into one, or a marker reflowed onto two lines, would leave the rule no longer seeing it.
+// ruleMarker reports whether a comment line's text, after its `// `, opens with a marker one of our own rules reads,
+// taken from the rules' own list rather than from the shape markerWord guesses at, so `Not parallel:` and `Not a
+// machine path:`, which open with a word and no colon, are refused as surely as `Ignored:`. A paragraph joined into
+// one, or a marker reflowed onto two lines, would leave the rule no longer seeing it.
 func ruleMarker(text string) bool {
 	return slices.ContainsFunc(marker.All, func(known string) bool { return strings.HasPrefix(text, known) })
 }

@@ -60,7 +60,7 @@ reports. Only the marker itself: an empty interface extending `DeclarationInterf
 reports as any empty interface with a supertype does, unless `allowInterfaces: 'with-single-extends'`
 lets it stand. The fixture is `TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty` (#9epwj86).
 
-## Where the house sets differ from upstream's default
+## Where our sets differ from upstream's default
 
 `cohere:system-inc/structure` and `cohere:system-inc/base` set `allowInterfaces:
 'with-single-extends'`, upstream's own option, so an interface extending one type with no members of

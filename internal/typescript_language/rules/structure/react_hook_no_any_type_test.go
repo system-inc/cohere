@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// This rule has no upstream corpus on either side. It is a house rule Kirk asked for directly, so
+// This rule has no upstream corpus on either side. It is one of our own rules, which Kirk asked for directly, so
 // every fixture below was written from reasoning about our own code rather than imported from a
 // reference implementation, which makes this a weaker artifact than a ported rule with an imported
 // floor. The next reader should know which kind they are holding.
@@ -97,10 +97,10 @@ export function Widget() {
 			want: []string{"reactHookNoAnyType"},
 		},
 		{
-			// House style. The import is written and looks correct; the module does not resolve, so
+			// Our style. The import is written and looks correct; the module does not resolve, so
 			// `React` is `any` and every member access off it is too. This is the shape a stale
 			// `@types` package or a half-resolving path mapping produces.
-			name: "the namespaced house style with react unresolvable",
+			name: "the namespaced style of ours with react unresolvable",
 			source: `import React from 'react';
 export function Widget() {
     const [count, setCount] = React.useState(0);
@@ -184,7 +184,7 @@ func TestReactHookAnyTypeStaysSilent(test *testing.T) {
 	}{
 		{
 			// The whole point of the rule: a file whose React types are real reports nothing.
-			name: "house style with react resolvable",
+			name: "our style with react resolvable",
 			source: `import React from 'react';
 export function Widget() {
     const [count, setCount] = React.useState(0);

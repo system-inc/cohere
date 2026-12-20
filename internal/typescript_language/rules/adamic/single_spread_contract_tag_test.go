@@ -61,8 +61,8 @@ func TestSingleSpreadContractTagNamesItsMarker(test *testing.T) {
 }
 
 // TestNoHiddenKeyWriteLeavesTheExactTagToSingleSpread: no-hidden-key-write reads the tag nowhere and reports none, so
-// a house running both gets one finding for one tag, and a house running it alone fails closed: no rule trusts what the
-// tag claims, so there is nothing for it to guard (#6bjfem3).
+// a project running both gets one finding for one tag, and a project running it alone fails closed: no rule trusts what
+// the tag claims, so there is nothing for it to guard (#6bjfem3).
 func TestNoHiddenKeyWriteLeavesTheExactTagToSingleSpread(test *testing.T) {
 	test.Parallel()
 	const source = "interface Facts {\n\t/** @exact */\n\treadonly shape: { readonly a: number };\n}\n" +

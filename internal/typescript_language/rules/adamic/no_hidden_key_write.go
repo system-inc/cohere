@@ -197,7 +197,7 @@ const (
  * A fresh target holds no checked value yet and stays unreported, as for any key.
  *
  * Only the marker declares a property exact. A doc tag, a bare `@exact` on the property, is read by no rule, so no
- * rule trusts a value it calls exact and there is no checked value for this one to guard: a house running this rule
+ * rule trusts a value it calls exact and there is no checked value for this one to guard: a project running this rule
  * without adamic/single-spread fails closed. The tag is adamic/single-spread's to report (#6bjfem3), and this rule
  * leaves it alone, so one tag is one finding.
  *

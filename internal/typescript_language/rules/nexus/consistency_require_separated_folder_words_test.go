@@ -28,7 +28,7 @@ func TestConsistencyRequireSeparatedFolderWordsFires(test *testing.T) {
 		{"/project/source/profileimages-leaf/Thing.tsx", "profileimages-leaf", "profile-images-leaf"},
 		{"/project/source/text_formatoptions/Thing.ts", "text_formatoptions", "text_format_options"},
 		{"/project/source/imessagebridge/Thing.ts", "imessagebridge", "imessage-bridge"},
-		// A house word splits whole where it runs together with another word.
+		// An added word splits whole where it runs together with another word.
 		{"/project/source/protocols/datagramsocket/Thing.ts", "datagramsocket", "datagram-socket"},
 		{
 			"/project/source/serviceTypesprofileimages/Thing.ts",
@@ -75,7 +75,7 @@ func TestConsistencyRequireSeparatedFolderWordsStaysSilent(test *testing.T) {
 	cases := []string{
 		"/project/source/workspace/Thing.ts",
 		"/project/source/changelog/Thing.ts",
-		// A house word, RFC 768's datagram, which the lists lack.
+		// An added word, RFC 768's datagram, which the lists lack.
 		"/project/source/protocols/datagram/DatagramNativeAdapter.ts",
 		"/project/source/format-options/Thing.ts",
 		"/project/source/format_options/Thing.ts",

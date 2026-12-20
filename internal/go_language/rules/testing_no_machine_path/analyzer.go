@@ -5,8 +5,8 @@
 // A literal that only looks like a home path, such as the input to a function that trims one, says so where a reader
 // will see it.
 //
-// Its marker is read as every house rule reads one: the marker opens a comment line, spelled as written, and a comment
-// trailing the code on the line above a statement speaks for that line alone.
+// Its marker is read as every rule of our own reads one: the marker opens a comment line, spelled as written, and a
+// comment trailing the code on the line above a statement speaks for that line alone.
 package testing_no_machine_path
 
 import (

@@ -16,7 +16,7 @@ import SwiftSyntax
    use in the file (an extension of a different type, or a sibling type, may read it), which needs more than
    one declaration's syntax to prove. SwiftLint draws the same line.
  - `fileprivate extension`. SwiftLint checks extensions only with `validate_extensions`, off by default, so
-   the house default leaves the spelling of an extension's access to its author.
+   our default leaves the spelling of an extension's access to its author.
  Where we differ from SwiftLint is the fix only. SwiftLint replaces the whole modifier, so its fix turns a
  top-level `fileprivate(set) var` into `private var`, which also narrows the getter and breaks readers in
  other files. This rule replaces the keyword token alone.

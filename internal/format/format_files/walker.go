@@ -207,8 +207,9 @@ func newWalker(root string, handles func(fileName string) bool, listing gitignor
 	return newWalkerGovernedBy(root, root, handles, listing)
 }
 
-// newWalkerGovernedBy is newWalker with its ignore layers, the house list and ignorePatterns, read from the settings
-// governing governing, a directory at or above root, rather than root's own: git's rules are still root's repository's.
+// newWalkerGovernedBy is newWalker with its ignore layers, the format ignore list and ignorePatterns, read from the
+// settings governing governing, a directory at or above root, rather than root's own: git's rules are still root's
+// repository's.
 func newWalkerGovernedBy(
 	root string,
 	governing string,

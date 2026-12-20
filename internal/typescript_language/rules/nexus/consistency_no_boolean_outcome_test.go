@@ -30,17 +30,17 @@ func TestConsistencyNoBooleanOutcomeFires(test *testing.T) {
 			"isError alone with a message",
 			"export interface CallResult {\n    isError: boolean;\n    message: string;\n}\n",
 		},
-		// The rule keeps no list of third-party envelopes, so a house name carrying every one of
-		// Cloudflare v4's four fields is the house's shape until its owner names it External.
+		// The rule keeps no list of third-party envelopes, so a name of the project's own carrying every one of
+		// Cloudflare v4's four fields is the project's shape until its owner names it External.
 		{
-			"cloudflare's four fields under a house name",
+			"cloudflare's four fields under a name of the project's own",
 			"export interface R2CloudflareApiResponseInterface {\n    success: boolean;\n    errors: unknown;\n" +
 				"    messages: unknown;\n    result: unknown;\n}\n",
 		},
-		// The External name escapes the type it names, so a house type with an External one in a field is
-		// still the house's.
+		// The External name escapes the type it names, so a type of the project's own with an External one in a field
+		// is still the project's.
 		{
-			"a house name holding an External type",
+			"a name of the project's own holding an External type",
 			"export interface SyncResult {\n    success: boolean;\n    error: string;\n    payload: PayloadExternalType;\n}\n",
 		},
 	}
@@ -83,8 +83,8 @@ func TestConsistencyNoBooleanOutcomeStaysSilent(test *testing.T) {
 			outcomeFile,
 			"export interface QueryResult {\n    isError: boolean;\n    isLoading: boolean;\n    error: string;\n}\n",
 		},
-		// An External name says someone outside the house decides the shape. Each body is one the fires
-		// table reports under a house name.
+		// An External name says someone outside the project decides the shape. Each body is one the fires
+		// table reports under a name of the project's own.
 		{
 			"an External interface with a flag and a companion",
 			outcomeFile,
@@ -152,7 +152,7 @@ func TestConsistencyNoBooleanOutcomeHoldsGeneratedFilesToTheRule(test *testing.T
 	}
 }
 
-// A declaration file the house writes is the house's. A real run never lints a file under node_modules, so
+// A declaration file the project writes is the project's. A real run never lints a file under node_modules, so
 // a check that counted every declaration file as a dependency's would only ever silence one of these.
 func TestConsistencyNoBooleanOutcomeJudgesAProjectsOwnDeclarationFile(test *testing.T) {
 	test.Parallel()

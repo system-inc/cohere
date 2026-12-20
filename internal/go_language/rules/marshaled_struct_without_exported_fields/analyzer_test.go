@@ -18,7 +18,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0")
 }
 
-// Over staticcheck's fixture module and the house's two, the original and the port find the same findings. The parity
+// Over staticcheck's fixture module and our two, the original and the port find the same findings. The parity
 // module holds every function judged and the shapes staticcheck's representation builds an argument or a call in more
 // than one way, and the generated module holds generated files and line directives pointing across.
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {

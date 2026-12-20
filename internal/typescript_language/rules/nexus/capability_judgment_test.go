@@ -99,7 +99,7 @@ func expectFixedProgramTypeChecks(test *testing.T, files map[string]string, subj
 	}
 }
 
-// expectImportRulesAccept shows a fix's import lands where the house's import rules take it: the fixed file's names
+// expectImportRulesAccept shows a fix's import lands where our import rules take it: the fixed file's names
 // are in the order nexus/consistency-require-sorted-named-imports wants, and
 // structure/consistency-require-organized-imports finds it organized when organized is true. One that is not, a file
 // whose section the organized fix rewrites anyway, comes back clean under both after that one rewrite, so the fix

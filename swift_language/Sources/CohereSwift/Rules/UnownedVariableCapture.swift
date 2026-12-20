@@ -6,7 +6,7 @@ import SwiftSyntax
 
  `unowned` is a force unwrap of a reference. It asserts the object outlives every use, and when that is
  wrong the process crashes (`unowned`, `unowned(safe)`) or reads freed memory (`unowned(unsafe)`), the same
- unchecked assertion the house forbids as `!`. The repair is `weak`, with a `guard let` that says what
+ unchecked assertion we forbid as `!`. The repair is `weak`, with a `guard let` that says what
  happens when the object is gone. Report only, no fix, because choosing that behavior is the point.
 
  Matches SwiftLint's `unowned_variable_capture` on capture lists, including `unowned(unsafe)`, which it also

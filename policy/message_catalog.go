@@ -29,7 +29,7 @@ func (catalog *MessageCatalog) addFiles(files fs.FS) error {
 		return globError
 	}
 	if len(names) == 0 {
-		return fmt.Errorf("no message files, so no house rule could render a finding")
+		return fmt.Errorf("no message files, so none of our own rules could render a finding")
 	}
 	for _, name := range names {
 		data, readFileError := fs.ReadFile(files, name)

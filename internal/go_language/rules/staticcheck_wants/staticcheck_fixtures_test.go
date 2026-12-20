@@ -22,7 +22,7 @@ const staticcheckDiagnosticNotes = 1204
 // sa5012DiagnosticNotes is how many diag notes sa5012's fixture holds, counted apart from this reader.
 const sa5012DiagnosticNotes = 16
 
-// Every note in the fixtures of staticcheck v0.8.1's checks, the ones the house ports, reads, but sa5012's, whose fact
+// Every note in the fixtures of staticcheck v0.8.1's checks, the ones we port, reads, but sa5012's, whose fact
 // notes are refused, and the reader finds every diag note there is.
 func TestReadReadsStaticchecksFixtures(test *testing.T) {
 	test.Parallel()
@@ -92,7 +92,7 @@ func TestReadWithFactsReadsStaticchecksFixtures(test *testing.T) {
 	}
 }
 
-// staticchecksFixtures is every testdata folder of staticcheck's checks the house ports, in the release go.mod
+// staticchecksFixtures is every testdata folder of staticcheck's checks we port, in the release go.mod
 // requires.
 func staticchecksFixtures(test *testing.T) []string {
 	test.Helper()

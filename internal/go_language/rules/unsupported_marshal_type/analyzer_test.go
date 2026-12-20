@@ -13,7 +13,7 @@ import (
 // upstreamPackages are staticcheck's own fixture for SA1026, copied unchanged from staticcheck/sa1026/testdata into
 // testdata/src, its two folders one package of the same name each, so each keeps its version folder as the first
 // element of its import path. The version folder sets the language version of staticcheck's run, which no part of
-// SA1026 reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// SA1026 reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 var upstreamPackages = []string{"go1.0/CheckUnsupportedMarshal", "go1.18/CheckUnsupportedMarshal"}
 
 // staticcheck's fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

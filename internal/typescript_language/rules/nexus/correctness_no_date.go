@@ -108,7 +108,7 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // its path and its text, are the rule's program fingerprint.
 //
 // So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates.
-// cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A house whose Dates Kirk's time
+// cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A project whose Dates Kirk's time
 // redo (#7hzpn92) has not yet brought to InstantType turns it off in its own Cohere.ts, with why under `departures`.
 // The library sets turn it off with why (library_sets.Offs) until the redo's wave moves the library's code, since a
 // library keeps no settings file to say its own debt in.

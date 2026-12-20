@@ -24,7 +24,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
+// The registry's entry is well formed and its name fits our naming scheme, so the rule reaches a finding line as a
 // name a reader can look up.
 func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
@@ -36,7 +36,7 @@ func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	}
 }
 
-// At the house limit, the flagged fixture of 2,001 lines carries a want at the start of its last line, and
+// At the standard limit, the flagged fixture of 2,001 lines carries a want at the start of its last line, and
 // analysistest fails on a finding no want expects as much as on a want nothing found, so the allowed and lookalike
 // fixtures prove the rule stays quiet on a file of exactly 2,000 lines ending in a newline, one of 2,000 with no
 // final newline, and a short file a //line directive numbers past the limit.
@@ -75,7 +75,7 @@ func TestLimitRefusesWhatIsNotALineCount(test *testing.T) {
 	}
 }
 
-// With max set to 3,000, a file of 2,100 lines, past the house limit, is clean and its neighbour of 3,001 is flagged
+// With max set to 3,000, a file of 2,100 lines, past the standard limit, is clean and its neighbour of 3,001 is flagged
 // at its 3,001st, so a looser limit is taken and moves the finding with it as a stricter one does. Whether the
 // settings give a reason for it is cohere-go's check, not this rule's.
 func TestAnalyzerWithALooserLimit(test *testing.T) {
@@ -88,8 +88,8 @@ func TestAnalyzerWithALooserLimit(test *testing.T) {
 }
 
 // The max option takes a looser limit as it takes a stricter one, and its value says by its own type which it is: a
-// limit above the house's 2,000 loosens and names the house limit, and the house limit itself and anything below it
-// does not, so cohere-go asks for a departure for 2,001 and 3,000 alone.
+// limit above the standard 2,000 loosens and names the standard limit, and the standard limit itself and anything below
+// it does not, so cohere-go asks for a departure for 2,001 and 3,000 alone.
 func TestLimitSaysWhetherItLoosens(test *testing.T) {
 	test.Parallel()
 	for text, wantLoosens := range map[string]bool{"1": false, "1500": false, "2000": false, "2001": true,
@@ -110,7 +110,7 @@ func TestLimitSaysWhetherItLoosens(test *testing.T) {
 			test.Errorf("a limit of %s loosens %t, want %t", text, loosening.Loosens(), wantLoosens)
 		}
 		if standard := loosening.StandardValue(); standard != "2000" {
-			test.Errorf("the house value reads %s, want 2000", standard)
+			test.Errorf("the standard value reads %s, want 2000", standard)
 		}
 	}
 }
@@ -125,7 +125,7 @@ func TestAnalyzerExemptsAGeneratedName(test *testing.T) {
 
 // The finding runs from the start of the first line over the limit to the end of the file, the offset of its last
 // byte as written, which the wants above can't see, since analysistest matches a want by its line alone. Both a file
-// at the house limit and one at a stricter limit end there.
+// at the standard limit and one at a stricter limit end there.
 func TestFindingRunsToTheEndOfTheFile(test *testing.T) {
 	test.Parallel()
 	stricter := consistency_no_long_file.NewAnalyzer()
@@ -197,7 +197,7 @@ func TestLineCountIsTheParsedLineTable(test *testing.T) {
 
 // Reports answers as the rule's run does: a file past the limit is reported, one at it is not, and a file past it
 // whose base name has the `*.generated.*` shape is not, while the word alone in a name is no exemption. LimitOf reads
-// the limit the max option set on the analyzer, and the house limit from an analyzer with no such option.
+// the limit the max option set on the analyzer, and the standard limit from an analyzer with no such option.
 func TestReportsAndLimitOfAreTheRulesJudgment(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
@@ -224,7 +224,7 @@ func TestReportsAndLimitOfAreTheRulesJudgment(test *testing.T) {
 		test.Errorf("the limit set to 50 reads %d", limit)
 	}
 	if limit := consistency_no_long_file.LimitOf(&analysis.Analyzer{Name: "bare"}); limit != 2000 {
-		test.Errorf("an analyzer with no max option reads %d, want the house's 2000", limit)
+		test.Errorf("an analyzer with no max option reads %d, want the standard 2000", limit)
 	}
 }
 

@@ -75,7 +75,7 @@ var messageRegexSpaces = rule.Message{
 // import the bug together with the fixture that blesses it.
 //
 // We pass the real flags on both paths, so the two spellings agree, which is also what ESLint does
-// for both. This is rule-local rather than a house pattern upstream follows: of oxc's three rules
+// for both. This is rule-local rather than a pattern upstream follows across its rules: of oxc's three rules
 // using that parser, only this one withholds the flags.
 //
 // The repair is a fix rather than a suggestion because it cannot change what the pattern matches: a

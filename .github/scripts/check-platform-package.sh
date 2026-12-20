@@ -23,7 +23,7 @@ mkdir -p "$logs" "$gate/packs"
 npm pack --silent --pack-destination "$gate/packs" "./dist/cohere" > /dev/null
 npm pack --silent --pack-destination "$gate/packs" "./dist/cohere-$platform" > /dev/null
 
-# The project every case starts from: a clean file, the house tier and a Cohere.ts that turns one rule on.
+# The project every case starts from: a clean file, our tier and a Cohere.ts that turns one rule on.
 # Cohere.ts is in the project's program, so every case also type-checks its import of the configuration
 # type from the installed package, through the manifest's `exports` under bundler resolution.
 template="$gate/template"

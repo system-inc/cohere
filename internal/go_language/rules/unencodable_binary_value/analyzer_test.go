@@ -19,7 +19,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "go1.0", "go1.7", "go1.8")
 }
 
-// Over staticcheck's fixtures and the house's two parity modules, the original and the port find the same findings.
+// Over staticcheck's fixtures and our two parity modules, the original and the port find the same findings.
 // parity is older than Go 1.21 and parity_current newer, each with files tagged older and newer than its module, and
 // they hold the types of every kind binary.Write is given and the shapes staticcheck's representation builds an
 // argument or a call in more than one way.

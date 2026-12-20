@@ -1,13 +1,13 @@
 // Package non_pointer_pool_value is staticcheck's SA6002, a value given to sync.Pool's Put that is not like a
-// pointer, or is a slice, so converting it to the interface Put takes allocates, ported onto staticcheck_call, the
-// house's translation of the callcheck framework the original rides.
+// pointer, or is a slice, so converting it to the interface Put takes allocates, ported onto staticcheck_call, our
+// translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa6002/sa6002.go, whose rule it keeps and
 // whose message it reports word for word over the same range, the value's expression. It reads the position of Put's
 // value from staticcheck's knowledge package, the table of argument positions the original reads, which this wave
 // imports as data and a later wave ports, and judges the value's type with staticcheck's typeutil, as the original
 // does. The registry runs the port in the original's place, under its name, and the original stays only as the oracle:
-// the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ nowhere:
+// the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ nowhere:
 // staticcheck_call departs from callcheck only where it would panic, on calls Put is never part of, as
 // testdata/src/differences records.
 package non_pointer_pool_value

@@ -1,4 +1,4 @@
-// Package abbreviation is the house's abbreviation vocabulary, read from cohere's policy/Abbreviations.json rather
+// Package abbreviation is our abbreviation vocabulary, read from cohere's policy/Abbreviations.json rather
 // than written here as code, and the one reading of it every Go-hosted language shares.
 //
 // It is data because three languages read it. The TypeScript rule (nexus/consistency-no-abbreviated-identifier),

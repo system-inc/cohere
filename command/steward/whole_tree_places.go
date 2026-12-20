@@ -225,7 +225,7 @@ func unnamedPathLeft(text string) string {
 // it is why no key can stand for that root wherever another machine copies it, empty when one can: a byte outside
 // letters, digits, `.`, `_`, `-` and `/`, which a reader shelling out with the path unquoted reads otherwise; or a
 // segment, as given or by its real path, that starts with a dot or an underscore, or is testdata, vendor or
-// node_modules, which go and the house's walks treat apart. A path's length is no part of it: macOS caps a socket's
+// node_modules, which go and our walks treat apart. A path's length is no part of it: macOS caps a socket's
 // path at 104 bytes, and no whole tree reader makes one.
 func wholeTreeRootShape(root string) (string, string) {
 	given, real := filepath.Clean(root), resolvedPath(root)
@@ -241,7 +241,7 @@ func wholeTreeRootShape(root string) (string, string) {
 		for segment := range strings.SplitSeq(filepath.ToSlash(spelled), "/") {
 			if strings.HasPrefix(segment, ".") || strings.HasPrefix(segment, "_") || segment == "testdata" ||
 				segment == "vendor" || segment == "node_modules" {
-				return "", fmt.Sprintf("the root %s has a segment %q, which go and the house's walks treat apart, so "+
+				return "", fmt.Sprintf("the root %s has a segment %q, which go and our walks treat apart, so "+
 					"a key can't stand for it wherever another machine copies it", spelled, segment)
 			}
 		}

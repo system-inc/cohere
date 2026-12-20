@@ -13,7 +13,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1017, copied unchanged from simple/s1017/testdata/go1.0/CheckTrim into
 // testdata/src/CheckTrim. The go1.0 folder sets the language version of staticcheck's run, which S1017 never reads, so
-// the fixture loads from a tree laid out by import path as the house's fixtures do. It holds no golden file, since
+// the fixture loads from a tree laid out by import path as our fixtures do. It holds no golden file, since
 // S1017 suggests no fix.
 const upstream = "CheckTrim"
 

@@ -55,7 +55,7 @@ func fallsOutPastSemicolon(count int) int {
 
 // defaultInComment mentions default: first in a comment above a switch that has none.
 func defaultInComment(count int) string {
-	// default: would go here, before case 0, in a switch the house does not write.
+	// default: would go here, before case 0, in a switch we do not write.
 	switch count {
 	case 0:
 		return "none"

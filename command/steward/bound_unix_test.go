@@ -84,7 +84,7 @@ type besideEnd struct {
 // bound's run with a margin of 8 and deadline, from a goroutine of its own, and returns the channel its end arrives
 // on. It makes the command as runAttached makes a bounded one, in a group of its own with no input, but writes its
 // output to a buffer of its own, and hands the run a discarded stream for what it says of the group: runAttached
-// shows the package-wide streams first, which two runs at once flush together, and the house runs one attached
+// shows the package-wide streams first, which two runs at once flush together, and we run one attached
 // command at a time.
 func runBeside(test *testing.T, deadline time.Duration, report string, code int) <-chan besideEnd {
 	test.Helper()

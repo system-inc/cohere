@@ -96,7 +96,7 @@ func loadInitialisms(data []byte) (InitialismVocabulary, error) {
 
 // spellingRefusal is why a spelling is refused, or empty when it is not. Its written form is ASCII letters and digits
 // opening with a capital and holding two capitals side by side, the only shape word casing would change, so a name
-// whose capitals all stand alone never needs the list; its house spelling differs from it only in case, so it
+// whose capitals all stand alone never needs the list; our spelling of it differs from it only in case, so it
 // replaces the written form letter for letter, and opens with the same capital.
 func spellingRefusal(spelling Spelling) string {
 	if !isLettersAndDigits(spelling.Written) || spelling.Written[0] < 'A' || spelling.Written[0] > 'Z' {

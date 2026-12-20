@@ -6,7 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
-// A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
+// A shared box is one where every job runs as one account and writes one Go cache: our Macs, every org there
 // running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
 // result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would answer "ok" for a
 // test that landing never ran. So a gate there trusts nothing the box kept (#adbkt5t, on Loom Security's terms on
@@ -31,7 +31,7 @@ import (
 //   - Every test runs with -count=1 and a Go cache made empty for this job and removed after it, but in the integrate
 //     job (below).
 //
-// It is the exception to the house's rule against -count=1 in a gate. That rule holds because Go's test cache is
+// It is the exception to our rule against -count=1 in a gate. That rule holds because Go's test cache is
 // keyed honestly, and on a cache any job can write it isn't. Kirk's Mac's own runs keep the cache, and so does the
 // integrate job on Shackler (integrate_job_run.go, #s50bcnr), whose cache is its runner's, which no gate box's job
 // writes: there sharedBoxGate runs on that cache and without -count=1 (sharedBoxCacheBlock), so a package nothing
@@ -114,7 +114,7 @@ const sharedBoxUnsetGoVariables = "GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH
 // refusal of the landing in the box's own words, never as a box that gave no verdict.
 const sharedBoxRefusedMarker = "steward-gate: refused "
 
-// macBoxGoroot is where Machines installs the Go toolchain on the house Macs, root-owned, outside loom's home, and
+// macBoxGoroot is where Machines installs the Go toolchain on our Macs, root-owned, outside loom's home, and
 // macBoxToolchainDigest is sharedBoxGate's digest of it: the Go CHANGELOG.md's `Built with` line names, darwin/arm64
 // as go.dev ships it, at a path of its own per version. Kirk's rule is the newest Go always, so `steward go-bump` moves
 // both, with every other pin that names the Go, once go.dev lists a newer stable one, digesting as this gate does the
@@ -129,7 +129,7 @@ const (
 	macBoxPlatform        = "darwin/arm64"
 )
 
-// macBoxNode is where Machines installs node on the house Macs, beside the toolchain, and macBoxNodeDigest is the
+// macBoxNode is where Machines installs node on our Macs, beside the toolchain, and macBoxNodeDigest is the
 // sha256 of its bin/node: node v24.19.0 darwin-arm64 as nodejs.org ships it (node-v24.19.0-darwin-arm64.tar.gz, sha256
 // 3f1cf157..., matching its SHASUMS256.txt), read on Sun2 and on Marin (#rr818c8, Nov 16). macOS's /sbin/sha256sum
 // prints the digests Linux's does, so sharedBoxGate reads both the same way.

@@ -283,8 +283,8 @@ func compilingLists(lists iter.Seq[[]string]) map[string][][]string {
 //
 // The filter is not the one reader of a claimed name. The body differential read a compared body's findings in the
 // claimed file until #99saas4 had it read them where a finding is placed, by the file as parsed (check.newFinding),
-// as check's withholding of house findings in generated and copied files and the suppression's directives read them.
-// Three readers take the name the package clause's position claims, which a directive before the clause moves,
+// as check's withholding of our own rules' findings in generated and copied files and the suppression's directives read
+// them. Three readers take the name the package clause's position claims, which a directive before the clause moves,
 // cgo_call's parse of that file and staticcheck's configuration's two readings of a file's name: those are #cpbx5rw's,
 // and no claim here cures them.
 //

@@ -246,7 +246,7 @@ jobs:
             # The whole suite, as every package is gated (command/steward/main.go). This is the one run on the new Go
             # before the move lands: the integrate check that judges the pull request runs its tests on main's Go. Its
             # verdict picks the road below rather than failing this step, since a red Go is still proposed, as a draft.
-            # A package may take 45 minutes, not go test's 10: a four-core runner is slower than the house's boxes, and
+            # A package may take 45 minutes, not go test's 10: a four-core runner is slower than our boxes, and
             # four packages ran past 10 minutes there (run 48203689657). It is a ceiling, and skips nothing.
             - name: Run the whole suite on the new Go
               id: suite
@@ -262,7 +262,7 @@ jobs:
                   fi
 
             # On the checked-out main, which is pushed to the pull request's branch and never to main. The body names
-            # files and versions alone, never a machine's path, which the house's checks refuse in a public repository.
+            # files and versions alone, never a machine's path, which our checks refuse in a public repository.
             - name: Commit the move
               if: steps.tools.outputs.listed == 'true'
               env:
@@ -292,7 +292,7 @@ jobs:
                   git commit --quiet --file "$RUNNER_TEMP/message"
                   git log -1 --stat
 
-            # The green road. submit runs the house preflight and cohere on the head, then pushes it to the branch and
+            # The green road. submit runs our preflight and cohere on the head, then pushes it to the branch and
             # opens the pull request with gh, which reads the workflow's token.
             - name: Open the pull request through steward submit
               id: submit

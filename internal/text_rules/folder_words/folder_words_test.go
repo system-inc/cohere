@@ -36,7 +36,7 @@ func TestSeparated(test *testing.T) {
 		{"nextjs", "next_js"},
 		{"regexpattern", "regex_pattern"},
 		{"regexsyntax", "regex_syntax"},
-		{"housesets", "house_sets"},
+		{"detectedsets", "detected_sets"},
 		{"optionschema", "option_schema"},
 		{"tooldirectory", "tool_directory"},
 		{"crosscompile", "cross_compile"},
@@ -53,7 +53,7 @@ func TestSeparated(test *testing.T) {
 		{"moduletest", "module_test"},
 		{"gateinputs", "gate_inputs"},
 		{"gatelines", "gate_lines"},
-		{"housecache", "house_cache"},
+		{"pagecache", "page_cache"},
 		{"jsonlines", "json_lines"},
 		{"livestatus", "live_status"},
 		{"ownerbridge", "owner_bridge"},
@@ -65,10 +65,10 @@ func TestSeparated(test *testing.T) {
 		// A brand is a word, whole or as a piece.
 		{"imessage", ""},
 		{"imessagebridge", "imessage_bridge"},
-		// A house word, from policy/AddedWords.txt, is a word: a project's own name the lists lack.
+		// An added word, from policy/AddedWords.txt, is a word: a project's own name the lists lack.
 		{"micromark", ""},
 		{"staticcheck", ""},
-		// A house word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it
+		// An added word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it
 		// together with another word splits on it whole, not as dat_agram.
 		{"datagram", ""},
 		{"datagramsocket", "datagram_socket"},

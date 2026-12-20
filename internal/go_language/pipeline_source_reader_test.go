@@ -72,7 +72,7 @@ func (recorder *sourceRecorder) differs(template string, values ...any) {
 	recorder.unfaithful = append(recorder.unfaithful, fmt.Sprintf(template, values...))
 }
 
-// rule is a planted house rule that records every file of every package it runs on and reports nothing.
+// rule is a planted rule of our own that records every file of every package it runs on and reports nothing.
 func (recorder *sourceRecorder) rule() rule.Rule {
 	return rule.Rule{
 		Name:   rule.Namespace + "correctness-read-every-file",

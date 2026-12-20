@@ -51,7 +51,7 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 	deliberatelyNotEnabled := map[string]string{
 		"nexus/correctness-no-load-time-work": "On at error only in the sets that judge Nexus, Phi's nexus-project " +
 			"and Structure from their own roots (library_sets.Ons), and named in no consumer set: Kirk asked it of " +
-			"the libraries' own code, and no consumer house yet (#kxbck69).",
+			"the libraries' own code, and no consuming project yet (#kxbck69).",
 	}
 
 	rules := All()

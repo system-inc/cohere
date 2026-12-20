@@ -16,7 +16,7 @@ Disallows JSX context provider values from taking values that will cause needles
 
 The 18 hits are genuine perf defects in shared primitives such as DialogRoot.tsx and CalendarContext.tsx, where a fresh context object each render re-renders every consumer in the tree.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Yes**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

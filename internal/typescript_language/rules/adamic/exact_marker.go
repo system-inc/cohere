@@ -48,7 +48,7 @@ var (
  *    the marker is reported and declares nothing (exactTypeParameterBound).
  *  - (d) The marker is an alias named ExactType written exactly `export type ExactType<T> = T`, in any file, and
  *    every declaration of its symbol is that alias (type_checking.ExactMarker): Nexus's, Adamic's standard library's
- *    under its `adamic:` specifier, or a house's own. One that looks like the marker and isn't, an identity alias of
+ *    under its `adamic:` specifier, or a project's own. One that looks like the marker and isn't, an identity alias of
  *    the name with a constraint, another type parameter's name, no export, or a value merged with it, is reported where
  *    it is used as the marker as one cohere can't trust (exactMarkerLookalike), and grants nothing. An alias of the
  *    name whose body is no identity, such as a GraphQL codegen's mapped `{ [K in keyof T]: T[K] }`, is a different

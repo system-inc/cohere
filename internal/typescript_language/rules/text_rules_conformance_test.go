@@ -20,7 +20,7 @@ import (
 
 // textRulesSetNames are the sets the TypeScript adapter reads each rule's status and options from: the ones
 // the confirmation probe extended (textrules-confirmation.md, "How it was run"), so a rule runs with what the
-// house gives it, read through the configuration layer rather than copied by hand.
+// carried sets give it, read through the configuration layer rather than copied by hand.
 var textRulesSetNames = []string{settings.TypeScriptSetName, settings_file.SetPrefix + "style"}
 
 // textRulesProbeRules are the rules the probe turned on in its own settings, beside the sets, because the
@@ -37,15 +37,16 @@ var textRulesProbeRules = map[string]string{
 	"nexus/consistency-no-abbreviated-file-name":  "error",
 }
 
-// textRulesConfiguration is the house configuration loaded once per test, which each case's own file resolves through.
+// textRulesConfiguration is the carried sets' configuration loaded once per test, which each case's own file resolves
+// through.
 type textRulesConfiguration struct {
 	loaded *settings.Configuration
 	// directory is where the settings file sits, which a case's project-relative file name resolves under, so
-	// the house's overrides (`**/*.generated.*` under max-lines) reach it as they reach a project's file.
+	// the carried sets' overrides (`**/*.generated.*` under max-lines) reach it as they reach a project's file.
 	directory string
 }
 
-// loadTextRulesConfiguration loads the house sets, and the probe's rules, through a settings file that extends them.
+// loadTextRulesConfiguration loads the carried sets, and the probe's rules, through a settings file that extends them.
 func loadTextRulesConfiguration(test *testing.T) textRulesConfiguration {
 	test.Helper()
 	directory := test.TempDir()
@@ -65,12 +66,12 @@ func loadTextRulesConfiguration(test *testing.T) textRulesConfiguration {
 	}
 	loaded, loadForError := settings.LoadFor(settingsPath, "", "", registry.Names())
 	if loadForError != nil {
-		test.Fatalf("loading the house sets %v: %v", textRulesSetNames, loadForError)
+		test.Fatalf("loading the carried sets %v: %v", textRulesSetNames, loadForError)
 	}
 	return textRulesConfiguration{loaded: loaded, directory: directory}
 }
 
-// optionsFor resolves a rule for a case's own file, and decodes its options as the house gives them there,
+// optionsFor resolves a rule for a case's own file, and decodes its options as the carried sets give them there,
 // with the case's own options laid over them key by key, through the registry's decoder, exactly as a lint
 // run decodes them. It reports false where the rule resolves off for the file, so the rule does not run.
 func (configuration textRulesConfiguration) optionsFor(
@@ -84,7 +85,7 @@ func (configuration textRulesConfiguration) optionsFor(
 	)
 	switch status, _ := resolved.StatusOf(ruleName); status {
 	case settings.StatusUnconfigured:
-		test.Fatalf("the house sets %v never configure %s, so there is nothing to run it with", textRulesSetNames,
+		test.Fatalf("the carried sets %v never configure %s, so there is nothing to run it with", textRulesSetNames,
 			ruleName)
 	case settings.StatusScopedOff, settings.StatusFileIgnored:
 		return rule.Bound{}, false
@@ -99,7 +100,7 @@ func (configuration textRulesConfiguration) optionsFor(
 		if len(elements) == 1 {
 			if decodeError := json.Unmarshal(elements[0], &merged); decodeError != nil {
 				test.Fatalf(
-					"%s's house options are not an object a case's options can be laid over: %v",
+					"%s's options in the carried sets are not an object a case's options can be laid over: %v",
 					ruleName,
 					decodeError,
 				)
@@ -152,7 +153,7 @@ func textRulesRules(test *testing.T, corpus *conformance.Corpus, family string) 
 }
 
 // runTextRulesCase runs each of a case's rules over its TypeScript source, and returns every finding of
-// them all as a byte range: the family's findings are the union of its rules'. A rule the house turns off
+// them all as a byte range: the family's findings are the union of its rules'. A rule the carried sets turn off
 // for the case's file does not run, and finds nothing, as in a lint run.
 func runTextRulesCase(
 	test *testing.T,

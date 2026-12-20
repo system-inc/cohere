@@ -108,7 +108,7 @@ type reportFailure struct {
 
 // reportRun is what one `go test -json` stream of the tests' script said, for the report: the packages that ended,
 // replayed and failed, each top-level test by package and name and whether it failed, its first failure and that
-// failure's lines naming where it failed (reportFailureLines) with how many of them held a house path and were left
+// failure's lines naming where it failed (reportFailureLines) with how many of them held a machine path and were left
 // out, each race the race detector reported in it, and why it was read only in part, nil when it was read whole.
 type reportRun struct {
 	ended, replayed, failed    int
@@ -303,8 +303,8 @@ func reportMessage(output []string) string {
 	return strings.Join(lines, "\n")
 }
 
-// withoutMachinePaths is text with each line holding a house path left out (holdsMachinePath), as each of a run's texts
-// is, and how many were: a failure's message is a public comment's text, and test output names home directories.
+// withoutMachinePaths is text with each line holding a machine path left out (holdsMachinePath), as each of a run's
+// texts is, and how many were: a failure's message is a public comment's text, and test output names home directories.
 func withoutMachinePaths(text string) (string, int) {
 	lines, withMachinePaths := []string{}, 0
 	for _, line := range strings.Split(text, "\n") {
@@ -317,7 +317,7 @@ func withoutMachinePaths(text string) (string, int) {
 	return strings.Join(lines, "\n"), withMachinePaths
 }
 
-// machinePathNote is the line that leads a failure's message when lines holding a house path were left out of it,
+// machinePathNote is the line that leads a failure's message when lines holding a machine path were left out of it,
 // withMachinePaths of its own and linesWithMachinePaths of its lines, so a reader knows the message is short of them;
 // empty when none was.
 func machinePathNote(withMachinePaths int, linesWithMachinePaths int) string {
@@ -331,7 +331,7 @@ func machinePathNote(withMachinePaths int, linesWithMachinePaths int) string {
 	if len(said) == 0 {
 		return ""
 	}
-	return "(left out for holding a house path: " + strings.Join(said, " and ") + ")"
+	return "(left out for holding a machine path: " + strings.Join(said, " and ") + ")"
 }
 
 // cutText is text cut to at most most bytes, at a character's edge.
@@ -670,7 +670,7 @@ func readReportMachine(operatingSystem string, run machineRunner, swift string) 
 // report is the report of a job that exited code, as schema says it, for job's report line.
 func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	report := integrateJobReport{Schema: schema}
-	// linesWithMachinePaths is how many of the first failure's lines held a house path and were left out of them.
+	// linesWithMachinePaths is how many of the first failure's lines held a machine path and were left out of them.
 	linesWithMachinePaths := 0
 	var runs []reportRun
 	raced := false
@@ -775,7 +775,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	if schema < 7 {
 		report.FirstFailure.Lines, linesWithMachinePaths = nil, 0
 	}
-	// A message is a public comment's text, so a line of it holding a house path is left out, at every schema, and
+	// A message is a public comment's text, so a line of it holding a machine path is left out, at every schema, and
 	// the message says how many were, with the lines left out of its lines.
 	if failure := report.FirstFailure.Failure; failure != nil {
 		message, withMachinePaths := withoutMachinePaths(failure.Message)

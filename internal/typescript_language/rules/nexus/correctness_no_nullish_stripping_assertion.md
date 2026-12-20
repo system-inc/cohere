@@ -54,7 +54,7 @@ built as `#c3afxe9`. The fixtures model three of its sites, before and after, in
 - `as const` (no guard needed: the asserted type is the expression's own, so it keeps the nullish)
 
 It **reports** `(x as T) ?? fallback` and `(x as T) || fallback`, though the fallback catches the
-`undefined` at runtime. That matches the house's `!` contract (`x! ?? y` is an error under
+`undefined` at runtime. That matches our `!` contract (`x! ?? y` is an error under
 `no-non-null-asserted-nullish-coalescing`), and the cast makes the fallback look dead to the compiler.
 Declining it would also be exact and would drop about 30 findings (the `|| default` flag reads in command
 lines and components across the tree); that is a judgment for the Square.

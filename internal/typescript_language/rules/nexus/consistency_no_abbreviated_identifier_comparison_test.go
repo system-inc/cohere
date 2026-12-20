@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// drizzleStandIn stands in for drizzle-orm's declarations, a package the house does not own, which exports its
+// drizzleStandIn stands in for drizzle-orm's declarations, a package the project does not own, which exports its
 // comparisons as `gt`, `gte` and `lt`.
 const drizzleStandIn = "export declare function gt(left: unknown, right: unknown): boolean;\n" +
 	"export declare function gte(left: unknown, right: unknown): boolean;\n" +
@@ -16,7 +16,7 @@ const drizzleStandIn = "export declare function gt(left: unknown, right: unknown
 // `gt`, `gte` and `lt` are judged in every form, each with its one spelling, `greaterThan`, `greaterThanOrEqual` and
 // `lessThan` (#szg7j0g). A query builder's `gt`, `gte` and `lt` imported and called are the dependency's spellings,
 // kept through the allowances every word has: an import specifier names the dependency's export, and a call declares
-// nothing. A function of the house's own named `gt` is judged at its declaration. Each row names the text every
+// nothing. A function of the project's own named `gt` is judged at its declaration. Each row names the text every
 // finding covers, in order, and the message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierJudgesTheComparisonWordsInEveryForm(test *testing.T) {
 	test.Parallel()

@@ -249,7 +249,7 @@
         "typeScriptRule": "nexus/consistency-no-uppercase-initialism",
         "verdict": "Port",
         "swiftRule": null,
-        "reason": "cohere-swift has no initialism rule yet, and the house's Swift already spells an initialism as a word (messageId, settingsJson), so the judgment cohere-go and the TypeScript rule read from internal/text_rules/word_casing is to be ported."
+        "reason": "cohere-swift has no initialism rule yet, and our Swift already spells an initialism as a word (messageId, settingsJson), so the judgment cohere-go and the TypeScript rule read from internal/text_rules/word_casing is to be ported."
     },
     {
         "typeScriptRule": "nexus/consistency-no-utils-file-name",

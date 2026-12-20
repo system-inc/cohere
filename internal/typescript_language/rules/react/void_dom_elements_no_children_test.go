@@ -301,7 +301,7 @@ func TestVoidDomElementsNoChildrenDeclinesSpreads(test *testing.T) {
 // binary, `React.createElement('br', {'children': 'Foo'})` and
 // `React.createElement('br', {['children']: 'Foo'})` are both silent.
 //
-// Stating it matters more than usual, because `TryGetTextOfPropertyName` is the house answer to
+// Stating it matters more than usual, because `TryGetTextOfPropertyName` is our answer to
 // reading a key and reaching for it here would silently widen the rule past upstream on two inputs
 // no imported fixture covers. The command that established it is in the doc comment on the rule.
 func TestVoidDomElementsNoChildrenReadsOnlyStaticIdentifierKeys(test *testing.T) {

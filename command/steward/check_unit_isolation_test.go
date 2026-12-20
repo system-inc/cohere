@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// plantedInputs is the planted inventory table: alpha a house rule, SA0001 gamma's port and delta delta's in the
+// plantedInputs is the planted inventory table: alpha a rule of our own, SA0001 gamma's port and delta delta's in the
 // registry's ports table, and U9999 zeta's, which only zeta's code spells.
 const plantedInputs = "# The planted inventory.\n" +
 	"cohere-go/SA0001 Composes\n" +
@@ -127,7 +127,7 @@ func plantedChange(test *testing.T, edits map[string]string) (string, string) {
 // it, through another helper too; and a file outside the rules, or the registry in the rules directory itself,
 // isolates none, leaving the module's tests their core of the isolation. The registry imports gamma, and gamma's
 // change isolates gamma alone. A change to the inventory's table isolates each rule whose declaration it widens: a
-// port's line flipped to PerUnit or FileSyntax, found through the registry's ports table, a house rule's new line,
+// port's line flipped to PerUnit or FileSyntax, found through the registry's ports table, our own rule's new line,
 // found by its name, and a rule only its own code spells; a flip to Composes isolates nothing. Each case hands
 // changeRuleDirectories its diff as a list over one planted tree, as landingRuleDirectories hands it what git read
 // (TestALandingReadsItsDiffAndTheTableFromGit).
@@ -162,7 +162,7 @@ func TestALandingIsolatesTheRuleDirectoriesItsDiffTouches(test *testing.T) {
 		{"a file outside the rules", changed("internal/other/other.go"), nil},
 		{"a port flipped to PerUnit", flipped("SA0001 Composes", "SA0001 PerUnit"), []string{rules + "gamma"}},
 		{"a port flipped to FileSyntax", flipped("delta Composes", "delta FileSyntax"), []string{rules + "vet/delta"}},
-		{"a house rule's new line", flipped("cohere-go/alpha PerUnit\n",
+		{"our own rule's new line", flipped("cohere-go/alpha PerUnit\n",
 			"cohere-go/alpha PerUnit\ncohere-go/epsilon-rule PerUnit\n"), []string{rules + "epsilon_rule"}},
 		{"a spelled rule flipped", flipped("U9999 Composes", "U9999 PerUnit"), []string{rules + "zeta"}},
 		{"a flip to Composes", flipped("alpha PerUnit", "alpha Composes"), nil},

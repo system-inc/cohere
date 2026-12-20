@@ -23,7 +23,7 @@ var arityNames = map[rule.OptionArity]string{
 	rule.OptionArityAt:   "rule.OptionArityAt",
 }
 
-// maximumColumns is the house's line width, which the table's lines stay within.
+// maximumColumns is our line width, which the table's lines stay within.
 const maximumColumns = 120
 
 // GenerateTable is the table file's source for the rules registered right now, so a binary that links every rule
@@ -67,7 +67,7 @@ func GenerateTable() ([]byte, error) {
 		if entry.RequiresOptions {
 			fields = append(fields, "RequiresOptions: true")
 		}
-		// A row on one line when it fits the house's width, a field a line when it does not.
+		// A row on one line when it fits our line width, a field a line when it does not.
 		oneLine := "\t\t{" + strings.Join(fields, ", ") + "},\n"
 		if len(oneLine) > maximumColumns-4 {
 			oneLine = "\t\t{\n\t\t\t" + strings.Join(fields, ",\n\t\t\t") + ",\n\t\t},\n"
@@ -160,7 +160,7 @@ func GenerateTable() ([]byte, error) {
 	return format.Source(source.Bytes())
 }
 
-// wrappedList is the items written comma separated on as few lines as fit the house's width, each line led by indent
+// wrappedList is the items written comma separated on as few lines as fit our line width, each line led by indent
 // and ended by a newline.
 func wrappedList(items []string, indent string) string {
 	var wrapped strings.Builder
@@ -197,7 +197,7 @@ func camelCase(kebab string) string {
 	return strings.Join(words, "")
 }
 
-// commentLines is comment as a line comment, wrapped at the house's width so it stays one comment.
+// commentLines is comment as a line comment, wrapped at our line width so it stays one comment.
 func commentLines(comment string) string {
 	var wrapped strings.Builder
 	line := "//"

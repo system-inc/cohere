@@ -74,7 +74,7 @@ func TestParenthesizedClassExpressionsAreRead(test *testing.T) {
 // The other direction: stripping parentheses must not make a rule fire on correct code.
 //
 // The finding that prompted this warned that `ast.SkipParentheses` is wrong for a rule whose verdict
-// depends on the parse shape, and it is the house pattern in more than thirty rules here. These
+// depends on the parse shape, and it is our pattern in more than thirty rules here. These
 // rules read a string's contents, which parentheses cannot change, so stripping is safe for them
 // specifically. This pins that it stays a read and never becomes a rewrite.
 func TestParenthesesDoNotCauseFalseFindings(test *testing.T) {

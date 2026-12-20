@@ -2,7 +2,7 @@ import Foundation
 import SwiftSyntax
 
 /*
- No all-caps words in comments: "don't shout" is a house standard. A file that already shouts makes the next writer
+ No all-caps words in comments: "don't shout" is our standard. A file that already shouts makes the next writer
  come in braced and a little louder, until emphasis means nothing because everything has it, and "NEVER cache this"
  is usually a sentence hoping volume will carry a claim its reason should. The Swift form of
  `nexus/consistency-no-shouting`, held by the text rules corpus to one verdict in every language (#4b337jk,
@@ -25,7 +25,7 @@ import SwiftSyntax
      `// MARK:`, whose word is the editor's;
    - each finding covers one word, with its end.
 
- Comments only, never string literals, though the house standard covers strings too: the TypeScript and Go rules
+ Comments only, never string literals, though our standard covers strings too: the TypeScript and Go rules
  read comments alone, and the corpus rules one verdict, with no case for a string. A string is also often a value
  whose capitals belong to someone else (an HTTP method, a SQL keyword, an environment key), which the masks above
  cannot tell from a raised voice without the backticks a comment gives them.

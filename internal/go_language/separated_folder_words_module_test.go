@@ -41,7 +41,7 @@ func separatedFolderWordsDirective(test *testing.T) string {
 }
 
 // separatedFolderWordsRun runs cohere-go's lint phase over the module in directory with the rule alone registered,
-// as cohere-go runs a project with no settings file, every house rule and the suppression rules at error, and returns
+// as cohere-go runs a project with no settings file, every rule and the suppression rules at error, and returns
 // the stream's finding records and its lint record.
 func separatedFolderWordsRun(test *testing.T, directory string) ([]contract.FindingRecord, contract.LintRecord) {
 	test.Helper()

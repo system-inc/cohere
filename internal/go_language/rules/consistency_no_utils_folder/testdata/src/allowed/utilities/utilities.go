@@ -1,4 +1,4 @@
-// The house spelling, in the folder and the clause alike.
+// Our spelling, in the folder and the clause alike.
 package utilities
 
 // Parse is something the package holds.

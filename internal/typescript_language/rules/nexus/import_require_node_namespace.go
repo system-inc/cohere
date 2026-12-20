@@ -26,7 +26,7 @@ type ImportRequireNodeNamespaceOptions struct {
 	//
 	// Off, the rule reads as it always has: only the modules on its list, in either spelling, with
 	// no fix for a named or default import. It is named for what it covers rather than for how strict
-	// it is, so a config that turns it on says which imports it now holds. The house style set turns
+	// it is, so a config that turns it on says which imports it now holds. The style set turns
 	// it on, and once every consumer reads it on, the option goes and this is the rule's only reading
 	// (#rpwf994).
 	EveryNodeImport bool `json:"everyNodeImport"`
@@ -59,7 +59,7 @@ var nodeBuiltins = map[string]bool{
 	"zlib": true,
 }
 
-// `node:assert/strict` is the only assert the house uses, and nexus imports it as NodeAssert, so
+// `node:assert/strict` is the only assert we use, and nexus imports it as NodeAssert, so
 // the strict subpath takes the module's own alias rather than NodeAssertStrict.
 // listedSubpaths are the only subpaths the rule knows without EveryNodeImport, so with it off the
 // rule reads exactly the modules it always has: the bare names on nodeBuiltins and these three.
@@ -128,7 +128,7 @@ func isNodeBuiltin(source string, everyNodeImport bool) bool {
 //	node:test/reporters  NodeTestReporters
 //	node:fs/promises     NodeFileSystemPromises
 //
-// A subpath ending in `promises` needs no exception: the mechanical form is the one the house
+// A subpath ending in `promises` needs no exception: the mechanical form is the one we
 // already writes (NodeFileSystemPromises, NodeStreamPromises, NodeTimersPromises).
 func expectedAlias(source string) string {
 	bare := bareModuleName(source)
@@ -267,7 +267,7 @@ func messageRequireCorrectAlias(expected string, actual string, bare string) rul
 // module's `default` is a different object from its namespace, and for some it is callable
 // (`node:assert/strict`'s default is the `assert` function), which a namespace never is. So a
 // default import gets no fix, with one exception. `import assert from 'node:assert/strict'` is how
-// the house wrote assertions, and there Node was probed for what each use reads: `assert.equal`
+// we wrote assertions, and there Node was probed for what each use reads: `assert.equal`
 // becomes `NodeAssert.equal`, only when every use is a member read of that shape
 // (strictAssertMembers holds the recording of what Node answered).
 //

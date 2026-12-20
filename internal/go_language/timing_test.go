@@ -20,7 +20,7 @@ import (
 // spinningRuleName is the planted rule the timing record must put first.
 const spinningRuleName = rule.Namespace + "consistency-spin-on-every-package"
 
-// newSpinningRule is a planted house rule that spends a known amount of its own thread's CPU on every package and
+// newSpinningRule is a planted rule of our own that spends a known amount of its own thread's CPU on every package and
 // reports nothing, its own analyzer each time, since a test's rule is no other test's.
 func newSpinningRule() rule.Rule {
 	return rule.Rule{

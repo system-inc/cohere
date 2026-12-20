@@ -181,7 +181,7 @@ var ReactHookNoAnyType = rule.Rule[rule.NoOptions]{
 // reactHookNoAnyTypeIsHookCall reports whether a callee is one of the two hook spellings.
 //
 // A bare identifier covers a destructured or ambiently declared hook, and `React.<name>` covers
-// house style, which is `React.useState` by 599 occurrences to 3 across Kirk's `.tsx` files.
+// our style, which is `React.useState` by 599 occurrences to 3 across Kirk's `.tsx` files.
 // `react.IsNamespacedMember` is reached for rather than hand-rolled because it additionally skips
 // parentheses on the receiver, so `(React).useState(0)` is the same call and a hand-rolled receiver
 // test declines it while looking correct.

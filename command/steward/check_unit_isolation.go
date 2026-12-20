@@ -532,7 +532,7 @@ func widenedRules(before string, after string) []string {
 	return widened
 }
 
-// ruleDirectoryOf is the directory of the rule named name, as the registry runs it: a house rule's, named for it, as
+// ruleDirectoryOf is the directory of the rule named name, as the registry runs it: a rule of our own, named for it, as
 // cohere-go/consistency-no-else-return is consistency_no_else_return; a port's, the package of the analyzer the
 // registry's ports table holds under its upstream name; or the one rule directory whose code spells the upstream name,
 // as nilness, unusedwrite and U1000 do outside the table. A rule none of them finds is an error, so a widened rule is

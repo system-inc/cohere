@@ -8,19 +8,19 @@ import Testing
 
 /*
  A run replays the formatter's last verdict on a file only when nothing that verdict read has moved: the file's
- bytes at its path, the house format's configuration, and the swift-format version. Each test plants a verdict the
+ bytes at its path, the standard format's configuration, and the swift-format version. Each test plants a verdict the
  formatter would never give, so a replay is visible, and then changes one input and expects the formatter's own
  answer. A `--no-fix` run replays every verdict; a plain run replays only formatted, the one verdict that leaves it
  nothing to write, and never for a file the fixer rewrote. Each plain-run test names the mutant it is red under.
  */
 struct FormatVerdictCacheTests {
-    /* Formatted the house way. */
+    /* Formatted in the standard format. */
     static let formatted = "let value = 1\n"
 
-    /* Formatted the house way but for one space too many, which the formatter takes out. */
+    /* Formatted in the standard format but for one space too many, which the formatter takes out. */
     static let dirty = "let  value = 1\n"
 
-    /* 97 characters on one line: inside the house's 120, past a line length of 80, where the formatter breaks it. */
+    /* 97 characters on one line: inside the standard 120, past a line length of 80, where the formatter breaks it. */
     static let longLine = "let sentence = \"" + String(repeating: "a", count: 80) + "\"\n"
 
     static let narrow: @Sendable () -> Configuration = {
@@ -46,7 +46,7 @@ struct FormatVerdictCacheTests {
         return FormatPhaseTests.parsed(url, source: source)
     }
 
-    /* Stores a verdict no formatter gave, line 7 moved unless told otherwise, for this text at this path under the house format. */
+    /* Stores a verdict no formatter gave, line 7 moved unless told otherwise, for this text at this path under the standard format. */
     static func plant(path: String, source: String, scratch: URL, firstChangedLine: Int? = 7) {
         FormatVerdictCache(scratchPath: scratch, configuration: StandardSwiftFormat.configuration).store([
             path: .init(source: FormatVerdictCache.fingerprint(of: source), firstChangedLine: firstChangedLine)
@@ -60,7 +60,7 @@ struct FormatVerdictCacheTests {
         ] as? Int
     }
 
-    /* The house format, counting each configuration made: one for the store's key, then one for each text formatted. */
+    /* The standard format, counting each configuration made: one for the store's key, then one for each text formatted. */
     final class CountedConfiguration: Sendable {
         private let count = Mutex(0)
 
@@ -84,7 +84,7 @@ struct FormatVerdictCacheTests {
         }
     }
 
-    /* The configuration is part of the key: a verdict given under the house's line length is not the verdict under another. */
+    /* The configuration is part of the key: a verdict given under the standard line length is not the verdict under another. */
     @Test func aNewConfigurationGetsANewVerdict() async throws {
         let scratch = try Self.scratch()
         defer { TemporaryFolder.remove(scratch) }
@@ -167,7 +167,7 @@ struct FormatVerdictCacheTests {
         defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.dirty, in: scratch)
         guard case .changed = FormatPhase.format(file) else {
-            Issue.record("the house leaves the dirty text as it is, so this test would prove nothing")
+            Issue.record("the standard format leaves the dirty text as it is, so this test would prove nothing")
             return
         }
         Self.plant(path: file.url.path, source: Self.dirty, scratch: scratch, firstChangedLine: nil)

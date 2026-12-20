@@ -90,7 +90,7 @@ var reportMachinePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
 // reportShardsMost is the most shards Loom takes a run's shard to be of.
 const reportShardsMost = 1000
 
-// reportTakes says whether text fits pattern and holds no house path, as Loom takes a run's text.
+// reportTakes says whether text fits pattern and holds no machine path, as Loom takes a run's text.
 func reportTakes(pattern *regexp.Regexp, text string) bool {
 	return pattern.MatchString(text) && !holdsMachinePath(text)
 }
@@ -235,7 +235,7 @@ func testRunsOf(parts []testPart, module string, causes map[string]string, most 
 			named := belowModule(importPath, module)
 			if !reportTakes(reportRunPackagePattern, named) {
 				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Loom takes, %s, or holds a "+
-					"house path", importPath, part.name, reportRunPackagePattern))
+					"machine path", importPath, part.name, reportRunPackagePattern))
 				continue
 			}
 			// Ignored: elapsed seconds are never negative, and reportTenths says only that.
@@ -277,7 +277,7 @@ func belowModule(importPath string, module string) string {
 }
 
 // reportWhy is cause as a run's why: cut at a word to fit reportWhyMost with `...` after it, and empty when it is
-// empty or still holds a character Loom doesn't take, a link, which would render on a public comment, or a house
+// empty or still holds a character Loom doesn't take, a link, which would render on a public comment, or a machine
 // path.
 func reportWhy(cause string) string {
 	why := strings.Join(strings.Fields(cause), " ")

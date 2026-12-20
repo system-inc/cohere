@@ -215,8 +215,8 @@ func OrphanedExamples(root string, files map[string][]byte) ([]string, error) {
 	return orphans, walkError
 }
 
-// encode writes a value as the file at path, relative to the module root, in the house format the format check at
-// cohere's root holds it to, with no HTML escaping. It is indented first, since the house format keeps an object
+// encode writes a value as the file at path, relative to the module root, in the standard format the format check at
+// cohere's root holds it to, with no HTML escaping. It is indented first, since the standard format keeps an object
 // expanded where its source was, and the committed files have every object expanded. Every value Build encodes is
 // a struct or a slice in a fixed order, and a map only where encoding/json sorts its keys, so two runs give the
 // same bytes. Value is whichever of those types a file holds.

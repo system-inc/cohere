@@ -1,4 +1,4 @@
-// Package unformatted holds doubled parentheses, which gofmt folds to one pair, so the house's testdata cannot hold
+// Package unformatted holds doubled parentheses, which gofmt folds to one pair, so our testdata cannot hold
 // them; the pattern looks through every pair, so both report each check here.
 package unformatted
 

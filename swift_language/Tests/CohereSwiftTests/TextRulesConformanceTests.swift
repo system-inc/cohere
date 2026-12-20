@@ -24,7 +24,7 @@ import Testing
  of the family's cases runs, a family-level row (one with no case) names the task, and that row goes stale the
  moment a rule is named there.
 
- The TypeScript adapter resolves each case's own file through the house configuration, overrides included.
+ The TypeScript adapter resolves each case's own file through the carried sets' configuration, overrides included.
  cohere-swift has no per-file settings to resolve: its rule configuration is one severity and one set of options
  per rule, and the one file-name exemption it has (`*.generated.swift` under file-length) is in the rule itself,
  which a case reaches by naming its file. A case reaches a target kind the same way: a path under `Tests/` is a

@@ -67,7 +67,7 @@ const (
 // `.`, the module's own package, as testRuns names it. reportFailureTestPattern is a failing test's name as it takes
 // one: Go's own subtest spelling, spaces already `_`, with the punctuation real names carry, and none that would break
 // a table cell or a code span (a backtick, `|`, `<`, `>`, brackets, `*`, quotes, a backslash); a name outside it, or
-// past its 300 characters, is counted rather than named, as is one holding `://` or a house path.
+// past its 300 characters, is counted rather than named, as is one holding `://` or a machine path.
 // reportShardPartPattern is a plain shard's part as testParts names it, `shard <n> of <m>`, Loom's own spelling.
 var (
 	reportFailurePackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
@@ -130,7 +130,7 @@ func partsFailures(parts []testPart) []failingRun {
 // checkRead is what the checks' own go tests printed, read for the report: each package run that failed, the
 // check's name its part; each top-level test that failed, by its package and name as the report's counts key a test;
 // and the first failure, nil when none failed, with its lines naming where it failed (reportFailureLines) and how
-// many of those held a house path and were left out.
+// many of those held a machine path and were left out.
 type checkRead struct {
 	failing                    []failingRun
 	failedTests                []string
@@ -273,7 +273,7 @@ func testResultName(trimmed string) string {
 // reportFailureLines are the lines of output, a failure's, that name where it failed, `<file>.go:<line>: <message>`
 // or a compiler's and go vet's `<file>.go:<line>:<column>: <message>` (reportFailureLocation), in order: schema 7's
 // firstFailure.lines. Each is trimmed of its indent and cut to reportTextBounds.line, at most reportFailureLinesMost
-// are kept, and a line holding a house path is left out, as each of a run's texts is (holdsMachinePath), and counted.
+// are kept, and a line holding a machine path is left out, as each of a run's texts is (holdsMachinePath), and counted.
 func reportFailureLines(output []string) ([]string, int) {
 	lines, withMachinePaths := []string{}, 0
 	for _, chunk := range output {
@@ -297,7 +297,7 @@ func reportFailureLines(output []string) ([]string, int) {
 // reportTailLines are the last lines of output, what a step or a check printed and said, at most
 // reportFailureLinesMost, in order: the job's own account lines, which the log holds, a `go test -json` event or a
 // record of cohere's, which the report reads apart, and blank lines left out, each trimmed and cut to
-// reportTextBounds.line, and a line holding a house path left out and counted, as reportFailureLines leaves one out.
+// reportTextBounds.line, and a line holding a machine path left out and counted, as reportFailureLines leaves one out.
 func reportTailLines(output []string) ([]string, int) {
 	kept := []string{}
 	for _, chunk := range output {
@@ -310,7 +310,7 @@ func reportTailLines(output []string) ([]string, int) {
 			kept = append(kept, trimmed)
 		}
 	}
-	// Read from the end, so the lines left out for a house path are those among the last, the ones the tail held.
+	// Read from the end, so the lines left out for a machine path are those among the last, the ones the tail held.
 	lines, withMachinePaths := []string{}, 0
 	for index := len(kept) - 1; index >= 0 && len(lines) < reportFailureLinesMost; index-- {
 		if holdsMachinePath(kept[index]) {
@@ -324,7 +324,7 @@ func reportTailLines(output []string) ([]string, int) {
 }
 
 // stepFailure is the first failure of a red whose failing step, failed, named no failing test, with its lines and how
-// many of those held a house path: a self-check's findings (selfCheckFailure) and go vet's first place (vetFailure)
+// many of those held a machine path: a self-check's findings (selfCheckFailure) and go vet's first place (vetFailure)
 // where they name them, and else the step's own last lines (stepTail). A check a process held the output of past its
 // wait refused for that alone, whatever it printed, so stepTail says it.
 func (job *integrateJobRun) stepFailure(failed reportFailedStep) (*reportFailure, []string, int) {
@@ -347,7 +347,7 @@ func (job *integrateJobRun) stepFailure(failed reportFailedStep) (*reportFailure
 // stepTail is the first failure of a red whose failing step, failed, named no failure: its message the step's own
 // refusal when it is a step outside the tests and the checks that said one (stepRefusal), and else the step, and its
 // check when it is the checks, named; and its lines the last lines it printed and said (reportTailLines), with how many
-// of those held a house path. A check's are what it kept (checkOutputs); the tests step's are its script's output and
+// of those held a machine path. A check's are what it kept (checkOutputs); the tests step's are its script's output and
 // then what the step said of itself; any other step's what it said of itself (stepOutputs). A check a process held the
 // output of past its wait says so (checkHeldSentence). Its package is empty, since no package failed.
 func (job *integrateJobRun) stepTail(failed reportFailedStep) (*reportFailure, []string, int) {
@@ -377,10 +377,10 @@ func (job *integrateJobRun) stepTail(failed reportFailedStep) (*reportFailure, [
 const stepRefusalPrefix = "steward: "
 
 // stepRefusal is the sentence a step refused with: the last line of output, what the step said of itself, that opens
-// with stepRefusalPrefix, the prefix dropped, its words joined by single spaces. A public comment never says a house
+// with stepRefusalPrefix, the prefix dropped, its words joined by single spaces. A public comment never says a machine
 // path (holdsMachinePath), and a refusal often names one, a store or a tree the job copied, so each word holding one
 // is said as `…/` and its last element (machinePathWord) and the rest of the sentence is kept: a pin no store holds
-// still says which store it looked in. It is empty when the step said none, and when a house path is left even so.
+// still says which store it looked in. It is empty when the step said none, and when a machine path is left even so.
 func stepRefusal(output []byte) string {
 	lines := strings.Split(string(output), "\n")
 	for index := len(lines) - 1; index >= 0; index-- {
@@ -402,7 +402,7 @@ func stepRefusal(output []byte) string {
 	return ""
 }
 
-// machinePathWord is word, a word of a sentence holding a house path, as `…/` and its last element, what follows the
+// machinePathWord is word, a word of a sentence holding a machine path, as `…/` and its last element, what follows the
 // last slash past any that end it, so `/opt/loom-mirrors/history/TypeScript.git/objects` reads `…/objects` and the
 // punctuation after it stays.
 func machinePathWord(word string) string {
@@ -416,7 +416,7 @@ func machinePathWord(word string) string {
 // file relative to the job's tree (findingFile) and left out with its line when it lies outside it; its message is
 // how many cohere found and the first in cohere's own words; and its lines are one per finding,
 // `<file>:<line>:<column>: <rule>: <message>`, each cut to reportTextBounds.line, at most reportFailureLinesMost, the
-// rest said and counted, and a line holding a house path left out and counted, as reportFailureLines leaves one out.
+// rest said and counted, and a line holding a machine path left out and counted, as reportFailureLines leaves one out.
 // Each line, and the message for the first finding, ends saying whose line it is (mergeChangedLines), a finding about
 // its file whole (wholeFileRules) by whether the merge changed the file. It is nil when the records hold no finding, a
 // self-check refused for a gap or a cohere that never ran, which stepTail says.
@@ -468,7 +468,7 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 		case file != "":
 			line = fmt.Sprintf("%s:%d:%d: %s", file, finding.Line, finding.Column, line)
 		case finding.Path != "":
-			// A path outside the tree is said as cohere gave it, so one under a house is left out below.
+			// A path outside the tree is said as cohere gave it, so one under a machine path is left out below.
 			line = fmt.Sprintf("%s:%d:%d: %s", finding.Path, finding.Line, finding.Column, line)
 		}
 		if holdsMachinePath(line) {
@@ -482,7 +482,7 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 }
 
 // findingFile is path, a finding's, which cohere names absolute, slash-separated below tree, the job's, read against
-// tree as given and by its real path (treeRelative): the absolute path names the house the job ran in. It is empty
+// tree as given and by its real path (treeRelative): the absolute path names the machine the job ran in. It is empty
 // when path lies outside tree, or names no file, as a finding of the whole run doesn't.
 func findingFile(tree string, path string) string {
 	if !filepath.IsAbs(path) {
@@ -504,9 +504,9 @@ const vetTypeErrorPrefix = "vet: "
 // file, line and message from the first line naming a place (reportFailureLocation), `vet: ` dropped, and its lines
 // every such line (reportFailureLines). go vet names each file relative to the directory it ran in, the job's tree, so
 // the package is the file's directory there, `.` at the root, the package's path below the tree's module as
-// reportFailures names one. A place line holding a house path is never the first, as reportFailureLines leaves it out.
-// Each line, and the message, ends saying whose line it is (mergeChangedLines). It is nil when vet named no place, a
-// vet that never reached its analyzers, which stepTail says.
+// reportFailures names one. A place line holding a machine path is never the first, as reportFailureLines leaves it
+// out. Each line, and the message, ends saying whose line it is (mergeChangedLines). It is nil when vet named no place,
+// a vet that never reached its analyzers, which stepTail says.
 func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 	output := strings.Split(string(job.checkOutputs["vet"]), "\n")
 	for index, line := range output {
@@ -559,7 +559,7 @@ func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackag
 		}
 		named := belowModule(run.importPath, module)
 		if !reportTakes(reportFailurePackagePattern, named) {
-			job.say("failures leave out %s %s: its name is no package Loom takes, %s, or holds a house path",
+			job.say("failures leave out %s %s: its name is no package Loom takes, %s, or holds a machine path",
 				run.importPath, run.part, reportFailurePackagePattern)
 			more++
 			continue
@@ -578,7 +578,7 @@ func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackag
 }
 
 // reportFailureNamesTest reports whether a failure may name test, a failing test's name, as Loom's reader takes one:
-// within reportFailureTestPattern, holding no `://` and no house path.
+// within reportFailureTestPattern, holding no `://` and no machine path.
 func reportFailureNamesTest(test string) bool {
 	return reportFailureTestPattern.MatchString(test) && !strings.Contains(test, "://") && !holdsMachinePath(test)
 }

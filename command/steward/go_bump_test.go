@@ -29,7 +29,7 @@ var goBumpFixtureFiles = map[string]string{
 		"  `⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages`,\n",
 	goBumpGateFile: `package main
 
-// macBoxGoroot is where Machines installs the Go toolchain on the house Macs, and macBoxToolchainDigest the gate's
+// macBoxGoroot is where Machines installs the Go toolchain on our Macs, and macBoxToolchainDigest the gate's
 // digest of it.
 const (
 	macBoxGoroot          = "/opt/loom-tools/%GO%"

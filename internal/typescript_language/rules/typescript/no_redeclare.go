@@ -205,7 +205,7 @@ func DecodeNoRedeclareOptions(raw []byte) (NoRedeclareOptions, error) {
 //     scope, so the same declaration there is clean. Script means TypeScript's notion, no import or
 //     export (or every file under `moduleDetection: force`), the test `no-implicit-globals` uses. The
 //     ESLint twins parse every file as `sourceType: "module"`, where the option never fires; ruled on
-//     #e1zk9s0 as the twin's simplification, and a script in house code gets the faithful answer.
+//     #e1zk9s0 as the twin's simplification, and a script in our code gets the faithful answer.
 //   - The lib half is the program's own lib, read as the global symbol of the name and whether any
 //     of its declarations is a type-kind declaration in a default library file. The checker merges
 //     the lib files first, and on a conflicting user declaration `mergeSymbol` keeps the lib's

@@ -33,9 +33,9 @@ import (
 
 // A box's verdict on a landing's tests, read from what its run printed: the integrate job runs macBoxScript on
 // Shackler and reads the run here (readBoxRun, verdictLine, integrate_job_run.go), as Kirk's Mac read a gate box's
-// when a landing's tests ran on a house Mac (#rr818c8). The module's `go test` runs on the exact commit being landed,
-// the -race run of the raceGated packages with it, and a test the run skipped is named on the job's account as run
-// nowhere.
+// when a landing's tests ran on one of our Macs (#rr818c8). The module's `go test` runs on the exact commit being
+// landed, the -race run of the raceGated packages with it, and a test the run skipped is named on the job's account as
+// run nowhere.
 //
 // A box failing a test refuses the landing. A box that refuses, gives no verdict, or says it tested another tree
 // refuses it too, in its own words.

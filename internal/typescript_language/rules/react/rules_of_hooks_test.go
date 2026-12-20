@@ -1571,7 +1571,7 @@ func TestRulesOfHooksBeyondTheCorpus(test *testing.T) {
 				"`React Hook \"React.useRef\" cannot be called in a class component. React Hooks must be " +
 				"called in a React function component or a custom React Hook function.`: it reads any " +
 				"class method as a class component, `use*` name or not. Both name the class-component " +
-				"reason, so the only difference is the house wording of the message.",
+				"reason, so the only difference is our wording of the message.",
 		},
 		{
 			name:   "unreachableHookIsNotThisRulesProblem",

@@ -301,7 +301,7 @@ func namesFromType(declared types.Type, words vocabulary) []string {
 }
 
 // namesFromTypeName are the names a named type's name gives, best first: its last word, its last two words, its
-// whole name, each in full house words, and a substitute when the type's name is one keyword.
+// whole name, each in full words of ours, and a substitute when the type's name is one keyword.
 func namesFromTypeName(typeName string, words vocabulary) []string {
 	parts := camelWords(typeName)
 	var names []string
@@ -332,7 +332,7 @@ func namesFromTypeName(typeName string, words vocabulary) []string {
 	return names
 }
 
-// wordCasedLowerCamel joins camel words as the house spells a local: every vocabulary word expanded, an initialism
+// wordCasedLowerCamel joins camel words as we spell a local: every vocabulary word expanded, an initialism
 // word-cased (`SSA` to `Ssa`), and the first word lowered whole. It returns "" when a word has no mechanical
 // expansion.
 func wordCasedLowerCamel(parts []string, words vocabulary) string {

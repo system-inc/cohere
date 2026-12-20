@@ -9,7 +9,7 @@ import (
 
 // `sync` stands in for synchronize, synchronous or synchronization, and only its author knows which (#h8xahnf), so a
 // name holding it is told all three with no fix. A library's `...Sync` API and an External type's key are spellings
-// someone outside the house chose, and keep them through the allowances every word has. Each row names the text every
+// someone outside the project chose, and keep them through the allowances every word has. Each row names the text every
 // finding covers, in order, and the message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 	test.Parallel()
@@ -46,7 +46,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhichSynchronizationWordIsMeant(t
 			nil,
 			"",
 		},
-		// An outside service's `syncEnabled` keeps its spelling, and the house's own is judged at its declaration.
+		// An outside service's `syncEnabled` keeps its spelling, and the project's own is judged at its declaration.
 		{
 			"a sync key of an External interface",
 			`interface DeviceExternalInterface { syncEnabled: boolean } ` +
@@ -55,7 +55,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhichSynchronizationWordIsMeant(t
 			"",
 		},
 		{
-			"control, a sync key of the house's own interface",
+			"control, a sync key of the project's own interface",
 			`interface DeviceShape { syncEnabled: boolean } export const device: DeviceShape = { syncEnabled: true };`,
 			[]string{"syncEnabled"},
 			`Use "synchronizeEnabled", "synchronousEnabled" or "synchronizationEnabled", whichever it means.`,

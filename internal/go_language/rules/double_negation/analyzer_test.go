@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA4013, copied unchanged from
 // staticcheck/sa4013/testdata/go1.0/CheckDoubleNegation into testdata/src/CheckDoubleNegation with its golden file. The
 // go1.0 folder sets the language version of staticcheck's run, which SA4013 never reads, so the fixture loads from a
-// tree laid out by import path as the house's fixtures do.
+// tree laid out by import path as our fixtures do.
 const upstream = "CheckDoubleNegation"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

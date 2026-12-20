@@ -12,6 +12,6 @@ const (
 	NotReadGenerated NotReadReason = "generated"
 
 	// NotReadCopied is a function in a file marked `// cohere:copied`, a copy of upstream source kept byte for byte,
-	// which every house rule already withholds.
+	// which every rule of our own already withholds.
 	NotReadCopied NotReadReason = "copied"
 )

@@ -1312,7 +1312,7 @@ true or it was never true**, and re-running the count leaves a false reason stan
 freshly confirmed number, which makes the whole row look verified.
 
 `sort-vars` is audited No for two stated reasons: 2 violations, and "overlaps a rule we
-already enforce in-house". The count is right. The overlap does not exist, and never did.
+already enforce with our own rules". The count is right. The overlap does not exist, and never did.
 
 An audit field can also be accurate about upstream and wrong about what a port needs:
 `prefer-arrow-callback` is listed "needs type information: no", which is true of ESLint, which

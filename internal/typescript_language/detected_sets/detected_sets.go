@@ -1,4 +1,4 @@
-// Package detected_sets decides, from the program, which house sets a zero-config run applies where
+// Package detected_sets decides, from the program, which of the detected sets a zero-config run applies where
 // (#bfxz13m, #j6p9t1g).
 //
 // The evidence is the code, never package.json: a dependency the code never imports applies nothing.
@@ -29,7 +29,7 @@ type FileSystem interface {
 	ReadFile(path tspath.RootedFilePath) (string, bool)
 }
 
-// Detect reads which house sets fit which of the project's files.
+// Detect reads which of the detected sets fit which of the project's files.
 //
 // projectRoot is the directory whose tsconfig the run uses: Next's file conventions and the Tailwind
 // stylesheet are found relative to it. ownSettings are the project's own, from the file in

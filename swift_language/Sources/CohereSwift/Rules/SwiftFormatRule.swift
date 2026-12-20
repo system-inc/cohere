@@ -5,18 +5,18 @@ import SwiftSyntax
  One of swift-format's own lint rules, run inside this process over the tree cohere-swift already parsed,
  reported under a cohere name.
 
- Where the incumbent's rule is exactly the house rule, running it is the strongest parity there is: the
+ Where the incumbent's rule is exactly our own rule, running it is the strongest parity there is: the
  findings are swift-format's by construction, and nothing can drift. `always-use-lower-camel-case` is
  `AlwaysUseLowerCamelCase` (with its exemptions: `override`s, and underscores in XCTest and `@Test` method
- names), and `no-leading-underscores` is `NoLeadingUnderscores`. The house adds the reason to each message;
+ names), and `no-leading-underscores` is `NoLeadingUnderscores`. We add the reason to each message;
  the name is swift-format's, and so is where a finding starts. It ends where the name does, found as the token
  swift-format pointed at, so a finding covers the name and not a point before it. Each wrapped rule renders its
  own message and its own failure to run: `always-use-lower-camel-case` from policy/messages/, and
  `no-leading-underscores`, which has no message file yet, from its text here.
 
- The casing rule is the house's in two places where swift-format's stops short of it, both held by the text rules
+ The casing rule is ours in two places where swift-format's stops short of it, both held by the text rules
  corpus (#4b337jk, family `casing`), where every language gives one verdict:
- - Types are UpperCamelCase with no `_` (us03). swift-format judges values only, so the house walks the type
+ - Types are UpperCamelCase with no `_` (us03). swift-format judges values only, so we walk the type
    declarations itself (`TypeNames`) and reports a type with its own message, which keeps its findings apart
    from swift-format's in the parity harness. A type may open with a brand policy/Brands.json lists, spelled as its
    owner spells it (us12, `iMessageThing`), read from the run's `BrandVocabulary` as TypeScript reads the file.
@@ -26,14 +26,14 @@ import SwiftSyntax
 
  The swift-format pass itself lives in `SwiftFormatPass`, run once per file for every wrapped rule, with
  only those rules enabled and the pretty-printer off, so it is a rule walk, not a second format. Neither
- rule follows the house format's rule table: a house rule applies whatever the formatter's table turns
+ rule follows the standard format's rule table: one of our own rules applies whatever the formatter's table turns
  off.
  */
 public struct SwiftFormatRule: FileRule {
     public let name: String
     /*
      Declared per wrapped rule rather than implied by the wrapper: running swift-format's rule is how the
-     house checks a thing, and a house rule could be checked this way too.
+     we check a thing, and one of our own rules could be checked this way too.
      */
     public let origin: RuleOrigin
     public let upstreamName: String?
@@ -42,9 +42,9 @@ public struct SwiftFormatRule: FileRule {
     let message: @Sendable (_ swiftFormatFinding: String) -> RuleMessages.Message
     /* The message when swift-format's rule could not run on a file. */
     let failure: @Sendable (_ incumbentRule: String, _ error: String) -> RuleMessages.Message
-    /* Whether a name swift-format reports was spelled by someone else, so the house drops the finding. */
+    /* Whether a name swift-format reports was spelled by someone else, so we drop the finding. */
     let spelledElsewhere: @Sendable (_ name: TokenSyntax) -> Bool
-    /* What the house judges beside swift-format's rule, in the same file and under the same name. */
+    /* What we judge beside swift-format's rule, in the same file and under the same name. */
     let ownFindings: @Sendable (_ file: ParsedFile, _ rule: String) -> [FindingRecord]
 
     init(
@@ -179,7 +179,7 @@ public struct SwiftFormatRule: FileRule {
        declared, and is judged there.
 
      Spelled exactly means byte for byte, so `let O_RDONLY_MODE = O_RDONLY` mirrors nothing and is reported (us08):
-     the house's own name for an upstream value is ours. A literal held as the value, `let DATABASE_URL =
+     our own name for an upstream value is ours. A literal held as the value, `let DATABASE_URL =
      "DATABASE_URL"`, reads nothing, so it is ours too, and so is a key in a dictionary literal, which a value
      builds rather than reads. Only a binding with a value can mirror one, so a parameter, a closure parameter, a
      function and an enum case never do.
@@ -237,7 +237,7 @@ public struct SwiftFormatRule: FileRule {
     }
 
     /*
-     The house's type casing, beside swift-format's value casing: every declared type name is UpperCamelCase with
+     Our type casing, beside swift-format's value casing: every declared type name is UpperCamelCase with
      no `_` inside it, the same two tests swift-format puts to a value turned around. A struct, class, enum, actor,
      protocol, type alias, associated type and generic parameter each declare one. A leading `_` is
      `no-leading-underscores`'s finding, as it is for a value, and the first letter is judged in ASCII, as

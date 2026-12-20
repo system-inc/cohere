@@ -14,7 +14,7 @@ import (
 const Namespace = "cohere-go/"
 
 // Origin is where a rule came from. Its values are serialized, so they are spelled as swift_language/Rules.json
-// spells its origins, lowercase, rather than in the house's PascalCase for string literal types.
+// spells its origins, lowercase, rather than in our PascalCase for string literal types.
 type Origin string
 
 const (
@@ -40,7 +40,7 @@ type Rule struct {
 	// Origin is where the rule came from, which is also what decides whether UpstreamName is required.
 	Origin Origin
 	// UpstreamName is the name a ported rule had where it came from, `printf` or `SA4006`, so a reader can
-	// find its upstream documentation. A house rule has none, since it has no upstream.
+	// find its upstream documentation. Our own rules have none, since they have no upstream.
 	UpstreamName string
 	// TypeAware is whether the rule reads type information, for the docs, as swift_language/Rules.json's typeAware.
 	TypeAware bool
@@ -83,7 +83,7 @@ func (rule Rule) Validate() error {
 	case OriginOwn:
 		if rule.UpstreamName != "" {
 			return fmt.Errorf(
-				"rule %q is a house rule and names upstream %q; a house rule has no upstream",
+				"rule %q is one of our own rules and names upstream %q; our own rules have no upstream",
 				rule.Name, rule.UpstreamName,
 			)
 		}

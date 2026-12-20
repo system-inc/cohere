@@ -404,7 +404,7 @@ func independentAwaitLoopFunctionBody(declaration *ast.Node) *ast.Node {
 }
 
 // independentAwaitLoopStandardOutput and independentAwaitLoopStandardError are nexus's standard-streams capabilities,
-// the names the house writes output through in place of `console` and `process.stderr`. A loop body writing through
+// the names we write output through in place of `console` and `process.stderr`. A loop body writing through
 // either shows its reader output in order, as `console` does; a callee's `StandardError` reports a failure, as its
 // `process.stderr` does, so it stays quiet there.
 const (
@@ -412,7 +412,7 @@ const (
 	independentAwaitLoopStandardError  = "StandardError"
 )
 
-// independentAwaitLoopLog is nexus's log, the name the house writes every console method through: `console.log` and
+// independentAwaitLoopLog is nexus's log, the name we write every console method through: `console.log` and
 // `console.info` as `Log.information`, `console.debug` as `Log.debug`, `console.warn` as `Log.warning` and
 // `console.error` as `Log.error`. A loop body logging through it shows its reader output in order, as `console` does.
 const independentAwaitLoopLog = "Log"

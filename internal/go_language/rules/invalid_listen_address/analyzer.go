@@ -1,6 +1,6 @@
 // Package invalid_listen_address is staticcheck's SA1020, a constant address given to net/http.ListenAndServe or
 // ListenAndServeTLS whose port is neither a number a port can be nor a service name, ported onto staticcheck_call,
-// the house's translation of the callcheck framework the original rides.
+// our translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1020/sa1020.go, whose rules it keeps,
 // one for each of the two functions, and whose message it reports word for word over the same range, the address
@@ -9,7 +9,7 @@
 // stack does: a name with a hyphen anywhere, which IANA allows inside a name, is not one. That is the original's
 // false positive, kept for parity, and parity's serviceNames shows it. The registry runs the port in the original's
 // place, under its name, and the original stays only as the oracle: the parity tests beside this file run both over
-// staticcheck's own fixture and the house's. The two differ nowhere: staticcheck_call departs from callcheck only on
+// staticcheck's own fixture and ours. The two differ nowhere: staticcheck_call departs from callcheck only on
 // calls the two functions are never part of, as testdata/src/differences records.
 package invalid_listen_address
 

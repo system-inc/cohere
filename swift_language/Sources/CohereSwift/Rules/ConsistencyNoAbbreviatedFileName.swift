@@ -1,7 +1,7 @@
 import Foundation
 
 /*
- A file's name abbreviates no word the house spells out, by the vocabulary `ConsistencyNoAbbreviatedIdentifier` reads,
+ A file's name abbreviates no word we spell out, by the vocabulary `ConsistencyNoAbbreviatedIdentifier` reads,
  cohere's `policy/Abbreviations.json`: `Cfg.swift` and `MsgPrinter.swift` are each reported once (#2xt6v5r, the text
  rules family `abbreviated-file-name`). A file's name is read on every path, so it is held to the words an identifier
  is. The Swift form of `nexus/consistency-no-abbreviated-file-name` and `cohere-go/consistency-no-abbreviated-file-name`,

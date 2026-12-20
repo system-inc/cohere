@@ -87,7 +87,7 @@ func (fixture *repositoryFixture) copiedAtPlace(path string, place string, libra
 	}
 }
 
-// withOrigin gives the fixture's repository an origin holding its main, as GitHub holds the house's: a bare
+// withOrigin gives the fixture's repository an origin holding its main, as GitHub holds ours: a bare
 // repository the test makes, so the verb's fetch never leaves the machine. It returns origin's path.
 func (fixture *repositoryFixture) withOrigin() string {
 	fixture.test.Helper()

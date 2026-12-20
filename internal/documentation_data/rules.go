@@ -24,17 +24,17 @@ type Rules struct {
 type RuleRow struct {
 	Name     string `json:"name"`
 	Language string `json:"language"`
-	// Namespace is the part of the name before its last slash, empty for an ESLint core rule or a house
-	// rule registered bare.
+	// Namespace is the part of the name before its last slash, empty for an ESLint core rule or one of
+	// our own rules registered bare.
 	Namespace string `json:"namespace,omitempty"`
 	Origin    string `json:"origin"`
 	// UpstreamName is the rule's name in the plugin it was ported from, for a port. A rule registers
 	// under its real upstream spelling, so for a port it is the registered name.
 	UpstreamName string `json:"upstreamName,omitempty"`
-	// Aliases are the other names a disable directive may call a TypeScript rule by, the twin a house plugin runs
+	// Aliases are the other names a disable directive may call a TypeScript rule by, the twin a plugin of ours runs
 	// in its place under ESLint, as its registration declares them.
 	Aliases []string `json:"aliases,omitempty"`
-	// Category is a house rule's category from the naming scheme (policy/RuleNaming.json). A port has
+	// Category is our own rule's category from the naming scheme (policy/RuleNaming.json). A port has
 	// none: its name is its upstream's, and the scheme does not judge it.
 	Category  string       `json:"category,omitempty"`
 	TypeAware bool         `json:"typeAware"`
@@ -45,7 +45,7 @@ type RuleRow struct {
 	FixKind    string            `json:"fixKind,omitempty"`
 	Sets       []RuleSetSeverity `json:"sets,omitempty"`
 	Swift      *SwiftVerdict     `json:"swift,omitempty"`
-	// TypeScriptRules is, for a Swift rule, every TypeScript house rule the Swift verdict catalog says it
+	// TypeScriptRules is, for a Swift rule, every TypeScript rule of our own the Swift verdict catalog says it
 	// carries. Empty for a Swift rule no verdict names.
 	TypeScriptRules []string `json:"typeScriptRules,omitempty"`
 }
@@ -86,7 +86,7 @@ var ruleSourceNotes = map[string]string{
 		"for Go, the analyzer or check a ported rule names (internal/go_language/rules)",
 	"aliases": "for TypeScript, the Aliases the rule's registration declares: the other names a disable " +
 		"directive may call it by",
-	"category": "a house rule's name, split by the naming scheme's closed lists (policy/RuleNaming.json)",
+	"category": "the name of one of our own rules, split by the naming scheme's closed lists (policy/RuleNaming.json)",
 	"typeAware": "the rule's NeedsTypeChecker declaration, or for Swift the typeAware " +
 		"swift_language/Rules.json declares, or for Go the TypeAware its registration declares",
 	"options":    "the rule's registration: which decoder it carries and whether it requires options",
@@ -126,7 +126,7 @@ var namespaceOrigins = map[string]string{
 }
 
 // corePackage is the Go package ESLint core's ports register from. A bare name registered anywhere else
-// is a house rule.
+// is one of our own rules.
 const corePackage = "github.com/system-inc/cohere/internal/typescript_language/rules/core"
 
 // buildRules renders one row per registration, in name order.
@@ -170,7 +170,7 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 		if origin != ownOrigin {
 			row.UpstreamName = name
 		} else {
-			// A house rule whose name does not fit the scheme refuses the build, so it cannot publish.
+			// One of our own rules whose name does not fit the scheme refuses the build, so it cannot publish.
 			parsed, parseRuleNameError := policy.Naming.ParseRuleName(
 				row.Namespace,
 				name[strings.LastIndex(name, "/")+1:],
@@ -204,8 +204,8 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 	return Rules{SourceNotes: ruleSourceNotes, Count: len(rows), Rules: rows}, nil
 }
 
-// buildSwiftRows renders one row per Swift rule. A row naming no known origin, a house rule outside the
-// naming scheme, and a verdict naming a Swift rule the registry does not hold each refuse the build.
+// buildSwiftRows renders one row per Swift rule. A row naming no known origin, one of our own rules
+// outside the naming scheme, and a verdict naming a Swift rule the registry does not hold each refuse the build.
 func buildSwiftRows(registry []byte, verdicts map[string]SwiftVerdict) ([]RuleRow, error) {
 	var entries []struct {
 		Name         string `json:"name"`
@@ -272,9 +272,9 @@ func buildSwiftRows(registry []byte, verdicts map[string]SwiftVerdict) ([]RuleRo
 
 // buildGoRows renders one row per cohere-go rule, with fixKind "fix" for each rule fixing names, the rules a run
 // without --no-fix fixes. The registry's own Validate refuses a rule outside the namespace, with an origin it does
-// not know, or with an upstream name its origin forbids or lacks, a house rule outside the naming scheme refuses the
-// build here, as a TypeScript or Swift one does, and so does a fixing rule the registry does not hold, so the docs
-// never claim a fix for a rule they do not list.
+// not know, or with an upstream name its origin forbids or lacks, one of our own rules outside the naming scheme
+// refuses the build here, as a TypeScript or Swift one does, and so does a fixing rule the registry does not hold, so
+// the docs never claim a fix for a rule they do not list.
 func buildGoRows(registered []golanguagerule.Rule, fixing []string) ([]RuleRow, error) {
 	namespace := strings.TrimSuffix(golanguagerule.Namespace, "/")
 	rows := make([]RuleRow, 0, len(registered))

@@ -127,7 +127,7 @@ func TestIsUtils(test *testing.T) {
 	}
 }
 
-// The word a finding names is the first `util` or `utils` as the name spells it, and the house spelling keeps its case.
+// The word a finding names is the first `util` or `utils` as the name spells it, and our spelling keeps its case.
 func TestUtilsWordAndItsReplacement(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -570,7 +570,7 @@ var registeredForTest = NewRuleNames([]string{
 })
 
 // A file named for a registered rule is the rule's name, not an abbreviation, in any convention and with any suffix
-// a tool reads, and a word the house adds after it, Rule or Test, is judged like any other and passes.
+// a tool reads, and a word we add after it, Rule or Test, is judged like any other and passes.
 func TestAbbreviatedLeavesARegisteredRulesNameAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {

@@ -21,7 +21,7 @@ func EntryOf[Options any](registration Registration[Options]) (Entry, error) {
 }
 
 // runPackage is the import path of the package whose code run is, read off the function itself, so the docs
-// tell a bare house rule from an ESLint core port by where its Run lives rather than by a list. It is read from
+// tell a bare rule of our own from an ESLint core port by where its Run lives rather than by a list. It is read from
 // the author's Run before Bind wraps it, since the wrapper lives in this package.
 func runPackage[Options any](run func(ruleContext Context, options Given[Options]) Listeners) string {
 	function := runtime.FuncForPC(reflect.ValueOf(run).Pointer())
@@ -88,7 +88,7 @@ type Entry struct {
 	Unconfigured Bound
 
 	// RunPackage is the import path of the package the rule's own Run is written in, which the docs read to
-	// tell a bare house rule from an ESLint core port.
+	// tell a bare rule of our own from an ESLint core port.
 	RunPackage string
 
 	// Bind decodes the rule's options and returns the rule ready to run with them. raw is the one option

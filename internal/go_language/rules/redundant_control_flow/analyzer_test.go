@@ -15,7 +15,7 @@ import (
 // upstream is staticcheck's own fixtures for S1023, one for each of its two judgments, copied unchanged from
 // simple/s1023/testdata/go1.0/CheckRedundantBreak and CheckRedundantReturn into testdata/src under the same names. The
 // go1.0 folder sets the language version of staticcheck's run, which S1023 never reads, so the fixtures load from a
-// tree laid out by import path as the house's fixtures do. Neither has a golden file, since S1023 suggests no fix.
+// tree laid out by import path as our fixtures do. Neither has a golden file, since S1023 suggests no fix.
 var upstream = []string{"CheckRedundantBreak", "CheckRedundantReturn"}
 
 // Every `//@ diag(...)` note each upstream fixture holds, the port reports on the same line with a message the note

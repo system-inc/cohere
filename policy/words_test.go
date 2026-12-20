@@ -64,7 +64,7 @@ func TestWordsLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	}
 }
 
-// The embedded file loads, holds the two lists whole as their generator measured them and the house's supplement,
+// The embedded file loads, holds the two lists whole as their generator measured them and the added words,
 // and reads the words the separated-folder rule leans on, so a regeneration that lost a list or a word fails here.
 func TestKnownWordsReadsTheEmbeddedFile(test *testing.T) {
 	test.Parallel()

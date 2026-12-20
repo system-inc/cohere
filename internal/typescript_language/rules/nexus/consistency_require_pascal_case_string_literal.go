@@ -41,13 +41,13 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 // to hold and it is left alone. So is a literal with no cased letter, as `'1.0'`, `'404'`, `'*'` or `'日本'`,
 // which has no casing to judge: a caseless script has no PascalCase spelling, so reporting it would leave only
 // a disable as its fix. `'v1'`, `'1a'` and `'日本a'` hold a cased letter and are judged. So is every literal type in a
-// JavaScript file: the house declares its types in TypeScript, and a JSDoc type in a `.js` file is a vendored
+// JavaScript file: we declare our types in TypeScript, and a JSDoc type in a `.js` file is a vendored
 // loader's or generated code's. A `.d.ts` of ours beside such a file is TypeScript and is judged.
 //
 // A union naming another type's properties or methods, as `property: 'name' | 'message'` does, is reported
 // like any other. Its truthful spelling ties it to the type it names, `Extract<keyof Error, 'name' |
 // 'message'>`, which is a type argument and so left alone, and the compiler then checks the names exist. A
-// union that also keys a `Record` or a mapped type is a value set the house owns, and renaming its members
+// union that also keys a `Record` or a mapped type is a value set the project owns, and renaming its members
 // renames those keys with it.
 //
 // A literal is judged where it declares the values a thing can hold. Climbing from it through unions,
@@ -76,7 +76,7 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 //     with one. When the checker cannot give the containing type or the property, the literal is reported.
 //
 // A word a person types at a command line is not exempt: the command line maps it to a PascalCase value at
-// its edge, so the value the program declares is the house's.
+// its edge, so the value the program declares is the project's.
 var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-pascal-case-string-literal",
 	// The checker answers whether a contract declares the property a literal types. It reads only the
@@ -101,7 +101,7 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), isCasedLetter) {
 					return
 				}
-				// Whether the literal declares values the house owns, the judgment nexus/consistency-no-replaced-word
+				// Whether the literal declares values the project owns, the judgment nexus/consistency-no-replaced-word
 				// shares (declared_value_literal.go).
 				if !isDeclaredValueLiteral(ruleContext, node) {
 					return

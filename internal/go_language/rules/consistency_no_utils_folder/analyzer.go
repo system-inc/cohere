@@ -3,7 +3,7 @@
 //
 // A folder named for nothing in particular collects everything, and Go's own guidance on package names says the same
 // of util: a caller reads utils.Parse and learns nothing from the qualifier. "utilities" is not meaningfully better
-// at that, but it is the spelling the house settled on, and one spelling searched is worth two spellings guessed.
+// at that, but it is the spelling we settled on, and one spelling searched is worth two spellings guessed.
 // This is the Go form of nexus/consistency-no-utils-folder and cohere-swift's rule of the same name, and reads a
 // folder's name the way they do (textrules-decisions.md, "Utils folder"), through file_name_words.IsUtils, which
 // cohere-go/consistency-no-utils-file-name reads too.
@@ -94,7 +94,7 @@ func bannedFolder(pass *analysis.Pass) (string, bool) {
 	return "", false
 }
 
-// replacement is the house spelling for a banned name: utilities, lowercase whatever casing the name was written in,
+// replacement is our spelling for a banned name: utilities, lowercase whatever casing the name was written in,
 // after the same leading underscores.
 func replacement(name string) string {
 	return strings.Repeat("_", len(name)-len(strings.TrimLeft(name, "_"))) + "utilities"
@@ -102,7 +102,7 @@ func replacement(name string) string {
 
 // report flags file at its start, a point rather than a range, since the finding is about the file's path and no
 // text inside the file is to blame. A finding in a generated file is reported like any other and left to the
-// checker, which withholds a house rule's findings there and counts them.
+// checker, which withholds our own rules' findings there and counts them.
 func report(pass *analysis.Pass, file *ast.File, message policy.MessageHandle, values map[string]string) {
 	pass.Report(analysis.Diagnostic{
 		Pos:      file.FileStart,

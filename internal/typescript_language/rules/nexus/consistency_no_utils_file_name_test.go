@@ -20,45 +20,45 @@ func TestConsistencyNoUtilsFileNameFires(test *testing.T) {
 			"/project/source/utils.ts",
 			`File name "utils.ts" holds "utils", which names nothing in particular, so the file collects whatever ` +
 				`has no other home. Name the file for what it holds, or at the least spell the word "utilities", as ` +
-				`the house spells it in a folder's name.`,
+				`we spell it in a folder's name.`,
 		},
 		{
 			"/project/source/stringUtils.ts",
 			`File name "stringUtils.ts" holds "Utils", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
-				`"Utilities", as the house spells it in a folder's name.`,
+				`"Utilities", as we spell it in a folder's name.`,
 		},
 		{
 			"/project/source/StringUtils.tsx",
 			`File name "StringUtils.tsx" holds "Utils", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
-				`"Utilities", as the house spells it in a folder's name.`,
+				`"Utilities", as we spell it in a folder's name.`,
 		},
 		{
 			"/project/source/string-util.ts",
 			`File name "string-util.ts" holds "util", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
-				`"utilities", as the house spells it in a folder's name.`,
+				`"utilities", as we spell it in a folder's name.`,
 		},
 		{
 			"/project/source/_utils.ts",
 			`File name "_utils.ts" holds "utils", which names nothing in particular, so the file collects whatever ` +
 				`has no other home. Name the file for what it holds, or at the least spell the word "utilities", as ` +
-				`the house spells it in a folder's name.`,
+				`we spell it in a folder's name.`,
 		},
 		// A role marker is set aside, and the name before it still holds the word.
 		{
 			"/project/source/utils.Test.ts",
 			`File name "utils.Test.ts" holds "utils", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
-				`"utilities", as the house spells it in a folder's name.`,
+				`"utilities", as we spell it in a folder's name.`,
 		},
 		// A dot that is no tool's marker hides nothing.
 		{
 			"/project/source/string.utils.ts",
 			`File name "string.utils.ts" holds "utils", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
-				`"utilities", as the house spells it in a folder's name.`,
+				`"utilities", as we spell it in a folder's name.`,
 		},
 	}
 	for _, testCase := range cases {

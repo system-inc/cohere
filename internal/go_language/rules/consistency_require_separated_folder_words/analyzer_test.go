@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
+// The registry's entry is well formed and its name fits our naming scheme, so the rule reaches a finding line as a
 // name a reader can look up.
 func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
@@ -47,9 +47,9 @@ var flaggedFixtures = []string{
 // jsonreader holds an external test package alone, so that package reports the folder, once, at its first file.
 // jsonlines opens with a generated file and a test, so its finding moves to lines.go, the first file that is neither.
 // goengine, regexsyntax and cgotest split on a two-letter word, a software term and the three-letter minimum,
-// datagramsocket on a house word, imessagebridge on a brand that is a software term too, runoutput by the tie rule, and
-// text_formatoptions in one of its parts. clause is a word whose package clause differs from it and runs words
-// together. The allowed fixtures are words a split would break, datagram among them as a house word, a name already
+// datagramsocket on an added word, imessagebridge on a brand that is a software term too, runoutput by the tie rule,
+// and text_formatoptions in one of its parts. clause is a word whose package clause differs from it and runs words
+// together. The allowed fixtures are words a split would break, datagram among them as an added word, a name already
 // separated, names that split no way, a command whose clause is main, and testdata, the go tool's fixture folder, whose
 // name is the go tool's (#4ppk9h8). A wildcard never loads a package inside one, and a fixture named outright, as here,
 // still passes.

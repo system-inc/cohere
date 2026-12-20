@@ -88,7 +88,7 @@ func tailwindDecoders(test *testing.T) map[string]func(raw []byte, base rule.Opt
 		NoDuplicateClasses.Name:                 tailwindDecoderOf(NoDuplicateClasses),
 		NoUnknownClasses.Name:                   tailwindDecoderOf(NoUnknownClasses),
 		NoUnnecessaryWhitespace.Name:            tailwindDecoderOf(NoUnnecessaryWhitespace),
-		// A house rule that reads the same settings to find Tailwind and the class positions (#e4tpqvk).
+		// One of our own rules that reads the same settings to find Tailwind and the class positions (#e4tpqvk).
 		NoPhysicalDirection.Name: tailwindDecoderOf(NoPhysicalDirection),
 	}
 	for ruleName := range tailwindOptionKeys {

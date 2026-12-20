@@ -25,7 +25,7 @@ import (
 
 const tsgoInternalPrefix = "github.com/microsoft/TypeScript/tsc/internal/"
 
-// lineWidth is the widest a generated line may be, the house's line limit, so a reason written at column zero, a
+// lineWidth is the widest a generated line may be, our line limit, so a reason written at column zero, a
 // re-export, a linked declaration or a mirror's field is never a long line of its own.
 const lineWidth = 120
 
@@ -255,9 +255,9 @@ func main() {
 
 		// emitLinkedDeclaration writes the bodyless declaration a //go:linkname above it binds to function, a method's
 		// receiver first among its parameters. Every parameter and result is unnamed: upstream's names copied in are
-		// upstream's spelling (`t`, `fn`, `ctx`), and a declaration with no body reads none of them, so the house's own
-		// names would be invented ones. Go takes a list wholly named or wholly unnamed, so the receiver goes unnamed
-		// too. A declaration too wide for one line takes one line per parameter, the break gofmt keeps.
+		// upstream's spelling (`t`, `fn`, `ctx`), and a declaration with no body reads none of them, so the project's
+		// own names would be invented ones. Go takes a list wholly named or wholly unnamed, so the receiver goes
+		// unnamed too. A declaration too wide for one line takes one line per parameter, the break gofmt keeps.
 		emitLinkedDeclaration := func(name string, function *types.Func) {
 			signature := unnamedSignature(function.Signature())
 			types.WriteSignature(&temporaryBuffer, signature, qualifierOnlyPackageName)
@@ -582,7 +582,7 @@ func main() {
 	}
 }
 
-// fileLineLimit is the most lines a file of a shim may hold, the house's limit for a file.
+// fileLineLimit is the most lines a file of a shim may hold, the file length limit.
 const fileLineLimit = 2000
 
 // singleFileName is the file a shim that fits in one is written to, and partPattern, as path.Match reads it, the name

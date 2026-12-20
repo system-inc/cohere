@@ -23,7 +23,7 @@ type sourceRepositories struct {
 // sourcesDirectoryName is the directory under --out that holds the private copies.
 const sourcesDirectoryName = "sources"
 
-// resolveSources names each source repository: the flag when it was given, and otherwise the default a house box
+// resolveSources names each source repository: the flag when it was given, and otherwise the default one of our boxes
 // has, cohere the checkout the command runs in, the compiler its TypeScript submodule's repository, and adamic and
 // loom --corpora's. checkout is empty when the command runs in no checkout, as on a rented machine, whose tree came by
 // git archive, and then each of its defaults is refused by the flag that replaces it.

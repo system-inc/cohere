@@ -35,7 +35,7 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 		findings   int
 	}{
 		{"a union alias", pascalLiteralFile, "export type ModeType = 'Read' | 'write';\n", 1},
-		{"a kind's alias of the house's", pascalLiteralFile, "export type BaseRpcCallKindType = 'request';\n", 1},
+		{"a kind's alias of the project's", pascalLiteralFile, "export type BaseRpcCallKindType = 'request';\n", 1},
 		{"ExternalKind's alias alone", pascalLiteralFile, "export type ExternalKindType = 'request';\n", 1},
 		{"a discriminant tag", pascalLiteralFile, "export type ResultType = { outcome: 'success'; code: 'Ok' };\n", 1},
 		{
@@ -159,7 +159,7 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 }
 
 // TestConsistencyRequirePascalCaseStringLiteralStaysSilent pins PascalCase in each value position, and each
-// place a string literal type names something declared elsewhere, which no spelling there is the house's to
+// place a string literal type names something declared elsewhere, which no spelling there is the project's to
 // choose. The rows of the second kind write spellings the rule would report in a value position, so a rule
 // that climbed through one of them would fail its row.
 func TestConsistencyRequirePascalCaseStringLiteralStaysSilent(test *testing.T) {
@@ -432,7 +432,7 @@ func pascalLiteralScriptFiles() map[string]string {
 }
 
 // TestConsistencyRequirePascalCaseStringLiteralLeavesJavaScriptAlone pins that a JSDoc type in a `.js` file is
-// never judged, since the house declares its types in TypeScript, while the `.d.ts` of ours beside it is.
+// never judged, since we declare our types in TypeScript, while the `.d.ts` of ours beside it is.
 func TestConsistencyRequirePascalCaseStringLiteralLeavesJavaScriptAlone(test *testing.T) {
 	test.Parallel()
 

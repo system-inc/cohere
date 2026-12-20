@@ -47,7 +47,7 @@ func TestACohereTypeScriptReadsAsItsObjectsJson(test *testing.T) {
 // trailing comma where it was, so a decode error's offset is still the file's own.
 func TestAJsonSettingsFileReadsWithItsOffsetsKept(test *testing.T) {
 	test.Parallel()
-	written := "{\n  // the house tier\n  \"format\": { /* defaults */ },\n}\n"
+	written := "{\n  // our tier\n  \"format\": { /* defaults */ },\n}\n"
 	contents, readError := settings_file_reader.Read([]byte(written), "NexusCohere.jsonc")
 	if readError != nil {
 		test.Fatal(readError)

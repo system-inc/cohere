@@ -139,8 +139,9 @@ the merge integrates with, its tree and message, as the report's Integration.
 Since a change is judged by its own steward, a change to go.mod's steward-go lines, or to anything command/steward
 imports, is a change to the judge, and is reviewed as one.
 
-Before any gate, in seconds, the job refuses a candidate main already holds, commits whose subjects break the
-house's (below), and a merge that records a submodule as anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
+Before any gate, in seconds, the job refuses a candidate main already holds, commits whose subjects break our
+convention
+(below), and a merge that records a submodule as anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
 `go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
 cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare
@@ -243,7 +244,7 @@ The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says 
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
 cache in the background, and when it is over the cap it takes every token, trims the least recently
 used entries to three quarters of the cap, and gives the tokens back. `steward status` shows the
-last look. Go alone keeps entries for five days, and the house refilled 200 GB in two and a half hours.
+last look. Go alone keeps entries for five days, and our machines refilled 200 GB in two and a half hours.
 
 A gate run on the Mac never passes `-count=1`, and the wrapper refuses one for the whole module. Go's test cache
 skips every package whose inputs did not change, and after a one-file change `-count=1` cost 81% more
@@ -468,7 +469,7 @@ The build flags are fixed at `-trimpath -ldflags="-s -w"`. They make the link ma
 the binary 29% smaller, and `-trimpath` is a build-input change rather than a link flag: turning it
 on invalidates the entire compile cache, measured at 33s on a warm 2.0 GB cache. Flipping it per run
 would pay that repeatedly, so it does not vary. The launcher builds through the same Go cache every
-`go build` and `go test` on the machine uses (#3kr3x59). The house sets `GOFLAGS=-trimpath`, so a
+`go build` and `go test` on the machine uses (#3kr3x59). We set `GOFLAGS=-trimpath`, so a
 member's test run compiles the packages the launcher's next build needs, and a private cache only
 stored them twice: it had reached 40 GB beside the default cache's 81 GB. The launcher still builds
 with cgo off, which compiles only the few packages that use cgo differently, measured at 46 MB.
@@ -489,7 +490,7 @@ moment ago can carry a time almost an hour old; `go_cache` refuses any spare und
 hour of margin. Holding the pool keeps out only the builds that go through it, and removing an entry a
 build outside it still reads fails that build with `could not import ... no such file`, which reads as
 a compile error. A gate that trimmed young entries to hold a burst under the cap did exactly that. About
-28 GB of the cache is used each hour under the house's load, so the cap sits above the two hours' worth
+28 GB of the cache is used each hour under our load, so the cap sits above the two hours' worth
 the trim can never take.
 
 **A missing binary is a loud error, never a fallback.** With no Go toolchain the dispatcher runs the

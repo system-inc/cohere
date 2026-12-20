@@ -13,7 +13,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1006, copied unchanged from simple/s1006/testdata/go1.0/CheckForTrue into
 // testdata/src/CheckForTrue. The go1.0 folder sets the language version of staticcheck's run, which S1006 never
-// reads, so the fixture loads from a tree laid out by import path as the house's fixtures do. It holds no golden file,
+// reads, so the fixture loads from a tree laid out by import path as our fixtures do. It holds no golden file,
 // since S1006 suggests no fix.
 const upstream = "CheckForTrue"
 

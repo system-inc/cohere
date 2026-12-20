@@ -46,7 +46,7 @@ struct FileNameRuleTests {
     static func utilsMessage(_ fileName: String, _ word: String, _ replacement: String) -> String {
         "1:1-1:1 utilsFileName File name \"\(fileName)\" holds \"\(word)\", which names nothing in particular, so the "
             + "file collects whatever has no other home. Name the file for what it holds, or at the least spell the "
-            + "word \"\(replacement)\", as the house spells it in a folder's name."
+            + "word \"\(replacement)\", as we spell it in a folder's name."
     }
 
     /* The sentence both abbreviation messages end on, the `reasoning` phrase of the rule's message file. */

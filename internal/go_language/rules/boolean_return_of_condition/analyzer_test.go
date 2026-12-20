@@ -14,7 +14,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1008, copied unchanged from simple/s1008/testdata/go1.0/CheckIfReturn
 // into testdata/src/CheckIfReturn. The go1.0 folder sets the language version of staticcheck's run, which S1008 never
-// reads, so the fixture loads from a tree laid out by import path as the house's fixtures do. It holds no golden
+// reads, so the fixture loads from a tree laid out by import path as our fixtures do. It holds no golden
 // file, since S1008 suggests no fix.
 const upstream = "CheckIfReturn"
 

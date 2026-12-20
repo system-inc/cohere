@@ -1,17 +1,17 @@
 // Package unbuffered_signal_channel is staticcheck's SA1017, an unbuffered channel given to os/signal.Notify, which
-// drops a signal that arrives while nothing is receiving, ported onto staticcheck_call, the house's translation of
+// drops a signal that arrives while nothing is receiving, ported onto staticcheck_call, our translation of
 // the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1017/sa1017.go, whose rule it keeps and
 // whose message it reports word for word over the same range, the channel argument's expression. It finds the
-// channel's position in staticcheck's knowledge package, a table of standard library argument positions that the
-// house ports in a later wave. The original keeps no state from one function to the next, nor does the port. Like the
+// channel's position in staticcheck's knowledge package, a table of standard library argument positions that we
+// port in a later wave. The original keeps no state from one function to the next, nor does the port. Like the
 // original, it knows a channel unbuffered only when the argument is the channel's make itself, or that make
 // converted to the send-only type Notify takes, and so misses one that reaches the call through a phi. It departs
 // from the original where the port is right: on a size that is a constant with no value the original panics reading
 // its kind, and the port judges nothing there; a constant of an integer type always holds a value, so no fixture can
 // show it. The registry runs the port in the original's place, under its name, and the original stays only as the
-// oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ
+// oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ
 // nowhere: staticcheck_call departs from callcheck only on calls Notify is never part of, as testdata/src/differences
 // records.
 package unbuffered_signal_channel

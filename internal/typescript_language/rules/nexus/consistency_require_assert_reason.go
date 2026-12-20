@@ -43,7 +43,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 // # Name
 //
 // `consistency-` because an assertion with or without its reason checks the same claim and does what it reads as
-// doing; the house spells it one way, with the reason. `require-assert-reason` because what is required is the
+// doing; we spell it one way, with the reason. `require-assert-reason` because what is required is the
 // reason argument of an Assert call.
 //
 // # Which Assert
@@ -56,7 +56,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 // from Assert's own module and its const aliases of them (imports.ExportBindingsOf); a file with none
 // registers no listener, and a call whose receiver starts with none of those names is passed over by its text. Only
 // the rest are asked of the checker, once per binding. Assert re-exported through another module is not followed,
-// since the house keeps no barrels and asking every import where it resolves cost about 430 ms on ahra, against
+// since we keep no barrels and asking every import where it resolves cost about 430 ms on ahra, against
 // about 6 ms for the rule whole.
 //
 // # Which argument is the reason

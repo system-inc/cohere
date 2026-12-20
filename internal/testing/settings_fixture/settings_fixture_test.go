@@ -16,7 +16,7 @@ func TestACohereTypeScriptReadsAsTheSettingsItWasWrittenFrom(test *testing.T) {
 	for _, object := range []string{
 		`{}`,
 		`{"rules": {"no-debugger": "off", "eqeqeq": ["error", "always"]}}`,
-		"{\n    // the house's word\n    \"extends\": \"./base.json\",\n    \"go\": {\"targets\": [\"freebsd/arm64\"]},\n}",
+		"{\n    // a comment\n    \"extends\": \"./base.json\",\n    \"go\": {\"targets\": [\"freebsd/arm64\"]},\n}",
 		`{"ignorePatterns": [{"pattern": "vendor/**", "reason": "Somebody's code.", "kind": "ThirdParty"}]}`,
 		"{\"rules\": {}}\n",
 	} {

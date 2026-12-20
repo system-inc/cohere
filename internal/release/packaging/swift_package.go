@@ -46,7 +46,7 @@ var SwiftPackageInputs = []string{
 // repository otherwise. Whatever it prints is a change; nothing means none. One list, so the development launcher
 // and a release ask the same question.
 //
-// Submodules are left out: most of the house's worktrees have TypeScript as a symbolic link to another checkout's,
+// Submodules are left out: most of our worktrees have TypeScript as a symbolic link to another checkout's,
 // and git refuses that tree outright ("expected submodule path 'TypeScript' not to be a symbolic link"). No optional
 // locks, so the question never takes the index lock from a member staging a commit beside it.
 func WorkingTreeStatusArguments(pathspecs ...string) []string {

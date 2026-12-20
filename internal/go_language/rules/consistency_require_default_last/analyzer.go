@@ -3,7 +3,7 @@
 //
 // Go picks the default only when no other clause matches, wherever the default sits, so its place says nothing to
 // the program and everything to the reader: a reader looks for the fallback at the bottom, after every case it stands
-// behind. staticcheck's ST1015 flags a default in the middle and accepts one first; the house wants it last in both,
+// behind. staticcheck's ST1015 flags a default in the middle and accepts one first; we want it last in both,
 // so every switch reads the same way down.
 package consistency_require_default_last
 

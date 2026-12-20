@@ -40,7 +40,7 @@ var consistencyRequirePascalCaseFileNameText = struct {
 
 // pascalCaseFileExtensions are the TypeScript extensions whose files the rule judges, Adamic's `.a` among them, since
 // an Adamic file is the TypeScript it is read as. A JavaScript file is often a tool's, written in the tool's own
-// convention, and the house writes its source in TypeScript.
+// convention, and we write our source in TypeScript.
 var pascalCaseFileExtensions = []string{".ts", ".tsx", ".mts", ".cts", source_name.AdamicExtension}
 
 // toolConfigurationMarker is the dotted part a tool's configuration file carries just before its extension:
@@ -73,7 +73,7 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 // judge (typeScriptFileNameWords): under the project root and under no folder whose files are someone else's, with a
 // generated file judged for its role segments alone, as above. Beside those, a name a framework or a tool chooses is
 // left alone, each told by structure, never by a list of paths, and each one the folder and file casing census of
-// 2026-12-06 found in the house's trees (#c3rekvk):
+// 2026-12-06 found in our trees (#c3rekvk):
 //
 //   - A Next.js special file, which Next reads by its name: a route or convention file, `page.tsx`, `route.ts`,
 //     `layout.tsx`, `not-found.tsx`, `error.tsx` or `global-error.tsx` (next_js.IsConventionFile), and a project
@@ -243,7 +243,7 @@ func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool
 }
 
 // spelledRoleSegments is everything in a file's name after its stem, from its first role segment to its extension,
-// with each role segment the house's test fails (file_name_words.ReadPascalCaseFileName) spelled in PascalCase
+// with each role segment our test fails (file_name_words.ReadPascalCaseFileName) spelled in PascalCase
 // (`node.Test.ts` gives `Node.Test.ts`), whether any segment needed it, and the first segment that opens on no letter
 // to capitalize, which has no spelling to offer.
 func spelledRoleSegments(named file_name_words.PascalCaseFileName) (string, bool, string) {

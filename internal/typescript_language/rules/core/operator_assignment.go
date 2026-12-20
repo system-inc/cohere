@@ -25,8 +25,7 @@ func operatorAssignmentReplacedMessage(operator string) rule.Message {
 	}
 }
 
-// operatorAssignmentUnexpectedMessage is the `never` finding: a shorthand where the long form is
-// the house style.
+// operatorAssignmentUnexpectedMessage is the `never` finding: a shorthand where the long form is our style.
 func operatorAssignmentUnexpectedMessage(operator string) rule.Message {
 	return rule.Message{
 		Id: messageOperatorAssignmentUnexpectedId,

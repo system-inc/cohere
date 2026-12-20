@@ -547,7 +547,7 @@ func TestFindJudgesCertificateInEveryForm(test *testing.T) {
 	}
 }
 
-// `temp` is refused as `tmp` is (#zv6sc9v), and the house says temporary and temperature both, a model's
+// `temp` is refused as `tmp` is (#zv6sc9v), and we say temporary and temperature both, a model's
 // `responseTemperature` beside a temporary file, so every form names both and asks which: the whole name, a prefix, a
 // suffix and a segment. Its plural `temps` is an entry of its own naming both plurals, since each form needs a word
 // boundary after the word. So the full words and the words that only hold its letters read clean, `template`,
@@ -663,8 +663,9 @@ func TestFindAsksWhatAnUnlistableWordHolds(test *testing.T) {
 const plainNameAdvice = `Name it for what it is, without "Impl". Where its interface carries the "Interface" ` +
 	`suffix, the class that implements it takes the plain name: "OrmDatabase" implements "OrmDatabaseInterface".`
 
-// `impl` is short for implementation, and a rename to that word would be as wrong as the abbreviation: the house names
-// an interface with the `Interface` suffix so the class implementing it can own the plain name (#ftpcgxt). So every
+// `impl` is short for implementation, and a rename to that word would be as wrong as the abbreviation: we name
+// an
+// interface with the `Interface` suffix so the class implementing it can own the plain name (#ftpcgxt). So every
 // form asks for the plain name and names no spelling, as the whole name, a prefix and a segment wherever it stands,
 // and the words that only hold its letters read clean.
 func TestFindAsksAClassForItsPlainName(test *testing.T) {

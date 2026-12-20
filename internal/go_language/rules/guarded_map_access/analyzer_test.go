@@ -19,7 +19,7 @@ import (
 // upstream is staticcheck's own fixture for S1036, copied unchanged from
 // simple/s1036/testdata/go1.0/CheckUnnecessaryGuard into testdata/src/CheckUnnecessaryGuard with its golden file. The
 // go1.0 folder sets the language version of staticcheck's run, which S1036 never reads, so the fixture loads from a
-// tree laid out by import path as the house's fixtures do.
+// tree laid out by import path as our fixtures do.
 const upstream = "CheckUnnecessaryGuard"
 
 // differences is the differences fixture's one package, which holds no package of its own beneath it.

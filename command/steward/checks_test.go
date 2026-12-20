@@ -79,7 +79,7 @@ func TestTheGateIgnoresTheCallersGoFlags(test *testing.T) {
 	}
 }
 
-// The gate builds Go in a worktree whose submodule is a symlink, as most of the house's are made. git status
+// The gate builds Go in a worktree whose submodule is a symlink, as most of ours are made. git status
 // refuses that tree, so a go build stamping VCS fails "error obtaining VCS status", and every test that
 // builds a binary failed: cache's land at 04:15 on 2026-10-06, after a full gate. This runs the real go, not
 // the fixture's stand-in, which is how a test of a symlinked submodule through the stand-in missed it.

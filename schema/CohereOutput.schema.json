@@ -549,7 +549,7 @@
                 "notRead": {
                     "type": "object",
                     "additionalProperties": { "type": "integer" },
-                    "description": "Functions never read, by reason: bodyless, generated, or copied (a file marked cohere:copied, which every house rule withholds too)."
+                    "description": "Functions never read, by reason: bodyless, generated, or copied (a file marked cohere:copied, which every rule of our own withholds too)."
                 },
                 "groups": { "type": "integer", "minimum": 0, "description": "The duplicate lines written." },
                 "withheld": {
@@ -1078,7 +1078,7 @@
                 },
                 "lintedByRulesFrom": {
                     "type": "array",
-                    "description": "The checked files an override's rulesFrom narrowed, one entry a narrowing: the house sets it named and how many files it held. Each file is among checked or cached, linted by those sets' rules alone with every other rule off, and no gap, since the narrowing is a ruling with its reason. Absent when nothing was narrowed.",
+                    "description": "The checked files an override's rulesFrom narrowed, one entry a narrowing: the carried sets it named and how many files it held. Each file is among checked or cached, linted by those sets' rules alone with every other rule off, and no gap, since the narrowing is a ruling with its reason. Absent when nothing was narrowed.",
                     "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -1479,18 +1479,18 @@
                 },
                 "withheld": {
                     "type": "object",
-                    "description": "What a Go run withheld of house rules' findings, by rule: in files a generator wrote, and in copies of upstream source, neither of which the house standards judge (#gqy2c8a). Each is {} when none. Not a gap, and it never moves the verdict. Present on every Go run, from a replay too, and absent for every other run.",
+                    "description": "What a Go run withheld of our own rules' findings, by rule: in files a generator wrote, and in copies of upstream source, neither of which our standards judge (#gqy2c8a). Each is {} when none. Not a gap, and it never moves the verdict. Present on every Go run, from a replay too, and absent for every other run.",
                     "additionalProperties": false,
                     "required": ["asGenerated", "asCopied"],
                     "properties": {
                         "asGenerated": {
                             "type": "object",
-                            "description": "By rule, how many findings of a house rule were withheld because their file is generated.",
+                            "description": "By rule, how many findings of our own rules were withheld because their file is generated.",
                             "additionalProperties": { "type": "integer", "minimum": 1 }
                         },
                         "asCopied": {
                             "type": "object",
-                            "description": "By rule, how many findings of a house rule were withheld because their file declares itself a copy of upstream source.",
+                            "description": "By rule, how many findings of our own rules were withheld because their file declares itself a copy of upstream source.",
                             "additionalProperties": { "type": "integer", "minimum": 1 }
                         }
                     }

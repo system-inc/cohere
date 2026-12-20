@@ -80,7 +80,7 @@ type cacheEntry struct {
 	Withheld load.PackageWithheld
 
 	// Files are the package's files as the rules were given them, for a package Analyze was given, whose walk the
-	// lint record counts and whose generated and copied files withhold a house rule's findings.
+	// lint record counts and whose generated and copied files withhold our own rules' findings.
 	Files []storedFile
 
 	// Output is the package's output digest (see outputDigest), what an importer can read of it, or nil for an entry

@@ -1,13 +1,13 @@
 // Package overlapping_encode_buffers is staticcheck's SA1031, an encoder of encoding/ascii85, base32, base64 or hex
 // given a destination and a source that overlap, which the encoder overwrites as it reads, ported onto
-// staticcheck_call, the house's translation of the callcheck framework the original rides.
+// staticcheck_call, our translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1031/sa1031.go, whose rules it keeps
 // and whose message it reports word for word over the same range, the destination argument's expression. It reads
 // the positions of each encoder's two buffers from staticcheck's knowledge package, the table of argument positions
 // the original reads, which this wave imports as data and a later wave ports. The registry runs the port in the
 // original's place, under its name, and the original stays only as the oracle: the parity tests beside this file run
-// both over staticcheck's own fixtures and the house's. The two differ nowhere: staticcheck_call departs from callcheck
+// both over staticcheck's own fixtures and ours. The two differ nowhere: staticcheck_call departs from callcheck
 // only where it would panic, on calls the encoders are never part of, as testdata/src/differences records.
 //
 // It keeps one false positive the original makes, for parity until the port takes the original's place: two lower

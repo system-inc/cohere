@@ -1,6 +1,6 @@
 // Package unsupported_marshal_type is staticcheck's SA1026, a value given to encoding/json or encoding/xml to marshal
 // whose type the encoder cannot marshal, a channel, a function, a map xml cannot hold or a cyclic type, ported onto
-// staticcheck_call, the house's translation of the callcheck framework the original rides.
+// staticcheck_call, our translation of the callcheck framework the original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1026/sa1026.go, whose rules it keeps
 // and whose messages it reports word for word over the same range, the value argument's expression. Whether a type
@@ -8,7 +8,7 @@
 // this wave imports as data and wave 5 ports. A type is named relative to the context's package, where the original
 // names it relative to the package of the function the call is in, the same package for every function the check is
 // handed. The registry runs the port in the original's place, under its name, and the original stays only as the
-// oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ
+// oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ
 // nowhere: staticcheck_call departs from callcheck only on calls whose findings land in the same place, as
 // testdata/src/differences records.
 package unsupported_marshal_type

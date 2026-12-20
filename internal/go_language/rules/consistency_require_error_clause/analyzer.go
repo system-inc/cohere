@@ -136,7 +136,7 @@ func failurePrefixOf(text string) (string, bool) {
 	return "", false
 }
 
-// sentenceCapitalOpening is the word text opens on when that word is an ordinary English word from the house
+// sentenceCapitalOpening is the word text opens on when that word is an ordinary English word from our
 // vocabulary written with a sentence's capital, `The` or `Couldn't`, or empty otherwise. A word outside the
 // vocabulary may be a proper name, a language, a tool or another package's type, and no shape tells those apart, so
 // it is never flagged. The word runs over letters, digits, underscores and apostrophes, so `Couldn't` is one word and

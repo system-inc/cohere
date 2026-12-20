@@ -95,7 +95,7 @@ func messageImportsNotOrganized() rule.Message {
 // importer's job, by making the registration explicit rather than leaning on import order. The
 // barrier is not a promise that evaluation order holds everywhere.
 //
-// # This is a house rule, so there is no oxc corpus
+// # This is one of our own rules, so there is no oxc corpus
 //
 // The headings and the merge are Kirk's rulings on #76rs2g8, and this rule is where they are built
 // first; `modules/cohere/eslint/structure/rules/ConsistencyRequireOrganizedImportsRule.ts` in the

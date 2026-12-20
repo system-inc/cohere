@@ -141,7 +141,7 @@ func messageIdentifierCasing(
 // name; a name that only escapes a reserved word, `class_` or `_default`; a member a base or an
 // implemented type declares, which is judged at the base, an `override` included; a method signature or
 // a key of an External type, one whose name ends in `ExternalType` or `ExternalInterface`, at any depth
-// of its shape, since the type writes down a spelling someone outside the house decides; a key of a
+// of its shape, since the type writes down a spelling someone outside the project decides; a key of a
 // type a dependency declares, in a declaration file or under node_modules, and of an interface merged
 // into one a dependency declares; a decorated method,
 // whose decorator is handed its name; an ambient declaration, which describes something under the

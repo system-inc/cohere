@@ -5,7 +5,7 @@ import SwiftSyntax
  not looking, so they have to find the label to know where execution goes next. The repair moves the nested loops
  into a function of their own and returns from it, or lets a named boolean the outer loop tests say when to stop.
 
- It is the house's one verdict on labels, held by the text rules corpus (#4b337jk, family `labels`), where
+ It is our one verdict on labels, held by the text rules corpus (#4b337jk, family `labels`), where
  `cohere-go/consistency-no-label` judges Go the same way. One finding per label, at the label's name: the label is
  the decision, and every `break` or `continue` naming it follows from that one decision, so a jump is never a
  finding of its own (lb01). A label no jump names is still a label, and reported the same (lb00). Swift lets a

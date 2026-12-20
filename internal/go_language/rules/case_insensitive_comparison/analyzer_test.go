@@ -12,7 +12,7 @@ import (
 // upstream is staticcheck's own fixture for SA6005, copied unchanged from
 // staticcheck/sa6005/testdata/go1.0/CheckToLowerToUpperComparison into testdata/src/CheckToLowerToUpperComparison with
 // its golden file. The go1.0 folder sets the language version of staticcheck's run, which SA6005 never reads, so the
-// fixture loads from a tree laid out by import path as the house's fixtures do.
+// fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckToLowerToUpperComparison"
 
 // staticcheck's own fixture holds the port to every `//@ diag(...)` note the original expects, and to nothing more.

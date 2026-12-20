@@ -11,7 +11,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1010, copied unchanged from simple/s1010/testdata/go1.0/CheckSlicing
 // into testdata/src/CheckSlicing with its golden file. The go1.0 folder sets the language version of staticcheck's
-// run, which S1010 never reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// run, which S1010 never reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 const upstream = "CheckSlicing"
 
 // Every `//@ diag(...)` note the upstream fixture holds, the port reports on the same line with a message the note

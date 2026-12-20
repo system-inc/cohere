@@ -31,7 +31,7 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorNoRecursionOwns(test
 	correctnessNoCallerDataMutationExpect(test, result, "seen.add")
 }
 
-// An accumulator a recursion owns is declined in each shape the house writes one: a function that calls itself
+// An accumulator a recursion owns is declined in each shape we write one: a function that calls itself
 // with a fresh default, exported; one inside an arrow handed to `map`; a function no one outside the file can
 // call, entered with a `new` expression and from a loop with a `const` the caller made; and private methods
 // that call each other, entered with a counter the public method made. Each write is counted under a note.

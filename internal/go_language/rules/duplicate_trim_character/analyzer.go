@@ -1,13 +1,13 @@
 // Package duplicate_trim_character is staticcheck's SA1024, a cutset given as a constant to strings.Trim,
 // strings.TrimLeft or strings.TrimRight that holds a character twice, the mark of a prefix or suffix written where a
-// set of characters is read, ported onto staticcheck_call, the house's translation of the callcheck framework the
+// set of characters is read, ported onto staticcheck_call, our translation of the callcheck framework the
 // original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1024/sa1024.go, whose rules it keeps
 // and whose message it reports word for word over the same range, the cutset argument's expression. It sorts the
 // cutset's runes with slices.Sort, where the original sorts them through a sort.Interface of its own, and finds the
 // same repeats. The registry runs the port in the original's place, under its name, and the original stays only as the
-// oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The two differ
+// oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The two differ
 // nowhere: staticcheck_call departs from callcheck only where it would panic, on calls the trimming functions are never
 // part of, as testdata/src/differences records.
 package duplicate_trim_character

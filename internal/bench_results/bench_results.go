@@ -470,7 +470,7 @@ func cacheFitsMode(run Run) error {
 // not used: it slices fields Validate does not hold to a length, and a record it cannot name must still encode.
 const encodedFileName = "record.json"
 
-// Encode is a record as it is committed: validated, and in the house format the format check at cohere's root reads
+// Encode is a record as it is committed: validated, and in the standard format the format check at cohere's root reads
 // every file in, so a record the benchmark writes lands with nothing to fix (#rqmykvm, #4wjhppw).
 func Encode(record Record) ([]byte, error) {
 	if validateError := Validate(record); validateError != nil {

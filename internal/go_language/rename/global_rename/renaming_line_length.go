@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
 )
 
-// lineLimit and tabColumns are the house's line length, as cohere-go/consistency-no-long-line measures it: a tab
+// lineLimit and tabColumns are our line length, as cohere-go/consistency-no-long-line measures it: a tab
 // counts as four columns and every other rune as one.
 const (
 	lineLimit  = 120

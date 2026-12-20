@@ -26,8 +26,7 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 }
 
 // CorrectnessNoNullishStrippingAssertion reports a type assertion that removes `undefined` or `null`
-// from a value's type and also changes the rest of it, which is the non-null assertion the house
-// bans, written as a cast.
+// from a value's type and also changes the rest of it, which is the non-null assertion we ban, written as a cast.
 //
 //	invalid: const hours = parseInt(options.hours as string, 10);  // string | boolean | Deferred | undefined
 //	invalid: const element = event.target as HTMLElement;          // EventTarget | null
@@ -67,8 +66,8 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // # A fallback right after the assertion does not excuse it
 //
 // `(flags.size as PosterSizeType) || 'auto'` and `(properties.binding as BindingType) ?? 'Cloth'`
-// report, though the missing value is caught on the next token. That is the same contract the house
-// already enforces for `!`: `maybe! ?? fallback` is an error under
+// report, though the missing value is caught on the next token. That is the same contract we
+// already enforce for `!`: `maybe! ?? fallback` is an error under
 // `no-non-null-asserted-nullish-coalescing`. The assertion makes the fallback look unreachable to the
 // compiler and to the next reader, and the narrowing it carries (`string` to a literal union, a bare
 // `--flag`'s `true` to `string`) is unchecked either way. Declining the shape would be exact too; it is

@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// nodeTlsStandIn stands in for @types/node's `node:tls`, a package the house does not own, whose options spell the
+// nodeTlsStandIn stands in for @types/node's `node:tls`, a package the project does not own, whose options spell the
 // certificate `cert` and ask for a client's with `requestCert`, inherited from SecureContextOptions as Node's are.
 const nodeTlsStandIn = "declare module 'node:tls' {\n" +
 	"    interface SecureContextOptions { cert?: string | string[]; key?: string | string[] }\n" +
@@ -30,7 +30,7 @@ func certificateFiles(source string) map[string]string {
 // `cert` is judged in every form, with its one spelling, `certificate`, and its plural `certs` names `certificates`
 // (#k1ngcz8). Another system's `cert` keeps its spelling by its type and its position, never by a list of names: a key
 // Node's TLS options declare, written in a literal they type, text inside a string such as a command's flag, and a
-// member of an External type. A shorthand `{ cert }` handed to Node writes Node's key from a binding the house
+// member of an External type. A shorthand `{ cert }` handed to Node writes Node's key from a binding the project
 // declared, so the binding is judged where it is declared and the key is not; the rule offers no fix, so the rename
 // is the author's, who keeps the key Node reads as `{ cert: certificate }`. Each row names the text every finding
 // covers, in order, and the message the first one carries.
@@ -57,7 +57,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			`Use "readCertificateFile".`,
 		},
 		{
-			"a cert member of the house's own class and interface",
+			"a cert member of the project's own class and interface",
 			"export class TlsListener { cert = ''; }\nexport interface TlsShape { cert: string }\n",
 			[]string{"cert", "cert"},
 			`Use "certificate"`,
@@ -81,7 +81,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			nil,
 			"",
 		},
-		// A key Node's options do not declare is the house's, which shows the stand-in resolves: an unresolved
+		// A key Node's options do not declare is the project's, which shows the stand-in resolves: an unresolved
 		// contextual type would leave every key unjudged.
 		{
 			"control, a key Node's TLS options do not declare",
@@ -90,7 +90,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			[]string{"certPem"},
 			`Use "certificatePem".`,
 		},
-		// The shorthand's key is Node's, and the binding it reads is the house's, judged at its declaration only.
+		// The shorthand's key is Node's, and the binding it reads is the project's, judged at its declaration only.
 		{
 			"a shorthand cert handed to Node's TLS options",
 			"import { createServer } from 'node:tls';\nconst cert = 'pem';\nconst key = 'pem';\n" +
@@ -99,7 +99,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			`Use "certificate"`,
 		},
 		{
-			"control, a shorthand cert handed to the house's own options",
+			"control, a shorthand cert handed to the project's own options",
 			"interface ListenerShape { cert: string }\nconst cert = 'pem';\n" +
 				"export const listener: ListenerShape = { cert };\n",
 			[]string{"cert", "cert"},
@@ -112,7 +112,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			nil,
 			"",
 		},
-		// An outside service's `cert` keeps its spelling, and the house's own is judged at its declaration.
+		// An outside service's `cert` keeps its spelling, and the project's own is judged at its declaration.
 		{
 			"an External interface's cert key",
 			"interface GatewayExternalInterface { cert: string; requestCert: boolean } " +
@@ -121,7 +121,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesCertificateInEveryForm(test *te
 			"",
 		},
 		{
-			"control, a cert key of the house's own interface",
+			"control, a cert key of the project's own interface",
 			"interface GatewayShape { cert: string } export const gateway: GatewayShape = { cert: 'pem' };\n",
 			[]string{"cert"},
 			`Use "certificate"`,

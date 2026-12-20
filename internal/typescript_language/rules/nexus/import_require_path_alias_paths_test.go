@@ -121,7 +121,7 @@ func TestImportRequirePathAliasPrefersAWrittenAliasOnTheSameDirectory(test *test
  * The derivation is asked for, never assumed.
  *
  * A config that names no aliases meant "nothing to suggest" before the option existed, and a consumer
- * outside the house may be relying on that while it writes its list. The same project and the same
+ * outside the project may be relying on that while it writes its list. The same project and the same
  * import, with only the option unset, must stay silent, beside a firing control so the silence is the
  * option's and not the fixture's.
  */

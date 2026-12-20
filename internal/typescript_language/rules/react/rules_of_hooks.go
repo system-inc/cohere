@@ -172,7 +172,7 @@ var (
 // exercises them directly: `use2FAMutation` and `use3DEngine` are upstream pass cases whose whole
 // point is that they are recognized as Hooks. `isHookIdentifierName` below is this rule's own
 // predicate for that reason, and the divergence is not a defect in the shelf function so much as
-// three sources with three answers, of which the shelf matches our own TypeScript house layer.
+// three sources with three answers, of which the shelf matches our own TypeScript layer.
 // Adjusting the shelf would break its thirteen other callers, so this rule owns its own.
 //
 // # Reached differently than ESLint, because we have a program and it does not

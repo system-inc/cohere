@@ -12,7 +12,7 @@ import (
 // staticcheck's own fixture for SA5004, copied unchanged from staticcheck/sa5004/testdata/go1.0 into
 // testdata/src/CheckLoopEmptyDefault with its golden file, holds the port to every `//@ diag(...)` note the original
 // expects, and to nothing more. The go1.0 folder sets the language version of staticcheck's run, which SA5004 never
-// reads, so the fixture loads from a tree laid out by import path as the house's fixtures do.
+// reads, so the fixture loads from a tree laid out by import path as our fixtures do.
 func TestPortMatchesUpstreamWants(test *testing.T) {
 	test.Parallel()
 	parity.RequireStaticcheckWants(test, Analyzer, analysistest.TestData(), "CheckLoopEmptyDefault")

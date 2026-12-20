@@ -96,13 +96,13 @@ func (fixture *repositoryFixture) commit(directory string, file string) {
 // fixtureTask is the task every fixture commit names, so a landing's subject finds one.
 const fixtureTask = "tskfix1"
 
-// fixtureSubject is a subject the house writes, `area: what changed (#task)`, its area base.txt, the fixture's
+// fixtureSubject is a subject we write, `area: what changed (#task)`, its area base.txt, the fixture's
 // one top-level file.
 func fixtureSubject(what string) string {
 	return "base: " + what + " (#" + fixtureTask + ")"
 }
 
-// commitOn writes files in a directory and commits them with a house subject.
+// commitOn writes files in a directory and commits them with a subject of ours.
 func (fixture *repositoryFixture) commitOn(directory string, files map[string]string, subject string) {
 	fixture.test.Helper()
 	writeFiles(fixture.test, directory, files)

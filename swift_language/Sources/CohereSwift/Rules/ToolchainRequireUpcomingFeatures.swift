@@ -2,7 +2,7 @@ import Foundation
 import SwiftSyntax
 
 /*
- Every target we own enables the compiler checks the house rules ride on, as upcoming features in its
+ Every target we own enables the compiler checks our own rules ride on, as upcoming features in its
  `swiftSettings`:
 
  - `ExistentialAny`: a protocol used as a type is spelled `any P`. The Swift form of our TypeScript

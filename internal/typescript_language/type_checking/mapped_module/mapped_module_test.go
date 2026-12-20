@@ -2,7 +2,7 @@ package mapped_module
 
 import "testing"
 
-// NameOf reads a file's name through the program's `paths` the other way, so a house library's file is known by where
+// NameOf reads a file's name through the program's `paths` the other way, so a file of our library is known by where
 // the program reaches the library, whatever folder holds the checkout (#cqzwpnc).
 func TestNameThroughReadsPathsTheOtherWay(test *testing.T) {
 	test.Parallel()

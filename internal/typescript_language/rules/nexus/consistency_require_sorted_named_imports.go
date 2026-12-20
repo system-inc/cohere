@@ -39,8 +39,8 @@ func messageNamesNotSorted(name string, previous string) rule.Message {
 //	valid:   import { arrayCompact, arrayFromLength, swapArrayElements } from '@nexus/source/collections/Array';
 //	invalid: import { swapArrayElements, arrayCompact, arrayFromLength } from '@nexus/source/collections/Array';
 //
-// This is a house rule, not a port: ESLint's sort-imports sorts members by their local name, and this sorts by the
-// name the module exports.
+// This is one of our own rules, not a port: ESLint's sort-imports sorts members by their local name, and this sorts by
+// the name the module exports.
 //
 // # The four forms it reads
 //

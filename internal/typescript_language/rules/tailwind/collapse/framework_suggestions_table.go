@@ -947,7 +947,7 @@ var FrameworkStaticNested = map[string]bool{
 }
 
 // FrameworkSuggestions is every functional root's suggestion groups, in registration order. The roots are
-// written in 2 parts, each a file the house's limit on lines can hold, and joined here.
+// written in 2 parts, each a file the file length limit can hold, and joined here.
 var FrameworkSuggestions = joinedSuggestions(
 	frameworkSuggestionsPart1,
 	frameworkSuggestionsPart2,

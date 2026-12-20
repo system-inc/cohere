@@ -54,7 +54,7 @@ func callback(handle func(a, b int) int) int { // want `"a"` `"b"`
 	return handle(1, 2)
 }
 
-// Go keeps no comparator exemption: house style names a comparator's parameters left and right.
+// Go keeps no comparator exemption: our style names a comparator's parameters left and right.
 func sorted(numbers []int) {
 	slices.SortFunc(numbers, func(a, b int) int { // want `"a"` `"b"`
 		return a - b

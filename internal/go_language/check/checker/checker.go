@@ -1697,7 +1697,7 @@ func codeFact(fact analysis.Fact) (analysis.Fact, error) {
 		return nil, fmt.Errorf("encoding of %T fact is nondeterministic", fact)
 	}
 
-	// cohere: the comma-ok form, as the house asserts. A new value of a
+	// cohere: the comma-ok form, as we assert. A new value of a
 	// fact's type is always a fact, so the miss is never taken.
 	new, isFact := reflect.New(reflect.TypeOf(fact).Elem()).Interface().(analysis.Fact)
 	if !isFact {

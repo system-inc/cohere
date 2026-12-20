@@ -9,7 +9,7 @@ import (
 // RepeatZeroTimes is the rule that marks the call's argument at index argument, a count of how many times the
 // function name describes repeats its work, when it is the constant zero, which makes the call do nothing. It is
 // staticcheck v0.8.1's sa1010.RepeatZeroTimes, which SA1010 applies to the FindAll methods of *regexp.Regexp and
-// SA1018 copies for strings.Replace and bytes.Replace; the house's two ports share this one copy.
+// SA1018 copies for strings.Replace and bytes.Replace; our two ports share this one copy.
 //
 // Like the original it reads the count as a constant only when the argument is one, not through a phi as
 // ExtractConstant does, so a count of zero on every path into the call is not marked. It departs from the original

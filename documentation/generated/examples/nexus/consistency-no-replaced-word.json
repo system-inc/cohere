@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 22,
                 "messageId": "replacedWordInName",
-                "message": "Identifier \"doorName\" says \"door\", a word the house has replaced. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. door is a metaphor the house retired."
+                "message": "Identifier \"doorName\" says \"door\", a word we have replaced. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. door is a metaphor we retired."
             }
         ]
     },

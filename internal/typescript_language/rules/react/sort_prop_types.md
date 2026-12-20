@@ -14,4 +14,4 @@ Enforce propTypes declarations alphabetical sorting
 
 ## Why this recommendation
 
-Overlaps a rule we already enforce in-house, so it would report the same defect under a second name.
+Overlaps a rule of our own, so it would report the same defect under a second name.

@@ -60,7 +60,7 @@ var messageNoContextDisplayName = rule.Message{
 //	invalid: const C = memo(() => <div/>);                     anonymous, unlabelled
 //	invalid: export default function() { return <div/>; }
 //
-// # This rule is the inverse of the in-house `structure/react-component-no-display-name`
+// # This rule is the inverse of our own `structure/react-component-no-display-name`
 //
 // That rule is enabled today and reports a hand-written `displayName` assignment, exempting only
 // anonymous wrapper results. This one reports a component that lacks a display name, and its
@@ -68,12 +68,12 @@ var messageNoContextDisplayName = rule.Message{
 //
 // The two therefore agree on the common cases and are not duplicates: a named function needs no
 // assignment and gets none, and an anonymous `memo(...)` needs one and is allowed one. They meet on
-// a narrower class, a named component carrying a redundant assignment, which the in-house rule
-// reports and this one is silent on. That is the in-house rule's own judgment and this rule does
+// a narrower class, a named component carrying a redundant assignment, which our own rule
+// reports and this one is silent on. That is our own rule's own judgment and this rule does
 // not contradict it, because silence is not disagreement.
 //
 // Worth a look before turning `ignoreTranspilerName` on, however: that option makes this rule
-// demand an assignment on every component, including the named ones the in-house rule forbids from
+// demand an assignment on every component, including the named ones our own rule forbids from
 // carrying it, and the two would then contradict on every component in the tree. Left at its
 // default of false, which is upstream's default and the only setting under which the two coexist.
 //

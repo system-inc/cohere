@@ -18,7 +18,7 @@
  * the file records the version of every package it read, and `TestSchemasCoverEveryPortedRule` refuses a
  * file that is missing a ported rule or holds one cohere no longer registers.
  *
- * Run it from cohere's root. schemas.json ends in the house format, which the format check at cohere's root
+ * Run it from cohere's root. schemas.json ends in the standard format, which the format check at cohere's root
  * holds it to: it is written one rule per line and then rewritten by format_standard, the command beside the
  * one helper every generator writes through (#4wjhppw). samples.json is test data, which the check never reads.
  *

@@ -154,7 +154,7 @@ func TestPortMatchesOriginal(test *testing.T) {
 }
 
 // The pattern looks through doubled parentheses around the callee, the format and the argument, and the parser keeps
-// a stray semicolon, shapes the house's testdata cannot hold, since its guard holds testdata to gofmt, so the fixture
+// a stray semicolon, shapes our testdata cannot hold, since its guard holds testdata to gofmt, so the fixture
 // is kept as testdata/unformatted/unformatted.go.txt and written out as Go into a tree of the test's own.
 func TestPortMatchesOriginalWhereGofmtWouldRewrite(test *testing.T) {
 	test.Parallel()

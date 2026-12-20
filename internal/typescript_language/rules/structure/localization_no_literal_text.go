@@ -139,7 +139,7 @@ var (
 // # Not a port of react/jsx-no-literals
 //
 // That rule reads JSX text and string literals in JSX, and has no attribute list, no notification position and no
-// notion of a word read from translations. This one is a house rule of its own.
+// notion of a word read from translations. This one is a rule of our own.
 //
 // # No fix
 //

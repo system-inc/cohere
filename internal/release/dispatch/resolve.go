@@ -23,7 +23,7 @@ import (
 // would pay that repeatedly, so the flags are constant for every build this package performs.
 //
 // The builds share the Go cache every other `go` command on the machine uses rather than keeping one of
-// their own (#3kr3x59): the house sets `GOFLAGS=-trimpath`, so a member's `go build` and `go test` compile
+// their own (#3kr3x59): we set `GOFLAGS=-trimpath`, so a member's `go build` and `go test` compile
 // the same packages the launcher does, and the launcher's builds reuse them. A private cache held 40 GB,
 // largely the same packages stored twice.
 var ReleaseBuildFlags = []string{"-trimpath", "-ldflags=-s -w"}

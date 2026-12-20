@@ -74,16 +74,16 @@ func messageBooleanOutcome(flagName string, declaration string, suggested string
 // which is that same TanStack shape rather than an envelope. Generated output belongs to its
 // generator.
 //
-// A shape someone outside the house decides is declared under a name that says so, and that name is
+// A shape someone outside the project decides is declared under a name that says so, and that name is
 // the escape: a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`
 // (rule.IsInExternalContractType) is left alone. The rule keeps no list of third-party shapes of its own, so a
-// house type that happens to carry a wire envelope's fields is still reported, and is renamed External when it
-// really is that envelope:
+// type of the project's own that happens to carry a wire envelope's fields is still reported, and is renamed External
+// when it really is that envelope:
 //
 //	valid:   interface CloudflareEnvelopeExternalInterface { success: boolean; errors: unknown[]; result: unknown }
 //	invalid: interface CloudflareEnvelope { success: boolean; errors: unknown[]; result: unknown }
 //
-// The name is the only escape. A declaration file the house writes is judged like any other.
+// The name is the only escape. A declaration file the project writes is judged like any other.
 //
 // No fix. Naming the ways an operation can turn out is the judgment the pattern exists for.
 var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
@@ -114,7 +114,7 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 				return
 			}
 			// A type named `...ExternalType` or `...ExternalInterface` writes down a shape someone outside
-			// the house decides. The flag is asked, through the helper the name rules ask, so every rule
+			// the project decides. The flag is asked, through the helper the name rules ask, so every rule
 			// draws a contract's edge in one place.
 			if rule.IsInExternalContractType(flag) {
 				return

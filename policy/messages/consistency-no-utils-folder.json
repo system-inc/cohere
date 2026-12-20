@@ -12,7 +12,7 @@
             "text": "Folder name \"{{folder}}\" is not allowed. Use \"{{replacement}}\" instead."
         },
         "utilsPackageName": {
-            "text": "Package name \"{{package}}\" is not allowed. Use \"{{replacement}}\" instead, the spelling the house settled on, or a name for what the package holds, since a caller reads the package name before every exported name it uses.",
+            "text": "Package name \"{{package}}\" is not allowed. Use \"{{replacement}}\" instead, the spelling we settled on, or a name for what the package holds, since a caller reads the package name before every exported name it uses.",
             "languages": ["Go"]
         }
     }

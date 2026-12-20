@@ -15,8 +15,8 @@ const correctnessRequireResponseStatusCheckFile = "/repository/source/Correctnes
 // library named otherwise, which shows the match reads the alias and not the folder's name.
 const correctnessRequireResponseStatusCheckNetworkServiceFile = "/repository/libraries/toolkit/source/services/network/NetworkService.ts"
 
-// correctnessRequireResponseStatusCheckTsconfig is a project that reaches the house library by its alias, as every
-// house project does, so the rule finds the library's module where the program's `paths` map it.
+// correctnessRequireResponseStatusCheckTsconfig is a project that reaches our library by its alias, as every project
+// of ours does, so the rule finds the library's module where the program's `paths` map it.
 const correctnessRequireResponseStatusCheckTsconfig = `{
 	"compilerOptions": {
 		"strict": true,

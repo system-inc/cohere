@@ -1,11 +1,11 @@
 // Package invalid_regular_expression is staticcheck's SA1000, a regular expression given as a constant to the regexp
-// package that does not compile, ported onto staticcheck_call, the house's translation of the callcheck framework the
+// package that does not compile, ported onto staticcheck_call, our translation of the callcheck framework the
 // original rides.
 //
 // It is translated, not copied, from honnef.co/go/tools@v0.8.1 staticcheck/sa1000/sa1000.go, whose rules it keeps
 // and whose messages, the regexp package's own error, it reports word for word over the same range, the pattern
 // argument's expression. The registry runs the port in the original's place, under its name, and the original stays
-// only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and the house's. The
+// only as the oracle: the parity tests beside this file run both over staticcheck's own fixture and ours. The
 // two differ nowhere: staticcheck_call departs from callcheck only on calls the regexp functions are never part of, as
 // testdata/src/differences records.
 package invalid_regular_expression

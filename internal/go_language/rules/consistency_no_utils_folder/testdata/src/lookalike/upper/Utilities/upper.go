@@ -1,4 +1,4 @@
-// The house spelling in another casing is still the house spelling.
+// Our spelling in another casing is still our spelling.
 package upper
 
 // Upper is something the package holds.

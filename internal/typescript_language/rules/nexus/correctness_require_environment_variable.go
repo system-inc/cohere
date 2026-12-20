@@ -116,7 +116,7 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 //
 //   - `NODE_ENV`, in every program, since every bundler writes it in.
 //   - `NEXT_RUNTIME` and any name that opens with `NEXT_PUBLIC_`, in a Next program, one with a file that imports
-//     `next` or a path into it (next_js.ImportsNext, as the house's `cohere:next` is detected). Outside one they are
+//     `next` or a path into it (next_js.ImportsNext, as `cohere:next` is detected). Outside one they are
 //     variables like any other.
 //   - Each name in the `buildInlinedEnvironmentVariables` option: the names the project's own build replaces with
 //     literals, Structure's `STRUCTURE_ENV` among them. The option says what the build does, so a name on it is one

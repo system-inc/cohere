@@ -144,7 +144,7 @@ var CorrectnessRequireOrmColumnNullableParity = rule.Rule[rule.NoOptions]{
 // buildColumnNullableButTypeNotMessage renders the source rule's message verbatim.
 //
 // The em dash in the message file is the source's own and is reproduced rather than normalised. The
-// house copy rule avoids em dashes, but a user-visible message that differs from the rule being
+// our copy rule avoids em dashes, but a user-visible message that differs from the rule being
 // ported is a real divergence: the two linters print different text for the same finding. Confirmed
 // against the message the real rule emits.
 func buildColumnNullableButTypeNotMessage(typeText string) rule.Message {

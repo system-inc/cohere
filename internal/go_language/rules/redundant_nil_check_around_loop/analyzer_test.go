@@ -14,7 +14,7 @@ import (
 // upstreams are staticcheck's own fixtures for S1031, each copied unchanged from simple/s1031/testdata/go1.0/
 // CheckNilCheckAroundRange and go1.18/CheckNilCheckAroundRange into testdata/src under the same two folders, since
 // the two fixtures share one folder name. The go1.N folder sets the language version of staticcheck's run, which
-// S1031 never reads, gating nothing, so the fixtures load from a tree laid out by import path as the house's fixtures
+// S1031 never reads, gating nothing, so the fixtures load from a tree laid out by import path as our fixtures
 // do, where the generic one type-checks under the newest language. Neither holds a golden file, since S1031 suggests
 // no fix.
 var upstreams = []string{"go1.0/CheckNilCheckAroundRange", "go1.18/CheckNilCheckAroundRange"}
@@ -49,7 +49,7 @@ func TestPortDiffersFromOriginalNowhere(test *testing.T) {
 }
 
 // The pattern looks through parentheses around the condition and the ranged value, doubled ones too, and the parser
-// keeps an empty statement before a range or in an else, shapes the house's testdata cannot hold, since its guard
+// keeps an empty statement before a range or in an else, shapes our testdata cannot hold, since its guard
 // holds testdata to gofmt, so the fixture is kept as testdata/unformatted/unformatted.go.txt and written out as Go
 // into a tree of the test's own.
 func TestPortMatchesOriginalWhereGofmtWouldRewrite(test *testing.T) {

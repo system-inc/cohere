@@ -14,7 +14,7 @@ Require variables within the same declaration block to be sorted
 
 ## Why this recommendation
 
-Overlaps a rule we already enforce in-house, so it would report the same defect under a second name.
+Overlaps a rule of our own, so it would report the same defect under a second name.
 
 ## What fixing looks like
 

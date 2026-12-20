@@ -3,7 +3,7 @@ import Foundation
 /*
  The word list, cohere's `policy/Words.txt`, the same file cohere-go embeds, so Swift and Go read one list of
  the words a run-together folder name splits into (`consistency-require-separated-folder-words`): cspell's en_US and
- software-terms dictionaries, lowercased, with the house's own words merged in.
+ software-terms dictionaries, lowercased, with the added words merged in.
 
  The words are compiled in (`PolicyWords`, generated from the file), so a released cohere-swift carries them with no
  checkout and nothing handed to it at run time. A test fails while the compiled-in copy and the file differ. A copy

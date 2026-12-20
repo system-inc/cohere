@@ -14,8 +14,8 @@ import (
 // upstreams are staticcheck's own fixtures for S1018, each copied unchanged, golden file and all, from
 // simple/s1018/testdata/go1.0/CheckLoopSlide and go1.18/CheckLoopSlide into testdata/src under the same two folders,
 // since the two fixtures share one folder name. The go1.N folder sets the language version of staticcheck's run,
-// which S1018 never reads, gating nothing, so the fixtures load from a tree laid out by import path as the house's
-// fixtures do, where the generic one type-checks under the newest language.
+// which S1018 never reads, gating nothing, so the fixtures load from a tree laid out by import path as our fixtures
+// do, where the generic one type-checks under the newest language.
 var upstreams = []string{"go1.0/CheckLoopSlide", "go1.18/CheckLoopSlide"}
 
 // fixtures is every fixture package the tree holds where the original and the port agree, staticcheck's and parity's.
@@ -65,7 +65,7 @@ func TestPortDiffersFromOriginalOnlyWhereRecorded(test *testing.T) {
 }
 
 // The pattern looks through parentheses around the loop's condition and doubled ones, and the parser leaves an empty
-// statement after a store followed by two semicolons, shapes the house's testdata cannot hold, since its guard holds
+// statement after a store followed by two semicolons, shapes our testdata cannot hold, since its guard holds
 // testdata to gofmt, so the fixture is kept as testdata/unformatted/unformatted.go.txt and written out as Go into a
 // tree of the test's own, where the two are held the same to the end and fixes of every finding.
 func TestPortMatchesOriginalWhereGofmtWouldRewrite(test *testing.T) {

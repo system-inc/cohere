@@ -1,7 +1,7 @@
 // Package consistency_require_matching_file_name is cohere-go's rule that a file is named for the type it serves.
 //
-// It is the Go form of the house rule its TypeScript and Swift twins enforce: Button.tsx holds Button, and
-// Registry.swift holds Registry. Go idiom names files freely, several types to a file, but the house serves one type
+// It is the Go form of our own rule its TypeScript and Swift twins enforce: Button.tsx holds Button, and
+// Registry.swift holds Registry. Go idiom names files freely, several types to a file, but we serve one type
 // with methods per file (consistency-require-one-type-per-file), and once a file does, its name is that type's in
 // snake_case. Then the tree is an index both ways: a reader looking for Registry opens registry.go, and a reader
 // seeing registry.go knows what it holds without opening it.

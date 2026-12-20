@@ -34,10 +34,10 @@ func TestStandardForPrinterTestsIsTheStandardFormat(test *testing.T) {
 	}
 }
 
-// FormatStandard is the house format whatever directory it runs in: a generator's JSON comes out with the house's
-// four-space indentation and a short array on one line, a second pass changes nothing, which is what lets a
-// regeneration leave the tree as it was, and a file type no printer reads is refused rather than written
-// unformatted (#4wjhppw).
+// FormatStandard is the standard format whatever directory it runs in: a generator's JSON comes out with the standard
+// format's four-space indentation and a short array on one line, a second pass changes nothing, which is what lets a
+// regeneration leave the tree as it was, and a file type no printer reads is refused rather than written unformatted
+// (#4wjhppw).
 func TestFormatStandardIsTheStandardFormatAndAFixedPoint(test *testing.T) {
 	test.Parallel()
 	generated := "{\n  \"rules\": {\n    \"a\": [\n      \"x\",\n      \"y\"\n    ]\n  }\n}\n"

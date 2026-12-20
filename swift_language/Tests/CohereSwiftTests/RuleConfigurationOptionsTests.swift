@@ -62,7 +62,7 @@ struct RuleConfigurationOptionsTests {
         #expect(Self.fileLengthFindings(lines: 10, configuration: configured).isEmpty)
 
         let severityOnly = try Self.configuration(#""cohere-swift/file-length":"error""#)
-        #expect(Self.fileLengthFindings(lines: 11, configuration: severityOnly).isEmpty, "the house limit is 2,000")
+        #expect(Self.fileLengthFindings(lines: 11, configuration: severityOnly).isEmpty, "the limit is 2,000")
     }
 
     /* JSON's 1 also casts to a boolean on Darwin, so the smallest maximum is the case that tells them apart. */
@@ -75,7 +75,7 @@ struct RuleConfigurationOptionsTests {
     @Test func aLooserMaximumIsRefused() {
         #expect(
             Self.refusal(#""cohere-swift/file-length":["error",{"max":2001}]"#)
-                == "cohere-swift/file-length's max is 2001, above the house's 2000; an option may only make a rule stricter"
+                == "cohere-swift/file-length's max is 2001, above the standard 2000; an option may only make a rule stricter"
         )
         #expect(Self.refusal(#""cohere-swift/file-length":["error",{"max":2000}]"#) == nil)
     }

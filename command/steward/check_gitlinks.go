@@ -10,7 +10,7 @@ import (
 
 // checkSubmodules requires every submodule of the worktree to be checked out at the commit its tree
 // records, so the gate builds against what lands. The checkout may be the submodule itself, a linked
-// worktree of it, or a symlink to another checkout's, as most of the house's worktrees are made: whichever,
+// worktree of it, or a symlink to another checkout's, as most of our worktrees are made: whichever,
 // its head must be the pin.
 func checkSubmodules(worktree string) error {
 	links, gitlinksOfError := project.GitlinksOf(worktree)
@@ -54,7 +54,7 @@ func checkSubmodules(worktree string) error {
 const gitlinkMode = "160000"
 
 // checkGitlinks refuses a commit that records a submodule its `.gitmodules` names as anything but a gitlink.
-// Most of the house's worktrees have TypeScript a symlink on disk, so a `git add` of it there stages the
+// Most of our worktrees have TypeScript a symlink on disk, so a `git add` of it there stages the
 // symlink, mode 120000, in the submodule's place, and a merge committed one on 2026-11-05 (ee1660af). With no
 // gitlink nothing marked the fork as a submodule: a bare cohere at the root walked into it, and a whole-module
 // test run took in its packages, which panic under -trimpath. No gate failed, since each tests a disk where the

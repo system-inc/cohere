@@ -13,7 +13,7 @@
 #
 # Every rival is the stock release at a pinned version, installed into a tools directory of its own and
 # run from there, and configured the way someone adopting it on this project would. Nothing is installed
-# into the project, and none of the project's own copies are used: ahra's `prettier` is a house fork
+# into the project, and none of the project's own copies are used: ahra's `prettier` is our own fork
 # (`@system-inc/prettier`), and its ESLint config no longer loads under ESLint, so neither is what a
 # reader comparing against "ESLint and Prettier" would have. The configurations differ, and the
 # numbers have to be read with that:
@@ -28,7 +28,7 @@
 #     functions; oxfmt gets no plugin. Both check exactly the files the project's tsconfig puts in the
 #     program, less the format block's ignores, named one by one, so neither formats a file cohere would
 #     not. tsc gets the project's tsconfig.
-#   - A project whose house format is not stock Prettier's fails both format checks on many files. That
+#   - A project whose own format is not stock Prettier's fails both format checks on many files. That
 #     does not shorten the run: a check formats every file to compare it. Exit codes are printed so a
 #     failing check is never mistaken for a passing one.
 #

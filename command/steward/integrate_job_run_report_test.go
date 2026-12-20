@@ -106,7 +106,7 @@ var (
 	loomMachinePaths      = []string{"/Users/", "/home/ahra", "/opt/loom"}
 )
 
-// loomTakes says whether Loom's reader takes text by pattern: it fits, and holds no house path.
+// loomTakes says whether Loom's reader takes text by pattern: it fits, and holds no machine path.
 func loomTakes(pattern *regexp.Regexp, text string) bool {
 	return pattern.MatchString(text) && !slices.ContainsFunc(loomMachinePaths, func(mark string) bool {
 		return strings.Contains(text, mark)

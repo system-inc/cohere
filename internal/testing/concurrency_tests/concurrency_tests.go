@@ -1,4 +1,4 @@
-// Package concurrency_tests says which of cohere's tests run code at once, by the words the house gives them: the
+// Package concurrency_tests says which of cohere's tests run code at once, by the words we give them: the
 // tests the integrate job runs again under -race (command/steward's race_gated.go). It reads the source alone. The
 // guard that every such test's package is on the -race list walks the whole module with it from
 // internal/testing/guard, whose tests read the whole tree by design, and command/steward's tests read single

@@ -16,7 +16,7 @@ Enforce the use of top-level import type qualifier when an import only has speci
 
 It directly reinforces the already-configured `consistent-type-imports` with `fixStyle: separate-type-imports`; 2304 imports already use `import type {` and only 59 inline stragglers remain, so it is an autofixable finisher for a convention already chosen.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Strong Yes**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

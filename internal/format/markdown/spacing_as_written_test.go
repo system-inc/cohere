@@ -10,7 +10,7 @@ import (
 )
 
 // spacingAsWritten are texts whose prose holds a run of spaces or a tab within a line, each of which formats to itself
-// under the house options: the printer keeps the run as written (#jpejr6y), where Prettier prints one space. Prose
+// under the standard options: the printer keeps the run as written (#jpejr6y), where Prettier prints one space. Prose
 // is read as raw text too, so a spaced arrangement of symbols, columns set with tabs and two spaces between sentences
 // are part of what it says, in a paragraph, a block quote and every inline place prose sits.
 var spacingAsWritten = []string{
@@ -27,7 +27,7 @@ var spacingAsWritten = []string{
 }
 
 // indentationAsWritten are paragraphs whose continuation lines the source indented past the paragraph's own
-// column, each of which formats to itself under the house options: a line keeps that indentation (#jpejr6y), where
+// column, each of which formats to itself under the standard options: a line keeps that indentation (#jpejr6y), where
 // Prettier starts every line at the paragraph's column. They sit at the left edge, with spaces and with tabs, in a
 // block quote, in list items bulleted and numbered and checked, nested, and in a footnote, after a soft line break and
 // after a hard one.
@@ -49,7 +49,7 @@ var indentationAsWritten = []string{
 }
 
 // lazyIndentations are paragraphs with a lazy line, indented less than the column its paragraph's lines align to,
-// each with what it formats to under the house options: the printer aligns the line to its container, as upstream
+// each with what it formats to under the standard options: the printer aligns the line to its container, as upstream
 // does, and the result formats to itself.
 var lazyIndentations = []struct{ input, expected string }{
 	{"- An item\n lazy line\n", "- An item\n  lazy line\n"},
@@ -58,7 +58,7 @@ var lazyIndentations = []struct{ input, expected string }{
 }
 
 // TestParagraphLinesKeepTheirIndentation holds the printer to a paragraph line's indentation as written
-// (#jpejr6y): every text in indentationAsWritten formats to itself under the house options, every lazy line
+// (#jpejr6y): every text in indentationAsWritten formats to itself under the standard options, every lazy line
 // aligns to its container, and each formats to itself a second time.
 func TestParagraphLinesKeepTheirIndentation(test *testing.T) {
 	test.Parallel()
@@ -89,7 +89,7 @@ func TestParagraphLinesKeepTheirIndentation(test *testing.T) {
 }
 
 // TestProseKeepsItsSpacing holds the printer to prose spacing as written (#jpejr6y): every text in spacingAsWritten
-// formats to itself under the house options, and under every option set and proseWrap keeps its prose as written
+// formats to itself under the standard options, and under every option set and proseWrap keeps its prose as written
 // (markdown_testing.ProseAsWritten), a run that holds a line break aside, and formats to itself a second time.
 func TestProseKeepsItsSpacing(test *testing.T) {
 	test.Parallel()

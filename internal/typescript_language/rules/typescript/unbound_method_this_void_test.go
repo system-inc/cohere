@@ -19,7 +19,7 @@ func TestUnboundMethodInfersThisVoid(test *testing.T) {
 	}{
 		// Silent: the function that runs reads no `this`.
 		{
-			name: "the house's toggle, a function value in the object a hook returns",
+			name: "our toggle, a function value in the object a hook returns",
 			sourceText: `export function useCollapse(onToggle: (open: boolean) => void) {
 	let open = false;
 	return {

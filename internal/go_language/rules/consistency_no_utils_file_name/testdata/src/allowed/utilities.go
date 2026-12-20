@@ -1,4 +1,4 @@
-// The house spelling passes.
+// Our spelling passes.
 package allowed
 
 // Parse is something the file holds.

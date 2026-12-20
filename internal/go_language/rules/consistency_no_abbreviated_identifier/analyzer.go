@@ -3,8 +3,8 @@
 //
 // A name is written once and read everywhere, so the letters saved at the declaration are paid back at every call
 // site by a reader who has to expand the abbreviation and hope they expanded it the way the author meant. The words
-// and the forms they are judged in are policy/Abbreviations.json, read through internal/text_rules/abbreviation, so the
-// house keeps one vocabulary across every language.
+// and the forms they are judged in are policy/Abbreviations.json, read through internal/text_rules/abbreviation, so we
+// keep one vocabulary across every language.
 //
 // Only names this package declares are judged. A name that is someone else's, a use, an imported package's name, an
 // embedded field named for its type, a method whose name another package's interface fixes, the local name of a
@@ -60,7 +60,7 @@ var listener = rule.Listener{
 const (
 	analyzerName = "consistency_no_abbreviated_identifier"
 	doc          = "Flags a name this package declares that abbreviates a word in policy/Abbreviations.json, the " +
-		"house vocabulary every language shares, and suggests the full word. Uses, imported package names, embedded " +
+		"vocabulary every language shares, and suggests the full word. Uses, imported package names, embedded " +
 		"fields, a method whose name and signature another package's interface or type fixes, a //go:linkname " +
 		"name, and a package-level alias, constant or variable re-exporting another package's object of the same " +
 		"name, judged where that object is declared, are not judged, since those names are someone else's. Where " +
@@ -536,7 +536,7 @@ func judge(
 ) {
 	values := finding.Values
 	descriptive := false
-	// The house expands to a descriptive name, never to one Go already gives something else: `ctx` becomes
+	// We expand to a descriptive name, never to one Go already gives something else: `ctx` becomes
 	// `requestContext`, not the package name `context`, and `err` becomes `readError`, not the predeclared `error`.
 	// Only a whole-word finding suggests the bare expansion, so only its advice changes, and an advice-style entry
 	// already gives its own. A word with more than one expansion keeps the vocabulary's advice: it names every

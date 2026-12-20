@@ -70,7 +70,7 @@ func TestExternalKindNameSatisfiesBothKindRules(test *testing.T) {
 			initialismSays: "name the kind HttpMethodExternalKind,",
 		},
 		{
-			name:          "the house's spellings named neither Kind nor ExternalKind",
+			name:          "the project's spellings named neither Kind nor ExternalKind",
 			sourceText:    externalKindAgreementSource("Operator", "{ Add: 'Add', Subtract: 'Subtract' }"),
 			typeSuffixIds: []string{"noConstEnumSuffix"},
 		},
@@ -96,7 +96,7 @@ func TestExternalKindNameSatisfiesBothKindRules(test *testing.T) {
 			typeSuffixIds: []string{"noConstEnumSuffix"},
 		},
 		{
-			name:           "ExternalKind alone, a kind of the house's",
+			name:           "ExternalKind alone, a kind of the project's",
 			sourceText:     externalKindAgreementSource("ExternalKind", values),
 			initialismIds:  capitalizedKeysAndValues,
 			initialismSays: "name the kind ExternalExternalKind,",

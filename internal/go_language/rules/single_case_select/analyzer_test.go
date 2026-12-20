@@ -11,7 +11,7 @@ import (
 
 // upstream is staticcheck's own fixture for S1000, copied unchanged from simple/s1000/testdata/go1.0/
 // CheckSingleCaseSelect into testdata/src/CheckSingleCaseSelect. The go1.0 folder sets the language version of
-// staticcheck's run, which S1000 never reads, so the fixture loads from a tree laid out by import path as the house's
+// staticcheck's run, which S1000 never reads, so the fixture loads from a tree laid out by import path as our
 // fixtures do. It holds no golden file, since S1000 suggests no fix.
 const upstream = "CheckSingleCaseSelect"
 

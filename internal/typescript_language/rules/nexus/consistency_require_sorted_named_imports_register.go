@@ -9,7 +9,7 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // nothing in common.
 //
 // No decoder: the rule takes no options. One order for every list is the point, and an option choosing another would
-// be a second house order.
+// be a second order of ours.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyRequireSortedNamedImports})
 }

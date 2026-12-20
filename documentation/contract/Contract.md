@@ -280,7 +280,7 @@ Rendered, one finding per line. Newlines in `message` are collapsed to spaces, a
 /…/ByteRing.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
 /…/Broken.swift:3:23 - error: cannot convert value of type 'String' to specified type 'Int'
 /…/Warning.swift:2:9 - warning: variable 'neverMutated' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
-/…/Unformatted.swift:12:1 - not formatted the house way; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]
+/…/Unformatted.swift:12:1 - not in the standard format; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]
 ```
 
 The compiler line is the TypeScript shape `file:line:col - error TS2322: message`. Swift
@@ -393,7 +393,7 @@ shader's constants), cases an enum's conformances or raw values may reach, and a
 
 The driver fills an `edit.Summary` from it and prints that summary's `String()`, then
 `format scope: <formatScope>`. Fixes and formatting are separate counts, as they are for
-TypeScript. Every file in scope is formatted the house way. A file the formatter could not format
+TypeScript. Every file in scope is in the standard format. A file the formatter could not format
 (the formatter failed on it, or a file in scope does not parse, so nothing was rewritten) counts in
 `filesNotFormatted` with its reason. A formatter that formatted nothing therefore never reads like
 a formatter that found everything already correct.
@@ -565,7 +565,7 @@ none of those (Mac Catalyst alone), or whose platform's SDK is not installed, is
 Each standalone script (see `project`) is checked after the package or the Xcode project, alone, as `swift <file>`
 runs it, in the same record: its findings among the rest, `files` counting it. The check is a package's frontend
 job, `-emit-sib` to /dev/null with a record and an index unit for the script, into `<scratch>/scripts`, whose index
-and compile arguments the typed rules and `--unused` read beside the package's. Its arguments are the house's, in
+and compile arguments the typed rules and `--unused` read beside the package's. Its arguments are ours, in
 one shape for every script: `-swift-version 6`, each upcoming feature `toolchain-require-upcoming-features`
 requires, and `-strict-memory-safety` with `-Werror StrictMemorySafety`. Its imports choose the SDK: UIKit is iOS,
 checked with `-target arm64-apple-ios<version>` at the iOS SDK's `DefaultDeploymentTarget`, and anything else the
@@ -1008,7 +1008,7 @@ rule off with no reason given, which only a project outside our tiers can have. 
 none, and its offs are marked neither way.
 
 cohere-go's lint record carries `withheldAsGenerated` and `withheldAsCopied`, additive within contract 3
-and cohere-go's alone: by rule, how many findings of a house rule it dropped because their file is
+and cohere-go's alone: by rule, how many findings of our own rules it dropped because their file is
 generated, or a copy of upstream source, as `"withheldAsGenerated":{"cohere-go/x":2}`, each `{}` when
 none. The driver says them so a withheld finding is never invisible (#gqy2c8a): counted in the
 footer when there are any (`3 findings withheld in generated files`), by rule under `--verbose`, and
@@ -1552,12 +1552,13 @@ and values are severities and strictness options, never allow lists or ignore na
 
 A value is a severity, or an array of a severity and one object of options. Only a rule that reads an
 option may be given it: today that is `cohere-swift/file-length`'s `max`, a whole number at or below the
-house's 2,000, which the rule then judges by. An option no rule reads, a value of the wrong type, a `max`
-above the house's (an allowance) and more than one object are each refused by name with exit 2, never
+standard
+2,000, which the rule then judges by. An option no rule reads, a value of the wrong type, a `max`
+above the standard one (an allowance) and more than one object are each refused by name with exit 2, never
 dropped (#4x9h976). The block holds only `rules`, and a rule name cohere-swift does not have is refused the
 same way, as is any other key in the block (#naazhm0).
 
-**Formatting is not configured.** Swift has one house format, built into cohere-swift
+**Formatting is not configured.** Swift has one standard format, built into cohere-swift
 (`Sources/CohereSwift/Format/StandardSwiftFormat.swift`, ruled 2026-10-03 in #mg4dgjm), the way
 TypeScript's Prettier options live in one block of the Nexus tier. Every file cohere-swift owns is
 formatted with it, and nothing a repository carries changes it.
@@ -1565,7 +1566,7 @@ formatted with it, and nothing a repository carries changes it.
 A `.swift-format` at or above any file cohere-swift owns, up to the repository root (the package itself
 outside git), is a finding, never a stop (#bj5egnw): one `format` finding at its line 1, an error, rule
 `cohere-swift/consistency-require-formatting`, messageId `leftoverConfiguration`, saying to delete it and
-to bring any setting it needs to the house format instead. Types and lint run as they would, so one run
+to bring any setting it needs to the standard format instead. Types and lint run as they would, so one run
 shows the whole tree. Only formatting is skipped while the file is there, since that is where the two
 formats would pull the same lines apart, and a writing run never formats: the fix record says so in
 `formattingNotChecked` (see `fix`). A `.swift-format` above the repository root belongs to someone else
@@ -1573,13 +1574,13 @@ and is not looked at.
 
 A `format` key in the settings file, at the top level or in the `swift` block, is refused by name with
 exit 2 before anything is checked, as a bad flag is. The refusal names the file and the key and says to
-remove it, and to bring any setting it needs to the house format.
+remove it, and to bring any setting it needs to the standard format.
 
 **Where the config lives.** The driver reads the settings file beside `Package.swift`, `Cohere.ts`, or the file
 `--lint-configuration` names, and hands the child its settings (`--settings-json`) and the
-file's name (`--settings-source`). When there is none, every house rule runs at `error`, and every run says so in
+file's name (`--settings-source`). When there is none, every rule runs at `error`, and every run says so in
 one line naming the defaults in force and where a config would go:
-`  config: no Cohere.ts beside Package.swift, so every house rule ran at error — put one at <root>/Cohere.ts to change that`.
+`  config: no Cohere.ts beside Package.swift, so every rule ran at error — put one at <root>/Cohere.ts to change that`.
 That is not the permissive default the TypeScript loader refuses. The TypeScript loader refuses to
 lint with nothing configured because the output would look like a clean run. Here, every rule runs,
 and the line says why. Approved by @system_cohere, 2026-10-01.

@@ -106,7 +106,7 @@ func generate(moduleDirectory string, environment []string) (Files, error) {
 	if renderThirdPartyNoticesError != nil {
 		return nil, renderThirdPartyNoticesError
 	}
-	// In the house format, as the format check at cohere's root reads it (#4wjhppw). `NOTICE` is plain text, which
+	// In the standard format, as the format check at cohere's root reads it (#4wjhppw). `NOTICE` is plain text, which
 	// the formatter does not read.
 	thirdParty, formatStandardError := native.FormatStandard(ThirdPartyNoticesFileName, thirdParty)
 	if formatStandardError != nil {

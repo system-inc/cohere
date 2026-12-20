@@ -24,7 +24,7 @@ A test file in ahra, before `d75fe890`. Both of its tests called `test.mock.meth
 'execFileSync', ...)` on `import * as NodeChildProcess from 'node:child_process'`, and both threw. The fix mocks the CommonJS exports object reached through
 `NodeModule.createRequire(import.meta.url)('node:child_process')`, typed `typeof NodeChildProcess`, and calls
 `syncBuiltinESMExports()`. Found by the own-history pass of the new-rules sweep (`#tevhg3f`, item C), built in
-`#j03vwm6`. `nexus/import-require-node-namespace` makes the namespace import the house spelling for every
+`#j03vwm6`. `nexus/import-require-node-namespace` makes the namespace import our spelling for every
 builtin, which is why this shape is the first one a test author writes.
 
 ## Existing rules checked

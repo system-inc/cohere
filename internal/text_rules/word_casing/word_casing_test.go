@@ -229,7 +229,7 @@ func TestIsScreamingWord(test *testing.T) {
 }
 
 // Every listed spelling is what word casing writes for its written form, certainly, and a name spelling it so is
-// left, so the list can neither suggest a name the rule would report again nor report the house's own spelling.
+// left, so the list can neither suggest a name the rule would report again nor report our own spelling.
 func TestEveryListedSpellingIsWordCasingsOwn(test *testing.T) {
 	test.Parallel()
 	spellings := policy.Initialisms.SpellingsLongestFirst()
@@ -243,7 +243,7 @@ func TestEveryListedSpellingIsWordCasingsOwn(test *testing.T) {
 				spelling.Spelled)
 		}
 		if got := word_casing.WordCased(spelling.Spelled); got != spelling.Spelled {
-			test.Errorf("WordCased(%q) = %q, so the house spelling is itself reported", spelling.Spelled, got)
+			test.Errorf("WordCased(%q) = %q, so our spelling is itself reported", spelling.Spelled, got)
 		}
 	}
 }

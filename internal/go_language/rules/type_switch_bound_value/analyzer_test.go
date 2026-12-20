@@ -20,7 +20,7 @@ import (
 // upstream is staticcheck's own fixture for S1034, copied unchanged from
 // simple/s1034/testdata/go1.0/CheckSimplifyTypeSwitch into testdata/src/CheckSimplifyTypeSwitch with its golden file.
 // The go1.0 folder sets the language version of staticcheck's run, which S1034 never reads, so the fixture loads from
-// a tree laid out by import path as the house's fixtures do.
+// a tree laid out by import path as our fixtures do.
 const upstream = "CheckSimplifyTypeSwitch"
 
 // differences is the differences fixture's one package, a file for each shape where the port parts from the original

@@ -176,7 +176,7 @@ func plantStaleExample(test *testing.T, root string) string {
 		test.Fatal(encodeError)
 	}
 	path := documentation_data.ExamplePath(planted.Rule)
-	// In the house format, as the generator writes an example, so the only thing stale about it is its case.
+	// In the standard format, as the generator writes an example, so the only thing stale about it is its case.
 	formatted, formatStandardError := native.FormatStandard(path, append(encoded, '\n'))
 	if formatStandardError != nil {
 		test.Fatal(formatStandardError)

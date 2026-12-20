@@ -16,7 +16,7 @@ Validates that useMemo() and useCallback() specify comprehensive dependencies wi
 
 Missing useMemo/useCallback dependencies are stale-closure bugs, not a convention, and 21 sites is a bounded cleanup for a correctness guardrail.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Yes**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

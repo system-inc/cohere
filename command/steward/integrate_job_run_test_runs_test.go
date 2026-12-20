@@ -210,7 +210,7 @@ func TestTheReportSaysTheTestPartsAndRunsFromSchemaSix(test *testing.T) {
 	}
 }
 
-// A run whose package Loom doesn't take, by its own pattern or for a house path in it, is left out and said, a
+// A run whose package Loom doesn't take, by its own pattern or for a machine path in it, is left out and said, a
 // slowest test Loom doesn't take is left out of its row, and past reportTestRunsMost's the fastest are left out.
 func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 	test.Parallel()
@@ -220,8 +220,8 @@ func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 		"-x",
 		"example.com/m/.hidden",
 		"example.com/m/internal/opt/loom/p",
-		// Each house path of Loom's list, here and in the whys below, made from the test reader's own copy of the list
-		// (loomMachinePaths), so no test names a home directory.
+		// Each machine path of Loom's list, here and in the whys below, made from the test reader's own copy of the
+		// list (loomMachinePaths), so no test names a home directory.
 		"example.com/m/internal" + loomMachinePaths[0] + "p",
 		loomMachinePaths[1] + "/y",
 	}
@@ -261,7 +261,7 @@ func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 	}
 }
 
-// A why is a cause Loom takes: cut at a word past reportWhyMost, and left out when it holds a link, a house path or a
+// A why is a cause Loom takes: cut at a word past reportWhyMost, and left out when it holds a link, a machine path or a
 // character outside the pattern.
 func TestARunsWhyIsOneLoomTakes(test *testing.T) {
 	test.Parallel()

@@ -6,7 +6,7 @@
     },
     "messages": {
         "utilsFileName": {
-            "text": "File name \"{{fileName}}\" holds \"{{word}}\", which names nothing in particular, so the file collects whatever has no other home. Name the file for what it holds, or at the least spell the word \"{{replacement}}\", as the house spells it in a folder's name."
+            "text": "File name \"{{fileName}}\" holds \"{{word}}\", which names nothing in particular, so the file collects whatever has no other home. Name the file for what it holds, or at the least spell the word \"{{replacement}}\", as we spell it in a folder's name."
         }
     }
 }

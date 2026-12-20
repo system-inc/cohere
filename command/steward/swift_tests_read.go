@@ -124,12 +124,12 @@ func swiftReportTestName(name string) string {
 // it, by swift_tests_read_paths.Package and its name, as the report's counts key a test; swift_tests_read_paths.Package
 // as a package that failed, which no part of failures names, since Loom's reader has no word for the Swift tests; and
 // the first issue as the first failure, its file, line and message, with its lines, the issue's own and those that
-// carry it on, each one holding a house path left out and counted. J-jnqnqh5's two issues in
+// carry it on, each one holding a machine path left out and counted. J-jnqnqh5's two issues in
 // aScriptsVerdictIsKeptAndMissesAfterAnEdit() were said as "0 tests failed", since the report read only the checks' go
 // tests. A Swift check that printed no issue gives nothing, and the red is said by its step's own lines (stepFailure).
 // // Every path is said relative to tree, the job's tree: XCTest names a failure's file by its absolute path, Swift
 // Testing by its base name, and a comment is public, so a path under tree loses tree's part, and a first failure's file
-// outside it, or holding a house path, is left out of its file and counted with the lines left out (the Go Square's
+// outside it, or holding a machine path, is left out of its file and counted with the lines left out (the Go Square's
 // review of #720).
 func readSwiftCheckFailures(output []byte, tree string) checkRead {
 	read := checkRead{}
@@ -190,8 +190,8 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 	return read
 }
 
-// appendFailureLine adds line to a failure's lines, trimmed of its end, unless it holds a house path, which is counted
-// in withMachinePaths instead, or the lines already hold reportFailureLinesMost.
+// appendFailureLine adds line to a failure's lines, trimmed of its end, unless it holds a machine path, which is
+// counted in withMachinePaths instead, or the lines already hold reportFailureLinesMost.
 func appendFailureLine(lines []string, withMachinePaths int, line string) ([]string, int) {
 	if holdsMachinePath(line) {
 		return lines, withMachinePaths + 1

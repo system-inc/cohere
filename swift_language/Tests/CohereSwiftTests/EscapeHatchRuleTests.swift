@@ -106,7 +106,7 @@ struct EscapeHatchRuleTests {
         #expect(Self.lines(CorrectnessNoDiscardedTryOptional(), source) == [2, 3])
     }
 
-    /* A discarded sleep is consistency-no-hand-rolled-delay's, which names the house primitive, so this rule leaves it and every other try? on the same lines is still found. */
+    /* A discarded sleep is consistency-no-hand-rolled-delay's, which names the project's primitive, so this rule leaves it and every other try? on the same lines is still found. */
     @Test func aDiscardedSleepIsTheDelayRulesNotThisOnes() {
         let source = """
             func pause() async {

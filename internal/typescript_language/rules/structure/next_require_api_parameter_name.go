@@ -48,14 +48,14 @@ var nextApiFunctionNames = map[string]bool{
 	"generateViewport":     true,
 }
 
-// NextRequireApiParameterName flags a Next API function whose argument fields use the house
+// NextRequireApiParameterName flags a Next API function whose argument fields use our
 // spelling rather than the framework's.
 //
 //	valid:   export async function generateMetadata({ params }: { params: Promise<Parameters> })
 //	invalid: export async function generateMetadata({ parameters }: { parameters: Promise<...> })
 //	invalid: export async function generateMetadata({ searchParameters }: { searchParameters: ... })
 //
-// This rule exists because the house convention and the framework disagree, and the framework has
+// This rule exists because our convention and the framework disagree, and the framework has
 // to win. Everywhere else in this codebase `parameters` is the correct spelling and abbreviations
 // are the defect; here Next reads the field by name, so the abbreviation is the contract and the
 // full word silently produces undefined.

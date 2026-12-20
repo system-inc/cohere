@@ -14,8 +14,8 @@ const correctnessNoCallbackInParseTryFile = "/repository/source/CorrectnessNoCal
 // `@nexus/source/structured-text/json/Json`.
 const correctnessNoCallbackInParseTryJsonFile = "/repository/nexus/source/structured-text/json/Json.ts"
 
-// correctnessNoCallbackInParseTryTsconfig is a project that reaches the house library by its alias, as every
-// house project does, so the rule finds the library's module where the program's `paths` map it.
+// correctnessNoCallbackInParseTryTsconfig is a project that reaches our library by its alias, as every project
+// of ours does, so the rule finds the library's module where the program's `paths` map it.
 const correctnessNoCallbackInParseTryTsconfig = `{
 	"compilerOptions": {
 		"strict": true,

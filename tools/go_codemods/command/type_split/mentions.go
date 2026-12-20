@@ -17,7 +17,7 @@ import (
 // in the Markdown under docs/ and in the Markdown at the root, `README.md` and `CONTRIBUTING.md` among it. A mention
 // whose referent cannot be decided is listed instead.
 
-// mentionLimit is the house's line limit, a tab counted as four columns, which a rewritten line must keep.
+// mentionLimit is our line limit, a tab counted as four columns, which a rewritten line must keep.
 const mentionLimit = 120
 
 // referents maps each removed file's path from the root to the file a mention of it now means: the file it goes on

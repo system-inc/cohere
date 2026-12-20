@@ -19,7 +19,7 @@ import (
 // decides how a JSX attribute is matched; when `react` is ported it will decide again, differently,
 // and neither decision will ever be reconciled because both packages pass their own tests.
 //
-// The house rule is already explicit: two helpers that do almost the same thing is worse than one
+// Our rule is already explicit: two helpers that do almost the same thing is worse than one
 // that is slightly the wrong shape, because the drift is permanent.
 //
 // This test does not fail on a helper existing. A namespace-local helper is often correct, and a

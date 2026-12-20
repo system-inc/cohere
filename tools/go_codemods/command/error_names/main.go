@@ -10,7 +10,7 @@
 //
 // Whole renames go through global_rename, which refuses any that would change what an identifier
 // resolves to. Every package is then rehearsed in memory (verify.go): rewritten, type-checked, every
-// identifier compared, and every changed line held to the house width, dropping a declaration's decisions
+// identifier compared, and every changed line held to our line width, dropping a declaration's decisions
 // until it passes. After writing, the tree is reloaded and every identifier's resolution compared again.
 // Everything it leaves alone is reported with a reason, for the hand-written waves.
 package main

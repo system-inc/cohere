@@ -11,7 +11,7 @@ import (
 )
 
 // The rule's three messages, whose wording lives in `policy/messages/typescript/consistency-no-replaced-word.json`.
-// Each names the word and then says the entry's own message, what the house writes instead, so no message calls the
+// Each names the word and then says the entry's own message, what we write instead, so no message calls the
 // word an abbreviation.
 var (
 	replacedWordInNameText     = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInName")
@@ -20,11 +20,11 @@ var (
 )
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
-// word the house has replaced, policy/ReplacedWords.json's, read inside any word of the name, or only as a whole word
+// word we have replaced, policy/ReplacedWords.json's, read inside any word of the name, or only as a whole word
 // for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only opening a word for an
 // entry marked so, as door is, which ends `indoor` and `backdoor` (#rdj544w, #dgpahfj, #02havrw). Kirk's word: we moved
 // away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm and drizzle left
-// the houses once their data ran through Nexus, and door once callers called a capability and an adapter plugged in.
+// the projects once their data ran through Nexus, and door once callers called a capability and an adapter plugged in.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
@@ -52,7 +52,7 @@ var (
 // is never judged; a local of that name is a declaration, and is. A key or member Cloudflare's runtime calls by name
 // on a handler or a binding is the runtime's only where the site says so by type, `implements ExportedHandler` or
 // `satisfies Fetcher`, since a member shaped like the platform's fetch would also be Nexus's own adapter member, the
-// one the house renames. A quoted key no identifier could spell, as an HTTP header's `'sec-fetch-mode'` or a rule's
+// one we rename. A quoted key no identifier could spell, as an HTTP header's `'sec-fetch-mode'` or a rule's
 // `'structure/network-no-direct-fetch'`, names something outside the language and is not read.
 //
 // A string literal type is judged where nexus/consistency-require-pascal-case-string-literal judges one, and left
@@ -68,7 +68,7 @@ var (
 // where the run hands the project root. Its own off switch is the point of a rule apart from the abbreviation rules:
 // a repository that cannot meet it yet turns it off alone, keeping every abbreviation judged.
 //
-// No fix. A replaced word has no one spelling to rename it to: the message says what the house writes instead.
+// No fix. A replaced word has no one spelling to rename it to: the message says what we write instead.
 var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-replaced-word",
 	NeedsTypeChecker: true,
