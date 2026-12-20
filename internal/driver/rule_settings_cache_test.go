@@ -31,20 +31,3 @@ func ruleSettingsCacheRecord(fixture *runCacheFixture) {
 		)
 	}
 }
-
-// ruleSettingsCacheHoldWarmToCold runs warm and cold, requires the warm run to say the findings key moved, and holds
-// its findings and exit to the cold run's.
-func ruleSettingsCacheHoldWarmToCold(fixture *runCacheFixture, change string) {
-	fixture.test.Helper()
-	warm, warmExit := fixture.run(true, "--no-fix", "--json")
-	cold, coldExit := fixture.run(false, "--no-fix", "--json")
-	if want := `"findingsMissReason":"the findings on record were taken under another key: the configuration`; !strings.
-		Contains(warm, want) {
-		fixture.test.Errorf("after %s the findings key did not move (%s), so a rule asking about another "+
-			"rule's settings would replay its old verdict:\n%s", change, want, warm)
-	}
-	if ruleSettingsCacheFindings(warm) != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
-		fixture.test.Errorf("after %s the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s\n"+
-			"--- cold\n%s", change, warmExit, coldExit, warm, cold)
-	}
-}

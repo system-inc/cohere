@@ -3,9 +3,38 @@
 package driver
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// The findings comparisons live in this tagged file, so the plain binary can't call them: on stub rules every run
+// reports nothing, and a plain test holding one run's findings to another's would compare two empty answers and pass
+// (#wc07fwd).
+
+// librarySetsFinding is a finding line, as the run prints one.
+var librarySetsFinding = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
+
+// librarySetsFindings are the run's findings, one per line, in the order printed.
+func librarySetsFindings(output string) string {
+	return strings.Join(librarySetsFinding.FindAllString(output, -1), "\n")
+}
+
+// requireWarmMatchesCold fails unless a run through the cache and one with none report alike, after a change the
+// cache must not replay across.
+func requireWarmMatchesCold(test *testing.T, fixture *runCacheFixture, change string) string {
+	test.Helper()
+	warm, warmExit := fixture.run(true, "--no-fix")
+	cold, coldExit := fixture.run(false, "--no-fix")
+	if isRunCacheReplay(warm) {
+		test.Fatalf("a run after %s replayed the verdict before it:\n%s", change, warm)
+	}
+	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+		test.Fatalf("after %s the warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
+			change, warm, cold)
+	}
+	return warm
+}
 
 // The sets lines only the tests below read.
 const (

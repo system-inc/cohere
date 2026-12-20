@@ -9,6 +9,27 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
+// The findings comparisons live in this tagged file, so the plain binary can't call them: on stub rules every run
+// reports nothing, and a plain test holding one run's findings to another's would compare two empty answers and pass
+// (#wc07fwd).
+
+// ruleSettingsCacheHoldWarmToCold runs warm and cold, requires the warm run to say the findings key moved, and holds
+// its findings and exit to the cold run's.
+func ruleSettingsCacheHoldWarmToCold(fixture *runCacheFixture, change string) {
+	fixture.test.Helper()
+	warm, warmExit := fixture.run(true, "--no-fix", "--json")
+	cold, coldExit := fixture.run(false, "--no-fix", "--json")
+	if want := `"findingsMissReason":"the findings on record were taken under another key: the configuration`; !strings.
+		Contains(warm, want) {
+		fixture.test.Errorf("after %s the findings key did not move (%s), so a rule asking about another "+
+			"rule's settings would replay its old verdict:\n%s", change, want, warm)
+	}
+	if ruleSettingsCacheFindings(warm) != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
+		fixture.test.Errorf("after %s the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s\n"+
+			"--- cold\n%s", change, warmExit, coldExit, warm, cold)
+	}
+}
+
 // `--verbose` names each trust a guard withdraws, once, with the first file the guard is off for and the override
 // that does it (#pcdwwnr): adamic/single-spread and adamic/no-type-predicate both trust adamic/no-optional-widening,
 // which an override turns off for source/nested/.

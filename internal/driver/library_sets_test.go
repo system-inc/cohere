@@ -2,7 +2,6 @@ package driver
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -34,14 +33,6 @@ func librarySetsTsconfig(libraryDirectory string) string {
 		`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo",` +
 		`"paths":{"@structure/*":["./` + libraryDirectory + `/structure/*"],"@nexus/*":["./` + libraryDirectory +
 		`/nexus/*"]}},"include":["source"]}`
-}
-
-// librarySetsFinding is a finding line, as the run prints one.
-var librarySetsFinding = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
-
-// librarySetsFindings are the run's findings, one per line, in the order printed.
-func librarySetsFindings(output string) string {
-	return strings.Join(librarySetsFinding.FindAllString(output, -1), "\n")
 }
 
 // newLibrarySetsFixture is the run cache fixture as a project on Structure, with nexus beside it, both under libraries
@@ -79,22 +70,6 @@ func replayedOnce(test *testing.T, fixture *runCacheFixture) string {
 		test.Fatalf("an unchanged tree did not replay:\n%s", replayed)
 	}
 	return replayed
-}
-
-// requireWarmMatchesCold fails unless a run through the cache and one with none report alike, after a change the
-// cache must not replay across.
-func requireWarmMatchesCold(test *testing.T, fixture *runCacheFixture, change string) string {
-	test.Helper()
-	warm, warmExit := fixture.run(true, "--no-fix")
-	cold, coldExit := fixture.run(false, "--no-fix")
-	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after %s replayed the verdict before it:\n%s", change, warm)
-	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
-		test.Fatalf("after %s the warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
-			change, warm, cold)
-	}
-	return warm
 }
 
 // An edit to the library's code that leaves what it exports as it was re-judges nothing: the outcome is the key, not
