@@ -593,10 +593,6 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 		return nil, 1
 	}
 	job.directory = directory
-	if refusal := readOutsideCopyRefusal(os.Getenv(copyRecordVariable)); refusal != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", refusal)
-		return nil, 1
-	}
 	job.running = strings.TrimSpace(os.Getenv(integrateJobCommitVariable))
 	if !options.Fill && options.Base != "" {
 		// Launched by Loom's runner, an Integrate or a Preview runs in a tree of the change itself, so the main it is
