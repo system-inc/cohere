@@ -260,16 +260,23 @@ func hooksInNestedFunctions(root *ast.Node) []CompilerBailout {
 	return gaps
 }
 
-// hooksReadAsValues is each hook root reads without calling it: handed to another function,
-// `useInfiniteScroll(useRowsRequest)`, stored, or returned. Upstream refuses every such read ("Hooks may not be
-// referenced as normal values, they must be called") and gives up on root, while the port's rules-of-hooks doesn't
-// judge that family yet, so each is a reason the verdict is undecided. A name that only declares a binding, labels a
-// property or sits in a type is no read.
+// hooksReadAsValues is each hook root's own body reads without calling it: handed to another function,
+// `useInfiniteScroll(useRowsRequest)`, a property read off it, `useStore.getState()`, stored, or returned. Upstream
+// refuses every such read ("Hooks may not be referenced as normal values, they must be called") and gives up on root,
+// while the port's rules-of-hooks doesn't judge that family yet, so each is a reason the verdict is undecided. A name
+// that only declares a binding, labels a property or sits in a type is no read.
+//
+// A read inside a function root defines is none: measured on 1.0.0, `useStore.getState()` in render bails, and the
+// same read in an event handler, or in a function render calls, compiles, as does a bare hook handed on from a
+// handler. So the walk stops at every function below root.
 func hooksReadAsValues(root *ast.Node) []CompilerBailout {
 	sourceFile := ast.GetSourceFileOfNode(root)
 	var gaps []CompilerBailout
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
+		if ast.IsFunctionLike(node) {
+			return false
+		}
 		if node.Kind == ast.KindIdentifier && utilsreact.IsCompilerHookName(node.Text()) && hookReadAsValue(node) {
 			line, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile,
 				scanner.GetTokenPosOfNode(node, sourceFile, false))
