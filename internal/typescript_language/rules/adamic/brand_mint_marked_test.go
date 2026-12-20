@@ -234,6 +234,18 @@ func TestCastsThatAreNoMintOfAMarkedBrandKeepTheirRefusal(test *testing.T) {
 				"const validated: unique symbol = Symbol('validated')")},
 			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
 		},
+		// tsc refuses each of the next two keys, an ambient initializer and a const with none, and the rule still
+		// reads a file that doesn't compile, so each is held to both conditions apart.
+		"a declared key given a value anyway": {
+			others: map[string]string{"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol",
+				"declare const validated: unique symbol = Symbol('validated')")},
+			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
+		},
+		"a key neither declared nor given a value": {
+			others: map[string]string{"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol",
+				"const validated: unique symbol")},
+			file: "EmailAddressValidation.ts", span: markedEmailMint, id: "uncheckedCast",
+		},
 		"a key a global script declares": {
 			others: map[string]string{
 				"Validated.ts": markedValidatedWith(test, "declare const validated: unique symbol;\n", ""),

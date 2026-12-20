@@ -42,7 +42,7 @@ import (
  * read through its mapped type (mappedPhantomBrand). One whose phantom members sit inside a mark keyed by a symbol
  * only its module names, `Base & { readonly [validated]: { readonly [Key in Validation]: undefined } }`, is a marked
  * brand (markedBrand), the one kind minted over object fields too: no literal outside that module can write its key,
- * and a spread, which copies the key, is judged apart from any cast.
+ * and a spread, which copies the key, is adamic/no-mark-construction's to judge.
  */
 type brandMint struct {
 	// value is the innermost value's type, what the mint brands, and valueNode the expression that has it.

@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-mark-construction"
+    },
+    "messages": {
+        "markConstructedByLiteral": {
+            "text": "This object literal makes '{{type}}', a value carrying a mark that only its format's own function may put on, after it checks the fields. A spread copies the mark, and a field written beside it changes what was checked, so the literal makes a marked value nobody checked. Copy a whole value with structuredClone(value) or pass it as it is, take only its fields where a fields type is wanted, or hand the fields to the function that checks them and marks them."
+        },
+        "markConstructedByCall": {
+            "text": "This {{construction}} makes '{{type}}', a value carrying a mark that only its format's own function may put on, after it checks the fields. A copy that can change a field makes a marked value nobody checked. Copy a whole value with structuredClone(value) or pass it as it is, take only its fields where a fields type is wanted, or hand the fields to the function that checks them and marks them."
+        },
+        "markConstructedByNew": {
+            "text": "This `new` makes '{{type}}', a value carrying a mark that only its format's own function may put on, after it checks the fields, so the class makes a marked value nobody checked. Take the mark off the class, and hand the fields to the function that checks them and marks them."
+        }
+    }
+}

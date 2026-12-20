@@ -36,7 +36,7 @@ import (
  *
  * The base is one brandable primitive, or object types, the fields a format checks. A primitive can't carry a member,
  * so only a cast makes one marked; an object can, through a spread, so its mint asks more (overFrozenFields), and a
- * marked object made any other way is no mint.
+ * marked object made any other way is no mint, and adamic/no-mark-construction reports it.
  */
 
 // markedBrand is target, an intersection, read as a marked brand, or false when it is none.
@@ -173,31 +173,41 @@ func markMemberOf(typeChecker *checker.Checker, part *checker.Type) *ast.Symbol 
 // imported from anywhere is one its module exports, and one in a script or a `declare global` block is every file's.
 func sealedMarkKey(typeChecker *checker.Checker, declaration *ast.Node) *ast.Symbol {
 	key := typeChecker.GetSymbolAtLocation(declaration.Name().Expression())
-	if key == nil || key.Flags()&ast.SymbolFlagsAlias != 0 || len(key.Declarations()) != 1 {
+	if key == nil || key.Flags()&ast.SymbolFlagsAlias != 0 || !declaredMarkKey(key) {
 		return nil
+	}
+	statement := key.Declarations()[0].Parent.Parent
+	if ast.HasSyntacticModifier(statement, ast.ModifierFlagsExport) ||
+		exportedFromItsModule(typeChecker, statement, key) {
+		return nil
+	}
+	sourceFile := ast.GetSourceFileOfNode(statement)
+	if statement.Parent != sourceFile.AsNode() || !ast.IsExternalModule(sourceFile) {
+		return nil
+	}
+	return key
+}
+
+// declaredMarkKey is whether key is written as a mark's key: one `declare const` typed `unique symbol` with no
+// initializer, so it holds nothing at run time, wherever it sits and whether or not it is exported. A mint asks more
+// of it (sealedMarkKey), and adamic/no-mark-construction reads a mark by it alone.
+func declaredMarkKey(key *ast.Symbol) bool {
+	if len(key.Declarations()) != 1 {
+		return false
 	}
 	variable := key.Declarations()[0]
 	if variable.Kind != ast.KindVariableDeclaration || variable.Initializer() != nil || !ast.IsVarConst(variable) {
-		return nil
+		return false
 	}
 	typeNode := variable.Type()
 	if typeNode == nil || typeNode.Kind != ast.KindTypeOperator ||
 		typeNode.AsTypeOperatorNode().Operator != ast.KindUniqueKeyword ||
 		typeNode.AsTypeOperatorNode().Type.Kind != ast.KindSymbolKeyword {
-		return nil
+		return false
 	}
 	statement := variable.Parent.Parent
-	if statement == nil || statement.Kind != ast.KindVariableStatement ||
-		!ast.HasSyntacticModifier(statement, ast.ModifierFlagsAmbient) ||
-		ast.HasSyntacticModifier(statement, ast.ModifierFlagsExport) ||
-		exportedFromItsModule(typeChecker, statement, key) {
-		return nil
-	}
-	sourceFile := ast.GetSourceFileOfNode(variable)
-	if statement.Parent != sourceFile.AsNode() || !ast.IsExternalModule(sourceFile) {
-		return nil
-	}
-	return key
+	return statement != nil && statement.Kind == ast.KindVariableStatement &&
+		ast.HasSyntacticModifier(statement, ast.ModifierFlagsAmbient)
 }
 
 // overFrozenFields is whether mint, of a brand over object fields, is one a mark can seal (Adamic's ruling on
