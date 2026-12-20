@@ -222,11 +222,11 @@ func TestEnumerateNamesTheDirectoriesItEntered(test *testing.T) {
 
 // settingsTree writes a repository whose Cohere.ts extends a Nexus tier, with the format
 // block's `ignore` (omitted when house is empty) and the project's own ignorePatterns.
-func settingsTree(test *testing.T, house string, ignorePatterns string, files map[string]string) string {
+func settingsTree(test *testing.T, formatIgnore string, ignorePatterns string, files map[string]string) string {
 	test.Helper()
 	block := `{"tabWidth": 4}`
-	if house != "" {
-		block = `{"tabWidth": 4, "ignore": ` + house + `}`
+	if formatIgnore != "" {
+		block = `{"tabWidth": 4, "ignore": ` + formatIgnore + `}`
 	}
 	// The settings files join a copy, so the caller's map still holds only the files it named.
 	tree := maps.Clone(files)
@@ -262,11 +262,11 @@ func TestEnumerateAppliesEveryIgnoreLayer(test *testing.T) {
 		test.Errorf(
 			"layers %v, want exactly .gitignore, %s and %s",
 			enumeration.IgnoredByLayer,
-			HouseIgnoreLayer,
+			FormatIgnoreLayer,
 			IgnorePatternsLayer,
 		)
 	}
-	for layer, want := range map[string]int{".gitignore": 1, HouseIgnoreLayer: 1, IgnorePatternsLayer: 1} {
+	for layer, want := range map[string]int{".gitignore": 1, FormatIgnoreLayer: 1, IgnorePatternsLayer: 1} {
 		if enumeration.IgnoredByLayer[layer] != want {
 			test.Errorf("layer %s removed %d, want %d", layer, enumeration.IgnoredByLayer[layer], want)
 		}
@@ -332,10 +332,10 @@ func TestALeftoverPrettierignoreIsRefused(test *testing.T) {
 	}
 }
 
-// TestEveryWalkHasAHouseList: zero config is the house stack (#bfxz13m), so a walk never offers the
+// TestEveryWalkHasAFormatIgnoreList: zero config is the house stack (#bfxz13m), so a walk never offers the
 // files no repository formats. An outsider's block without an `ignore`, and a root with no settings at
 // all, both skip pnpm-lock.yaml by the house list, beside .gitignore.
-func TestEveryWalkHasAHouseList(test *testing.T) {
+func TestEveryWalkHasAFormatIgnoreList(test *testing.T) {
 	test.Parallel()
 	for name, root := range map[string]string{
 		"an outsider's block without ignore": settingsTree(test, "", `[]`, map[string]string{
@@ -357,11 +357,11 @@ func TestEveryWalkHasAHouseList(test *testing.T) {
 			if enumerateError != nil {
 				test.Fatal(enumerateError)
 			}
-			if enumeration.IgnoredByLayer[".gitignore"] != 1 || enumeration.IgnoredByLayer[HouseIgnoreLayer] != 1 {
+			if enumeration.IgnoredByLayer[".gitignore"] != 1 || enumeration.IgnoredByLayer[FormatIgnoreLayer] != 1 {
 				test.Fatalf(
 					"layers %v, want built.ts by .gitignore and pnpm-lock.yaml by %s",
 					enumeration.IgnoredByLayer,
-					HouseIgnoreLayer,
+					FormatIgnoreLayer,
 				)
 			}
 			for _, file := range enumeration.Files {
@@ -570,8 +570,8 @@ func TestANestedRepositoryDoesNotInheritItsHostsIgnorePatterns(test *testing.T) 
 	if _, counted := enumeration.IgnoredByLayer[IgnorePatternsLayer]; counted {
 		test.Error("the host's ignorePatterns were read as a layer of the nested repository's walk")
 	}
-	if enumeration.IgnoredByLayer[HouseIgnoreLayer] != 1 {
-		test.Errorf("the house list removed %d, want pnpm-lock.yaml", enumeration.IgnoredByLayer[HouseIgnoreLayer])
+	if enumeration.IgnoredByLayer[FormatIgnoreLayer] != 1 {
+		test.Errorf("the house list removed %d, want pnpm-lock.yaml", enumeration.IgnoredByLayer[FormatIgnoreLayer])
 	}
 }
 
@@ -707,9 +707,9 @@ func TestAWorktreeWalkReadsAndNamesTheSharedExclude(test *testing.T) {
 	}
 }
 
-// TestTheHouseListReadsAsIgnoreFileLines: the format block's `ignore` is read with git's syntax relative to
+// TestTheFormatIgnoreListReadsAsIgnoreFileLines: the format block's `ignore` is read with git's syntax relative to
 // the walk root, negation and anchoring included, and counted as its own layer.
-func TestTheHouseListReadsAsIgnoreFileLines(test *testing.T) {
+func TestTheFormatIgnoreListReadsAsIgnoreFileLines(test *testing.T) {
 	test.Parallel()
 	root := settingsTree(test, `["*.json", "!keep.json", "/top.ts"]`, `[]`, map[string]string{
 		"a.json":     "{}\n",

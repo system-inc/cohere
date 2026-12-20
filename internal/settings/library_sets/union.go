@@ -309,9 +309,9 @@ func writeSet(
 	if encodeError := encoder.Encode(file); encodeError != nil {
 		return nil, report, encodeError
 	}
-	formatted, formatHouseError := native.FormatHouse(SetsDirectory+"/"+library.SetFile, buffer.Bytes())
-	if formatHouseError != nil {
-		return nil, report, formatHouseError
+	formatted, formatStandardError := native.FormatStandard(SetsDirectory+"/"+library.SetFile, buffer.Bytes())
+	if formatStandardError != nil {
+		return nil, report, formatStandardError
 	}
 	return formatted, report, nil
 }
@@ -357,14 +357,14 @@ func unionOf(
 			}
 			current.offIn = append(current.offIn, resolution.chain.Name)
 		}
-		var house *settings.RuleSetting
+		var baseSetting *settings.RuleSetting
 		if setting, configured := baseResolved.Rules[name]; configured && setting.Severity != settings.SeverityOff {
-			house = &setting
+			baseSetting = &setting
 		}
-		options, decidedBy, strictestError := strictestOptions(name, enabling, house)
+		options, decidedBy, strictestError := strictestOptions(name, enabling, baseSetting)
 		if strictestError != nil {
 			disagreements = append(disagreements, strictestError.Error()+": "+
-				everyInputsValue(name, resolutions, house))
+				everyInputsValue(name, resolutions, baseSetting))
 			continue
 		}
 		options, dropError := withoutConsumerLocations(library, name, options)
@@ -637,11 +637,11 @@ func consumerLocationsKeptByError(locations []ConsumerLocation, libraries []Libr
 func strictestOptions(
 	name string,
 	enabling []settings.RuleSetting,
-	house *settings.RuleSetting,
+	baseSetting *settings.RuleSetting,
 ) ([]json.RawMessage, RankingKind, error) {
 	inputs := slices.Clone(enabling)
-	if house != nil {
-		inputs = append(inputs, *house)
+	if baseSetting != nil {
+		inputs = append(inputs, *baseSetting)
 	}
 	if allSameOptions(inputs) {
 		return inputs[0].Options, "", nil
@@ -670,7 +670,7 @@ func strictestOptions(
 		options, allowanceError := intersectAllowances(name, ranking, inputs)
 		return options, RankingAllowance, allowanceError
 	case RankingHouseDefault:
-		if house == nil {
+		if baseSetting == nil {
 			return nil, "", fmt.Errorf("%s's ranking row keeps %s's form, and %s does not turn it on", name,
 				librarySetBase, librarySetBase)
 		}
@@ -678,7 +678,7 @@ func strictestOptions(
 			return nil, "", fmt.Errorf("the consumer chains give %s different options from one another, and its "+
 				"ranking row says only that each loosens %s's", name, librarySetBase)
 		}
-		return house.Options, ranking.Kind, nil
+		return baseSetting.Options, ranking.Kind, nil
 	}
 	return nil, "", fmt.Errorf("%s's ranking row is of kind %q, which this generator does not rank", name,
 		ranking.Kind)
@@ -829,7 +829,7 @@ func intersectAllowance(name string, key string, objects []map[string]json.RawMe
 
 // everyInputsValue names a rule's setting in every chain and in cohere:typescript, for the error that says they
 // disagree.
-func everyInputsValue(name string, resolutions []chainResolution, house *settings.RuleSetting) string {
+func everyInputsValue(name string, resolutions []chainResolution, baseSetting *settings.RuleSetting) string {
 	values := make([]string, 0, len(resolutions)+1)
 	for _, resolution := range resolutions {
 		setting, configured := resolution.resolved.Rules[name]
@@ -839,8 +839,8 @@ func everyInputsValue(name string, resolutions []chainResolution, house *setting
 		}
 		values = append(values, resolution.chain.Name+" gives "+value)
 	}
-	if house != nil {
-		values = append(values, librarySetBase+" gives "+string(settingJson(*house)))
+	if baseSetting != nil {
+		values = append(values, librarySetBase+" gives "+string(settingJson(*baseSetting)))
 	}
 	return strings.Join(values, ", ")
 }

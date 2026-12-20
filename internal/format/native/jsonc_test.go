@@ -37,7 +37,7 @@ var jsoncOptionSets = []struct {
 	options    format_options.Options
 	everyInput bool
 }{
-	{"house", jsoncHouseOptions("all"), true},
+	{"house", jsoncStandardOptions("all"), true},
 	{"Prettier's defaults", format_options.Options{
 		TabWidth:        2,
 		UseTabs:         false,
@@ -50,12 +50,12 @@ var jsoncOptionSets = []struct {
 		ArrowParens:     "always",
 		EndOfLine:       "lf",
 	}, true},
-	{"house, trailingComma es5", jsoncHouseOptions("es5"), false},
-	{"house, trailingComma none", jsoncHouseOptions("none"), true},
+	{"house, trailingComma es5", jsoncStandardOptions("es5"), false},
+	{"house, trailingComma none", jsoncStandardOptions("none"), true},
 }
 
-// jsoncHouseOptions are format_options.Default() as the recorder passed them, with trailingComma given.
-func jsoncHouseOptions(trailingComma string) format_options.Options {
+// jsoncStandardOptions are format_options.Default() as the recorder passed them, with trailingComma given.
+func jsoncStandardOptions(trailingComma string) format_options.Options {
 	return format_options.Options{
 		TabWidth:        4,
 		UseTabs:         false,

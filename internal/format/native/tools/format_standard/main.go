@@ -1,13 +1,13 @@
-// Command format_house rewrites each file it is given in the house format, through native.FormatHouse, the one
+// Command format_standard rewrites each file it is given in the house format, through native.FormatStandard, the one
 // helper every generator in cohere writes through.
 //
 // Usage:
 //
-//	go run ./internal/format/native/tools/format_house <file>...
+//	go run ./internal/format/native/tools/format_standard <file>...
 //
 // For a generator that cannot call the helper itself because it is not Go, such as
 // internal/typescript_language/tools/option_schemas/extract.mjs, which runs this on what it wrote. A Go generator calls
-// native.FormatHouse on its bytes before writing them, and never runs this (#4wjhppw).
+// native.FormatStandard on its bytes before writing them, and never runs this (#4wjhppw).
 package main
 
 import (
@@ -23,13 +23,13 @@ func main() {
 	carried_sets.Install()
 	if len(os.Args) < 2 {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-		fmt.Fprintln(os.Stderr, "format_house: name the files to format")
+		fmt.Fprintln(os.Stderr, "format_standard: name the files to format")
 		os.Exit(2)
 	}
 	for _, fileName := range os.Args[1:] {
 		if formatFileError := formatFile(fileName); formatFileError != nil {
 			// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
-			fmt.Fprintf(os.Stderr, "format_house: %v\n", formatFileError)
+			fmt.Fprintf(os.Stderr, "format_standard: %v\n", formatFileError)
 			os.Exit(1)
 		}
 	}
@@ -41,9 +41,9 @@ func formatFile(fileName string) error {
 	if readError != nil {
 		return readError
 	}
-	formatted, formatHouseError := native.FormatHouse(fileName, text)
-	if formatHouseError != nil {
-		return formatHouseError
+	formatted, formatStandardError := native.FormatStandard(fileName, text)
+	if formatStandardError != nil {
+		return formatStandardError
 	}
 	if string(formatted) == string(text) {
 		return nil

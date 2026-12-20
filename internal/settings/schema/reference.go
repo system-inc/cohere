@@ -240,12 +240,12 @@ func reference(ruleNames []string) (string, error) {
 // format. The document's own format pass prints a json fence's code as written (#jpejr6y), so the example is
 // formatted here, as JSON, where it breaks over lines the way a project's own file would.
 func exampleJson(key string) (string, error) {
-	formatted, formatHouseError := native.FormatHouse(
+	formatted, formatStandardError := native.FormatStandard(
 		"example.json",
 		[]byte(fmt.Sprintf("{ %q: %s }\n", key, examples[key])),
 	)
-	if formatHouseError != nil {
-		return "", fmt.Errorf("the %s example: %w", key, formatHouseError)
+	if formatStandardError != nil {
+		return "", fmt.Errorf("the %s example: %w", key, formatStandardError)
 	}
 	return string(formatted), nil
 }

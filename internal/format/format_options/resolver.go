@@ -82,8 +82,8 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 			return resolved{resolution: resolution, resolveError: chainOfError, boundary: directory}
 		}
 		// A repository that keeps no settings is judged by cohere's defaults, never by a parent's.
-		resolution, houseResolutionError := houseResolution()
-		return resolved{resolution: resolution, resolveError: houseResolutionError, boundary: directory}
+		resolution, standardResolutionError := standardResolution()
+		return resolved{resolution: resolution, resolveError: standardResolutionError, boundary: directory}
 	}
 	if holdsSettings && gitignore.RepositoryOf(directory) == "" {
 		resolution, chainOfError := chainOf(path)
@@ -93,8 +93,8 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 	parent := filepath.Dir(directory)
 	if parent == directory {
 		// No settings anywhere above: zero config, which is the house stack and its format.
-		resolution, houseResolutionError := houseResolution()
-		return resolved{resolution: resolution, resolveError: houseResolutionError}
+		resolution, standardResolutionError := standardResolution()
+		return resolved{resolution: resolution, resolveError: standardResolutionError}
 	}
 	above := resolver.resolve(parent)
 	if holdsSettings && above.resolveError == nil && !leftOutByTheRun(above, path) {

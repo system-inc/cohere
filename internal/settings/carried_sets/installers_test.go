@@ -33,7 +33,7 @@ var installers = []string{
 	"github.com/system-inc/cohere/internal/bench_results/tools/record",
 	"github.com/system-inc/cohere/internal/bench_results/tools/run_output",
 	"github.com/system-inc/cohere/internal/documentation_data/tools/generate",
-	"github.com/system-inc/cohere/internal/format/native/tools/format_house",
+	"github.com/system-inc/cohere/internal/format/native/tools/format_standard",
 	"github.com/system-inc/cohere/internal/release/tools/notices",
 	"github.com/system-inc/cohere/internal/settings/schema/tools/generate",
 	"github.com/system-inc/cohere/internal/testing/stub_cohere",

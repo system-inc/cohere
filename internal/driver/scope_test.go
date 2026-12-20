@@ -328,7 +328,7 @@ func TestIgnoreLayersAndNestedRepositoriesAreReported(test *testing.T) {
 	enumeration := enumerationOf(
 		"/repo", []string{"/repo/a.ts"}, 500, nil,
 		[]string{"libraries/structure", "projects/ahraos-macos"},
-		map[string]int{".gitignore": 400, format_files.HouseIgnoreLayer: 28, format_files.IgnorePatternsLayer: 0},
+		map[string]int{".gitignore": 400, format_files.FormatIgnoreLayer: 28, format_files.IgnorePatternsLayer: 0},
 	)
 
 	description := wholeTreeScope().narrowToEnumeration(enumeration).Description

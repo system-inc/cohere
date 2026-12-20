@@ -82,9 +82,9 @@ func Build(catalogs RuleCatalogs) (map[string][]byte, error) {
 	files[schema_files.TypeDeclarations] = []byte(typeDeclarationText)
 	// In the house format, as the format check at cohere's root reads every file there (#4wjhppw).
 	for path, contents := range files {
-		formatted, formatHouseError := native.FormatHouse(path, contents)
-		if formatHouseError != nil {
-			return nil, formatHouseError
+		formatted, formatStandardError := native.FormatStandard(path, contents)
+		if formatStandardError != nil {
+			return nil, formatStandardError
 		}
 		files[path] = formatted
 	}

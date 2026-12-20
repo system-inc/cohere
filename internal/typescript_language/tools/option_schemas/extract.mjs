@@ -19,7 +19,7 @@
  * file that is missing a ported rule or holds one cohere no longer registers.
  *
  * Run it from cohere's root. schemas.json ends in the house format, which the format check at cohere's root
- * holds it to: it is written one rule per line and then rewritten by format_house, the command beside the
+ * holds it to: it is written one rule per line and then rewritten by format_standard, the command beside the
  * one helper every generator writes through (#4wjhppw). samples.json is test data, which the check never reads.
  *
  * # What "as ESLint normalizes it" means
@@ -473,7 +473,7 @@ writeFileSync(
     argumentValues.schemas,
     `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "rules": {\n${schemaLines.join(',\n')}\n    }\n}\n`,
 );
-execFileSync('go', ['run', './internal/format/native/tools/format_house', argumentValues.schemas], {
+execFileSync('go', ['run', './internal/format/native/tools/format_standard', argumentValues.schemas], {
     stdio: 'inherit',
 });
 // The samples one set per line, named by its first rule, so a regeneration's diff names the schemas that moved. A
