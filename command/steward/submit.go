@@ -169,6 +169,8 @@ func submitBranch(title string, task string) string {
 // request opened whose proof is red at its head naming a failing package, and 0 once the pull request is open, or a
 // dry run's checks all passed.
 func submit(arguments []string) int {
+	// The worktree submitted from is in use (markStewardActive), so it isn't retired as idle.
+	markStewardActive()
 	options, parseError := parseSubmitOptions(arguments)
 	if parseError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", parseError)
