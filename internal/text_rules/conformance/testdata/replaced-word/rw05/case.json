@@ -1,0 +1,15 @@
+{
+    "why": "rw05: a file named on door, `DoorBell`, says door, reported once at the file's start in every language",
+    "expect": [
+        {
+            "fileStart": true
+        }
+    ],
+    "options": {},
+    "path": "DoorBell",
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

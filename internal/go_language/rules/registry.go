@@ -40,6 +40,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_parameter_reassignment"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_property_alias"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_redundant_import_alias"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_replaced_word"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_screaming_snake_case"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_shouting"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_stuttering_name"
@@ -623,6 +624,7 @@ func Own() []rule.Rule {
 		consistency_no_parameter_reassignment.Rule,
 		consistency_no_property_alias.Rule,
 		consistency_no_redundant_import_alias.Rule,
+		consistency_no_replaced_word.Rule,
 		consistency_no_screaming_snake_case.Rule,
 		consistency_no_shouting.Rule,
 		consistency_no_stuttering_name.Rule,

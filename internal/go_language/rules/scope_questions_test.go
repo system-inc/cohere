@@ -30,7 +30,7 @@ const rulesPackagePath = "github.com/system-inc/cohere/internal/go_language/rule
 // Scope returns. Each count is held exactly, so a branch of asksScope that stops seeing its form fails the guard.
 const (
 	lookupParentQuestions = 18
-	scopeLookupQuestions  = 10
+	scopeLookupQuestions  = 11
 )
 
 // scopeQuestion is one place the rules' code asks a scope about a name: its file and line under the rules' directory,

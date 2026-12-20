@@ -51,6 +51,9 @@ var swiftPolicyFiles = []struct {
 	{"NameWords.json", "PolicyNameWords", func() ([]byte, error) {
 		return swiftSource("NameWords.json", "PolicyNameWords", nameWordsFile)
 	}},
+	{"ReplacedWords.json", "PolicyReplacedWords", func() ([]byte, error) {
+		return swiftSource("ReplacedWords.json", "PolicyReplacedWords", replacedWordsFile)
+	}},
 	{"Shouting.json", "PolicyShouting", func() ([]byte, error) {
 		return swiftSource("Shouting.json", "PolicyShouting", shoutingFile)
 	}},

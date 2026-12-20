@@ -1,0 +1,10 @@
+{
+    "why": "rw06: fetch, orm and drizzle name TypeScript code alone, so in Go and Swift `fetchRemote`, `ormRows` and `drizzled` say nothing, where fetch is an ordinary verb, as git's is",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "go",
+        "swift"
+    ]
+}
