@@ -10,7 +10,7 @@
             "text": "Boolean \"{{name}}\" is an option of {{owner}}, a setting the caller hands in, so it names its behavior plainly, without \"{{word}}\", as `{ recursive: true }` and `{ once: true }` do."
         },
         "refusedWord": {
-            "text": "Boolean \"{{name}}\" starts with \"{{word}}\", which no boolean name uses: state reads as a question with is, has or can, and an option names its behavior plainly."
+            "text": "Boolean \"{{name}}\" says \"{{word}}\", which no boolean name says: state reads as a question with is, has or can, and an option names its behavior plainly."
         }
     }
 }

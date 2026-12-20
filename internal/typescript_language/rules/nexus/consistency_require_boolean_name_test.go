@@ -100,6 +100,20 @@ func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing
 			want:   []string{"stateQuestion ready", "stateQuestion #committed", "stateQuestion empty"},
 		},
 		{
+			name:   "a class's property assigned in its constructor",
+			source: `export class Batch { readonly sealed: boolean; constructor(count: number) { this.sealed = count > 0; } }`,
+			want:   []string{"stateQuestion sealed"},
+		},
+		{
+			name: "a let typed by a later assignment",
+			source: `export function scan(values: number[]): number {
+    let found;
+    found = values.length > 0;
+    return found ? 1 : 0;
+}`,
+			want: []string{"stateQuestion found"},
+		},
+		{
 			name:   "a constructor's parameter property",
 			source: `export class Batch { constructor(private readonly sealed: boolean) {} }`,
 			want:   []string{"stateQuestion sealed"},
@@ -159,6 +173,18 @@ func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing
 			name:   "is, has and can",
 			source: `export const isOpen = true; export interface ListInterface { hasItems: boolean; canEdit?: boolean; is_shown: boolean }`,
 			want:   []string{},
+		},
+		{
+			name: "a let a later assignment types as no boolean",
+			source: `export function scan(values: number[]): string {
+    let count;
+    count = values.length;
+    let mixed;
+    mixed = values.length > 0;
+    mixed = 'none';
+    return String(count) + String(mixed);
+}`,
+			want: []string{},
 		},
 		{
 			name:   "names of other types",
@@ -280,8 +306,13 @@ func TestConsistencyRequireBooleanNameReportsRefusedWords(test *testing.T) {
 			want:   []string{"refusedWord wasCancelled", "refusedWord didLoad"},
 		},
 		{
+			name:   "anywhere in the name",
+			source: `export const isShouldRender = true; export interface SentInterface { hasWasSent: boolean; canDidRetry?: boolean }`,
+			want:   []string{"refusedWord isShouldRender", "refusedWord hasWasSent", "refusedWord canDidRetry"},
+		},
+		{
 			name:   "only as a whole word",
-			source: `export const wasmLoaded = true; export function load(wasmReady: boolean): void {}`,
+			source: `export const wasmLoaded = true; export function load(wasmReady: boolean): void {} export const isWasmReady = true;`,
 			want:   []string{"stateQuestion wasmLoaded"},
 		},
 	})

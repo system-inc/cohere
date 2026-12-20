@@ -38,9 +38,10 @@ const (
 	booleanParameter
 )
 
-// booleanQuestionWords open a state's name, and an option's name opens with none of them. booleanRefusedWords open no
-// boolean's name: should is what a setting said before settings were named plainly, and did and was say when, which
-// is and has already say (`hasLoaded`, `isCancelled`). The words are what the rule judges, so they are its own.
+// booleanQuestionWords open a state's name, and an option's name opens with none of them. booleanRefusedWords are a
+// word of no boolean's name, anywhere in it: should is what a setting said before settings were named plainly, and did
+// and was say when, which is and has already say (`hasLoaded`, `isCancelled`). The words are what the rule judges, so
+// they are its own.
 var (
 	booleanQuestionWords = map[string]bool{"is": true, "has": true, "can": true}
 	booleanRefusedWords  = map[string]bool{"should": true, "did": true, "was": true}
@@ -93,7 +94,8 @@ type booleanFinding struct {
 // whether its `...PropertiesInterface` or the inline type of the one parameter the React shelf calls its properties
 // (react.IsComponentPropertiesParameter), since Structure tells its own properties, `isLoading` and `isOpen`, from the
 // DOM's, `disabled` and `checked`, by the prefix. A lone parameter may be plain or a question. should, did and was are
-// refused in every position. A function or method is a predicate, named by its verb, and is not judged.
+// refused in every position and anywhere in a name, as whole words: `shouldRun`, `isShouldRender` and `hasWasSent`
+// are, `isWasmReady` is not. A function or method is a predicate, named by its verb, and is not judged.
 //
 // Whose a name is, it never decides itself: it asks the judgment the word rules ask (declared_name_ownership.go), so a
 // member a library or lib's DOM declares, one an External type or schema declares, one implementing, overriding or
@@ -137,7 +139,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			property, declared := ownership.declares(node, name)
-			if !declared || !isBooleanNameType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
+			if !declared || !isBooleanName(ruleContext, node) {
 				return
 			}
 			if repeatsJudgedDeclaration(ruleContext, node, isComponentFile) || !ownership.confirms(node, property) {
@@ -264,17 +266,22 @@ func isOptionBagName(name string) bool {
 	return false
 }
 
-// booleanNameFinding is what name earns as a boolean of kind, read by its first word: a refused word in any position,
-// a state with no question word, or an option with one.
+// booleanNameFinding is what name earns as a boolean of kind, read by its words: a refused word anywhere in it, then by
+// its first word, a state with no question word or an option with one.
 func booleanNameFinding(name string, kind booleanKind) (booleanFinding, bool) {
 	words := file_name_words.WordsOf(name)
 	if len(words) == 0 {
 		return booleanFinding{}, false
 	}
+	// A refused word is refused wherever the name says it, as a whole word, so `isShouldRender` and `hasWasSent` are
+	// refused as `shouldRender` is, and `isWasmReady` is not.
+	for _, word := range words {
+		if lowered := strings.ToLower(word); booleanRefusedWords[lowered] {
+			return booleanFinding{text: booleanRefusedWordText, word: lowered}, true
+		}
+	}
 	first := strings.ToLower(words[0])
 	switch {
-	case booleanRefusedWords[first]:
-		return booleanFinding{text: booleanRefusedWordText, word: first}, true
 	case kind == booleanState && !booleanQuestionWords[first]:
 		return booleanFinding{text: booleanStateQuestionText}, true
 	case kind == booleanOption && booleanQuestionWords[first]:
@@ -306,6 +313,51 @@ func isBooleanNameType(valueType *checker.Type) bool {
 		}
 	}
 	return holdsBoolean
+}
+
+// isBooleanName reports whether node names a boolean, by the checker's type for its declaration. A `let found;` with no
+// annotation and no initializer has no type of its own there, the checker reading its type off each assignment as the
+// flow reaches it, so its type is the assignments' it holds: a boolean when every `found = ...` in its scope assigns a
+// boolean, undefined or null, and one of them a boolean.
+func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
+	if isBooleanNameType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
+		return true
+	}
+	declaration := node.Parent
+	if declaration.Kind != ast.KindVariableDeclaration || declaration.Type() != nil ||
+		declaration.Initializer() != nil || declaration.Symbol() == nil {
+		return false
+	}
+	scope := declaration.Parent
+	for scope != nil && scope.Kind != ast.KindSourceFile && !ast.IsFunctionLikeDeclaration(scope) {
+		scope = scope.Parent
+	}
+	if scope == nil {
+		return false
+	}
+	holdsBoolean := false
+	holdsOther := false
+	var walk func(current *ast.Node) bool
+	walk = func(current *ast.Node) bool {
+		if current.Kind == ast.KindBinaryExpression {
+			assignment := current.AsBinaryExpression()
+			if assignment.OperatorToken.Kind == ast.KindEqualsToken && assignment.Left.Kind == ast.KindIdentifier &&
+				ruleContext.TypeChecker.GetSymbolAtLocation(assignment.Left) == declaration.Symbol() {
+				assigned := ruleContext.TypeChecker.GetTypeAtLocation(assignment.Right)
+				switch {
+				case isBooleanNameType(assigned):
+					holdsBoolean = true
+				case assigned != nil && assigned.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0:
+				default:
+					holdsOther = true
+				}
+			}
+		}
+		// Stops the walk at the first assignment of anything else, which settles the answer.
+		return holdsOther || current.ForEachChild(walk)
+	}
+	scope.ForEachChild(walk)
+	return holdsBoolean && !holdsOther
 }
 
 // repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
