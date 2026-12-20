@@ -22,6 +22,10 @@ declare const questions: { readonly id: string }[];
 declare function use(value: unknown): void;
 `
 
+// strictPrelude declares a function whose parameter is declared exact, `undefined` admitted, as an element read reads.
+const strictPrelude = "function strict(shape: ExactType<{ a: number }> | undefined): object {\n" +
+	"\treturn { ...base, ...shape };\n}\n"
+
 // TestExactMarkedRecordAcceptsItsAcquisitions (#3b0v08n, form 3, 2a): a readonly Record whose value type is the
 // marker, on a parameter written inline, through the function's own type parameter's constraint, or through one alias,
 // holds each value read from it exact, so the body's spread of an element read passes. Each call's argument is an
@@ -39,6 +43,18 @@ function maybe(byKey?: Readonly<Record<string, ExactType<{ a: number }>>>): obje
 }
 maybe(undefined);
 maybe();`},
+		"a record read in a closure by element reads only": {source: `
+function strict(shape: ExactType<{ a: number }> | undefined): object { return { ...base, ...shape }; }
+function closed(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	const read = (key: string): object => strict(records[key]);
+	return read('x');
+}`},
+		"a record passed on to another marked record and read": {source: `
+function strict(shape: ExactType<{ a: number }> | undefined): object { return { ...base, ...shape }; }
+function both(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	byKeyOf(records, 'k');
+	return strict(records['k']);
+}`},
 		"another marked record": {source: `
 function forward(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): object {
 	return byKeyOf(byKey, 'k');
@@ -177,6 +193,21 @@ function whole(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): objec
 function plain(byKey: Readonly<Record<string, { a: number }>>, key: string): object {
 	return { ...base, ...byKey[key] };
 }`, []string{"laterSpread"}, []string{"...byKey[key]"}},
+		"the callee's probe: Object.assign into the record before the read": {strictPrelude + `
+function take(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	Object.assign(records, { x: loose });
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
+		"a record passed to an unmarked function before the read": {strictPrelude + `
+function handed(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	use(records);
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
+		"a record aliased before the read": {strictPrelude + `
+function aliased(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	const other = records;
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
 		"a read of a record its function writes": {`
 function rewritten(byKey: Readonly<Record<string, ExactType<{ a: number }>>>, key: string): object {
 	byKey = {};

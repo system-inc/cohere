@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -32,6 +34,11 @@ import (
  *    `const lit = { k: exact }; use(lit); lit.k = wide;` is reported at `lit` in `use(lit)`: the readonly view keeps
  *    no write through the binding out. Every other reference to the binding, in its whole region, has to be a plain
  *    read of one of its members (exactOnlyMemberRead), and a capture anywhere refuses it, as a key-by-key build's does.
+ *
+ *  - Inside its function the record stays held only while every use of it reads it: an element read, or a pass to
+ *    another marked record parameter (exactMarkedRecordOnlyRead). `Readonly` stops no write through a call, so a pass
+ *    anywhere else, `Object.assign`, an alias or a spread into it refuses the trust for the whole function. Adamic's
+ *    ruling names the acquisitions; this rule for the callee's uses is system_cohere_lint's, form 1's shape.
  *
  * The record rides the parameter contract's carrier (exactTagsOf), so every road there holds for it too: a view
  * dropping the marker, `call`, `apply` and `bind`, overloads and overrides that disagree. It isn't an exact value as a
@@ -205,7 +212,8 @@ func exactMarkedRecordParameter(typeChecker *checker.Checker, parameter *ast.Nod
 }
 
 // exactMarkedRecordHeld is whether symbol is a parameter declaring a marked record (exactMarkedRecordParameter) of a
-// function with a body of its own that never writes it, so every value read from it is one an acquisition checked.
+// function with a body of its own that never writes it and uses it only as exactMarkedRecordOnlyRead allows, so every
+// value read from it is one an acquisition checked.
 func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
@@ -223,7 +231,64 @@ func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) boo
 		return false
 	}
 	return exactMarkedRecordParameter(typeChecker, declaration) != nil &&
-		!type_checking.SymbolWrittenUnder(typeChecker, function, symbol)
+		!type_checking.SymbolWrittenUnder(typeChecker, function, symbol) &&
+		exactMarkedRecordOnlyRead(typeChecker, function.Body(), symbol)
+}
+
+/*
+ * exactMarkedRecordOnlyRead is whether every reference to a marked record parameter in its function's body only reads
+ * it: the object of an element read, neither written nor deleted, or an argument passed straight to another marked
+ * record parameter, whose own acquisition judges its value type's fit (exactMarkedRecordAcquired). `Readonly` keeps
+ * no write through a call out, since tsc passes a readonly object wherever an object is wanted, so any other use, a
+ * pass to another call, `Object.assign` or `defineProperty`, an alias, a spread into it, refuses the trust for the
+ * whole function, whatever its position. A closure that only reads keeps it; one that does anything else refuses it,
+ * since it runs whenever it is called.
+ *
+ * Adamic's ruling names the record's acquisitions, not the callee's uses of it; this is system_cohere_lint's rule for
+ * those uses, form 1's shape, held until Adamic rules otherwise.
+ */
+func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, symbol *ast.Symbol) bool {
+	onlyRead := true
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if !onlyRead {
+			return true
+		}
+		if node.Kind == ast.KindIdentifier && exactReferenceTo(typeChecker, node, symbol) &&
+			!exactElementReadOf(node) && !exactPassedToMarkedRecord(typeChecker, node) {
+			onlyRead = false
+			return true
+		}
+		return node.ForEachChild(visit)
+	}
+	visit(body)
+	return onlyRead
+}
+
+// exactElementReadOf is whether a reference is the object of an element read, `reference[key]`, neither written nor
+// deleted.
+func exactElementReadOf(reference *ast.Node) bool {
+	access := reference.Parent
+	if access == nil || access.Kind != ast.KindElementAccessExpression || access.Expression() != reference {
+		return false
+	}
+	return exactOnlyMemberRead(reference)
+}
+
+// exactPassedToMarkedRecord is whether a reference is an argument of a call or `new`, not spread, that the resolved
+// signature passes as a parameter declaring a marked record (exactMarkedRecordParameter).
+func exactPassedToMarkedRecord(typeChecker *checker.Checker, reference *ast.Node) bool {
+	call := reference.Parent
+	if call == nil || (call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression) {
+		return false
+	}
+	position := slices.Index(call.Arguments(), reference)
+	signature := typeChecker.GetResolvedSignature(call)
+	if position < 0 || signature == nil || signature.Declaration() == nil {
+		return false
+	}
+	parameter, rest := exactParameterAt(signature.Declaration(), position)
+	return parameter != nil && !rest && exactMarkedRecordParameter(typeChecker, parameter) != nil
 }
 
 // exactMarkedRecordRead is whether an element access reads a value from a marked record its base names
