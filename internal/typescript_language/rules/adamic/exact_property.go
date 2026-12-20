@@ -108,10 +108,13 @@ func exactPropertyDeclared(typeChecker *checker.Checker, declaration *ast.Node) 
 // that name is declared `@exact`, through a type parameter's constraint, in every union member that supplies it, and
 // in an intersection member while no other member supplies it untagged.
 func exactPropertyCarried(typeChecker *checker.Checker, subjectType *checker.Type, name string) bool {
-	return exactPropertyCarriedAt(typeChecker, subjectType, name, 0)
+	return exactCarriedBy(typeChecker, subjectType, name, exactPropertyDeclared, 0)
 }
 
-func exactPropertyCarriedAt(typeChecker *checker.Checker, subjectType *checker.Type, name string, depth int) bool {
+// exactCarriedBy is exactPropertyCarried for the declarations declared says hold the contract: the `@exact` property's
+// (exactPropertyDeclared), or a marked readonly record's (exactMarkedRecordPropertyDeclared).
+func exactCarriedBy(typeChecker *checker.Checker, subjectType *checker.Type, name string,
+	declared func(*checker.Checker, *ast.Node) bool, depth int) bool {
 	if subjectType == nil || depth > exactPropertyDepth {
 		return false
 	}
@@ -123,7 +126,7 @@ func exactPropertyCarriedAt(typeChecker *checker.Checker, subjectType *checker.T
 			if member.Flags()&checker.TypeFlagsNullable != 0 || !exactPropertySupplied(typeChecker, member, name) {
 				continue
 			}
-			if !exactPropertyCarriedAt(typeChecker, member, name, depth+1) {
+			if !exactCarriedBy(typeChecker, member, name, declared, depth+1) {
 				return false
 			}
 			carried = true
@@ -134,14 +137,14 @@ func exactPropertyCarriedAt(typeChecker *checker.Checker, subjectType *checker.T
 		if constraint == nil || constraint == subjectType {
 			return false
 		}
-		return exactPropertyCarriedAt(typeChecker, constraint, name, depth+1)
+		return exactCarriedBy(typeChecker, constraint, name, declared, depth+1)
 	case flags&checker.TypeFlagsObject != 0:
 		property := checker.CheckerGetPropertyOfType(typeChecker, subjectType, name)
 		if property == nil || !checker.CheckerIsReadonlySymbol(typeChecker, property) {
 			return false
 		}
 		return slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
-			return exactPropertyDeclared(typeChecker, declaration)
+			return declared(typeChecker, declaration)
 		})
 	}
 	return false
@@ -156,13 +159,20 @@ func exactPropertySupplied(typeChecker *checker.Checker, subjectType *checker.Ty
 // exactPropertyNames are the names of the properties a value of subjectType holds exact (exactPropertyCarried): a
 // type parameter's constraint's, an object's or an intersection's own, and every member's of a union.
 func exactPropertyNames(typeChecker *checker.Checker, subjectType *checker.Type) []string {
+	return exactNamesBy(typeChecker, subjectType, exactPropertyDeclared)
+}
+
+// exactNamesBy is exactPropertyNames for the declarations declared says hold the contract, as exactCarriedBy reads
+// them.
+func exactNamesBy(typeChecker *checker.Checker, subjectType *checker.Type,
+	declared func(*checker.Checker, *ast.Node) bool) []string {
 	if subjectType == nil {
 		return nil
 	}
 	if subjectType.Flags()&checker.TypeFlagsUnion != 0 {
 		var names []string
 		for _, member := range subjectType.Types() {
-			for _, name := range exactPropertyNames(typeChecker, member) {
+			for _, name := range exactNamesBy(typeChecker, member, declared) {
 				if !slices.Contains(names, name) {
 					names = append(names, name)
 				}
@@ -184,10 +194,10 @@ func exactPropertyNames(typeChecker *checker.Checker, subjectType *checker.Type)
 	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker,
 		checker.CheckerGetApparentType(typeChecker, subject)) {
 		if property.Flags()&ast.SymbolFlagsProperty == 0 || !slices.ContainsFunc(property.Declarations(),
-			func(declaration *ast.Node) bool { return exactPropertyDeclared(typeChecker, declaration) }) {
+			func(declaration *ast.Node) bool { return declared(typeChecker, declaration) }) {
 			continue
 		}
-		if exactPropertyCarried(typeChecker, subject, property.Name()) {
+		if exactCarriedBy(typeChecker, subject, property.Name(), declared, 0) {
 			names = append(names, property.Name())
 		}
 	}

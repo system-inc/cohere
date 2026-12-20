@@ -66,9 +66,33 @@ func TestExactTagFingerprintMovesWithTheFirstTag(test *testing.T) {
 	bare := exactTagFingerprintOver(test, map[string]string{
 		"Case.ts": caseSource, "Other.ts": "/**\n * @exact\n */\nexport function other(): number { return 1; }\n",
 	})
-	if bare != tagged {
+	if bare == untagged {
 		test.Error("a bare `@exact` tag, which the rule reports as naming no parameter, left the fingerprint where " +
 			"it was, so the gate would hide that finding")
+	}
+}
+
+// TestExactTagFingerprintMovesWithAHolder (#3b0v08n): the holder set reads the names of every holder of a property
+// declared exact, in files a file's import closure may not hold, so the fingerprint moves with a holder's file and
+// stays put for an edit to a file that can declare none.
+func TestExactTagFingerprintMovesWithAHolder(test *testing.T) {
+	test.Parallel()
+	const marker = "export type ExactType<T> = T;\n"
+	holderOf := func(property string) string {
+		return "import type { ExactType } from './Markers.ts';\n" +
+			"export interface Holder { readonly " + property + ": ExactType<{ a: number }> }\n"
+	}
+	fingerprintOf := func(holder string, other string) [sha256.Size]byte {
+		return exactTagFingerprintOver(test, map[string]string{
+			"Case.ts": "export const value = 1;\n", "Markers.ts": marker, "Holder.ts": holder, "Other.ts": other,
+		})
+	}
+	before := fingerprintOf(holderOf("shape"), "export const other = 1;\n")
+	if fingerprintOf(holderOf("facts"), "export const other = 1;\n") == before {
+		test.Error("a holder's property renamed in a file nothing imports left the fingerprint where it was")
+	}
+	if fingerprintOf(holderOf("shape"), "export const other = 2;\n") != before {
+		test.Error("an edit to a file that can declare no holder moved the fingerprint")
 	}
 }
 

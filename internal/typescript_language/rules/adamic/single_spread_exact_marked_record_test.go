@@ -122,13 +122,99 @@ function same(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): object
 	const value: { a: number } | undefined = byKey['k'];
 	return { ...base, ...value };
 }`},
+		"a record passed on through a chain of readers and read": {source: strictPrelude + `
+function middle(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	return byKeyOf(records, 'k');
+}
+function chained(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	middle(records);
+	return strict(records['x']);
+}`},
+		"a record compared and tested before the read": {source: strictPrelude + `
+function inspected(records: Readonly<Record<string, ExactType<{ a: number }>>> | undefined): object {
+	if (records === undefined || !records) {
+		return {};
+	}
+	return strict(records['x']);
+}`},
+		"a record passed back to its own function": {source: strictPrelude + `
+function recurse(records: Readonly<Record<string, ExactType<{ a: number }>>>, depth: number): object {
+	if (depth > 0) {
+		return recurse(records, depth - 1);
+	}
+	return strict(records['x']);
+}`},
+	})
+}
+
+// TestExactMarkedRecordPassesOnlyToSealedCallees: a record passed on is the caller's object, so a callee writing it
+// reaches the caller's later reads even where the callee's own reads are refused. A pass keeps the trust only to a
+// function declaration called by its name whose parameter writes nothing, through every pass on of its own. Any other
+// pass refuses it: the read is reported, and so is the pass, an argument no longer held.
+func TestExactMarkedRecordPassesOnlyToSealedCallees(test *testing.T) {
+	test.Parallel()
+	argument := []string{"inexactRecordArgument", "inexactArgument"}
+	read := []string{"records", "records['x']"}
+	runExactRowsAfter(test, markedRecordPrelude, exactMarkerFiles, map[string]exactRow{
+		"a pass to a marked function that writes the record": {strictPrelude + `
+function writes(records: Readonly<Record<string, ExactType<{ a: number }>>>): void {
+	Object.assign(records, { x: loose });
+}
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	writes(records);
+	return strict(records['x']);
+}`, argument, read},
+		"a pass through a chain whose last callee writes": {strictPrelude + `
+function writes(records: Readonly<Record<string, ExactType<{ a: number }>>>): void {
+	Object.assign(records, { x: loose });
+}
+function middle(records: Readonly<Record<string, ExactType<{ a: number }>>>): void {
+	writes(records);
+}
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	middle(records);
+	return strict(records['x']);
+}`, []string{"inexactRecordArgument", "inexactRecordArgument", "inexactArgument"},
+			[]string{"records", "records", "records['x']"}},
+		"a pass to a marked method, which an override can replace": {strictPrelude + `
+class Reader {
+	read(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+		return strict(records['k']);
+	}
+}
+declare const reader: Reader;
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	reader.read(records);
+	return strict(records['x']);
+}`, argument, read},
+		"a pass to a marked function declared without a body": {strictPrelude + `
+declare function bodiless(records: Readonly<Record<string, ExactType<{ a: number }>>>): void;
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	bodiless(records);
+	return strict(records['x']);
+}`, argument, read},
+		"a pass to an unmarked function that only reads": {strictPrelude + `
+function unmarked(records: Readonly<Record<string, { a: number }>>): object {
+	return records['k'] ?? {};
+}
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	unmarked(records);
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
+		"a pass to a function through a binding typed like it": {strictPrelude + `
+const other: typeof byKeyOf = byKeyOf;
+function passes(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	other(records, 'k');
+	return strict(records['x']);
+}`, argument, read},
 	})
 }
 
 // TestExactMarkedRecordReportsWhatItCantHold: an argument that is no acquisition is reported at the argument
 // (inexactRecordArgument), Adamic's pin among them: a literal binding written after the acquisition. A marker the
 // form doesn't admit declares nothing, and its record's reads are no exact values: a symbol-capable key, a writable
-// Record, a readonly property's record (2b), a second alias, a module's own Readonly, and V naming a type parameter.
+// Record, a second alias, a module's own Readonly, and V naming a type parameter. A readonly property's record is
+// 2b's (single_spread_exact_marked_record_property_test.go).
 // The record as a whole is no exact value, and neither is a read of an unmarked record or of one its function writes.
 func TestExactMarkedRecordReportsWhatItCantHold(test *testing.T) {
 	test.Parallel()
@@ -167,9 +253,6 @@ byKeyOf(lit, 'k');`, record, []string{"lit"}},
 function symbolKeyed(byKey: Readonly<Record<PropertyKey, ExactType<{ a: number }>>>): void {}`,
 			[]string{"exactRecordKey"}, []string{"ExactType<{ a: number }>"}},
 		"a writable Record": {`function writable(byKey: Record<string, ExactType<{ a: number }>>): void {}`,
-			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
-		"a readonly property's record": {`
-interface Holder { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>>; }`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
 		"a second alias": {`type Inner = Readonly<Record<string, ExactType<{ a: number }>>>;
 type Outer = Inner;

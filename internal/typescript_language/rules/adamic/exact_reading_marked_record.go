@@ -1,8 +1,6 @@
 package adamic
 
 import (
-	"slices"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -21,7 +19,7 @@ import (
  *    a generic one whose key the use's type arguments fill (exactMarkedRecordOf). Nothing deeper is followed, and any
  *    other body, a conditional, a mapped type, an intersection or a second alias, fails closed. `Readonly` and
  *    `Record` are lib's own, the checker's globals, so a module's alias of either name counts for nothing. A readonly
- *    property's record is 2b's, and stays misplaced until it lands; so does one on a writable Record.
+ *    property's record is 2b's (exact_reading_marked_record_property.go). One on a writable Record is misplaced.
  *  - The key K: `string`, `number`, a literal union of them, or a type parameter whose constraint the checker resolves
  *    to one of those (exactMarkedRecordKeyAllowed). A key that is or can include `symbol` (`PropertyKey`, `keyof any`)
  *    is reported (exactRecordKey) and declares nothing: a spread copies a symbol key the record's type can't name.
@@ -35,10 +33,13 @@ import (
  *    no write through the binding out. Every other reference to the binding, in its whole region, has to be a plain
  *    read of one of its members (exactOnlyMemberRead), and a capture anywhere refuses it, as a key-by-key build's does.
  *
- *  - Inside its function the record stays held only while every use of it reads it: an element read, or a pass to
- *    another marked record parameter (exactMarkedRecordOnlyRead). `Readonly` stops no write through a call, so a pass
- *    anywhere else, `Object.assign`, an alias or a spread into it refuses the trust for the whole function. Adamic's
- *    ruling names the acquisitions; this rule for the callee's uses is system_cohere_lint's, form 1's shape.
+ *  - Inside its function the record stays held only while every use of it reads it (exact_record_seal.go): an element
+ *    read, a comparison or a test, a pass to a sealed marked record parameter, or a put under a readonly property
+ *    declaring one. `Readonly` stops no write through a call, so a pass anywhere else, `Object.assign`, an alias or a
+ *    spread into it refuses the trust for the whole function. The record passed on is the caller's own object, so
+ *    the pass keeps the trust only where the callee is sealed: a function declaration called by its name whose
+ *    parameter, through every pass on of its own, only reads. A method's body may be an override's, which no marker
+ *    binds. Adamic's ruling names the acquisitions; this rule for the uses is system_cohere_lint's, form 1's shape.
  *
  * The record rides the parameter contract's carrier (exactTagsOf), so every road there holds for it too: a view
  * dropping the marker, `call`, `apply` and `bind`, overloads and overrides that disagree. It isn't an exact value as a
@@ -212,7 +213,7 @@ func exactMarkedRecordParameter(typeChecker *checker.Checker, parameter *ast.Nod
 }
 
 // exactMarkedRecordHeld is whether symbol is a parameter declaring a marked record (exactMarkedRecordParameter) of a
-// function with a body of its own that never writes it and uses it only as exactMarkedRecordOnlyRead allows, so every
+// function with a body of its own that never writes it and uses it only as exactRecordSeal.onlyRead allows, so every
 // value read from it is one an acquisition checked.
 func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if symbol == nil {
@@ -232,37 +233,7 @@ func exactMarkedRecordHeld(typeChecker *checker.Checker, symbol *ast.Symbol) boo
 	}
 	return exactMarkedRecordParameter(typeChecker, declaration) != nil &&
 		!type_checking.SymbolWrittenUnder(typeChecker, function, symbol) &&
-		exactMarkedRecordOnlyRead(typeChecker, function.Body(), symbol)
-}
-
-/*
- * exactMarkedRecordOnlyRead is whether every reference to a marked record parameter in its function's body only reads
- * it: the object of an element read, neither written nor deleted, or an argument passed straight to another marked
- * record parameter, whose own acquisition judges its value type's fit (exactMarkedRecordAcquired). `Readonly` keeps
- * no write through a call out, since tsc passes a readonly object wherever an object is wanted, so any other use, a
- * pass to another call, `Object.assign` or `defineProperty`, an alias, a spread into it, refuses the trust for the
- * whole function, whatever its position. A closure that only reads keeps it; one that does anything else refuses it,
- * since it runs whenever it is called.
- *
- * Adamic's ruling names the record's acquisitions, not the callee's uses of it; this is system_cohere_lint's rule for
- * those uses, form 1's shape, held until Adamic rules otherwise.
- */
-func exactMarkedRecordOnlyRead(typeChecker *checker.Checker, body *ast.Node, symbol *ast.Symbol) bool {
-	onlyRead := true
-	var visit ast.Visitor
-	visit = func(node *ast.Node) bool {
-		if !onlyRead {
-			return true
-		}
-		if node.Kind == ast.KindIdentifier && exactReferenceTo(typeChecker, node, symbol) &&
-			!exactElementReadOf(node) && !exactPassedToMarkedRecord(typeChecker, node) {
-			onlyRead = false
-			return true
-		}
-		return node.ForEachChild(visit)
-	}
-	visit(body)
-	return onlyRead
+		newExactRecordSeal(typeChecker).onlyRead(function.Body(), symbol)
 }
 
 // exactElementReadOf is whether a reference is the object of an element read, `reference[key]`, neither written nor
@@ -275,33 +246,24 @@ func exactElementReadOf(reference *ast.Node) bool {
 	return exactOnlyMemberRead(reference)
 }
 
-// exactPassedToMarkedRecord is whether a reference is an argument of a call or `new`, not spread, that the resolved
-// signature passes as a parameter declaring a marked record (exactMarkedRecordParameter).
-func exactPassedToMarkedRecord(typeChecker *checker.Checker, reference *ast.Node) bool {
-	call := reference.Parent
-	if call == nil || (call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression) {
-		return false
-	}
-	position := slices.Index(call.Arguments(), reference)
-	signature := typeChecker.GetResolvedSignature(call)
-	if position < 0 || signature == nil || signature.Declaration() == nil {
-		return false
-	}
-	parameter, rest := exactParameterAt(signature.Declaration(), position)
-	return parameter != nil && !rest && exactMarkedRecordParameter(typeChecker, parameter) != nil
-}
-
-// exactMarkedRecordRead is whether an element access reads a value from a marked record its base names
-// (exactMarkedRecordHeld), so the value is exact whatever the key.
+// exactMarkedRecordRead is whether an element access reads a value from a marked record its base names: a parameter
+// held as one (exactMarkedRecordHeld), or a read off a property declaring one (exactMarkedRecordPropertyRead), so the
+// value is exact whatever the key, or reads one straight off lib's `Object.values` or `Object.entries` of one
+// (exactYieldOf).
 func exactMarkedRecordRead(typeChecker *checker.Checker, access *ast.Node) bool {
 	base := ast.SkipParentheses(access.AsElementAccessExpression().Expression)
-	return base.Kind == ast.KindIdentifier && exactMarkedRecordHeld(typeChecker, typeChecker.GetSymbolAtLocation(base))
+	if base.Kind == ast.KindIdentifier && exactMarkedRecordHeld(typeChecker, typeChecker.GetSymbolAtLocation(base)) ||
+		exactMarkedRecordPropertyRead(typeChecker, base) {
+		return true
+	}
+	return exactYieldOf(typeChecker, access, access) == yieldValue
 }
 
 // exactMarkedRecordPlaced is whether a marker reference is a marked record's value where (b) admits one for form 3,
 // and whether its key is one Adamic admits: the record is the whole type, or `| undefined`, of a parameter a tag could
-// name, the constraint of a carrier's own type parameter, or the body of a type alias, whose key each use fills and
-// so is judged there. placed false for any other reference, and for a writable Record.
+// name or of a readonly property signature (2b, exact_reading_marked_record_property.go), the constraint of a
+// carrier's, an interface's or a type alias's own type parameter, or the body of a type alias, whose key each use fills
+// and so is judged there. placed false for any other reference, for a writable property, and for a writable Record.
 func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) (placed bool, keyAllowed bool) {
 	record := reference.Parent
 	for record != nil && record.Kind == ast.KindParenthesizedType {
@@ -336,8 +298,17 @@ func exactMarkedRecordPlaced(typeChecker *checker.Checker, reference *ast.Node) 
 			return false, false
 		}
 		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
+	case holder.Kind == ast.KindPropertySignature:
+		// The record is the property's whole type, so the property holds no function and carries no tag.
+		if holder.Type() != outer || !ast.HasSyntacticModifier(holder, ast.ModifierFlagsReadonly) {
+			return false, false
+		}
+		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
 	case holder.Kind == ast.KindTypeParameter:
-		if holder.AsTypeParameterDeclaration().Constraint != outer || exactTagCarrier(holder.Parent) == nil {
+		// An interface's or a type alias's parameter types a readonly property that holds the record (2b).
+		owner := holder.Parent
+		if holder.AsTypeParameterDeclaration().Constraint != outer || exactTagCarrier(owner) == nil &&
+			owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindTypeAliasDeclaration {
 			return false, false
 		}
 		return true, exactMarkedRecordKeyAllowed(typeChecker, keyType)
@@ -379,9 +350,10 @@ func exactMarkedRecordValueType(typeChecker *checker.Checker, recordType *checke
 }
 
 // exactMarkedRecordAcquired is whether value, put where a marked record of slotType is wanted, is an acquisition
-// Adamic admits: a fresh object literal whose values are exact and fit (markedRecordLiteral), another marked record
-// whose value type names no key slotType's leaves out, a record built key by key whose every written value is so and
-// which nothing but a member read touches after, or a const bound to such a literal (markedRecordBinding).
+// Adamic admits: a fresh object literal whose values are exact and fit (markedRecordLiteral), another marked record, a
+// parameter's or a read off a property declaring one (exactMarkedRecordPropertyRead), whose value type names no key
+// slotType's leaves out, a record built key by key whose every written value is so and which nothing but a member read
+// touches after, or a const bound to such a literal (markedRecordBinding).
 func exactMarkedRecordAcquired(typeChecker *checker.Checker, nominalClasses func() bool, value *ast.Node,
 	slotType *checker.Type) bool {
 	reading := newExactReading(typeChecker, true, nominalClasses)
@@ -389,17 +361,25 @@ func exactMarkedRecordAcquired(typeChecker *checker.Checker, nominalClasses func
 	if literal := objectLiteralPastWrappers(node); literal != nil {
 		return reading.markedRecordLiteral(literal, slotType)
 	}
+	if exactMarkedRecordPropertyRead(typeChecker, node) {
+		return exactMarkedRecordFits(typeChecker, typeChecker.GetTypeAtLocation(node), slotType)
+	}
 	if node.Kind != ast.KindIdentifier {
 		return false
 	}
-	symbol := typeChecker.GetSymbolAtLocation(node)
+	return exactMarkedRecordAcquiredFrom(typeChecker, nominalClasses, node, typeChecker.GetSymbolAtLocation(node),
+		slotType)
+}
+
+// exactMarkedRecordAcquiredFrom is exactMarkedRecordAcquired for a name, node, read as symbol: a shorthand member's
+// name reads its value's binding, not the property its symbol at the name is.
+func exactMarkedRecordAcquiredFrom(typeChecker *checker.Checker, nominalClasses func() bool, node *ast.Node,
+	symbol *ast.Symbol, slotType *checker.Type) bool {
+	reading := newExactReading(typeChecker, true, nominalClasses)
 	if exactMarkedRecordHeld(typeChecker, symbol) {
 		// The record's own keys are any its type allows, so its fit is its value type's: the same record, or a value
 		// type naming no key the slot's leaves out.
-		sourceType := typeChecker.GetTypeAtLocation(node)
-		return exactTypesIdentical(typeChecker, sourceType, slotType) ||
-			exactKeysFit(typeChecker, exactMarkedRecordValueType(typeChecker, sourceType, ""),
-				exactMarkedRecordValueType(typeChecker, slotType, ""))
+		return exactMarkedRecordFits(typeChecker, typeChecker.GetTypeAtLocation(node), slotType)
 	}
 	valueType := exactMarkedRecordValueType(typeChecker, slotType, "")
 	if valueType != nil && reading.recordBuiltWith(symbol, node, func(written *ast.Node) bool {
