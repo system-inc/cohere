@@ -27,6 +27,11 @@ var reactHookNoRedundantMemoizationText = policy.MessageOf(
 // for its shape, the reason after it, so a run counts the memos it left for a later cut by why.
 const ReactHookNoRedundantMemoizationNoFixNotePrefix = "redundant, with no fix: "
 
+// reactHookNoRedundantMemoizationTypeOnlyImport is why the fixer has no fix for a memo whose unwrap would leave its
+// hook's import read only as a type.
+const reactHookNoRedundantMemoizationTypeOnlyImport = "the unwrap would leave the `react` import read only as a " +
+	"type, which @typescript-eslint/consistent-type-imports refuses"
+
 // reactHookNoRedundantMemoizationState is what the rule makes of one call.
 type reactHookNoRedundantMemoizationState int
 
@@ -398,21 +403,22 @@ func reactHookNoRedundantMemoizationReadAsIdentity(ruleContext rule.Context, roo
 // stand only while a hook's dependency array reads it, through a path or not, so the memo's array may be what keeps
 // it.
 func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, dependency *ast.Node) string {
-	for dependency.Kind != ast.KindIdentifier {
-		switch dependency.Kind {
+	root := dependency
+	for root.Kind != ast.KindIdentifier {
+		switch root.Kind {
 		case ast.KindPropertyAccessExpression:
-			dependency = dependency.AsPropertyAccessExpression().Expression
+			root = root.AsPropertyAccessExpression().Expression
 		case ast.KindElementAccessExpression:
-			dependency = dependency.AsElementAccessExpression().Expression
+			root = root.AsElementAccessExpression().Expression
 		case ast.KindNonNullExpression:
-			dependency = dependency.AsNonNullExpression().Expression
+			root = root.AsNonNullExpression().Expression
 		case ast.KindParenthesizedExpression:
-			dependency = dependency.AsParenthesizedExpression().Expression
+			root = root.AsParenthesizedExpression().Expression
 		default:
 			return ""
 		}
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(dependency)
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(root)
 	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return ""
 	}
@@ -425,7 +431,7 @@ func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, depend
 		return ""
 	}
 	initializer = ast.SkipParentheses(initializer)
-	name := dependency.Text()
+	name := root.Text()
 	if initializer.Kind != ast.KindPropertyAccessExpression ||
 		initializer.AsPropertyAccessExpression().Name().Text() != name ||
 		!reactHookNoRedundantMemoizationPlainChain(initializer) {
@@ -902,11 +908,6 @@ func reactHookNoRedundantMemoizationFixOf(ruleContext rule.Context,
 	}
 	return ruleContext.RetainRange(retained, merged), ""
 }
-
-// reactHookNoRedundantMemoizationTypeOnlyImport is why the fixer has no fix for a memo whose unwrap would leave its
-// hook's import read only as a type.
-const reactHookNoRedundantMemoizationTypeOnlyImport = "the unwrap would leave the `react` import read only as a " +
-	"type, which @typescript-eslint/consistent-type-imports refuses"
 
 // reactHookNoRedundantMemoizationLeavesTypeOnlyImport reports whether, once the fix takes removed out of
 // importDeclaration (nil when it takes nothing out) and unread is no longer read, every binding the declaration still
