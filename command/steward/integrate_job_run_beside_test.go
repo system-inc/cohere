@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/steward-go/source/report"
 )
@@ -16,29 +17,6 @@ import (
 // The tests of the checks that run beside the job's steps (#51pncv9): the documentation starts as the tests step
 // starts, runs beside the Go tests, and is collected at its own step, and the Swift package's tests start and are
 // collected at their own step, after the Go tests.
-
-// markingSwiftStandIn stands in for swift as swiftTestsStandIn does, and also writes `swift.started` once it runs, and
-// `swift.before-tests-ended` when the tests had not yet written `tests.ended` (testsEndedShellForm). With
-// `swift.sleeps` it sleeps 60 s first, writing `swift.interrupted` and ending when it is interrupted, and `swift.slept`
-// when it slept the whole of it.
-const markingSwiftStandIn = `#!/bin/sh
-replies="$INTEGRATE_JOB_REPLIES"
-[ -e "$replies/tests.ended" ] || touch "$replies/swift.before-tests-ended"
-printf '%s\n' "$*" >> "$replies/swift.calls"
-printf '%s\n' "$@" > "$replies/swift.arguments"
-if [ -e "$replies/swift.sleeps" ]; then
-  sleep 60 > /dev/null 2>&1 &
-  sleeping=$!
-  trap 'touch "$replies/swift.interrupted"; kill "$sleeping"; exit 130' INT
-  touch "$replies/swift.started"
-  wait "$sleeping"
-  touch "$replies/swift.slept"
-else
-  touch "$replies/swift.started"
-fi
-cat "$replies/swift.reply" 2>/dev/null
-exit "$(cat "$replies/swift.exit" 2>/dev/null || echo 0)"
-`
 
 // besideShellForm stands in for bash ahead of the fixture's own (integrateJobShell), whose path replaces
 // besideShellOwn: when the script it is handed is the tests', neither the measurement's nor the build's, it waits up
@@ -80,16 +58,15 @@ fi
 exec besideShellOwn "$@"
 `
 
-// withMarkingSwift gives the fixture the Swift package and swift of withSwiftTests, answering reply, but swift is
-// markingSwiftStandIn. It returns the environment every job of the test adds.
+// withMarkingSwift gives the fixture the Swift package and swift of withSwiftTests, answering reply, but swift stands
+// in as the marking swift (swiftStandInMarking): it also writes `swift.started` once it runs, and
+// `swift.before-tests-ended` when the tests had not yet written `tests.ended` (testsEndedShellForm). With
+// `swift.sleeps` it waits 60 s first, writing `swift.interrupted` and ending when it is interrupted, and `swift.slept`
+// when it waited the whole of it. It returns the environment every job of the test adds.
 func (fixture *integrateJobFixture) withMarkingSwift(reply string) []string {
 	fixture.test.Helper()
-	environment := fixture.withSwiftTests(true, reply)
-	if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "swift"),
-		[]byte(markingSwiftStandIn), 0o755); writeError != nil {
-		fixture.test.Fatal(writeError)
-	}
-	return environment
+	return append(release.WithoutVariable(fixture.withSwiftTests(true, reply), swiftStandInVariable),
+		swiftStandInSetting(swiftStandInMarking))
 }
 
 // testsEndedShellForm stands in for bash ahead of the fixture's own, whose path replaces besideShellOwn: when the

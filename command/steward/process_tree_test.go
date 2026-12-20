@@ -20,17 +20,9 @@ import (
 	"testing"
 	"time"
 
+	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
-
-// swiftTreeStandIn stands in for swift in a run whose processes the sampler reads: it runs `tree-child`, which runs
-// `tree-grandchild`, which lives two seconds, then prints `swift.reply` and exits 1. Each script runs a line after
-// the one it waits on, so no shell execs its last command in its own place and every process keeps its own pid.
-const swiftTreeStandIn = `#!/bin/sh
-"$INTEGRATE_JOB_REPLIES/tree-child"
-cat "$INTEGRATE_JOB_REPLIES/swift.reply"
-exit 1
-`
 
 // swiftTreeRow is a row of the table a refusal writes, its pid, its parent and its command line.
 var swiftTreeRow = regexp.MustCompile(`(?m)^  pid (\d+), parent (\d+), started [^,]+, seen \S+ to \S+: (.*)$`)
@@ -47,17 +39,12 @@ var swiftTreeHeading = regexp.MustCompile(`(?m)^steward: the processes under swi
 func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	environment := fixture.withSwiftTests(true, swiftTestsFailing)
-	for name, script := range map[string]string{
-		filepath.Join(filepath.Dir(fixture.log), "swift"): swiftTreeStandIn,
-		filepath.Join(fixture.replies, "tree-child"): "#!/bin/sh\n\"$INTEGRATE_JOB_REPLIES/tree-grandchild\"\n" +
-			"echo the child ended\n",
-		// Timing: two seconds is eight of the sampler's reads, so a loaded box still reads the grandchild alive.
-		filepath.Join(fixture.replies, "tree-grandchild"): "#!/bin/sh\nsleep 2\necho the grandchild ended\n",
-	} {
-		if writeError := executable_testing.WriteFile(name, []byte(script), 0o755); writeError != nil {
-			test.Fatal(writeError)
-		}
+	// swift stands in as the tree (swiftStandInTree): it runs tree-child, which runs tree-grandchild, which lives two
+	// seconds, each this test binary under that name, then prints `swift.reply` and exits 1.
+	environment := append(release.WithoutVariable(fixture.withSwiftTests(true, swiftTestsFailing),
+		swiftStandInVariable), swiftStandInSetting(swiftStandInTree))
+	for _, program := range []string{"tree-child", "tree-grandchild"} {
+		linkThisTestBinary(test, filepath.Join(fixture.replies, program))
 	}
 	ran := fixture.integrateJob(fixture.merged(), environment...)
 	if ran.exit != 1 || ran.integrated != "" {
@@ -82,7 +69,7 @@ func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing
 			swiftCommand = row[3]
 		}
 	}
-	if !strings.Contains(swiftCommand, "/swift test ") {
+	if !strings.HasPrefix(swiftCommand, "swift test ") {
 		test.Errorf("the row for the heading's pid %s reads %q, want swift test's:\n%s", heading[1], swiftCommand,
 			ran.errors)
 	}

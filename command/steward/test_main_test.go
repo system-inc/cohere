@@ -20,13 +20,14 @@ import (
 // (exitedWith).
 const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 
-// TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
-// go.work's root sets no environment of its own, so without this it reads the machine's global and system git
-// configuration (sealed_git), and the seal runs every git the tests start without automatic maintenance. A child
-// exitedWith starts exits at once, after the seal, with the code it is handed, running no test, and a child started
-// as a stand-in verdict-cache program serves as one and runs no test either (serveStandInVerdictCache). Then it hangs
-// the process's pool from a home of its own (sealedPoolHome). Once every test has run, it removes that home and the
-// wrapper the tests share (sharedWrapper).
+// TestMain first serves as a stand-in swift when it was started as one (servedSwiftStandIn), before anything else, and
+// runs no test. Otherwise it seals git's configuration before any test runs: the test binary links cohere-go, whose
+// `git ls-files` at a go.work's root sets no environment of its own, so without this it reads the machine's global and
+// system git configuration (sealed_git), and the seal runs every git the tests start without automatic maintenance. A
+// child exitedWith starts exits at once, after the seal, with the code it is handed, running no test, and a child
+// started as a stand-in verdict-cache program serves as one and runs no test either (serveStandInVerdictCache). Then it
+// hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run, it removes that home and
+// the wrapper the tests share (sharedWrapper).
 //
 // It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
@@ -38,6 +39,9 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // (own_go_cache). A box's cache program would serve them through itself, and a person's flags would change what they
 // answer. A test about the runner's cache, the flags or the file sets its own.
 func TestMain(suite *testing.M) {
+	if code, served := servedSwiftStandIn(); served {
+		os.Exit(code)
+	}
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
