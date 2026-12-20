@@ -144,7 +144,7 @@ func main() {
 	}
 
 	var shimBuilder strings.Builder
-	var tempBuffer bytes.Buffer
+	var temporaryBuffer bytes.Buffer
 
 	for _, goPackage := range packages {
 		shimDirectoryPath := path.Join("./libraries/typescript_shim/",
@@ -260,16 +260,16 @@ func main() {
 		// too. A declaration too wide for one line takes one line per parameter, the break gofmt keeps.
 		emitLinkedDeclaration := func(name string, function *types.Func) {
 			signature := unnamedSignature(function.Signature())
-			types.WriteSignature(&tempBuffer, signature, qualifierOnlyPackageName)
+			types.WriteSignature(&temporaryBuffer, signature, qualifierOnlyPackageName)
 			shimBuilder.WriteString("func ")
 			shimBuilder.WriteString(name)
-			if len("func ")+len(name)+tempBuffer.Len() > lineWidth {
+			if len("func ")+len(name)+temporaryBuffer.Len() > lineWidth {
 				wrapped := wrappedFunctionType(signature, qualifierOnlyPackageName)
 				shimBuilder.WriteString(strings.TrimPrefix(wrapped, "func"))
 			} else {
-				shimBuilder.Write(tempBuffer.Bytes())
+				shimBuilder.Write(temporaryBuffer.Bytes())
 			}
-			tempBuffer.Reset()
+			temporaryBuffer.Reset()
 			shimBuilder.WriteString("\n")
 		}
 

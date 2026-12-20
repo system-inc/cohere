@@ -9,9 +9,9 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// realTempDirectory is a temporary directory by its real path: on macOS /tmp is a link to /private/tmp, and a run
+// realTemporaryDirectory is a temporary directory by its real path: on macOS /tmp is a link to /private/tmp, and a run
 // resolves its TypeScript root to the real path, so a test of where the root is names the directory that way.
-func realTempDirectory(test *testing.T) string {
+func realTemporaryDirectory(test *testing.T) string {
 	test.Helper()
 	real, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
@@ -42,7 +42,7 @@ func writeTree(test *testing.T, directory string, files map[string]string) {
 // precedence locateProject states, asserted on the value that decides it.
 func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 	test.Parallel()
-	root := realTempDirectory(test)
+	root := realTemporaryDirectory(test)
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                 "{}",
 		"Cohere.ts":                     settings_fixture.CohereTypeScript("{}"),
@@ -182,7 +182,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 // of swiftProjectMarker's rule, asserted both ways so neither marker can win by always winning.
 func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 	test.Parallel()
-	root := realTempDirectory(test)
+	root := realTemporaryDirectory(test)
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                                  "{}",
 		"projects/macos/Package.swift":                   "",

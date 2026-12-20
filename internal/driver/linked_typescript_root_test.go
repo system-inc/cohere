@@ -176,7 +176,7 @@ func TestARunStartedInALinkedRootCarriesNoRootNote(test *testing.T) {
 // spelling of the root as given, and its real path is under the root.
 func TestANamedPathThroughASecondLinkIsTheProgramsFile(test *testing.T) {
 	test.Parallel()
-	root := realTempDirectory(test)
+	root := realTemporaryDirectory(test)
 	first := filepath.Join(test.TempDir(), "first")
 	second := filepath.Join(test.TempDir(), "second")
 	for _, link := range []string{first, second} {

@@ -666,8 +666,8 @@ func objectMethodValues(function *Function) map[static_single_assignment.Identif
 }
 
 // nestedAccesses returns every access a nested function makes, rooted at its own identifiers.
-func nestedAccesses(function *Function, temps temporaries) []ReactiveScopeDependency {
-	accesses, _ := nestedAccessesByBlock(function, temps)
+func nestedAccesses(function *Function, functionTemporaries temporaries) []ReactiveScopeDependency {
+	accesses, _ := nestedAccessesByBlock(function, functionTemporaries)
 	return accesses
 }
 
@@ -677,7 +677,7 @@ func nestedAccesses(function *Function, temps temporaries) []ReactiveScopeDepend
 // there -- but is not evidence the object is safe to load early. Upstream keys its non-null sets by
 // block for exactly this reason, and a scope reads the set at its own block, so a fact established
 // inside a branch is available in that branch and nowhere else.
-func nestedAccessesByBlock(function *Function, temps temporaries) ([]ReactiveScopeDependency,
+func nestedAccessesByBlock(function *Function, functionTemporaries temporaries) ([]ReactiveScopeDependency,
 	[]static_single_assignment.BlockId) {
 	var accesses []ReactiveScopeDependency
 	var blocks []static_single_assignment.BlockId
@@ -692,7 +692,7 @@ func nestedAccessesByBlock(function *Function, temps temporaries) ([]ReactiveSco
 		blocks = append(blocks, block)
 	}
 	deferred := func(instruction *Instruction) bool {
-		_, ok := temps[instruction.LValue.Identifier]
+		_, ok := functionTemporaries[instruction.LValue.Identifier]
 		return ok
 	}
 	for _, block := range function.Blocks {
@@ -731,14 +731,14 @@ func nestedAccessesByBlock(function *Function, temps temporaries) ([]ReactiveSco
 					if !ok {
 						continue
 					}
-					record(block.Id, temps.resolveWithPath(outer, dep.Path))
+					record(block.Id, functionTemporaries.resolveWithPath(outer, dep.Path))
 				}
 			case *PropertyLoad:
-				record(block.Id, temps.getProperty(value.Object, value.Property))
+				record(block.Id, functionTemporaries.getProperty(value.Object, value.Property))
 			default:
 				EachPlace(instruction.Value, func(place Place, role PlaceRole) {
 					if role != PlaceRoleDefine {
-						record(block.Id, temps.resolve(place))
+						record(block.Id, functionTemporaries.resolve(place))
 					}
 				})
 			}
@@ -746,7 +746,7 @@ func nestedAccessesByBlock(function *Function, temps temporaries) ([]ReactiveSco
 		if !processedOptionalTests[block.Id] {
 			EachTerminalPlace(block.Terminal, func(place Place, role PlaceRole) {
 				if role != PlaceRoleDefine {
-					record(block.Id, temps.resolve(place))
+					record(block.Id, functionTemporaries.resolve(place))
 				}
 			})
 		}
