@@ -151,6 +151,12 @@ export function Button(properties: ButtonPropertiesInterface): null { return pro
 			source: `export interface PanelStateInterface { open: boolean; isShown: boolean } export type PanelOptionsType = PanelStateInterface;`,
 			want:   []string{"stateQuestion open"},
 		},
+		{
+			name: "Options or Settings mid-name makes no bag",
+			source: `export interface SettingsPanelStateInterface { open: boolean }
+export interface OptionsMenuInterface { visible: boolean }`,
+			want: []string{"stateQuestion open", "stateQuestion visible"},
+		},
 	})
 }
 
