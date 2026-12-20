@@ -112,7 +112,7 @@ const CheckedDowncastNote = "checked downcast"
  *   and keys it on the program fingerprint. A mint checks nothing on Adamic or on tsc alike, so
  *   runtimeChecksEmitted leaves it as it is. A brand written once for a union of keys,
  *   `Base & { readonly [Key in Validation]: undefined }`, is minted the same way (mappedPhantomBrand,
- *   #x4mtxmv), each key in the module exporting the alias that names it with the fewest keys, as
+ *   #x4mtxmv), each key in the module exporting the alias naming it with no smaller alias's keys inside its own, as
  *   `export type EmailAddressType = ValidatedType<string, 'EmailAddress'>`, and a key no alias names in the
  *   mapped alias's own module (brandKeyOwners, #9crvbxd). A cast mints only the keys its source doesn't
  *   already carry, so a nested format is made from its parent's value. A key two modules own is minted in

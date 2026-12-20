@@ -20,10 +20,12 @@ import (
  *
  * An alias owns the keys no smaller alias names. An exported, non-generic type alias whose type is a reference to a
  * mapped phantom alias, resolved through the checker to that alias's declaration, never by its name or path, and
- * instantiated with a finite key set S, owns each key of S that no other such alias names with fewer keys. So a key's
- * owners are the aliases naming it with the fewest keys, and `type Stray = ValidatedType<string, 'EmailAddress' |
- * 'Junk'>` owns Junk alone, while EmailAddressType owns EmailAddress. An alias naming another alias, a generic one, an
- * unexported one, or one written as `import('...')`, owns nothing and is no smaller alias for any other.
+ * instantiated with a finite key set S, owns each key of S that no other such alias names with a key set strictly
+ * inside S. So `type Stray = ValidatedType<string, 'EmailAddress' | 'Junk'>` owns Junk alone, since EmailAddressType's
+ * set lies inside its own, while EmailAddressType owns EmailAddress. A stray naming a key beside one of its own,
+ * where the format's type names it beside others, takes nothing: neither set lies inside the other, so both own the
+ * key and it is minted nowhere, failing closed. An alias naming another alias, a generic one, an unexported one, or
+ * one written as `import('...')`, owns nothing and is no smaller alias for any other.
  *
  * A cast mints only the keys it adds, its target's keys less those its source's type already carries from the same
  * mapped type (carriedMappedKeys), and only in a module owning every key it adds. So IPv4's maker casts the value
@@ -103,17 +105,17 @@ func brandKeyOwnersOf(program rule.Program, typeChecker *checker.Checker) brandK
 	ownership := brandKeyOwners{owners: map[*ast.Node]map[string][]*ast.Node{}}
 	for mapped, aliases := range naming {
 		owned := map[string][]*ast.Node{}
-		fewest := map[string]int{}
 		for _, candidate := range aliases {
 			for _, key := range candidate.keys {
-				if count, seen := fewest[key]; !seen || len(candidate.keys) < count {
-					fewest[key] = len(candidate.keys)
-				}
-			}
-		}
-		for _, candidate := range aliases {
-			for _, key := range candidate.keys {
-				if len(candidate.keys) == fewest[key] {
+				// A smaller alias is one whose keys lie strictly inside this one's. One with fewer keys that aren't
+				// all here is no smaller, so a stray naming the key beside one of its own takes nothing from it.
+				smaller := slices.ContainsFunc(aliases, func(other namingAlias) bool {
+					return len(other.keys) < len(candidate.keys) && slices.Contains(other.keys, key) &&
+						!slices.ContainsFunc(other.keys, func(otherKey string) bool {
+							return !slices.Contains(candidate.keys, otherKey)
+						})
+				})
+				if !smaller {
 					owned[key] = append(owned[key], candidate.alias)
 				}
 			}

@@ -251,11 +251,11 @@ func globalConstraintUnionFlips(test *testing.T, script string, wrap func(union 
 }
 
 // TestASecondOwnerOfAKeyReachesItsMint: a mapped brand's key is minted in the module exporting the alias that names it
-// with the fewest keys (#9crvbxd), and a second such alias in another module makes the key minted nowhere. That alias
-// sits in a file the mint never imports, so no import closure carries it. EmailAddressValidation.ts mints its format,
-// admitted; then a second owner appears, as a new file, or as a file whose reference already reads ValidatedType
-// through a barrel the barrel's edit makes the real one, and the warm run, keyed on the run before, must refuse the
-// mint exactly as a cold run does.
+// with no other such alias's keys strictly inside its own (#9crvbxd), and a second such alias in another module
+// makes the key minted nowhere. That alias sits in a file the mint never imports, so no import closure carries it.
+// EmailAddressValidation.ts mints its format, admitted; then a second owner appears, as a new file, or as a file
+// whose reference already reads ValidatedType through a barrel the barrel's edit makes the real one, and the warm
+// run, keyed on the run before, must refuse the mint exactly as a cold run does.
 func TestASecondOwnerOfAKeyReachesItsMint(test *testing.T) {
 	test.Parallel()
 	second := "import type { ValidatedType } from './Barrel';\n" +

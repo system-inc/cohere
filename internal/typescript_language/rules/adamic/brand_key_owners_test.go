@@ -19,6 +19,9 @@ export type SchemaValidationIdentifierType =
 	| 'E164PhoneNumber'
 	| 'CountryCode'
 	| 'Slug'
+	| 'Region'
+	| 'RegionCode'
+	| 'RegionName'
 	| 'Junk';
 `
 
@@ -278,6 +281,77 @@ export const mine = (raw: string) => raw as unknown as MineType;
 			formatFiles(map[string]string{"EmailAddressValidation.ts": source}), "EmailAddressValidation.ts")
 		rule_testing.ExpectClean(test, email)
 		expectMintNotes(test, email, mintNote(test, source, formatEmailMint, "EmailAddressType"))
+	})
+}
+
+// TestASmallerAliasIsOneWhoseKeysLieInsideAnother: an alias owns a key unless another alias naming it has keys
+// strictly inside its own. A format named only beside two others, Region in RegionType, and a stray naming Region
+// beside Junk, with fewer keys but not inside RegionType's, both own Region, so it is minted in neither and both
+// aliases are reported. Nested formats, each set inside the next, own only their newest key, each made from the value
+// the one inside it made.
+func TestASmallerAliasIsOneWhoseKeysLieInsideAnother(test *testing.T) {
+	test.Parallel()
+	test.Run("a stray with fewer keys not inside the owner's", func(test *testing.T) {
+		test.Parallel()
+		region := `import type { ValidatedType } from './Validated.ts';
+export type RegionType = ValidatedType<string, 'Region' | 'RegionCode' | 'RegionName'>;
+export const regionFrom = (raw: string) => raw as unknown as RegionType;
+`
+		stray := `import type { ValidatedType } from './Validated.ts';
+export type StrayType = ValidatedType<string, 'Region' | 'Junk'>;
+export const strayFrom = (raw: string) => raw as unknown as StrayType;
+`
+		files := formatFiles(map[string]string{"RegionValidation.ts": region, "Stray.ts": stray})
+		for file, owner := range map[string]struct{ source, alias string }{
+			"RegionValidation.ts": {region, "RegionType"},
+			"Stray.ts":            {stray, "StrayType"},
+		} {
+			result := runAdamicIn(test, NoUncheckedCast, files, file)
+			rule_testing.ExpectFindings(test, result, "brandTypeSharesItsKey", "brandKeyOwnedByManyModules")
+			expectSpans(test, owner.source, result, owner.alias, "raw as unknown as "+owner.alias)
+			expectMintNotes(test, result)
+			for _, diagnostic := range result.Diagnostics {
+				if !strings.Contains(diagnostic.Message.Description, "'Region'") {
+					test.Errorf("%s: message %q does not name the key Region", file, diagnostic.Message.Description)
+				}
+			}
+		}
+	})
+	test.Run("nested formats, each set inside the next", func(test *testing.T) {
+		test.Parallel()
+		sources := map[string]string{
+			"RegionValidation.ts": `import type { ValidatedType } from './Validated.ts';
+export type RegionType = ValidatedType<string, 'Region'>;
+export const regionFrom = (raw: string): RegionType => raw as unknown as RegionType;
+`,
+			"RegionCodeValidation.ts": `import type { ValidatedType } from './Validated.ts';
+import { regionFrom } from './RegionValidation.ts';
+export type RegionCodeType = ValidatedType<string, 'Region' | 'RegionCode'>;
+export const regionCodeFrom = (raw: string): RegionCodeType => {
+	const region = regionFrom(raw);
+	return region as unknown as RegionCodeType;
+};
+`,
+			"RegionNameValidation.ts": `import type { ValidatedType } from './Validated.ts';
+import { regionCodeFrom } from './RegionCodeValidation.ts';
+export type RegionNameType = ValidatedType<string, 'Region' | 'RegionCode' | 'RegionName'>;
+export const regionNameFrom = (raw: string): RegionNameType => {
+	const code = regionCodeFrom(raw);
+	return code as unknown as RegionNameType;
+};
+`,
+		}
+		mints := map[string][2]string{
+			"RegionValidation.ts":     {"raw as unknown as RegionType", "RegionType"},
+			"RegionCodeValidation.ts": {"region as unknown as RegionCodeType", "RegionCodeType"},
+			"RegionNameValidation.ts": {"code as unknown as RegionNameType", "RegionNameType"},
+		}
+		files := formatFiles(sources)
+		for file, mint := range mints {
+			result := runAdamicIn(test, NoUncheckedCast, files, file)
+			rule_testing.ExpectClean(test, result)
+			expectMintNotes(test, result, mintNote(test, sources[file], mint[0], mint[1]))
+		}
 	})
 }
 
