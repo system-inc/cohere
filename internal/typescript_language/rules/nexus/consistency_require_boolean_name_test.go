@@ -87,8 +87,11 @@ func runBooleanNameCases(test *testing.T, cases []booleanNameCase) {
 func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing.T) {
 	test.Parallel()
 	runBooleanNameCases(test, []booleanNameCase{
-		{name: "a const", source: `export const loading = true;`, want: []string{"stateQuestion loading"}},
-		{name: "a widened let", source: `export let done = false;`, want: []string{"stateQuestion done"}},
+		{
+			name:   "a property typed by its initializer, static or not",
+			source: `export class Gate { open = true; static closed = false; }`,
+			want:   []string{"stateQuestion open", "stateQuestion closed"},
+		},
 		{
 			name:   "an interface member, optional or nullable",
 			source: `export interface PanelStateInterface { open: boolean; visible?: boolean; empty: boolean | null }`,
@@ -105,15 +108,6 @@ func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing
 			want:   []string{"stateQuestion sealed"},
 		},
 		{
-			name: "a let typed by a later assignment",
-			source: `export function scan(values: number[]): number {
-    let found;
-    found = values.length > 0;
-    return found ? 1 : 0;
-}`,
-			want: []string{"stateQuestion found"},
-		},
-		{
 			name:   "a constructor's parameter property",
 			source: `export class Batch { constructor(private readonly sealed: boolean) {} }`,
 			want:   []string{"stateQuestion sealed"},
@@ -124,13 +118,8 @@ func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing
 			want:   []string{"stateQuestion truncated", "stateQuestion 'complete'"},
 		},
 		{
-			name:   "a binding that names itself",
-			source: `export function read(row: { a: boolean }, pair: [boolean]): void { const { a: done } = row; const [open] = pair; }`,
-			want:   []string{"stateQuestion done", "stateQuestion open"},
-		},
-		{
 			name:   "is, has and can only as whole words",
-			source: `export const isolated = true; export const hashed = true; export const cancel = false;`,
+			source: `export interface FlagsInterface { isolated: boolean; hashed: boolean; cancel: boolean }`,
 			want:   []string{"stateQuestion isolated", "stateQuestion hashed", "stateQuestion cancel"},
 		},
 		{
@@ -171,24 +160,26 @@ func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing
 	runBooleanNameCases(test, []booleanNameCase{
 		{
 			name:   "is, has and can",
-			source: `export const isOpen = true; export interface ListInterface { hasItems: boolean; canEdit?: boolean; is_shown: boolean }`,
+			source: `export class Panel { isOpen = true; } export interface ListInterface { hasItems: boolean; canEdit?: boolean; is_shown: boolean }`,
 			want:   []string{},
 		},
 		{
-			name: "a let a later assignment types as no boolean",
-			source: `export function scan(values: number[]): string {
-    let count;
-    count = values.length;
-    let mixed;
-    mixed = values.length > 0;
-    mixed = 'none';
-    return String(count) + String(mixed);
+			name: "a boolean variable, local or at the top, bound or assigned later",
+			source: `export const loading = true;
+export let done = false;
+export function scan(values: number[], row: { a: boolean }, pair: [boolean]): boolean {
+    let found;
+    found = values.length > 0;
+    const { a: ready } = row;
+    const [open] = pair;
+    const shouldRun = found && ready && open;
+    return shouldRun;
 }`,
 			want: []string{},
 		},
 		{
 			name:   "names of other types",
-			source: `export const loading = 'yes'; export interface ModeInterface { open: boolean | string; done: () => boolean }`,
+			source: `export const mode = { loading: 'yes' }; export interface ModeInterface { open: boolean | string; done: () => boolean }`,
 			want:   []string{},
 		},
 		{
@@ -290,11 +281,15 @@ export function read({ a: keep }: { a: boolean }): boolean { return keep; }`,
 	})
 }
 
-// should, did and was open no boolean's name, in any position.
+// should, did and was are no word of a boolean's name, in any position.
 func TestConsistencyRequireBooleanNameReportsRefusedWords(test *testing.T) {
 	test.Parallel()
 	runBooleanNameCases(test, []booleanNameCase{
-		{name: "a state's", source: `export const shouldRun = true;`, want: []string{"refusedWord shouldRun"}},
+		{
+			name:   "a state's",
+			source: `export interface RunStateInterface { shouldRun: boolean }`,
+			want:   []string{"refusedWord shouldRun"},
+		},
 		{
 			name:   "an option's",
 			source: `export interface RetryOptionsInterface { shouldJitter: boolean }`,
@@ -307,12 +302,12 @@ func TestConsistencyRequireBooleanNameReportsRefusedWords(test *testing.T) {
 		},
 		{
 			name:   "anywhere in the name",
-			source: `export const isShouldRender = true; export interface SentInterface { hasWasSent: boolean; canDidRetry?: boolean }`,
+			source: `export class View { isShouldRender = true; } export interface SentInterface { hasWasSent: boolean; canDidRetry?: boolean }`,
 			want:   []string{"refusedWord isShouldRender", "refusedWord hasWasSent", "refusedWord canDidRetry"},
 		},
 		{
 			name:   "only as a whole word",
-			source: `export const wasmLoaded = true; export function load(wasmReady: boolean): void {} export const isWasmReady = true;`,
+			source: `export const flags = { wasmLoaded: true, isWasmReady: true }; export function load(wasmReady: boolean): void {}`,
 			want:   []string{"stateQuestion wasmLoaded"},
 		},
 	})
@@ -363,6 +358,12 @@ export const loads: RelationLoadsType = { role: true };`,
 			want: []string{},
 		},
 		{
+			name: "a key whose contextual type is unresolved stays quiet",
+			source: `// @ts-expect-error the type is missing on purpose
+export const loads: MissingLoadsType = { role: true };`,
+			want: []string{},
+		},
+		{
 			name:   "a key an index signature gives is the literal's",
 			source: `export const flags: Record<string, boolean> = { verbose: true };`,
 			want:   []string{"stateQuestion verbose"},
@@ -385,7 +386,7 @@ export interface WidePanelStateInterface extends PanelStateInterface { open: boo
 			want:   []string{"stateQuestion #value", "stateQuestion on"},
 		},
 		{
-			name:   "a shorthand key reading a judged variable",
+			name:   "a shorthand key reading a variable is the literal's",
 			source: `const loading = true; export const view = { loading };`,
 			want:   []string{"stateQuestion loading"},
 		},
@@ -393,6 +394,11 @@ export interface WidePanelStateInterface extends PanelStateInterface { open: boo
 			name:   "a shorthand key reading a parameter is the literal's",
 			source: `export function wrap(force: boolean) { return { force }; }`,
 			want:   []string{"stateQuestion force"},
+		},
+		{
+			name:   "a destructured parameter's member is judged at the member",
+			source: `export function run({ shouldRun }: { shouldRun: boolean }): boolean { return shouldRun; }`,
+			want:   []string{"refusedWord shouldRun"},
 		},
 		{
 			name:   "a result envelope's flag is the outcome rule's",
