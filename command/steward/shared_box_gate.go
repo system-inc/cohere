@@ -214,11 +214,16 @@ const sharedBoxTestsRunnerVariables = swiftEngineSharedVariable + " " + swiftEng
 // test reads (#6mnvk9x). That is a guard, not what reran a package: a test that inherited one would have an outcome
 // that depends on which job ran it, and a rerun's why-line names every variable of the tests' environment that moved,
 // read or not, so with them kept it named variables no test reads.
+//
+// And it takes performanceBaselineVariable out, the measure's baseline under its older name, which the runner hands
+// beside `STEWARD_PREVIOUS_BASELINE`: main's last landed record, so it moves every job, and J-3f4ytc0 reran thirteen
+// packages that start processes, their binaries the last job's, with it the one variable of the tests' environment
+// that moved (#a4amf0j).
 const sharedBoxRunnerVariablesBlock = `dropped=""
 for name in $(compgen -e | LC_ALL=C sort); do
   case "$name" in
   LOOM_*) case " ` + sharedBoxTestsRunnerVariables + ` " in *" $name "*) continue ;; esac ;;
-  STEWARD_*) ;;
+  STEWARD_* | ` + performanceBaselineVariable + `) ;;
   *) continue ;;
   esac
   unset "$name"; dropped="$dropped $name"

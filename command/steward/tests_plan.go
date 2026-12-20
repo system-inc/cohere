@@ -340,7 +340,8 @@ func testsPlanEnvironment(inputs testsPlanInputs) (map[string]string, []string, 
 	kept := strings.Fields(sharedBoxTestsRunnerVariables)
 	for name := range environment {
 		runners := strings.HasPrefix(name, "LOOM_") && !slices.Contains(kept, name)
-		if runners || strings.HasPrefix(name, "STEWARD_") || slices.Contains(taken, name) {
+		if runners || strings.HasPrefix(name, "STEWARD_") || name == performanceBaselineVariable ||
+			slices.Contains(taken, name) {
 			delete(environment, name)
 		}
 	}
