@@ -56,6 +56,8 @@ type exactMember struct {
 // only a field overriding one held exact is judged.
 func exactParameterListeners(ruleContext rule.Context, program rule.Program, tagged bool) rule.Listeners {
 	typeChecker := ruleContext.TypeChecker
+	// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
+	nominalClasses := exactNominalClasses(ruleContext)
 	report := func(node *ast.Node, handle policy.MessageHandle, values map[string]string) {
 		ruleContext.ReportNode(node, rule.Message{Id: handle.Id, Description: handle.Render(values)})
 	}
@@ -64,7 +66,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	// parameter's leaves out.
 	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node) {
 		values := map[string]string{"parameter": parameter.Name().Text(), "callee": exactName(carrier)}
-		if !exactHeld(typeChecker, value) {
+		if exactUndefined(typeChecker, value) {
+			return
+		}
+		if !exactHeld(typeChecker, nominalClasses, value) {
 			report(value, inexactArgumentText, values)
 			return
 		}
@@ -317,11 +322,11 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			return
 		}
 		bases := type_checking.OverriddenMembers(typeChecker, field, everyDeclaration)
-		if len(bases) == 0 || newExactReading(typeChecker, true).heldFieldDeclaration(field) {
+		if len(bases) == 0 || newExactReading(typeChecker, true, nominalClasses).heldFieldDeclaration(field) {
 			return
 		}
 		for _, base := range bases {
-			if newExactReading(typeChecker, true).heldFieldDeclaration(base) {
+			if newExactReading(typeChecker, true, nominalClasses).heldFieldDeclaration(base) {
 				report(field.Name(), inexactFieldOverrideText, map[string]string{
 					"name": field.Name().Text(), "other": exactName(base),
 				})
@@ -422,7 +427,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		return rule.Listeners{ast.KindPropertyDeclaration: judgeField, ast.KindParameter: judgeField}
 	}
 	walker := flow.WalkerFor(ruleContext)
-	acquisition := newExactAcquisition(typeChecker, walker)
+	acquisition := newExactAcquisition(typeChecker, walker, nominalClasses)
 	reportProperty := func(node *ast.Node, found exactPropertyFinding) {
 		values := map[string]string{"property": found.name, "target": typeChecker.TypeToString(found.target)}
 		switch found.id {
@@ -565,7 +570,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			for _, carried := range acquisition.targetSlots(viewType, nil) {
 				name := carried.name
 				member := checker.CheckerGetPropertyOfType(typeChecker, instance, name)
-				if member == nil || newExactReading(typeChecker, true).heldField(member) {
+				if member == nil || newExactReading(typeChecker, true, nominalClasses).heldField(member) {
 					continue
 				}
 				at := element
@@ -612,7 +617,30 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindClassDeclaration, judgeImplementation)
 	add(ast.KindClassExpression, judgeImplementation)
 	add(ast.KindTypeReference, exactMarkerJudge(typeChecker, report))
+	judgeResult := exactResultJudge(typeChecker, program, nominalClasses, report)
+	for _, kind := range []ast.Kind{ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor} {
+		add(kind, judgeResult)
+	}
 	return listeners
+}
+
+// exactUndefined is whether a value is `undefined` as written, the global `undefined` or a `void` expression, which
+// holds no key at all and so none its type hides (#ac1acn6). tsc lets it reach only a parameter whose type admits it. A
+// value merely typed `S | undefined` is no such value, and is judged by its origin as any other.
+func exactUndefined(typeChecker *checker.Checker, value *ast.Node) bool {
+	unwrapped := ast.SkipParentheses(value)
+	switch unwrapped.Kind {
+	case ast.KindVoidExpression:
+		return true
+	case ast.KindIdentifier:
+		if unwrapped.Text() != "undefined" {
+			return false
+		}
+		symbol := typeChecker.GetSymbolAtLocation(unwrapped)
+		// The global `undefined` is the checker's own and has no declaration; a binding named undefined has one.
+		return symbol != nil && len(symbol.Declarations()) == 0
+	}
+	return false
 }
 
 // exactPositionsOfNamed is every position a tagged declaration a name resolves to tags: a function's or a member's,

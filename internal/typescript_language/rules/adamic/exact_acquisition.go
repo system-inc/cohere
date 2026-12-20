@@ -26,17 +26,19 @@ type exactSlot struct {
 }
 
 // exactAcquisition judges the values of one file that acquire a type carrying an `@exact` property, reading each
-// type's tagged properties once (exactPropertyNames).
+// type's tagged properties once (exactPropertyNames), with whether every class is nominal (exactNominalClasses).
 type exactAcquisition struct {
-	typeChecker *checker.Checker
-	walker      *flow.Walker
-	slots       map[*checker.Type][]exactSlot
-	holds       map[*checker.Type]bool
+	typeChecker    *checker.Checker
+	walker         *flow.Walker
+	nominalClasses func() bool
+	slots          map[*checker.Type][]exactSlot
+	holds          map[*checker.Type]bool
 }
 
-func newExactAcquisition(typeChecker *checker.Checker, walker *flow.Walker) *exactAcquisition {
+func newExactAcquisition(typeChecker *checker.Checker, walker *flow.Walker,
+	nominalClasses func() bool) *exactAcquisition {
 	return &exactAcquisition{
-		typeChecker: typeChecker, walker: walker,
+		typeChecker: typeChecker, walker: walker, nominalClasses: nominalClasses,
 		slots: map[*checker.Type][]exactSlot{}, holds: map[*checker.Type]bool{},
 	}
 }
@@ -175,7 +177,8 @@ func (acquisition *exactAcquisition) typeHeld(source *checker.Type, name string,
 	if property == nil {
 		return false, nil
 	}
-	if !exactPropertyCarried(typeChecker, source, name) && !newExactReading(typeChecker, true).heldField(property) {
+	if !exactPropertyCarried(typeChecker, source, name) &&
+		!newExactReading(typeChecker, true, acquisition.nominalClasses).heldField(property) {
 		return false, nil
 	}
 	propertyType := checker.CheckerGetTypeOfSymbol(typeChecker, property)
@@ -218,7 +221,7 @@ func (acquisition *exactAcquisition) propertyHeld(expression *ast.Node, name str
 	}
 	property := checker.CheckerGetPropertyOfType(typeChecker, checker.CheckerGetApparentType(typeChecker, source),
 		name)
-	if property == nil || !newExactReading(typeChecker, true).member(node, property) {
+	if property == nil || !newExactReading(typeChecker, true, acquisition.nominalClasses).member(node, property) {
 		return false, nil
 	}
 	propertyType := checker.CheckerGetTypeOfSymbol(typeChecker, property)
@@ -287,14 +290,16 @@ func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string,
 	case ast.KindShorthandPropertyAssignment:
 		// The name reads the binding of its name, which the reading follows by its value symbol, not the property's.
 		symbol := typeChecker.GetShorthandAssignmentValueSymbol(written)
-		if !exactParameterHeld(typeChecker, symbol) && !newExactReading(typeChecker, true).binding(symbol) {
+		if !exactParameterHeld(typeChecker, symbol) &&
+			!newExactReading(typeChecker, true, acquisition.nominalClasses).binding(symbol) {
 			return false, nil
 		}
 		value = written.Name()
 	default:
 		return false, nil
 	}
-	if written.Kind != ast.KindShorthandPropertyAssignment && !exactHeld(typeChecker, value) {
+	if written.Kind != ast.KindShorthandPropertyAssignment &&
+		!exactHeld(typeChecker, acquisition.nominalClasses, value) {
 		return false, nil
 	}
 	valueType := typeChecker.GetTypeAtLocation(value)

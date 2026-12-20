@@ -20,12 +20,14 @@
     },
     "assertedMessageIds": [
         "exactKeyWrite",
+        "exactResultWrite",
         "hiddenKey",
         "hiddenKeyOnArray",
         "hiddenKeyOnFunction",
         "hiddenKeyOnFunctionExpression",
         "memberBeyondBase",
         "unknownKey",
-        "unknownKeyOntoExact"
+        "unknownKeyOntoExact",
+        "unknownKeyOntoExactResult"
     ]
 }

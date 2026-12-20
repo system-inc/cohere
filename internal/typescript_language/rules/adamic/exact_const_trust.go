@@ -52,6 +52,21 @@ func trustsUnder(ruleContext rule.Context, guards []string) exactConstTrust {
 	return exactConstTrust{held: true}
 }
 
+// exactNominalClasses answers whether every class is nominal for the file ruleContext is on: adamic/nominal-class on
+// for every file the program lints, read as the exact trusts read their guards, so no object literal or other class
+// can stand where a class type is wanted (Adamic's ruling on form 2's receiver, #3b0v08n). It asks once, and only when
+// first called, so a file calling no method that declares its result exact asks nothing of the guard, as the held
+// trust asks its guards only for a spread that needs them.
+func exactNominalClasses(ruleContext rule.Context) func() bool {
+	asked, nominal := false, false
+	return func() bool {
+		if !asked {
+			asked, nominal = true, trustsUnder(ruleContext, []string{NominalClass.Name}).held
+		}
+		return nominal
+	}
+}
+
 // withdrawn is whether a guard, rather than a missing checker, is what keeps the trust from holding.
 func (trust exactConstTrust) withdrawn() bool {
 	return trust.guard != ""

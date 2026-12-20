@@ -183,6 +183,8 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
 		trust := trustsExactConsts(ruleContext)
+		// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
+		nominalClasses := exactNominalClasses(ruleContext)
 		// A value an `@exact` contract holds is trusted only while its five guards are. The guards are asked only
 		// when a spread is of such a value, so a file spreading none asks nothing beyond the exact-const trust.
 		var heldTrust *exactConstTrust
@@ -205,10 +207,12 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 			if trust.held && exactConst(typeChecker, expression) {
 				return true
 			}
-			return exactHeld(typeChecker, expression) && heldTrusted().held
+			return exactHeld(typeChecker, nominalClasses, expression) && heldTrusted().held
 		}
 		carriesWithTrust := func(expression *ast.Node) bool {
-			return spreadsALiteral(expression) || (typeChecker != nil && exactHeld(typeChecker, expression))
+			// Every trust held has adamic/nominal-class on, so every class is nominal.
+			return spreadsALiteral(expression) ||
+				(typeChecker != nil && exactHeld(typeChecker, func() bool { return true }, expression))
 		}
 		listeners := rule.Listeners{}
 		if typeChecker != nil {

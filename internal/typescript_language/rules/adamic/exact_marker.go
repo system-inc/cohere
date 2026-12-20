@@ -127,10 +127,15 @@ func exactMarkerTypeParameter(typeChecker *checker.Checker, reference *ast.Node)
 // or default. A class's or an interface's type parameter, one on a property, and one the marker alone names are not.
 func exactTypeParameterBound(typeChecker *checker.Checker, typeParameter *ast.Symbol, reference *ast.Node,
 	holder *ast.Node) bool {
-	if holder.Kind != ast.KindParameter {
+	// A parameter's signature is its function, a declared result's the function itself.
+	signature := holder
+	switch holder.Kind {
+	case ast.KindParameter:
+		signature = holder.Parent
+	case ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor:
+	default:
 		return false
 	}
-	signature := holder.Parent
 	declaration := typeParameter.Declarations()
 	if signature == nil || len(declaration) == 0 || declaration[0].Parent != signature {
 		return false
@@ -169,9 +174,10 @@ func exactTypeParameterBound(typeChecker *checker.Checker, typeParameter *ast.Sy
 	return false
 }
 
-// exactMarkerPlacement is the parameter or property signature whose annotation a reference is, where (b) admits a
-// marker, or nil: the reference past parentheses, or past `| undefined`, is the whole type of a parameter a tag could
-// name or of a property signature that is no carrier.
+// exactMarkerPlacement is the parameter, property signature or function whose annotation a reference is, where (b)
+// admits a marker, or nil: the reference past parentheses, or past `| undefined`, is the whole type of a parameter a
+// tag could name, of a property signature that is no carrier, or the declared return type of a function, method or
+// getter that may declare its result exact (exactResultHolder, #3b0v08n).
 func exactMarkerPlacement(reference *ast.Node) *ast.Node {
 	outer := reference
 	for outer.Parent != nil && outer.Parent.Kind == ast.KindParenthesizedType {
@@ -194,6 +200,10 @@ func exactMarkerPlacement(reference *ast.Node) *ast.Node {
 		}
 	case ast.KindParameter:
 		if exactTagCarrier(holder.Parent) != nil && exactParameterNameable(holder) {
+			return holder
+		}
+	case ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor:
+		if exactResultHolder(holder) {
 			return holder
 		}
 	}

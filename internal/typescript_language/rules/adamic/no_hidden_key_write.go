@@ -18,10 +18,13 @@ var (
 	hiddenKeyOnFunctionText           = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnFunction")
 	hiddenKeyOnFunctionExpressionText = policy.MessageOf("adamic/no-hidden-key-write",
 		"hiddenKeyOnFunctionExpression")
-	unknownKeyText          = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
-	memberBeyondBaseText    = policy.MessageOf("adamic/no-hidden-key-write", "memberBeyondBase")
-	exactKeyWriteText       = policy.MessageOf("adamic/no-hidden-key-write", "exactKeyWrite")
-	unknownKeyOntoExactText = policy.MessageOf("adamic/no-hidden-key-write", "unknownKeyOntoExact")
+	unknownKeyText           = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+	memberBeyondBaseText     = policy.MessageOf("adamic/no-hidden-key-write", "memberBeyondBase")
+	exactKeyWriteText        = policy.MessageOf("adamic/no-hidden-key-write", "exactKeyWrite")
+	unknownKeyOntoExactText  = policy.MessageOf("adamic/no-hidden-key-write", "unknownKeyOntoExact")
+	exactResultWriteText     = policy.MessageOf("adamic/no-hidden-key-write", "exactResultWrite")
+	unknownKeyOntoResultText = policy.MessageOf("adamic/no-hidden-key-write",
+		"unknownKeyOntoExactResult")
 )
 
 // hiddenKeyWriteNames are the default library's functions that write keys the rule asks libraryFunction about, and
@@ -192,6 +195,17 @@ const (
  *   - `unknownKeyOntoExact`: a key it can't name, which can be the tagged one.
  * A fresh target holds no checked value yet and stays unreported, as for any key.
  *
+ * # A method or getter declaring its result exact
+ *
+ * adamic/single-spread trusts a call of an instance method or getter whose declared return type is the ExactType
+ * marker, through a receiver trusted to be an instance of its class, to run the body the contract holds
+ * (exact_result.go). A class's methods are writable, on an instance and on its prototype, so the trust holds only
+ * while nothing replaces one (Adamic's ruling on form 2's receiver, #3b0v08n). Every write of such a member's name
+ * through a type holding it (exactResultNames: the class, a subclass, `typeof Class.prototype`) is reported, by any of
+ * the five calls and by an assignment, a compound one, `++`, `--` or a destructuring target (resultAssignment):
+ *   - `exactResultWrite`: a key the rule can name that is such a member's.
+ *   - `unknownKeyOntoExactResult`: a key it can't name, which can be one.
+ *
  * # What it doesn't see
  *
  * A key carried by a source but hidden by its type: the rule reads a non-literal source by what its type
@@ -209,9 +223,10 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 	// member is declared by an installed package (functionCarries).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// Everything the rule reads past its own file is a type, a property or an index signature, which a shape
-	// covers.
-	TypeReach: rule.TypeReachShapes,
+	// Contents, the default, said here because whether a method or getter declares its result exact depends on a
+	// declaration of it having a body (exactResultHolder), which no shape of its file promises to the reader of
+	// another: a body added or taken away there alone can turn a verdict here.
+	TypeReach: rule.TypeReachContents,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
@@ -219,6 +234,8 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 		}
 		writes := noHiddenKeyWrite{ruleContext: ruleContext}
 		return rule.Listeners{
+			ast.KindPropertyAccessExpression: writes.resultAssignment,
+			ast.KindElementAccessExpression:  writes.resultAssignment,
 			ast.KindCallExpression: func(node *ast.Node) {
 				call := node.AsCallExpression()
 				arguments := call.Arguments.Nodes
@@ -359,9 +376,13 @@ func (writes noHiddenKeyWrite) exactKeyWrite(call *ast.Node, target *ast.Node, t
 	}
 	names := exactPropertyNames(writes.ruleContext.TypeChecker, targetType)
 	if len(names) == 0 {
-		return false
+		return writes.exactResultKeyWrite(call, target, targetType, keys)
 	}
 	for _, key := range keys {
+		if key.named && !slices.Contains(names, key.name) &&
+			writes.exactResultKeyWrite(call, target, targetType, []writtenKey{key}) {
+			return true
+		}
 		if key.named && slices.Contains(names, key.name) {
 			writes.ruleContext.ReportNode(call, rule.Message{
 				Id: "exactKeyWrite",
@@ -384,6 +405,66 @@ func (writes noHiddenKeyWrite) exactKeyWrite(call *ast.Node, target *ast.Node, t
 		}
 	}
 	return false
+}
+
+// exactResultKeyWrite reports a write, at node, of a key onto target whose type holds an instance method or getter
+// declaring its result exact (exactResultNames): the key, named, is that member's, or the rule can't name it. It says
+// whether it did. adamic/single-spread trusts a call of the member through a class-typed receiver to run the body
+// the contract holds (exactReceiverTrusted), which a write replaces, on one instance or on the prototype.
+func (writes noHiddenKeyWrite) exactResultKeyWrite(node *ast.Node, target *ast.Node, targetType *checker.Type,
+	keys []writtenKey) bool {
+	names := exactResultNames(writes.ruleContext.TypeChecker, targetType)
+	if len(names) == 0 {
+		return false
+	}
+	for _, key := range keys {
+		if key.named && slices.Contains(names, key.name) {
+			writes.ruleContext.ReportNode(node, rule.Message{
+				Id: "exactResultWrite",
+				Description: exactResultWriteText.Render(map[string]string{
+					"key":    type_checking.StablePropertyName(key.name),
+					"target": writes.ruleContext.NodeText(target),
+				}),
+			})
+			return true
+		}
+		if !key.named {
+			writes.ruleContext.ReportNode(node, rule.Message{
+				Id: "unknownKeyOntoExactResult",
+				Description: unknownKeyOntoResultText.Render(map[string]string{
+					"key":    writes.ruleContext.NodeText(key.from),
+					"target": writes.ruleContext.NodeText(target),
+				}),
+			})
+			return true
+		}
+	}
+	return false
+}
+
+// resultAssignment reports an access written as a plain or compound assignment's target, `++`, `--` or a
+// destructuring target, that names an instance method or getter declaring its result exact on a receiver whose type
+// holds it, or a key the rule can't name onto one (exactResultKeyWrite). The library's writes are the call
+// listener's.
+func (writes noHiddenKeyWrite) resultAssignment(access *ast.Node) {
+	if !ast.IsWriteAccess(access) {
+		return
+	}
+	receiver := access.Expression()
+	var keys []writtenKey
+	switch access.Kind {
+	case ast.KindPropertyAccessExpression:
+		name := access.AsPropertyAccessExpression().Name()
+		if name.Kind != ast.KindIdentifier {
+			return
+		}
+		keys = []writtenKey{{named: true, name: name.Text(), from: name}}
+	case ast.KindElementAccessExpression:
+		keys = writes.keyArgument(access.AsElementAccessExpression().ArgumentExpression)
+	default:
+		return
+	}
+	writes.exactResultKeyWrite(access, receiver, writes.ruleContext.TypeChecker.GetTypeAtLocation(receiver), keys)
 }
 
 // spreadTarget is the spread argument a call's target can come from, and nil when none can: a spread first argument,

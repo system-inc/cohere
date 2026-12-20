@@ -77,6 +77,13 @@ func runExactRows(test *testing.T, rows map[string]exactRow) {
 // runExactRowsAfter runs each row as Case.ts after prelude, beside files, with every guard of the held trust on.
 func runExactRowsAfter(test *testing.T, prelude string, files map[string]string, rows map[string]exactRow) {
 	test.Helper()
+	runExactRowsUnder(test, prelude, files, heldGuardsOn, rows)
+}
+
+// runExactRowsUnder is runExactRowsAfter with the guards each program is linted under.
+func runExactRowsUnder(test *testing.T, prelude string, files map[string]string, guards rule_testing.Guards,
+	rows map[string]exactRow) {
+	test.Helper()
 	for name, row := range rows {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -85,7 +92,7 @@ func runExactRowsAfter(test *testing.T, prelude string, files map[string]string,
 			for file, contents := range files {
 				program[file] = contents
 			}
-			result := runGuarded(test, program, heldGuardsOn)
+			result := runGuarded(test, program, guards)
 			if len(row.ids) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return

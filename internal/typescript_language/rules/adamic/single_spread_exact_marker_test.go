@@ -131,7 +131,7 @@ strict(holder.shape);`},
 		"a generic argument": {`function frozen(shape: Readonly<ExactType<{ a: number }>>): object {
 	return { ...base, ...shape };
 }`, []string{"misplacedExactMarker", "laterSpread"}, []string{"ExactType<{ a: number }>", "...shape"}},
-		"a return type": {`function make(): ExactType<{ a: number }> { return { a: 1 }; }`,
+		"an arrow's return type": {`const make = (): ExactType<{ a: number }> => ({ a: 1 });`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
 		"a variable": {`const made: ExactType<{ a: number }> = { a: 1 };`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
@@ -384,4 +384,33 @@ declare const wide: NameShape;
 			rule_testing.ExpectFindings(test, result, row.ids...)
 		})
 	}
+}
+
+// TestExactContractAcceptsUndefinedWhereTheParameterAdmitsIt (#ac1acn6): `undefined` holds no key, so the global
+// `undefined` and a `void` expression passed to a parameter declared exact whose type admits it are accepted, through
+// the marker and through the tag alike. A value merely typed `S | undefined` is judged by its origin and still
+// reported, and so is a binding that only calls itself undefined.
+func TestExactContractAcceptsUndefinedWhereTheParameterAdmitsIt(test *testing.T) {
+	test.Parallel()
+	const declared = `function marked(shape: ExactType<{ a: number }> | undefined): object { return { ...base, ...shape }; }
+function optional(shape?: ExactType<{ a: number }>): object { return { ...base, ...shape }; }
+/** @exact shape */
+function tagged(shape: { a: number } | undefined): object { return { ...base, ...shape }; }
+declare const maybe: { a: number } | undefined;
+`
+	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+		"undefined to the marker": {source: declared + `marked(undefined);
+optional(undefined);`},
+		"void 0 to the marker": {source: declared + `marked(void 0);
+optional(void 0);`},
+		"undefined and void 0 to the tag": {source: declared + `tagged(undefined);
+tagged(void 0);`},
+		"a value typed with undefined to the marker": {declared + `marked(maybe);`,
+			[]string{"inexactArgument"}, []string{"maybe"}},
+		"a value typed with undefined to the tag": {declared + `tagged(maybe);`,
+			[]string{"inexactArgument"}, []string{"maybe"}},
+		"a binding named undefined": {declared + `function shadowed(undefined: { a: number }): object {
+	return marked(undefined);
+}`, []string{"inexactArgument"}, []string{"undefined"}},
+	})
 }
