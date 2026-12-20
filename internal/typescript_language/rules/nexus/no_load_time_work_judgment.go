@@ -30,15 +30,23 @@ var noLoadTimeWorkApiFunctionClasses = []string{
 	"ApiWriteStreamFunction",
 }
 
-// noLoadTimeWorkReactPackages are the packages React's declarations are installed as: its types, and React itself
-// for a version that ships its own.
-var noLoadTimeWorkReactPackages = []string{"@types/react", "react"}
+// noLoadTimeWorkPackageDeclaring is one installed package's functions that declare something and do no other work,
+// and the packages its declarations are installed as.
+type noLoadTimeWorkPackageDeclaring struct {
+	packages  []string
+	functions []string
+}
 
-// noLoadTimeWorkReactDeclaring are React's functions that declare a component or a context and do no other work.
-var noLoadTimeWorkReactDeclaring = []string{"memo", "forwardRef", "createContext"}
+// noLoadTimeWorkPackagesDeclaring are the packages' declaring functions: React's, which declare a component or a
+// context, from its types or from React itself for a version that ships its own, and Next's `dynamic`, which declares
+// a component its loader fills on first render.
+var noLoadTimeWorkPackagesDeclaring = []noLoadTimeWorkPackageDeclaring{
+	{packages: []string{"@types/react", "react"}, functions: []string{"memo", "forwardRef", "createContext"}},
+	{packages: []string{"next"}, functions: []string{"dynamic"}},
+}
 
 // noLoadTimeWorkCollections are the default library's collections a module may make of literal entries.
-var noLoadTimeWorkCollections = []string{"Map", "Set"}
+var noLoadTimeWorkCollections = []string{"Map", "Set", "WeakMap", "WeakSet"}
 
 // noLoadTimeWorkMarkerDepth bounds the walk up a class's `extends` chain or an interface's, past which no class or
 // interface is read as carrying the declaration marker.
@@ -352,8 +360,8 @@ func (judgment *noLoadTimeWorkJudgment) judgeRunning(node *ast.Node) {
 	})
 }
 
-// judgeNew admits an Api function constructor and a Map or Set of literal entries, judging what their arguments run,
-// and refuses every other `new`.
+// judgeNew admits an Api function constructor and a Map, Set, WeakMap or WeakSet of literal entries, judging what
+// their arguments run, and refuses every other `new`.
 func (judgment *noLoadTimeWorkJudgment) judgeNew(construction *ast.Node) {
 	if judgment.isApiFunctionConstruction(construction) {
 		for _, argument := range construction.Arguments() {
@@ -381,14 +389,14 @@ func (judgment *noLoadTimeWorkJudgment) judgeNew(construction *ast.Node) {
 	judgment.report(construction, noLoadTimeWorkFilledCollection, map[string]string{"collection": collection})
 }
 
-// isAdmittedCall says whether a call only declares: one of Nexus's Schema builders, one of React's declaring
+// isAdmittedCall says whether a call only declares: one of Nexus's Schema builders, one of React's or Next's declaring
 // functions, a call whose declared return type is a declaration, a symbol or a frozen literal of the default
 // library's, or a call of a function proven to do nothing but answer its parameter or undefined.
 func (judgment *noLoadTimeWorkJudgment) isAdmittedCall(call *ast.Node) bool {
 	if call.Expression().Kind == ast.KindImportKeyword {
 		return false
 	}
-	return judgment.isSchemaBuilder(call) || judgment.isReactDeclaring(call) || judgment.answersDeclaration(call) ||
+	return judgment.isSchemaBuilder(call) || judgment.isPackageDeclaring(call) || judgment.answersDeclaration(call) ||
 		judgment.isLibraryDeclaring(call) ||
 		judgment.noOperationFunctionOf(ast.SkipOuterExpressions(call.Expression(), ast.OEKAll)) != nil
 }
@@ -572,22 +580,25 @@ func (judgment *noLoadTimeWorkJudgment) isInSchemaFolder(declaration *ast.Node) 
 	return mapped
 }
 
-// isReactDeclaring says whether a call is React's `memo`, `forwardRef` or `createContext`, by the declaration the
-// checker resolves it to in React's installed types.
-func (judgment *noLoadTimeWorkJudgment) isReactDeclaring(call *ast.Node) bool {
+// isPackageDeclaring says whether a call is one of noLoadTimeWorkPackagesDeclaring, React's `memo`, `forwardRef` or
+// `createContext` or Next's `dynamic`, by the function declaration the checker resolves it to, named so in a file of
+// that package's installed types.
+func (judgment *noLoadTimeWorkJudgment) isPackageDeclaring(call *ast.Node) bool {
 	signature := judgment.ruleContext.TypeChecker.GetResolvedSignature(call)
 	if signature == nil || signature.Declaration() == nil {
 		return false
 	}
 	declaration := signature.Declaration()
 	name := declaration.Name()
-	if declaration.Kind != ast.KindFunctionDeclaration || name == nil ||
-		!slices.Contains(noLoadTimeWorkReactDeclaring, name.Text()) {
+	if declaration.Kind != ast.KindFunctionDeclaration || name == nil {
 		return false
 	}
 	file := ast.GetSourceFileOfNode(declaration)
-	return slices.ContainsFunc(noLoadTimeWorkReactPackages, func(packageName string) bool {
-		return rule.IsFileOfPackage(judgment.program, file, packageName)
+	return slices.ContainsFunc(noLoadTimeWorkPackagesDeclaring, func(declaring noLoadTimeWorkPackageDeclaring) bool {
+		return slices.Contains(declaring.functions, name.Text()) &&
+			slices.ContainsFunc(declaring.packages, func(packageName string) bool {
+				return rule.IsFileOfPackage(judgment.program, file, packageName)
+			})
 	})
 }
 
@@ -611,7 +622,8 @@ func (judgment *noLoadTimeWorkJudgment) isApiFunctionConstruction(construction *
 	return false
 }
 
-// collectionOf is the name of the default library's Map or Set a `new` makes, by symbol, and empty for any other.
+// collectionOf is the name of the default library's Map, Set, WeakMap or WeakSet a `new` makes, by symbol, and empty
+// for any other.
 func (judgment *noLoadTimeWorkJudgment) collectionOf(construction *ast.Node) string {
 	constructed := ast.SkipOuterExpressions(construction.Expression(), ast.OEKAll)
 	if constructed.Kind != ast.KindIdentifier || !slices.Contains(noLoadTimeWorkCollections, constructed.Text()) {

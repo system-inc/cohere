@@ -121,6 +121,10 @@ export function inferredRoute(path: string) {
     return new ApiRoute(path);
 }
 `,
+	"node_modules/next/package.json": `{ "name": "next" }`,
+	"node_modules/next/dynamic.d.ts": "import dynamic from './dist/shared/lib/dynamic';\nexport default dynamic;\n",
+	"node_modules/next/dist/shared/lib/dynamic.d.ts": "export default function dynamic<Loaded>(\n" +
+		"    loader: () => Promise<Loaded>,\n): () => Loaded;\n",
 	"node_modules/@types/react/package.json": `{ "name": "@types/react", "types": "index.d.ts" }`,
 	"node_modules/@types/react/index.d.ts": `
 export declare function memo<Component>(component: Component): Component;
@@ -236,6 +240,11 @@ func TestCorrectnessNoLoadTimeWorkAdmitsDeclarations(test *testing.T) {
 		{name: "React's declaring functions", source: "export const Button = React.memo(function Button() {\n" +
 			"    return null;\n});\nexport const Field = forwardRef(function Field() {\n    return null;\n});\n" +
 			"export const ThemeContext = createContext({ dark: false });\n"},
+		{name: "a WeakMap and a WeakSet of literal entries", source: "const key = {};\n" +
+			"export const Names = new WeakMap([[key, 1]]);\nexport const Seen = new WeakSet<object>();\n" +
+			"export const Known = new WeakSet([key]);\n"},
+		{name: "Next's dynamic", source: "import dynamic from 'next/dynamic';\n" +
+			"export const Chart = dynamic(() => import('./OrdersChart'));\n"},
 		{name: "a Map and a Set of literal entries", source: "export const Names = new Map([['a', 1], ['b', 2]]);\n" +
 			"export const Kinds = new Set(['a', 'b']);\nexport const Empty = new Set<string>();\n"},
 		{name: "an import naming bindings and a stylesheet's", source: "import './orders.css';\n" +
@@ -293,6 +302,8 @@ func TestCorrectnessNoLoadTimeWorkRefusesWorkAtLoad(test *testing.T) {
 		{name: "a Set filled by a call", source: "export const Kinds = new Set(build().split(','));\n" +
 			"export const Copied = new Map([...new Map<string, number>()]);\n",
 			wantIds: []string{noLoadTimeWorkFilledCollection, noLoadTimeWorkFilledCollection}},
+		{name: "a WeakMap filled by a call", source: "declare function entries(): [object, number][];\n" +
+			"export const Names = new WeakMap(entries());\n", wantIds: []string{noLoadTimeWorkFilledCollection}},
 		{name: "any other call or new", source: "export const merged = build();\n" +
 			"export const pattern = new RegExp('a');\nexport const later = import('./Later');\n" +
 			"declare function gql(text: TemplateStringsArray): string;\nexport const query = gql`query`;\n",
@@ -331,6 +342,10 @@ func TestCorrectnessNoLoadTimeWorkAdmitsByDeclarationNeverByName(test *testing.T
 			"export const Decoded = NameSchema.decode('a');\n", wantIds: []string{noLoadTimeWorkCall}},
 		{name: "a local class named ApiReadFunction", source: "class Local {\n" +
 			"    constructor(readonly declaration: object) {}\n}\nexport const Read = new Local({});\n",
+			wantIds: []string{noLoadTimeWorkCall}},
+		{name: "a local function named dynamic", source: "namespace Shadow {\n" +
+			"    function dynamic(loader: () => number): number {\n        return loader() + 1;\n    }\n" +
+			"    export const Chart = dynamic(() => 1);\n}\nexport const Shadowed = Shadow.Chart;\n",
 			wantIds: []string{noLoadTimeWorkCall}},
 		{name: "another function of React's", source: "export const cached = React.cache(build);\n",
 			wantIds: []string{noLoadTimeWorkCall}},

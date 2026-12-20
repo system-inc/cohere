@@ -425,17 +425,6 @@ type On struct {
 	Reason    string
 }
 
-// Ons are the rules the library sets turn on over the union, each with why, in order.
-var Ons = []On{
-	{
-		Rule: "nexus/correctness-no-load-time-work",
-		Libraries: []string{
-			"cohere:system-inc/nexus",
-			"cohere:system-inc/nexus-project",
-			"cohere:system-inc/structure-library",
-		},
-		Reason: "A Nexus or Structure module does nothing when it loads: its top level only declares, so a program " +
-			"that imports one for a single function pays for that function alone (Kirk, #kxbck69). It holds the " +
-			"libraries' own code, and no consumer chain is asked to hold its own yet.",
-	},
-}
+// Ons are the rules the library sets turn on over the union, each with why, in order. None yet:
+// nexus/correctness-no-load-time-work takes its row once Nexus and Structure read 0 (#jhcxsc3).
+var Ons = []On{}

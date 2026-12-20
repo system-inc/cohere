@@ -85,13 +85,15 @@ var noLoadTimeWorkEntryReasons = []module_roots.Reason{
 //   - The four Api function constructors, `new ApiReadFunction(...)`, `new ApiWriteFunction(...)`,
 //     `new ApiReadStreamFunction(...)` and `new ApiWriteStreamFunction(...)`: the class the `new` names, through any
 //     alias, is the class of that name its own module of Nexus's api folder declares.
-//   - React's `memo`, `forwardRef` and `createContext`, resolved to their declarations in React's installed types.
+//   - React's `memo`, `forwardRef` and `createContext`, and Next's `dynamic`, which declares a component its loader
+//     fills on first render, each resolved to its declaration in the package's installed types.
 //   - A call whose resolved signature declares, in a return type written on its declaration and never one inferred,
 //     a declaration: a class carrying the declaration marker, `implements DeclarationInterface`, on its own list or up
 //     its `extends` chain, or an interface extending the marker, read through the identity
 //     nexus/consistency-require-constant-casing reads it by (type_checking.DeclarationMarker). So `Api.route(...)`,
 //     a kind builder or `defineCapability(...)` is admitted once its return type says it makes a declaration.
-//   - A `new Map` or `new Set` of the default library given nothing, or one array literal of entries.
+//   - A `new Map`, `new Set`, `new WeakMap` or `new WeakSet` of the default library given nothing, or one array
+//     literal of entries.
 //   - The default library's `Symbol('...')` and `Symbol.for('...')` given one string literal, which make an
 //     identity, and `Object.freeze(...)` of an object or array literal, which touches nothing but the fresh value.
 //   - A helper whose own body only answers its parameter or undefined, proven from that body read through the checker:
@@ -119,7 +121,7 @@ var noLoadTimeWorkEntryReasons = []module_roots.Reason{
 //   - `export default` of a call, a `new` or a tagged template it doesn't admit (exportDefaultCall);
 //   - an import that names no binding, `import './x'`, whose only purpose is the other module's work at load
 //     (sideEffectImport). A stylesheet's, `import './styles.css'`, is admitted;
-//   - a Map or Set filled from anything but an array literal of entries (filledCollection);
+//   - a Map, Set, WeakMap or WeakSet filled from anything but an array literal of entries (filledCollection);
 //   - any other call, `new`, tagged template, dynamic `import()` or JSX element, wherever it runs at load (call).
 //
 // One finding per refused statement, and one per outermost refused call in a declaration's expressions, so a call
@@ -136,8 +138,9 @@ var noLoadTimeWorkEntryReasons = []module_roots.Reason{
 //
 // # Which programs
 //
-// It is on at error in the sets that judge Nexus, Phi's nexus-project and Structure from their own roots, and named
-// in no consumer set (library_sets.Ons).
+// It is registered and named in no set until Nexus and Structure read 0, #jhcxsc3: their waves take the libraries to
+// zero with the rule, and then it is turned on at error in the sets that judge Nexus, Phi's nexus-project and
+// Structure from their own roots (library_sets.Ons), and in no consumer set.
 var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	Name: "nexus/correctness-no-load-time-work",
 
@@ -146,8 +149,9 @@ var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	NeedsTypeChecker: true,
 
 	// The Schema and Api modules are where the program's `paths` map their names, and an entry file is measured from
-	// the project root, both compiler options; React's declarations are a file the compiler found in node_modules;
-	// and Map and Set are the default library's. The workers' entries come from the run, so the fingerprint holds them.
+	// the project root, both compiler options; React's and Next's declarations are files the compiler found in
+	// node_modules; and the collections, Symbol and Object are the default library's. The workers' entries come from
+	// the run, so the fingerprint holds them.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	ProgramFingerprint: noLoadTimeWorkFingerprint,
 
