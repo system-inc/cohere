@@ -18,7 +18,7 @@ import (
 // buildPlantedPanicCohere returns this command's binary with the planted rule, built on the first call.
 func buildPlantedPanicCohere(test *testing.T) string {
 	test.Helper()
-	build_inputs.Record(test, ".", "-tags", "cohere_planted_panic", binaryPackage)
+	build_inputs.Record(test, ".", "-tags", "cohere_planted_panic", childCoherePackage)
 	plantedPanicBinary.once.Do(func() {
 		plantedPanicBinary.directory, plantedPanicBinary.buildError = os.MkdirTemp("", "cohere-test-planted-panic-")
 		if plantedPanicBinary.buildError != nil {
@@ -27,7 +27,7 @@ func buildPlantedPanicCohere(test *testing.T) string {
 		plantedPanicBinary.path = filepath.Join(plantedPanicBinary.directory, "cohere")
 		build := exec.Command(
 			"go", "build", "-buildvcs=false", "-tags", "cohere_planted_panic", "-o", plantedPanicBinary.path,
-			binaryPackage,
+			childCoherePackage,
 		)
 		plantedPanicBinary.output, plantedPanicBinary.buildError = build.CombinedOutput()
 	})

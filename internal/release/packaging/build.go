@@ -845,6 +845,11 @@ func compile(moduleDirectory string, target Target, linkerFlags string, profile 
 	return nil
 }
 
+// ReleasePackage is the one main package a release builds, type-checks for every target and lists the notices of: the
+// real cohere, with every rule linked. A test program that links stub rules (internal/testing/stub_cohere) is never
+// what ships, and TestTheReleaseBuildsCommandCohereAndNothingElse holds this to the literal.
+const ReleasePackage = "./command/cohere"
+
 // GoBuildCommand is the `go build` that produces cohere for one target.
 //
 // It is the single definition of how a target is compiled, shared by the release and by
@@ -859,7 +864,7 @@ func GoBuildCommand(
 	binaryPath string,
 ) *exec.Cmd {
 	arguments := append([]string{"build"}, BuildFlags...)
-	arguments = append(arguments, profile.buildFlag(), "-ldflags="+linkerFlags, "-o", binaryPath, "./command/cohere")
+	arguments = append(arguments, profile.buildFlag(), "-ldflags="+linkerFlags, "-o", binaryPath, ReleasePackage)
 
 	command := exec.Command("go", arguments...)
 	command.Dir = moduleDirectory

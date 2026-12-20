@@ -144,18 +144,14 @@ func runInProcessWithSwiftBinary(
 		verboseArguments(arguments)...)
 }
 
-// binaryPackage is the binary's own package, relative to this one: the run lives here, but only command/cohere's main
-// builds into a program, so a test that needs the built cohere names it.
-const binaryPackage = "../../command/cohere"
-
-// buildCohere returns this command's binary, built on the first call. A build failure is fatal rather
-// than a skip: a skipped binary test reads exactly like a passing one, which is the failure this suite
-// is about.
+// buildCohere returns the cohere a test starts as a child (childCoherePackage), built on the first call. A build
+// failure is fatal rather than a skip: a skipped binary test reads exactly like a passing one, which is the failure
+// this suite is about.
 func buildCohere(test *testing.T) string {
 	test.Helper()
 	// The binary's own code is mostly dead in this test binary, so Go keys the result on its sources only
 	// through this (#4p82x8d).
-	build_inputs.Record(test, ".", binaryPackage)
+	build_inputs.Record(test, ".", childCoherePackage)
 	sharedBinary.once.Do(func() {
 		sharedBinary.directory, sharedBinary.buildError = os.MkdirTemp("", "cohere-test-binary-")
 		if sharedBinary.buildError != nil {
@@ -164,7 +160,7 @@ func buildCohere(test *testing.T) string {
 		sharedBinary.path = filepath.Join(sharedBinary.directory, "cohere")
 		// Unstamped, as this test binary is, since go test stamps none: a build stamped from a modified tree says so
 		// in its report, which a run in this process never would.
-		build := exec.Command("go", "build", "-buildvcs=false", "-o", sharedBinary.path, binaryPackage)
+		build := exec.Command("go", "build", "-buildvcs=false", "-o", sharedBinary.path, childCoherePackage)
 		sharedBinary.output, sharedBinary.buildError = build.CombinedOutput()
 	})
 	if sharedBinary.buildError != nil {

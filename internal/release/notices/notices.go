@@ -132,7 +132,7 @@ func CompiledModules(moduleDirectory string, environment []string) ([]Module, er
 		command := exec.Command("go", "-C", moduleDirectory, "list", "-deps", "-f",
 			"{{.Dir}}\t{{join .GoFiles \"\\x00\"}}\t{{join .IgnoredGoFiles \"\\x00\"}}\t"+
 				"{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}",
-			"./command/cohere")
+			release.ReleasePackage)
 		command.Env = append(
 			slices.Clip(environment),
 			"GOOS="+target.GoOperatingSystem,
@@ -186,7 +186,7 @@ func CompiledModules(moduleDirectory string, environment []string) ([]Module, er
 		// module moves the key; the files its constraints leave out on this target, opened, so one flipped in place
 		// to built moves it too; and each package's directory, stated, so a file added or removed moves it while an
 		// edit to a test file there does not (#pp8rm6e).
-		listed_directories.Open(moduleDirectory, []string{"./command/cohere"}, listed)
+		listed_directories.Open(moduleDirectory, []string{release.ReleasePackage}, listed)
 	}
 	for path, module := range byPath {
 		if len(module.Targets) == len(release.Targets) {

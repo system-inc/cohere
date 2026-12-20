@@ -11,3 +11,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/stub_rules"
 func init() {
 	stub_rules.Register()
 }
+
+// childCoherePackage is the main package a test builds as the cohere it starts as a child, relative to this one: the
+// run lives here, but only a main builds into a program. This binary's is the stub main, so a test that starts cohere
+// judges the driver and a change to a rule does not rebuild it.
+const childCoherePackage = "../testing/stub_cohere"

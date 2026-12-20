@@ -18,7 +18,14 @@ import (
 // each in the directory its path names below the module's root.
 const cohereModule = "github.com/system-inc/cohere"
 
-// childRoot is cohere-go's root, the child's own process and never a run's: main dispatches the go-language verb
+// processBoundaryDirectory is the package whose func Run (boundaryFunction) is where a cohere binary reads the process
+// and exits with the run's code, relative to the module's root: every binary of cohere's calls it from its own main.
+const processBoundaryDirectory = "internal/process_boundary"
+
+// boundaryFunction is the function in processBoundaryDirectory that may read the process and end it.
+const boundaryFunction = "Run"
+
+// childRoot is cohere-go's root, the child's own process and never a run's: Run dispatches the go-language verb
 // before run, so a run starts cohere-go as a process of its own, and go_language.Main refuses a second call in one
 // process anyway. The walk from command/cohere stops at this package. A package under its path that something else
 // imports, as internal/driver imports contract and project to read the child's records, runs in the driver's
@@ -34,16 +41,17 @@ var processExits = map[string][]string{
 	"log":     {"Fatal", "Fatalf", "Fatalln"},
 }
 
-// Only cohere's func main ends the process (#5e6zvke). A run, in internal/driver, returns its exit code up to main,
-// and main alone calls os.Exit, so a run can be called and returned from in one process, as driver.RunRequest is by
-// tests running cohere in process. One exit beneath main makes the run uncallable twice, and nothing about the call
-// says so.
+// Only the process boundary's func Run ends the process (#5e6zvke). A run, in internal/driver, returns its exit code up
+// to Run, and Run alone calls os.Exit, so a run can be called and returned from in one process, as driver.RunRequest
+// is by tests running cohere in process. One exit beneath Run makes the run uncallable twice, and nothing about the
+// call says so.
 //
 // This reads every Go file that is not a test in command/cohere, the binary, and in every package of ours it imports,
-// directly or not, internal/driver the run among them, which holds no func main of its own, the imports followed
-// through go/parser alone, every build's file included whatever its build tags. Each use of os.Exit, syscall.Exit,
-// log.Fatal, log.Fatalf or log.Fatalln outside command/cohere's func main is named by path and line, a function value
-// as much as a call, since a value can be called later. A dot import of one of those packages is named too, since its
+// directly or not, internal/process_boundary, which holds Run, and internal/driver the run among them, which holds no
+// such function of its own, the imports followed through go/parser alone, every build's file included whatever its
+// build tags. Each use of os.Exit, syscall.Exit, log.Fatal, log.Fatalf or log.Fatalln outside
+// internal/process_boundary's func Run is named by path and line, a function value as much as a call, since a value
+// can be called later. A dot import of one of those packages is named too, since its
 // exits then read as bare names.
 //
 // The walk stops at internal/go_language, the child's root (childRoot): cohere-go is its own process, so what only
@@ -55,23 +63,23 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	reading, readError := readProcessExits(root, "command/cohere", childRoot, true)
+	reading, readError := readProcessExits(root, "command/cohere", processBoundaryDirectory, childRoot)
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	// A walk that lost the imports, or main, would pass over code nobody read. It reaches 99 packages today, the
+	// A walk that lost the imports, or Run, would pass over code nobody read. It reaches 99 packages today, the
 	// child's several hundred left behind childRoot, so the floor leaves room for packages to merge and still fails a
 	// walk that lost its imports, which reads a handful.
 	if reading.packages < 90 {
 		test.Fatalf("the walk from command/cohere reached %d packages of ours, too few to be what cohere imports",
 			reading.packages)
 	}
-	if reading.inMain == 0 {
-		test.Fatal("command/cohere's func main holds no exit the walk could see, so it did not read main")
+	if reading.inRun == 0 {
+		test.Fatal("the process boundary's func Run holds no exit the walk could see, so it did not read Run")
 	}
 	// The public package at the module's root, which a program embedding a run calls, is a second starting point: it
-	// returns its exit code as the run does, and holds no func main.
-	embedder, embedderError := readProcessExits(root, ".", childRoot, false)
+	// returns its exit code as the run does, and holds no func Run of the boundary's.
+	embedder, embedderError := readProcessExits(root, ".", "", childRoot)
 	if embedderError != nil {
 		test.Fatal(embedderError)
 	}
@@ -82,18 +90,18 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	}
 	if len(reading.exits) > 0 {
 		test.Errorf(
-			"%d calls end the process beneath cohere's func main, so a run that reaches one can never return to its "+
-				"caller: return the exit code up to main instead, which ends the process through finishProcess:\n  %s",
+			"%d calls end the process beneath the process boundary's func Run, so a run that reaches one can never "+
+				"return to its caller: return the exit code up to Run instead, which ends the process:\n  %s",
 			len(reading.exits),
 			strings.Join(reading.exits, "\n  "),
 		)
 	}
 }
 
-// The guard names each exit beneath main, under any name its package is imported by, and leaves main's own, a
-// method named main, the panics, and what only the child's root reaches, while a package under the root's path that
+// The guard names each exit beneath Run, under any name its package is imported by, and leaves Run's own, a
+// method named Run, the panics, and what only the child's root reaches, while a package under the root's path that
 // the driver imports itself is named.
-func TestTheExitGuardTellsMainFromBelowIt(test *testing.T) {
+func TestTheExitGuardTellsRunFromBelowIt(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeFixture(test, root, "command/tool/main.go", `package main
@@ -106,7 +114,7 @@ import (
 	"github.com/system-inc/cohere/internal/helper"
 )
 
-func main() {
+func Run() {
 	defer func() { os.Exit(0) }()
 	log.Fatal(helper.Run())
 	os.Exit(1)
@@ -114,7 +122,7 @@ func main() {
 
 type runner struct{}
 
-func (runner) main() {
+func (runner) Run() {
 	os.Exit(2) // want
 }
 
@@ -181,7 +189,7 @@ import "os"
 
 func Never() { os.Exit(5) }
 `)
-	reading, readError := readProcessExits(root, "command/tool", "internal/child", true)
+	reading, readError := readProcessExits(root, "command/tool", "command/tool", "internal/child")
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -196,15 +204,16 @@ func Never() { os.Exit(5) }
 	if strings.Join(reading.exits, "\n") != strings.Join(want, "\n") {
 		test.Errorf("found exits\n  %s\nwant\n  %s", strings.Join(reading.exits, "\n  "), strings.Join(want, "\n  "))
 	}
-	if reading.packages != 3 || reading.inMain != 3 {
+	if reading.packages != 3 || reading.inRun != 3 {
 		test.Errorf("read %d packages with %d exits in main, want 3 packages and 3 exits in main", reading.packages,
-			reading.inMain)
+			reading.inRun)
 	}
 }
 
-// The walk from the public package at the module's root lets no func main off (#kvxzwaa): that package is a library
-// a host calls, so a function there named main is a function like any other, and its exit and its read of the process
-// are named. Read as a binary's, the same file's main is allowed, so the flag, not the name, is what decides.
+// The walk from the public package at the module's root lets no func Run off (#kvxzwaa): that package is a library
+// a host calls, so a function there named Run is a function like any other, and its exit and its read of the process
+// are named. Read as the boundary's, the same file's Run is allowed, so the directory named, not the function's
+// name, is what decides.
 func TestAnEmbeddersMainIsGuardedLikeAnyOtherFunction(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -212,34 +221,34 @@ func TestAnEmbeddersMainIsGuardedLikeAnyOtherFunction(test *testing.T) {
 
 import "os"
 
-func main() {
+func Run() {
 	_ = os.Getenv("HOST") // want
 	os.Exit(1) // want
 }
 `)
 	for _, read := range []struct {
-		name      string
-		holdsMain bool
-		exits     []string
-		reads     []string
+		name     string
+		boundary string
+		exits    []string
+		reads    []string
 	}{
 		{
 			name:  "as the library it is",
 			exits: []string{"./embed.go:7: os.Exit"},
-			reads: []string{"./embed.go: main: os.Getenv(\"HOST\")"},
+			reads: []string{"./embed.go: Run: os.Getenv(\"HOST\")"},
 		},
-		{name: "as a binary's", holdsMain: true},
+		{name: "as a binary's", boundary: "."},
 	} {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
-			reading, readError := readProcessExits(root, ".", "internal/child", read.holdsMain)
+			reading, readError := readProcessExits(root, ".", read.boundary, "internal/child")
 			if readError != nil {
 				test.Fatal(readError)
 			}
 			if !slices.Equal(reading.exits, read.exits) {
 				test.Errorf("found exits %q, want %q", reading.exits, read.exits)
 			}
-			reads, _, readsError := readProcessReads(root, ".", "internal/child", read.holdsMain)
+			reads, _, readsError := readProcessReads(root, ".", read.boundary, "internal/child")
 			if readsError != nil {
 				test.Fatal(readsError)
 			}
@@ -250,25 +259,30 @@ func main() {
 	}
 }
 
-// processExitReading is what readProcessExits found: each exit beneath main as `path:line: what`, sorted, the paths
-// relative to the root; how many exits stand in main; and how many packages it read.
+// processExitReading is what readProcessExits found: each exit beneath Run as `path:line: what`, sorted, the paths
+// relative to the root; how many exits stand in Run; and how many packages it read.
 type processExitReading struct {
 	exits    []string
-	inMain   int
+	inRun    int
 	packages int
 }
 
-// readProcessExits reads the package in mainDirectory, relative to root, and every package of ours it imports,
+// readProcessExits reads the package in startDirectory, relative to root, and every package of ours it imports,
 // directly or not, for the exits processExits names, never descending into child or any package below it. Only the
-// package in mainDirectory has a main whose exits are allowed, and only when holdsMain says it is a binary's: the
-// public package at the module's root is a library, where a func main is a function like any other.
-func readProcessExits(root string, mainDirectory string, child string, holdsMain bool) (processExitReading, error) {
+// package in boundaryDirectory has a func Run (boundaryFunction) whose exits are allowed, and none when it is empty:
+// the public package at the module's root is a library, where a func Run is a function like any other.
+func readProcessExits(
+	root string,
+	startDirectory string,
+	boundaryDirectory string,
+	child string,
+) (processExitReading, error) {
 	reading := processExitReading{}
-	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) error {
-		exits, inMain, fileError := processExitsOf(found.files, found.file, found.relative,
-			holdsMain && found.directory == mainDirectory)
+	packages, walkError := walkOurPackages(root, startDirectory, child, func(found ourFile) error {
+		exits, inRun, fileError := processExitsOf(found.files, found.file, found.relative,
+			boundaryDirectory != "" && found.directory == boundaryDirectory)
 		reading.exits = append(reading.exits, exits...)
-		reading.inMain += inMain
+		reading.inRun += inRun
 		return fileError
 	})
 	if walkError != nil {
@@ -410,14 +424,14 @@ func processExitLess(first string, second string) bool {
 	return firstNumber < secondNumber
 }
 
-// processExitsOf is each exit in one file outside func main as `relative:line: what`, and how many stand in func
-// main, which counts only when the file is in the main package being guarded.
+// processExitsOf is each exit in one file outside func Run as `relative:line: what`, and how many stand in func
+// Run, which counts only when the file is in the process boundary's package being guarded.
 func processExitsOf(
 	files *token.FileSet,
 	file *ast.File,
 	relative string,
-	holdsGuardedMain bool,
-) (exits []string, inMain int, readError error) {
+	holdsBoundary bool,
+) (exits []string, inRun int, readError error) {
 	// The local name each exiting package goes by in this file.
 	exitingNames := map[string]string{}
 	for _, spec := range file.Imports {
@@ -441,7 +455,7 @@ func processExitsOf(
 	}
 	for _, declaration := range file.Decls {
 		function, isFunction := declaration.(*ast.FuncDecl)
-		allowed := holdsGuardedMain && isFunction && function.Recv == nil && function.Name.Name == "main"
+		allowed := holdsBoundary && isFunction && function.Recv == nil && function.Name.Name == boundaryFunction
 		ast.Inspect(declaration, func(node ast.Node) bool {
 			selector, isSelector := node.(*ast.SelectorExpr)
 			if !isSelector {
@@ -456,7 +470,7 @@ func processExitsOf(
 				return true
 			}
 			if allowed {
-				inMain++
+				inRun++
 				return true
 			}
 			exits = append(exits, fmt.Sprintf("%s:%d: %s.%s", relative, files.Position(selector.Pos()).Line,
@@ -464,5 +478,5 @@ func processExitsOf(
 			return true
 		})
 	}
-	return exits, inMain, nil
+	return exits, inRun, nil
 }

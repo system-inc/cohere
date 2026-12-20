@@ -103,7 +103,7 @@ func TestEveryReleaseTargetCompiles(test *testing.T) {
 // target would compile it, and returns every error, or none. Nothing is compiled, so nothing is written
 // to the build cache.
 func typeCheckTarget(moduleDirectory string, target release.Target) []string {
-	return TypeCheck(moduleDirectory, target, false, "./command/cohere")
+	return TypeCheck(moduleDirectory, target, false, release.ReleasePackage)
 }
 
 // TestTypeCheckCatchesAPlatformOnlyBreak is the known-dirty control for the local path: the darwin-only

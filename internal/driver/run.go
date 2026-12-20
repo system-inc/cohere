@@ -1,6 +1,6 @@
 // Package driver is cohere's run: type-checks, lints, fixes, and formats a TypeScript codebase in one process,
-// over one AST, against one type graph. The binary in command/cohere reads the process and hands RunRequest a Request;
-// everything else a run does lives here.
+// over one AST, against one type graph. process_boundary.Run, which command/cohere and the stub cohere call, reads the
+// process and hands RunRequest a Request; everything else a run does lives here.
 package driver
 
 import (
