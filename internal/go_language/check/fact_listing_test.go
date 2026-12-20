@@ -43,7 +43,7 @@ func TestAFactListingReadsTheWholeClosure(test *testing.T) {
 	test.Parallel()
 
 	loaded, byPath := loadedBuildReads(test)
-	if _, runError := Run(loaded.Packages, []rule.Rule{houseRule(listingAnalyzer)}, Options{Reads: loaded.Reads,
+	if _, runError := Run(loaded.Packages, []rule.Rule{ownRule(listingAnalyzer)}, Options{Reads: loaded.Reads,
 		WalkSlots: loaded.WalkSlots}); runError != nil {
 		test.Fatal(runError)
 	}

@@ -68,7 +68,7 @@ func TestAnOutputDigestIsTheSameOverDependenciesFromSourceAndFromExportData(test
 
 	root := test.TempDir()
 	writeFiles(test, root, sharedFiles)
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	caching := testCaching(test, rules)
 	cold := runWithSession(test, root, caching, rules)
 	coldBase := sharedPackage(test, cold, "example.com/shared/base")

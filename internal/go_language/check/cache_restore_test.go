@@ -74,7 +74,7 @@ func TestARestoreReadsTheSameHitsAsOneAtATime(test *testing.T) {
 	}
 	root := test.TempDir()
 	writeFiles(test, root, files)
-	rules := []rule.Rule{houseRule(markedAnalyzer), packageClauseRule}
+	rules := []rule.Rule{ownRule(markedAnalyzer), packageClauseRule}
 	directory := test.TempDir()
 	caching := cachingAt(directory, rules)
 	runCached(test, loadAt(test, root).Packages, caching, rules)

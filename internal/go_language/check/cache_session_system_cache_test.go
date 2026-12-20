@@ -47,7 +47,7 @@ func countingFactRule(runs *sync.Map) rule.Rule {
 		},
 	}
 	analyzer.Flags.String("mode", "first", "changes nothing it does")
-	return houseRule(analyzer)
+	return ownRule(analyzer)
 }
 
 // standardLibraryModule writes a module of the test's own that imports three standard-library packages, and returns
@@ -411,7 +411,7 @@ func TestAGivenStandardLibraryPackageIsNeverKeptInTheSystemCache(test *testing.T
 	goRoot := go_root.GoRoot(test)
 	directory := filepath.Join(goRoot, "src", "unicode", "utf8")
 	analyzer := optionClauseAnalyzer()
-	rules := []rule.Rule{houseRule(analyzer)}
+	rules := []rule.Rule{ownRule(analyzer)}
 	system := systemStore(test)
 	store := test.TempDir()
 	context := standardLibraryContext("check tests", goRoot)

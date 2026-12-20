@@ -50,7 +50,7 @@ func throughRules() []rule.Rule {
 			UpstreamName: "printf",
 			Analyzer:     printf.Analyzer,
 		},
-		houseRule(purityProbe),
+		ownRule(purityProbe),
 	}
 }
 

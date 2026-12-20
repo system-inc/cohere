@@ -12,7 +12,7 @@ import (
 
 // The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
 // name a reader can look up.
-func TestRuleIsAWellFormedHouseRule(test *testing.T) {
+func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
 	if validateError := consistency_no_abbreviated_identifier.Rule.Validate(); validateError != nil {
 		test.Fatal(validateError)

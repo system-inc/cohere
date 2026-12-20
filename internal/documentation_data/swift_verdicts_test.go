@@ -15,20 +15,20 @@ import (
 // swiftVerdictNames are the verdicts swift_language/HouseRuleVerdicts.json may give, the five Swift's decoding accepts.
 var swiftVerdictNames = []string{"Ported", "Port", "Compiler", "Formatter", "NotApplicable"}
 
-// houseRuleNamespaces are the namespaces whose rules each take one Swift verdict.
-var houseRuleNamespaces = []string{"nexus/", "structure/", "base/"}
+// swiftVerdictNamespaces are the namespaces whose rules each take one Swift verdict.
+var swiftVerdictNamespaces = []string{"nexus/", "structure/", "base/"}
 
-// isHouseRule reports whether a registered rule takes a Swift verdict.
-func isHouseRule(name string) bool {
-	return slices.ContainsFunc(houseRuleNamespaces, func(namespace string) bool {
+// takesSwiftVerdict reports whether a registered rule takes a Swift verdict.
+func takesSwiftVerdict(name string) bool {
+	return slices.ContainsFunc(swiftVerdictNamespaces, func(namespace string) bool {
 		return strings.HasPrefix(name, namespace)
 	})
 }
 
-// houseVerdictProblems holds swift_language/HouseRuleVerdicts.json to the registered house rules: every house rule
+// swiftVerdictProblems holds swift_language/HouseRuleVerdicts.json to the registered house rules: every house rule
 // has exactly one row, every row names a registered house rule, the rows are sorted, and each verdict is one of the
 // five. It returns each problem as a sentence naming its rule, none when the catalog holds.
-func houseVerdictProblems(registered []string, catalog []byte) ([]string, error) {
+func swiftVerdictProblems(registered []string, catalog []byte) ([]string, error) {
 	var rows []struct {
 		TypeScriptRule string `json:"typeScriptRule"`
 		Verdict        string `json:"verdict"`
@@ -36,10 +36,10 @@ func houseVerdictProblems(registered []string, catalog []byte) ([]string, error)
 	if decodeError := json.Unmarshal(catalog, &rows); decodeError != nil {
 		return nil, fmt.Errorf("reading the Swift verdict catalog: %w", decodeError)
 	}
-	houseRules := map[string]bool{}
+	verdictRules := map[string]bool{}
 	for _, name := range registered {
-		if isHouseRule(name) {
-			houseRules[name] = true
+		if takesSwiftVerdict(name) {
+			verdictRules[name] = true
 		}
 	}
 	problems := []string{}
@@ -48,7 +48,7 @@ func houseVerdictProblems(registered []string, catalog []byte) ([]string, error)
 	for _, row := range rows {
 		rowsOf[row.TypeScriptRule]++
 		names = append(names, row.TypeScriptRule)
-		if !houseRules[row.TypeScriptRule] {
+		if !verdictRules[row.TypeScriptRule] {
 			problems = append(problems, row.TypeScriptRule+" has a verdict but is not a registered house rule")
 		}
 		if !slices.Contains(swiftVerdictNames, row.Verdict) {
@@ -61,7 +61,7 @@ func houseVerdictProblems(registered []string, catalog []byte) ([]string, error)
 			problems = append(problems, fmt.Sprintf("%s has %d verdicts", name, count))
 		}
 	}
-	for name := range houseRules {
+	for name := range verdictRules {
 		if rowsOf[name] == 0 {
 			problems = append(problems, name+" is a registered house rule with no verdict")
 		}
@@ -73,27 +73,27 @@ func houseVerdictProblems(registered []string, catalog []byte) ([]string, error)
 	return problems, nil
 }
 
-// TestEveryHouseRuleHasOneSwiftVerdict holds the committed swift_language/HouseRuleVerdicts.json to the live registry
-// in the Go gate every landing passes (#c1x3xrp), and it is the one test that does: Swift's HouseRuleVerdictsTests
-// holds only what Swift alone can judge, so the Swift tests read nothing of internal/typescript_language/rules and a
-// TypeScript rule's change never runs them again (#ycqg4sc).
-func TestEveryHouseRuleHasOneSwiftVerdict(test *testing.T) {
+// TestEveryRuleThatTakesASwiftVerdictHasOne holds the committed swift_language/HouseRuleVerdicts.json to the live
+// registry in the Go gate every landing passes (#c1x3xrp), and it is the one test that does: Swift's
+// HouseRuleVerdictsTests holds only what Swift alone can judge, so the Swift tests read nothing of
+// internal/typescript_language/rules and a TypeScript rule's change never runs them again (#ycqg4sc).
+func TestEveryRuleThatTakesASwiftVerdictHasOne(test *testing.T) {
 	test.Parallel()
 	catalog, readError := os.ReadFile(filepath.Join(moduleRoot, "swift_language", "HouseRuleVerdicts.json"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	registered := registry.Names()
-	house := 0
+	verdictRuleCount := 0
 	for _, name := range registered {
-		if isHouseRule(name) {
-			house++
+		if takesSwiftVerdict(name) {
+			verdictRuleCount++
 		}
 	}
-	if house == 0 {
+	if verdictRuleCount == 0 {
 		test.Fatal("no house rule is registered, so the verdicts were checked against nothing")
 	}
-	problems, problemsError := houseVerdictProblems(registered, catalog)
+	problems, problemsError := swiftVerdictProblems(registered, catalog)
 	if problemsError != nil {
 		test.Fatal(problemsError)
 	}
@@ -108,7 +108,7 @@ func TestEveryHouseRuleHasOneSwiftVerdict(test *testing.T) {
 // Each way the catalog can drift from the registry is named by its rule: a house rule with no row, a row for
 // a rule not registered, a rule with two rows, rows out of order and an unknown verdict, and a rule outside the
 // house namespaces needs no row.
-func TestHouseVerdictProblemsNameEachDrift(test *testing.T) {
+func TestSwiftVerdictProblemsNameEachDrift(test *testing.T) {
 	test.Parallel()
 	registered := []string{"base/consistency-a", "nexus/correctness-b", "structure/react-c", "no-var"}
 	catalog := func(rows ...string) []byte {
@@ -148,7 +148,7 @@ func TestHouseVerdictProblemsNameEachDrift(test *testing.T) {
 				`NotApplicable`},
 		},
 	} {
-		problems, problemsError := houseVerdictProblems(registered, row.catalog)
+		problems, problemsError := swiftVerdictProblems(registered, row.catalog)
 		if problemsError != nil {
 			test.Fatal(problemsError)
 		}

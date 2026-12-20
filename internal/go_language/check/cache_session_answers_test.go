@@ -77,7 +77,7 @@ func answerModule(test *testing.T, directory string, topBody string) []*packages
 func answeredRun(test *testing.T, before bool) *Result {
 	test.Helper()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(purityProbe)}
+	rules := []rule.Rule{ownRule(purityProbe)}
 	caching := testCaching(test, rules)
 	caching.AnswersInPart = map[string]bool{"example.com/answers/bottom": true}
 	runCached(test, answerModule(test, directory, "var Limit = 3\n\nvar _ = bottom.Double\n"), caching, rules)
@@ -138,7 +138,7 @@ func TestAReloadThatFailsIsANamedGap(test *testing.T) {
 func TestAReloadRoundForAMissingAnswerIsCountedByItsReason(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(purityProbe)}
+	rules := []rule.Rule{ownRule(purityProbe)}
 	caching := testCaching(test, rules)
 	caching.AnswersInPart = map[string]bool{"example.com/answers/bottom": true}
 	runCached(test, answerModule(test, directory, "var Limit = 3\n\nvar _ = bottom.Double\n"), caching, rules)
@@ -174,7 +174,7 @@ func TestAReloadRoundForAMissingAnswerIsCountedByItsReason(test *testing.T) {
 func TestAnEntryRewrittenWithItsAnswersIsReadWhole(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(purityProbe)}
+	rules := []rule.Rule{ownRule(purityProbe)}
 	caching := testCaching(test, rules)
 	caching.AnswersInPart = map[string]bool{"example.com/answers/bottom": true}
 	answerModule(test, directory, "func Use() int {\n\treturn bottom.Double(2)\n}\n")

@@ -377,7 +377,7 @@ func TestADispatcherFailingAfterRunningPastAFailureIsTheCauseItsRulesName(test *
 	// onTheStandIn is a rule requiring the stand-in and also requires, as a rule analyzer requires its listener's
 	// Requires, reporting nothing.
 	onTheStandIn := func(name string, requires ...*analysis.Analyzer) rule.Rule {
-		return houseRule(&analysis.Analyzer{
+		return ownRule(&analysis.Analyzer{
 			Name:     name,
 			Doc:      "requires the stand-in dispatcher and reports nothing",
 			Requires: append([]*analysis.Analyzer{standIn}, requires...),

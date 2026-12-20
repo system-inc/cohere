@@ -150,8 +150,8 @@ func runRules(test *testing.T, options Options, rules ...rule.Rule) *Result {
 	return result
 }
 
-// houseRule is analyzer as a house rule named for it.
-func houseRule(analyzer *analysis.Analyzer) rule.Rule {
+// ownRule is analyzer as a house rule named for it.
+func ownRule(analyzer *analysis.Analyzer) rule.Rule {
 	return rule.Rule{Name: rule.Namespace + "test-" + analyzer.Name, Origin: rule.OriginHouse, Analyzer: analyzer}
 }
 
@@ -331,7 +331,7 @@ func TestADiagnosticComesBackWithEveryField(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(targetAnalyzer))
+	result := runRules(test, Options{}, ownRule(targetAnalyzer))
 	contents := fixtureFiles["base/base.go"]
 	start := strings.Index(contents, "Target")
 	want := []Finding{{
@@ -366,7 +366,7 @@ func TestTwoRulesOnOnePackageEachKeepTheirName(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(targetAnalyzer), packageClauseRule)
+	result := runRules(test, Options{}, ownRule(targetAnalyzer), packageClauseRule)
 	var named []string
 	for _, found := range result.Findings {
 		relative, relativeError := filepath.Rel(root, found.File)
@@ -395,7 +395,7 @@ func TestTwoRulesOnOnePackageEachKeepTheirName(test *testing.T) {
 func TestARuleReadsWhatItRequiresThroughResultOfAfterTheWrap(test *testing.T) {
 	test.Parallel()
 
-	result := runRules(test, Options{}, houseRule(targetAnalyzer))
+	result := runRules(test, Options{}, ownRule(targetAnalyzer))
 	if len(result.Crashes) > 0 || len(result.Findings) != 1 {
 		test.Fatalf("want the one finding and no crash, got %+v and %+v", result.Findings, result.Crashes)
 	}
@@ -413,7 +413,7 @@ func TestAPanickingRuleIsACrashAndTheOthersStillReport(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(targetAnalyzer), houseRule(panickingAnalyzer))
+	result := runRules(test, Options{}, ownRule(targetAnalyzer), ownRule(panickingAnalyzer))
 	if len(result.Findings) != 1 || result.Findings[0].Rule != rule.Namespace+"test-target" {
 		test.Fatalf("want target's finding, got %+v", result.Findings)
 	}
@@ -446,8 +446,8 @@ func TestAPanickingRuleIsACrashAndTheOthersStillReport(test *testing.T) {
 func TestACrashedRuleIsListedCrashedAndNeverQuiet(test *testing.T) {
 	test.Parallel()
 
-	result := runRules(test, Options{}, houseRule(targetAnalyzer), houseRule(panickingAnalyzer),
-		houseRule(quietAnalyzer))
+	result := runRules(test, Options{}, ownRule(targetAnalyzer), ownRule(panickingAnalyzer),
+		ownRule(quietAnalyzer))
 	wantCrashed := []string{rule.Namespace + "test-panicking"}
 	if !slices.Equal(result.CrashedRules, wantCrashed) {
 		test.Fatalf("want the crashed rules %q, got %q", wantCrashed, result.CrashedRules)
@@ -468,7 +468,7 @@ func TestACrashedRuleIsListedCrashedAndNeverQuiet(test *testing.T) {
 func TestAPanickingPrerequisiteIsACrashOfTheRuleThatRequiresIt(test *testing.T) {
 	test.Parallel()
 
-	result := runRules(test, Options{}, houseRule(dependentAnalyzer))
+	result := runRules(test, Options{}, ownRule(dependentAnalyzer))
 	if len(result.Crashes) != 2 {
 		test.Fatalf("want one crash for each package, got %+v", result.Crashes)
 	}
@@ -485,7 +485,7 @@ func TestAnAnalyzerErrorIsACrash(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(erroringAnalyzer))
+	result := runRules(test, Options{}, ownRule(erroringAnalyzer))
 	want := []Crash{
 		{File: fixturePath(root, "base/base.go"), Error: "cohere-go/test-erroring: reading base: planted failure"},
 		{File: fixturePath(root, "user/user.go"), Error: "cohere-go/test-erroring: reading user: planted failure"},
@@ -501,7 +501,7 @@ func TestAFactExportedFromADependencyReachesThePackageThatImportsIt(test *testin
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(markedAnalyzer))
+	result := runRules(test, Options{}, ownRule(markedAnalyzer))
 	if len(result.Crashes) > 0 {
 		test.Fatalf("want no crashes, got %+v", result.Crashes)
 	}
@@ -521,7 +521,7 @@ func TestRunningTwiceWrapsOnce(test *testing.T) {
 	test.Parallel()
 
 	for run := range 2 {
-		result := runRules(test, Options{}, houseRule(nestingAnalyzer))
+		result := runRules(test, Options{}, ownRule(nestingAnalyzer))
 		for _, found := range result.Findings {
 			if found.Message != "wrapped 1 times" {
 				test.Fatalf("run %d: want the analyzer wrapped once, got %q", run+1, found.Message)
@@ -538,8 +538,8 @@ func TestSingleThreadedAndParallelRunsAgree(test *testing.T) {
 	test.Parallel()
 
 	rules := []rule.Rule{
-		houseRule(targetAnalyzer), packageClauseRule, houseRule(markedAnalyzer), houseRule(panickingAnalyzer),
-		houseRule(erroringAnalyzer), houseRule(quietAnalyzer),
+		ownRule(targetAnalyzer), packageClauseRule, ownRule(markedAnalyzer), ownRule(panickingAnalyzer),
+		ownRule(erroringAnalyzer), ownRule(quietAnalyzer),
 	}
 	singleThreaded := runRules(test, Options{SingleThreaded: true}, rules...)
 	parallel := runRules(test, Options{}, rules...)
@@ -558,7 +558,7 @@ func TestTheCountsDescribeTheRun(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	result := runRules(test, Options{}, houseRule(targetAnalyzer), houseRule(quietAnalyzer))
+	result := runRules(test, Options{}, ownRule(targetAnalyzer), ownRule(quietAnalyzer))
 	if result.RulesRun != 2 {
 		test.Errorf("want 2 rules run, got %d", result.RulesRun)
 	}
@@ -611,14 +611,14 @@ func TestRulesThatCannotBeTiedToTheirFindingsAreRefused(test *testing.T) {
 		{
 			name: "a shared analyzer",
 			rules: []rule.Rule{
-				houseRule(quietAnalyzer),
+				ownRule(quietAnalyzer),
 				{Name: rule.Namespace + "test-again", Origin: rule.OriginHouse, Analyzer: quietAnalyzer},
 			},
 			saying: "share analyzer quiet",
 		},
 		{
 			name:    "a report that is a rule's analyzer",
-			rules:   []rule.Rule{houseRule(quietAnalyzer)},
+			rules:   []rule.Rule{ownRule(quietAnalyzer)},
 			options: Options{Report: quietAnalyzer},
 			saying:  "report quiet: it is the analyzer of rule",
 		},
@@ -637,13 +637,13 @@ func TestRulesThatCannotBeTiedToTheirFindingsAreRefused(test *testing.T) {
 // A house rule's finding in a generated file is withheld and counted, the same rule's finding in a file written by
 // hand is kept, and a rule ported from vet keeps its finding in the generated file, since a vet finding there is
 // still a bug in what ships.
-func TestAHouseRuleIsWithheldFromGeneratedFilesAndAPortedRuleIsNot(test *testing.T) {
+func TestAnOwnRuleIsWithheldFromGeneratedFilesAndAPortedRuleIsNot(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
 	generatedFile := fixturePath(root, "generated/generated.go")
 	writtenFile := fixturePath(root, "generated/written.go")
-	houseTarget := houseRule(targetAnalyzer)
+	ownTarget := ownRule(targetAnalyzer)
 	vetTarget := rule.Rule{
 		Name:         rule.Namespace + "test-vetTarget",
 		Origin:       rule.OriginVet,
@@ -655,7 +655,7 @@ func TestAHouseRuleIsWithheldFromGeneratedFilesAndAPortedRuleIsNot(test *testing
 		files    []string
 		withheld map[string]int
 	}{
-		{rule: houseTarget, files: []string{writtenFile}, withheld: map[string]int{houseTarget.Name: 1}},
+		{rule: ownTarget, files: []string{writtenFile}, withheld: map[string]int{ownTarget.Name: 1}},
 		{rule: vetTarget, files: []string{generatedFile, writtenFile}, withheld: map[string]int{}},
 	} {
 		test.Run(string(expected.rule.Origin), func(test *testing.T) {

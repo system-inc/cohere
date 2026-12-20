@@ -6,11 +6,11 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// TestEveryHouseMessageIsRenderedByARegisteredRule: with every rule package linked, each TypeScript
+// TestEveryPolicyMessageIsRenderedByARegisteredRule: with every rule package linked, each TypeScript
 // message in policy/messages has a handle a rule took, each object-phrase option has a claim a rule
 // took, and each handle names a registered rule. An entry no rule renders is wording nobody reads, and
 // a handle on an unregistered rule renders into nothing.
-func TestEveryHouseMessageIsRenderedByARegisteredRule(test *testing.T) {
+func TestEveryPolicyMessageIsRenderedByARegisteredRule(test *testing.T) {
 	test.Parallel()
 	registered := map[string]bool{}
 	for _, registration := range All() {

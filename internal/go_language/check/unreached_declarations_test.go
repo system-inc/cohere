@@ -166,7 +166,7 @@ func TestEveryNeverMarkedDependencyNoActionReachedIsHandedItsDeclarations(test *
 	test.Parallel()
 
 	loaded := loadUnreached(test, true, []string{"./top"})
-	handed := handedOn(test, loaded.Packages, loaded.Reads, []rule.Rule{houseRule(quietAnalyzer)})
+	handed := handedOn(test, loaded.Packages, loaded.Reads, []rule.Rule{ownRule(quietAnalyzer)})
 	slices.Sort(handed)
 	if want := everyRead(loaded.Reads); !slices.Equal(handed, want) {
 		test.Fatalf("want every package of the reads handed on once\n%q\ngot\n%q", want, handed)

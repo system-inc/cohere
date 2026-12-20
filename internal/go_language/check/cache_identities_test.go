@@ -28,7 +28,7 @@ func TestExportDataIsSharedByEveryIdentity(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	directory := test.TempDir()
 	first := cachingOf(directory, "the first executable", rules)
 	firstCold := runWithSession(test, root, first, rules)
@@ -91,7 +91,7 @@ func TestAListingIsSharedByEveryIdentity(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, unimportedFiles)
-	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer)}
 	directory := test.TempDir()
 	if first := runWithSession(test, root, cachingOf(directory, "the first executable", rules), rules); first.loaded.
 		ListingKept {
@@ -114,7 +114,7 @@ func TestASaveWithNoPackSweepsOtherIdentities(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, unimportedFiles)
-	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer)}
 	directory := test.TempDir()
 	start := time.Now().Add(-24 * time.Hour)
 	executables := []string{"the first executable", "the second executable", "the third executable",

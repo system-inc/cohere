@@ -54,10 +54,10 @@ func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 	if len(rowsByName) != 2 {
 		test.Fatalf("rules.json has %d Go rows, expected the 2 registered: %v", len(rowsByName), rowsByName)
 	}
-	house := rowsByName["cohere-go/performance-require-parallel-test"]
-	if house.Namespace != "cohere-go" || house.Origin != "house" || house.Category != "performance" ||
-		house.UpstreamName != "" {
-		test.Errorf("the house rule's row is %+v", house)
+	ownRow := rowsByName["cohere-go/performance-require-parallel-test"]
+	if ownRow.Namespace != "cohere-go" || ownRow.Origin != "house" || ownRow.Category != "performance" ||
+		ownRow.UpstreamName != "" {
+		test.Errorf("the house rule's row is %+v", ownRow)
 	}
 	ported := rowsByName["cohere-go/printf"]
 	if ported.Namespace != "cohere-go" || ported.Origin != "vet" || ported.UpstreamName != "printf" ||

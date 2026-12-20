@@ -48,18 +48,18 @@ func TestTheLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	}
 }
 
-// TestParseHouseRuleNameSplitsTheThreeParts: names that fit split into category, verb and object, those
+// TestParseOwnRuleNameSplitsTheThreeParts: names that fit split into category, verb and object, those
 // that don't are refused, each for its own reason.
-func TestParseHouseRuleNameSplitsTheThreeParts(test *testing.T) {
+func TestParseOwnRuleNameSplitsTheThreeParts(test *testing.T) {
 	test.Parallel()
-	for leaf, want := range map[string]HouseRuleName{
+	for leaf, want := range map[string]OwnRuleName{
 		"consistency-no-print":                    {"consistency", "no", "print"},
 		"react-hook-no-any-type":                  {"react-hook", "no", "any-type"},
 		"toolchain-require-swift-6-language-mode": {"toolchain", "require", "swift-6-language-mode"},
 	} {
-		got, parseHouseRuleNameError := Naming.ParseHouseRuleName(leaf)
-		if parseHouseRuleNameError != nil || got != want {
-			test.Errorf("%s: %+v, %v; want %+v", leaf, got, parseHouseRuleNameError, want)
+		got, parseOwnRuleNameError := Naming.ParseOwnRuleName(leaf)
+		if parseOwnRuleNameError != nil || got != want {
+			test.Errorf("%s: %+v, %v; want %+v", leaf, got, parseOwnRuleNameError, want)
 		}
 	}
 	for leaf, because := range map[string]string{
@@ -70,10 +70,10 @@ func TestParseHouseRuleNameSplitsTheThreeParts(test *testing.T) {
 		"consistency-no-Print":         "is not a verb",
 		"consistency":                  "does not begin with a category",
 	} {
-		if _, parseHouseRuleNameError := Naming.ParseHouseRuleName(
+		if _, parseOwnRuleNameError := Naming.ParseOwnRuleName(
 			leaf,
-		); parseHouseRuleNameError == nil || !strings.Contains(parseHouseRuleNameError.Error(), because) {
-			test.Errorf("%s: %v; want an error saying it %s", leaf, parseHouseRuleNameError, because)
+		); parseOwnRuleNameError == nil || !strings.Contains(parseOwnRuleNameError.Error(), because) {
+			test.Errorf("%s: %v; want an error saying it %s", leaf, parseOwnRuleNameError, because)
 		}
 	}
 }
@@ -87,15 +87,15 @@ func TestALongerCategoryWinsOverItsPrefix(test *testing.T) {
 		Verbs:      []RuleNamingWord{{Name: "no", Definition: "d"}},
 		Categories: []RuleNamingWord{{Name: "react", Definition: "d"}, {Name: "react-hook", Definition: "d"}},
 	}
-	if got, parseHouseRuleNameError := naming.ParseHouseRuleName(
+	if got, parseOwnRuleNameError := naming.ParseOwnRuleName(
 		"react-no-anchor",
-	); parseHouseRuleNameError != nil || got.Category != "react" {
-		test.Fatalf("the shorter category's own name: %+v, %v", got, parseHouseRuleNameError)
+	); parseOwnRuleNameError != nil || got.Category != "react" {
+		test.Fatalf("the shorter category's own name: %+v, %v", got, parseOwnRuleNameError)
 	}
-	if got, parseHouseRuleNameError := naming.ParseHouseRuleName(
+	if got, parseOwnRuleNameError := naming.ParseOwnRuleName(
 		"react-hook-no-any-type",
-	); parseHouseRuleNameError != nil || got.Category != "react-hook" {
-		test.Errorf("react-hook-no-any-type: %+v, %v; want the category react-hook", got, parseHouseRuleNameError)
+	); parseOwnRuleNameError != nil || got.Category != "react-hook" {
+		test.Errorf("react-hook-no-any-type: %+v, %v; want the category react-hook", got, parseOwnRuleNameError)
 	}
 }
 

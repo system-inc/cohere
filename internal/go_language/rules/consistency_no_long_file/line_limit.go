@@ -42,7 +42,7 @@ func (limit *lineLimit) Loosens() bool {
 	return int(*limit) > defaultLimit
 }
 
-// HouseValue is the house limit as the max option spells it.
-func (limit *lineLimit) HouseValue() string {
+// StandardValue is the house limit as the max option spells it.
+func (limit *lineLimit) StandardValue() string {
 	return strconv.Itoa(defaultLimit)
 }

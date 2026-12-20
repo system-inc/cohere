@@ -13,7 +13,7 @@ import (
 func TestReleasingTheAnalyzedPackagesChangesNoResult(test *testing.T) {
 	test.Parallel()
 
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	kept, keptError := Run(ownLoad(test, "."), rules, Options{})
 	if keptError != nil {
 		test.Fatal(keptError)

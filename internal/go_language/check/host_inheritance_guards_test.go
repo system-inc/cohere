@@ -18,7 +18,7 @@ import (
 // at its package clause, as run, which a test may swap, does.
 func guardedRule(run func(pass *analysis.Pass) (any, error)) rule.Rule {
 	analyzer := &analysis.Analyzer{Name: "guarded", Doc: "reports each file it walks", Run: run}
-	guarded := houseRule(analyzer)
+	guarded := ownRule(analyzer)
 	// As the registry marks a syntax-only walk.
 	analyzer.Run = rule.SyntaxOnlyRun(guarded.Name, analyzer.Run)
 	return guarded

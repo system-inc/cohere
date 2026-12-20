@@ -61,7 +61,7 @@ func TestAHitIsNeverParsedAndAMissTypeChecksAgainstItsExportData(test *testing.T
 
 	root := loadedFixtures(test)
 	counts := &runCounts{}
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer), countedRule("countedExport", counts)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer), countedRule("countedExport", counts)}
 	caching := testCaching(test, rules)
 	cold := runWithSession(test, root, caching, rules)
 	if cold.loaded.FilesParsed != 2 || cold.result.Cache.Written != 2 {
@@ -111,7 +111,7 @@ func TestAStoredFactOnAnObjectTheExportDataLacksIsSkipped(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer)}
 	caching := testCaching(test, rules)
 	cold := runWithSession(test, root, caching, rules)
 	baseKey := sessionKey(test, cold.session, "example.com/fixture/base")
@@ -168,7 +168,7 @@ func TestAPackageWithALoadDiagnosticIsNeverSaved(test *testing.T) {
 			test.Fatalf("writing %s: %v", name, writeError)
 		}
 	}
-	rules := []rule.Rule{houseRule(quietAnalyzer)}
+	rules := []rule.Rule{ownRule(quietAnalyzer)}
 	caching := testCaching(test, rules)
 	ran := runWithSession(test, root, caching, rules)
 	if len(ran.loaded.Diagnostics) == 0 {
@@ -233,7 +233,7 @@ func TestAPackageStoredWithoutFactsMissesOnceARootImportsIt(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, unimportedFiles)
-	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer)}
 	caching := testCaching(test, rules)
 	first := runWithSession(test, root, caching, rules)
 	plainBase := func(session *CacheSession) *packages.Package {
@@ -285,7 +285,7 @@ func TestAnEntryWhoseExportDataIsGoneHasItsPackageCheckedFromSource(test *testin
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	directory := test.TempDir()
 	caching := cachingAt(directory, rules)
 	cold := runWithSession(test, root, caching, rules)
@@ -325,7 +325,7 @@ func TestAnEntryOfTheFormatBeforeRecordsIsAMiss(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	caching := testCaching(test, rules)
 	cold := runWithSession(test, root, caching, rules)
 	userKey := sessionKey(test, cold.session, "example.com/fixture/user")
@@ -360,7 +360,7 @@ func TestAnEntryOfTheFormatBeforeShallowExportDataIsAMiss(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	caching := testCaching(test, rules)
 	cold := runWithSession(test, root, caching, rules)
 	userKey := sessionKey(test, cold.session, "example.com/fixture/user")

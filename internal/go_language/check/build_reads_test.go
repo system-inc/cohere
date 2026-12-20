@@ -128,7 +128,7 @@ func TestAFindingNamingAnotherPackagesFileMarksItsPackageNever(test *testing.T) 
 	test.Parallel()
 
 	loaded, byPath := loadedBuildReads(test)
-	result, runError := Run(loaded.Packages, []rule.Rule{houseRule(declaredAtAnalyzer)},
+	result, runError := Run(loaded.Packages, []rule.Rule{ownRule(declaredAtAnalyzer)},
 		Options{Reads: loaded.Reads})
 	if runError != nil {
 		test.Fatal(runError)

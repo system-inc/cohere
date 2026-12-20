@@ -8,6 +8,6 @@ type Loosening interface {
 	// Loosens is whether the value set is looser than the house's.
 	Loosens() bool
 
-	// HouseValue is the house's value as an option would spell it, so a refusal can name what a setting loosens.
-	HouseValue() string
+	// StandardValue is the house's value as an option would spell it, so a refusal can name what a setting loosens.
+	StandardValue() string
 }

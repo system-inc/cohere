@@ -147,7 +147,7 @@ var reachProbeAnalyzer = &analysis.Analyzer{
 }
 
 // reachRules are the rules a capture test runs.
-var reachRules = []rule.Rule{houseRule(reachNilnessAnalyzer), houseRule(reachProbeAnalyzer)}
+var reachRules = []rule.Rule{ownRule(reachNilnessAnalyzer), ownRule(reachProbeAnalyzer)}
 
 // loadReach writes the reach workspace into a directory of the test's own and loads it.
 func loadReach(test *testing.T) []*packages.Package {
@@ -408,7 +408,7 @@ func TestTheCaptureMarksNoAnswerOfAKindThatDeclaresNoHook(test *testing.T) {
 	if initProbe.TypesAlone != nil {
 		test.Fatal("initProbe declares a hook, so the test holds nothing of a kind without one")
 	}
-	capture, alone := captureAlone(test, houseRule(initProbeAnalyzer))
+	capture, alone := captureAlone(test, ownRule(initProbeAnalyzer))
 	want := []string{"function_purity init marked", "init_probe init", "function_purity double"}
 	if got := markedNames(alone.Answers); !slices.Equal(got, want) {
 		test.Errorf("the package's answers are %q, want %q", got, want)
@@ -514,8 +514,8 @@ func TestTheCaptureHoldsNoPushedFactOfAFailedAction(test *testing.T) {
 	test.Parallel()
 	analyzed := loadReach(test)
 	failing := pushingAnalyzer("pushing_failed", true)
-	result, runError := Run(analyzed, []rule.Rule{houseRule(reachNilnessAnalyzer), houseRule(deprecated.Analyzer),
-		houseRule(failing)}, Options{FactReach: true, FactReachPresence: standing_presence.ReadPackage})
+	result, runError := Run(analyzed, []rule.Rule{ownRule(reachNilnessAnalyzer), ownRule(deprecated.Analyzer),
+		ownRule(failing)}, Options{FactReach: true, FactReachPresence: standing_presence.ReadPackage})
 	if runError != nil {
 		test.Fatalf("running with the capture: %v", runError)
 	}

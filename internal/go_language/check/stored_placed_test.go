@@ -129,7 +129,7 @@ func bottomFileOf(test *testing.T, loaded []*packages.Package) string {
 func TestAWholeEntryHoldsAnUnexportedFunctionsAnswerOfAnUnregisteredKindByPlace(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	loaded := placedModule(test, directory, "var _ = bottom.Double\n")
 	cold := runWithSession(test, directory, caching, rules)
@@ -155,7 +155,7 @@ func TestAWholeEntryHoldsAnUnexportedFunctionsAnswerOfAnUnregisteredKindByPlace(
 func TestAReloadedEntryKeepsThePlacedAnswersItHeld(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	runCached(test, placedModule(test, directory, "var _ = bottom.Double\n"), caching, rules)
 	session := NewCacheSession(caching, rules)
@@ -199,7 +199,7 @@ func TestAReloadedEntryKeepsThePlacedAnswersItHeld(test *testing.T) {
 func TestAnEntryWhosePlacedAnswersGrewAfterTheFirstWaveIsWrittenAgain(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	loaded := placedModule(test, directory, "func Use() int {\n\treturn bottom.Double(2)\n}\n")
 	cold := runWithSession(test, directory, caching, rules)
@@ -328,7 +328,7 @@ func TestPlacedAnswersByColumnCostFewerBytesAnAnswer(test *testing.T) {
 func TestAColdEntryReadsBackThePlacedAnswersItsRunHeld(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	placedModule(test, directory, "func Use() int {\n\treturn bottom.Double(2)\n}\n")
 	cold := runWithSession(test, directory, caching, rules)

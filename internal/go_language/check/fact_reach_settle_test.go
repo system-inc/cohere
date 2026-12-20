@@ -117,7 +117,7 @@ func TestRunRootsTheFactReachAnalyzerBesideTheRulesAndHandsBackItsResults(test *
 	test.Parallel()
 
 	// reachProbe's rule requires ctrlflow, without which a run settles nothing (settlingIn).
-	rules := []rule.Rule{houseRule(targetAnalyzer), packageClauseRule, houseRule(reachProbeAnalyzer)}
+	rules := []rule.Rule{ownRule(targetAnalyzer), packageClauseRule, ownRule(reachProbeAnalyzer)}
 	var runs atomic.Int32
 	without := runRules(test, Options{}, rules...)
 	with := runRules(test, Options{FactReachSettle: settlingAnalyzer("settling_live", &runs, false)}, rules...)
@@ -147,8 +147,8 @@ func TestTheFactReachAnalyzerChangesNoEntryAndNeverRunsOnARestoredPackage(test *
 
 	loadedFixtures(test)
 	counts := &runCounts{}
-	rules := []rule.Rule{countedRule("countedSettled", counts), houseRule(targetAnalyzer), packageClauseRule,
-		houseRule(markedAnalyzer), houseRule(reachProbeAnalyzer)}
+	rules := []rule.Rule{countedRule("countedSettled", counts), ownRule(targetAnalyzer), packageClauseRule,
+		ownRule(markedAnalyzer), ownRule(reachProbeAnalyzer)}
 	plainDirectory, settledDirectory := test.TempDir(), test.TempDir()
 	plainCaching, settledCaching := cachingAt(plainDirectory, rules), cachingAt(settledDirectory, rules)
 	var runs atomic.Int32
@@ -211,10 +211,10 @@ func TestStandingFactsRunsPrintfForItselfAndChangesNoEntry(test *testing.T) {
 		test.Run(each.name, func(test *testing.T) {
 			test.Parallel()
 			counts := &runCounts{}
-			rules := []rule.Rule{countedRule("countedStanding", counts), houseRule(targetAnalyzer),
-				packageClauseRule, houseRule(markedAnalyzer)}
+			rules := []rule.Rule{countedRule("countedStanding", counts), ownRule(targetAnalyzer),
+				packageClauseRule, ownRule(markedAnalyzer)}
 			if each.ctrlflow {
-				rules = append(rules, houseRule(reachProbeAnalyzer))
+				rules = append(rules, ownRule(reachProbeAnalyzer))
 			}
 			ranCtrlflow := false
 			for _, enabled := range rules {
@@ -272,7 +272,7 @@ func TestTheFactReachAnalyzerFailingIsNoCrashOfTheRun(test *testing.T) {
 	test.Parallel()
 
 	loadedFixtures(test)
-	rules := []rule.Rule{houseRule(targetAnalyzer), packageClauseRule, houseRule(reachProbeAnalyzer)}
+	rules := []rule.Rule{ownRule(targetAnalyzer), packageClauseRule, ownRule(reachProbeAnalyzer)}
 	var runs atomic.Int32
 	analyzed := ownLoad(test, ".")
 	failed, runError := Run(analyzed, rules, Options{Cache: NewCacheSession(testCaching(test, rules), rules),
