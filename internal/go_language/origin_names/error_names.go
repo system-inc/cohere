@@ -105,7 +105,7 @@ func defaultErrorName(functionName string, words Vocabulary) (string, string) {
 			// A plain first word lowers whole, initialism or not: `HTTPGet` is `httpGet`.
 			word = lowered
 		default:
-			word = HouseCased(word, index)
+			word = WordCased(word, index)
 		}
 		builder.WriteString(word)
 		lastWord = strings.ToLower(CamelWords(word)[len(CamelWords(word))-1])

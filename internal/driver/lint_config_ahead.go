@@ -30,7 +30,7 @@ type lintConfigAhead struct {
 // startLintConfigAhead begins reading the config and returns at once, or returns nil when the config can only be
 // read with the program built.
 func startLintConfigAhead(location projectLocation) *lintConfigAhead {
-	if usesHouseSets(location) {
+	if usesDetectedSets(location) {
 		return nil
 	}
 	ahead := &lintConfigAhead{done: make(chan struct{})}

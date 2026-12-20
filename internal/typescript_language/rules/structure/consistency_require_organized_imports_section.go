@@ -187,7 +187,7 @@ func classifyDeclarations(
 	importDeclarations []*ast.Node,
 	sectionStart int,
 	descriptionBlock *comments.Comment,
-	houseAliases imports.HouseAliases,
+	pathAliases imports.PathAliases,
 ) []classifiedImport {
 	classified := make([]classifiedImport, 0, len(importDeclarations))
 
@@ -217,7 +217,7 @@ func classifyDeclarations(
 
 		classifiedImport := classifiedImport{
 			source:       source,
-			heading:      houseAliases.HeadingOf(source),
+			heading:      pathAliases.HeadingOf(source),
 			text:         fullText,
 			isSideEffect: isSideEffectImport(declaration),
 			statement:    statement,
@@ -460,8 +460,8 @@ func canonicalBlocks(classified []classifiedImport, headings []string) ([]sectio
 
 // runBlocks lays out one run between barriers: a block per heading that holds any of its statements, in
 // `headings`, each sorted. An import merged into another of its module renders inside that one's statement
-// rather than on its own. Every import is placed, because every heading HouseAliases.HeadingOf answers is in
-// HouseAliases.Headings.
+// rather than on its own. Every import is placed, because every heading PathAliases.HeadingOf answers is in
+// PathAliases.Headings.
 func runBlocks(classified []classifiedImport, plan mergePlan, headings []string, run []int) []sectionBlock {
 	grouped := map[string][]int{}
 	for _, index := range run {

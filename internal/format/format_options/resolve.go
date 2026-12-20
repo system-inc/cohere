@@ -71,12 +71,12 @@ type Resolution struct {
 	// Prettier's own defaults apply. The files it extends may have written some of them.
 	Source string
 
-	// HouseIgnore is the format block's `ignore` list: paths no repository formats, written once in the
+	// FormatIgnore is the format block's `ignore` list: paths no repository formats, written once in the
 	// Nexus tier beside the options. Each pattern reads as a line of an ignore file does. Declared says
 	// the block has the key at all, which is what retires Structure's PrettierIgnoreDefaults and a
 	// project's .prettierignore: once the house list exists, the old files may only agree with it.
-	HouseIgnore         []string
-	HouseIgnoreDeclared bool
+	FormatIgnore         []string
+	FormatIgnoreDeclared bool
 
 	// IgnorePatterns is the chain's `ignorePatterns`, the base's first, the one list lint and the format
 	// walk share. Its globs are relative to Source's directory, as lint reads them.
@@ -263,10 +263,10 @@ func resolveChain(path string) (Resolution, error) {
 			return Resolution{}, blockResolutionError
 		}
 	} else {
-		var houseResolutionError error
-		resolution, houseResolutionError = houseResolution()
-		if houseResolutionError != nil {
-			return Resolution{}, houseResolutionError
+		var standardResolutionError error
+		resolution, standardResolutionError = standardResolution()
+		if standardResolutionError != nil {
+			return Resolution{}, standardResolutionError
 		}
 		// SourcesOf lists the project's own file first and each base after the file that extends it, so the
 		// first block found is the most derived.
@@ -279,8 +279,8 @@ func resolveChain(path string) (Resolution, error) {
 				return Resolution{}, blockResolutionError
 			}
 			resolution.Options = own.Options
-			if own.HouseIgnoreDeclared {
-				resolution.HouseIgnore = own.HouseIgnore
+			if own.FormatIgnoreDeclared {
+				resolution.FormatIgnore = own.FormatIgnore
 			}
 			break
 		}
@@ -295,19 +295,19 @@ func resolveChain(path string) (Resolution, error) {
 	return resolution, nil
 }
 
-// HouseOptions are the house format's options, what zero config formats with, for a program that writes files a
-// format check reads and has no directory of its own to resolve them from: a generator (see native.FormatHouse).
-func HouseOptions() (Options, error) {
-	resolution, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		return Options{}, houseResolutionError
+// StandardOptions are the house format's options, what zero config formats with, for a program that writes files a
+// format check reads and has no directory of its own to resolve them from: a generator (see native.FormatStandard).
+func StandardOptions() (Options, error) {
+	resolution, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		return Options{}, standardResolutionError
 	}
 	return resolution.Options, nil
 }
 
-// houseResolution is the house format and ignore list, from the block cohere:typescript carries: what
+// standardResolution is the house format and ignore list, from the block cohere:typescript carries: what
 // zero config formats with. It names no Source, since no settings file chose it.
-func houseResolution() (Resolution, error) {
+func standardResolution() (Resolution, error) {
 	contents, sourceContentsError := settings_chain.SourceContents(NexusTierSetName)
 	if sourceContentsError != nil {
 		return Resolution{}, sourceContentsError
@@ -329,7 +329,7 @@ func houseResolution() (Resolution, error) {
 	}
 	// The house always declares its list, an empty one included, so the walk never treats zero config as
 	// a chain that forgot to say.
-	resolution.HouseIgnoreDeclared = true
+	resolution.FormatIgnoreDeclared = true
 	return resolution, nil
 }
 
@@ -346,14 +346,14 @@ func blockResolution(source string, block json.RawMessage) (Resolution, error) {
 		return Resolution{}, fmt.Errorf("%s: the \"format\" block is not a JSON object: %w", source, decodeError)
 	}
 	if raw, present := keys["ignore"]; present {
-		if decodeError := json.Unmarshal(raw, &resolution.HouseIgnore); decodeError != nil {
+		if decodeError := json.Unmarshal(raw, &resolution.FormatIgnore); decodeError != nil {
 			return Resolution{}, fmt.Errorf(
 				"%s: the format block's \"ignore\" is not a list of patterns: %w",
 				source,
 				decodeError,
 			)
 		}
-		resolution.HouseIgnoreDeclared = true
+		resolution.FormatIgnoreDeclared = true
 	}
 	return resolution, nil
 }

@@ -295,12 +295,12 @@ func newWalkerGovernedBy(
 	}
 	enumeration.IgnoredByLayer[GitignoreLayer] = 0
 	var layers []ignoreLayer
-	if resolution.HouseIgnoreDeclared {
-		house, compilePatternsError := gitignore.CompilePatterns(resolution.HouseIgnore, HouseIgnoreLayer)
+	if resolution.FormatIgnoreDeclared {
+		formatIgnore, compilePatternsError := gitignore.CompilePatterns(resolution.FormatIgnore, FormatIgnoreLayer)
 		if compilePatternsError != nil {
 			return failed, compilePatternsError
 		}
-		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
+		layers = append(layers, ignoreLayer{name: FormatIgnoreLayer, lines: formatIgnore})
 	}
 	// The settings governing a directory are never above its repository's root (format_options' resolver stops there),
 	// so their ignorePatterns always describe this tree.

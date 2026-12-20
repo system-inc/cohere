@@ -12,7 +12,7 @@ import (
 // characters, no area, or an area that names no folder or top-level file in the tree, with the one it likely meant.
 // A merge needs no area but is held to the length. A branch that names no task, or two, is refused unless one is
 // given, and several commits need a message. The integrate job's preflight reads them so (integrateJobPreflight).
-func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
+func TestALandingRefusesSubjectsWeDoNotWrite(test *testing.T) {
 	test.Parallel()
 	// subjectOf is the landing's subject as the preflight makes it from what the worktree brings onto main, or the
 	// first refusal.

@@ -210,7 +210,7 @@ func rulesByPackage(
 
 // registryWiring are the rules the registry's tables wire from each rule package, read from root's syntax, this
 // package as loaded: each entry of ports, by the packages its value names, its rules those registered runs with the
-// entry's analyzer; and each element of House's list, by the packages it names, its rule the one House returns there.
+// entry's analyzer; and each element of Own's list, by the packages it names, its rule the one Own returns there.
 // A table the registry no longer spells this way fails, so the guard never reads it as wiring nothing.
 func registryWiring(root *packages.Package, registered []rule.Rule) (map[string][]string, []string) {
 	wired := map[string][]string{}
@@ -228,7 +228,7 @@ func registryWiring(root *packages.Package, registered []rule.Rule) (map[string]
 			return true
 		})
 	}
-	readPorts, readHouse := false, false
+	readPorts, readOwn := false, false
 	for _, file := range root.Syntax {
 		for _, declaration := range file.Decls {
 			switch declaration := declaration.(type) {
@@ -260,22 +260,22 @@ func registryWiring(root *packages.Package, registered []rule.Rule) (map[string]
 					}
 				}
 			case *ast.FuncDecl:
-				if declaration.Name.Name != "House" || declaration.Recv != nil || declaration.Body == nil {
+				if declaration.Name.Name != "Own" || declaration.Recv != nil || declaration.Body == nil {
 					continue
 				}
-				house := House()
+				own := Own()
 				for _, statement := range declaration.Body.List {
 					returned, isReturn := statement.(*ast.ReturnStmt)
 					if !isReturn || len(returned.Results) != 1 {
 						continue
 					}
 					list, isList := returned.Results[0].(*ast.CompositeLit)
-					if !isList || len(list.Elts) != len(house) {
+					if !isList || len(list.Elts) != len(own) {
 						continue
 					}
-					readHouse = true
+					readOwn = true
 					for index, element := range list.Elts {
-						add(element, house[index].Name)
+						add(element, own[index].Name)
 					}
 				}
 			}
@@ -285,8 +285,8 @@ func registryWiring(root *packages.Package, registered []rule.Rule) (map[string]
 		problems = append(problems, "the registry's ports table is no `var ports = map[string]port{...}`, so the "+
 			"guard cannot tell which rule package holds each port's code")
 	}
-	if !readHouse {
-		problems = append(problems, "House returns no list of one element per house rule, so the guard cannot tell "+
+	if !readOwn {
+		problems = append(problems, "Own returns no list of one element per house rule, so the guard cannot tell "+
 			"which rule package holds each house rule's code")
 	}
 	return wired, problems

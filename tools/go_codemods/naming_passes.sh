@@ -5,12 +5,12 @@
 # fails unless it type-checks with every identifier matching. Running it on a tree that already has the names
 # changes nothing. The last pass, octal_prefix, renames nothing: it writes each legacy octal literal, `0644`, as
 # `0o644`, the literals cohere-go/consistency-require-octal-prefix flags, through the same proof, with every literal
-# of a rewritten file holding the constant value it held before. `--only "$(house_names.sh --count)"` runs it alone.
+# of a rewritten file holding the constant value it held before. `--only "$(naming_passes.sh --count)"` runs it alone.
 #
 # Usage, from the root of a cohere worktree:
-#   tools/go_codemods/house_names.sh [--root <path>] [--only <n>] [--rename-library-exports <package,package>]
+#   tools/go_codemods/naming_passes.sh [--root <path>] [--only <n>] [--rename-library-exports <package,package>]
 #                                    [--package <directory>]
-#   tools/go_codemods/house_names.sh --count    prints how many passes there are, for a caller running them by --only
+#   tools/go_codemods/naming_passes.sh --count    prints how many passes there are, for a caller running them by --only
 #
 # With no --root the passes run over the cohere worktree itself. With --root they are built from the cohere worktree
 # the script runs in and run over the Go workspace at that path, another repository with a go.work of its own: every
@@ -46,37 +46,37 @@ passes=(test_names error_names context_names receiver_names word_names loop_name
 	'word_names -global -tag-encoded-fields -rename-owned-spellings' octal_prefix)
 
 if [[ ! -f go.work || ! -d tools/go_codemods/command ]]; then
-	echo "house_names: run this from the root of a cohere worktree (no go.work or tools/go_codemods here)" >&2
+	echo "naming_passes: run this from the root of a cohere worktree (no go.work or tools/go_codemods here)" >&2
 	exit 2
 fi
 root=$(pwd -P)
 only=0
 libraryExports=modules/static_single_assignment,modules/mutation_aliasing
 libraryExportsGiven=0
-usage="usage: house_names.sh [--root <path>] [--only <n>] [--rename-library-exports <package,package>]"
+usage="usage: naming_passes.sh [--root <path>] [--only <n>] [--rename-library-exports <package,package>]"
 usage+=" [--package <directory>] | --count"
 package=
 while (( $# > 0 )); do
 	case $1 in
 		--root)
 			# The path as an absolute one with its links resolved, so it compares with the cohere worktree's own.
-			root=$(cd "$2" 2>/dev/null && pwd -P) || { echo "house_names: no directory at $2" >&2; exit 2; }
+			root=$(cd "$2" 2>/dev/null && pwd -P) || { echo "naming_passes: no directory at $2" >&2; exit 2; }
 			shift 2
 			;;
 		--only) only=$2; shift 2 ;;
 		--package) package=$2; shift 2 ;;
 		--count) echo "${#passes[@]}"; exit 0 ;;
 		--rename-library-exports) libraryExports=$2; libraryExportsGiven=1; shift 2 ;;
-		*) echo "house_names: unknown argument $1; $usage" >&2; exit 2 ;;
+		*) echo "naming_passes: unknown argument $1; $usage" >&2; exit 2 ;;
 	esac
 done
 cohere=$(pwd -P)
 if [[ ! -f $root/go.work ]]; then
-	echo "house_names: $root holds no go.work, which every pass reads its packages from" >&2
+	echo "naming_passes: $root holds no go.work, which every pass reads its packages from" >&2
 	exit 2
 fi
 if [[ ! $only =~ ^[0-9]+$ ]] || (( only > ${#passes[@]} )); then
-	echo "house_names: --only takes a pass number from 1 to ${#passes[@]}, not $only" >&2
+	echo "naming_passes: --only takes a pass number from 1 to ${#passes[@]}, not $only" >&2
 	exit 2
 fi
 # cohere's own library list names nothing in another repository, so over one only a list given for it applies.
@@ -104,7 +104,7 @@ if [[ -n $package ]]; then
 	package=${package%/}
 	package=${package#./}
 	if ! git -C "$root" ls-files -- "$package/*.go" | grep -q -v "^$package/.*/"; then
-		echo "house_names: --package $package names no directory of tracked Go files under $root" >&2
+		echo "naming_passes: --package $package names no directory of tracked Go files under $root" >&2
 		exit 2
 	fi
 	while read -r skip; do
@@ -152,7 +152,7 @@ for specification in "${passes[@]}" line_wrap; do
 	commands+="$command "
 	if ! go run ./command/steward build -buildvcs=false -o "$binaries/$command" "./tools/go_codemods/command/$command"
 	then
-		echo "house_names: building $command failed; stopping" >&2
+		echo "naming_passes: building $command failed; stopping" >&2
 		exit 3
 	fi
 done
@@ -174,15 +174,15 @@ for specification in "${selected[@]}"; do
 	read -r -a flags <<< "${specification#"$pass"}"
 	# One whole-workspace load at a time on this machine: the loads are several gigabytes each.
 	while loadRunning; do
-		echo "house_names: waiting for another load to finish before $pass" >&2
+		echo "naming_passes: waiting for another load to finish before $pass" >&2
 		sleep 30
 	done
-	echo "house_names: $pass ${flags[*]}"
+	echo "naming_passes: $pass ${flags[*]}"
 	go run ./command/steward exec -- "$binaries/$pass" -root "$root" "${flags[@]}" "${skips[@]}" 2>&1 \
 		| grep -E '^(proposals|candidates|accepted|rejected|wrote|reloaded|re-verification)|package errors|mismatch'
 	exitCode=${PIPESTATUS[0]}
 	if (( exitCode != 0 )); then
-		echo "house_names: $pass exited $exitCode; stopping. Read its output by running it alone:" >&2
+		echo "naming_passes: $pass exited $exitCode; stopping. Read its output by running it alone:" >&2
 		echo "  go run ./command/steward exec -- <a build of tools/go_codemods/command/$pass> -root $root" \
 			"${flags[*]} ${skips[*]}" >&2
 		exit "$exitCode"
@@ -195,9 +195,9 @@ done
 changed=0
 while read -r file; do
 	[[ -z $file ]] && continue
-	"$binaries/line_wrap" -w "$root/$file" || { echo "house_names: line_wrap refused $file; stopping" >&2; exit 4; }
+	"$binaries/line_wrap" -w "$root/$file" || { echo "naming_passes: line_wrap refused $file; stopping" >&2; exit 4; }
 	changed=$(( changed + 1 ))
 done < <(git -C "$root" diff --name-only -- '*.go')
-echo "house_names: wrapped $changed changed files"
+echo "naming_passes: wrapped $changed changed files"
 joined=$(printf '%s, ' "${selected[@]}")
-echo "house_names: done (${joined%, })"
+echo "naming_passes: done (${joined%, })"

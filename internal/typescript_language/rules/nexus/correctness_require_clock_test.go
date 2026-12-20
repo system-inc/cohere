@@ -388,10 +388,10 @@ func clockImportCases() []clockImportCase {
 	}
 }
 
-// TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
+// TestCorrectnessRequireClockWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where the house's
 // import rules want it, the organized rendering and the order of named imports accept the fixed file, and the fixed
 // program type-checks.
-func TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireClockWritesTheImportWhereTheImportRulesOrderIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range clockImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {

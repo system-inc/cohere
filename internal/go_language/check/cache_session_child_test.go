@@ -63,7 +63,7 @@ func runSessionChild(request string) error {
 			return fmt.Errorf("encoding the preamble: %w", encodeError)
 		}
 	}
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	session := NewCacheSession(cachingAt(asked.Store, rules), rules)
 	loaded, loadError := load.PackagesCached(asked.Root, []string{"./..."}, []string{"GOWORK=off"}, nil,
 		load.Caching{Restorer: session, Listings: session})

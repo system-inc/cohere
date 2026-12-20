@@ -18,7 +18,7 @@ import (
 // standingRule is a house rule named for name whose analyzer keys a slot of the host's entries and never runs: a
 // package's standing bodies read the slot alone.
 func standingRule(name string) rule.Rule {
-	return houseRule(&analysis.Analyzer{Name: name, Doc: "keys a slot of a hand built entry"})
+	return ownRule(&analysis.Analyzer{Name: name, Doc: "keys a slot of a hand built entry"})
 }
 
 // neverStands is a build's judgment under which no function stands, for a test that never asks.

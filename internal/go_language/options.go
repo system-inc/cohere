@@ -64,7 +64,7 @@ func configureRules(ruleSettings settings.Settings, registered []rule.Rule) erro
 			if _, hasDeparture := ruleSettings.Departures[name]; !hasDeparture {
 				return fmt.Errorf("configuring %s: option %q of %s loosens the house's %s, so the go block must state "+
 					"a departure for %s under \"departures\" with the reason the project loosens it",
-					name, option, text, loosening.HouseValue(), name)
+					name, option, text, loosening.StandardValue(), name)
 			}
 		}
 	}

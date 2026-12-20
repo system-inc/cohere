@@ -177,9 +177,9 @@ func plantStaleExample(test *testing.T, root string) string {
 	}
 	path := documentation_data.ExamplePath(planted.Rule)
 	// In the house format, as the generator writes an example, so the only thing stale about it is its case.
-	formatted, formatHouseError := native.FormatHouse(path, append(encoded, '\n'))
-	if formatHouseError != nil {
-		test.Fatal(formatHouseError)
+	formatted, formatStandardError := native.FormatStandard(path, append(encoded, '\n'))
+	if formatStandardError != nil {
+		test.Fatal(formatStandardError)
 	}
 	if writeError := os.WriteFile(filepath.Join(root, path), formatted, 0o644); writeError != nil {
 		test.Fatal(writeError)

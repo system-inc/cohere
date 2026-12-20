@@ -204,7 +204,7 @@ func TestADeadEntryIsFoundWhereItIsWritten(test *testing.T) {
 // The rule's name is the house scheme's (policy/RuleNaming.json), so it reads like every rule cohere writes.
 func TestTheDeadIgnoreRuleIsNamedByTheScheme(test *testing.T) {
 	test.Parallel()
-	if _, parseError := policy.Naming.ParseHouseRuleName(unusedIgnoreRule); parseError != nil {
+	if _, parseError := policy.Naming.ParseOwnRuleName(unusedIgnoreRule); parseError != nil {
 		test.Error(parseError)
 	}
 }

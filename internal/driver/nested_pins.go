@@ -151,7 +151,8 @@ func probeLoadError(path string, loadError error) error {
 // enclosingIgnoreOf is the ignore of the run's settings, or of a nested repository enclosing the one whose settings
 // file is governing, that takes probePath, outermost first, as `ignore pattern "library/**" in Cohere.ts`, empty when
 // none does. The run's own settings refuse as the lint's load refuses them, an unmet pin among them; an enclosing
-// nested repository's are loaded as the lint loads them, never refused for their pin (LoadNestedFor, LoadNestedHouse).
+// nested repository's are loaded as the lint loads them, never refused for their pin (LoadNestedFor,
+// LoadNestedDetectedSets).
 func enclosingIgnoreOf(location projectLocation, governing string, probePath string) (string, error) {
 	resolver := settings_file.NewGoverningResolver(location.Root)
 	root, rootError := resolver.For(location.Root)
@@ -194,12 +195,12 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 // repository's, whose unmet pin is kept rather than refused.
 func loadEnclosingSettings(location projectLocation, nested bool) (*settings.Configuration, error) {
 	switch {
-	case usesHouseSets(location) && nested:
-		return settings.LoadNestedHouse(location.LintConfigFileName, location.Root, location.EnclosingRoot,
-			registeredRuleNames(), settings.HouseDetection{})
-	case usesHouseSets(location):
-		return settings.LoadHouse(location.LintConfigFileName, location.Root, location.EnclosingRoot,
-			registeredRuleNames(), settings.HouseDetection{})
+	case usesDetectedSets(location) && nested:
+		return settings.LoadNestedDetectedSets(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames(), settings.DetectedSets{})
+	case usesDetectedSets(location):
+		return settings.LoadDetectedSets(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames(), settings.DetectedSets{})
 	case nested:
 		return settings.LoadNestedFor(location.LintConfigFileName, location.Root, location.EnclosingRoot,
 			registeredRuleNames())

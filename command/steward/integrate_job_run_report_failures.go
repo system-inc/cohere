@@ -132,11 +132,11 @@ func partsFailures(parts []testPart) []failingRun {
 // and the first failure, nil when none failed, with its lines naming where it failed (reportFailureLines) and how
 // many of those held a house path and were left out.
 type checkRead struct {
-	failing          []failingRun
-	failedTests      []string
-	first            *reportFailure
-	firstLines       []string
-	firstLinesHoused int
+	failing                    []failingRun
+	failedTests                []string
+	first                      *reportFailure
+	firstLines                 []string
+	firstLinesWithMachinePaths int
 	// unnamedPackages are packages that failed in a check no part of failures can name, the Swift tests', counted in
 	// packages and failuresMore.
 	unnamedPackages []string
@@ -158,7 +158,8 @@ func (job *integrateJobRun) readChecks() checkRead {
 		read.failing = append(read.failing, one.failing...)
 		read.failedTests = append(read.failedTests, one.failedTests...)
 		if read.first == nil {
-			read.first, read.firstLines, read.firstLinesHoused = one.first, one.firstLines, one.firstLinesHoused
+			read.first, read.firstLines = one.first, one.firstLines
+			read.firstLinesWithMachinePaths = one.firstLinesWithMachinePaths
 		}
 	}
 	// The Swift tests run last among the checks, and print Swift Testing's and XCTest's lines, not go test's.
@@ -167,7 +168,8 @@ func (job *integrateJobRun) readChecks() checkRead {
 		read.failedTests = append(read.failedTests, swift.failedTests...)
 		read.unnamedPackages = append(read.unnamedPackages, swift.unnamedPackages...)
 		if read.first == nil {
-			read.first, read.firstLines, read.firstLinesHoused = swift.first, swift.firstLines, swift.firstLinesHoused
+			read.first, read.firstLines = swift.first, swift.firstLines
+			read.firstLinesWithMachinePaths = swift.firstLinesWithMachinePaths
 		}
 	}
 	return read
@@ -236,13 +238,13 @@ func readCheckFailures(output []byte, check string) checkRead {
 				// A package that failed with no test failing is a build that failed, or a binary that died outside its
 				// tests, as the tests step reads one.
 				read.first = &reportFailure{Package: importPath, Message: reportMessage(packageOutput)}
-				read.firstLines, read.firstLinesHoused = reportFailureLines(packageOutput)
+				read.firstLines, read.firstLinesWithMachinePaths = reportFailureLines(packageOutput)
 				if len(read.firstLines) == 0 {
-					read.firstLines, read.firstLinesHoused = reportTailLines(packageOutput)
+					read.firstLines, read.firstLinesWithMachinePaths = reportTailLines(packageOutput)
 				}
 				if firstTest != "" {
 					read.first = testFailure(importPath, firstTest, testOutput[firstTest])
-					read.firstLines, read.firstLinesHoused = reportFailureLines(testOutput[firstTest])
+					read.firstLines, read.firstLinesWithMachinePaths = reportFailureLines(testOutput[firstTest])
 				}
 			}
 			ended()
@@ -271,25 +273,25 @@ func testResultName(trimmed string) string {
 // reportFailureLines are the lines of output, a failure's, that name where it failed, `<file>.go:<line>: <message>`
 // or a compiler's and go vet's `<file>.go:<line>:<column>: <message>` (reportFailureLocation), in order: schema 7's
 // firstFailure.lines. Each is trimmed of its indent and cut to reportTextBounds.line, at most reportFailureLinesMost
-// are kept, and a line holding a house path is left out, as each of a run's texts is (holdsHousePath), and counted.
+// are kept, and a line holding a house path is left out, as each of a run's texts is (holdsMachinePath), and counted.
 func reportFailureLines(output []string) ([]string, int) {
-	lines, housed := []string{}, 0
+	lines, withMachinePaths := []string{}, 0
 	for _, chunk := range output {
 		for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
 			if len(lines) == reportFailureLinesMost {
-				return lines, housed
+				return lines, withMachinePaths
 			}
 			if !reportFailureLocation.MatchString(line) {
 				continue
 			}
-			if holdsHousePath(line) {
-				housed++
+			if holdsMachinePath(line) {
+				withMachinePaths++
 				continue
 			}
 			lines = append(lines, cutText(strings.TrimSpace(line), reportTextBounds.line))
 		}
 	}
-	return lines, housed
+	return lines, withMachinePaths
 }
 
 // reportTailLines are the last lines of output, what a step or a check printed and said, at most
@@ -309,16 +311,16 @@ func reportTailLines(output []string) ([]string, int) {
 		}
 	}
 	// Read from the end, so the lines left out for a house path are those among the last, the ones the tail held.
-	lines, housed := []string{}, 0
+	lines, withMachinePaths := []string{}, 0
 	for index := len(kept) - 1; index >= 0 && len(lines) < reportFailureLinesMost; index-- {
-		if holdsHousePath(kept[index]) {
-			housed++
+		if holdsMachinePath(kept[index]) {
+			withMachinePaths++
 			continue
 		}
 		lines = append(lines, cutText(kept[index], reportTextBounds.line))
 	}
 	slices.Reverse(lines)
-	return lines, housed
+	return lines, withMachinePaths
 }
 
 // stepFailure is the first failure of a red whose failing step, failed, named no failing test, with its lines and how
@@ -331,12 +333,12 @@ func (job *integrateJobRun) stepFailure(failed reportFailedStep) (*reportFailure
 	}
 	switch failed.Check {
 	case "selfCheck":
-		if failure, lines, housed := job.selfCheckFailure(); failure != nil {
-			return failure, lines, housed
+		if failure, lines, withMachinePaths := job.selfCheckFailure(); failure != nil {
+			return failure, lines, withMachinePaths
 		}
 	case "vet":
-		if failure, lines, housed := job.vetFailure(); failure != nil {
-			return failure, lines, housed
+		if failure, lines, withMachinePaths := job.vetFailure(); failure != nil {
+			return failure, lines, withMachinePaths
 		}
 	}
 	return job.stepTail(failed)
@@ -367,8 +369,8 @@ func (job *integrateJobRun) stepTail(failed reportFailedStep) (*reportFailure, [
 			message = refusal
 		}
 	}
-	lines, housed := reportTailLines([]string{string(output)})
-	return &reportFailure{Message: message}, lines, housed
+	lines, withMachinePaths := reportTailLines([]string{string(output)})
+	return &reportFailure{Message: message}, lines, withMachinePaths
 }
 
 // stepRefusalPrefix opens each line a step says of itself on the job's errors stream, its refusal among them.
@@ -376,9 +378,9 @@ const stepRefusalPrefix = "steward: "
 
 // stepRefusal is the sentence a step refused with: the last line of output, what the step said of itself, that opens
 // with stepRefusalPrefix, the prefix dropped, its words joined by single spaces. A public comment never says a house
-// path (holdsHousePath), and a refusal often names one, a store or a tree the job copied, so each word holding one is
-// said as `…/` and its last element (housePathWord) and the rest of the sentence is kept: a pin no store holds still
-// says which store it looked in. It is empty when the step said none, and when a house path is left even so.
+// path (holdsMachinePath), and a refusal often names one, a store or a tree the job copied, so each word holding one
+// is said as `…/` and its last element (machinePathWord) and the rest of the sentence is kept: a pin no store holds
+// still says which store it looked in. It is empty when the step said none, and when a house path is left even so.
 func stepRefusal(output []byte) string {
 	lines := strings.Split(string(output), "\n")
 	for index := len(lines) - 1; index >= 0; index-- {
@@ -388,11 +390,11 @@ func stepRefusal(output []byte) string {
 		}
 		words := strings.Fields(refusal)
 		for place, word := range words {
-			if holdsHousePath(word) {
-				words[place] = housePathWord(word)
+			if holdsMachinePath(word) {
+				words[place] = machinePathWord(word)
 			}
 		}
-		if sentence := strings.Join(words, " "); !holdsHousePath(sentence) {
+		if sentence := strings.Join(words, " "); !holdsMachinePath(sentence) {
 			return sentence
 		}
 		return ""
@@ -400,10 +402,10 @@ func stepRefusal(output []byte) string {
 	return ""
 }
 
-// housePathWord is word, a word of a sentence holding a house path, as `…/` and its last element, what follows the
+// machinePathWord is word, a word of a sentence holding a house path, as `…/` and its last element, what follows the
 // last slash past any that end it, so `/opt/loom-mirrors/history/TypeScript.git/objects` reads `…/objects` and the
 // punctuation after it stays.
-func housePathWord(word string) string {
+func machinePathWord(word string) string {
 	trimmed := strings.TrimRight(word, "/")
 	return "…/" + trimmed[strings.LastIndex(trimmed, "/")+1:]
 }
@@ -452,7 +454,7 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 			failure.Line = findings[0].Line
 		}
 	}
-	lines, housed := []string{}, 0
+	lines, withMachinePaths := []string{}, 0
 	for index, finding := range findings {
 		if len(lines) == reportFailureLinesMost {
 			job.say("firstFailure's lines leave out the last %d of cohere's %d findings: the report holds the first %d",
@@ -469,14 +471,14 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 			// A path outside the tree is said as cohere gave it, so one under a house is left out below.
 			line = fmt.Sprintf("%s:%d:%d: %s", finding.Path, finding.Line, finding.Column, line)
 		}
-		if holdsHousePath(line) {
-			housed++
+		if holdsMachinePath(line) {
+			withMachinePaths++
 			continue
 		}
 		lines = append(lines, endedWith(line,
 			changed.lineEnd(file, finding.Line, slices.Contains(wholeFileRules, finding.Rule)), reportTextBounds.line))
 	}
-	return failure, lines, housed
+	return failure, lines, withMachinePaths
 }
 
 // findingFile is path, a finding's, which cohere names absolute, slash-separated below tree, the job's, read against
@@ -512,7 +514,7 @@ func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 	}
 	for _, line := range output {
 		found := reportFailureLocation.FindStringSubmatch(line)
-		if found == nil || holdsHousePath(line) {
+		if found == nil || holdsMachinePath(line) {
 			continue
 		}
 		failure := &reportFailure{Package: filepath.ToSlash(filepath.Dir(found[1])), File: found[1]}
@@ -524,7 +526,7 @@ func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 		changed := job.mergeChangedLines()
 		failure.Message = endedWith(strings.TrimSpace(line[len(found[0]):]),
 			changed.messageEnd(failure.File, failure.Line, false), reportTextBounds.message)
-		lines, housed := reportFailureLines(output)
+		lines, withMachinePaths := reportFailureLines(output)
 		for index, place := range lines {
 			if placed := reportFailureLocation.FindStringSubmatch(place); placed != nil {
 				// Ignored: as the first place's line is.
@@ -532,7 +534,7 @@ func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 				lines[index] = endedWith(place, changed.lineEnd(placed[1], number, false), reportTextBounds.line)
 			}
 		}
-		return failure, lines, housed
+		return failure, lines, withMachinePaths
 	}
 	return nil, nil, 0
 }
@@ -578,7 +580,7 @@ func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackag
 // reportFailureNamesTest reports whether a failure may name test, a failing test's name, as Loom's reader takes one:
 // within reportFailureTestPattern, holding no `://` and no house path.
 func reportFailureNamesTest(test string) bool {
-	return reportFailureTestPattern.MatchString(test) && !strings.Contains(test, "://") && !holdsHousePath(test)
+	return reportFailureTestPattern.MatchString(test) && !strings.Contains(test, "://") && !holdsMachinePath(test)
 }
 
 // mergeChangedLines are the lines the job's merge changes (readChangedLines), so a red's line says whether this pull

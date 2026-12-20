@@ -91,9 +91,9 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 		}},
 		{name: "the house's mirror alone holds the tag", moveTag: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
-			house := filepath.Join(fixture.house, "cohere.git")
-			fixture.git(fixture.repository, "init", "-q", "--bare", house)
-			fixture.tagReference(house, fixture.reference)
+			macMirror := filepath.Join(fixture.macMirrors, "cohere.git")
+			fixture.git(fixture.repository, "init", "-q", "--bare", macMirror)
+			fixture.tagReference(macMirror, fixture.reference)
 			return "no store holds the tag performance/2026-12-12, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
 				"owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"

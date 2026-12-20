@@ -11,7 +11,7 @@ import (
 // Zero config is the house stack, each per-file set where the program shows it fits (#bfxz13m,
 // #j6p9t1g). These use stand-in sets so each fact is about the loader, not about today's rulings.
 
-func withHouseSetsForTest(test *testing.T) {
+func withDetectedSetsForTest(test *testing.T) {
 	test.Helper()
 	withSetFiles(test, map[string]string{
 		"typescript": `{"rules": {"no-var": "error", "eqeqeq": ["error", "always"]}, "overrides": [{"files": ["**/*.generated.*"], "rules": {"no-var": "off"}}]}`,
@@ -21,21 +21,21 @@ func withHouseSetsForTest(test *testing.T) {
 	})
 }
 
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	root := test.TempDir()
 	component := filepath.Join(root, "source", "Button.tsx")
 	route := filepath.Join(root, "app", "page.tsx")
 	server := filepath.Join(root, "server", "index.ts")
-	loaded, loadHouseError := LoadHouse(filepath.Join(root, "Cohere.ts"), "", "", nil, HouseDetection{
+	loaded, loadDetectedSetsError := LoadDetectedSets(filepath.Join(root, "Cohere.ts"), "", "", nil, DetectedSets{
 		ReactFiles:      map[string]bool{component: true, route: true},
 		NextFiles:       map[string]bool{route: true},
 		TailwindSkipped: "no Tailwind stylesheet",
 	})
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 
 	cases := []struct {
@@ -101,18 +101,18 @@ func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 
 // The control for the per-file evidence: with no file importing react, no file gets it, whatever else is
 // true of the project, and the first line says so.
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	root := test.TempDir()
-	loaded, loadHouseError := LoadHouse(
+	loaded, loadDetectedSetsError := LoadDetectedSets(
 		filepath.Join(root, "Cohere.ts"), "", "",
 		nil,
-		HouseDetection{TailwindSkipped: "none"},
+		DetectedSets{TailwindSkipped: "none"},
 	)
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 	if loaded.Resolve(filepath.Join(root, "View.tsx")).Enabled("react/no-danger") {
 		test.Error("react rules ran with no file importing react")
@@ -123,18 +123,18 @@ func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
 }
 
 // Tailwind is project-wide: with the stylesheet found, every file gets it.
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	root := test.TempDir()
-	loaded, loadHouseError := LoadHouse(
+	loaded, loadDetectedSetsError := LoadDetectedSets(
 		filepath.Join(root, "Cohere.ts"), "", "",
 		nil,
-		HouseDetection{TailwindEntryPoint: filepath.Join(root, "app", "globals.css")},
+		DetectedSets{TailwindEntryPoint: filepath.Join(root, "app", "globals.css")},
 	)
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 	if !loaded.Resolve(filepath.Join(root, "server", "index.ts")).Enabled("better-tailwindcss/no-unknown-classes") {
 		test.Error("tailwind rules must run on every file once the stylesheet is Tailwind's")
@@ -149,10 +149,10 @@ func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *t
 
 // An outsider's own file goes on top of the detected sets: its off needs no reason, its options replace
 // the set's, and a rule it writes that a set also writes is its choice rather than a collision.
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
 		"Cohere.ts": settings_fixture.CohereTypeScript(
 			`{"rules": {"no-var": "off", "eqeqeq": ["error", "smart"], "react/no-danger": "warn"}}`,
@@ -163,9 +163,15 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 		test.Fatalf("a file that names no set is zero config: %v %v", zero, isZeroConfigurationError)
 	}
 	component := filepath.Join(directory, "View.tsx")
-	loaded, loadHouseError := LoadHouse(path, "", "", nil, HouseDetection{ReactFiles: map[string]bool{component: true}})
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	loaded, loadDetectedSetsError := LoadDetectedSets(
+		path,
+		"",
+		"",
+		nil,
+		DetectedSets{ReactFiles: map[string]bool{component: true}},
+	)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 	resolved := loaded.Resolve(component)
 	if resolved.Enabled("no-var") {
@@ -184,10 +190,10 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 	}
 }
 
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
 		"base.json": `{"extends": "cohere:react"}`,
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json"}`),
@@ -206,18 +212,24 @@ func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
 
 // A set's override is a shape, not a path in this project, so a project with no generated file is not a
 // broken config; the project's own override is still held to reaching a file.
-// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestSelectorValidationSkipsTheSetsOwnOverrides(test *testing.T) {
-	withHouseSetsForTest(test)
+	withDetectedSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
 		"Cohere.ts": settings_fixture.CohereTypeScript(
 			`{"overrides": [{"files": ["missing/**"], "rules": {"no-var": "warn"}}]}`,
 		),
 	})
-	loaded, loadHouseError := LoadHouse(filepath.Join(directory, "Cohere.ts"), "", "", nil, HouseDetection{})
-	if loadHouseError != nil {
-		test.Fatal(loadHouseError)
+	loaded, loadDetectedSetsError := LoadDetectedSets(
+		filepath.Join(directory, "Cohere.ts"),
+		"",
+		"",
+		nil,
+		DetectedSets{},
+	)
+	if loadDetectedSetsError != nil {
+		test.Fatal(loadDetectedSetsError)
 	}
 	validateSelectorsError := loaded.ValidateSelectors([]string{filepath.Join(directory, "index.ts")})
 	if validateSelectorsError == nil ||

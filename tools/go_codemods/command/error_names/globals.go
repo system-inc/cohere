@@ -40,7 +40,7 @@ func globalErrorName(name string, packageVariable bool, words origin_names.Vocab
 			if expansion, abbreviated := words.Expansions[strings.ToLower(word)]; abbreviated {
 				word = strings.ToUpper(expansion[:1]) + expansion[1:]
 			}
-			builder.WriteString(origin_names.HouseCased(word, index+1))
+			builder.WriteString(origin_names.WordCased(word, index+1))
 		}
 		return builder.String(), true
 	}

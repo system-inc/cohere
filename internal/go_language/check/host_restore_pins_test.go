@@ -167,7 +167,7 @@ var failingLearner = &analysis.Analyzer{
 // it.
 func TestAJudgedRestoreAboveAFailedFactActionIsNotWrittenThrough(test *testing.T) {
 	test.Parallel()
-	rules := append(throughRules(), houseRule(failingLearner))
+	rules := append(throughRules(), ownRule(failingLearner))
 	root, stores, host := graphFixtureOf(test, graphFiles, rules)
 	windows, session, _ := graphRun(test, root, filepath.Join(stores, "windows"), host, true, rules, nil)
 	if !slices.Contains(windows.FromHost.Restored, graphUserPath) || windows.FromHost.DeclinedAtCheck != 0 {

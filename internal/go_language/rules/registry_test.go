@@ -663,7 +663,7 @@ func TestStaticcheckFollowsTheToolsPasses(test *testing.T) {
 	expectBlock(test, offset+len(checks), styleChecks, rule.OriginStaticcheck)
 
 	unusedIndex := offset + len(checks) + len(styleChecks)
-	expectedCount := unusedIndex + 1 + len(House())
+	expectedCount := unusedIndex + 1 + len(Own())
 	if len(registry) != expectedCount {
 		test.Fatalf("the registry has %d rules, expected %d", len(registry), expectedCount)
 	}
@@ -679,11 +679,11 @@ func TestStaticcheckFollowsTheToolsPasses(test *testing.T) {
 	if unusedRule := registry[unusedIndex]; !reflect.DeepEqual(unusedRule, expectedUnused) {
 		test.Errorf("rule %d is %+v, expected %+v", unusedIndex, unusedRule, expectedUnused)
 	}
-	for index, houseRule := range House() {
+	for index, ownRule := range Own() {
 		registeredRule := registry[unusedIndex+1+index]
-		if registeredRule.Name != houseRule.Name || registeredRule.Origin != rule.OriginHouse {
+		if registeredRule.Name != ownRule.Name || registeredRule.Origin != rule.OriginHouse {
 			test.Errorf("rule %d is %q (%s), expected the house rule %q", unusedIndex+1+index, registeredRule.Name,
-				registeredRule.Origin, houseRule.Name)
+				registeredRule.Origin, ownRule.Name)
 		}
 	}
 }
@@ -837,7 +837,7 @@ var sharedReaders = []string{
 // portedPasses is the packages under rules/ that hold an upstream pass ported as cohere's own: onto staticcheck's
 // intermediate representation, over the syntax, or, for vet, one package for each of vet's passes (#z2x1c7g). Each
 // runs beside its original until it matches it finding for finding, and then All registers it under the original's
-// name in the original's place (#pn1xvnd), so House never lists it. One entry a line, and this comment names none, so
+// name in the original's place (#pn1xvnd), so Own never lists it. One entry a line, and this comment names none, so
 // each port's branch adds its own line and the ports land one after another without touching each other's lines.
 var portedPasses = []string{
 	"address_compared_to_nil",
@@ -984,18 +984,18 @@ var portedPasses = []string{
 	"yoda_condition",
 }
 
-// TestEveryRulePackageIsInHouse holds the registry to the rule packages on disk: each directory under rules/, but
-// testdata, the shared readers and the ported passes, is one house rule named for it, and House lists it. A rule
+// TestEveryRulePackageIsListedByOwn holds the registry to the rule packages on disk: each directory under rules/, but
+// testdata, the shared readers and the ported passes, is one house rule named for it, and Own lists it. A rule
 // package nobody registered would build, pass its own fixtures and run on nothing.
-func TestEveryRulePackageIsInHouse(test *testing.T) {
+func TestEveryRulePackageIsListedByOwn(test *testing.T) {
 	test.Parallel()
 	entries, readError := os.ReadDir(".")
 	if readError != nil {
 		test.Fatalf("reading the rules directory: %v", readError)
 	}
-	registeredHouse := map[string]bool{}
-	for _, houseRule := range House() {
-		registeredHouse[houseRule.Name] = true
+	registeredOwn := map[string]bool{}
+	for _, ownRule := range Own() {
+		registeredOwn[ownRule.Name] = true
 	}
 	packages := 0
 	for _, entry := range entries {
@@ -1005,11 +1005,11 @@ func TestEveryRulePackageIsInHouse(test *testing.T) {
 		}
 		packages++
 		name := rule.Namespace + strings.ReplaceAll(entry.Name(), "_", "-")
-		if !registeredHouse[name] {
-			test.Errorf("rules/%s holds a rule, and House does not list %s", entry.Name(), name)
+		if !registeredOwn[name] {
+			test.Errorf("rules/%s holds a rule, and Own does not list %s", entry.Name(), name)
 		}
 	}
-	if packages != len(House()) {
-		test.Errorf("rules/ holds %d rule packages, and House lists %d rules", packages, len(House()))
+	if packages != len(Own()) {
+		test.Errorf("rules/ holds %d rule packages, and Own lists %d rules", packages, len(Own()))
 	}
 }

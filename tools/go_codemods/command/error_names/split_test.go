@@ -700,10 +700,10 @@ func TestGlobalErrorNames(test *testing.T) {
 	}
 }
 
-// TestHouseCasing confirms an initialism in a producing function's name is written as a word in the error's
+// TestWordCasing confirms an initialism in a producing function's name is written as a word in the error's
 // name, and a walk parameter its function reassigns is renamed all the same, its reassignment finding
 // re-worded under the new name.
-func TestHouseCasing(test *testing.T) {
+func TestWordCasing(test *testing.T) {
 	test.Parallel()
 	body := "func parseCSS() error { return nil }\n\nfunc caller() error {\n\terr := parseCSS()\n\treturn err\n}\n"
 	want := "func parseCSS() error { return nil }\n\nfunc caller() error {\n\tparseCssError := parseCSS()\n\treturn parseCssError\n}\n"

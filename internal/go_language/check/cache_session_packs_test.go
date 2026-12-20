@@ -381,7 +381,7 @@ func TestAShortRecordThePackServedIsCheckedAndPackedAgain(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, unimportedFiles)
-	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer)}
 	storeDirectory := test.TempDir()
 	store := projectStore(storeDirectory)
 	// The first run packs what it wrote, the second what it read, by stamps taken before its reads.
@@ -443,7 +443,7 @@ func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 	test.Parallel()
 
 	root := loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	storeDirectory := test.TempDir()
 	store := projectStore(storeDirectory)
 	// The first run packs what it wrote, the second what it read, by stamps taken before its reads.

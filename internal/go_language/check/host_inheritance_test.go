@@ -63,7 +63,7 @@ func inheritRules(counts *inheritCounts) []rule.Rule {
 			return nil, nil
 		},
 	}
-	walkingRule := houseRule(walking)
+	walkingRule := ownRule(walking)
 	// As the registry marks a syntax-only walk.
 	walking.Run = rule.SyntaxOnlyRun(walkingRule.Name, walking.Run)
 	listener := &rule.Listener{
@@ -74,7 +74,7 @@ func inheritRules(counts *inheritCounts) []rule.Rule {
 			context.Reportf(file.Package, "a clause")
 		},
 	}
-	listeningRule := houseRule(dispatch.NewSyntax().RuleAnalyzer(rule.Namespace+"test-listening", "listening",
+	listeningRule := ownRule(dispatch.NewSyntax().RuleAnalyzer(rule.Namespace+"test-listening", "listening",
 		"reports each file's package clause", listener))
 	listeningRule.Listener = listener
 	return []rule.Rule{walkingRule, listeningRule}

@@ -109,14 +109,14 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	for index := range reportFailureLinesMost + 10 {
 		said = append(said, fmt.Sprintf("steward: line %d %s", index, strings.Repeat("x", 500)))
 	}
-	said = append(said, "steward: it read "+loomHousePaths[0]+"someone/secret.go", "steward: the last line")
+	said = append(said, "steward: it read "+loomMachinePaths[0]+"someone/secret.go", "steward: the last line")
 	var account bytes.Buffer
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
 		stepOutputs: map[string][]byte{"copy": []byte(strings.Join(said, "\n") + "\n")}, errorStream: discarded()}
 	report := job.report(1, 7)
 	lines := report.FirstFailure.Lines
 	if len(lines) != reportFailureLinesMost || lines[len(lines)-1] != "steward: the last line" ||
-		len(lines[0]) != reportTextBounds.line || slices.ContainsFunc(lines, holdsHousePath) {
+		len(lines[0]) != reportTextBounds.line || slices.ContainsFunc(lines, holdsMachinePath) {
 		test.Fatalf("the copy step's lines read %q", lines)
 	}
 	if message := report.FirstFailure.Failure.Message; !strings.Contains(message,
@@ -127,13 +127,13 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 
 // A first failure's message is a public comment's text, so each line of it holding a house path is left out, and the
 // message says how many were, and how many of its lines were, at every schema (#550).
-func TestAFirstFailuresMessageLeavesOutHousePaths(test *testing.T) {
+func TestAFirstFailuresMessageLeavesOutMachinePaths(test *testing.T) {
 	test.Parallel()
 	output := []string{
 		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:12: want 3, got 4\n"}`,
-		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    reading ` + loomHousePaths[0] +
+		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    reading ` + loomMachinePaths[0] +
 			`someone/tree/a.go\n"}`,
-		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:13: opened ` + loomHousePaths[1] +
+		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:13: opened ` + loomMachinePaths[1] +
 			`/x\n"}`,
 		`{"Action":"fail","Package":"a","Test":"TestTwo"}`,
 		`{"Action":"fail","Package":"a","Elapsed":0.1}`,
@@ -141,7 +141,7 @@ func TestAFirstFailuresMessageLeavesOutHousePaths(test *testing.T) {
 	job := &integrateJobRun{testOutput: reportStream(output...), errorStream: discarded()}
 	for _, schema := range []int{6, 7} {
 		failure := job.report(1, schema).FirstFailure.Failure
-		if failure == nil || slices.ContainsFunc(strings.Split(failure.Message, "\n"), holdsHousePath) ||
+		if failure == nil || slices.ContainsFunc(strings.Split(failure.Message, "\n"), holdsMachinePath) ||
 			!strings.Contains(failure.Message, "a_test.go:12: want 3, got 4") ||
 			!strings.HasPrefix(failure.Message, "(left out for holding a house path: 2 of this message's lines") {
 			test.Errorf("schema %d: the first failure's message reads %+v", schema, failure)
@@ -221,10 +221,10 @@ func TestAKeptOutputHoldsItsLastBytes(test *testing.T) {
 // The compiler's and go vet's `<file>.go:<line>:<column>: ` lines are failure lines, as testing's are.
 func TestCompileAndVetLinesAreFailureLines(test *testing.T) {
 	test.Parallel()
-	lines, housed := reportFailureLines([]string{"# example.com/m/d\n", "d.go:3:2: undefined: missing\n",
+	lines, withMachinePaths := reportFailureLines([]string{"# example.com/m/d\n", "d.go:3:2: undefined: missing\n",
 		"    d_test.go:7: want 1\n", "not a place\n"})
-	if !slices.Equal(lines, []string{"d.go:3:2: undefined: missing", "d_test.go:7: want 1"}) || housed != 0 {
-		test.Errorf("the failure lines read %q, %d left out", lines, housed)
+	if !slices.Equal(lines, []string{"d.go:3:2: undefined: missing", "d_test.go:7: want 1"}) || withMachinePaths != 0 {
+		test.Errorf("the failure lines read %q, %d left out", lines, withMachinePaths)
 	}
 }
 

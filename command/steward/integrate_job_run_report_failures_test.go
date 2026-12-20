@@ -56,9 +56,9 @@ var (
 	loomFailureLength = 400
 )
 
-// loomHoldsHousePath says whether text holds any of loomHousePaths.
-func loomHoldsHousePath(text string) bool {
-	return slices.ContainsFunc(loomHousePaths, func(mark string) bool { return strings.Contains(text, mark) })
+// loomHoldsMachinePath says whether text holds any of loomMachinePaths.
+func loomHoldsMachinePath(text string) bool {
+	return slices.ContainsFunc(loomMachinePaths, func(mark string) bool { return strings.Contains(text, mark) })
 }
 
 // schemaSevenRefusal is why Loom's schema 7 reader refuses report, nil when it takes it.
@@ -84,7 +84,7 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 			return fmt.Errorf("a failure of %s names %d tests, testsMore %v", failure.Package, len(failure.Tests),
 				failure.TestsMore)
 		case slices.ContainsFunc(failure.Tests, func(name string) bool {
-			return !loomFailureTest.MatchString(name) || strings.Contains(name, "://") || loomHoldsHousePath(name)
+			return !loomFailureTest.MatchString(name) || strings.Contains(name, "://") || loomHoldsMachinePath(name)
 		}):
 			return fmt.Errorf("a failure of %s names a test Loom refuses", failure.Package)
 		}
@@ -97,7 +97,7 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 			loomFailureLines)
 	}
 	for _, line := range report.FirstFailure.Lines {
-		if utf8.RuneCountInString(line) > loomFailureLength || loomHoldsHousePath(line) {
+		if utf8.RuneCountInString(line) > loomFailureLength || loomHoldsMachinePath(line) {
 			return errors.New("firstFailure holds a line past 400 characters or holding a house path")
 		}
 	}
@@ -369,11 +369,11 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 // counted in failuresMore, and the module's own package is named `.`.
 func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	test.Parallel()
-	lines := []string{"=== RUN   TestMany", "    many_test.go:1: " + loomHousePaths[0] + "someone/secret"}
+	lines := []string{"=== RUN   TestMany", "    many_test.go:1: " + loomMachinePaths[0] + "someone/secret"}
 	for index := range reportFailureLinesMost + 5 {
 		lines = append(lines, fmt.Sprintf("    many_test.go:%d: %s", index+2, strings.Repeat("x", 600)))
 	}
-	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+loomHousePaths[1]+" (0.00s)",
+	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+loomMachinePaths[1]+" (0.00s)",
 		"    --- FAIL: TestMany/a_`quoted`_case (0.00s)")
 	for index := range reportFailureTestsMost + 4 {
 		lines = append(lines, fmt.Sprintf("    --- FAIL: TestMany/case_%d (0.00s)", index))
@@ -394,7 +394,7 @@ func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 		len(failures[0].Tests) != reportFailureTestsMost ||
 		failures[0].TestsMore != 7 ||
 		failures[0].Tests[0] != "TestMany" ||
-		slices.ContainsFunc(failures[0].Tests, holdsHousePath) ||
+		slices.ContainsFunc(failures[0].Tests, holdsMachinePath) ||
 		slices.ContainsFunc(failures[0].Tests, func(name string) bool { return strings.Contains(name, "`") }) {
 		test.Errorf("the failure reads %+v, %d more, want %d tests named and 7 more", failures, more,
 			reportFailureTestsMost)

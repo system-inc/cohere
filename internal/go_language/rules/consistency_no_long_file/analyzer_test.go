@@ -26,7 +26,7 @@ import (
 
 // The registry's entry is well formed and its name fits the house scheme, so the rule reaches a finding line as a
 // name a reader can look up.
-func TestRuleIsAWellFormedHouseRule(test *testing.T) {
+func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	test.Parallel()
 	if validateError := consistency_no_long_file.Rule.Validate(); validateError != nil {
 		test.Fatal(validateError)
@@ -109,8 +109,8 @@ func TestLimitSaysWhetherItLoosens(test *testing.T) {
 		if loosening.Loosens() != wantLoosens {
 			test.Errorf("a limit of %s loosens %t, want %t", text, loosening.Loosens(), wantLoosens)
 		}
-		if house := loosening.HouseValue(); house != "2000" {
-			test.Errorf("the house value reads %s, want 2000", house)
+		if standard := loosening.StandardValue(); standard != "2000" {
+			test.Errorf("the house value reads %s, want 2000", standard)
 		}
 	}
 }

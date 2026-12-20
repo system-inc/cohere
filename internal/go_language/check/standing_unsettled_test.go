@@ -68,7 +68,7 @@ func TestARunThatSettlesNothingHandsNoStandingBodies(test *testing.T) {
 				"reports every function declaration", listener),
 			Listener: listener,
 		},
-		houseRule(targetAnalyzer),
+		ownRule(targetAnalyzer),
 		packageClauseRule,
 	}
 	for _, enabled := range rules {

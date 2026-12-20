@@ -205,7 +205,7 @@ func (fixture *runCacheFixture) write(name, contents string) {
 // scenario meant for the ahead path would pass on the other one and prove nothing about it.
 func (fixture *runCacheFixture) requireConfigReadAhead() {
 	fixture.test.Helper()
-	if usesHouseSets(projectLocation{LintConfigFileName: filepath.Join(fixture.root, "Cohere.ts")}) {
+	if usesDetectedSets(projectLocation{LintConfigFileName: filepath.Join(fixture.root, "Cohere.ts")}) {
 		fixture.test.Fatal("the fixture's lint config is zero config, so it is read after the build, not ahead of it")
 	}
 }

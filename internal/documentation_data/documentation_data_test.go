@@ -325,16 +325,16 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 	}
 }
 
-// TestEveryHouseRuleFollowsTheNamingScheme: every house rule builds with a category and no port carries
+// TestEveryOwnRuleFollowsTheNamingScheme: every house rule builds with a category and no port carries
 // one, and a house rule registered under a name outside the scheme refuses the build.
-func TestEveryHouseRuleFollowsTheNamingScheme(test *testing.T) {
+func TestEveryOwnRuleFollowsTheNamingScheme(test *testing.T) {
 	test.Parallel()
 	inputs := sourceInputs(test)
 	var rules Rules
 	if decodeError := json.Unmarshal(built(test, inputs)[paths.RulesPath], &rules); decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	house := 0
+	own := 0
 	for _, row := range rules.Rules {
 		switch {
 		case row.Origin == houseOrigin && row.Category == "":
@@ -343,10 +343,10 @@ func TestEveryHouseRuleFollowsTheNamingScheme(test *testing.T) {
 			test.Errorf("%s is a port and carries the category %q", row.Name, row.Category)
 		}
 		if row.Origin == houseOrigin {
-			house++
+			own++
 		}
 	}
-	if house == 0 {
+	if own == 0 {
 		test.Fatal("no house rule was built, so the scheme was checked against nothing")
 	}
 

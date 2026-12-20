@@ -45,7 +45,7 @@ func countedRule(name string, counts *runCounts) rule.Rule {
 			return nil, nil
 		},
 	}
-	return houseRule(analyzer)
+	return ownRule(analyzer)
 }
 
 // testCaching is a cache in a directory of the test's own, keyed for rules.
@@ -153,8 +153,8 @@ func TestAWarmRunGivesTheColdRunsResultAndRunsNothing(test *testing.T) {
 			module:    ".",
 			coldWaves: 2,
 			rules: func(counts *runCounts) []rule.Rule {
-				return []rule.Rule{countedRule("countedFindings", counts), houseRule(targetAnalyzer), packageClauseRule,
-					houseRule(markedAnalyzer)}
+				return []rule.Rule{countedRule("countedFindings", counts), ownRule(targetAnalyzer), packageClauseRule,
+					ownRule(markedAnalyzer)}
 			},
 		},
 		{
@@ -162,7 +162,7 @@ func TestAWarmRunGivesTheColdRunsResultAndRunsNothing(test *testing.T) {
 			module:    "generated",
 			coldWaves: 1,
 			rules: func(counts *runCounts) []rule.Rule {
-				return []rule.Rule{countedRule("countedGenerated", counts), houseRule(targetAnalyzer)}
+				return []rule.Rule{countedRule("countedGenerated", counts), ownRule(targetAnalyzer)}
 			},
 		},
 	} {
@@ -212,7 +212,7 @@ func TestARestoredFactReachesAnImporterThatMissed(test *testing.T) {
 
 	loadedFixtures(test)
 	counts := &runCounts{}
-	rules := []rule.Rule{houseRule(markedAnalyzer), countedRule("countedFacts", counts)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), countedRule("countedFacts", counts)}
 	caching := testCaching(test, rules)
 	analyzed := ownLoad(test, ".")
 	cold := runCached(test, analyzed, caching, rules)
@@ -250,7 +250,7 @@ func TestACorruptEntryIsAMiss(test *testing.T) {
 
 	loadedFixtures(test)
 	counts := &runCounts{}
-	rules := []rule.Rule{countedRule("countedCorrupt", counts), houseRule(markedAnalyzer)}
+	rules := []rule.Rule{countedRule("countedCorrupt", counts), ownRule(markedAnalyzer)}
 	caching := testCaching(test, rules)
 	analyzed := ownLoad(test, ".")
 	cold := runCached(test, analyzed, caching, rules)
@@ -290,7 +290,7 @@ func TestAnActionErrorLeavesNoEntry(test *testing.T) {
 	test.Parallel()
 
 	loadedFixtures(test)
-	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(erroringAnalyzer)}
+	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(erroringAnalyzer)}
 	caching := testCaching(test, rules)
 	analyzed := ownLoad(test, ".")
 	cold := runCached(test, analyzed, caching, rules)
@@ -313,7 +313,7 @@ func TestAnActionErrorLeavesNoEntry(test *testing.T) {
 func TestARunWithoutTheCacheCountsNothing(test *testing.T) {
 	test.Parallel()
 
-	result := runRules(test, Options{}, houseRule(markedAnalyzer))
+	result := runRules(test, Options{}, ownRule(markedAnalyzer))
 	if !reflect.DeepEqual(result.Cache, CacheCounts{}) {
 		test.Fatalf("want no cache counts, got %+v", result.Cache)
 	}

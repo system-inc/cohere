@@ -13,7 +13,7 @@ import (
 func TestARestoreHoldsNoPlacedAnswerNothingReads(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	placedModule(test, directory, "func Use() int {\n\treturn bottom.Double(2)\n}\n")
 	cold := runWithSession(test, directory, caching, rules)

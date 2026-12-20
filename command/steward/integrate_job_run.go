@@ -103,13 +103,13 @@ const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
 // library reads, and TypeScript.git is read beside it.
 const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
 
-// integrateJobHouseMirrors are the house's mirrors, whose objects the integrate job's own borrow after the history's,
+// integrateJobMacMirrors are the house's mirrors, whose objects the integrate job's own borrow after the history's,
 // for TypeScript pins root copies there at a job's start (#qt2bbyx, road (ii)). The merge is never read from them, nor
 // is the measurement's reference tag, which the runner copies into the history alone (#kc2fw7y).
-// integrateJobHouseMirrorsVariable names others in their place, for a test.
+// integrateJobMacMirrorsVariable names others in their place, for a test.
 const (
-	integrateJobHouseMirrors         = macBoxMirrors
-	integrateJobHouseMirrorsVariable = "COHERE_DEV_INTEGRATE_JOB_HOUSE_MIRRORS"
+	integrateJobMacMirrors         = macBoxMirrors
+	integrateJobMacMirrorsVariable = "COHERE_DEV_INTEGRATE_JOB_HOUSE_MIRRORS"
 )
 
 // integrateJobSwiftResolvedRoot is where Machines installs the resolved sets of cohere-swift's packages on Shackler,
@@ -850,8 +850,8 @@ func (job *integrateJobRun) fillPreflight() (string, int) {
 func (job *integrateJobRun) reachMerge() int {
 	// TypeScript borrows the history's moved pin, copied as TypeScript.git beside the history's repository, and the
 	// job's own copied TypeScript, main's pin, and only when the job's own can't be found the house's mirror, for the
-	// measurement's reference's pin (integrateJobHouseMirrors).
-	house := settingOr(integrateJobHouseMirrorsVariable, integrateJobHouseMirrors)
+	// measurement's reference's pin (integrateJobMacMirrors).
+	macMirrors := settingOr(integrateJobMacMirrorsVariable, integrateJobMacMirrors)
 	typeScriptObjects := []string{filepath.Join(filepath.Dir(job.historyRepository), "TypeScript.git", "objects")}
 	ownObjects, ownObjectsError := copiedTypeScriptObjects(job.directory)
 	if ownObjectsError != nil {
@@ -859,12 +859,12 @@ func (job *integrateJobRun) reachMerge() int {
 		return 1
 	}
 	if ownObjects == "" {
-		ownObjects = filepath.Join(house, "TypeScript.git", "objects")
+		ownObjects = filepath.Join(macMirrors, "TypeScript.git", "objects")
 	}
 	typeScriptObjects = append(typeScriptObjects, ownObjects)
 	job.typeScriptStores = typeScriptObjects
 	if mirrorsError := makeIntegrateJobMirrors(job.mirrors, []string{filepath.Join(job.historyRepository, "objects"),
-		filepath.Join(house, "cohere.git", "objects")}, typeScriptObjects); mirrorsError != nil {
+		filepath.Join(macMirrors, "cohere.git", "objects")}, typeScriptObjects); mirrorsError != nil {
 		fmt.Fprintf(job.errorStream, "steward: making the integrate job's mirrors in %s: %v\n", job.mirrors,
 			mirrorsError)
 		return 1

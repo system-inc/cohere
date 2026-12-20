@@ -101,7 +101,7 @@ type Enumeration struct {
 // the `.gitignore` files from the root down and info/exclude.
 const (
 	GitignoreLayer      = ".gitignore"
-	HouseIgnoreLayer    = "format.ignore"
+	FormatIgnoreLayer   = "format.ignore"
 	IgnorePatternsLayer = "ignorePatterns"
 	FixturesLayer       = "testdata"
 	VendoredLayer       = "Vendor"

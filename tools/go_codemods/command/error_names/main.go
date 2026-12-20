@@ -858,7 +858,7 @@ func abbreviatedErrorName(name string, words origin_names.Vocabulary) (string, s
 			builder.WriteString(expansion)
 			continue
 		}
-		builder.WriteString(origin_names.HouseCased(word, index))
+		builder.WriteString(origin_names.WordCased(word, index))
 	}
 	return builder.String(), "", true
 }

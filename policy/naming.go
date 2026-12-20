@@ -27,8 +27,8 @@ type RuleNamingNamespace struct {
 	Names      []RuleNamingWord `json:"names"`
 }
 
-// HouseRuleName is a house rule's name after its namespace, split into the scheme's three parts.
-type HouseRuleName struct {
+// OwnRuleName is a house rule's name after its namespace, split into the scheme's three parts.
+type OwnRuleName struct {
 	Category string
 	Verb     string
 	Object   string

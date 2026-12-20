@@ -55,7 +55,7 @@ var sizesFiles = map[string]string{
 // host, loaded again until no reload is asked.
 func sizesRun(test *testing.T, root string, storeDirectory string, environment []string, host *HostRun) *Result {
 	test.Helper()
-	rules := []rule.Rule{houseRule(sizeProbe)}
+	rules := []rule.Rule{ownRule(sizeProbe)}
 	caching := cachingAt(storeDirectory, rules)
 	// Each build's keys hold its target, as cohere-go's do, so they never meet another's.
 	caching.Context.Build = append(caching.Context.Build, environment...)

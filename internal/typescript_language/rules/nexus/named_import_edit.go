@@ -318,13 +318,13 @@ func insertedImport(
 	importText string,
 ) rule.Fix {
 	sourceText := ruleContext.SourceFile.Text()
-	houseAliases := imports.HouseAliasesFor(ruleContext)
-	heading := houseAliases.HeadingOf(moduleName)
-	headings := houseAliases.Headings()
+	pathAliases := imports.PathAliasesFor(ruleContext)
+	heading := pathAliases.HeadingOf(moduleName)
+	headings := pathAliases.Headings()
 	var lastOfHeading *ast.Node
 	for _, declaration := range below {
 		specifier := importSpecifierText(declaration)
-		if houseAliases.HeadingOf(specifier) != heading {
+		if pathAliases.HeadingOf(specifier) != heading {
 			continue
 		}
 		if imports.CompareModulePaths(specifier, moduleName) > 0 {
@@ -368,7 +368,7 @@ func insertedImport(
 }
 
 // organizedGroupHeader is one `// Dependencies - <Heading>` comment a file writes: where it starts, and its heading's
-// place in the order the program's headings render (imports.HouseAliases.Headings).
+// place in the order the program's headings render (imports.PathAliases.Headings).
 type organizedGroupHeader struct {
 	start int
 	order int

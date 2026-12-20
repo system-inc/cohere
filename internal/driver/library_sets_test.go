@@ -28,7 +28,7 @@ const (
 		nexusCapabilityPath + ") and Cohere.ts names none"
 	nexusReactSetsLine = "sets: extends cohere:react, cohere:system-inc/base, since @nexus resolves " +
 		"defineCapability (" + nexusCapabilityPath + ") and package.json depends on react, and Cohere.ts names none"
-	houseStackSetsLine = "sets: cohere:typescript on every file"
+	detectedSetsLine = "sets: cohere:typescript on every file"
 )
 
 // librarySetsTsconfig is the fixture's tsconfig with paths mapping @structure and @nexus under libraryDirectory.
@@ -122,7 +122,7 @@ func TestPathsThatNoLongerReachTheLibraryReJudgeTheTree(test *testing.T) {
 	requireSetsLine(test, replayedOnce(test, fixture), structureSetsLine)
 
 	fixture.write("tsconfig.json", librarySetsTsconfig("elsewhere"))
-	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "the paths moved"), houseStackSetsLine)
+	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "the paths moved"), detectedSetsLine)
 }
 
 // A library's module written where the paths already pointed, at a file that was not there, re-judges the tree.

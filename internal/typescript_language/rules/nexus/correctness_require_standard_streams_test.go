@@ -249,9 +249,9 @@ func standardStreamsImportCases() []standardStreamsImportCase {
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
-// import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+// TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where the
+// house's import rules want it, and the fixed program type-checks.
+func TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheImportRulesOrderIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range standardStreamsImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {

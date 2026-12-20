@@ -32,7 +32,7 @@ var representationReader = &analysis.Analyzer{
 // functions are built in one program, the one the readers and the resolver share.
 func TestARootIsBuiltOnceInARunThatWritesEntries(test *testing.T) {
 	test.Parallel()
-	rules := []rule.Rule{houseRule(representationReader), houseRule(purityProbe)}
+	rules := []rule.Rule{ownRule(representationReader), ownRule(purityProbe)}
 	census := intermediate_representation.OpenBuildCensus()
 	defer census.Close()
 	analyzed := answerModule(test, test.TempDir(), "func Use() int {\n\treturn bottom.Double(2)\n}\n")

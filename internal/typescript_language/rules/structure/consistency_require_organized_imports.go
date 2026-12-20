@@ -52,7 +52,7 @@ func messageImportsNotOrganized() rule.Message {
 //
 // The aliases come from the tree: they are the `paths` keys shaped `@name/*` in the program's compiler options, so
 // an alias the tree does not declare is Third-party, and a program with no `paths` has none
-// (imports.HouseAliases). The headings are emitted in that order, each preceded by `// Dependencies - <Heading>`,
+// (imports.PathAliases). The headings are emitted in that order, each preceded by `// Dependencies - <Heading>`,
 // with one blank line between consecutive headings and none before the first. An empty heading emits nothing at
 // all. Inside a heading, statements sort by module path (imports.CompareModulePaths), with no subheadings and no
 // package first.
@@ -239,7 +239,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
 
-	houseAliases := imports.HouseAliasesFor(ruleContext)
+	pathAliases := imports.PathAliasesFor(ruleContext)
 	classified := classifyDeclarations(
 		sourceFileNode,
 		sourceText,
@@ -247,7 +247,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		importDeclarations,
 		sectionStart,
 		descriptionBlock,
-		houseAliases,
+		pathAliases,
 	)
 
 	interleaved, sectionEnd := interleavedStatements(
@@ -262,7 +262,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		return organizedImportSection{}, false
 	}
 
-	blocks, fixable := canonicalBlocks(classified, houseAliases.Headings())
+	blocks, fixable := canonicalBlocks(classified, pathAliases.Headings())
 	return organizedImportSection{
 		importDeclarations: importDeclarations,
 		sectionStart:       sectionStart,

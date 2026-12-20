@@ -246,7 +246,7 @@ func TestAMarkerThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 // stack, which holds fewer of the library's rules, and the run could pass where the library's set fails.
 func TestAPathsRowsModuleThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName: typeScriptSettings("{}"),
 		structureModulePath:    structureModule,
 	}))
@@ -397,7 +397,7 @@ func TestALookAlikeNetworkServiceIsNotStructuresRepository(test *testing.T) {
 // the tree inputs, absent, and the project gets the Structure chain rather than Structure's own set.
 func TestAProjectOnStructureMissesTheTreeRowAndTakesThePathsRow(test *testing.T) {
 	test.Parallel()
-	root := written_project.Files(test, houseLayout(map[string]string{
+	root := written_project.Files(test, ownLayout(map[string]string{
 		settings_file.FileName:                           typeScriptSettings("{}"),
 		structureModulePath:                              structureModule,
 		"libraries/structure/" + structureComponentsPath: "export const button = 1;\n",
@@ -646,7 +646,7 @@ func TestEachRowsOutcomeIsItsOwn(test *testing.T) {
 			files:  map[string]string{"tsconfig.json": nexusProjectMount},
 			nested: nexusProjectDirectory,
 		},
-		"Structure paths": {files: houseLayout(map[string]string{structureModulePath: structureModule})},
+		"Structure paths": {files: ownLayout(map[string]string{structureModulePath: structureModule})},
 		"nexus paths": {files: map[string]string{
 			"tsconfig.json": `{"compilerOptions": {"paths": {"@nexus/*": ["./nexus/*"]}}}`,
 			"nexus/source/capabilities/Capability.ts": nexusModule,

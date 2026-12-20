@@ -157,7 +157,7 @@ func TestABodyOnlyEditMissesOnlyItsOwnPackage(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, valueFiles)
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	caching := testCaching(test, rules)
 	cold := cutoffRun(test, "cold", root, caching, rules)
 	expectCounts(test, "cold", cold, 0, 0, 2, 2)
@@ -187,7 +187,7 @@ func TestASignatureEditReachesEveryImporter(test *testing.T) {
 		"top/top.go": "package top\n\nimport \"example.com/cutoff/user\"\n\n" +
 			"// Top calls user.\nfunc Top() {\n\tuser.Use()\n}\n",
 	})
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	caching := testCaching(test, rules)
 	cutoffRun(test, "cold", root, caching, rules)
 	editFile(test, root, "base/base.go", replaced(test, "func Value() int {\n\ttotal := 1",
@@ -210,7 +210,7 @@ func TestABodyEditThatChangesAFactReachesTheImporter(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, valueFiles)
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	caching := testCaching(test, rules)
 	cutoffRun(test, "cold", root, caching, rules)
 	editFile(test, root, "base/base.go", replaced(test, "\ttotal := 1\n", "\ttotal := len(\"mark\")\n"))
@@ -246,7 +246,7 @@ func TestAFactTwoLevelsDownReachesThroughAnUnchangedPackage(test *testing.T) {
 
 	root := test.TempDir()
 	writeFiles(test, root, chainFiles)
-	rules := []rule.Rule{houseRule(callsAnalyzer)}
+	rules := []rule.Rule{ownRule(callsAnalyzer)}
 	caching := testCaching(test, rules)
 	cutoffRun(test, "cold", root, caching, rules)
 	editFile(test, root, "bottom/bottom.go", replaced(test, "len(\"mark\")", "len(\"none\")"))

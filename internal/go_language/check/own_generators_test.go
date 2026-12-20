@@ -255,11 +255,11 @@ func writeOwnGeneratorModule(test *testing.T, module ownGeneratorModule) string 
 // vendor directory, though it may cross modules, as the shims' generator does. The same run with no root withholds
 // every one, as every run did before, and a warm run restored from the findings cache judges each file as the cold run
 // did.
-func TestAHouseRuleJudgesAFileOurOwnGeneratorWrites(test *testing.T) {
+func TestAnOwnRuleJudgesAFileOurOwnGeneratorWrites(test *testing.T) {
 	test.Parallel()
 
-	houseTarget := houseRule(targetAnalyzer)
-	rules := []rule.Rule{houseTarget}
+	ownTarget := ownRule(targetAnalyzer)
+	rules := []rule.Rule{ownTarget}
 	for _, module := range ownGeneratorModules {
 		test.Run(module.name, func(test *testing.T) {
 			test.Parallel()
@@ -282,7 +282,7 @@ func TestAHouseRuleJudgesAFileOurOwnGeneratorWrites(test *testing.T) {
 			}
 			tableFile := filepath.Join(loaded.Packages[slices.Index(analyzed, module.tableImportPath())].Dir,
 				"table.go")
-			withheld := map[string]int{houseTarget.Name: 1}
+			withheld := map[string]int{ownTarget.Name: 1}
 			var judged []string
 			if module.judged {
 				withheld, judged = map[string]int{}, []string{tableFile}
@@ -295,7 +295,7 @@ func TestAHouseRuleJudgesAFileOurOwnGeneratorWrites(test *testing.T) {
 				withheld map[string]int
 			}{
 				{name: "with the root", options: Options{Root: root}, judged: judged, withheld: withheld},
-				{name: "with no root", judged: nil, withheld: map[string]int{houseTarget.Name: 1}},
+				{name: "with no root", judged: nil, withheld: map[string]int{ownTarget.Name: 1}},
 				{name: "cold", options: Options{Root: root, Cache: NewCacheSession(caching, rules)}, judged: judged,
 					withheld: withheld},
 				{name: "warm", options: Options{Root: root, Cache: NewCacheSession(caching, rules)}, judged: judged,
@@ -303,7 +303,7 @@ func TestAHouseRuleJudgesAFileOurOwnGeneratorWrites(test *testing.T) {
 			} {
 				result, runError := Run(loaded.Packages, rules, run.options)
 				if runError != nil {
-					test.Fatalf("running %s %s: %v", houseTarget.Name, run.name, runError)
+					test.Fatalf("running %s %s: %v", ownTarget.Name, run.name, runError)
 				}
 				var files []string
 				for _, found := range result.Findings {

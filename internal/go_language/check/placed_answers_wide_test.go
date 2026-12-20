@@ -64,7 +64,7 @@ func TestEveryEntryWhosePlacedAnswersGrewIsWrittenAgainBesideTheOthers(test *tes
 	const modulePath = "example.com/placedwide"
 	directory := test.TempDir()
 	writeFiles(test, directory, wideModule(modulePath, placedBottom, 2))
-	rules := []rule.Rule{houseRule(placedProbe)}
+	rules := []rule.Rule{ownRule(placedProbe)}
 	caching := testCaching(test, rules)
 	caching.Pool = bounded.NewPool(wideSlots)
 	cold := runWithSession(test, directory, caching, rules)
@@ -93,7 +93,7 @@ func TestEveryEntryRewrittenWithItsAnswersIsReadWholeBesideTheOthers(test *testi
 	const bottomFile = "package bottom\n\nfunc Double(value int) int {\n\treturn value * 2\n}\n"
 	directory := test.TempDir()
 	writeFiles(test, directory, wideModule(modulePath, bottomFile, 2))
-	rules := []rule.Rule{houseRule(purityProbe)}
+	rules := []rule.Rule{ownRule(purityProbe)}
 	caching := testCaching(test, rules)
 	caching.Pool = bounded.NewPool(wideSlots)
 	caching.AnswersInPart = map[string]bool{}

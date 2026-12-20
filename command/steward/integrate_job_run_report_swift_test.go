@@ -88,9 +88,9 @@ func TestASwiftFailuresFileOutsideTheTreeIsLeftOut(test *testing.T) {
 	read := readSwiftCheckFailures([]byte(filepath.Join(test.TempDir(), "B.swift")+
 		":3: error: -[CohereTests.SomeTests testIt] : XCTAssertTrue failed\n"), test.TempDir())
 	if read.first == nil || read.first.File != "" || read.first.Line != 3 || len(read.firstLines) != 0 ||
-		read.firstLinesHoused != 1 {
+		read.firstLinesWithMachinePaths != 1 {
 		test.Errorf("the first failure read %+v, lines %q and %d left out, want no file, no lines and 1 left out",
-			read.first, read.firstLines, read.firstLinesHoused)
+			read.first, read.firstLines, read.firstLinesWithMachinePaths)
 	}
 }
 

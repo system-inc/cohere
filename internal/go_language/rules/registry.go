@@ -593,12 +593,12 @@ func All() []rule.Rule {
 	})
 	// The house rules come last, each from its own package, which holds its name, origin and analyzer
 	// together so the registry restates none of them.
-	registered = append(registered, House()...)
+	registered = append(registered, Own()...)
 	return registered
 }
 
-// House is every house rule, in the order the registry lists them after the ported ones.
-func House() []rule.Rule {
+// Own is every house rule, in the order the registry lists them after the ported ones.
+func Own() []rule.Rule {
 	return []rule.Rule{
 		concurrency_no_buffered_wait_delay.Rule,
 		concurrency_no_kill_by_name.Rule,

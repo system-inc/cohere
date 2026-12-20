@@ -228,5 +228,5 @@ func encode[Value any](path string, value Value) ([]byte, error) {
 	if encodeError := encoder.Encode(value); encodeError != nil {
 		return nil, encodeError
 	}
-	return native.FormatHouse(path, buffer.Bytes())
+	return native.FormatStandard(path, buffer.Bytes())
 }

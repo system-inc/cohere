@@ -29,8 +29,8 @@ const (
 const (
 	treeNexusSetsLine = "\nlibraries/nexus sets: extends cohere:system-inc/nexus, since " +
 		"source/capabilities/Capability.ts exports defineCapability, and there is no Cohere.ts\n"
-	treeNexusHouseSetsLine = "\nlibraries/nexus sets: cohere:typescript on every file"
-	treeBaseSetsLine       = "\nlibraries/base sets: extends cohere:system-inc/base-library, since " +
+	treeNexusDetectedSetsLine = "\nlibraries/nexus sets: cohere:typescript on every file"
+	treeBaseSetsLine          = "\nlibraries/base sets: extends cohere:system-inc/base-library, since " +
 		"source/foundation/module/BaseModule.ts exports BaseModule and source/api and source/modules are " +
 		"directories, and there is no Cohere.ts\n"
 )
@@ -84,7 +84,7 @@ func TestARootRunRecognizesASubmoduleByItsTreeAndAMarkerEditReJudgesItAlone(test
 
 	fixture.write(treeNexusMarkerPath, "export class defineCapability {}\n")
 	warm := requireWarmMatchesCold(test, fixture, "nexus's marker stopped exporting defineCapability")
-	requireSetsLine(test, warm, treeNexusHouseSetsLine)
+	requireSetsLine(test, warm, treeNexusDetectedSetsLine)
 	requireSetsLine(test, warm, treeBaseSetsLine)
 	if strings.Contains(warm, treeNexusSetsLine) {
 		test.Fatalf("nexus is still judged by its own set though its marker no longer exports defineCapability:\n%s",
@@ -130,7 +130,7 @@ func TestAMarkerWrittenWhereTheRunReadsNothingMissesTheCache(test *testing.T) {
 	test.Parallel()
 	fixture := newLibraryTreeFixture(test)
 	fixture.commit()
-	requireSetsLine(test, replayedOnce(test, fixture), treeNexusHouseSetsLine)
+	requireSetsLine(test, replayedOnce(test, fixture), treeNexusDetectedSetsLine)
 
 	fixture.write(treeNexusMarkerPath, treeNexusMarker)
 	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "nexus's marker was written"), treeNexusSetsLine)
@@ -148,7 +148,7 @@ func aliasTsconfig(target string) string {
 const (
 	aliasNexusProjectSetsLine = "\nlibraries/nexus-project sets: extends cohere:system-inc/nexus-project, since the " +
 		"enclosing project's tsconfig maps @nexus-project/* here, and there is no Cohere.ts\n"
-	aliasNexusProjectHouseSetsLine = "\nlibraries/nexus-project sets: cohere:typescript on every file"
+	aliasNexusProjectDetectedSetsLine = "\nlibraries/nexus-project sets: cohere:typescript on every file"
 )
 
 // A root run recognizes the nexus-project its own tsconfig mounts under @nexus-project, a repository keeping no
@@ -171,7 +171,7 @@ func TestARootRunRecognizesTheNexusProjectItsAliasMountsAndAMappingEditReJudgesI
 
 	fixture.write("tsconfig.json", aliasTsconfig("./elsewhere/*"))
 	warm := requireWarmMatchesCold(test, fixture, "the run's tsconfig stopped mapping @nexus-project onto it")
-	requireSetsLine(test, warm, aliasNexusProjectHouseSetsLine)
+	requireSetsLine(test, warm, aliasNexusProjectDetectedSetsLine)
 	if strings.Contains(warm, aliasNexusProjectSetsLine) {
 		test.Fatalf("the nexus-project is still judged by its own set though the alias maps elsewhere:\n%s", warm)
 	}
@@ -233,5 +233,5 @@ func TestUnderAnotherTsconfigAnEditMovingTheAliasMissesTheReplay(test *testing.T
 	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
 		test.Fatalf("the warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s", warm, cold)
 	}
-	requireSetsLine(test, warm, aliasNexusProjectHouseSetsLine)
+	requireSetsLine(test, warm, aliasNexusProjectDetectedSetsLine)
 }

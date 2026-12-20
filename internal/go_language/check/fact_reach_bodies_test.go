@@ -68,7 +68,7 @@ func loadBodies(test *testing.T) ([]*packages.Package, string, rule.Rule) {
 func TestTheCaptureTakesU1000sRecordsOnlyWhenAsked(test *testing.T) {
 	test.Parallel()
 	analyzed, root, unused := loadBodies(test)
-	running := []rule.Rule{unused, houseRule(reachNilnessAnalyzer)}
+	running := []rule.Rule{unused, ownRule(reachNilnessAnalyzer)}
 	unasked, unaskedError := Run(analyzed, running, Options{FactReach: true, BodyRecorder: unusedRecorder})
 	if unaskedError != nil {
 		test.Fatalf("running unasked: %v", unaskedError)
@@ -129,7 +129,7 @@ var bareFiles = map[string]string{
 func TestTheCaptureHoldsRecordsExactlyWhereU1000RanAsked(test *testing.T) {
 	test.Parallel()
 	analyzed, _, unused := loadBodies(test)
-	nilness := houseRule(reachNilnessAnalyzer)
+	nilness := ownRule(reachNilnessAnalyzer)
 	for _, each := range []struct {
 		name    string
 		running []rule.Rule
@@ -219,7 +219,7 @@ func TestTheCaptureHoldsRecordsExactlyWhereU1000RanAsked(test *testing.T) {
 func TestARunWithoutU1000sOptionsCapturesAndFollowsNothingOfIt(test *testing.T) {
 	test.Parallel()
 	analyzed, _, unused := loadBodies(test)
-	running := []rule.Rule{unused, houseRule(reachNilnessAnalyzer)}
+	running := []rule.Rule{unused, ownRule(reachNilnessAnalyzer)}
 	forgotten, forgottenError := Run(analyzed, running, Options{FactReach: true, RecordBodies: true})
 	if forgottenError != nil {
 		test.Fatalf("running with no recorder: %v", forgottenError)

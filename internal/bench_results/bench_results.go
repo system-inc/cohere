@@ -480,7 +480,7 @@ func Encode(record Record) ([]byte, error) {
 	if encodeError != nil {
 		return nil, encodeError
 	}
-	return native.FormatHouse(encodedFileName, encoded)
+	return native.FormatStandard(encodedFileName, encoded)
 }
 
 // FileName is the record's file name: its date, cohere's commit and the machine's model, and for a run

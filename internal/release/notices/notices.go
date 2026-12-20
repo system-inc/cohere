@@ -108,9 +108,9 @@ func generate(moduleDirectory string, environment []string) (Files, error) {
 	}
 	// In the house format, as the format check at cohere's root reads it (#4wjhppw). `NOTICE` is plain text, which
 	// the formatter does not read.
-	thirdParty, formatHouseError := native.FormatHouse(ThirdPartyNoticesFileName, thirdParty)
-	if formatHouseError != nil {
-		return nil, formatHouseError
+	thirdParty, formatStandardError := native.FormatStandard(ThirdPartyNoticesFileName, thirdParty)
+	if formatStandardError != nil {
+		return nil, formatStandardError
 	}
 	return Files{NoticeFileName: notice, ThirdPartyNoticesFileName: thirdParty}, nil
 }

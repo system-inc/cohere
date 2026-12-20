@@ -111,14 +111,14 @@ type reportFailure struct {
 // failure's lines naming where it failed (reportFailureLines) with how many of them held a house path and were left
 // out, each race the race detector reported in it, and why it was read only in part, nil when it was read whole.
 type reportRun struct {
-	ended, replayed, failed int
-	tests                   map[string]bool
-	testOrder               []string
-	first                   *reportFailure
-	firstLines              []string
-	firstLinesHoused        int
-	races                   []raceReport
-	unread                  error
+	ended, replayed, failed    int
+	tests                      map[string]bool
+	testOrder                  []string
+	first                      *reportFailure
+	firstLines                 []string
+	firstLinesWithMachinePaths int
+	races                      []raceReport
+	unread                     error
 }
 
 // raceReport is one report of the race detector in a run's stream: the package and top-level test whose output
@@ -195,7 +195,7 @@ func readReportRunOf(parts []testPart, unread error) reportRun {
 				if event.Action == "fail" && run.first == nil {
 					run.first = &reportFailure{Package: event.Package,
 						Message: reportMessage(packageOutput[event.Package])}
-					run.firstLines, run.firstLinesHoused = reportFailureLines(packageOutput[event.Package])
+					run.firstLines, run.firstLinesWithMachinePaths = reportFailureLines(packageOutput[event.Package])
 					raced := strings.Contains(run.first.Message, raceDetected)
 					run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, "", raced))
 				}
@@ -216,7 +216,7 @@ func readReportRunOf(parts []testPart, unread error) reportRun {
 			}
 			if run.first == nil {
 				run.first = testFailure(event.Package, topLevel, testOutput[key])
-				run.firstLines, run.firstLinesHoused = reportFailureLines(testOutput[key])
+				run.firstLines, run.firstLinesWithMachinePaths = reportFailureLines(testOutput[key])
 				raced := strings.Contains(run.first.Message, raceDetected)
 				run.first.Message = raceLed(run.first.Message, raceOf(run.races, event.Package, topLevel, raced))
 			}
@@ -303,29 +303,30 @@ func reportMessage(output []string) string {
 	return strings.Join(lines, "\n")
 }
 
-// withoutHousePaths is text with each line holding a house path left out (holdsHousePath), as each of a run's texts
+// withoutMachinePaths is text with each line holding a house path left out (holdsMachinePath), as each of a run's texts
 // is, and how many were: a failure's message is a public comment's text, and test output names home directories.
-func withoutHousePaths(text string) (string, int) {
-	lines, housed := []string{}, 0
+func withoutMachinePaths(text string) (string, int) {
+	lines, withMachinePaths := []string{}, 0
 	for _, line := range strings.Split(text, "\n") {
-		if holdsHousePath(line) {
-			housed++
+		if holdsMachinePath(line) {
+			withMachinePaths++
 			continue
 		}
 		lines = append(lines, line)
 	}
-	return strings.Join(lines, "\n"), housed
+	return strings.Join(lines, "\n"), withMachinePaths
 }
 
-// housedNote is the line that leads a failure's message when lines holding a house path were left out of it, housed of
-// its own and linesHoused of its lines, so a reader knows the message is short of them; empty when none was.
-func housedNote(housed int, linesHoused int) string {
+// machinePathNote is the line that leads a failure's message when lines holding a house path were left out of it,
+// withMachinePaths of its own and linesWithMachinePaths of its lines, so a reader knows the message is short of them;
+// empty when none was.
+func machinePathNote(withMachinePaths int, linesWithMachinePaths int) string {
 	said := []string{}
-	if housed > 0 {
-		said = append(said, strconv.Itoa(housed)+" of this message's lines")
+	if withMachinePaths > 0 {
+		said = append(said, strconv.Itoa(withMachinePaths)+" of this message's lines")
 	}
-	if linesHoused > 0 {
-		said = append(said, strconv.Itoa(linesHoused)+" of its lines naming where it failed")
+	if linesWithMachinePaths > 0 {
+		said = append(said, strconv.Itoa(linesWithMachinePaths)+" of its lines naming where it failed")
 	}
 	if len(said) == 0 {
 		return ""
@@ -669,8 +670,8 @@ func readReportMachine(operatingSystem string, run machineRunner, swift string) 
 // report is the report of a job that exited code, as schema says it, for job's report line.
 func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	report := integrateJobReport{Schema: schema}
-	// linesHoused is how many of the first failure's lines held a house path and were left out of them.
-	linesHoused := 0
+	// linesWithMachinePaths is how many of the first failure's lines held a house path and were left out of them.
+	linesWithMachinePaths := 0
 	var runs []reportRun
 	raced := false
 	tests := job.testsRead()
@@ -750,7 +751,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			for _, run := range runs {
 				if run.first != nil {
 					report.FirstFailure = reportFirstFailure{Said: true, Failure: run.first, Lines: run.firstLines}
-					linesHoused = run.firstLinesHoused
+					linesWithMachinePaths = run.firstLinesWithMachinePaths
 					break
 				}
 			}
@@ -764,21 +765,21 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	// says its own last lines, so a red always says why (#550, stepFailure).
 	if schema >= 7 && code != 0 && !report.FirstFailure.Said && checks.first != nil {
 		report.FirstFailure = reportFirstFailure{Said: true, Failure: checks.first, Lines: checks.firstLines}
-		linesHoused = checks.firstLinesHoused
+		linesWithMachinePaths = checks.firstLinesWithMachinePaths
 	}
 	if schema >= 7 && code != 0 && !report.FirstFailure.Said && job.failedStep != nil {
-		failure, lines, housed := job.stepFailure(*job.failedStep)
+		failure, lines, withMachinePaths := job.stepFailure(*job.failedStep)
 		report.FirstFailure = reportFirstFailure{Said: true, Failure: failure, Lines: lines}
-		linesHoused = housed
+		linesWithMachinePaths = withMachinePaths
 	}
 	if schema < 7 {
-		report.FirstFailure.Lines, linesHoused = nil, 0
+		report.FirstFailure.Lines, linesWithMachinePaths = nil, 0
 	}
 	// A message is a public comment's text, so a line of it holding a house path is left out, at every schema, and
 	// the message says how many were, with the lines left out of its lines.
 	if failure := report.FirstFailure.Failure; failure != nil {
-		message, housed := withoutHousePaths(failure.Message)
-		if note := housedNote(housed, linesHoused); note != "" {
+		message, withMachinePaths := withoutMachinePaths(failure.Message)
+		if note := machinePathNote(withMachinePaths, linesWithMachinePaths); note != "" {
 			message = note + "\n" + message
 		}
 		failure.Message = message

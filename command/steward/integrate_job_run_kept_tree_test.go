@@ -1016,7 +1016,10 @@ func TestAKeptTreesUnremovablePathIsCopiedAfresh(test *testing.T) {
 func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
-	if makeError := os.MkdirAll(filepath.Join(fixture.house, "TypeScript.git", "objects"), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(
+		filepath.Join(fixture.macMirrors, "TypeScript.git", "objects"),
+		0o755,
+	); makeError != nil {
 		test.Fatal(makeError)
 	}
 	source := filepath.Join(test.TempDir(), "TypeScript")

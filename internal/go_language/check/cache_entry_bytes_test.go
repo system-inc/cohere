@@ -148,10 +148,10 @@ func eightRules() []rule.Rule {
 		name := fmt.Sprintf("entryBytes%d", index)
 		newFact, learns := learned[index]
 		if !learns {
-			rules = append(rules, houseRule(entryBytesAnalyzer(name, nil, nil, nil)))
+			rules = append(rules, ownRule(entryBytesAnalyzer(name, nil, nil, nil)))
 			continue
 		}
-		rules = append(rules, houseRule(entryBytesAnalyzer(name, []analysis.Fact{newFact()},
+		rules = append(rules, ownRule(entryBytesAnalyzer(name, []analysis.Fact{newFact()},
 			func(function int) []analysis.Fact {
 				if function != 0 {
 					return nil
@@ -199,7 +199,7 @@ func TestAnEntryEncodesItsFactsInTheSameOrder(test *testing.T) {
 		[]analysis.Fact{new(waveFact), new(markFact), new(countedFact)},
 		func(function int) []analysis.Fact { return []analysis.Fact{&waveFact{Wave: function}, new(markFact)} },
 		func() []analysis.Fact { return []analysis.Fact{&waveFact{Wave: -1}, &countedFact{Counted: true}} })
-	known, ruleOf, saved, actions := analyzedForEntry(test, []rule.Rule{houseRule(analyzer)})
+	known, ruleOf, saved, actions := analyzedForEntry(test, []rule.Rule{ownRule(analyzer)})
 	first := encodeAnalyzed(test, known, ruleOf, saved, actions)
 	restored, decodeError := decodeEntry(known, saved, first.body, first.record, nil, false)
 	if decodeError != nil {

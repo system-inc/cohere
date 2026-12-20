@@ -252,9 +252,9 @@ func workingDirectoryImportCases() []workingDirectoryImportCase {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the
+// TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where the
 // house's import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheImportRulesOrderIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range workingDirectoryImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {

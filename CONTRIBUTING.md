@@ -298,7 +298,7 @@ refused, and the refusal is listed with its reason. The passes:
   with methods to a file, each file named for it), `folder_names` (a package folder moved with its clause, its
   import paths and every qualifier).
 
-`tools/go_codemods/house_names.sh` runs the naming passes in the order they landed, each built from the tree it
+`tools/go_codemods/naming_passes.sh` runs the naming passes in the order they landed, each built from the tree it
 runs over. A branch runs it before merging main, so the two sides spell every name the same way, and again after
 the merge. It writes nothing on a tree that already has the names.
 
@@ -316,7 +316,7 @@ whose cure depends on what failing means there, and the rest of the correctness 
 - Then send the rest at once, one package or one set of files each, so no two agents touch a file. Each works in
   its own worktree off the branch and commits there. A codemod hand hands back its codemod's head instead, and the
   lead re-runs it on the branch.
-- The lead reads every diff, merges, runs `house_names.sh` and the tests, and censuses again. An agent's report
+- The lead reads every diff, merges, runs `naming_passes.sh` and the tests, and censuses again. An agent's report
   is relay; the diff is the record.
 
 A whole class of findings sometimes has one cure, and then it isn't 400 judgments. A command's dropped

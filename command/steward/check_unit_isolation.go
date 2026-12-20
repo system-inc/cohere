@@ -539,10 +539,12 @@ func widenedRules(before string, after string) []string {
 // never let through unisolated.
 func ruleDirectoryOf(worktree string, name string) (string, error) {
 	upstream := strings.TrimPrefix(name, "cohere-go/")
-	house := rulesDirectory + "/" + strings.ReplaceAll(upstream, "-", "_")
-	if information, statError := os.Stat(filepath.Join(worktree, filepath.FromSlash(house), "testdata")); statError ==
+	ownDirectory := rulesDirectory + "/" + strings.ReplaceAll(upstream, "-", "_")
+	if information, statError := os.Stat(
+		filepath.Join(worktree, filepath.FromSlash(ownDirectory), "testdata"),
+	); statError ==
 		nil && information.IsDir() {
-		return house, nil
+		return ownDirectory, nil
 	}
 	registryPath := filepath.Join(worktree, filepath.FromSlash(registryFile))
 	registry, parseError := parser.ParseFile(token.NewFileSet(), registryPath, nil, 0)

@@ -23,8 +23,8 @@ func writeFile(test *testing.T, path string, contents string) {
 	}
 }
 
-// houseBlock is the house format as nexus 09b88e6 states it.
-const houseBlock = `{"tabWidth": 4, "useTabs": false, "semi": true, "singleQuote": true, "printWidth": 120}`
+// standardBlock is the house format as nexus 09b88e6 states it.
+const standardBlock = `{"tabWidth": 4, "useTabs": false, "semi": true, "singleQuote": true, "printWidth": 120}`
 
 // project writes a repository whose settings extend a Nexus tier carrying block, the shape every one of
 // ours has: the project's own file states rules and no format.
@@ -83,15 +83,15 @@ func TestResolveRefusesASettingsFileStillNamedCohereJsonc(test *testing.T) {
 	}
 }
 
-// TestTheHouseBlockResolvesThroughTheTiers is every repository's real chain: the project extends a
+// TestTheStandardBlockResolvesThroughTheTiers is every repository's real chain: the project extends a
 // Structure (or Base) tier, which extends the Nexus tier, and only the Nexus tier holds the block.
-func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {
+func TestTheStandardBlockResolvesThroughTheTiers(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeFile(
 		test,
 		filepath.Join(root, "nexus", settings_file.NexusFileName),
-		`{"rules": {}, "format": `+houseBlock+`}`,
+		`{"rules": {}, "format": `+standardBlock+`}`,
 	)
 	writeFile(
 		test,
@@ -134,7 +134,7 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 	}{
 		{"the project restating the house block", map[string]string{
 			settings_file.FileName: settings_fixture.CohereTypeScript(
-				`{"extends": "cohere:system-inc/structure", "format": ` + houseBlock + `}`,
+				`{"extends": "cohere:system-inc/structure", "format": ` + standardBlock + `}`,
 			),
 		}, settings_file.FileName},
 		{
@@ -185,20 +185,20 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 	}
 }
 
-// TestZeroConfigIsTheHouseFormat: no settings anywhere, settings that extend nothing, and a chain of the
+// TestZeroConfigIsTheStandardFormat: no settings anywhere, settings that extend nothing, and a chain of the
 // project's own files that never says how to format all format the house way, with the house ignore
 // list declared, as cohere:typescript carries them (#bfxz13m).
-func TestZeroConfigIsTheHouseFormat(test *testing.T) {
+func TestZeroConfigIsTheStandardFormat(test *testing.T) {
 	test.Parallel()
-	house, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		test.Fatal(houseResolutionError)
+	standard, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		test.Fatal(standardResolutionError)
 	}
-	if house.Options.TabWidth != 4 ||
-		house.Options.PrintWidth != 120 ||
-		!house.Options.SingleQuote ||
-		!house.HouseIgnoreDeclared {
-		test.Fatalf("the house resolution %+v is not cohere:typescript's block", house)
+	if standard.Options.TabWidth != 4 ||
+		standard.Options.PrintWidth != 120 ||
+		!standard.Options.SingleQuote ||
+		!standard.FormatIgnoreDeclared {
+		test.Fatalf("the house resolution %+v is not cohere:typescript's block", standard)
 	}
 
 	for name, files := range map[string]map[string]string{
@@ -221,9 +221,9 @@ func TestZeroConfigIsTheHouseFormat(test *testing.T) {
 			if resolveError != nil {
 				test.Fatal(resolveError)
 			}
-			if resolution.Options != house.Options ||
-				strings.Join(resolution.HouseIgnore, ",") != strings.Join(house.HouseIgnore, ",") ||
-				!resolution.HouseIgnoreDeclared {
+			if resolution.Options != standard.Options ||
+				strings.Join(resolution.FormatIgnore, ",") != strings.Join(standard.FormatIgnore, ",") ||
+				!resolution.FormatIgnoreDeclared {
 				test.Fatalf("resolved %+v, want the house format and list", resolution)
 			}
 			if resolution.Source != filepath.Join(root, settings_file.FileName) {
@@ -238,9 +238,9 @@ func TestZeroConfigIsTheHouseFormat(test *testing.T) {
 // The most derived file with a block wins, and its `ignore` replaces the house list only when it has one.
 func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 	test.Parallel()
-	house, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		test.Fatal(houseResolutionError)
+	standard, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		test.Fatal(standardResolutionError)
 	}
 	for _, testCase := range []struct {
 		name   string
@@ -256,7 +256,7 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 			func(*Options) {
 				// An empty block changes nothing, so the want is Prettier's defaults as they are.
 			},
-			strings.Join(house.HouseIgnore, ","),
+			strings.Join(standard.FormatIgnore, ","),
 		},
 		{
 			"a block of its own",
@@ -269,13 +269,13 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 		{"a base's block", map[string]string{
 			settings_file.FileName: settings_fixture.CohereTypeScript(`{"extends": "./base/Base.json"}`),
 			"base/Base.json":       `{"format": {"semi": false}}`,
-		}, func(options *Options) { options.Semi = false }, strings.Join(house.HouseIgnore, ",")},
+		}, func(options *Options) { options.Semi = false }, strings.Join(standard.FormatIgnore, ",")},
 		{"the project's block over its base's", map[string]string{
 			settings_file.FileName: settings_fixture.CohereTypeScript(
 				`{"extends": "./base/Base.json", "format": {"tabWidth": 8}}`,
 			),
 			"base/Base.json": `{"format": {"semi": false}}`,
-		}, func(options *Options) { options.TabWidth = 8 }, strings.Join(house.HouseIgnore, ",")},
+		}, func(options *Options) { options.TabWidth = 8 }, strings.Join(standard.FormatIgnore, ",")},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
@@ -292,8 +292,8 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 			if resolution.Options != want {
 				test.Fatalf("options %+v, want %+v", resolution.Options, want)
 			}
-			if strings.Join(resolution.HouseIgnore, ",") != testCase.ignore || !resolution.HouseIgnoreDeclared {
-				test.Fatalf("ignore %v, want %s", resolution.HouseIgnore, testCase.ignore)
+			if strings.Join(resolution.FormatIgnore, ",") != testCase.ignore || !resolution.FormatIgnoreDeclared {
+				test.Fatalf("ignore %v, want %s", resolution.FormatIgnore, testCase.ignore)
 			}
 		})
 	}
@@ -391,7 +391,7 @@ func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 func TestALeftoverBelowTheSettingsIsRefused(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	project(test, root, houseBlock)
+	project(test, root, standardBlock)
 	writeFile(
 		test,
 		filepath.Join(root, "packages", "inner", "package.json"),
@@ -404,9 +404,9 @@ func TestALeftoverBelowTheSettingsIsRefused(test *testing.T) {
 	}
 }
 
-// TestNothingConfiguredIsTheHouseNotPrettier: a tree with no settings anywhere above it is zero config,
+// TestNothingConfiguredIsTheStandardFormatNotPrettier: a tree with no settings anywhere above it is zero config,
 // which formats the house way, not with Prettier's defaults.
-func TestNothingConfiguredIsTheHouseNotPrettier(test *testing.T) {
+func TestNothingConfiguredIsTheStandardFormatNotPrettier(test *testing.T) {
 	test.Parallel()
 	resolution, resolveError := Resolve(test.TempDir())
 	if resolveError != nil {
@@ -421,7 +421,7 @@ func TestNothingConfiguredIsTheHouseNotPrettier(test *testing.T) {
 			resolution.Source,
 		)
 	}
-	if resolution.Options.TabWidth != 4 || resolution.Options.PrintWidth != 120 || !resolution.HouseIgnoreDeclared {
+	if resolution.Options.TabWidth != 4 || resolution.Options.PrintWidth != 120 || !resolution.FormatIgnoreDeclared {
 		test.Fatalf("nothing configured resolved to %+v, want the house format and list", resolution)
 	}
 }
@@ -517,10 +517,10 @@ func TestAPackageJsonWithoutPrettierIsNotALeftover(test *testing.T) {
 	}
 }
 
-// TestTheHouseIgnoreListRidesInTheFormatBlock: the block's `ignore` is the house list, not a printing
+// TestTheFormatIgnoreListRidesInTheFormatBlock: the block's `ignore` is the house list, not a printing
 // option. It is read beside the options, declared only when written, and a value that is not a list of
 // patterns is refused naming the Nexus tier.
-func TestTheHouseIgnoreListRidesInTheFormatBlock(test *testing.T) {
+func TestTheFormatIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	test.Parallel()
 	declared := test.TempDir()
 	project(test, declared, `{"tabWidth": 4, "ignore": ["pnpm-lock.yaml", "*.sqlite"]}`)
@@ -528,8 +528,8 @@ func TestTheHouseIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	if resolveError != nil {
 		test.Fatal(resolveError)
 	}
-	if !resolution.HouseIgnoreDeclared ||
-		strings.Join(resolution.HouseIgnore, ",") != "pnpm-lock.yaml,*.sqlite" ||
+	if !resolution.FormatIgnoreDeclared ||
+		strings.Join(resolution.FormatIgnore, ",") != "pnpm-lock.yaml,*.sqlite" ||
 		resolution.Options.TabWidth != 4 {
 		test.Fatalf("resolved %+v, want the house list beside tab width 4", resolution)
 	}
@@ -537,13 +537,13 @@ func TestTheHouseIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	// An outsider's block without the key keeps the house list, cohere:typescript's.
 	undeclared := test.TempDir()
 	project(test, undeclared, `{"tabWidth": 4}`)
-	house, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		test.Fatal(houseResolutionError)
+	standard, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		test.Fatal(standardResolutionError)
 	}
 	if resolution, resolveError := Resolve(undeclared); resolveError != nil ||
-		!resolution.HouseIgnoreDeclared ||
-		strings.Join(resolution.HouseIgnore, ",") != strings.Join(house.HouseIgnore, ",") {
+		!resolution.FormatIgnoreDeclared ||
+		strings.Join(resolution.FormatIgnore, ",") != strings.Join(standard.FormatIgnore, ",") {
 		test.Fatalf("a block without the key did not keep the house list: %+v, %v", resolution, resolveError)
 	}
 
@@ -565,7 +565,7 @@ func TestIgnorePatternsResolveWithTheOptions(test *testing.T) {
 	writeFile(
 		test,
 		filepath.Join(root, "nexus", settings_file.NexusFileName),
-		`{"rules": {}, "ignorePatterns": ["**/generated/**"], "format": `+houseBlock+`}`,
+		`{"rules": {}, "ignorePatterns": ["**/generated/**"], "format": `+standardBlock+`}`,
 	)
 	writeFile(
 		test,
@@ -638,7 +638,7 @@ func resolveUnremembered(directory string) (Resolution, error) {
 			return resolveChain(path)
 		}
 		if parent := filepath.Dir(current); parent == current {
-			return houseResolution()
+			return standardResolution()
 		}
 	}
 }
@@ -649,7 +649,7 @@ func resolveUnremembered(directory string) (Resolution, error) {
 type resolveWant struct {
 	options               Options
 	source                string
-	houseIgnore           []string
+	formatIgnore          []string
 	ignorePatterns        []string
 	ignorePatternsFromSet bool
 	refusal               []string
@@ -701,16 +701,16 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 		writeFile(test, filepath.Join(root, filepath.FromSlash(file)), contents)
 	}
 
-	house, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		test.Fatal(houseResolutionError)
+	standard, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		test.Fatal(standardResolutionError)
 	}
 	outsider := PrettierDefaults()
 	outsider.PrintWidth = 100
 	rootWant := resolveWant{
 		options:        outsider,
 		source:         filepath.Join(root, settings_file.FileName),
-		houseIgnore:    []string{"generated/"},
+		formatIgnore:   []string{"generated/"},
 		ignorePatterns: []string{"data/**"},
 	}
 	// The nearer settings' own block decides, over Prettier's defaults: its base's `semi: false` is not merged in.
@@ -719,13 +719,13 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 	webWant := resolveWant{
 		options:        web,
 		source:         filepath.Join(root, "packages", "web", settings_file.FileName),
-		houseIgnore:    house.HouseIgnore,
+		formatIgnore:   standard.FormatIgnore,
 		ignorePatterns: []string{"dist/**"},
 	}
-	houseWant := resolveWant{
-		options:               house.Options,
+	standardWant := resolveWant{
+		options:               standard.Options,
 		source:                filepath.Join(root, "packages", "house", settings_file.FileName),
-		houseIgnore:           house.HouseIgnore,
+		formatIgnore:          standard.FormatIgnore,
 		ignorePatternsFromSet: true,
 	}
 	innerWant := resolveWant{refusal: []string{
@@ -746,8 +746,8 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 		"packages/plain/source":       rootWant,
 		"packages/web":                webWant,
 		"packages/web/components":     webWant,
-		"packages/house":              houseWant,
-		"packages/house/source":       houseWant,
+		"packages/house":              standardWant,
+		"packages/house/source":       standardWant,
 		"packages/house/inner":        innerWant,
 		"packages/house/inner/source": innerWant,
 		"packages/legacy":             legacyWant,
@@ -823,8 +823,8 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 			}
 			if remembered.Options != want.options ||
 				remembered.Source != want.source ||
-				!slices.Equal(remembered.HouseIgnore, want.houseIgnore) ||
-				!remembered.HouseIgnoreDeclared ||
+				!slices.Equal(remembered.FormatIgnore, want.formatIgnore) ||
+				!remembered.FormatIgnoreDeclared ||
 				!ignorePatternsAsWritten {
 				test.Errorf("%s: resolved %+v, want %+v", relative, remembered, want)
 			}
@@ -880,7 +880,7 @@ func TestAnEditAnywhereInTheChainIsSeen(test *testing.T) {
 func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	project(test, root, houseBlock)
+	project(test, root, standardBlock)
 	writeFile(test, filepath.Join(root, "packages", "inner", ".prettierrc"), `{"printWidth": 120}`)
 
 	resolver := NewResolver()
@@ -925,17 +925,17 @@ func TestARepositorysRootDecidesItsFormat(test *testing.T) {
 	writeFile(test, filepath.Join(root, "apps", ".prettierrc"), `{"tabWidth": 2}`)
 	writeFile(test, filepath.Join(root, "apps", "source", "App.ts"), "")
 
-	house, houseResolutionError := houseResolution()
-	if houseResolutionError != nil {
-		test.Fatal(houseResolutionError)
+	standard, standardResolutionError := standardResolution()
+	if standardResolutionError != nil {
+		test.Fatal(standardResolutionError)
 	}
 	bare, bareError := Resolve(filepath.Join(root, "bare", "source"))
 	if bareError != nil {
 		test.Fatal(bareError)
 	}
-	if bare.Source != "" || bare.Options != house.Options {
+	if bare.Source != "" || bare.Options != standard.Options {
 		test.Errorf("a submodule with no settings resolved from %q to %+v, want the house's %+v", bare.Source,
-			bare.Options, house.Options)
+			bare.Options, standard.Options)
 	}
 	own, ownError := Resolve(filepath.Join(root, "own"))
 	if ownError != nil {

@@ -169,7 +169,7 @@ func findCandidates(loaded *workspace.Workspace) ([]global_rename.Proposal, []gu
 						return true
 					}
 					seen[identity] = true
-					newName, isCertain := houseName(declaring.Name)
+					newName, isCertain := wordCasedName(declaring.Name)
 					if relative, inside := loaded.Relative(position.Filename); inside {
 						if chosen, overridden := nameOverrides[relative+":"+declaring.Name]; overridden {
 							newName, isCertain = chosen, true
@@ -210,11 +210,11 @@ func flagged(name string) bool {
 	return name != "_" && !isScreamingSnakeCase(name) && word_casing.WordCased(name) != name
 }
 
-// houseName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
+// wordCasedName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
 // (NodeFileSystem, countingFileSystem), as receivernames names an FS receiver fileSystem, so FS reads FileSystem
 // and not Fs, which is only the abbreviation cased as a word. It is false where the word-cased name is a guess
 // (word_casing.SuggestedName), where the rule suggests none.
-func houseName(name string) (string, bool) {
+func wordCasedName(name string) (string, bool) {
 	suggestedName, isCertain := word_casing.SuggestedName(name)
 	return spelledFileSystem(suggestedName), isCertain
 }
@@ -361,7 +361,7 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 	}
 	fmt.Fprintln(streams.Output, "\ntype switch guards (refused, no renaming reaches them):")
 	for _, guard := range guards {
-		newName, isCertain := houseName(guard.name)
+		newName, isCertain := wordCasedName(guard.name)
 		if !isCertain {
 			newName = "(no certain spelling)"
 		}

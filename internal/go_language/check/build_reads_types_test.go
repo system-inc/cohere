@@ -76,7 +76,7 @@ func TestAPackagesTypeReadsAreEveryForeignObjectItReached(test *testing.T) {
 	test.Parallel()
 
 	_, loaded := loadedTypeReads(test)
-	result, runError := Run(loaded.Packages, []rule.Rule{houseRule(quietAnalyzer)}, Options{Reads: loaded.Reads})
+	result, runError := Run(loaded.Packages, []rule.Rule{ownRule(quietAnalyzer)}, Options{Reads: loaded.Reads})
 	if runError != nil {
 		test.Fatal(runError)
 	}
@@ -134,7 +134,7 @@ func unsettledReads(loaded *load.Loaded, reads map[*packages.Package]*build_read
 func TestEveryPackageEndsItsRunRecordedOrNever(test *testing.T) {
 	test.Parallel()
 
-	for _, enabled := range [][]rule.Rule{{houseRule(quietAnalyzer)}, {registeredRule(test, printf.Analyzer)}} {
+	for _, enabled := range [][]rule.Rule{{ownRule(quietAnalyzer)}, {registeredRule(test, printf.Analyzer)}} {
 		_, loaded := loadedTypeReads(test)
 		result, runError := Run(loaded.Packages, enabled, Options{Reads: loaded.Reads})
 		if runError != nil {
@@ -188,7 +188,7 @@ func TestTheReadsAreWholeOnlyOnceTheWalksAreWaitedFor(test *testing.T) {
 			<-hold
 		}
 	}}
-	result, runError := Run(loaded.Packages, []rule.Rule{houseRule(quietAnalyzer)}, options)
+	result, runError := Run(loaded.Packages, []rule.Rule{ownRule(quietAnalyzer)}, options)
 	if runError != nil {
 		close(hold)
 		test.Fatal(runError)

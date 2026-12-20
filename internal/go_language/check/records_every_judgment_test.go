@@ -116,7 +116,7 @@ func askRecording(
 		},
 	}
 	var resolver *fact_resolver.Resolver
-	run, runError := runIsolatedWith([]rule.Rule{houseRule(asker)}, analyzed, nil, func(options *checker.Options) {
+	run, runError := runIsolatedWith([]rule.Rule{ownRule(asker)}, analyzed, nil, func(options *checker.Options) {
 		resolver, _ = options.Resolver.(*fact_resolver.Resolver)
 	})
 	if runError != nil {

@@ -49,7 +49,7 @@ func TestRunHandsAPassTheHostsSideFactHostsAnswers(test *testing.T) {
 			return nil
 		}
 		return handedHost
-	}}, houseRule(hostAnalyzer))
+	}}, ownRule(hostAnalyzer))
 	if len(handed.Crashes) > 0 {
 		test.Fatalf("handing base's passes the host's side crashed: %+v", handed.Crashes)
 	}
@@ -57,7 +57,7 @@ func TestRunHandsAPassTheHostsSideFactHostsAnswers(test *testing.T) {
 		test.Errorf("handed base's passes the host's side, the run found %+v, want one finding, in base.go",
 			handed.Findings)
 	}
-	if unhanded := runRules(test, Options{}, houseRule(hostAnalyzer)); len(unhanded.Findings) > 0 {
+	if unhanded := runRules(test, Options{}, ownRule(hostAnalyzer)); len(unhanded.Findings) > 0 {
 		test.Errorf("with no FactHosts the run found %+v, want nothing", unhanded.Findings)
 	}
 }
