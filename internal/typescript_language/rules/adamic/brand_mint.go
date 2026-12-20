@@ -37,6 +37,9 @@ import (
  * can seal it, and the cast stays refused. Each phantom member must also be written as the key index reads one
  * (writtenPhantomKey), and its key declared in no other module (phantomKeyIndex), since the brand's name alone
  * seals nothing.
+ *
+ * A brand written once for a union of keys, `Base & { readonly [Key in Validation]: undefined }`, is the same brand
+ * read through its mapped type (mappedPhantomBrand).
  */
 type brandMint struct {
 	// value is the innermost value's type, what the mint brands.
@@ -48,6 +51,9 @@ type brandMint struct {
 	declarations []*ast.Node
 	// keys is the brand's phantom keys, the names of its phantom members, which the key seal looks up program-wide.
 	keys []string
+	// mapped is the alias's own mapped type node that made every phantom member of a mapped phantom brand
+	// (mappedPhantomBrand), and nil for a brand whose members are written out.
+	mapped *ast.Node
 }
 
 // brandablePrimitiveFlags is the primitives a phantom brand extends, Adamic's: string, number, boolean and bigint,
@@ -156,6 +162,13 @@ func primitiveBrand(typeChecker *checker.Checker, target *checker.Type) (brandMi
 	}
 	if primitive == nil || len(objects) == 0 {
 		return brandMint{}, false
+	}
+	// A mapped type's members are no property signatures, so a brand holding one is read as a mapped phantom brand
+	// or not at all: its members carry no declaration a written brand's judgment could read.
+	if slices.ContainsFunc(objects, func(object *checker.Type) bool {
+		return object.ObjectFlags()&checker.ObjectFlagsMapped != 0
+	}) {
+		return mappedPhantomBrand(typeChecker, primitive, objects)
 	}
 	mint := brandMint{base: primitive}
 	for _, object := range objects {
