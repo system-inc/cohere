@@ -113,7 +113,7 @@ func TestACopiedProjectWhoseOutsideTsconfigChangedMisses(test *testing.T) {
 				change.name, warm)
 		}
 		cold, coldExit := fixture.runInstalled(moved, "--no-fix", "--no-cache")
-		if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+		if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 			test.Fatalf("after the outside tsconfig changed, when %s, the warm run disagrees with a run with no "+
 				"cache:\n--- warm\n%s\n--- cold\n%s", change.name, warm, cold)
 		}
@@ -150,7 +150,7 @@ func TestACopyMovedOutOfATestsFolderReportsWhatAColdRunDoes(test *testing.T) {
 	if !strings.Contains(cold, "consistency-no-bare-throw") {
 		test.Fatalf("the copy's run with no cache reports no bare throw, so this compares nothing:\n%s", cold)
 	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+	if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 		test.Fatalf("a copy moved out of a tests folder disagrees with a run with no cache:\n--- warm\n%s\n"+
 			"--- cold\n%s",
 			warm, cold)
@@ -191,10 +191,20 @@ func TestACopyUnderARootAboveTheProjectReportsWhatAColdRunDoes(test *testing.T) 
 	if !strings.Contains(cold, "import-require-path-alias") {
 		test.Fatalf("the copy's run with no cache reports no alias, so this compares nothing:\n%s", cold)
 	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+	if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 		test.Fatalf("a copy under a root above the project disagrees with a run with no cache:\n--- warm\n%s\n"+
 			"--- cold\n%s", warm, cold)
 	}
+}
+
+// diagnosticBlock is a finding's line and every indented line under it, where a type diagnostic prints its chain.
+var diagnosticBlock = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*(?:\n[ \t]+\S.*)*`)
+
+// diagnosticBlocks are the run's findings, each whole, in the order printed, so a copy's run is held to all a run with
+// no cache says (#w3e7ns3). A type diagnostic prints on one line today, its chain's head alone, so a block is its line;
+// an indented line under one, if the report grows any, is held too.
+func diagnosticBlocks(output string) string {
+	return strings.Join(diagnosticBlock.FindAllString(output, -1), "\n")
 }
 
 // typesReplayed is the types line's count of files whose semantic diagnostics replayed, and of all of them.
@@ -206,7 +216,8 @@ func TestAProjectCopiedWithItsCacheReplaysItsTypeChecks(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write(fixtureBinary, "an installed build\n")
-	fixture.write("source/typed.ts", "export const wrong: number = 'text';\n")
+	fixture.write("source/typed.ts", "export const wrong: number = 'text';\n\n"+
+		"export const takes: (value: number) => void = (value: string): void => {\n    void value;\n};\n")
 	fixture.commit()
 	fixture.runInstalled(fixture.root, "--types", "--no-fix")
 
@@ -218,10 +229,10 @@ func TestAProjectCopiedWithItsCacheReplaysItsTypeChecks(test *testing.T) {
 		test.Fatalf("a copy taken with its cache did not replay every file's type check:\n%s", warm)
 	}
 	cold, coldExit := fixture.runInstalled(copied, "--types", "--no-fix", "--no-cache")
-	if !strings.Contains(cold, "TS2322") {
-		test.Fatalf("the copy's run with no cache reports no type error, so this compares nothing:\n%s", cold)
+	if strings.Count(diagnosticBlocks(cold), "TS2322") != 2 {
+		test.Fatalf("the copy's run with no cache does not report both type errors, so this compares less:\n%s", cold)
 	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+	if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 		test.Fatalf("a copy's warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s", warm, cold)
 	}
 }
@@ -271,7 +282,7 @@ func TestACopyWhosePathsReachAnotherLibraryChecksItsTypesAgain(test *testing.T) 
 	if !strings.Contains(cold, "TS2322") {
 		test.Fatalf("the copy's run with no cache reports no type error, so this compares nothing:\n%s", cold)
 	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+	if diagnosticBlocks(warm) != diagnosticBlocks(cold) || warmExit != coldExit {
 		test.Fatalf("a copy whose library differs disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
 			warm, cold)
 	}
