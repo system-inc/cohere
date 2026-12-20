@@ -208,6 +208,12 @@ function aliased(records: Readonly<Record<string, ExactType<{ a: number }>>>): o
 	const other = records;
 	return strict(records['x']);
 }`, []string{"inexactArgument"}, []string{"records['x']"}},
+		"a record written by a closure called before the read": {strictPrelude + `
+function closedOver(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	const write = (): void => { Object.assign(records, { x: loose }); };
+	write();
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
 		"a read of a record its function writes": {`
 function rewritten(byKey: Readonly<Record<string, ExactType<{ a: number }>>>, key: string): object {
 	byKey = {};
