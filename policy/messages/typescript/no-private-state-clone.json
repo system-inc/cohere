@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-private-state-clone"
+    },
+    "messages": {
+        "privateStateClone": {
+            "text": "This value holds a '{{class}}', a class that keeps its state in ECMAScript private fields, and {{sink}} copies it by structured clone, which keeps only own enumerable properties. The copy arrives without the private fields and with no error, so a time value arrives as `{}`. Write the value as its schema's text before the clone, with the class's `toJSON()` output or `Json.encode`, and read it back through the schema."
+        },
+        "privateStateQueue": {
+            "text": "This body holds a '{{class}}', a class that keeps its state in ECMAScript private fields, and {{sink}} sends a body as a v8 structured clone unless the options name `contentType: 'json'` or `'text'` as a literal, which keeps only own enumerable properties. The body arrives without the private fields and with no error. Send it with `contentType: 'json'`, so the class's `toJSON()` writes its text, and decode it through the message's schema."
+        }
+    }
+}
