@@ -13,7 +13,7 @@ import (
 )
 
 // swiftTestsRule is a TypeScript house rule's source, its name on a `Name:` line, which the Swift tests read nothing
-// of: Go's TestEveryHouseRuleHasOneSwiftVerdict holds the Swift verdicts to the registry (#ycqg4sc).
+// of: Go's TestEveryRuleThatTakesASwiftVerdictHasOne holds the Swift verdicts to the registry (#ycqg4sc).
 const swiftTestsRule = "internal/typescript_language/rules/nexus/alpha.go"
 
 // swiftTestsReadsTree is a tree with every kind of file the Swift tests' key reads of policy, and beside them the

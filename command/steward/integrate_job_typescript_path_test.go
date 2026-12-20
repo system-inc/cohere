@@ -37,7 +37,10 @@ func typeScriptGitmodules(path string) string {
 func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
-	if makeError := os.MkdirAll(filepath.Join(fixture.house, "TypeScript.git", "objects"), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(
+		filepath.Join(fixture.macMirrors, "TypeScript.git", "objects"),
+		0o755,
+	); makeError != nil {
 		test.Fatal(makeError)
 	}
 	source := filepath.Join(test.TempDir(), "TypeScript")
@@ -71,7 +74,7 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	}
 	alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 		"TypeScript.git", "objects", "info", "alternates")))
-	if strings.Contains(alternates, fixture.house) {
+	if strings.Contains(alternates, fixture.macMirrors) {
 		test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
 	}
 	// As Shackler's runner wipes the job's home but its caches, so only the kept tree outlives the job.

@@ -136,7 +136,7 @@ func TestASelfCheckFindingsPathIsSaidRelativeToTheTree(test *testing.T) {
 	job.selfCheckRecords = reportStream(
 		cohereFinding(test, filepath.Join(resolved, "internal/x/x.go"), 3, 1, "cohere-go/unused-parameter",
 			"parameter value\nis never read"),
-		cohereFinding(test, loomHousePaths[0]+"someone/elsewhere/y.go", 9, 2, "cohere-go/unused-parameter",
+		cohereFinding(test, loomMachinePaths[0]+"someone/elsewhere/y.go", 9, 2, "cohere-go/unused-parameter",
 			"parameter other is never read"),
 		cohereFinding(test, filepath.Join(job.tree, "internal/z/z.go"), 7, 4, "cohere-go/unused-parameter",
 			"parameter last is never read"),
@@ -296,15 +296,15 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	test.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	test.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	fixture := newIntegrateJobFixture(test)
-	house := filepath.Join(fixture.house, "TypeScript.git")
-	fixture.git(fixture.house, "init", "-q", "--bare", house)
+	macMirror := filepath.Join(fixture.macMirrors, "TypeScript.git")
+	fixture.git(fixture.macMirrors, "init", "-q", "--bare", macMirror)
 	pin, _ := typeScriptPinMerge(test, fixture)
 	mirrors := test.TempDir()
 	fixture.git(mirrors, "init", "-q", "--bare", filepath.Join(mirrors, "TypeScript.git"))
 	var account bytes.Buffer
 	job := &integrateJobRun{repository: fixture.repository, merge: fixture.mergedOntoMain(), mirrors: mirrors,
 		typeScriptStores: []string{filepath.Join(fixture.history, "TypeScript.git", "objects"),
-			filepath.Join(house, "objects")},
+			filepath.Join(macMirror, "objects")},
 		account: bufio.NewWriter(&account), errorStream: discarded()}
 	code := 0
 	said := capturedTerminal(test, func() { code = job.step("copy", job.copyTree) })
@@ -312,7 +312,7 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	if code == 0 || !strings.Contains(gap, "is in none of the object stores") || job.copied {
 		test.Fatalf("the copy exited %d, copied %t, its gap %q:\n%s", code, job.copied, gap, said)
 	}
-	if holdsHousePath(gap) {
+	if holdsMachinePath(gap) {
 		test.Fatalf("the test's own scratch is under a house, so the gap is never said: %q", gap)
 	}
 	wantFirstFailure(
@@ -327,14 +327,14 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 // A refusal sentence naming the house's stores, as production's pin gap does, is still said: each word holding a house
 // path reads `…/` and its last element, and the rest of the sentence is kept. The line itself, which says the paths
 // whole, is left out of the lines and counted.
-func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
+func TestAStepsRefusalUnderAMachinePathSaysItsSentence(test *testing.T) {
 	test.Parallel()
 	var account bytes.Buffer
 	refusal := "the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 is in none of the object stores " +
 		"the job's TypeScript.git borrows: %s/history/TypeScript.git/objects (missing), %s/house/TypeScript.git/" +
 		"objects/ (present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
 		"(#qt2bbyx), so this is the road's to fix and never a red of this merge"
-	mirrors := loomHousePaths[2] + "-mirrors"
+	mirrors := loomMachinePaths[2] + "-mirrors"
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
 		stepOutputs: map[string][]byte{"copy": []byte(
 			"steward: the merge holds TypeScript at libraries/typescript_go\n" +

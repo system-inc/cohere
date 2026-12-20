@@ -54,7 +54,7 @@ type integrateJobFixture struct {
 	cohereSwiftResolved string
 	home                string
 	history             string
-	house               string
+	macMirrors          string
 	job                 string
 	reference           string
 	// handed is the files the job is started with after its standard streams, the first at descriptor 3, as Loom's
@@ -149,10 +149,10 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		// A home whose Go telemetry is off (scratchHome): a go the job runs on a fresh home otherwise starts
 		// telemetry's child, which outlives it and writes into the home as the test's cleanup removes it, so the
 		// cleanup failed, directory not empty, on Shackler (J-64mrhcf, #dg50n61).
-		home:    scratchHome(test),
-		history: filepath.Join(test.TempDir(), "history"),
-		house:   test.TempDir(),
-		job:     test.TempDir(),
+		home:       scratchHome(test),
+		history:    filepath.Join(test.TempDir(), "history"),
+		macMirrors: test.TempDir(),
+		job:        test.TempDir(),
 	}
 	// The runner's cache bindings the test itself runs under, on Shackler inside an integrate job, are never the
 	// fixture's: each test names its own. Read, Shackler's `LOOM_CACHE_GO_BYTES_BEFORE` gave a test the real cache's
@@ -231,7 +231,7 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"HOME="+fixture.home, integrateJobShellVariable+"="+shell,
 		"INTEGRATE_JOB_REPLIES="+fixture.replies, "INTEGRATE_JOB_PLATFORM="+runtime.GOOS+"/"+runtime.GOARCH,
 		gateCohereVariable+"="+cohere, integrateJobHistoryVariable+"="+fixture.history,
-		integrateJobHouseMirrorsVariable+"="+fixture.house, integrateJobGitVariable+"="+fixture.gitStandIn,
+		integrateJobMacMirrorsVariable+"="+fixture.macMirrors, integrateJobGitVariable+"="+fixture.gitStandIn,
 		integrateJobMachineVariable+"="+machine)
 	worktree := fixture.worktree("a")
 	writeFixtureFile(test, filepath.Join(worktree, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
@@ -1224,15 +1224,15 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 // A merge its history doesn't hold ends the run not now, in the library's FirstParent, saying the runner's copy of the
 // history is behind it, though the house's mirrors hold it: the merge is read from the history alone, so the house's
 // objects, which the job's own cohere.git borrows after the history's for the measurement's reference
-// (integrateJobHouseMirrors), never vouch for a merge the runner didn't copy. Nothing is copied, measured or tested.
+// (integrateJobMacMirrors), never vouch for a merge the runner didn't copy. Nothing is copied, measured or tested.
 func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	merge := fixture.mergedOntoMain()
 	fixture.git(fixture.repository, "push", "-q", fixture.historyRepository(), "main:refs/heads/main")
-	house := filepath.Join(fixture.house, "cohere.git")
-	fixture.git(fixture.repository, "init", "-q", "--bare", house)
-	fixture.git(fixture.repository, "push", "-q", house, merge+":refs/heads/merge")
+	macMirror := filepath.Join(fixture.macMirrors, "cohere.git")
+	fixture.git(fixture.repository, "init", "-q", "--bare", macMirror)
+	fixture.git(fixture.repository, "push", "-q", macMirror, merge+":refs/heads/merge")
 	ran := fixture.integrateJob(merge)
 	if ran.exit != 75 || ran.integrated != "" {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 75 and no landing:\n%s", ran.exit,
@@ -1249,14 +1249,14 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 }
 
 // The job's own cohere.git borrows the history's objects first and the house's after them, which the measurement's
-// reference reads (integrateJobHouseMirrors), so the merge, which the history holds, is read from the history.
-func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheHouse(test *testing.T) {
+// reference reads (integrateJobMacMirrors), so the merge, which the history holds, is read from the history.
+func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheMacMirrors(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	merge := fixture.merged()
-	house := filepath.Join(fixture.house, "cohere.git")
-	fixture.git(fixture.repository, "init", "-q", "--bare", house)
+	macMirror := filepath.Join(fixture.macMirrors, "cohere.git")
+	fixture.git(fixture.repository, "init", "-q", "--bare", macMirror)
 	ran := fixture.integrateJob(merge)
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s", ran.exit, ran.lastLine,
@@ -1264,7 +1264,7 @@ func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheHouse(test *testing.T) {
 	}
 	alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 		"cohere.git", "objects", "info", "alternates")))
-	if want := filepath.Join(fixture.historyRepository(), "objects") + "\n" + filepath.Join(house, "objects") +
+	if want := filepath.Join(fixture.historyRepository(), "objects") + "\n" + filepath.Join(macMirror, "objects") +
 		"\n"; alternates != want {
 		test.Errorf("the job's cohere.git borrows %q, want the history's objects, then the house's: %q", alternates,
 			want)
@@ -1291,7 +1291,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			if makeError := os.MkdirAll(filepath.Join(fixture.house, "TypeScript.git", "objects"),
+			if makeError := os.MkdirAll(filepath.Join(fixture.macMirrors, "TypeScript.git", "objects"),
 				0o755); makeError != nil {
 				test.Fatal(makeError)
 			}
@@ -1347,7 +1347,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 			}
 			alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 				"TypeScript.git", "objects", "info", "alternates")))
-			if strings.Contains(alternates, fixture.house) {
+			if strings.Contains(alternates, fixture.macMirrors) {
 				test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
 			}
 		})

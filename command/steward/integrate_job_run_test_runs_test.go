@@ -221,9 +221,9 @@ func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 		"example.com/m/.hidden",
 		"example.com/m/internal/opt/loom/p",
 		// Each house path of Loom's list, here and in the whys below, made from the test reader's own copy of the list
-		// (loomHousePaths), so no test names a home directory.
-		"example.com/m/internal" + loomHousePaths[0] + "p",
-		loomHousePaths[1] + "/y",
+		// (loomMachinePaths), so no test names a home directory.
+		"example.com/m/internal" + loomMachinePaths[0] + "p",
+		loomMachinePaths[1] + "/y",
 	}
 	lines := []string{}
 	for _, importPath := range refused {
@@ -268,13 +268,13 @@ func TestARunsWhyIsOneLoomTakes(test *testing.T) {
 	long := "its test binary is the last job's, so an input it reads changed: it reads " +
 		strings.Repeat("internal/go_language/load/file.go, ", 10)
 	for cause, want := range map[string]string{
-		"its test binary is new since the last job":               "its test binary is new since the last job",
-		"it reads  a.go,\nwhich changed":                          "it reads a.go, which changed",
-		"see https://example.com":                                 "",
-		"it reads " + loomHousePaths[0] + "x/p.go, which changed": "",
-		"it reads " + loomHousePaths[1] + "/p.go, which changed":  "",
-		"it reads /opt/loom/z, which changed":                     "",
-		"the tests' environment changed since, GOFLAGS=x":         "",
+		"its test binary is new since the last job":                 "its test binary is new since the last job",
+		"it reads  a.go,\nwhich changed":                            "it reads a.go, which changed",
+		"see https://example.com":                                   "",
+		"it reads " + loomMachinePaths[0] + "x/p.go, which changed": "",
+		"it reads " + loomMachinePaths[1] + "/p.go, which changed":  "",
+		"it reads /opt/loom/z, which changed":                       "",
+		"the tests' environment changed since, GOFLAGS=x":           "",
 		"": "",
 	} {
 		if got := reportWhy(cause); got != want {

@@ -94,8 +94,8 @@ type schemaSixReport struct {
 
 // verifyKeys are the keys schema 6's verify may hold, fixed by Loom's reader, and loomProjectPattern,
 // loomRunPackagePattern, loomRunTestPattern and loomWhyPattern the names that reader takes for selfCheck's projects, a
-// test run's package and slowest test, and a run's why, with loomHousePaths, which none of a run's texts may hold, all
-// written out here rather than read from the job's own, so the report is held to the reader's own
+// test run's package and slowest test, and a run's why, with loomMachinePaths, which none of a run's texts may hold,
+// all written out here rather than read from the job's own, so the report is held to the reader's own
 // (IntegrateLandings.ts and HousePaths.ts in loom's system_loom_api/test-breakdown, #kv2qe2s).
 var (
 	verifyKeys            = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
@@ -103,12 +103,12 @@ var (
 	loomRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
 	loomRunTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
 	loomWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
-	loomHousePaths        = []string{"/Users/", "/home/ahra", "/opt/loom"}
+	loomMachinePaths      = []string{"/Users/", "/home/ahra", "/opt/loom"}
 )
 
 // loomTakes says whether Loom's reader takes text by pattern: it fits, and holds no house path.
 func loomTakes(pattern *regexp.Regexp, text string) bool {
-	return pattern.MatchString(text) && !slices.ContainsFunc(loomHousePaths, func(mark string) bool {
+	return pattern.MatchString(text) && !slices.ContainsFunc(loomMachinePaths, func(mark string) bool {
 		return strings.Contains(text, mark)
 	})
 }

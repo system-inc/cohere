@@ -19,8 +19,8 @@ var swiftStringLiteral = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
 // this module's own tree, and each string literal in it that names a path of the repository's top level, other than
 // swift_language, must be one of Files or under one, or a path of policy its key holds: no Go, and in its messages
 // directory the files listed there. The TypeScript rules are none of these, so a Swift test that reads them fails
-// here: Go's TestEveryHouseRuleHasOneSwiftVerdict holds the Swift verdicts to that registry, and a TypeScript rule's
-// change never runs the Swift tests again (#ycqg4sc).
+// here: Go's TestEveryRuleThatTakesASwiftVerdictHasOne holds the Swift verdicts to that registry, and a TypeScript
+// rule's change never runs the Swift tests again (#ycqg4sc).
 func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", "..", ".."))

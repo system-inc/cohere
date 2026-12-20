@@ -151,7 +151,11 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 		if name == "" {
 			// The lines after an issue that carry it on belong to the first failure while it is the one being read.
 			if carrying && (strings.HasPrefix(line, "↳") || strings.HasPrefix(line, " ")) {
-				read.firstLines, read.firstLinesHoused = appendFailureLine(read.firstLines, read.firstLinesHoused, line)
+				read.firstLines, read.firstLinesWithMachinePaths = appendFailureLine(
+					read.firstLines,
+					read.firstLinesWithMachinePaths,
+					line,
+				)
 				read.first.Message += "\n" + strings.TrimSpace(line)
 				continue
 			}
@@ -172,11 +176,11 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 		if lineNumber, _ := strconv.Atoi(number); lineNumber >= 1 {
 			read.first.Line = lineNumber
 		}
-		if filepath.IsAbs(file) || holdsHousePath(file) {
+		if filepath.IsAbs(file) || holdsMachinePath(file) {
 			// Its line names the same path, so it goes with it.
-			read.first.File, read.firstLinesHoused = "", 1
+			read.first.File, read.firstLinesWithMachinePaths = "", 1
 		} else {
-			read.firstLines, read.firstLinesHoused = appendFailureLine(nil, 0, line)
+			read.firstLines, read.firstLinesWithMachinePaths = appendFailureLine(nil, 0, line)
 		}
 		carrying = true
 	}
@@ -187,13 +191,13 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 }
 
 // appendFailureLine adds line to a failure's lines, trimmed of its end, unless it holds a house path, which is counted
-// in housed instead, or the lines already hold reportFailureLinesMost.
-func appendFailureLine(lines []string, housed int, line string) ([]string, int) {
-	if holdsHousePath(line) {
-		return lines, housed + 1
+// in withMachinePaths instead, or the lines already hold reportFailureLinesMost.
+func appendFailureLine(lines []string, withMachinePaths int, line string) ([]string, int) {
+	if holdsMachinePath(line) {
+		return lines, withMachinePaths + 1
 	}
 	if len(lines) == reportFailureLinesMost {
-		return lines, housed
+		return lines, withMachinePaths
 	}
-	return append(lines, strings.TrimRight(line, " \t")), housed
+	return append(lines, strings.TrimRight(line, " \t")), withMachinePaths
 }

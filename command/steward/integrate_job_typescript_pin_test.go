@@ -34,8 +34,8 @@ func typeScriptPinMerge(test *testing.T, fixture *integrateJobFixture) (string, 
 func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	house := filepath.Join(fixture.house, "TypeScript.git")
-	fixture.git(fixture.house, "init", "-q", "--bare", house)
+	macMirror := filepath.Join(fixture.macMirrors, "TypeScript.git")
+	fixture.git(fixture.macMirrors, "init", "-q", "--bare", macMirror)
 	pin, _ := typeScriptPinMerge(test, fixture)
 	ran := fixture.integrateJob(fixture.merged())
 	if ran.exit == 0 {
@@ -44,7 +44,7 @@ func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing
 	for _, want := range []string{
 		"the merge's TypeScript pin " + pin + " is in none of the object stores",
 		filepath.Join(fixture.history, "TypeScript.git", "objects") + " (missing)",
-		filepath.Join(house, "objects") + " (present)",
+		filepath.Join(macMirror, "objects") + " (present)",
 		"the road's to fix and never a red of this merge",
 	} {
 		if !strings.Contains(ran.errors, want) {
@@ -62,7 +62,7 @@ func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing
 func TestAnIntegrateJobCopiesATypeScriptPinHeldBehindTheHistorysAlternates(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	fixture.git(fixture.house, "init", "-q", "--bare", filepath.Join(fixture.house, "TypeScript.git"))
+	fixture.git(fixture.macMirrors, "init", "-q", "--bare", filepath.Join(fixture.macMirrors, "TypeScript.git"))
 	pin, source := typeScriptPinMerge(test, fixture)
 	pins := filepath.Join(test.TempDir(), "pins.git")
 	fixture.git(filepath.Dir(pins), "init", "-q", "--bare", pins)
