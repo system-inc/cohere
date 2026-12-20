@@ -168,12 +168,13 @@ var (
  * `Object.hasOwn(record, key)` on the unchanged parameter proves key is one of record's declared keys, both ways
  * (Adamic.md#narrowing.has-own-key), when record is an exact const (exactConst) whose every member is present and
  * keyed by an identifier or a string literal other than `__proto__`, and the call is the default library's. The
- * record is trusted as adamic/single-spread trusts a spread of one, only while adamic/no-optional-widening and
- * adamic/no-hidden-key-write are on for every file the program lints (trustsExactConsts), so a repository that turns
- * either off anywhere keeps the predicate reported, and the finding names the guard, the first linted file it is off
- * for and the override that does it, when the record meets every other condition (#pcdwwnr). The call is taken as a
- * return's value, alone or after a trusted test joined by `&&` (no_type_predicate_flow_proof_has_own.go says how each
- * side is read). Stage 0 owes it, so the rule is ahead of it here by the ruling alone.
+ * record is trusted as adamic/single-spread trusts a spread of one, only while adamic/no-optional-widening,
+ * adamic/no-hidden-key-write and adamic/invariant-mutable are on for every file the program lints (trustsExactConsts),
+ * so a repository that turns any of them off anywhere keeps the predicate reported, and the finding names the guard,
+ * the first linted file it is off for and the override that does it, when the record meets every other condition
+ * (#pcdwwnr). The call is taken as a return's value, alone or after a trusted test joined by `&&`
+ * (no_type_predicate_flow_proof_has_own.go says how each side is read). Stage 0 owes it, so the rule is ahead of it
+ * here by the ruling alone.
  *
  *     valid:   const Kinds = { Open: 1, Closed: 2 };
  *              function isKind(kind: string): kind is keyof typeof Kinds { return Object.hasOwn(Kinds, kind); }

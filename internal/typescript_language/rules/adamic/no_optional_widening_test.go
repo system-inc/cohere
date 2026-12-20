@@ -76,10 +76,6 @@ func TestNoOptionalWideningRefusesAWritableKeyOnAnExactSource(test *testing.T) {
 			`const First = { a: 1 } as const; const wide: { readonly a: number; b?: string } = First;`,
 			"exactWidening", "First",
 		},
-		"a member path": {
-			`const Schema = { types: { a: 1 } } as const; const wide: { readonly a: number; b?: string } = Schema.types;`,
-			"exactWidening", "Schema.types",
-		},
 		"the former const literal alias": {
 			`const point = { x: 1 }; const wide: { x: number; y?: number } = point;`, "exactWidening", "point",
 		},
@@ -116,8 +112,6 @@ func TestNoOptionalWideningLetsAnExactSourceBeSeenReadonly(test *testing.T) {
 		"a readonly index signature": first + `const view: Readonly<Record<string, unknown>> = First;`,
 		"a readonly parameter key": first +
 			`function draw(point: { a: number; readonly b?: string }): void {} draw(First);`,
-		"a readonly member path view": `const Schema = { types: { a: 1 } } as const;
-const view: { readonly a: number; readonly b?: string } = Schema.types;`,
 		"through parentheses": first + `const view: { a: number; readonly b?: string } = (First);`,
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -278,28 +272,8 @@ strict.url;`
 		}
 	})
 
-	for name, fixture := range map[string]struct {
-		source string
-		id     string
-		span   string
-	}{
-		"a member path": {
-			`const Schema = { types: { a: 1 } } as const; const loose: { readonly a: number; url?: unknown } = Schema.types;`,
-			"exactWidening", "Schema.types",
-		},
-		"a key inside an exact source": {
-			`const First = { inner: { a: 1 } } as const;
-const loose: { readonly inner: { readonly a: number; url?: unknown } } = First;`,
-			"exactWidening", "First",
-		},
-	} {
-		test.Run(name, func(test *testing.T) {
-			test.Parallel()
-			result := runAdamic(test, NoOptionalWidening, fixture.source)
-			rule_testing.ExpectFindings(test, result, fixture.id)
-			expectSpans(test, fixture.source, result, fixture.span)
-		})
-	}
+	// A member path and a part of an exact source are trusted only under the exact-const trust's guards, so their
+	// `unknown` rows are TestNoOptionalWideningKeepsUnknownUnderTheReadonlyRuleOnAnExactPart's.
 
 	test.Run("a readonly unknown key", func(test *testing.T) {
 		test.Parallel()

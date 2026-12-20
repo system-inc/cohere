@@ -81,6 +81,27 @@ func exactPartOf(typeChecker *checker.Checker, valueType *checker.Type, path []f
 	return true
 }
 
+// exactThroughMember is whether an expression exactConst judges is reached through a member of an exact value, so its
+// exactness rests on that member staying readonly: a member path, `X.types`, or a const bound to one, `const parts =
+// X.types`. `NS.First` through a namespace import names a binding, no member.
+func exactThroughMember(typeChecker *checker.Checker, expression *ast.Node) bool {
+	node := ast.SkipParentheses(expression)
+	if node.Kind == ast.KindIdentifier {
+		symbol := typeChecker.GetSymbolAtLocation(node)
+		if symbol == nil {
+			return false
+		}
+		declaration := checker.SkipAlias(symbol, typeChecker).ValueDeclaration()
+		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration ||
+			declaration.AsVariableDeclaration().Initializer == nil {
+			return false
+		}
+		node = ast.SkipParentheses(declaration.AsVariableDeclaration().Initializer)
+	}
+	return node.Kind == ast.KindPropertyAccessExpression &&
+		!isNamespaceImport(typeChecker, node.AsPropertyAccessExpression().Expression)
+}
+
 // namesOneKey is whether a member's key is one known key, so the key it writes is the one its type names: an
 // identifier, a string literal or a number literal, or a computed name whose expression the checker types as
 // exactly one key (singleKeyName).

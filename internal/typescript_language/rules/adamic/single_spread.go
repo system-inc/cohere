@@ -109,14 +109,15 @@ var (
  * whatever follows it. `{ ...base, ...First, ...Second }` is accepted for any base; `{ ...base, ...other,
  * ...First }` reports `...other` alone when other's type doesn't declare base's keys.
  *
- * That holds only while nothing gives the const a key its type hides, and two rules keep it so:
+ * That holds only while nothing gives the const a key its type hides, and three rules keep it so:
  * adamic/no-optional-widening, which refuses an exact source a view through which a key it lacks can be
- * written, and adamic/no-hidden-key-write, which refuses a library call that writes such a key. Any file that
- * reaches the const can add one, so the trust is the whole program's: an exact const is trusted only where
- * the configuration turns both rules on for every file the program lints (trustsExactConsts, which
- * adamic/no-type-predicate shares for `Object.hasOwn`), and otherwise its spread is reported as any value's
- * is. A repository that turns either rule off anywhere, by an override for some of its files, gets no trust
- * in any file until that override goes.
+ * written, adamic/no-hidden-key-write, which refuses a library call that writes such a key, and
+ * adamic/invariant-mutable, which refuses a writable view over a readonly member through which a member path's
+ * value could be swapped for one hiding keys (Adamic's ruling on #wj299b1). Any file that reaches the const can
+ * add one, so the trust is the whole program's: an exact const is trusted only where the configuration turns all
+ * three on for every file the program lints (trustsExactConsts, which adamic/no-type-predicate shares for
+ * `Object.hasOwn`), and otherwise its spread is reported as any value's is. A repository that turns any of them
+ * off anywhere, by an override for some of its files, gets no trust in any file until that override goes.
  *
  * A disable directive on one of their findings doesn't take the trust back. The settings still say the rule
  * is on, and a stated suppression is the consumer's call, as for the trust in `instanceof` (#k4q0q9b).
@@ -129,7 +130,7 @@ var (
  * The answer is read from the settings, never from the files a run walks. The findings cache's key holds the rules
  * some linted file has off, in every repository of the program, each with the first file it is off for and the
  * override or nested settings file that turns it off there (findingsCacheKey in internal/driver/run_cache.go,
- * #r1wsj43). So turning either rule off anywhere, moving where it is off, or adding a file where one is off runs this
+ * #r1wsj43). So turning any guard off anywhere, moving where it is off, or adding a file where one is off runs this
  * rule again on every file, and the file and override a finding names are current.
  *
  * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
@@ -195,7 +196,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		// `undefined` and condition 1 alone accepts a spread after fields.
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
-		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
+		// An exact const is trusted only while the rules that keep it exact are on for every linted file.
 		trust := trustsExactConsts(ruleContext)
 		// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
 		nominalClasses := exactNominalClasses(ruleContext)
