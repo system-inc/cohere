@@ -427,7 +427,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>adamic</code>, 15 rules</summary>
+<details><summary><code>adamic</code>, 16 rules</summary>
 
 - `adamic/invariant-mutable`
 - `adamic/no-ambient-declarations`
@@ -440,6 +440,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `adamic/no-optional-widening`
 - `adamic/no-type-predicate`
 - `adamic/no-unchecked-cast`
+- `adamic/no-value-class-key`
 - `adamic/no-void-widening`
 - `adamic/nominal-class`
 - `adamic/single-spread`

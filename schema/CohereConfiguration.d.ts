@@ -283,6 +283,7 @@ export type CohereRuleName =
     | 'adamic/no-optional-widening'
     | 'adamic/no-type-predicate'
     | 'adamic/no-unchecked-cast'
+    | 'adamic/no-value-class-key'
     | 'adamic/no-void-widening'
     | 'adamic/nominal-class'
     | 'adamic/single-spread'

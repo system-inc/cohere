@@ -91,6 +91,10 @@
                     "definition": "No cast the runtime cannot check; an upcast and a checked downcast to a union member are allowed."
                 },
                 {
+                    "name": "no-value-class-key",
+                    "definition": "No Map, Set, WeakMap or WeakSet is keyed by a class that declares `equals`, since a lookup asks by reference and two equal values are two keys (#dd4we7t)."
+                },
+                {
                     "name": "no-void-widening",
                     "definition": "A void return is not read through any or a union promising a value it may not return (#cs0p22v)."
                 },

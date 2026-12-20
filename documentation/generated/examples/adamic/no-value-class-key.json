@@ -1,0 +1,22 @@
+{
+    "rule": "adamic/no-value-class-key",
+    "firing": {
+        "file": "Case.ts",
+        "source": "export class Moment {\n\treadonly #nanoseconds: bigint;\n\tconstructor(nanoseconds: bigint) {\n\t\tthis.#nanoseconds = nanoseconds;\n\t}\n\tequals(other: Moment): boolean {\n\t\treturn this.#nanoseconds === other.#nanoseconds;\n\t}\n}\nexport const moment = new Moment(1n);\nexport class Plain {\n\treadonly label = 'plain';\n}\nexport const moments = new Set([moment]);\n",
+        "findings": [
+            {
+                "line": 14,
+                "column": 24,
+                "endLine": 14,
+                "endColumn": 41,
+                "messageId": "valueClassKey",
+                "message": "This Set is keyed by 'Moment', a class whose `equals` says when two of its values are the same. A Set finds a key by reference, so two equal values are two different keys, and a lookup with an equal value made elsewhere finds nothing. Key it by the value's text instead, such as an Instant's `toRfc3339DateTime()`."
+            }
+        ]
+    },
+    "clean": {
+        "file": "Case.ts",
+        "source": "export class Moment {\n\tequals(other: Moment): boolean {\n\t\treturn other === this;\n\t}\n}\nexport const seen = new Map<Moment, number>();\nexport const count = (other: Map<Moment, number>) => other.get(new Moment());\n"
+    },
+    "assertedMessageIds": ["valueClassKey", "valueClassWeakKey"]
+}
