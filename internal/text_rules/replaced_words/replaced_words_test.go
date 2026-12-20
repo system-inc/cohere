@@ -133,8 +133,8 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 }
 
 // door, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
-// case; never where ordinary words end on its letters, never in capitals, and never in DoorDash's name, which is
-// another system's.
+// case; never where ordinary words end on its letters, never in capitals, and never in a name holding one of
+// DoorDash's spellings, its allowed segments.
 func TestFindReadsDoorOnlyOpeningAWord(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -156,11 +156,10 @@ func TestFindReadsDoorOnlyOpeningAWord(test *testing.T) {
 		{"HTTPDoor", "Door"},
 		{"v2door", "door"},
 		{"DOOR_doorway", "doorway"},
-		// No run of its words spells DoorDash whole, so it is no other system's name.
+		// DoorDash's spellings hold here but close no word, so neither is DoorDash's name.
 		{"DoorDashboard", "Door"},
+		{"doordashboard", "doordashboard"},
 		{"doorDa", "door"},
-		// A door after DoorDash's name is still ours.
-		{"doorDashDoor", "Door"},
 	}
 	for _, testCase := range cases {
 		finding, found := Policy.Find(testCase.name)
@@ -184,10 +183,12 @@ func TestFindReadsDoorOnlyOpeningAWord(test *testing.T) {
 		"trapdoor",
 		"Apeldoorn",
 		"tandoori",
-		// DoorDash's name, however a name spells its words.
+		// DoorDash's name, in each spelling its allowed segments list, read as one identifier.
 		"DoorDash",
 		"doordash",
+		"DoorDashApi",
 		"doorDashApi",
+		"doordashLink",
 		"FinanceDoorDashByRestaurant",
 		"DoordashCookies",
 		"door_dash_orders",
@@ -248,14 +249,18 @@ func TestThePolicyFileHoldsItsWords(test *testing.T) {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
 		}
 	}
-	// door alone names another system's name, DoorDash's.
+	// door alone lists allowed segments, DoorDash's spellings.
 	for _, entry := range Policy.Entries {
 		want := []string(nil)
 		if entry.Word == "door" {
-			want = []string{"doordash"}
+			want = []string{"DoorDash", "doorDash", "doordash"}
 		}
-		if !slices.Equal(entry.OtherSystemNames, want) {
-			test.Errorf("%s's other systems' names are %q, want %q", entry.Word, entry.OtherSystemNames, want)
+		var got []string
+		for _, allowed := range entry.AllowedSegments {
+			got = append(got, allowed.Segment)
+		}
+		if !slices.Equal(got, want) {
+			test.Errorf("%s's allowed segments are %q, want %q", entry.Word, got, want)
 		}
 	}
 }
@@ -283,19 +288,22 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 			"two readings",
 		},
 		{
-			"another system's name not opening with the word",
-			`{"replacedWords": [{"word": "door", "message": "Say.", "otherSystemNames": ["ubereats"]}]}`,
-			"opening with the word",
+			"an allowed segment not holding the word",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "UberEats", "reason": "r"}]}]}`,
+			"letters holding the word",
 		},
 		{
-			"another system's name that is the word",
-			`{"replacedWords": [{"word": "door", "message": "Say.", "otherSystemNames": ["door"]}]}`,
-			"longer than it",
+			"an allowed segment holding more than letters",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "Door-Dash", "reason": "r"}]}]}`,
+			"letters holding the word",
 		},
 		{
-			"another system's name in capitals",
-			`{"replacedWords": [{"word": "door", "message": "Say.", "otherSystemNames": ["DoorDash"]}]}`,
-			"lowercase letters",
+			"an allowed segment with no reason",
+			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
+				`"allowedSegments": [{"segment": "DoorDash", "reason": " "}]}]}`,
+			"gives no reason",
 		},
 		{
 			"twice",

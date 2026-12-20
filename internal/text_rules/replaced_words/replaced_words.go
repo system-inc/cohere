@@ -53,10 +53,12 @@ type Entry struct {
 	// one, for a word ordinary words end on, as door is in `indoor` and `backdoor`. Absent, it is false. An entry sets
 	// it or WholeWord, never both.
 	OpensWord bool `json:"opensWord"`
-	// OtherSystemNames are names another system owns that open with the word, each lowercase letters, read whole
-	// across a name's words from the word holding it: `doordash` keeps DoorDash's `DoorDash`, `doordashLink` and
-	// `DoordashCookies` from saying door, and `DoorDashboard` still says it, since no run of its words spells the name.
-	OtherSystemNames []string `json:"otherSystemNames"`
+	// AllowedSegments are proper nouns holding the word, in policy/Abbreviations.json's shape and read as its are, and
+	// closing a word too (abbreviation.HoldsClosedAllowedSegment), against the name spelled as one identifier
+	// (file_name_words.Identifier): a name holding one is not read for this entry. `DoorDash` and `doorDash` keep
+	// `DoorDashApi`, `doorDashApi` and `DoorDashClient.ts` from saying door, and `DoorDashboard` still says it, since
+	// neither closes a word there.
+	AllowedSegments []abbreviation.AllowedSegment `json:"allowedSegments"`
 }
 
 // Finding is a name's word holding a replaced word.
@@ -83,8 +85,8 @@ func mustLoad(data []byte, abbreviations *abbreviation.Vocabulary) *Vocabulary {
 
 // Load reads a replaced-words file, refusing an unknown key and any entry the rule would read as something other than
 // meant: a word that is not lowercase letters, an entry with no message, an entry read both whole and opening a word,
-// another system's name that is not lowercase letters opening with the word, which could never be spelled where the
-// word is found, a word listed twice, and a word the abbreviation vocabulary holds, since one name would then be told
+// an allowed segment that is not letters holding the word, which could never be read where the word is found, or that
+// gives no reason, a word listed twice, and a word the abbreviation vocabulary holds, since one name would then be told
 // two things about one word.
 func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -110,11 +112,15 @@ func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, err
 			return nil, fmt.Errorf("entry %q: whole word and opening a word are two readings, so it sets one",
 				entry.Word)
 		}
-		for _, name := range entry.OtherSystemNames {
-			if strings.TrimLeft(name, "abcdefghijklmnopqrstuvwxyz") != "" || !strings.HasPrefix(name, entry.Word) ||
-				name == entry.Word {
-				return nil, fmt.Errorf("entry %q: another system's name %q must be lowercase letters opening with "+
-					"the word and longer than it", entry.Word, name)
+		for _, allowed := range entry.AllowedSegments {
+			// Letters alone, since the name it is read against is spelled as an identifier, letters and nothing else.
+			if strings.TrimLeft(allowed.Segment, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" ||
+				!strings.Contains(strings.ToLower(allowed.Segment), entry.Word) {
+				return nil, fmt.Errorf("entry %q: allowed segment %q must be letters holding the word", entry.Word,
+					allowed.Segment)
+			}
+			if strings.TrimSpace(allowed.Reason) == "" {
+				return nil, fmt.Errorf("entry %q: allowed segment %q gives no reason", entry.Word, allowed.Segment)
 			}
 		}
 		if seen[entry.Word] {

@@ -3,6 +3,7 @@ package replaced_words
 import (
 	"strings"
 
+	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/text_rules/folder_words"
 )
@@ -49,10 +50,14 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 // FindInWords is Find for a name already cut into words, as a file's name is (file_name_words.Words). A word of two or
 // more capitals and nothing else is passed over (isCapitals). A whole-word entry is found only as a word itself, in
 // any case, so `Orm` and `orm` say orm and `format` does not; an opening entry only at a word's start, so `Doorway`
-// says door and `indoor` does not; any other entry is found inside a word. A word that, with the words after it, spells
-// one of the entry's OtherSystemNames is another system's name, and is passed over for that entry.
+// says door and `indoor` does not; any other entry is found inside a word. A name holding one of the entry's
+// AllowedSegments is not read for that entry (allowsSegment), as an abbreviation's allowed segment exempts a name, so
+// a door beside DoorDash's name in one name, `doorDashDoor`, goes unread too.
 func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
-	for index, word := range words {
+	// The words spelled as one identifier, built on the first entry with allowed segments a word holds, since nearly
+	// every name holds none.
+	identifier := ""
+	for _, word := range words {
 		if isCapitals(word) {
 			continue
 		}
@@ -66,28 +71,32 @@ func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
 			default:
 				holds = containsFold(word, entry.Word)
 			}
-			if holds && !spellsOtherSystemName(words[index:], entry.OtherSystemNames) {
-				return Finding{Entry: entry, Word: word}, true
+			if !holds {
+				continue
 			}
+			if len(entry.AllowedSegments) > 0 {
+				if identifier == "" {
+					identifier = file_name_words.Identifier(words)
+				}
+				if allowsSegment(entry, identifier) {
+					continue
+				}
+			}
+			return Finding{Entry: entry, Word: word}, true
 		}
 	}
 	return Finding{}, false
 }
 
-// spellsOtherSystemName reports whether words, from their first, spell one of names, each lowercase letters, in any
-// case and whole: a run of words joined, from the first, ends exactly where the name does, so `Door` `Dash` and
-// `doordash` spell doordash and `Door` `Dashboard` does not.
-func spellsOtherSystemName(words []string, names []string) bool {
-	for _, name := range names {
-		length := 0
-		for _, word := range words {
-			if length+len(word) > len(name) || !matchesFoldAt(word, 0, name[length:length+len(word)]) {
-				break
-			}
-			length += len(word)
-			if length == len(name) {
-				return true
-			}
+// allowsSegment reports whether a name, spelled as one identifier (file_name_words.Identifier), holds one of the
+// entry's allowed segments, read as policy/Abbreviations.json's are and closing a word too
+// (abbreviation.HoldsClosedAllowedSegment), so `DoorDashboard` holds none. The identifier spelling is the one the
+// abbreviation file rules read segments against, so `DoorDashApi`, `doorDashApi`, `door_dash_api` and `DoorDashApi.ts`
+// each read as one listed spelling of DoorDash.
+func allowsSegment(entry *Entry, identifier string) bool {
+	for _, allowed := range entry.AllowedSegments {
+		if abbreviation.HoldsClosedAllowedSegment(identifier, allowed.Segment) {
+			return true
 		}
 	}
 	return false

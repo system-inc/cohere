@@ -514,6 +514,8 @@ func TestConsistencyNoReplacedWordReadsDoorOpeningAWord(test *testing.T) {
 		{"a middle word", `export function stewardDoorAt(): void {}`, []string{"stewardDoorAt"}},
 		{"a class", `export class Door {}`, []string{"Door"}},
 		{"a literal type", `export type OutcomeType = 'Door' | 'None';`, []string{"'Door'"}},
+		// DoorDash's spelling holds there, but closes no word, so the name is no DoorDash's.
+		{"DoorDashboard", `export const DoorDashboard = 1;`, []string{"DoorDashboard"}},
 	}
 	for _, testCase := range reportedCases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -532,8 +534,9 @@ func TestConsistencyNoReplacedWordReadsDoorOpeningAWord(test *testing.T) {
 		{"outdoor", `export const outdoorSeats = 1;`},
 		{"backdoor", `export const backdoor = 1;`},
 		{"a constant in capitals", `export const DOOR_SCAN = 1;`},
-		// DoorDash is another system's name, however a name spells its words.
+		// DoorDash is another system's name, read whole in each spelling door's allowed segments list.
 		{"DoorDash's name", `export interface DoorDashOrderInterface { doordashLink: string }`},
+		{"DoorDash's name opening a name", `export const doorDashApi = 1; export class DoorDashApi {}`},
 		{"DoorDash's name as a literal type", `export type KeyType = 'DoordashCookies' | 'DoorDashByRestaurant';`},
 		// Loom's own grammar, until Loom renames it, is a string value or a quoted key no identifier could spell.
 		{"Loom's scan command as a value", `export const scanCommand = 'loom-door-scan';`},
@@ -572,6 +575,7 @@ func TestConsistencyNoReplacedWordReadsDoorOpeningAWord(test *testing.T) {
 		"/project/source/door-scan.ts",
 		"/project/source/Doorways.ts",
 		"/project/source/StewardDoor.test.ts",
+		"/project/source/DoorDashboard.ts",
 	} {
 		test.Run(fileName, func(test *testing.T) {
 			test.Parallel()
