@@ -37,6 +37,9 @@ func TestCheckSettingsAcceptsWhatTheRunReads(test *testing.T) {
 		"every location key": settingsOf(
 			map[string]string{"better-tailwindcss": `{"entryPoint": "a.css", "tailwindConfig": "b.css", "cwd": "web"}`},
 		),
+		"entryPoint as a list of candidates": settingsOf(
+			map[string]string{"better-tailwindcss": `{"entryPoint": ["./source/theme.css", "./app/theme.css"]}`},
+		),
 		"an empty block":                 settingsOf(map[string]string{"better-tailwindcss": `{}`}),
 		"an empty list replacing a kind": settingsOf(map[string]string{"better-tailwindcss": `{"callees": []}`}),
 	}
@@ -77,6 +80,18 @@ func TestCheckSettingsRefusesWhatWouldBeIgnored(test *testing.T) {
 		},
 		{"null", settingsOf(map[string]string{"better-tailwindcss": `{"collapse": null}`}),
 			[]string{"collapse"}},
+		{"entryPoint as an empty list", settingsOf(map[string]string{"better-tailwindcss": `{"entryPoint": []}`}),
+			[]string{"entryPoint"}},
+		{
+			"entryPoint's list holding no path",
+			settingsOf(map[string]string{"better-tailwindcss": `{"entryPoint": ["./a.css", 7]}`}),
+			[]string{"entryPoint"},
+		},
+		{
+			"entryPoint's list holding an empty path",
+			settingsOf(map[string]string{"better-tailwindcss": `{"entryPoint": ["./a.css", ""]}`}),
+			[]string{"entryPoint"},
+		},
 	}
 	for _, testCase := range refused {
 		checkSettingsError := CheckSettings(testCase.base)

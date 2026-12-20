@@ -24,8 +24,8 @@ func WritesSettings(settings map[string]json.RawMessage) bool {
 
 // LocationInSettings is the location the project's settings["better-tailwindcss"] name, anchored at
 // the config's directory, and whether they name one at all: entryPoint, tailwindConfig or cwd.
-// Only those three keys are read, each as a string, from a block that carries the rules' other keys
-// too; registry.CheckSettings refuses a malformed value by name.
+// Only those three keys are read, each as a string and entryPoint as a list of candidates too, from a block that
+// carries the rules' other keys too; registry.CheckSettings refuses a malformed value by name.
 func LocationInSettings(settings map[string]json.RawMessage, anchor string) (DesignSystemLocation, bool) {
 	var written map[string]json.RawMessage
 	if decodeError := json.Unmarshal(SettingsIn(settings), &written); decodeError != nil || len(written) == 0 {
@@ -38,6 +38,12 @@ func LocationInSettings(settings map[string]json.RawMessage, anchor string) (Des
 		_ = json.Unmarshal(written[key], &value)
 		return value
 	}
-	named := LocationOf(anchor, read("entryPoint"), read("tailwindConfig"), read("cwd"), read("tsconfig"))
+	var entryPoint EntryPointPaths
+	if raw, isWritten := written["entryPoint"]; isWritten {
+		// Ignored: a malformed entryPoint names no location here, and registry.CheckSettings refuses it by
+		// name for the run.
+		_ = json.Unmarshal(raw, &entryPoint)
+	}
+	named := LocationOf(anchor, entryPoint, read("tailwindConfig"), read("cwd"), read("tsconfig"))
 	return named, !named.IsDefault()
 }

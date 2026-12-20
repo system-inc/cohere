@@ -23,7 +23,7 @@ import (
 // TestEveryDeclaredKeyHasASettingsCase fails on a declared key with no entry here, so an option that
 // lands later gets its settings case in the same commit.
 var settingsSamples = map[string][2]string{
-	"entryPoint":     {`"./settings.css"`, `"./options.css"`},
+	"entryPoint":     {`["./missing.css","./settings.css"]`, `"./options.css"`},
 	"tailwindConfig": {`"./settings.css"`, `"./options.css"`},
 	"cwd":            {`"settings"`, `"options"`},
 	"tsconfig":       {`"settings.json"`, `"options.json"`},

@@ -58,6 +58,80 @@ var Extensions = []Extension{
 	},
 }
 
+// SettingsList is a settings key a plugin's settings may write as an ordered list of candidates where upstream's
+// schema takes one value: each candidate is held to upstream's schema for the key, as if written alone. A rule's own
+// option element still takes the key as upstream does.
+type SettingsList struct {
+	Plugin string
+	Key    string
+	Reason string
+}
+
+// SettingsLists are every settings key written as a list beyond upstream's schema. Each is a decision, so the list's
+// length is asserted exactly (TestSettingsListsAreExactlyTheDeclaredOnes).
+var SettingsLists = []SettingsList{
+	{
+		Plugin: "better-tailwindcss",
+		Key:    "entryPoint",
+		Reason: "a set serves every project that extends it, and projects keep their stylesheet in different " +
+			"places: cohere:system-inc/structure's projects at source/theme/styles/theme.css once they move it and " +
+			"at app/_theme/styles/theme.css until then, so the set names both and the first that exists is read " +
+			"(#e9cv52v)",
+	},
+}
+
+// CheckSettings validates the part of a plugin's settings one rule reads against that rule's upstream schema, a
+// declared SettingsLists key written as a list checked once for each of its candidates.
+func CheckSettings(plugin string, ruleName string, part json.RawMessage) error {
+	candidateParts := []json.RawMessage{part}
+	for _, list := range SettingsLists {
+		if list.Plugin != plugin {
+			continue
+		}
+		expanded, expandError := expandSettingsList(candidateParts, list.Key)
+		if expandError != nil {
+			return expandError
+		}
+		candidateParts = expanded
+	}
+	for _, candidatePart := range candidateParts {
+		if checkError := Check(ruleName, []json.RawMessage{candidatePart}); checkError != nil {
+			return checkError
+		}
+	}
+	return nil
+}
+
+// expandSettingsList is each part with key's list replaced by each of its candidates in turn, and a part whose key
+// is absent or no list as it is.
+func expandSettingsList(parts []json.RawMessage, key string) ([]json.RawMessage, error) {
+	var expanded []json.RawMessage
+	for _, part := range parts {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(part, &object) != nil {
+			expanded = append(expanded, part)
+			continue
+		}
+		var candidates []json.RawMessage
+		if json.Unmarshal(object[key], &candidates) != nil {
+			expanded = append(expanded, part)
+			continue
+		}
+		if len(candidates) == 0 {
+			return nil, fmt.Errorf("%s is an empty list, which names nothing: write one value or more", key)
+		}
+		for _, candidate := range candidates {
+			object[key] = candidate
+			encoded, encodeError := json.Marshal(object)
+			if encodeError != nil {
+				return nil, encodeError
+			}
+			expanded = append(expanded, encoded)
+		}
+	}
+	return expanded, nil
+}
+
 // Check validates a rule's option elements, the list after the severity, against upstream's schema. A
 // rule with no schema here, either not a port or one whose upstream opts out, passes unchecked.
 func Check(ruleName string, elements []json.RawMessage) error {

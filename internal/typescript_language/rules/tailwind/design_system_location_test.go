@@ -55,7 +55,9 @@ func TestTailwindLocationOptions(test *testing.T) {
 	}
 	location := func(entryPoint, tailwindConfiguration, cwd string) NoUnknownClassesOptions {
 		return NoUnknownClassesOptions{TailwindLocationOptions: TailwindLocationOptions{
-			EntryPoint: entryPoint, TailwindConfiguration: tailwindConfiguration, WorkingDirectory: cwd,
+			EntryPoint:            entryPointPaths(entryPoint),
+			TailwindConfiguration: tailwindConfiguration,
+			WorkingDirectory:      cwd,
 		}}
 	}
 
@@ -66,6 +68,24 @@ func TestTailwindLocationOptions(test *testing.T) {
 	known("cwd anchors the entry point", location("design/brand.css", "", "packages/web"))
 	// Not found from cwd, so upstream's fallback: Tailwind's default theme, where brand-glow is unknown.
 	unknown("an entry point not found falls back", location("design/brand.css", "", ""))
+
+	// A list of candidates (#e9cv52v): the first that exists is read, in the list's order, and none found falls back
+	// as one path not found does.
+	candidates := func(paths ...string) NoUnknownClassesOptions {
+		return NoUnknownClassesOptions{TailwindLocationOptions: TailwindLocationOptions{EntryPoint: paths}}
+	}
+	known("the first candidate that exists", candidates("missing/theme.css", "packages/web/design/brand.css"))
+	known("the first candidate, when it exists", candidates("packages/web/design/brand.css", "app/globals.css"))
+	unknown("the first candidate wins over a later one", candidates("app/globals.css", "packages/web/design/brand.css"))
+	unknown("no candidate found falls back", candidates("missing/theme.css", "design/brand.css"))
+}
+
+// entryPointPaths is one entryPoint path as the options hold it, none for "".
+func entryPointPaths(path string) tailwind_entry_point.EntryPointPaths {
+	if path == "" {
+		return nil
+	}
+	return tailwind_entry_point.EntryPointPaths{path}
 }
 
 // TestDesignSystemIsCachedPerLocation asks one program for two locations and requires two stylesheets.
@@ -84,7 +104,7 @@ func TestDesignSystemIsCachedPerLocation(test *testing.T) {
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			for _, location := range []tailwind_entry_point.DesignSystemLocation{
 				{},
-				{ConfigurationPath: "packages/web/design/brand.css"},
+				{ConfigurationPaths: tailwind_entry_point.ConfigurationPathsOf("packages/web/design/brand.css")},
 				{},
 			} {
 				entryPoints = append(
