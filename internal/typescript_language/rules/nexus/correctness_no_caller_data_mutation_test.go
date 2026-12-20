@@ -46,8 +46,24 @@ func correctnessNoCallerDataMutationRun(test *testing.T, sourceText string) rule
 	}, correctnessNoCallerDataMutationFile)
 }
 
+// correctnessNoCallerDataMutationMarkerImports imports every marker the rule reads from the marker files
+// (contractMarkerProgram), for a subject run by correctnessNoCallerDataMutationRunMarked.
+const correctnessNoCallerDataMutationMarkerImports = "import type " +
+	"{ InstallsAccessorType, MutatedType, ProcessStateType } from './Markers';\n"
+
+// correctnessNoCallerDataMutationRunMarked runs sourceText, after the marker imports, beside the host's types and
+// the marker files.
+func correctnessNoCallerDataMutationRunMarked(test *testing.T, sourceText string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
+		correctnessNoCallerDataMutationFile:     correctnessNoCallerDataMutationMarkerImports + sourceText,
+		correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
+	}), correctnessNoCallerDataMutationFile)
+}
+
 // correctnessNoCallerDataMutationExpect asserts the reported text in source order, and that no
-// finding carries a fix.
+// finding carries a fix. A refused contract tag (`contractTag`) is named by its tag alone, `@mutates`,
+// since its range runs on through the tag's comment.
 func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.Result, want ...string) {
 	test.Helper()
 	// The shared assertion by message id, which proves the rule can fire; the checks below hold each
@@ -56,6 +72,9 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 		wantIds := make([]string, len(want))
 		for index := range wantIds {
 			wantIds[index] = correctnessNoCallerDataMutationId
+			if strings.HasPrefix(want[index], "@") {
+				wantIds[index] = correctnessNoCallerDataMutationContractTag.Id
+			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
 	}
@@ -66,7 +85,12 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	text := result.SourceFile.Text()
 	var got []string
 	for _, diagnostic := range diagnostics {
-		if diagnostic.Message.Id != correctnessNoCallerDataMutationId {
+		covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
+		switch diagnostic.Message.Id {
+		case correctnessNoCallerDataMutationId:
+		case correctnessNoCallerDataMutationContractTag.Id:
+			covered = strings.Fields(covered)[0]
+		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)
 		}
 		if len(diagnostic.Fixes) != 0 || len(diagnostic.Suggestions) != 0 {
@@ -76,7 +100,7 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 				len(diagnostic.Suggestions),
 			)
 		}
-		got = append(got, text[diagnostic.Range.Pos():diagnostic.Range.End()])
+		got = append(got, covered)
 	}
 	if len(got) != len(want) {
 		test.Fatalf("expected %d findings %q, got %d %q", len(want), want, len(got), got)
@@ -402,97 +426,30 @@ func TestCorrectnessNoCallerDataMutationStaysSilent(test *testing.T) {
 	}
 }
 
-// correctnessNoCallerDataMutationHubs declares process state three ways, an interface, a class and a
-// type alias, each with a reason, beside an untagged interface of the same shape and the near misses
-// the match must not reach.
-var correctnessNoCallerDataMutationHubs = strings.Join([]string{
-	"/**",
-	" * The live observer, one per process.",
-	" * @processState every helper updates its counters",
-	" */",
-	"interface ObserverInterface { count: number; names: string[] }",
-	"/** @processState the feed's one connection table */",
-	"class FeedHub { count = 0; names: string[] = [] }",
-	"/** @processState shared by every report */",
-	"type ReportHubType = { count: number; names: string[] };",
-	"interface PlainInterface { count: number; names: string[] }",
-	"interface ExtendedObserverInterface extends ObserverInterface { label: string }",
-	"",
-}, "\n")
-
-// A write through a parameter whose declared type is process state is exempt, through an interface, a
-// class and a type alias, and through a collection method as well as an assignment.
-func TestCorrectnessNoCallerDataMutationExemptsProcessState(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-		correctnessNoCallerDataMutationHubs,
-		"export function observe(observer: ObserverInterface) { observer.count += 1; observer.names.push('x'); }",
-		"export function feed(hub: FeedHub) { hub.count = 2; }",
-		"export function report(hub: ReportHubType) { hub.count++; }",
-	))
-	rule_testing.ExpectClean(test, result)
-}
-
-// The match is exact: only the tagged type itself. Each of these is a different type, so each write
-// reports, in the same file as the exempt ones (#dz42gce).
-func TestCorrectnessNoCallerDataMutationProcessStateIsExact(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-		correctnessNoCallerDataMutationHubs,
-		"export function plain(state: PlainInterface) { state.count = 1; }",
-		"export function union(state: ObserverInterface | PlainInterface) { state.count = 1; }",
-		"export function partial(state: Partial<ObserverInterface>) { state.count = 1; }",
-		"export function readonly(state: Readonly<ObserverInterface>) { state.names.push('x'); }",
-		"export function many(states: ObserverInterface[]) { states.push({ count: 0, names: [] }); }",
-		"export function extended(state: ExtendedObserverInterface) { state.count = 1; }",
-		"export function optional(state?: ObserverInterface) { if(state) { state.count = 1; } }",
-	))
-	correctnessNoCallerDataMutationExpect(test, result,
-		"state.count", "state.count", "state.count", "state.names.push", "states.push", "state.count", "state.count")
-}
-
-// A bare tag is reported where it is written, and it exempts nothing: the write through its type
-// still reports.
-func TestCorrectnessNoCallerDataMutationReportsABareProcessStateTag(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-		"/** The hub. @processState */",
-		"interface BareHubInterface { count: number }",
-		"export function touch(hub: BareHubInterface) { hub.count = 1; }",
-	))
-	rule_testing.ExpectFindings(test, result, "processStateWithoutReason", correctnessNoCallerDataMutationId)
-}
-
-// correctnessNoCallerDataMutationContracts declares out-parameters by contract the ways the tag is
+// correctnessNoCallerDataMutationContracts declares out-parameters by contract the ways the marker is
 // written: on an abstract method a scheduler's jobs override, the record the scheduler saves once the
 // job returns, and on an interface method a processor implements.
 var correctnessNoCallerDataMutationContracts = strings.Join([]string{
 	"interface JobRecordInterface { status: string; attempts: number; log: string[] }",
 	"interface JobContextInterface { now: number; seen: string[] }",
 	"abstract class ScheduledExecutable {",
-	"    /**",
-	"     * Runs one job.",
-	"     * @mutates entity the scheduler persists the record after run returns",
-	"     */",
-	"    protected abstract run(entity: JobRecordInterface, context: JobContextInterface): void;",
+	"    // Runs one job. The scheduler persists the record after run returns.",
+	"    protected abstract run(entity: MutatedType<JobRecordInterface>, context: JobContextInterface): void;",
 	"}",
 	"interface ProcessorInterface {",
-	"    /** @mutates record the processor saves it afterwards */",
-	"    process(record: JobRecordInterface): void;",
+	"    // The processor saves the record afterwards.",
+	"    process(record: MutatedType<JobRecordInterface>): void;",
 	"}",
 	"",
 }, "\n")
 
-// A write through the tagged parameter is exempt in an override, which may rename it, in an override
-// of that override, and in an implementation of a tagged interface method, through an assignment, an
+// A write through the marked parameter is exempt in an override, which may rename it, in an override
+// of that override, and in an implementation of a marked interface method, through an assignment, an
 // update and a collection call. Another parameter of the same method still reports (#tnn31qs).
 func TestCorrectnessNoCallerDataMutationExemptsAnOutParameterByContract(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
+	result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationSource(
 		correctnessNoCallerDataMutationContracts,
 		"export class SendEmails extends ScheduledExecutable {",
 		"    protected run(job: JobRecordInterface, context: JobContextInterface): void {",
@@ -514,13 +471,13 @@ func TestCorrectnessNoCallerDataMutationExemptsAnOutParameterByContract(test *te
 	correctnessNoCallerDataMutationExpect(test, result, "context.seen.push")
 }
 
-// What the tag does not reach: a method that shares the tagged method's name and parameter names but
-// overrides nothing, one that shares an interface method's name without implementing it, the tagged
-// parameter's neighbour, a plain function, and a parameter at another position under the tagged name.
+// What the marker does not reach: a method that shares the marked method's name and parameter names but
+// overrides nothing, one that shares an interface method's name without implementing it, the marked
+// parameter's neighbour, a plain function, and a parameter at another position under the marked name.
 func TestCorrectnessNoCallerDataMutationOutParameterIsExact(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
+	result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationSource(
 		correctnessNoCallerDataMutationContracts,
 		"export class LooksAlike {",
 		"    run(entity: JobRecordInterface, context: JobContextInterface): void { entity.status = 'x'; use(context); }",
@@ -543,14 +500,14 @@ func TestCorrectnessNoCallerDataMutationOutParameterIsExact(test *testing.T) {
 	)
 }
 
-// The tagged method itself honors its own tag, for the named parameter only.
+// The marked method itself honors its own marker, for the marked parameter only.
 func TestCorrectnessNoCallerDataMutationHonorsAMethodsOwnContract(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
+	result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationSource(
 		"export class Totals {",
-		"    /** @mutates into the caller hands its running total to be added to */",
-		"    add(into: CirculationInterface, from: CirculationInterface): void {",
+		"    // The caller hands its running total to be added to.",
+		"    add(into: MutatedType<CirculationInterface>, from: CirculationInterface): void {",
 		"        into.checkouts += from.checkouts;",
 		"        from.checkouts = 0;",
 		"    }",
@@ -559,41 +516,9 @@ func TestCorrectnessNoCallerDataMutationHonorsAMethodsOwnContract(test *testing.
 	correctnessNoCallerDataMutationExpect(test, result, "from.checkouts")
 }
 
-// A tag without a reason, and one naming no parameter of its method, are each reported where they are
-// written and exempt nothing, so the override's write still reports.
-func TestCorrectnessNoCallerDataMutationReportsAnUnusableMutatesTag(test *testing.T) {
-	test.Parallel()
-
-	for _, testCase := range []struct {
-		name string
-		tag  string
-		want string
-	}{
-		{"no reason", "/** @mutates entity */", "mutatesWithoutReason"},
-		{"a misspelled parameter", "/** @mutates entitty the scheduler persists it */", "mutatesUnknownParameter"},
-		{"no parameter at all", "/** @mutates */", "mutatesUnknownParameter"},
-	} {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-
-			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-				"interface JobRecordInterface { status: string }",
-				"abstract class Base {",
-				"    "+testCase.tag,
-				"    abstract run(entity: JobRecordInterface): void;",
-				"}",
-				"export class Child extends Base {",
-				"    run(entity: JobRecordInterface): void { entity.status = 'x'; }",
-				"}",
-			))
-			rule_testing.ExpectFindings(test, result, testCase.want, correctnessNoCallerDataMutationId)
-		})
-	}
-}
-
-// A function declaration's own tag exempts the parameter it names, in that function alone, as a Go
-// function's `// Mutates:` comment does: an untagged twin still reports, so does a function beside the
-// tagged one whose parameter shares the tagged name, and so does the tagged function's other parameter
+// A function declaration's own marker exempts the parameter it marks, in that function alone, as a Go
+// function's `// Mutates:` comment does: an unmarked twin still reports, so does a function beside the
+// marked one whose parameter shares the marked name, and so does the marked function's other parameter
 // (#y9xw4jk).
 func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testing.T) {
 	test.Parallel()
@@ -603,77 +528,75 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 		lines []string
 		want  []string
 	}{
-		{"the tagged function", []string{
-			"/** @mutates into the caller reuses the buffer */ function fill(into: number[]): void { into[0] = 1; }",
+		{"the marked function", []string{
+			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
 		}, nil},
-		{"the same function untagged", []string{
+		{"the same function unmarked", []string{
 			"function fill(into: number[]): void { into[0] = 1; }",
 		}, []string{"into[0]"}},
-		{"an untagged function beside a tagged one", []string{
-			"/** @mutates into the caller reuses the buffer */ function fill(into: number[]): void { into[0] = 1; }",
+		{"an unmarked function beside a marked one", []string{
+			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
 			"function clear(into: number[]): void { into[0] = 0; }",
 		}, []string{"into[0]"}},
-		{"the tagged function's other parameter", []string{
-			"/** @mutates into the caller hands its running total to be added to */",
-			"export function add(into: CirculationInterface, from: CirculationInterface): void {",
+		{"the marked function's other parameter", []string{
+			"export function add(into: MutatedType<CirculationInterface>, from: CirculationInterface): void {",
 			"    into.checkouts += from.checkouts;",
 			"    into.returns++;",
 			"    from.checkouts = 0;",
 			"}",
 		}, []string{"from.checkouts"}},
-		{"a tag naming the function's other parameter", []string{
-			"/** @mutates vector the caller reuses the buffer */",
-			"export function times(into: number[], vector: number[]): void { into[0] = vector[0]!; }",
+		{"a marker on the function's other parameter", []string{
+			"export function times(into: number[], vector: MutatedType<number[]>): void { into[0] = vector[0]!; }",
 		}, []string{"into[0]"}},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 
-			correctnessNoCallerDataMutationExpect(
-				test,
-				correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(testCase.lines...)),
-				testCase.want...,
-			)
+			source := correctnessNoCallerDataMutationSource(testCase.lines...)
+			correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRunMarked(test, source),
+				testCase.want...)
 		})
 	}
 }
 
-// A function's `@mutates` tag covers a write through its parameter wherever the write sits in its
+// A function's MutatedType marker covers a write through its parameter wherever the write sits in its
 // body: in an arrow handed to forEach, in a nested function declaration, or in an object literal's
 // method, each of which captures the outer parameter rather than declaring one. The exemption asks the
 // written root's own parameter, so the function the write sits in does not matter. Each shape runs
-// untagged first, where the write reports, then with the tag. A nested function's own parameter that
-// shares the tagged name is a different parameter, and the outer tag does not reach it. The last two
-// are the shapes real callers write: a counter bumped on an element found inside a filter callback,
-// and a ledger written by a nested worker draining a queue of the parameter's elements (#ww5zhq2).
+// unmarked first, where the write reports, then with the parameter's annotation, written as annotation,
+// marked. A nested function's own parameter that shares the marked name is a different parameter, and
+// the outer marker does not reach it. The last two are the shapes real callers write: a counter bumped
+// on an element found inside a filter callback, and a ledger written by a nested worker draining a
+// queue of the parameter's elements (#ww5zhq2).
 func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {
 		name       string
 		parameter  string
+		annotation string
 		lines      []string
 		want       []string
-		taggedWant []string
+		markedWant []string
 	}{
-		{"an arrow passed to forEach", "into", []string{
+		{"an arrow passed to forEach", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    names.forEach((name) => { into.count += name.length; });",
 			"}",
 		}, []string{"into.count"}, nil},
-		{"a nested function declaration", "into", []string{
+		{"a nested function declaration", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function note(name: string): void { into.log.push(name); into.count++; }",
 			"    for(const name of names) note(name);",
 			"}",
 		}, []string{"into.log.push", "into.count"}, nil},
-		{"an object literal's method", "into", []string{
+		{"an object literal's method", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    const tally = { add(name: string) { into.count += name.length; } };",
 			"    for(const name of names) tally.add(name);",
 			"}",
 		}, []string{"into.count"}, nil},
-		{"a nested function's own parameter of the tagged name", "into", []string{
+		{"a nested function's own parameter of the marked name", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function reset(into: TallyInterface): void { into.count = 0; }",
 			"    use(names);",
@@ -681,7 +604,7 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 			"    use(into);",
 			"}",
 		}, []string{"into.count"}, []string{"into.count"}},
-		{"an element found inside a filter callback", "exclusions", []string{
+		{"an element found inside a filter callback", "exclusions", "TallyInterface[]", []string{
 			"function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
 			"    return sentences.filter(function(sentence) {",
 			"        const exclusion = exclusions.find((entry) => sentence.includes(entry.log[0] ?? ''));",
@@ -691,7 +614,7 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 			"    });",
 			"}",
 		}, []string{"exclusion.count"}, nil},
-		{"a nested worker draining a queue of the parameter's elements", "state", []string{
+		{"a nested worker draining the parameter's elements", "state", "{ tallies: TallyInterface[] }", []string{
 			"async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
 			"    const queue = state.tallies.filter((tally) => tally.count === 0);",
 			"    async function worker(): Promise<void> {",
@@ -706,54 +629,26 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 
-			fixture := func(tag string) string {
-				return correctnessNoCallerDataMutationSource(
-					append(
-						[]string{"interface TallyInterface { count: number; log: string[] }", tag},
-						testCase.lines...,
-					)...,
-				)
+			unmarked := correctnessNoCallerDataMutationSource(
+				append([]string{"interface TallyInterface { count: number; log: string[] }"}, testCase.lines...)...,
+			)
+			// The outer function's parameter is the first one written so.
+			written := testCase.parameter + ": " + testCase.annotation
+			if !strings.Contains(unmarked, written) {
+				test.Fatalf("the fixture declares no %q", written)
 			}
+			marked := strings.Replace(unmarked, written,
+				testCase.parameter+": MutatedType<"+testCase.annotation+">", 1)
 			correctnessNoCallerDataMutationExpect(
 				test,
-				correctnessNoCallerDataMutationRun(test, fixture("")),
+				correctnessNoCallerDataMutationRunMarked(test, unmarked),
 				testCase.want...,
 			)
 			correctnessNoCallerDataMutationExpect(
 				test,
-				correctnessNoCallerDataMutationRun(
-					test,
-					fixture("/** @mutates "+testCase.parameter+" the caller keeps the tally */"),
-				),
-				testCase.taggedWant...,
+				correctnessNoCallerDataMutationRunMarked(test, marked),
+				testCase.markedWant...,
 			)
-		})
-	}
-}
-
-// On a function declaration as on a method, a tag without a reason, and one naming no parameter of
-// its function, are each reported where they are written and exempt nothing, so the write still
-// reports.
-func TestCorrectnessNoCallerDataMutationReportsAnUnusableMutatesTagOnAFunction(test *testing.T) {
-	test.Parallel()
-
-	for _, testCase := range []struct {
-		name string
-		tag  string
-		want string
-	}{
-		{"no reason", "/** @mutates into */", "mutatesWithoutReason"},
-		{"a name no parameter has", "/** @mutates buffer the caller reuses the buffer */", "mutatesUnknownParameter"},
-		{"no parameter at all", "/** @mutates */", "mutatesUnknownParameter"},
-	} {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-
-			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-				testCase.tag,
-				"export function fill(into: number[]): void { into[0] = 1; }",
-			))
-			rule_testing.ExpectFindings(test, result, testCase.want, correctnessNoCallerDataMutationId)
 		})
 	}
 }
@@ -994,12 +889,12 @@ func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
 		},
 		{
 			"process state",
-			"/** @processState progress is shared by the process */ interface State { entries: EntryInterface[] } export function touch(state: State) { const queue = state.entries.slice(); queue[0]!.position++; }",
+			"interface State { entries: EntryInterface[] } export function touch(state: ProcessStateType<State>) { const queue = state.entries.slice(); queue[0]!.position++; }",
 			nil,
 		},
 		{
 			"out parameter",
-			"export class Job {\n /** @mutates state the scheduler saves progress */\n run(state: { entries: EntryInterface[] }) { const queue = state.entries.filter(entry => true); for(const entry of queue) entry.position++; } }",
+			"export class Job {\n run(state: MutatedType<{ entries: EntryInterface[] }>) { const queue = state.entries.filter(entry => true); for(const entry of queue) entry.position++; } }",
 			nil,
 		},
 	} {
@@ -1008,17 +903,15 @@ func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
 
 			correctnessNoCallerDataMutationExpect(
 				test,
-				correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(testCase.source)),
+				correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationSource(testCase.source)),
 				testCase.want...,
 			)
 			if len(testCase.want) == 0 {
 				// Plant a caller-owned element write beside the silent fixture.
-				correctnessNoCallerDataMutationExpect(
-					test,
-					correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(testCase.source,
-						"export function plant(entries: EntryInterface[]) { entries.slice()[0]!.status = 'done'; }")),
-					"entries.slice()[0]!.status",
-				)
+				planted := correctnessNoCallerDataMutationSource(testCase.source,
+					"export function plant(entries: EntryInterface[]) { entries.slice()[0]!.status = 'done'; }")
+				correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRunMarked(test, planted),
+					"entries.slice()[0]!.status")
 			}
 		})
 	}
@@ -1126,23 +1019,25 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 }
 
 // correctnessNoCallerDataMutationColumnsFile declares an ORM's decorators in a module of their own, as Base's
-// live beside its entities: a column decorator tagged as installing an accessor, an overloaded one tagged on its
-// first declaration, a relation decorator and a label decorator that install nothing, and a bare tag.
+// live beside its entities: a column decorator marked as installing an accessor, an overloaded one marked on its
+// first declaration, a relation decorator and a label decorator that install nothing, and one carrying the
+// `@installsAccessor` tag the marker replaced, which is read nowhere.
 const correctnessNoCallerDataMutationColumnsFile = "/repository/source/Columns.ts"
 
 var correctnessNoCallerDataMutationColumns = strings.Join([]string{
-	"/** Registers a column. @installsAccessor every column gets a setter that records it as changed */",
-	"export function Column(kind: string): PropertyDecorator {",
+	"import type { InstallsAccessorType } from './Markers';",
+	"// Registers a column. Every column gets a setter that records it as changed.",
+	"export function Column(kind: string): InstallsAccessorType<PropertyDecorator> {",
 	"    return () => kind;",
 	"}",
-	"/** Registers the key. @installsAccessor the key column gets a setter as every column does */",
-	"export function PrimaryColumn(strategy: 'uuid'): PropertyDecorator;",
+	"// Registers the key. The key column gets a setter as every column does.",
+	"export function PrimaryColumn(strategy: 'uuid'): InstallsAccessorType<PropertyDecorator>;",
 	"export function PrimaryColumn(strategy: 'serial', size: number): PropertyDecorator;",
 	"export function PrimaryColumn(strategy: string): PropertyDecorator {",
 	"    return () => strategy;",
 	"}",
-	"/** Registers a column with a setter. @installsAccessor */",
-	"export function BareColumn(): PropertyDecorator {",
+	"/** Registers a column. @installsAccessor every column gets a setter that records it as changed */",
+	"export function TaggedColumn(): PropertyDecorator {",
 	"    return () => undefined;",
 	"}",
 	"export function Relation(target: string): PropertyDecorator {",
@@ -1158,7 +1053,7 @@ var correctnessNoCallerDataMutationColumns = strings.Join([]string{
 // correctnessNoCallerDataMutationEntity is an entity whose fields are decorated each way, imported from the
 // decorators' module, one of them under an alias.
 var correctnessNoCallerDataMutationEntity = strings.Join([]string{
-	"import { BareColumn, Column, Column as Field, Label, PrimaryColumn, Relation, Tracked } from './Columns';",
+	"import { Column, Column as Field, Label, PrimaryColumn, Relation, TaggedColumn, Tracked } from './Columns';",
 	"export interface CustomerInterface { name: string }",
 	"export class Order {",
 	"    @PrimaryColumn('uuid') id!: string;",
@@ -1170,7 +1065,7 @@ var correctnessNoCallerDataMutationEntity = strings.Join([]string{
 	"    @Column('json') tags!: string[];",
 	"    @Relation('customer') customer!: CustomerInterface;",
 	"    @Label('shown') label!: string;",
-	"    @BareColumn() archived!: boolean;",
+	"    @TaggedColumn() archived!: boolean;",
 	"    @Tracked tracked!: string;",
 	"    plain!: string;",
 	"}",
@@ -1180,11 +1075,11 @@ var correctnessNoCallerDataMutationEntity = strings.Join([]string{
 func correctnessNoCallerDataMutationRunEntity(test *testing.T, lines ...string) rule_testing.Result {
 	test.Helper()
 	source := "import { Order } from './Order';\n" + strings.Join(lines, "\n") + "\n"
-	return rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+	return rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
 		correctnessNoCallerDataMutationFile:        source,
 		correctnessNoCallerDataMutationColumnsFile: correctnessNoCallerDataMutationColumns,
 		"/repository/source/Order.ts":              correctnessNoCallerDataMutationEntity,
-	}, correctnessNoCallerDataMutationFile)
+	}), correctnessNoCallerDataMutationFile)
 }
 
 // The positive baseline: a property whose decorators install nothing is the caller's data, so a write to it
@@ -1204,9 +1099,9 @@ func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAcc
 	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
 }
 
-// An assignment (any operator) or an update of a property a tagged decorator decorates is declined, as a
+// An assignment (any operator) or an update of a property a marked decorator decorates is declined, as a
 // write through a declared setter is: a call of the decorator or a reference to it, through an import alias,
-// among other decorators, on an overloaded function tagged once, and by a literal key. Each is counted under
+// among other decorators, on an overloaded function marked once, and by a literal key. Each is counted under
 // a note naming the decorator.
 func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstalledAccessor(test *testing.T) {
 	test.Parallel()
@@ -1250,9 +1145,10 @@ func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(
 	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
 }
 
-// A bare `@installsAccessor` is reported where it is written, and it declines nothing: the write to the
-// property its decorator decorates still reports.
-func TestCorrectnessNoCallerDataMutationReportsABareInstallsAccessorTag(test *testing.T) {
+// An `@installsAccessor` tag, reason and all, declines nothing: the write to the property its decorator
+// decorates reports, and the tag is reported where it is written, among the marked decorators that are not
+// (#6bjfem3).
+func TestCorrectnessNoCallerDataMutationReportsAnInstallsAccessorTag(test *testing.T) {
 	test.Parallel()
 
 	written := correctnessNoCallerDataMutationRunEntity(test,
@@ -1262,8 +1158,10 @@ func TestCorrectnessNoCallerDataMutationReportsABareInstallsAccessorTag(test *te
 	)
 	correctnessNoCallerDataMutationExpect(test, written, "order.archived")
 
-	declared := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+	columns := contractMarkerProgram(map[string]string{
 		correctnessNoCallerDataMutationColumnsFile: correctnessNoCallerDataMutationColumns,
-	}, correctnessNoCallerDataMutationColumnsFile)
-	rule_testing.ExpectFindings(test, declared, "installsAccessorWithoutReason")
+	})
+	declared := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, columns,
+		correctnessNoCallerDataMutationColumnsFile)
+	correctnessNoCallerDataMutationExpect(test, declared, "@installsAccessor")
 }

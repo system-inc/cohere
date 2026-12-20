@@ -83,3 +83,64 @@ func TestNamedReadsEachTagsReason(test *testing.T) {
 		})
 	}
 }
+
+// TestInFileReadsEveryTagOfTheName reads a name's tags from every doc comment of a file, in source order: on a module
+// `let`, a const, an interface, a class member, a parameter property, a method's parameter, a statement inside a
+// function, an object literal's property and a stray comment at the file's end. A backticked mention mid-sentence, one
+// inside a word, a string, a line comment, a plain block comment and a longer tag name are never read.
+func TestInFileReadsEveryTagOfTheName(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		want       []string
+	}{
+		{
+			"every place a doc comment sits",
+			"/** @target a module let */\nlet hub = 1;\n" +
+				"/** @target a const */\nexport const table = new Map<string, number>();\n" +
+				"/** @target an interface */\ninterface HubInterface { count: number }\n" +
+				"class Hub {\n" +
+				"    /** @target a member */\n    count = 0;\n" +
+				"    constructor(/** @target a parameter property */ readonly name: string) {}\n" +
+				"    touch(/** @target a parameter */ into: number[]): void {\n" +
+				"        /** @target a statement */\n        into.push(hub);\n" +
+				"    }\n" +
+				"}\n" +
+				"const settings = {\n    /** @target a property */\n    hub: 1,\n};\n" +
+				"/** @target the file's end */\n",
+			[]string{
+				"a module let", "a const", "an interface", "a member", "a parameter property", "a parameter",
+				"a statement", "a property", "the file's end",
+			},
+		},
+		{
+			"prose and strings",
+			"/** Mentions the `@target` tag mid-sentence, in backticks, and shape@target inside a word.\n" +
+				" * @targeted is longer. */\n" +
+				"export const alias = '@target';\n" +
+				"// @target a line comment\n/* @target a block comment */\nlet hub = 1;\n",
+			nil,
+		},
+		{"a file that never spells it", "/** @other why */\nlet hub = 1;\n", nil},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			sourceFile := parseForTags(test, testCase.sourceText)
+			var got []string
+			for _, tag := range InFile(sourceFile, "target") {
+				got = append(got, Reason(sourceFile, tag))
+			}
+			if len(got) != len(testCase.want) {
+				test.Fatalf("read %q, want %q", got, testCase.want)
+			}
+			for index := range got {
+				if got[index] != testCase.want[index] {
+					test.Fatalf("read %q, want %q", got, testCase.want)
+				}
+			}
+		})
+	}
+}

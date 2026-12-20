@@ -17,8 +17,8 @@
                 }
             }
         },
-        "runsInOrderWithoutReason": {
-            "text": "This `@runsInOrder` tag gives no reason. The tag declines nexus/performance-no-independent-await-in-loop wherever a loop awaits a call of this method or of one that overrides or implements it, so it has to say why each call must finish before the next starts: `@runsInOrder <why>`. Until it does, it declines nothing.",
+        "contractTag": {
+            "text": "This `@runsInOrder` tag is no longer read, so it changes nothing. Its contract is written in the type now, as `RunsInOrderType<Value>` on the method's return type, where TypeScript sees it and a rename carries it along. Write the marker instead, and keep the tag's reason as an ordinary comment beside the declaration.",
             "languages": ["TypeScript"]
         }
     }

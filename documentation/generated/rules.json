@@ -1433,12 +1433,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": [
-                "augmentationTargetWithoutReason",
-                "noEmptyInterface",
-                "noEmptyInterfaceWithSuper",
-                "noEmptyObject"
-            ],
+            "messageIds": ["contractTag", "noEmptyInterface", "noEmptyInterfaceWithSuper", "noEmptyObject"],
             "fixKind": "suggestion",
             "sets": [
                 {
@@ -10314,13 +10309,7 @@
             "origin": "house",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": [
-                "callerDataMutation",
-                "installsAccessorWithoutReason",
-                "mutatesUnknownParameter",
-                "mutatesWithoutReason",
-                "processStateWithoutReason"
-            ],
+            "messageIds": ["callerDataMutation", "contractTag"],
             "sets": [
                 {
                     "set": "cohere:next",
@@ -11581,7 +11570,7 @@
             "origin": "house",
             "category": "performance",
             "typeAware": true,
-            "messageIds": ["independentAwaitInLoop", "runsInOrderWithoutReason"],
+            "messageIds": ["contractTag", "independentAwaitInLoop"],
             "sets": [
                 {
                     "set": "cohere:next",

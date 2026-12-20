@@ -17,11 +17,15 @@ var (
 		"nexus/performance-no-independent-await-in-loop",
 		"independentAwaitInLoop",
 	)
-	performanceNoIndependentAwaitInLoopBareRunsInOrder = policy.MessageOf(
+	performanceNoIndependentAwaitInLoopContractTag = policy.MessageOf(
 		"nexus/performance-no-independent-await-in-loop",
-		"runsInOrderWithoutReason",
+		"contractTag",
 	)
 )
+
+// performanceNoIndependentAwaitInLoopContractTagName is the doc tag the rule's contract was once written in,
+// `@runsInOrder`, refused wherever a doc comment carries it.
+const performanceNoIndependentAwaitInLoopContractTagName = "runsInOrder"
 
 func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 	return rule.Message{
@@ -91,9 +95,9 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // method that only shares a marked one's name is not it. The marker goes on a method declaration or an
 // interface's method signature.
 //
-// The doc tag `@runsInOrder <why>` says the same and is still read beside the marker until each house
-// has moved to it (#6bjfem3). A bare `@runsInOrder` is reported where it is written
-// (`runsInOrderWithoutReason`) and declines nothing.
+// The contract was a doc tag first, `@runsInOrder <why>`, which TypeScript can't see. It is read
+// nowhere now (#6bjfem3): a doc comment carrying it, on a method or anywhere else in the file, is
+// reported (`contractTag`), naming the marker that replaced it, and the tag declines nothing.
 //
 // No loop-carried state. Every identifier in the body is resolved through the checker, and a
 // binding is outer when none of its declarations lies inside the loop. Then:
@@ -225,24 +229,22 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 			)
 		}
 
-		// A bare `@runsInOrder` declines nothing, so it is reported where it is written rather than left to look like
-		// it does.
-		reportBareRunsInOrderTags := func(node *ast.Node) {
-			for _, tag := range doc_tags.Named(ruleContext.SourceFile, node, independentAwaitLoopRunsInOrderTag) {
-				if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
+		return rule.Listeners{
+			ast.KindForOfStatement: check,
+			ast.KindForStatement:   check,
+			// The contract tag declines nothing, so it is refused wherever a doc comment carries it rather than left to
+			// look like it does.
+			ast.KindSourceFile: func(node *ast.Node) {
+				for _, tag := range doc_tags.InFile(
+					ruleContext.SourceFile,
+					performanceNoIndependentAwaitInLoopContractTagName,
+				) {
 					ruleContext.ReportNode(tag, rule.Message{
-						Id:          performanceNoIndependentAwaitInLoopBareRunsInOrder.Id,
-						Description: performanceNoIndependentAwaitInLoopBareRunsInOrder.Render(nil),
+						Id:          performanceNoIndependentAwaitInLoopContractTag.Id,
+						Description: performanceNoIndependentAwaitInLoopContractTag.Render(nil),
 					})
 				}
-			}
-		}
-
-		return rule.Listeners{
-			ast.KindForOfStatement:    check,
-			ast.KindForStatement:      check,
-			ast.KindMethodDeclaration: reportBareRunsInOrderTags,
-			ast.KindMethodSignature:   reportBareRunsInOrderTags,
+			},
 		}
 	},
 }

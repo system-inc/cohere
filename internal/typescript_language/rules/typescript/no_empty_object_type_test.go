@@ -212,158 +212,123 @@ func TestNoEmptyObjectTypeAllowsWhereItsPatternTimedOut(test *testing.T) {
 	}
 }
 
-// productIdentifiers is Structure's augmentation target, the shape `@augmentationTarget` exists for: an interface
+// productIdentifiers is Structure's augmentation target, the shape `@augmentationTarget` was written for: an interface
 // each project fills from its own `declare module` block, empty where it is declared.
 const productIdentifiers = "export interface ProductIdentifiersInterface {}\n" +
 	"export type ProductIdentifierType = keyof ProductIdentifiersInterface;\n"
 
-// TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty is the tag with its reason: an empty interface whose doc
-// comment carries `@augmentationTarget <why>` is not reported, with the reason on the tag's line or running onto
-// the next, beside other prose, and on an interface extending one type under the default. Each row's first case
-// is the same interface untagged, which reports, so the silence is the tag's.
-func TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty(test *testing.T) {
+// TestNoEmptyObjectTypeRefusesTheAugmentationTargetTag is the tag the AugmentationTargetInterface marker replaced: it
+// is reported wherever a doc comment carries it, reason and all, and exempts nothing, so the empty interface it once
+// let stay empty reports beside it, extending nothing or one type. It is reported on an interface with members, on a
+// type alias of `{}` and on a module `let`, which the rule never read, and under `allowInterfaces: always`, which turns
+// the interface check off. The tag in a comment that isn't a doc comment, in backticks, and a tag of another name are
+// no tag. The marker alone keeping its interface quiet is TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker's
+// (#6bjfem3).
+func TestNoEmptyObjectTypeRefusesTheAugmentationTargetTag(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
-		name        string
-		doc         string
-		declaration string
-		untagged    string
+		name       string
+		sourceText string
+		options    NoEmptyObjectTypeOptions
+		wantIds    []string
 	}{
 		{
-			"Structure's product identifiers",
+			"Structure's product identifiers, reason and all",
 			"/**\n * Projects add their product identifiers by module augmentation.\n" +
-				" * @augmentationTarget each project adds its products by `declare module`, and Structure knows none\n */\n",
-			productIdentifiers,
-			"noEmptyInterface",
-		},
-		{
-			"a reason on one line",
-			"/** @augmentationTarget projects merge their members into it */\n",
-			"export interface Registry {}\n",
-			"noEmptyInterface",
+				" * @augmentationTarget each project adds its products by `declare module`,\n" +
+				" * and Structure knows none\n */\n" +
+				productIdentifiers,
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag", "noEmptyInterface"},
 		},
 		{
 			"a reason running onto the next line",
-			"/**\n * @augmentationTarget projects merge\n *   their members into it\n */\n",
-			"export interface Registry {}\n",
-			"noEmptyInterface",
+			"/**\n * @augmentationTarget projects merge\n *   their members into it\n */\nexport interface Registry {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag", "noEmptyInterface"},
 		},
 		{
 			"extending one type",
-			"/** @augmentationTarget projects merge their members into it */\n",
-			"export interface Registry extends Array<string> {}\n",
-			"noEmptyInterfaceWithSuper",
-		},
-	}
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			rule_testing.ExpectFindings(
-				test,
-				rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.declaration),
-				testCase.untagged,
-			)
-			tagged := rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.doc+testCase.declaration)
-			rule_testing.ExpectClean(test, tagged)
-			if len(tagged.Notes) != 1 {
-				test.Errorf("noted %v, want the one exemption the tag made", tagged.Notes)
-			}
-		})
-	}
-}
-
-// TestNoEmptyObjectTypeReportsABareAugmentationTarget is the tag without a reason: reported at the tag, on an empty
-// interface and on one with members, and exempting nothing, so the empty interface reports too. A tag naming only
-// itself before another tag is bare as well.
-func TestNoEmptyObjectTypeReportsABareAugmentationTarget(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		name       string
-		sourceText string
-		wantIds    []string
-	}{
-		{
-			"on an empty interface",
-			"/** @augmentationTarget */\nexport interface Registry {}\n",
-			[]string{"augmentationTargetWithoutReason", "noEmptyInterface"},
-		},
-		{
-			"before another tag",
-			"/**\n * @augmentationTarget\n * @see Registry\n */\nexport interface Registry {}\n",
-			[]string{"augmentationTargetWithoutReason", "noEmptyInterface"},
+			"/** @augmentationTarget projects merge their members into it */\n" +
+				"export interface Registry extends Array<string> {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag", "noEmptyInterfaceWithSuper"},
 		},
 		{
 			"on an interface with members",
-			"/** @augmentationTarget */\nexport interface Registry {\n    name: string;\n}\n",
-			[]string{"augmentationTargetWithoutReason"},
+			"/** @augmentationTarget projects merge their members into it */\n" +
+				"export interface Registry {\n    name: string;\n}\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag"},
 		},
-	}
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.sourceText)
-			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
-			reported := result.Diagnostics[0].Range
-			got := testCase.sourceText[reported.Pos():reported.End()]
-			if !strings.HasPrefix(got, "@augmentationTarget") {
-				test.Errorf("the bare tag is reported at %q, want the tag", got)
-			}
-			if len(result.Notes) != 0 {
-				test.Errorf("noted %v, want nothing exempted", result.Notes)
-			}
-		})
-	}
-}
-
-// TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten holds the shapes beside the tag that still report: the tag
-// in a comment that is not a doc comment (Products.ts's header today is a `/*` block), a tag of another name, a
-// type alias of `{}` (which no file can merge into), and a second declaration of the tagged interface's name that
-// does not carry the tag itself.
-func TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		name       string
-		sourceText string
-		wantIds    []string
-	}{
+		{
+			"on a type alias of {}",
+			"/** @augmentationTarget projects merge their members into it */\nexport type Registry = {};\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag", "noEmptyObject"},
+		},
+		{
+			"on a module let",
+			"/** @augmentationTarget projects merge their members into it */\nexport let registry = 0;\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"contractTag"},
+		},
+		{
+			"with interfaces allowed",
+			"/** @augmentationTarget projects merge their members into it */\nexport interface Registry {}\n",
+			NoEmptyObjectTypeOptions{AllowInterfaces: "always", AllowObjectTypes: "never"},
+			[]string{"contractTag"},
+		},
 		{
 			"in a block comment",
 			"/* @augmentationTarget projects merge their members into it */\nexport interface Registry {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
 			[]string{"noEmptyInterface"},
 		},
 		{
 			"in a line comment",
 			"// @augmentationTarget projects merge their members into it\nexport interface Registry {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
+			[]string{"noEmptyInterface"},
+		},
+		{
+			"in backticks",
+			"/** Says what the `@augmentationTarget` tag said. */\nexport interface Registry {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
 			[]string{"noEmptyInterface"},
 		},
 		{
 			"a tag of another name",
 			"/** @processState projects merge their members into it */\nexport interface Registry {}\n",
-			[]string{"noEmptyInterface"},
-		},
-		{
-			"on a type alias of {}",
-			"/** @augmentationTarget projects merge their members into it */\nexport type Registry = {};\n",
-			[]string{"noEmptyObject"},
-		},
-		{
-			"another declaration of the name",
-			"/** @augmentationTarget projects merge their members into it */\nexport interface Registry {}\n" +
-				"export interface Registry {}\n",
+			DefaultNoEmptyObjectTypeOptions(),
 			[]string{"noEmptyInterface"},
 		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(
-				test,
-				rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.sourceText),
-				testCase.wantIds...,
-			)
+			result := rule_testing.RunWithOptions(test, NoEmptyObjectType, emptyObjectFile, testCase.sourceText,
+				testCase.options)
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			if len(result.Notes) != 0 {
+				test.Errorf("noted %v, want nothing exempted", result.Notes)
+			}
+			if testCase.wantIds[0] != "contractTag" {
+				return
+			}
+			reported := result.Diagnostics[0]
+			if got := testCase.sourceText[reported.Range.Pos():reported.Range.End()]; !strings.HasPrefix(got,
+				"@augmentationTarget") {
+				test.Errorf("the tag is reported at %q, want the tag", got)
+			}
+			for _, want := range []string{"`@augmentationTarget` tag is no longer read",
+				"`extends AugmentationTargetInterface` on the interface",
+				"keep the tag's reason as an ordinary comment beside the declaration"} {
+				if !strings.Contains(reported.Message.Description, want) {
+					test.Errorf("the refusal reads %q, want it to hold %q", reported.Message.Description, want)
+				}
+			}
 		})
 	}
 }

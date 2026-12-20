@@ -1017,14 +1017,15 @@ export async function initialize(): Promise<void> {
 `
 }
 
-// A method whose declaration, or a method it overrides or implements, carries `@runsInOrder <why>` is awaited in turn
-// by contract, so a loop awaiting it is not reported. Each silent case has a baseline beside it: the same program with
-// the tag left off, which reports.
-func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrder(test *testing.T) {
+// A `@runsInOrder` tag, reason and all, is refused wherever a doc comment carries it, and declines nothing, so the loop
+// it once declined reports beside it: on an interface method called through the interface, through a subclass's
+// override and through a class implementing it, on a function declaration and on a module `let`, which no rule read.
+// A backticked mention in prose is no tag. The marker alone declining the loop is
+// TestPerformanceNoIndependentAwaitInLoopReadsTheRunsInOrderMarker's (#6bjfem3).
+func TestPerformanceNoIndependentAwaitInLoopRefusesTheRunsInOrderTag(test *testing.T) {
 	test.Parallel()
 
 	tagged := "    /** @runsInOrder a module's setup can rely on every module listed before it */"
-	bare := "    /** @runsInOrder */"
 	subclass := `
 abstract class BaseModule implements ModuleInterface {
     abstract onInitialize(configuration: ConfigurationInterface): Promise<void>;
@@ -1044,11 +1045,13 @@ class LightingModule implements ModuleInterface {
     }
 }
 `
-	unrelated := `
+	function := `
+/** @runsInOrder each step builds on the last */
 declare function prepare(name: string): Promise<void>;
-class SoundModule {
-    async onInitialize(configuration: ConfigurationInterface): Promise<void> {
-        await prepare(configuration.name);
+declare const names: string[];
+export async function initialize(): Promise<void> {
+    for(const name of names) {
+        await prepare(name);
     }
 }
 `
@@ -1062,25 +1065,20 @@ class SoundModule {
 			[]string{"independentAwaitInLoop"}},
 		{"a tagged interface method called through the interface",
 			performanceNoIndependentAwaitInLoopHooks(tagged, "", "ModuleInterface"),
-			nil},
-		{"an untagged contract called through a subclass's override, the baseline",
-			performanceNoIndependentAwaitInLoopHooks("", subclass, "StageModule"),
-			[]string{"independentAwaitInLoop"}},
+			[]string{"contractTag", "independentAwaitInLoop"}},
 		{"a tagged contract called through a subclass's override of an abstract implementation",
 			performanceNoIndependentAwaitInLoopHooks(tagged, subclass, "StageModule"),
-			nil},
-		{"an untagged contract called through a class that implements it, the baseline",
-			performanceNoIndependentAwaitInLoopHooks("", implementer, "LightingModule"),
-			[]string{"independentAwaitInLoop"}},
+			[]string{"contractTag", "independentAwaitInLoop"}},
 		{"a tagged contract called through a class that implements it",
 			performanceNoIndependentAwaitInLoopHooks(tagged, implementer, "LightingModule"),
+			[]string{"contractTag", "independentAwaitInLoop"}},
+		{"a tag on a function declaration", function, []string{"contractTag", "independentAwaitInLoop"}},
+		{"a tag on a module let",
+			"/** @runsInOrder each stage waits for the last */\nlet stage = 0;\nexport function next(): number { return stage + 1; }\n",
+			[]string{"contractTag"}},
+		{"a backticked mention in prose",
+			"/** Says what the `@runsInOrder` tag said. */\nexport const stage = 0;\n",
 			nil},
-		{"a method that only shares the tagged one's name",
-			performanceNoIndependentAwaitInLoopHooks(tagged, unrelated, "SoundModule"),
-			[]string{"independentAwaitInLoop"}},
-		{"a bare tag, reported where it is written and declining nothing",
-			performanceNoIndependentAwaitInLoopHooks(bare, "", "ModuleInterface"),
-			[]string{"runsInOrderWithoutReason", "independentAwaitInLoop"}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -1099,34 +1097,31 @@ class SoundModule {
 		})
 	}
 
-	// A tag on a function declaration reaches nothing, since the tag is a method's contract: the loop reports, and the
-	// tag is not read as bare either.
-	function := `
-/** @runsInOrder each step builds on the last */
-declare function prepare(name: string): Promise<void>;
-declare const names: string[];
-export async function initialize(): Promise<void> {
-    for(const name of names) {
-        await prepare(name);
-    }
-}
-`
-	rule_testing.ExpectFindings(test, rule_testing.RunTyped(
-		test,
-		PerformanceNoIndependentAwaitInLoop,
-		performanceNoIndependentAwaitInLoopFile,
-		function,
-	), "independentAwaitInLoop")
+	// The refusal names the tag and the marker that replaced it, and says where the reason goes.
+	result := rule_testing.RunTyped(test, PerformanceNoIndependentAwaitInLoop, performanceNoIndependentAwaitInLoopFile,
+		performanceNoIndependentAwaitInLoopHooks(tagged, "", "ModuleInterface"))
+	description := result.Diagnostics[0].Message.Description
+	for _, want := range []string{
+		"`@runsInOrder` tag is no longer read",
+		"`RunsInOrderType<Value>` on the method's return type",
+		"keep the tag's reason as an ordinary comment beside the declaration",
+	} {
+		if !strings.Contains(description, want) {
+			test.Errorf("the refusal reads %q, want it to hold %q", description, want)
+		}
+	}
 }
 
-// The tag is read where the method is declared, so a contract imported from another module declines a loop here, and
-// the same contract imported without its tag does not.
+// The marker is read where the method is declared, so a contract imported from another module declines a loop here,
+// the same contract imported without its marker does not, and neither does one carrying the tag the marker replaced,
+// which is reported in its own module rather than here.
 func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrderAcrossModules(test *testing.T) {
 	test.Parallel()
 
-	contract := func(doc string) string {
-		return "export interface ProcessorInterface {\n" + doc + "\n" +
-			"    process(input: string): Promise<string[]>;\n}\n"
+	contract := func(doc string, returned string) string {
+		return "import type { RunsInOrderType } from './Markers';\n" +
+			"export interface ProcessorInterface {\n" + doc + "\n" +
+			"    process(input: string): " + returned + ";\n}\n"
 	}
 	subject := strings.Join([]string{
 		"import type { ProcessorInterface } from './Processor';",
@@ -1141,18 +1136,30 @@ func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrderAcrossModules(test *
 		"",
 	}, "\n")
 
-	baseline := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, map[string]string{
-		"/repository/source/Processor.ts": contract(""),
-		"/repository/source/Subject.ts":   subject,
-	}, "/repository/source/Subject.ts")
+	baseline := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, contractMarkerProgram(
+		map[string]string{
+			"/repository/source/Processor.ts": contract("", "Promise<string[]>"),
+			"/repository/source/Subject.ts":   subject,
+		}), "/repository/source/Subject.ts")
 	rule_testing.ExpectFindings(test, baseline, "independentAwaitInLoop")
 
-	tagged := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, map[string]string{
-		"/repository/source/Processor.ts": contract(
-			"    /** @runsInOrder each processor sends the whole file to one image worker */"),
-		"/repository/source/Subject.ts": subject,
-	}, "/repository/source/Subject.ts")
-	rule_testing.ExpectClean(test, tagged)
+	marked := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, contractMarkerProgram(
+		map[string]string{
+			"/repository/source/Processor.ts": contract(
+				"    // Each processor sends the whole file to one image worker.",
+				"RunsInOrderType<Promise<string[]>>",
+			),
+			"/repository/source/Subject.ts": subject,
+		}), "/repository/source/Subject.ts")
+	rule_testing.ExpectClean(test, marked)
+
+	tagged := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, contractMarkerProgram(
+		map[string]string{
+			"/repository/source/Processor.ts": contract(
+				"    /** @runsInOrder each processor sends the whole file to one image worker */", "Promise<string[]>"),
+			"/repository/source/Subject.ts": subject,
+		}), "/repository/source/Subject.ts")
+	rule_testing.ExpectFindings(test, tagged, "independentAwaitInLoop")
 }
 
 // An ECMAScript private member is read as its TypeScript-private twin: followed through the checker the same way, and
@@ -1238,9 +1245,10 @@ func TestPerformanceNoIndependentAwaitInLoopReadsPrivateNamesAsTheirTwins(test *
 			"    await new Cursor().walk();",
 		}, false},
 		{"a private method whose declaration says it runs in order", []string{
+			"    type RunsInOrderType<Value> = Value;",
 			"    class Pipeline {",
-			"        /** @runsInOrder each stage reads what the stage before it stored */",
-			"        async {declare}stage(item: string): Promise<void> { await fetchItem(item); }",
+			"        // Each stage reads what the stage before it stored.",
+			"        async {declare}stage(item: string): RunsInOrderType<Promise<void>> { await fetchItem(item); }",
 			"        async run(): Promise<void> { for (const item of items) { await this.{access}stage(item); } }",
 			"    }",
 			"    await new Pipeline().run();",

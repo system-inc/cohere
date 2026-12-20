@@ -36,24 +36,19 @@ Still reported, as upstream reports them:
 - an interface extending one that extends the marker in turn, or an alias of the marker;
 - an interface extending the marker where no checker is at hand, since the supertype can't be resolved.
 
-The doc tag `@augmentationTarget <why>` says the same, and is still read beside the marker until each
-house has moved to it (#6bjfem3). It exempts the declaration that carries it, whether it extends nothing
-or one type. It is read from a `/** */` doc comment only, through the shared `ecmascript/doc_tags`
-shelf. Still reported beside it: the tag in a `/* */` block or a `//` line comment, another declaration
-of the same name that does not carry the tag itself, a type alias of `{}`, and an empty interface with a
-tag of any other name. A bare `@augmentationTarget`, with no reason after it, is reported at the tag
-(`augmentationTargetWithoutReason`) on any interface the rule reads, and exempts nothing, so its empty
-interface reports as well. Under `allowInterfaces: 'always'` the rule reads no interface, and a bare tag
-goes unreported there like everything else about interfaces.
+The contract was a doc tag first, `@augmentationTarget <why>`, which TypeScript can't see. It is read
+nowhere now (#6bjfem3): a doc comment carrying it, on an interface or anywhere else in the file, is
+reported at the tag (`contractTag`) under any options, with a message naming the marker, and it exempts
+nothing, so its empty interface reports as any other does. Write `extends AugmentationTargetInterface`,
+and keep the tag's reason as an ordinary comment beside the declaration. The tag in a `/* */` block, a
+`//` line comment, backticks or a string is no tag, since the JSDoc parser reads none of them as one.
 
-ahra's ESLint twin runs upstream's rule, which reads neither, so the two linters differ on a marked or
-tagged interface; ahra's parity records why. The fixtures are
+ahra's ESLint twin runs upstream's rule, which reads neither, so the two linters differ on a marked
+interface and on the refused tag; ahra's parity records why. The fixtures are
 `TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker`,
 `TestNoEmptyObjectTypeLetsTheAugmentationTargetMarkerStayEmpty`,
-`TestNoEmptyObjectTypeCountsTheAugmentationTargetMarker`,
-`TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty`,
-`TestNoEmptyObjectTypeReportsABareAugmentationTarget` and
-`TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten` (#nk4afxg, #6bjfem3).
+`TestNoEmptyObjectTypeCountsTheAugmentationTargetMarker` and
+`TestNoEmptyObjectTypeRefusesTheAugmentationTargetTag` (#nk4afxg, #6bjfem3).
 
 ## The declaration marker's own declaration
 

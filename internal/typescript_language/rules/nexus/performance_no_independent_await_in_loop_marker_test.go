@@ -32,11 +32,11 @@ export async function initialize(): Promise<void> {
 }
 
 // A method whose return type is marked RunsInOrderType, or that overrides or implements one that is, is awaited in
-// turn by contract, as one tagged `@runsInOrder` is: read from the return type as written, through a renamed import, a
-// namespace import, a re-export and one non-generic alias, and through a class whose own method carries no marker
-// when the interface it implements does. A name declared in another shape, a generic alias wrapping the marker and a
-// method that only shares the marked one's name leave the loop reported, as the unmarked baseline is. A tag beside a
-// marker still reads (#6bjfem3).
+// turn by contract: read from the return type as written, through a renamed import, a namespace import, a re-export
+// and one non-generic alias, and through a class whose own method carries no marker when the interface it implements
+// does. A name declared in another shape, a generic alias wrapping the marker and a method that only shares the marked
+// one's name leave the loop reported, as the unmarked baseline is. A tag beside a marker is reported and declines
+// nothing, so its own loop reports while the marked one stays declined (#6bjfem3).
 func TestPerformanceNoIndependentAwaitInLoopReadsTheRunsInOrderMarker(test *testing.T) {
 	test.Parallel()
 
@@ -133,7 +133,7 @@ export async function runSteps(): Promise<void> {
 			[]string{"independentAwaitInLoop"}},
 		{"the tag beside the marker",
 			performanceNoIndependentAwaitInLoopMarkedHooks(markers, marked, tagged, "ModuleInterface"),
-			nil},
+			[]string{"contractTag", "independentAwaitInLoop"}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

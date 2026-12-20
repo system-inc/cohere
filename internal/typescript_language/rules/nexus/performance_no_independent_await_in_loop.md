@@ -32,9 +32,12 @@ fires only when every condition holds; the rule's doc comment carries the precis
    and a class implementing a marked interface method needn't repeat it:
    `onInitialize(configuration: ConfigurationInterface): RunsInOrderType<Promise<void>>`. The marker is
    an identity alias declared once in Nexus, read from the return type as written and recognized by its
-   declaration's name and shape, through any import, re-export, or one non-generic alias. The doc tag
-   `@runsInOrder <why>` says the same and is still read beside it (#6bjfem3); a bare `@runsInOrder` is
-   reported (`runsInOrderWithoutReason`) and declines nothing.
+   declaration's name and shape, through any import, re-export, or one non-generic alias. The contract
+   was a doc tag first, `@runsInOrder <why>`, which TypeScript can't see. It is read nowhere now
+   (#6bjfem3): a doc comment carrying it, on a method or anywhere else in the file, is reported
+   (`contractTag`) with a message naming the marker, and it declines nothing, so the loop it once
+   declined reports too. Write the marker, and keep the tag's reason as an ordinary comment beside the
+   declaration. A mention in backticks or in a string is no tag.
 3. **No loop-carried state.** Bindings are resolved through the checker; a binding is outer when no
    declaration of it lies inside the loop. Any write to an outer binding is silence, as is a `var` in
    the body, a write to the indexed form's counter, `+=`/`++` on an outer property, a plain `=` into

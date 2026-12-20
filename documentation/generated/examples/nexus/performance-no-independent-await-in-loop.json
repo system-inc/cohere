@@ -2,21 +2,21 @@
     "rule": "nexus/performance-no-independent-await-in-loop",
     "firing": {
         "file": "/repository/source/PerformanceNoIndependentAwaitInLoop.ts",
-        "source": "/** @runsInOrder each step builds on the last */\ndeclare function prepare(name: string): Promise<void>;\ndeclare const names: string[];\nexport async function initialize(): Promise<void> {\n    for(const name of names) {\n        await prepare(name);\n    }\n}\n",
+        "source": "/** @runsInOrder each stage waits for the last */\nlet stage = 0;\nexport function next(): number { return stage + 1; }\n",
         "findings": [
             {
-                "line": 5,
+                "line": 1,
                 "column": 5,
-                "endLine": 5,
-                "endColumn": 29,
-                "messageId": "independentAwaitInLoop",
-                "message": "This loop awaits once per item, so the items run one after another, yet nothing carries from one iteration to the next: the awaited work reads only the item, its index and values the loop never changes, no outer variable is reassigned, nothing leaves the loop on an awaited result, and nothing prints, reports progress or sleeps between iterations. Start them together with `await Promise.all(items.map(async (item) => ...))`, or through a bounded concurrency helper when the collection can be large or the far side rate-limits. If the order is deliberate, say so where it lives: `// cohere-disable-next-line nexus/performance-no-independent-await-in-loop -- <why it is sequential>`."
+                "endLine": 1,
+                "endColumn": 48,
+                "messageId": "contractTag",
+                "message": "This `@runsInOrder` tag is no longer read, so it changes nothing. Its contract is written in the type now, as `RunsInOrderType<Value>` on the method's return type, where TypeScript sees it and a rename carries it along. Write the marker instead, and keep the tag's reason as an ordinary comment beside the declaration."
             }
         ]
     },
     "clean": {
         "file": "/repository/source/PerformanceNoIndependentAwaitInLoop.ts",
-        "source": "declare const files: string[];\ndeclare const process: { argv: string[]; execPath: string };\nexport async function subject(): Promise<void> {\n    for (const file of files) {\n        process.argv = [process.execPath, file];\n        await import(file);\n    }\n}\n"
+        "source": "/** Says what the `@runsInOrder` tag said. */\nexport const stage = 0;\n"
     },
-    "assertedMessageIds": ["independentAwaitInLoop", "runsInOrderWithoutReason"]
+    "assertedMessageIds": ["contractTag", "independentAwaitInLoop"]
 }

@@ -81,9 +81,10 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 	}
 }
 
-// The caller-data rule notes each write a `@processState` type exempts, under the tagged type and the
-// file declaring it, so --coverage can say which tag silenced how much. Two exempt writes in one file are
-// two notes; a write through an untagged type is a finding and no note.
+// The caller-data rule notes each write a ProcessStateType marker exempts, under the alias the hub's
+// type is marked through and the file declaring it, so --coverage can say which marker silenced how
+// much. Two exempt writes in one file are two notes; a write through an unmarked type is a finding and
+// no note.
 func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
@@ -91,10 +92,13 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 		"Cohere.ts": settings_fixture.CohereTypeScript(
 			`{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
 		),
-		"hub.ts": "/** @processState the one hub every helper keeps current */\n" +
+		"markers.ts": "export type ProcessStateType<Value> = Value;\n",
+		"hub.ts": "import type { ProcessStateType } from './markers';\n" +
 			"export interface HubInterface { count: number; names: string[] }\n" +
+			"// The one hub every helper keeps current.\n" +
+			"export type HubType = ProcessStateType<HubInterface>;\n" +
 			"export interface PlainInterface { count: number }\n" +
-			"export function touch(hub: HubInterface): void { hub.count += 1; hub.names.push('x'); }\n" +
+			"export function touch(hub: HubType): void { hub.count += 1; hub.names.push('x'); }\n" +
 			"export function plain(state: PlainInterface): void { state.count = 1; }\n",
 	})
 	graph, buildError := program.Build(
@@ -119,21 +123,21 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 
 	hub := filepath.Join(directory, "hub.ts")
 	want := map[string]program.RuleNotes{
-		hub: {"nexus/correctness-no-caller-data-mutation": {"HubInterface in " + hub: 2}},
+		hub: {"nexus/correctness-no-caller-data-mutation": {"HubType in " + hub: 2}},
 	}
 	if !reflect.DeepEqual(result.Notes, want) {
 		test.Errorf("notes are %v, want %v", result.Notes, want)
 	}
 	if len(result.Diagnostics) != 1 {
 		test.Errorf(
-			"%d findings, want the one write through the untagged type: %v",
+			"%d findings, want the one write through the unmarked type: %v",
 			len(result.Diagnostics),
 			result.Diagnostics,
 		)
 	}
 }
 
-// The caller-data rule notes each write a `@mutates` contract excuses, under the tagged method and
+// The caller-data rule notes each write a MutatedType contract excuses, under the marked method and
 // parameter and the file declaring them. The contract sits in another file, as Base's scheduler does
 // for api's jobs, and is reached through the override; the neighbouring parameter is a finding and no
 // note (#tnn31qs).
@@ -144,10 +148,12 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 		"Cohere.ts": settings_fixture.CohereTypeScript(
 			`{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
 		),
-		"base.ts": "export interface RecordInterface { status: string; log: string[] }\n" +
+		"markers.ts": "export type MutatedType<Value> = Value;\n",
+		"base.ts": "import type { MutatedType } from './markers';\n" +
+			"export interface RecordInterface { status: string; log: string[] }\n" +
 			"export abstract class ScheduledExecutable {\n" +
-			"    /** @mutates entity the scheduler persists the record after run returns */\n" +
-			"    protected abstract run(entity: RecordInterface, context: RecordInterface): void;\n" +
+			"    // The scheduler persists the record after run returns.\n" +
+			"    protected abstract run(entity: MutatedType<RecordInterface>, context: RecordInterface): void;\n" +
 			"}\n",
 		"job.ts": "import { RecordInterface, ScheduledExecutable } from './base';\n" +
 			"export class Job extends ScheduledExecutable {\n" +
@@ -186,7 +192,7 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 	}
 	if len(result.Diagnostics) != 1 {
 		test.Errorf(
-			"%d findings, want the one write through the untagged parameter: %v",
+			"%d findings, want the one write through the unmarked parameter: %v",
 			len(result.Diagnostics),
 			result.Diagnostics,
 		)

@@ -13,8 +13,8 @@ const (
 	// Invariant says why a panic can never happen, read by cohere-go/correctness-require-invariant-reason.
 	Invariant = "Invariant:"
 	// Mutates opens the doc comment line that makes a parameter an out-parameter by contract, read by
-	// cohere-go/correctness-no-caller-data-mutation. It is the twin's `@mutates <parameter> <why>` in the shape of the
-	// house's Go markers: the marker, the parameter's name, the reason.
+	// cohere-go/correctness-no-caller-data-mutation. It is the TypeScript twin's `MutatedType<Value>` parameter in the
+	// shape of the house's Go markers: the marker, the parameter's name, the reason.
 	Mutates = "Mutates:"
 	// TimingAssertion excuses a timing assertion, read by cohere-go/testing-no-timing-assertion.
 	TimingAssertion = "Timing assertion:"

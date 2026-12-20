@@ -28,11 +28,11 @@ func emptyObjectMarkerRun(test *testing.T, subject string) rule_testing.Result {
 	return rule_testing.RunTypedFiles(test, NoEmptyObjectType, files, emptyObjectFile)
 }
 
-// An empty interface extending AugmentationTargetInterface stays empty, as one tagged `@augmentationTarget` does: the
-// supertype resolved through a plain, renamed or namespace import and a re-export to the marker's declaration, an
-// exported empty interface of that name. A same-named interface with a member, one not exported, a generic one, an
-// interface that itself extends the marker, and an alias of the marker are no marker, so the interface extending them
-// reports, as the baseline extending a plain empty interface does. The tag beside the marker still reads (#6bjfem3).
+// An empty interface extending AugmentationTargetInterface stays empty: the supertype resolved through a plain,
+// renamed or namespace import and a re-export to the marker's declaration, an exported empty interface of that name. A
+// same-named interface with a member, one not exported, a generic one, an interface that itself extends the marker,
+// and an alias of the marker are no marker, so the interface extending them reports, as the baseline extending a plain
+// empty interface does. The tag beside the marker is reported and lets nothing stay empty (#6bjfem3).
 func TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker(test *testing.T) {
 	test.Parallel()
 
@@ -85,7 +85,7 @@ func TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker(test *testing.T) {
 			"import type { AugmentationTargetInterface } from './Markers';\n" +
 				"export interface RegistryInterface extends AugmentationTargetInterface {}\n" +
 				"/** @augmentationTarget projects merge their members into it */\nexport interface CatalogInterface {}\n",
-			nil},
+			[]string{"contractTag", "noEmptyInterface"}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

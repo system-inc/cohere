@@ -19,11 +19,6 @@
         "file": "/repository/source/Thing.ts",
         "source": "export const Value = {};\n"
     },
-    "assertedMessageIds": [
-        "augmentationTargetWithoutReason",
-        "noEmptyInterface",
-        "noEmptyInterfaceWithSuper",
-        "noEmptyObject"
-    ],
+    "assertedMessageIds": ["contractTag", "noEmptyInterface", "noEmptyInterfaceWithSuper", "noEmptyObject"],
     "assertsSuggestion": true
 }

@@ -6,9 +6,9 @@ import (
 )
 
 // OverriddenMethods returns the method declarations and signatures a class method overrides or implements, at any
-// depth. It is how a contract, a marker in a parameter's or return type or a doc tag, reaches every method that
-// fulfills it: nexus/correctness-no-caller-data-mutation reads `MutatedType` and `@mutates` this way, and
-// nexus/performance-no-independent-await-in-loop reads `RunsInOrderType` and `@runsInOrder`.
+// depth. It is how a contract, a marker in a parameter's or return type, reaches every method that fulfills it:
+// nexus/correctness-no-caller-data-mutation reads `MutatedType` this way, and
+// nexus/performance-no-independent-await-in-loop reads `RunsInOrderType`.
 func OverriddenMethods(typeChecker *checker.Checker, method *ast.Node) []*ast.Node {
 	return OverriddenMembers(typeChecker, method, isMethodDeclaration)
 }
