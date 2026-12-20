@@ -243,6 +243,9 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 		// Different: the memo is load-bearing.
 		return reactHookNoRedundantMemoizationSite{}
 	}
+	if refused := reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext, call, hook); refused != "" {
+		return reactHookNoRedundantMemoizationSite{state: reactHookNoRedundantMemoizationGap, reason: refused}
+	}
 	edits, why := reactHookNoRedundantMemoizationUnwrapOf(ruleContext, call, hook)
 	if why != "" {
 		return reactHookNoRedundantMemoizationSite{state: reactHookNoRedundantMemoizationUnfixed, reason: why}
@@ -253,6 +256,80 @@ func reactHookNoRedundantMemoizationJudgeSite(ruleContext rule.Context,
 		hook:  hook,
 		root:  compilation.Root,
 		edits: edits,
+	}
+}
+
+// reactHookNoRedundantMemoizationRefusedElsewhere is why the code the unwrap would leave is code another rule on at
+// error in the same sets refuses, or empty. Such an unwrap is no fix, and a finding without one is outside the
+// ruling, so the site is a gap, named with this reason:
+//
+//   - `const label = useMemo(() => properties.label, [...])` would leave `const label = properties.label`, a bare
+//     read of a property named as the local, which nexus/consistency-no-property-alias refuses. A fix inlining the
+//     reads is a later unit's (#7c2y6ad).
+//
+// Each test is wider than the rule it stands for, so it errs toward a gap and never toward a fix another rule then
+// reports.
+func reactHookNoRedundantMemoizationRefusedElsewhere(ruleContext rule.Context, call *ast.Node,
+	hook reactHookNoRedundantMemoizationHook) string {
+	declaration := reactHookNoRedundantMemoizationDeclarationOf(call)
+	arguments := call.AsCallExpression().Arguments
+	if declaration == nil || arguments == nil || len(arguments.Nodes) == 0 {
+		return ""
+	}
+	name := declaration.Name().Text()
+	value := ast.SkipParentheses(arguments.Nodes[0])
+	if hook.name == "useMemo" {
+		factoryValue, why := reactHookNoRedundantMemoizationFactoryValue(value)
+		if why != "" {
+			return ""
+		}
+		value = factoryValue
+	}
+	if value.Kind == ast.KindPropertyAccessExpression && value.AsPropertyAccessExpression().Name().Text() == name &&
+		reactHookNoRedundantMemoizationPlainChain(value) {
+		return "unwrapped, it would leave `const " + name + " = " + ruleContext.NodeText(value) + "`, an alias " +
+			"nexus/consistency-no-property-alias refuses, so it has no fix until one inlines the reads"
+	}
+	return ""
+}
+
+// reactHookNoRedundantMemoizationDeclarationOf is the `const` or `let` declaration call initializes under a plain
+// name, or nil.
+func reactHookNoRedundantMemoizationDeclarationOf(call *ast.Node) *ast.Node {
+	parent := call.Parent
+	for parent != nil && parent.Kind == ast.KindParenthesizedExpression {
+		parent = parent.Parent
+	}
+	if parent == nil || parent.Kind != ast.KindVariableDeclaration || parent.Name() == nil ||
+		parent.Name().Kind != ast.KindIdentifier {
+		return nil
+	}
+	initializer := parent.AsVariableDeclaration().Initializer
+	if initializer == nil || ast.SkipParentheses(initializer) != call {
+		return nil
+	}
+	return parent
+}
+
+// reactHookNoRedundantMemoizationPlainChain reports whether a property read's chain has no optional link and no
+// call, the chains nexus/consistency-no-property-alias reads as an alias rather than a guard or a cache.
+func reactHookNoRedundantMemoizationPlainChain(node *ast.Node) bool {
+	for current := node; ; {
+		if current.Flags&ast.NodeFlagsOptionalChain != 0 {
+			return false
+		}
+		switch current.Kind {
+		case ast.KindPropertyAccessExpression:
+			current = current.AsPropertyAccessExpression().Expression
+		case ast.KindElementAccessExpression:
+			current = current.AsElementAccessExpression().Expression
+		case ast.KindParenthesizedExpression:
+			current = current.AsParenthesizedExpression().Expression
+		case ast.KindCallExpression, ast.KindNewExpression, ast.KindTaggedTemplateExpression:
+			return false
+		default:
+			return true
+		}
 	}
 }
 

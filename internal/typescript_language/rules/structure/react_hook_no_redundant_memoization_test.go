@@ -389,6 +389,36 @@ export function Grid(properties: { theme?: { Grid?: { size: number } } }) {
 		},
 	},
 	{
+		// Upstream: Identical, but the unwrap would leave `const label = properties.label`, which
+		// nexus/consistency-no-property-alias refuses, so it is no fix.
+		name: "an unwrap that would leave a property alias",
+		source: `import { useMemo } from 'react';
+export function Label(properties: { label: string; count: number }) {
+    const label = useMemo(() => properties.label, [properties.label]);
+    return <p>{label}{properties.count}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "3:19 unwrapped, it would leave `const label = properties.label`, " +
+				"an alias nexus/consistency-no-property-alias refuses": 1,
+		},
+	},
+	{
+		// Upstream: Identical, so a property read under another name is no alias and is fixed.
+		name: "a property read under another name",
+		source: `import { useMemo } from 'react';
+export function Label(properties: { label: string; count: number }) {
+    const shown = useMemo(() => properties.label, [properties.label]);
+    return <p>{shown}{properties.count}</p>;
+}
+`,
+		fixed: `export function Label(properties: { label: string; count: number }) {
+    const shown = properties.label;
+    return <p>{shown}{properties.count}</p>;
+}
+`,
+	},
+	{
 		// Upstream: Identical. The port reads SameChecks, since the memo's markers kept its unused value alive, and
 		// SameChecks is a gap, never a finding.
 		name: "a SameChecks unwrap",
