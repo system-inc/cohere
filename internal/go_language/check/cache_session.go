@@ -776,9 +776,11 @@ func (session *CacheSession) sharedBodies() *decodedBodies {
 
 // storeFor is the store keyed's entry is read from and written to: the system cache's store for a standard-library
 // package in a session that keeps one (KeptBySystemCache), the machine's, and the project's store for every other
-// package, nil in a run without it, under `--no-cache`. Every entry, its record, its export data by digest and its
-// body's holder are in the one store its package's is: the project's census, listings, verdicts, aliases and
-// dependence records stay the project's.
+// package, nil in a run without it, under `--no-cache`. Every entry, its record and its body's holder are in the one
+// store its package's is, in the system cache's directory or in the project's directory of the executable identity
+// (cache.Open), and its export data, named by digest, is in that store's content: the system cache's own directory, or
+// the project's `go/content`, which every identity shares. The project's census, verdicts, aliases and dependence
+// records stay in its identity's directory, and its listings in `go/listings`, which every identity shares.
 func (session *CacheSession) storeFor(keyed *packages.Package) *cache.Store {
 	if session.KeptBySystemCache(keyed) {
 		return session.caching.StandardLibrary.System
@@ -1042,6 +1044,7 @@ func (session *CacheSession) save(
 	}
 	// Once every entry of the run is written, the waves' and this save's, written through and rewritten.
 	session.writePacks()
+	session.sweepOtherIdentities()
 	if session.caching.Store == nil {
 		return
 	}

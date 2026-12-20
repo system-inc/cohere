@@ -198,11 +198,12 @@ func TestTheFindingsCacheChangesNoRecord(test *testing.T) {
 	}
 	// Each entry has its export data beside it, but unsafe's, whose types are the type checker's own, and every
 	// entry's alias under its second key, since every output below each package is known on a cold run, is kept in the
-	// build's one alias table (#m7w1ncy), and go list's answer and gofmt's verdicts are kept beside them.
+	// build's one alias table (#m7w1ncy), and go list's answer and gofmt's verdicts are kept beside them, with the
+	// identity's used file the run marks as it opens the store (cache.Store.MarkIdentityUsed).
 	written := entriesIn(test, root)
-	if len(written) != 2*cold.counts.Written+2 {
-		test.Fatalf("want the %d entries written in the store with their export data, and one alias table, found %d "+
-			"files", cold.counts.Written, len(written))
+	if len(written) != 2*cold.counts.Written+3 {
+		test.Fatalf("want the %d entries written in the store with their export data, one alias table and the "+
+			"identity's used file, found %d files", cold.counts.Written, len(written))
 	}
 
 	warm := runCached(test, root, "--no-system-cache")

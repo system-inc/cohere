@@ -880,7 +880,7 @@ func TestAKeyThePackHeldStaleIsServedOnAReloadAsTheRunReadIt(test *testing.T) {
 	}
 }
 
-// The project's first pack write of a run removes the directory of every executable identity older than the two others
+// The project's first save of a run removes the directory of every executable identity older than the two others
 // a sweep keeps, its entries and its packs, a pack's temporary file left behind among them, and keeps its own, another
 // build's pack included, and the two others whose packs are newest: each new executable would otherwise leave every
 // entry and pack of the one before where no run reads it (#b2t9xmf, #frh9sp4, #h3dxwph). What the sweep leaves that no
@@ -933,7 +933,8 @@ func TestAnotherIdentitysDirectoryIsRemovedAtTheSave(test *testing.T) {
 	if contents, _, found := session.entryAt(session.caching.Store, key); !found || string(contents) != "a record" {
 		test.Fatalf("the run read %q (found %v), want its own record", contents, found)
 	}
-	session.writePacks()
+	// A build that ran no save ends so, and sweeps as a save does.
+	session.WritePacksWithoutSave()
 	written := session.packs.byStore[0].place
 	if _, statError := os.Stat(otherDirectory); !os.IsNotExist(statError) {
 		test.Errorf("want another executable's directory removed, got %v", statError)

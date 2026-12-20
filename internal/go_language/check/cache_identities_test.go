@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/cache"
@@ -102,5 +103,43 @@ func TestAListingIsSharedByEveryIdentity(test *testing.T) {
 	}
 	if second.result.Cache.Hit != 0 {
 		test.Errorf("want the second executable's run to hit no entry of the first's, got %d", second.result.Cache.Hit)
+	}
+}
+
+// A session that keeps no pack, as the host's of a project with no extra build, sweeps the project's store at its save
+// (sweepOtherIdentities): four executables run over one tree in turn, each marking its identity used as a run does,
+// an hour apart, and the fourth's save removes the first's directory, keeping its own and the two run before it.
+func TestASaveWithNoPackSweepsOtherIdentities(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeFiles(test, root, unimportedFiles)
+	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	directory := test.TempDir()
+	start := time.Now().Add(-24 * time.Hour)
+	executables := []string{"the first executable", "the second executable", "the third executable",
+		"the fourth executable"}
+	for turn, executable := range executables {
+		caching := cachingOf(directory, executable, rules)
+		if markError := caching.Store.MarkIdentityUsed(); markError != nil {
+			test.Fatal(markError)
+		}
+		// The time a run this many hours after the first would leave on its identity's used file.
+		at := start.Add(time.Duration(turn) * time.Hour)
+		if timesError := os.Chtimes(filepath.Join(identityDirectory(directory, executable), "used"), at,
+			at); timesError != nil {
+			test.Fatal(timesError)
+		}
+		run := runWithSession(test, root, caching, rules)
+		if run.result.Cache.Packs != nil || len(run.result.Cache.Problems) != 0 {
+			test.Fatalf("%s's run kept packs %+v or said problems %v", executable, run.result.Cache.Packs,
+				run.result.Cache.Problems)
+		}
+	}
+	for index, executable := range executables {
+		_, statError := os.Stat(identityDirectory(directory, executable))
+		if removed := index == 0; removed != os.IsNotExist(statError) {
+			test.Errorf("want %s's directory removed %v, got %v", executable, removed, statError)
+		}
 	}
 }

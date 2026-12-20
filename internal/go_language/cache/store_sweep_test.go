@@ -2,6 +2,7 @@ package cache
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -221,49 +222,230 @@ func TestASweepLeavesWhatItDoesNotRecognize(test *testing.T) {
 }
 
 // A sweep removes what a store laid out directly in `go` holds, entries and their temporary files in shards, packs and
-// ran markers, and each directory it emptied, which no store reads, and leaves untouched the export data in
-// `go/content` and the listings in `go/listings`, which every identity shares, and its own identity's entries.
-func TestASweepRemovesTheStoreLaidOutDirectlyInGo(test *testing.T) {
+// ran markers, and each directory it emptied, once none of its packs has been used for two days (flatLayoutIdle), and
+// leaves it whole while one has, as an older cohere taking turns over the tree marks its packs used: a layout used an
+// hour ago stays, one used three days ago goes. Either way the export data in `go/content` and the listings in
+// `go/listings`, which every identity shares, and its own identity's entries are untouched.
+func TestASweepRemovesTheStoreLaidOutDirectlyInGoOnceItsPacksAreIdle(test *testing.T) {
+	test.Parallel()
+
+	for name, flat := range map[string]struct {
+		used    time.Duration
+		removed bool
+	}{
+		"used an hour ago":      {used: time.Hour, removed: false},
+		"used three days ago":   {used: 3 * 24 * time.Hour, removed: true},
+		"used just inside idle": {used: flatLayoutIdle - time.Hour, removed: false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			directory := test.TempDir()
+			projectStoreDirectory := filepath.Join(directory, "go")
+			layout := OpenAt(projectStoreDirectory, nil)
+			place := PackPlace{Identity: PackIdentity("an older executable"), Name: PackName([]string{"flat"})}
+			if putError := layout.Put(sampleKey, []byte("a flat entry")); putError != nil {
+				test.Fatal(putError)
+			}
+			temporary := layout.path(sampleKey) + ".123456.temporary"
+			if writeError := os.WriteFile(temporary, nil, 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+			if writeError := layout.WritePack(place, samplePackEntries, nil); writeError != nil {
+				test.Fatal(writeError)
+			}
+			if markError := layout.MarkRan(place); markError != nil {
+				test.Fatal(markError)
+			}
+			used := time.Now().Add(-flat.used)
+			if timesError := os.Chtimes(layout.packPath(place), used, used); timesError != nil {
+				test.Fatal(timesError)
+			}
+			own := Open(directory, "w", nil)
+			shared := map[string]func(Key, []byte) error{"content": own.PutContent, "listing": own.PutListing,
+				"entry": own.Put}
+			for kind, put := range shared {
+				if putError := put(sampleKey, []byte(kind)); putError != nil {
+					test.Fatal(putError)
+				}
+			}
+
+			if left := own.RemoveOtherIdentities(); len(left) != 0 {
+				test.Errorf("the sweep left %v, which it recognizes", left)
+			}
+			for _, flatFile := range []string{layout.path(sampleKey), temporary, layout.packPath(place),
+				layout.ranPath(place)} {
+				if _, statError := os.Lstat(flatFile); flat.removed != os.IsNotExist(statError) {
+					test.Errorf("want %s removed %v, got %v", flatFile, flat.removed, statError)
+				}
+			}
+			if flat.removed {
+				for _, gone := range []string{"ab", "packs", "ran"} {
+					if _, statError := os.Lstat(filepath.Join(projectStoreDirectory, gone)); !os.IsNotExist(statError) {
+						test.Errorf("the sweep left go/%s: %v", gone, statError)
+					}
+				}
+			}
+			for kind, get := range map[string]func(Key) ([]byte, bool){"content": own.GetContent,
+				"listing": own.GetListing, "entry": own.Get} {
+				if got, found := get(sampleKey); !found || string(got) != kind {
+					test.Errorf("the sweep touched the %s: it reads %q (found %v)", kind, got, found)
+				}
+			}
+		})
+	}
+}
+
+// A project whose runs write no pack, as one with no extra build, keeps its most recently used identities by their
+// `used` files alone, which each run marks as it opens the store (MarkIdentityUsed): four executables run over it in
+// turn, each an hour after the one before, and the fourth's sweep keeps its own directory and the two run before it,
+// and removes the first's; the first, run again, keeps its own and the two newest, and removes the second's. The
+// executables run in the reverse of their directories' order by name, so recency, not the names a tie falls to,
+// decides.
+func TestAProjectWithNoPacksKeepsItsMostRecentlyUsedIdentities(test *testing.T) {
 	test.Parallel()
 
 	directory := test.TempDir()
-	projectStoreDirectory := filepath.Join(directory, "go")
-	flat := OpenAt(projectStoreDirectory, nil)
-	place := PackPlace{Identity: PackIdentity("an older executable"), Name: PackName([]string{"flat"})}
-	if putError := flat.Put(sampleKey, []byte("a flat entry")); putError != nil {
-		test.Fatal(putError)
-	}
-	temporary := flat.path(sampleKey) + ".123456.temporary"
-	if writeError := os.WriteFile(temporary, nil, 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	if writeError := flat.WritePack(place, samplePackEntries, nil); writeError != nil {
-		test.Fatal(writeError)
-	}
-	if markError := flat.MarkRan(place); markError != nil {
-		test.Fatal(markError)
-	}
-	own := Open(directory, "w", nil)
-	shared := map[string]func(Key, []byte) error{"content": own.PutContent, "listing": own.PutListing,
-		"entry": own.Put}
-	for kind, put := range shared {
-		if putError := put(sampleKey, []byte(kind)); putError != nil {
+	start := time.Now().Add(-24 * time.Hour)
+	run := func(turn int, executable string) []string {
+		test.Helper()
+		store := Open(directory, executable, nil)
+		if markError := store.MarkIdentityUsed(); markError != nil {
+			test.Fatal(markError)
+		}
+		if putError := store.Put(sampleKey, []byte(executable)); putError != nil {
 			test.Fatal(putError)
 		}
+		// The time a run this many hours after the first would leave on the file.
+		at := start.Add(time.Duration(turn) * time.Hour)
+		if timesError := os.Chtimes(filepath.Join(store.directory, usedFileName), at, at); timesError != nil {
+			test.Fatalf("the run of %s left no used file: %v", executable, timesError)
+		}
+		return store.RemoveOtherIdentities()
 	}
+	present := func(executable string) bool {
+		_, statError := os.Stat(identityDirectoryOf(directory, executable))
+		return statError == nil
+	}
+	// By their directories' names, PackIdentity's hex, d's is the first, then c's, b's and a's.
+	executables := []string{"d", "c", "b", "a"}
+	for turn, executable := range executables {
+		if left := run(turn, executable); len(left) != 0 {
+			test.Errorf("%s's sweep left %v, which it recognizes", executable, left)
+		}
+	}
+	for index, executable := range executables {
+		if want := index != 0; present(executable) != want {
+			test.Errorf("after the fourth run, want %s's directory there %v", executable, want)
+		}
+	}
+	run(len(executables), executables[0])
+	for index, executable := range executables {
+		if want := index != 1; present(executable) != want {
+			test.Errorf("after the first executable's second run, want %s's directory there %v", executable, want)
+		}
+	}
+}
 
-	if left := own.RemoveOtherIdentities(); len(left) != 0 {
-		test.Errorf("the sweep left %v, which it recognizes", left)
+// A root the sweep would walk from that is a link, the project's cache directory, `go` or `go/identities`, is never
+// walked: what it points at, store-shaped, an identity's directory with shards and entries among three others past
+// the kept few, is untouched, and the link is what the sweep reports.
+func TestASweepWalksNoLinkAtARoot(test *testing.T) {
+	test.Parallel()
+
+	for _, linked := range []string{"cache directory", "go", "go/identities"} {
+		test.Run(linked, func(test *testing.T) {
+			test.Parallel()
+
+			// The target is a whole project cache directory, laid out as one, three other identities in it.
+			target := test.TempDir()
+			for index, executable := range []string{"x", "y", "z"} {
+				packOf(test, target, executable, time.Now().Add(-time.Duration(index+1)*time.Hour))
+				if putError := Open(target, executable, nil).Put(sampleKey, []byte(executable)); putError != nil {
+					test.Fatal(putError)
+				}
+			}
+			if putError := OpenAt(filepath.Join(target, "go"), nil).Put(sampleKey, []byte("flat")); putError != nil {
+				test.Fatal(putError)
+			}
+			before := filesUnder(test, target)
+
+			projectCacheDirectory := filepath.Join(test.TempDir(), "cohere")
+			var link string
+			var linkTarget string
+			switch linked {
+			case "cache directory":
+				link, linkTarget = projectCacheDirectory, target
+			case "go":
+				link, linkTarget = filepath.Join(projectCacheDirectory, "go"), filepath.Join(target, "go")
+			default:
+				link = filepath.Join(projectCacheDirectory, "go", identitiesDirectoryName)
+				linkTarget = filepath.Join(target, "go", identitiesDirectoryName)
+			}
+			if makeError := os.MkdirAll(filepath.Dir(link), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if linkError := os.Symlink(linkTarget, link); linkError != nil {
+				test.Fatal(linkError)
+			}
+
+			left := Open(projectCacheDirectory, "w", nil).RemoveOtherIdentities()
+			if !slices.Equal(left, []string{link}) {
+				test.Errorf("the sweep reports it left %v, want the link %s", left, link)
+			}
+			if after := filesUnder(test, target); !slices.Equal(after, before) {
+				test.Errorf("the sweep removed what the link points at: before %v, after %v", before, after)
+			}
+		})
 	}
-	for _, gone := range []string{"ab", "packs", "ran"} {
-		if _, statError := os.Lstat(filepath.Join(projectStoreDirectory, gone)); !os.IsNotExist(statError) {
-			test.Errorf("the sweep left go/%s: %v", gone, statError)
+}
+
+// filesUnder is every file below directory, by its path, sorted.
+func filesUnder(test *testing.T, directory string) []string {
+	test.Helper()
+	var files []string
+	walkError := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError == nil && !entry.IsDir() {
+			files = append(files, path)
 		}
+		return pathError
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
 	}
-	for kind, get := range map[string]func(Key) ([]byte, bool){"content": own.GetContent, "listing": own.GetListing,
-		"entry": own.Get} {
-		if got, found := get(sampleKey); !found || string(got) != kind {
-			test.Errorf("the sweep touched the %s: it reads %q (found %v)", kind, got, found)
-		}
+	return files
+}
+
+// An identity whose packs cannot be listed reads as used now, never as the oldest, so a sweep in doubt keeps it and
+// removes the oldest identity it can read instead. Run as root, which reads a directory whatever its mode, it has
+// nothing to show, and skips.
+func TestAnIdentityWhosePacksCannotBeReadIsKept(test *testing.T) {
+	test.Parallel()
+
+	if os.Geteuid() == 0 {
+		test.Skip("root reads a directory whatever its mode")
+	}
+	directory := test.TempDir()
+	// The unreadable identity's pack is the oldest of all, so only reading it as used now keeps it.
+	packOf(test, directory, "u", time.Now().Add(-30*24*time.Hour))
+	packOf(test, directory, "x", time.Now())
+	packOf(test, directory, "y", time.Now().Add(-time.Hour))
+	if putError := Open(directory, "u", nil).Put(sampleKey, []byte("u's entry")); putError != nil {
+		test.Fatal(putError)
+	}
+	packs := filepath.Join(identityDirectoryOf(directory, "u"), packDirectoryName)
+	if modeError := os.Chmod(packs, 0); modeError != nil {
+		test.Fatal(modeError)
+	}
+	test.Cleanup(func() {
+		// Ignored: the temporary directory's removal says so if the mode was not restored.
+		_ = os.Chmod(packs, 0o755)
+	})
+	Open(directory, "w", nil).RemoveOtherIdentities()
+	if _, found := Open(directory, "u", nil).Get(sampleKey); !found {
+		test.Error("the sweep removed the entry of an identity whose packs it could not read")
+	}
+	if _, statError := os.Stat(identityDirectoryOf(directory, "y")); !os.IsNotExist(statError) {
+		test.Errorf("want y, the oldest identity the sweep could read, removed, got %v", statError)
 	}
 }

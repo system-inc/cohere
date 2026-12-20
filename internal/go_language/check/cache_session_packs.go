@@ -21,9 +21,9 @@ import (
 // store has lost since is a miss, as it is read from the store. The pack is written at the save when the run read or
 // wrote a record it did not hold, a shard's stamp moved, or it was missing or refused, so a warm run whose pack served
 // everything writes nothing. The host's session keeps none. The project's packs are kept in the directory of their
-// executable identity, beside its entries, and the run's first write of one removes the directory of every other
-// executable but the two most recently used (cache.Store.RemoveOtherIdentities), so two executables taking turns over
-// one tree each find their own.
+// executable identity, beside its entries, and the run's first save removes the directory of every other executable
+// but the two most recently used (sweepOtherIdentities), so two executables taking turns over one tree each find their
+// own.
 
 // PackCounts is what an extra build's session did with its packs over every load of the run: the packs read whole and
 // those missing, the records they served, those they held whose shard had moved, read from the store, the keys asked
@@ -181,7 +181,8 @@ func (session *CacheSession) putRecord(store *cache.Store, key cache.Key, entry 
 // platform has every extra build fail so, and its host would read cold forever. What a pack holds is what the run read
 // of the store, each shard's stamp taken before it was read, so a run cut short writes one as sound as a save's. It
 // returns what the packs did over the run, for the build's record, nil for a session that keeps none. It writes
-// nothing for a session whose save already wrote them, and nothing for one that keeps no packs or opened none.
+// nothing for a session whose save already wrote them, and nothing for one that keeps no packs or opened none. It
+// sweeps the project's store of other executables' directories as a save does (sweepOtherIdentities), once a run.
 func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 	if session.packs == nil {
 		return nil
@@ -189,6 +190,7 @@ func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 	if !session.packs.written {
 		session.writePacks()
 	}
+	session.sweepOtherIdentities()
 	return session.counts.Packs
 }
 
@@ -197,10 +199,8 @@ func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 // save has run, and counts what the packs did over the run. Each shard's stamp is the run's, taken before anything of
 // it was read or written (ShardStamps). A shard a store of the run has changed since, this session's writes included,
 // is moved, and recorded as none, as is a stamp not trusted as it was read, within two seconds of the clock then
-// (cache.ShardStamps): the next run reads that shard from the store. The first project pack the run writes removes
-// the directory of every other executable but the two most recently used (cache.Store.RemoveOtherIdentities), and
-// what that sweep left unrecognized is a problem of the store, said once. A pack that could not be written is a
-// problem of its store, never a finding: the next run reads that store's records one by one, as it would with no pack.
+// (cache.ShardStamps): the next run reads that shard from the store. A pack that could not be written is a problem of
+// its store, never a finding: the next run reads that store's records one by one, as it would with no pack.
 func (session *CacheSession) writePacks() {
 	packs := session.packs
 	if packs == nil {
@@ -241,10 +241,6 @@ func (session *CacheSession) writePacks() {
 		writeError := pack.store.WritePack(pack.place, entries, stamps)
 		if writeError == nil {
 			packs.counts.Written++
-			// The system cache's trim ages its packs out; nothing trims the project's but this.
-			if !pack.system {
-				session.sweepOtherIdentities(pack.store)
-			}
 			// A reload's Restore serves from what this save wrote, and a save after it compares with it: the entries
 			// and the stamps together, so no entry is ever served by a stamp taken of another's read.
 			written := make(map[cache.Key]cache.PackEntry, len(entries))
@@ -270,12 +266,18 @@ func (session *CacheSession) writePacks() {
 	session.counts.Packs = &counts
 }
 
-// sweepOtherIdentities removes from store, the project's, the directory of every other executable identity but the
-// two most recently used, once a run (cache.Store.RemoveOtherIdentities), and says what the sweep left that it does not
-// recognize, a link or a file no store writes, as one problem of the store naming each: the sweep removes nothing it
-// does not know, so whoever put it there decides.
-func (session *CacheSession) sweepOtherIdentities(store *cache.Store) {
-	if left := store.RemoveOtherIdentities(); len(left) > 0 {
+// sweepOtherIdentities removes from the session's store, the project's, the directory of every other executable
+// identity but the two most recently used, once a run (cache.Store.RemoveOtherIdentities), and says what the sweep left
+// that it does not recognize, a link or a file no store writes, as one problem of the store naming each: the sweep
+// removes nothing it does not know, so whoever put it there decides. Every session that saves, or ends with no save
+// (WritePacksWithoutSave), asks it once its writes are done, the host's and each build's, whether or not they keep
+// packs, so a project whose runs write no pack sweeps too: the system cache's trim ages its own entries out, and
+// nothing trims the project's store but this. It removes only other identities' files, never the run's own.
+func (session *CacheSession) sweepOtherIdentities() {
+	if session.caching.Store == nil {
+		return
+	}
+	if left := session.caching.Store.RemoveOtherIdentities(); len(left) > 0 {
 		session.problem(fmt.Sprintf("sweeping the store of other executables left what no store writes: %s",
 			strings.Join(left, ", ")))
 	}
