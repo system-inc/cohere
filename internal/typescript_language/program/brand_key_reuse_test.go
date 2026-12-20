@@ -164,20 +164,27 @@ func TestAGlobalPhantomAliasReachesAMappedBrandsMint(test *testing.T) {
 // a global script declares reaches the constraint with no import, so no import closure carries it. Validated.ts mints
 // its brand for a key the script's union lists, admitted; the union is edited to drop the key, and the warm run must
 // refuse the mint as a cold run does; then it is edited to list the key again, and the warm run must admit it again.
-// The script is a global declaration file, or a source file with no import or export, which this project's
-// tsconfig, detecting modules as TypeScript does, reads as a script too.
+// The union sits in a global declaration file, in a source file with no import or export, which this project's
+// tsconfig, detecting modules as TypeScript does, reads as a script, or in a module's `declare global` block.
 func TestAGlobalConstraintUnionReachesAMappedBrandsMint(test *testing.T) {
 	test.Parallel()
-	for _, script := range []string{"Globals.d.ts", "Globals.ts"} {
+	asScript := func(union string) string { return union }
+	inDeclareGlobal := func(union string) string { return "export {};\ndeclare global {\n  " + union + "}\n" }
+	for script, wrap := range map[string]func(union string) string{
+		"Globals.d.ts": asScript,
+		"Globals.ts":   asScript,
+		"Augment.ts":   inDeclareGlobal,
+	} {
 		test.Run(script, func(test *testing.T) {
 			test.Parallel()
-			globalConstraintUnionFlips(test, script)
+			globalConstraintUnionFlips(test, script, wrap)
 		})
 	}
 }
 
-// globalConstraintUnionFlips is TestAGlobalConstraintUnionReachesAMappedBrandsMint with the union in script.
-func globalConstraintUnionFlips(test *testing.T, script string) {
+// globalConstraintUnionFlips is TestAGlobalConstraintUnionReachesAMappedBrandsMint with the union in script, written
+// there as wrap writes it.
+func globalConstraintUnionFlips(test *testing.T, script string, wrap func(union string) string) {
 	test.Helper()
 	var subject *rule.Entry
 	for _, registered := range registry.All() {
@@ -192,7 +199,7 @@ func globalConstraintUnionFlips(test *testing.T, script string) {
 	listing := "type GlobalSchemaType = 'EmailAddress' | 'IpAddress';\n"
 	root := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		script:          listing,
+		script:          wrap(listing),
 		"Validated.ts": "export type ValidatedType<Base, Validation extends GlobalSchemaType> = Base & {\n" +
 			"  readonly [Key in Validation]: undefined;\n" +
 			"};\n" +
@@ -224,7 +231,7 @@ func globalConstraintUnionFlips(test *testing.T, script string) {
 		{"type GlobalSchemaType = 'IpAddress';\n", true},
 		{listing, false},
 	} {
-		writeError := os.WriteFile(filepath.Join(root, script), []byte(step.union), 0o644)
+		writeError := os.WriteFile(filepath.Join(root, script), []byte(wrap(step.union)), 0o644)
 		if writeError != nil {
 			test.Fatal(writeError)
 		}

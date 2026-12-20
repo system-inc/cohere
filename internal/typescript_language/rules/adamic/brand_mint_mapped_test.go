@@ -377,8 +377,8 @@ export const slugOf = (raw: string): SlugType<'Slug'> => raw as unknown as SlugT
 
 // TestTheFingerprintMovesWithAMappedBrandsKeys: the keys a mapped brand admits are read from its constraint, so a
 // second module holding a phantom-shaped mapped alias, a global declaration file holding one that no file imports, an
-// edit to any global script, or an edit to the union the constraint names, moves the fingerprint, and the cache walks
-// the mints again.
+// edit to any global script or `declare global` block, or an edit to the union the constraint names, moves the
+// fingerprint, and the cache walks the mints again.
 func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
@@ -411,8 +411,8 @@ func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 	})); global == alone {
 		test.Error("a global declaration file's phantom alias, which no file imports, held the fingerprint")
 	}
-	// A global declaration file's types reach a constraint with no import, and so do a source file's with no import or
-	// export, which only a script fixture reads as one.
+	// A global declaration file's types reach a constraint with no import, and so do a module's `declare global`
+	// block's and a source file's with no import or export, which only a script fixture reads as one.
 	scriptFingerprintOf := func(source string) [sha256.Size]byte {
 		test.Helper()
 		var fingerprint [sha256.Size]byte
@@ -426,6 +426,13 @@ func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 			test.Fatal("the script probe never ran, so no fingerprint was read")
 		}
 		return fingerprint
+	}
+	if fingerprintOf(validatedFiles(validatedModule, map[string]string{
+		"Augment.ts": "export {};\ndeclare global {\n\ttype GlobalSchemaType = 'EmailAddress';\n}\n",
+	})) == fingerprintOf(validatedFiles(validatedModule, map[string]string{
+		"Augment.ts": "export {};\ndeclare global {\n\ttype GlobalSchemaType = 'EmailAddress' | 'Slug';\n}\n",
+	})) {
+		test.Error("a module's declare global block was edited and the fingerprint held")
 	}
 	if scriptFingerprintOf(`type GlobalNoteType = 'Note';`) ==
 		scriptFingerprintOf(`type GlobalNoteType = 'Note' | 'EmailAddress';`) {

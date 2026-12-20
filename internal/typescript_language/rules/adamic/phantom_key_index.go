@@ -140,9 +140,9 @@ func phantomTypeNode(typeNode *ast.Node) bool {
 // with its import closure, each file's name and text. A mint's verdict reads, beyond its own file and its imports,
 // which files declare its keys, so a second declaration anywhere, in a file the mint never imports, a global
 // declaration file among them, moves it, and an edit that declares no key leaves it. The keys a mapped alias admits
-// are read from its constraint, which any file its module imports may declare, or any global script, a file that is
-// no module, with no import imported, so every script's name and text is in it too (globalScripts), and an edit to
-// either moves it. The options choose no data, so none reach it.
+// are read from its constraint, which any file its module imports may declare, or any file declaring global types, a
+// script or a module's `declare global` block, with no import imported, so every such file's name and text is in it
+// too (globalDeclarationFiles), and an edit to either moves it. The options choose no data, so none reach it.
 func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCastOptions]) [sha256.Size]byte {
 	index := phantomKeysOf(program)
 	keys := make([]string, 0, len(index.written))
@@ -164,7 +164,7 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 	}
 	hash.Write([]byte{2})
 	closure := mappedPhantomFiles(program, index)
-	closure = append(closure, globalScripts(program)...)
+	closure = append(closure, globalDeclarationFiles(program)...)
 	names := make([]string, 0, len(closure))
 	texts := make(map[string]string, len(closure))
 	for _, file := range closure {
@@ -225,16 +225,34 @@ func mappedPhantomFiles(program rule.Program, index phantomKeyIndex) []*ast.Sour
 	return files
 }
 
-// globalScripts is every file of the program that is no module, a global declaration file or a source file with no
-// import or export, but the default library's: what such a file declares is global, so a mapped alias's constraint
-// can name it with no import, and no import closure reaches it. The default library is in every findings key already.
-func globalScripts(program rule.Program) []*ast.SourceFile {
-	var scripts []*ast.SourceFile
+// globalDeclarationFiles is every file of the program that declares global types, but the default library's: a script,
+// a global declaration file or a source file with no import or export, and a module holding a `declare global` block.
+// What such a file declares a mapped alias's constraint can name with no import, so no import closure reaches it. The
+// default library is in every findings key already.
+func globalDeclarationFiles(program rule.Program) []*ast.SourceFile {
+	var files []*ast.SourceFile
 	for _, file := range program.SourceFiles() {
-		if ast.IsExternalModule(file) || rule.IsSourceFileDefaultLibrary(program, file) {
+		if rule.IsSourceFileDefaultLibrary(program, file) {
 			continue
 		}
-		scripts = append(scripts, file)
+		if !ast.IsExternalModule(file) || declaresGlobal(file.Statements.Nodes) {
+			files = append(files, file)
+		}
 	}
-	return scripts
+	return files
+}
+
+// declaresGlobal is whether statements hold a `declare global` block, at their top or inside an ambient module
+// declaration's body, the two places TypeScript lets one sit.
+func declaresGlobal(statements []*ast.Node) bool {
+	for _, statement := range statements {
+		if ast.IsGlobalScopeAugmentation(statement) {
+			return true
+		}
+		if ast.IsModuleDeclaration(statement) && statement.Body() != nil &&
+			statement.Body().Kind == ast.KindModuleBlock && declaresGlobal(statement.Body().Statements()) {
+			return true
+		}
+	}
+	return false
 }
