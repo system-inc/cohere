@@ -43,9 +43,9 @@ import (
 //     the commits' subjects, their task, the landing's subject and the gitlinks (integrateJobPreflight), and the Swift
 //     guard as far as this machine can see it (preflightOnlySwift).
 //  3. Messages: each commit's message the head brings and the title, held to what Loom's land refuses at the
-//     integration since cohere is public: a house path, a message past the bytes Loom's land scan reads, and the land
-//     scan's text form where this machine has it (preflightOnlyMessages). #437 was dropped three times in a night on a
-//     house path in its message, a queue cycle each.
+//     integration since cohere is public: a machine path, a message past the bytes Loom's land scan reads, and the
+//     land scan's text form where this machine has it (preflightOnlyMessages). #437 was dropped three times in a night
+//     on a machine path in its message, a queue cycle each.
 //  4. Variables: what main's integrate job hands the candidate's tests, read from main's tree and said, and a rename of
 //     one of them refused (renamedJudgeVariable).
 //  5. Type-check and documentation: the merge's tree exported once to a scratch directory, inside one pool token, and
@@ -381,7 +381,7 @@ func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, 
 }
 
 // preflightOnlyLandScanVariable names the text form of Loom's land scan the preflight asks of each message and the
-// title, a command and its arguments split at spaces: the house's `loom-door-scan --text`, as Loom's land asks it, or
+// title, a command and its arguments split at spaces: Loom's own `loom-door-scan --text`, as Loom's land asks it, or
 // a stand-in. Unset or empty, the scan is said unchecked here.
 const preflightOnlyLandScanVariable = "COHERE_DEV_LAND_SCAN"
 
@@ -408,8 +408,9 @@ var preflightOnlyLandScanPython = regexp.MustCompile(`^python=[0-9a-f]{12}:[A-Za
 var preflightOnlyLandScanGit = regexp.MustCompile(`^git=[0-9a-f]{12}:[A-Za-z0-9._+-]{1,40}$`)
 
 // preflightOnlyLandScanFind is one find, its scanner and rule, which a refusal says, and the byte offset of the line it
-// opens on, which it doesn't.
-var preflightOnlyLandScanFind = regexp.MustCompile(`^((?:gitleaks|house):[A-Za-z0-9_.-]{1,80})@[0-9]{1,6}$`)
+// opens on, which it doesn't. Loom's own scanner writes loom; house is the word it wrote before, still read until Loom
+// stops writing it.
+var preflightOnlyLandScanFind = regexp.MustCompile(`^((?:gitleaks|house|loom):[A-Za-z0-9_.-]{1,80})@[0-9]{1,6}$`)
 
 // preflightOnlyLandScanWord is the scan's own word for why it didn't scan, as its manifest's words read.
 var preflightOnlyLandScanWord = regexp.MustCompile(`^[A-Z][A-Za-z]{1,30}$`)
@@ -427,11 +428,12 @@ type preflightOnlyText struct {
 // preflightOnlyMessages holds the pull request's texts to what Loom's land refuses at the integration
 // (LandPublicCheck.ts messageJudged), since cohere is public and every message a pull request carries goes public with
 // it: each commit's message the head brings and onto doesn't hold, read as Loom reads it, and the title, refused when
-// one holds a house path (reportHousePaths, Loom's HousePathMarks), when it is past the bytes the land scan reads
-// (preflightOnlyMessageBytesMost), or when the land scan's text form finds something in it, where this machine has the
-// scan (preflightOnlyLandScanVariable). Every text refused is named in the one refusal, so a mind fixes them all at
-// once, and each by its commit or as the title with the rule, never the text it matched, since the refusal is said
-// where the text mustn't be. It returns what this machine couldn't check, empty when it checked all, and the refusal.
+// one holds a machine path (reportMachinePaths, Loom's MachinePathMarks in source/capacity/machines/MachinePaths.ts),
+// when it is past the bytes the land scan reads (preflightOnlyMessageBytesMost), or when the land scan's text form
+// finds something in it, where this machine has the scan (preflightOnlyLandScanVariable). Every text refused is named
+// in the one refusal, so a mind fixes them all at once, and each by its commit or as the title with the rule, never the
+// text it matched, since the refusal is said where the text mustn't be. It returns what this machine couldn't check,
+// empty when it checked all, and the refusal.
 func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title string) (string, string, error) {
 	listing, listError := gitOutput(repository, "rev-list", "--reverse", merged.head, "--not", merged.onto)
 	if listError != nil {
@@ -459,10 +461,10 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 	uncheckedWhy := []string{}
 	uncheckedNamed := map[string][]string{}
 	for _, carried := range texts {
-		if slices.ContainsFunc(reportHousePaths, func(mark string) bool {
+		if slices.ContainsFunc(reportMachinePaths, func(mark string) bool {
 			return strings.Contains(carried.text, mark)
 		}) {
-			refused = append(refused, carried.named+": by "+preflightOnlyHousePathRule())
+			refused = append(refused, carried.named+": by "+preflightOnlyMachinePathRule())
 			continue
 		}
 		if len(carried.text) > preflightOnlyMessageBytesMost {
@@ -499,17 +501,18 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 		"each commit named and push the branch again, or retitle the pull request", nil
 }
 
-// preflightOnlyHousePathRule says the house-path rule by its marks, as Loom's refusal says it (housePathRuleWords).
-func preflightOnlyHousePathRule() string {
-	marks := make([]string, 0, len(reportHousePaths))
-	for _, mark := range reportHousePaths {
+// preflightOnlyMachinePathRule says the machine-path rule by its marks, as Loom's refusal says it
+// (machinePathRuleWords).
+func preflightOnlyMachinePathRule() string {
+	marks := make([]string, 0, len(reportMachinePaths))
+	for _, mark := range reportMachinePaths {
 		marks = append(marks, "`"+mark+"`")
 	}
 	said := strings.Join(marks, ", ")
 	if last := len(marks) - 1; last > 0 {
 		said = strings.Join(marks[:last], ", ") + " or " + marks[last]
 	}
-	return "the house-path rule (no " + said + " in a message)"
+	return "the machine-path rule (no " + said + " in a message)"
 }
 
 // preflightOnlyLandScan asks the text form of Loom's land scan, command, of text on its standard input, and reads its
@@ -586,12 +589,12 @@ func preflightOnlyLandScanFinds(fields []string) string {
 // candidate's tests with, whose files other than tests hand the tests their environment.
 const judgeSource = "command/steward"
 
-// houseVariable is a variable of the house's own as a tree's sources spell it.
-var houseVariable = regexp.MustCompile(`COHERE_[A-Z0-9_]*[A-Z0-9]`)
+// cohereVariable is a variable of cohere's own as a tree's sources spell it.
+var cohereVariable = regexp.MustCompile(`COHERE_[A-Z0-9_]*[A-Z0-9]`)
 
 // renamedJudgeVariable lists what main's integrate job hands the candidate's tests (judgeHandedVariables), and refuses
 // a merge that renames one: a name the judge hands that main's tree reads and the merge's no longer does, while the
-// merge reads a house variable main's tree doesn't and the judge doesn't hand. The judge that runs is main's, so a
+// merge reads a cohere variable main's tree doesn't and the judge doesn't hand. The judge that runs is main's, so a
 // rename made in the judge and its readers together leaves the tests reading a name nothing sets: J-4ph6afk renamed
 // the one the Swift skip read, and six Swift tests ran unskipped and went red after 15 minutes. A new variable alone,
 // which a test sets for its own child, is no rename and passes, as does a reader dropped alone.
@@ -630,12 +633,12 @@ func renamedJudgeVariable(repository string, merged preflightOnlyMerged) ([]stri
 		"sets the new one is main's", strings.Join(dropped, ", "), strings.Join(added, ", ")), nil
 }
 
-// treeVariableReads are the house variables commit's tree reads, a grep of `COHERE_` names in its Go and shell
+// treeVariableReads are the cohere variables commit's tree reads, a grep of `COHERE_` names in its Go and shell
 // sources, which is enough to see a name come and go between two trees: a Go constant naming one, an os.Getenv of
 // one, a script's `$COHERE_...` alike. The judge's own sources but its tests (judgeSource) are left out, since there a
 // name is what the judge sets, never what a test reads.
 func treeVariableReads(repository string, commit string) (map[string]bool, error) {
-	grep := exec.Command("git", "grep", "-I", "-o", "-E", houseVariable.String(), commit, "--", "*.go", "*.sh")
+	grep := exec.Command("git", "grep", "-I", "-o", "-E", cohereVariable.String(), commit, "--", "*.go", "*.sh")
 	grep.Dir = repository
 	var grepErrors bytes.Buffer
 	grep.Stderr = &grepErrors
@@ -643,7 +646,7 @@ func treeVariableReads(repository string, commit string) (map[string]bool, error
 	// git grep exits 1, saying nothing, when nothing matches.
 	var exited *exec.ExitError
 	if grepError != nil && (!errors.As(grepError, &exited) || exited.ExitCode() != 1 || len(output) > 0) {
-		return nil, fmt.Errorf("git grep of %s's house variables: %w: %s", shortCommit(commit), grepError,
+		return nil, fmt.Errorf("git grep of %s's cohere variables: %w: %s", shortCommit(commit), grepError,
 			strings.TrimSpace(grepErrors.String()))
 	}
 	reads := map[string]bool{}
@@ -954,7 +957,7 @@ func exportTree(repository string, commit string, directory string, index string
 }
 
 // exportSubmodule makes the submodule pinned at pin readable at place in the export, from checkout, this repository's
-// own checkout of it: linked, as most of the house's worktrees link TypeScript, when checkout's `HEAD` is the pin, so
+// own checkout of it: linked, as most of our worktrees link TypeScript, when checkout's `HEAD` is the pin, so
 // its files are read as they are there; else the pin's tree exported from checkout's repository through index, when it
 // holds the pin. One it doesn't hold is refused, since the preflight reads no network.
 func exportSubmodule(checkout string, pin string, place string, index string) (string, error) {

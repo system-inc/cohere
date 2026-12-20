@@ -75,17 +75,17 @@ func reportTestRunsMost(schema int) int {
 // The patterns Loom takes a run's texts by, its own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
 // or a test opens with a letter, a digit or an underscore, the root package being `.`. A row whose package doesn't fit
 // is left out, and a why or a test name that doesn't fit is left out of its row. A why longer than its bound is cut at
-// a word first (reportWhy). Each is also held free of reportHousePaths.
+// a word first (reportWhy). Each is also held free of reportMachinePaths.
 var (
 	reportRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
 	reportWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
 	reportTestNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
 )
 
-// reportHousePaths are the house's own paths, Loom's HousePathMarks (HousePaths.ts): a text holding any of them never
-// reaches a public pull request's comment, so a run's package, test or why holding one is left out as a pattern miss
-// is (the leak of Nov 28).
-var reportHousePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
+// reportMachinePaths are the machines' own paths, Loom's MachinePathMarks (source/capacity/machines/MachinePaths.ts): a
+// text holding any of them never reaches a public pull request's comment, so a run's package, test or why holding one
+// is left out as a pattern miss is (the leak of Nov 28).
+var reportMachinePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
 
 // reportShardsMost is the most shards Loom takes a run's shard to be of.
 const reportShardsMost = 1000
@@ -95,9 +95,9 @@ func reportTakes(pattern *regexp.Regexp, text string) bool {
 	return pattern.MatchString(text) && !holdsHousePath(text)
 }
 
-// holdsHousePath says whether text holds any of reportHousePaths, which no text of the report may hold.
+// holdsHousePath says whether text holds any of reportMachinePaths, which no text of the report may hold.
 func holdsHousePath(text string) bool {
-	for _, mark := range reportHousePaths {
+	for _, mark := range reportMachinePaths {
 		if strings.Contains(text, mark) {
 			return true
 		}
