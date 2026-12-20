@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// A project whose settings are still CohereSettings.json, with no Cohere.jsonc, is refused by name, never run on the
-// house defaults: that run would print green over the settings the file meant. Renamed Cohere.jsonc, it is refused
-// again, naming the converter, and once `--write-cohere-ts` has written its Cohere.ts the same project runs. Under
-// --lint, which formats nothing, so the refusal is the located project's and never the format walk's.
+// A project whose settings are still CohereSettings.json, with no Cohere.jsonc, is refused by name, never run as if it
+// had no settings file: that run would print green over the settings the file meant. Renamed Cohere.jsonc, it is
+// refused again, naming the converter, and once `--write-cohere-ts` has written its Cohere.ts the same project runs.
+// Under --lint, which formats nothing, so the refusal is the located project's and never the format walk's.
 func TestARunRefusesARetiredSettingsFileAlone(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

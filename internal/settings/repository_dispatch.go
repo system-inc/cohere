@@ -25,9 +25,9 @@ type NestedRepository struct {
 	GovernsNoFile bool
 }
 
-// repositoryDispatch is a run's configuration's per-file dispatch to its nested repositories, the house dispatch's
-// twin: a file below a nested repository's root resolves through that repository's configuration, the innermost
-// when one is nested in another. Matched by path prefix alone, so a resolution stats nothing.
+// repositoryDispatch is a run's configuration's per-file dispatch to its nested repositories, twin to the dispatch to
+// the detected sets' variants: a file below a nested repository's root resolves through that repository's
+// configuration, the innermost when one is nested in another. Matched by path prefix alone, so resolving stats nothing.
 type repositoryDispatch struct {
 	// repositories are outermost first: a repository inside another has the longer root, so sorting by length
 	// puts every enclosing one before it.
@@ -37,7 +37,7 @@ type repositoryDispatch struct {
 // resolve is Resolve for a configuration with nested repositories. The ignores of every configuration enclosing the
 // path are asked first, outermost first, so a parent's ignore wins: the parent decided not to check what it names,
 // and a `check: 'Types'` there keeps the type check as it does for the parent's own files. Only then does the
-// governing configuration resolve the path, its own ignores and house included.
+// governing configuration resolve the path, its own ignores and detected sets included.
 func (dispatch *repositoryDispatch) resolve(root *Configuration, path string) Resolved {
 	absolute := root.absolutePath(path)
 	if ignored := root.ignoredBy(absolute); ignored.Ignored {

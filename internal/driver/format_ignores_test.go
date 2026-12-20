@@ -15,7 +15,7 @@ func formatIgnoreTree(test *testing.T) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
-		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the house's.
+		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the standard format's.
 		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
 			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
 			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} " +
@@ -142,7 +142,7 @@ func TestANestedRepositorysFormatIgnoreFindingsOutliveAParentRun(test *testing.T
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
-		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the house's.
+		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the standard format's.
 		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
 			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
 			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} " +

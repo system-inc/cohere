@@ -352,7 +352,7 @@ func nestedLocation(repository settings.NestedRepository, enclosingRoot string) 
 }
 
 // nestedSetsLines is the sets line of each nested repository whose configuration has one, prefixed by its directory
-// relative to root, so a nested repository judged by the house stack alone, or by its library's sets, says so: a
+// relative to root, so a nested repository judged by the detected sets alone, or by its library's sets, says so: a
 // repository that loses its sets is never silent.
 func nestedSetsLines(lintConfiguration *settings.Configuration, root string) []string {
 	var lines []string

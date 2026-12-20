@@ -19,7 +19,7 @@ import (
 // mixedRepository writes a repository holding a TypeScript program at its root and a Swift package below
 // it, the shape a run from the root checks both of (#f9nftxz).
 //
-// Its files are in the house format, since a run formats them and cohere-swift refuses --no-format
+// Its files are in the standard format, since a run formats them and cohere-swift refuses --no-format
 // (#nqb3mjv), so these runs check formatting too.
 func mixedRepository(test *testing.T, swiftDirectory string) string {
 	test.Helper()

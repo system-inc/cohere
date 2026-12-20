@@ -8,7 +8,7 @@ import (
 )
 
 // Kirk ruled on #c9vmphb that every rule lands on at error unless it is covered by a stricter rule, inapplicable,
-// or his named exception, so the house sets turn on what his ruling turned on. These read the real embedded sets
+// or his named exception, so the carried sets turn on what his ruling turned on. These read the real embedded sets
 // through each tier a project extends, so a later off that undoes the ruling fails here by name.
 func TestKirksRulingTurnsTheseOnInEveryTier(test *testing.T) {
 	test.Parallel()

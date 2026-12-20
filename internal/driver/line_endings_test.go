@@ -43,7 +43,7 @@ func TestCrlfFilesAreNamedOnceWithTheFix(test *testing.T) {
 	flushStream(test, checkedStream)
 	if got := checked.String(); !strings.HasPrefix(
 		got,
-		"note: 2 files have CRLF line endings, and the house format is LF, so --no-fix reports them as unformatted.",
+		"note: 2 files have CRLF line endings, and the standard format is LF, so --no-fix reports them as unformatted.",
 	) ||
 		!strings.Contains(got, "add `* text=auto eol=lf` to the repository's .gitattributes") {
 		test.Fatalf("the note reads %q", got)
@@ -95,7 +95,7 @@ func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(lines["Windows.ts"], "It has CRLF line endings, and the house format is LF") ||
+	if !strings.Contains(lines["Windows.ts"], "It has CRLF line endings, and the standard format is LF") ||
 		!strings.Contains(lines["Windows.ts"], "add `* text=auto eol=lf` to the repository's .gitattributes") {
 		test.Errorf("the CRLF file's finding does not say why or give the fix: %q\n%s", lines["Windows.ts"], output)
 	}

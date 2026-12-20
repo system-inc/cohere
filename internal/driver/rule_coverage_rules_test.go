@@ -288,7 +288,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 	})
 }
 
-// A departure from a house ruling prints on every run, with the file and the reason, so a reasoned one
+// A departure from the ruling it extends prints on every run, with the file and the reason, so a reasoned one
 // can never become a quiet allowance (#rkm5a31). The control is a config with none, which prints no
 // departure line at all.
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary
@@ -303,7 +303,7 @@ func TestADepartureFromTheRulingItExtendsPrintsByDefault(test *testing.T) {
 		},
 	}
 	output := renderLintReport(lintReport{LintConfiguration: withDeparture})
-	want := "  departure: guard-for-in is set differently from the house ruling in Cohere.ts: no for-in replacement here yet"
+	want := "  departure: guard-for-in is set differently in Cohere.ts from the ruling it extends: no for-in replacement here yet"
 	if !strings.Contains(output, want+"\n") {
 		test.Errorf("the departure did not print as\n%s\nin:\n%s", want, output)
 	}

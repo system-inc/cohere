@@ -56,10 +56,10 @@ func TestPathsMatchingTheSameOverridesShareOneResolution(test *testing.T) {
 }
 
 // TestDetectedSetsVariantsNeverShareAResolution is the zero-config case @system_cohere_lint_sets named. A React
-// file and a Node file can match the same overrides and still resolve through different house variants,
+// file and a Node file can match the same overrides and still resolve through different variants of the detected sets,
 // so the memo lives per variant, after the dispatch, and the two never share an answer.
 //
-// Not parallel: withDetectedSetsForTest swaps the package-level house sets for the length of the test.
+// Not parallel: withDetectedSetsForTest swaps the package-level detected sets for the length of the test.
 func TestDetectedSetsVariantsNeverShareAResolution(test *testing.T) {
 	withDetectedSetsForTest(test)
 	root := test.TempDir()
@@ -77,7 +77,7 @@ func TestDetectedSetsVariantsNeverShareAResolution(test *testing.T) {
 	for range 2 {
 		react, node := loaded.Resolve(component), loaded.Resolve(server)
 		if react.Identity() == node.Identity() {
-			test.Fatal("a React file and a Node file shared one resolution across house variants")
+			test.Fatal("a React file and a Node file shared one resolution across variants of the detected sets")
 		}
 		if !react.Enabled("react/no-danger") || node.Enabled("react/no-danger") {
 			test.Fatalf("react/no-danger: %v in the React file and %v in the Node file, want only the first",

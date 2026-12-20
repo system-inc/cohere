@@ -72,7 +72,7 @@ import (
 // set, so the Format project never judges what discovery never reads (#fe4vr5s).
 var neverDescended = format_files.NeverEntered
 
-// formattableExtensions are the file types the house formatter handles, the native printers', as discovery's
+// formattableExtensions are the file types cohere's formatter handles, the native printers', as discovery's
 // count of them reads them.
 var formattableExtensions = func() map[string]bool {
 	extensions := map[string]bool{}
@@ -102,7 +102,7 @@ func isStaticArchive(fileName string) bool {
 }
 
 // typeScriptExtensions are the extensions of the files cohere counts as TypeScript or JavaScript, whatever a
-// tsconfig's allowJs or sourceExtensions say: the house formatter's set, and Adamic's `.a`, which is TypeScript to
+// tsconfig's allowJs or sourceExtensions say: cohere's formatter's set, and Adamic's `.a`, which is TypeScript to
 // cohere. The walk holds a `.a` apart as a candidate rather than counting it, since a static library shares its
 // extension and only its first bytes tell them apart (isStaticArchive).
 var typeScriptExtensions = map[string]bool{
@@ -212,7 +212,7 @@ type discovery struct {
 	// swift_coverage.go.
 	SwiftCoverage swiftCoverage
 
-	// Formattable counts the files the house formatter handles in each directory that holds any, by directory
+	// Formattable counts the files cohere's formatter handles in each directory that holds any, by directory
 	// relative to Root, for addRootFormatProject to know whether a root no TypeScript project holds has
 	// anything to format. Counted from the listings the walk already read, as the Swift files are.
 	Formattable map[string]int
@@ -226,7 +226,7 @@ type discovery struct {
 	Listings *program.DirectoryListings
 
 	// Folders are the folder check's findings, sorted by path (see folder_names.go): the outermost folders the walk
-	// entered whose names abbreviate a word the house spells out, and the files directly in a `tests` folder whose
+	// entered whose names abbreviate a word we spell out, and the files directly in a `tests` folder whose
 	// names are not PascalCase. Judged on every walk, and kept only where the root's settings turn each judgment on,
 	// each finding then carrying its severity (withSeverities).
 	Folders []folderFinding
@@ -1243,7 +1243,7 @@ func (found discovery) notes() []string {
 }
 
 // addRootFormatProject adds the format project at the root when no TypeScript project runs there and the
-// root holds files the house formatter handles outside every TypeScript project's directory (#4wjhppw).
+// root holds files cohere's formatter handles outside every TypeScript project's directory (#4wjhppw).
 //
 // A TypeScript project at the root formats every such file in the repository, its JSON and Markdown among
 // them, from its own walk of the disk. A repository whose root is a Go workspace or a Swift package had

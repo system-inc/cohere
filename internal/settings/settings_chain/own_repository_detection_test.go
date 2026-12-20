@@ -213,7 +213,7 @@ func TestATreeRowWinsOverAPathsRowThatAlsoMatches(test *testing.T) {
 }
 
 // A marker that can't be looked at, its folder unreadable, refuses the load by the marker's path rather than reading
-// as absent: absent would drop the repository to the house stack, which holds fewer of the library's rules, and the
+// as absent: absent would drop the repository to the detected sets, which hold fewer of the library's rules, and the
 // run could pass where the library's set fails.
 func TestAMarkerThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 	test.Parallel()
@@ -242,8 +242,8 @@ func TestAMarkerThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 }
 
 // A module a `paths` row resolves to that can't be looked at, its folder unreadable, refuses the load by its path, as a
-// tree row's marker does, rather than reading as absent: absent would miss the row and drop the project to the house
-// stack, which holds fewer of the library's rules, and the run could pass where the library's set fails.
+// tree row's marker does, rather than reading as absent: absent would miss the row and drop the project to the
+// detected sets, which hold fewer of the library's rules, and the run could pass where the library's set fails.
 func TestAPathsRowsModuleThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 	test.Parallel()
 	root := written_project.Files(test, ownLayout(map[string]string{

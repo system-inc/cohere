@@ -63,7 +63,7 @@ func TestARecognizedLibraryGivesAProjectItsSetsAsAWrittenExtendsWould(test *test
 			test.Error("the project's own rules do not apply over the library's sets")
 		}
 		if loaded.Applied() != nil {
-			test.Errorf("settings file %v: the house stack was applied as well", withSettingsFile)
+			test.Errorf("settings file %v: the detected sets were applied as well", withSettingsFile)
 		}
 	}
 }
@@ -91,7 +91,7 @@ func cohereTs(object string) string {
 // A project whose own file's `extends` names only files, as api's would with its sets left out, and whose tsconfig
 // reaches nexus is not zero config: it loads exactly as the same file with Base's set written before the file would,
 // so the file's override turning a rule off for Base's own paths wins over the set's ruling. With the tsconfig
-// reaching nothing, the same file keeps the house stack.
+// reaching nothing, the same file keeps the detected sets.
 func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T) {
 	test.Parallel()
 	for _, reachesNexus := range []bool{true, false} {

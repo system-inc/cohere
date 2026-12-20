@@ -113,9 +113,9 @@ func TestMovingWhereANestedRepositoryTurnsAGuardOffMovesTheFindingsKey(test *tes
 }
 
 // Each line of a settings fingerprint is a fact the fingerprint moves on alone (#r1wsj43): two configurations alike in
-// all but which per-file house sets their files get, and two settings files alike in all but where they sit, give
-// different fingerprints. Each pair would share one without its line, `house-sets=` and `settings-file`, and a cached
-// finding would replay under settings that judge its file otherwise.
+// all but which per-file sets their files get, and two settings files alike in all but where they sit, give
+// different fingerprints. Each pair would share one without its line, `detected-sets=` and `settings-file`, and a
+// cached finding would replay under settings that judge its file otherwise.
 func TestEachLineOfASettingsFingerprintMovesItAlone(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

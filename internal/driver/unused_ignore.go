@@ -16,7 +16,7 @@ import (
 // delete it. One of kind Generated names build output, which may not exist yet: api-phi-health's `**/dist/**`
 // matches after Base's container build and nothing on a clean checkout. Both are still listed with their count.
 
-// unusedIgnoreRule is the dead ignore's rule, named by the house scheme (policy/RuleNaming.json): a pattern that
+// unusedIgnoreRule is the dead ignore's rule, named by our naming scheme (policy/RuleNaming.json): a pattern that
 // matches nothing reads as excluding something and excludes nothing.
 const unusedIgnoreRule = "correctness-no-unused-ignore"
 

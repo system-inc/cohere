@@ -238,7 +238,7 @@ func TestARowWithNoBesideSetsLeavesPackageJsonUnread(test *testing.T) {
 }
 
 // A project whose tsconfig reaches neither library reads exactly as it did: its own file, nothing extended, so the
-// house stack still applies to it.
+// detected sets still apply to it.
 func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	test.Parallel()
 	root := written_project.Files(test, ownLayout(map[string]string{

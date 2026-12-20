@@ -51,7 +51,7 @@ type Resolved struct {
 	// Rules is the effective setting per rule name after overrides are applied.
 	Rules map[string]RuleSetting
 
-	// NarrowedBy is the house sets the last matching override's `rulesFrom` named, nil when none narrowed the
+	// NarrowedBy is the carried sets the last matching override's `rulesFrom` named, nil when none narrowed the
 	// file: its lint is those sets' rules and every other rule is off, so a summary counts it as linted by them
 	// alone rather than as fully linted.
 	NarrowedBy []string
@@ -86,7 +86,7 @@ func (resolved Resolved) Identity() *ResolutionIdentity {
 // largest cost of resolving: 248 MB allocated on a cold ahra run, one copy of about 500 settings per file
 // (#9jpmqm9). A tree has a few dozen distinct override matches across thousands of files.
 //
-// Per Config, which under zero config means per house variant: the whole stack's Config dispatches to a
+// Per Config, which under zero config means per variant of the detected sets: the whole stack's Config dispatches to a
 // variant before anything is matched, so a React file and a Node file matching the same overrides still
 // resolve through different variants (see Config.Resolve).
 type resolutionMemo struct {

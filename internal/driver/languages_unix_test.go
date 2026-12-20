@@ -76,7 +76,7 @@ func TestLanguagesCheckWhatTheyNameWhereverItLives(test *testing.T) {
 		"web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"web/source/Tidy.ts": "export const tidy = 1;\n",
-		// Not formatted the house way, so whichever run formats the program's JSON finds it.
+		// Not in the standard format, so whichever run formats the program's JSON finds it.
 		"web/data.json": "{\"size\":1}\n",
 		// Not formatted either, and Markdown, so a walk that keeps a language left out finds it.
 		"web/Steps.md": "* one\n",

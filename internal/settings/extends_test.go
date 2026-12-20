@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// The `extends` chain (#rkm5a31): house rulings live once, in a base each project extends, so a ruling
+// The `extends` chain (#rkm5a31): rulings live once, in a base each project extends, so a ruling
 // is made in one place and cannot drift between copies. Three copies of the settings file had drifted
 // on fourteen rulings, one of them a security rule, before this existed.
 
@@ -215,7 +215,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	})
 }
 
-// A project cannot step around a house ruling by spelling the key differently. Both directions,
+// A project cannot step around the ruling it extends by spelling the key differently. Both directions,
 // because the resolver's own matching is one-way and this check must not be.
 // Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.

@@ -12,7 +12,7 @@ import (
 
 // `--print-configuration` answers for a file with the settings that govern it: a file in a submodule by the
 // submodule's own Cohere.ts, a file of the repository by the root's (#r1wsj43). A file in a submodule that keeps none
-// is on the house sets, decided per file, which the view says it can't answer, as it says for a project with none.
+// is on the detected sets, decided per file, which the view says it can't answer, as it says for a project with none.
 func TestPrintConfigurationAnswersAFileByItsOwnRepositorysSettings(test *testing.T) {
 	test.Parallel()
 	root := writeSettingsRepository(test, `{"extends":"cohere:adamic","rules":{"no-debugger":"error"}}`,
@@ -46,7 +46,7 @@ func TestPrintConfigurationAnswersAFileByItsOwnRepositorysSettings(test *testing
 		}
 	}
 	// The sentence after its first word, which the error printer capitalizes.
-	const perFile = "has no settings file that names its sets, so which house sets apply to a file is decided"
+	const perFile = "has no settings file that names its sets, so which sets apply to a file is decided"
 	if output, code := runInProcess(test, root, nil, "--print-configuration", "bare/Thing.ts"); code != 1 ||
 		!strings.Contains(output, perFile) {
 		test.Errorf("bare/Thing.ts: exit %d, want 1 and %q:\n%s", code, perFile, output)

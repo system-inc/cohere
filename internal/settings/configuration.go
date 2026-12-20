@@ -204,7 +204,7 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 }
 
 // KeepSettingsFingerprint keeps fingerprint as the digest of this configuration's settings: the bytes of every source
-// of its chain, its library outcome and its house fingerprint, which the command computes, since it knows the run's
+// of its chain, its library outcome and its detection fingerprint, which the command computes, since it knows the run's
 // path anchor (driver.settingsFingerprintOf). Kept once per configuration, the run's and each nested repository's.
 func (configuration *Configuration) KeepSettingsFingerprint(fingerprint [sha256.Size]byte) {
 	configuration.settingsFingerprint = fingerprint
@@ -226,9 +226,9 @@ func (configuration *Configuration) SettingsFingerprintFor(path string) [sha256.
 
 // SettingWriter is the file or set that wrote the setting in force for the rule key at path: the override that
 // decides it there, or else the file of the chain that wrote it at top level, through the nested repository and the
-// house variant that resolve path. Empty when no file wrote it, as for an off the house pads into a variant for a set
-// the file does not get, and when only a narrowing's `rulesFrom` turned it off, which is the narrowing's ruling and
-// counted as one (rulesFromFiles).
+// variant of the detected sets that resolve path. Empty when no file wrote it, as for an off padded into a variant for
+// a set the file does not get, and when only a narrowing's `rulesFrom` turned it off, which is the narrowing's ruling
+// and counted as one (rulesFromFiles).
 func (configuration *Configuration) SettingWriter(path string, key string) string {
 	if configuration == nil {
 		return ""
@@ -312,7 +312,7 @@ func (configuration *Configuration) GoverningRepository(path string) *NestedRepo
 }
 
 // ignoredBy is the resolution of path when this configuration's own ignores leave it out, the zero resolution
-// otherwise. Under zero config the house's ignores are the whole stack's, which every variant shares.
+// otherwise. Under zero config the ignores are every detected set's, which every variant shares.
 func (configuration *Configuration) ignoredBy(path string) Resolved {
 	return configuration.ignoredAt(settings_file.SplitPath(configuration.relativePath(path)))
 }
@@ -369,14 +369,14 @@ func (configuration *Configuration) resolutions() *resolutionMemo {
 // be diffed honestly against the gate it replaces while the two disagree about which rules were
 // even supposed to run.
 //
-// Under zero config the file resolves through the variant of the house stack it gets (see detected_sets.go).
+// Under zero config the file resolves through the variant of the detected sets it gets (see detected_sets.go).
 // That dispatch comes first, before the memo, so each variant memoizes its own resolutions.
 //
 // Resolutions are memoized by which overrides a path matched (see resolutionMemo), so the result is
 // shared with every other path that matched the same ones.
 //
 // A file in a nested repository resolves through that repository's own configuration, after every enclosing
-// configuration's ignores (repositoryDispatch). That dispatch comes before the house's, which is each
+// configuration's ignores (repositoryDispatch). That dispatch comes before the detected sets', which is each
 // configuration's own.
 func (configuration *Configuration) Resolve(path string) Resolved {
 	if configuration.repositories != nil {
@@ -555,7 +555,7 @@ func (configuration *Configuration) InOurTiers() bool {
 	return configuration != nil && settings_file.InOurTiers(configuration.Sources)
 }
 
-// Applied is the house sets a zero-config run applied, and the ones it looked for and did not, with
+// Applied is the detected sets a zero-config run applied, and the ones it looked for and did not, with
 // the evidence for each. Nil for a configuration that names its sets.
 func (configuration *Configuration) Applied() []AppliedSet {
 	if configuration == nil || configuration.detectedSets == nil {
@@ -564,7 +564,7 @@ func (configuration *Configuration) Applied() []AppliedSet {
 	return configuration.detectedSets.applied
 }
 
-// SetsLine is the run's first line under zero config: each house set and why it applies or does not. For a
+// SetsLine is the run's first line under zero config: each set it detects and why it applies or does not. For a
 // project whose sets came from the library it stands on, it says which library and how it was reached. Empty
 // for a configuration that names its own sets, since its file already says.
 func (configuration *Configuration) SetsLine() string {

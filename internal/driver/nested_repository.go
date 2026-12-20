@@ -286,9 +286,9 @@ func prepareNestedCacheDirectories(invocation *cohereInvocation, root string) {
 //
 // Only declared submodules, and none an enclosing repository's ignorePatterns name (declaredNestedRepositories). Each
 // submodule is walked by git's rules for its own repository, as git reads them inside it, by the root's ignore layers,
-// the house list and its ignorePatterns, judged at each file's path, and by the ignorePatterns of every repository
-// between and of its own Cohere.ts beside them (EnumerateGovernedBy), so it leaves out what any names: each file is
-// judged by its own repository's settings, which set its format options too, and a parent's ignore still wins
+// the format ignore list and its ignorePatterns, judged at each file's path, and by the ignorePatterns of every
+// repository between and of its own Cohere.ts beside them (EnumerateGovernedBy), so it leaves out what any names: each
+// file is judged by its own repository's settings, which set its format options too, and a parent's ignore still wins
 // (#r1wsj43). Its format record is the submodule's own, the one a run started there keeps: a cache placed by the
 // repository that commits the file, which only ever skips a file proved formatted at its current bytes. Only the
 // formatter is asked: a fix in a library's code is a finding the project's lint reports, at its position, and the

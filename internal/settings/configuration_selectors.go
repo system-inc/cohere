@@ -27,7 +27,7 @@ import (
 //
 // An override a set cohere carries wrote is left out. Its patterns are shapes any project may or may
 // not have (`**/*.generated.*`), not paths in this one, so a project with no generated file is not a
-// broken config, and refusing it would make every outsider's zero-config run fail on the house's
+// broken config, and refusing it would make every outsider's zero-config run fail on our sets'
 // patterns rather than its own.
 func (configuration *Configuration) ValidateSelectors(fileNames []string) error {
 	return configuration.ValidateSelectorsGoverning(fileNames, nil)

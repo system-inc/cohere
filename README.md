@@ -165,7 +165,7 @@ prints it with cohere's own printers.
 
 A directory with a `go.work` or a `go.mod` is checked as Go, by cohere-go, which is `cohere` itself run as
 a child process, so it ships on every platform `cohere` does. It loads every package once, with its
-types, through the `go` on your `PATH`, formats with gofmt, and runs vet's analyzers and the house rules
+types, through the `go` on your `PATH`, formats with gofmt, and runs vet's analyzers and our own rules
 over what it loaded. A `go.work` is one project over every module it uses, and a `go.mod` no workspace
 uses is a project of its own.
 
@@ -194,7 +194,7 @@ is also a static library's extension, cohere never reads a `.a` file a tsconfig 
 
 ## Configuration
 
-With no settings file, cohere applies the house stack, each set where the code shows it fits:
+With no settings file, cohere applies the detected sets, each where the code shows it fits:
 
 | Set                 | Applies to                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -204,15 +204,15 @@ With no settings file, cohere applies the house stack, each set where the code s
 | `cohere:tailwind`   | every file, when the root stylesheet imports `tailwindcss`                                                                  |
 
 `package.json` is never the evidence: a dependency the code never imports applies nothing. The run's
-`sets:` line names each set and why. The house format applies too, so the first run rewrites files into
-the house style.
+`sets:` line names each set and why. The standard format applies too, so the first run rewrites files
+into it.
 
 A project on one of our libraries, Structure or nexus, names no sets either way. When its settings file
 leaves `extends` out, or it has none, cohere looks through the `paths` of the `tsconfig.json` beside the
 settings file, as module resolution would, for a module only that library has, and gives the project the
 library's sets, exactly as if its file had written them. The `sets:` line, `--print-configuration` and `--explain`
 name the library and the pattern that reached it. A written `extends` turns this off, and a project whose
-tsconfig reaches no library of ours keeps the house stack. The table is in
+tsconfig reaches no library of ours keeps the detected sets. The table is in
 [schema/Cohere.md](schema/Cohere.md#our-libraries).
 
 To go your own way, write a `Cohere.ts` at the project root: one object, exported as the default and

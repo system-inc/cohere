@@ -12,7 +12,7 @@ import (
 
 // crlfFiles counts the files the formatter was handed with CRLF line endings.
 //
-// The house format is LF, and formatting is never customized (Kirk's ruling), so a CRLF file is
+// The standard format is LF, and formatting is never customized (Kirk's ruling), so a CRLF file is
 // rewritten by `--fix` and reported by `--no-fix`, which is right. What a reader can't see is why every
 // file in a fresh Windows checkout is suddenly unformatted: git's core.autocrlf, the default there,
 // writes CRLF on checkout and LF on commit, so the files look changed only to cohere. One note says so
@@ -51,7 +51,7 @@ func (files *crlfFiles) has(fileName string) bool {
 
 // crlfReason is what a CRLF file's would-change finding adds, so the cause and its one-line fix reach a
 // default run, where the note above does not (#dr78rt8).
-const crlfReason = ". It has CRLF line endings, and the house format is LF. If git converts them on checkout " +
+const crlfReason = ". It has CRLF line endings, and the standard format is LF. If git converts them on checkout " +
 	"(core.autocrlf, the default on Windows), add `* text=auto eol=lf` to the repository's .gitattributes"
 
 // report prints the note once, after the fix phase, when any file arrived with CRLF.
@@ -67,7 +67,7 @@ func (files *crlfFiles) report(out *bufio.Writer, write bool) {
 	if write {
 		consequence = "--fix rewrote " + them + " to LF"
 	}
-	fmt.Fprintf(out, "note: %d %s CRLF line endings, and the house format is LF, so %s. "+
+	fmt.Fprintf(out, "note: %d %s CRLF line endings, and the standard format is LF, so %s. "+
 		"If git converts them on checkout (core.autocrlf, the default on Windows), add `* text=auto eol=lf` "+
 		"to the repository's .gitattributes so the checkout is LF too\n", len(files.files), noun, consequence)
 }

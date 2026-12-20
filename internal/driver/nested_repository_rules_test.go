@@ -29,7 +29,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndCheckedFromItsProject(test *testing
 		"Ugly.ts":      "export const ugly   =   1\n",
 		".gitmodules":  "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 		"library/.git": "gitdir: ../.git/modules/library\n",
-		// The library keeps no Cohere.ts, so it formats with the house, four spaces, never with the project's
+		// The library keeps no Cohere.ts, so it formats with the standard format, four spaces, never with the project's
 		// options (#r1wsj43): Inner.ts is its one formatting drift, and Debugged.ts only carries a fix.
 		"library/Inner.ts":    "export const inner   =   1\n",
 		"library/Debugged.ts": "export function debugged(): number {\n    debugger;\n    return 1;\n}\n",

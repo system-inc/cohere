@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// The house rule sets, carried in the binary (internal/settings/sets). A configuration names one in `extends` as
+// The rule sets cohere carries in the binary (internal/settings/sets). A configuration names one in `extends` as
 // `cohere:<name>`, and the name is the file's path under internal/settings/sets without `.json`:
 // `cohere:typescript`, `cohere:system-inc/structure`.
 

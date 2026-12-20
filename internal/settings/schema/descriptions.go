@@ -63,18 +63,18 @@ var topLevelDescriptions = map[string]string{
 	"go": "Which of cohere-go's rules run, and how strictly, read from the file beside go.work or go.mod, or the " +
 		"one --lint-configuration names. Its rules map each cohere-go/<rule> to a severity (error, warn, warning or " +
 		"off, exactly as written) or [severity, options] with one options object. Its departures state why a rule is " +
-		"loosened past the house: an option looser than the house's value, as a cohere-go/consistency-no-long-file " +
-		"max above 2,000, runs only beside a departure for its rule with a reason, and a departure for a rule whose " +
-		"options loosen nothing is refused. Its reasons say why each rule it turns off is off, in a sentence: " +
-		"required when a module the root governs is ours, its path under " + our_tiers.ModulePrefix +
-		", and optional " +
+		"loosened past its standard value: an option looser than the standard value, as a " +
+		"cohere-go/consistency-no-long-file max above 2,000, runs only beside a departure for its rule with a " +
+		"reason, and a departure for a rule whose options loosen nothing is refused. Its reasons say why each rule " +
+		"it turns off is off, in a sentence: required when a module the root governs is ours, its path under " +
+		our_tiers.ModulePrefix + ", and optional " +
 		"outside, and coverage prints each beside its rule. Its targets add platforms, each GOOS/GOARCH, to the " +
 		"ones the files name and the host's, so a file whose constraint only rules platforms out is checked under " +
 		"one, and a pair the toolchain does not target is refused. With no go block, every Go rule runs at error " +
 		"and every run says so. A rule name the language does not know, any key besides rules, departures, reasons " +
 		"and targets, and a " +
 		"format key are refused: " +
-		"gofmt is the house format for Go and is not configured. The TypeScript linter leaves this block alone.",
+		"gofmt is the standard format for Go and is not configured. The TypeScript linter leaves this block alone.",
 
 	"output": "How a run prints, for this repository. phases: true puts where the time went (graph, fix, format, " +
 		"types, lint) first in the footer's parentheses, as --phases does. Read only from the file cohere reads " +
@@ -97,21 +97,21 @@ var topLevelDescriptions = map[string]string{
 		"reads, or a namespace for another plugin, is refused by name. A file another extends may carry them too, " +
 		"a set included, and a file's block for a namespace replaces the inherited one whole.",
 
-	FormatKey: "The formatter's options and the house ignore list. With no block anywhere in the chain, cohere " +
-		"formats with the house block " + format_options.NexusTierSetName + " carries. Outside our tiers, the most " +
-		"derived settings file with a block decides, applied over Prettier's defaults, so {} means Prettier's " +
-		"defaults, and its ignore replaces the house list when it has one. In a chain extending a cohere:system-inc " +
-		"set, only the Nexus tier holds this block, and a format key in any other file is refused, naming the file. " +
-		"An option outside this list is refused rather than ignored.",
+	FormatKey: "The formatter's options and the format ignore list. With no block anywhere in the chain, cohere " +
+		"formats with the standard format, the block " + format_options.NexusTierSetName + " carries. Outside our " +
+		"tiers, the most derived settings file with a block decides, applied over Prettier's defaults, so {} means " +
+		"Prettier's defaults, and its ignore replaces the standard list when it has one. In a chain extending a " +
+		"cohere:system-inc set, only the Nexus tier holds this block, and a format key in any other file is " +
+		"refused, naming the file. An option outside this list is refused rather than ignored.",
 
 	SwiftKey: "cohere-swift's rules, read by cohere-swift itself: under rules, each Swift rule's severity, " +
 		"error, warning or off, or an array of one and, for a rule that reads options, an object of them, which may " +
-		"only make the rule stricter: cohere-swift/file-length reads max, at or below the house's 2,000 lines. An " +
-		"option a rule does not read is refused by name. A house rule the block does not name runs at error. " +
+		"only make the rule stricter: cohere-swift/file-length reads max, at or below the standard 2,000 lines. An " +
+		"option a rule does not read is refused by name. Every rule the block does not name runs at error. " +
 		"The language reads the block from the settings file beside a Swift project's root (its " +
 		"Package.swift, project.yml or .xcodeproj), or the file --lint-configuration names, and never follows " +
 		"extends, so a block in a file another extends, or beside no Swift project, is refused by name. Formatting " +
-		"is not configured here: Swift has one house format, and a format key in this block is refused.",
+		"is not configured here: Swift has one standard format, and a format key in this block is refused.",
 }
 
 var runtimeDescriptions = map[string]string{
@@ -138,7 +138,7 @@ var overrideDescriptions = map[string]string{
 	"rules": "Rule settings for the matched paths, in the same shape as the top-level rules.",
 	"reason": "Why the block exists. cohere prints every reason on every run, so a block standing in for " +
 		"unfinished work stays visible until that work lands. Required for a block that names rulesFrom.",
-	"rulesFrom": "House rule sets, each named cohere:<name>, that the matched paths are linted by alone: the " +
+	"rulesFrom": "Sets cohere carries, each named cohere:<name>, that the matched paths are linted by alone: the " +
 		"rules each set configures, as it configures them on its own, overrides included, and every other rule " +
 		"off. The block's own rules apply after. The type check and format are untouched. cohere counts the " +
 		"narrowed files on every run.",

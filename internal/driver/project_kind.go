@@ -16,7 +16,7 @@ const (
 	projectKindGoModule projectKind = "GoModule"
 
 	// projectKindFolder is a repository root no TypeScript project holds, checked by this binary's format phase
-	// alone: the JSON, Markdown and the rest the house formatter reads there, which no other language formats. It
+	// alone: the JSON, Markdown and the rest cohere's formatter reads there, which no other language formats. It
 	// has no marker, since discovery adds it (see addRootFormatProject).
 	projectKindFolder projectKind = "Folder"
 )

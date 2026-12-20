@@ -31,7 +31,7 @@ func fixturesProject(test *testing.T, extra map[string]string) string {
 	root := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json": fixturesTsconfig,
-		// Formatted as NexusCohere.jsonc has it, which holds no house format, so it is the formatter's own.
+		// Formatted as NexusCohere.jsonc has it, which holds no format block, so it is the formatter's own.
 		"Cohere.ts": "import type { CohereConfigurationInterface } " +
 			"from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
 			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} satisfies CohereConfigurationInterface;\n",

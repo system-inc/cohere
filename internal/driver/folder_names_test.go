@@ -277,7 +277,7 @@ func TestTheFolderCheckKeepsTheWalksGaps(test *testing.T) {
 }
 
 // The setting is the chain's top-level one: an error where the sets leave it, as cohere:style turns it on for every
-// house set that reaches it, and the project's own file warns or turns it off, under zero config as under a chain
+// carried set that reaches it, and the project's own file warns or turns it off, under zero config as under a chain
 // naming its sets. A chain that does not load is an error naming the file, never an off.
 func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 	test.Parallel()
@@ -285,7 +285,7 @@ func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 		settings string
 		want     settings.Severity
 	}{
-		"no settings file, the house stack's error": {"", settings.SeverityError},
+		"no settings file, the detected sets' error": {"", settings.SeverityError},
 		"a chain naming its sets, cohere:style's error": {
 			`{"extends": "cohere:typescript"}`,
 			settings.SeverityError,
@@ -369,7 +369,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	test.Parallel()
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
-	// Each settings file in the house format, so the formatter has nothing to say.
+	// Each settings file in the standard format, so the formatter has nothing to say.
 	settingsText := "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
 		"export default {\n    extends: 'cohere:typescript',\n    rules: {\n        '" +
 		settings.AbbreviatedFolderName + "': 'error',\n    },\n} satisfies CohereConfigurationInterface;\n"

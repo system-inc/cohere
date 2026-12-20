@@ -53,7 +53,7 @@ func TestARuleCrashFailsTheRunAndNamesItselfAsCohere(test *testing.T) {
 	test.Parallel()
 	binary := buildPlantedPanicCohere(test)
 
-	// The settings name the planted rule on top of the house's, so a body other rules have nothing to say
+	// The settings name the planted rule on top of the detected sets, so a body other rules have nothing to say
 	// about is the only way to leave the crash as the run's one problem.
 	project := func(rules string, body string) string {
 		test.Helper()

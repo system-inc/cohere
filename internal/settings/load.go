@@ -66,7 +66,7 @@ type Override struct {
 	Reason string
 	File   string
 
-	// RulesFrom is the house sets the block narrows its files' lint to, as written, nil for a block that names
+	// RulesFrom is the carried sets the block narrows its files' lint to, as written, nil for a block that names
 	// none. See narrowingOf.
 	RulesFrom []string
 
@@ -153,7 +153,7 @@ func pluginContributing(ruleName string) string {
 //
 // `Warn`, and not by choice: `warn_correctness` inserts `AllowWarnDeny::Warn` and the inventory
 // records all forty as `warn`. This is a faithful statement of what a declaration contributes and is
-// deliberately not bent to encode a house preference; see below for where the preference lives.
+// deliberately not bent to encode our preference; see below for where the preference lives.
 //
 // # The forty `error` lines in the config are deliberate, and removing them is a downgrade
 //
@@ -216,7 +216,7 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //
 // # How a chain merges
 //
-// House rulings live once, in a base each project extends (nexus, then structure or Base, then the
+// Rulings live once, in a base each project extends (nexus, then structure or Base, then the
 // project), so a ruling is made in one place and cannot drift between copies (#rkm5a31). Layers apply
 // from the outermost base to the file cohere was pointed at:
 //
@@ -225,7 +225,7 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //     already know.
 //   - `plugins` are a union, and plugin defaults are computed once, over the merged rules.
 //   - `ignorePatterns` and `overrides` concatenate, the base's first, so a later block still wins.
-//     Every pattern resolves against Root: a house pattern is a shape like `**/*.Test.ts`, not a path.
+//     Every pattern resolves against Root: a set's pattern is a shape like `**/*.Test.ts`, not a path.
 //   - A base may carry `format`: its reader (internal/format/format_options) follows the chain, applying
 //     each file's block over the one it extends.
 //   - A base may carry `settings`, so a set can hold the plugin settings every project on it shares
@@ -237,7 +237,7 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //     inherited ruling, where the departure's reason already does. A `reasons` entry for a rule the file
 //     does not turn off at top level is refused, so that list cannot rot either. The reason follows the
 //     rule up the chain until a later file turns it back on.
-//   - An override's `rulesFrom` narrows its files' lint to the rules the named house sets configure, each set
+//   - An override's `rulesFrom` narrows its files' lint to the rules the named sets configure, each set
 //     loaded on its own, and its own `rules` apply after (narrowingOf, Configuration.resolveMatch).
 //   - Under LoadFor, a rule key in any file of the chain, at top level or in an override, that reaches no
 //     registered rule is refused, so a ruling cannot load and apply to nothing (refuseKeysReachingNoRule).
@@ -406,7 +406,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 					case holdsToReasons:
 						return nil, fmt.Errorf("lint config %s sets %q differently from the file it extends "+
 							"and gives no reason: name it under \"departures\" with why this project "+
-							"differs, or remove the line so the house ruling applies",
+							"differs, or remove the line so the ruling it extends applies",
 							layer.Path, name)
 					}
 					// Outside our tiers a departure with no reason is the project's own choice. It is not
@@ -613,7 +613,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 // binary's rather than the set's, so a file narrowed to cohere:adamic runs cohere:adamic's rules and those alone.
 //
 // Refused at load: a block with no reason, since a narrowing turns off every ruling but the named sets' for its
-// files and a reader must be told why; a list naming nothing; a name that is not a house set, which is all the
+// files and a reader must be told why; a list naming nothing; a name that is not a `cohere:` set, which is all the
 // field reads; a set cohere does not carry; two sets ruling one rule differently, since which one won would be
 // decided by the order of a list; and a narrowing written in a set, which composes through `extends` instead.
 func narrowingOf(
@@ -630,7 +630,7 @@ func narrowingOf(
 	}
 	if len(rawOverride.RulesFrom) == 0 {
 		return nil, nil, fmt.Errorf("%s names no set under \"rulesFrom\", which would turn every rule off for its "+
-			"files: name the house sets whose rules they keep, or remove the key", where)
+			"files: name the sets whose rules they keep, or remove the key", where)
 	}
 	for _, name := range rawOverride.RulesFrom {
 		if !settings_file.IsSet(name) {
@@ -764,7 +764,7 @@ func ancestorsByLayer(layers []settings_file.Layer) map[string]map[string]bool {
 // whether name replaces that entry outright.
 //
 // The same key is always the same ruling. A different spelling is the same ruling when the two keys
-// reach a registered rule in common (see sameRuling), so a project cannot step around a house ruling
+// reach a registered rule in common (see sameRuling), so a project cannot step around the ruling it extends
 // by spelling the key differently. Without registered names only the same key matches.
 func inheritedRuleSetting(
 	rules map[string]RuleSetting,

@@ -30,7 +30,7 @@ import (
 // A run the walk up located at a Go workspace or module or a Swift package routes too, since that root's JSON and
 // Markdown are its format project's alone (#4wjhppw), and its own run reads its language and no other: `cohere
 // --format-only policy/Shouting.json` at cohere's root once ran the Go project over that one file, which checked
-// nothing and failed, where a run naming none formats it (#39znbsr). There a file the house formatter handles goes
+// nothing and failed, where a run naming none formats it (#39znbsr). There a file cohere's formatter handles goes
 // to its owner as above, and every other path, a Go or Swift file or a directory, stays the located project's, as it
 // always did. A JSON or Markdown file the format project formats is checked whole, as discovery's run checks it.
 
@@ -70,7 +70,7 @@ func routesNamedPaths(
 // repository and reads every tsconfig in it, so a repository of one project names paths at the cost it always did. A
 // path outside the root is the located project's, as it always was.
 //
-// At a Go or Swift project's root only a file the house formatter handles can leave it, so a run naming Go or Swift
+// At a Go or Swift project's root only a file cohere's formatter handles can leave it, so a run naming Go or Swift
 // files and directories alone never discovers, and costs what it always did.
 func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []string) bool {
 	if location.Kind != projectKindTypeScriptProgram {
@@ -212,7 +212,7 @@ func checkNamedPathOwners(
 	return exitCode, true, nil
 }
 
-// isFormattedFile reports whether a named path, absolute, is a file the house formatter handles, by its extension,
+// isFormattedFile reports whether a named path, absolute, is a file cohere's formatter handles, by its extension,
 // read without regard to case: a path that names no directory, a missing one included, as namedPathOwner reads it.
 func isFormattedFile(named string) bool {
 	if information, statError := os.Stat(named); statError == nil && information.IsDir() {

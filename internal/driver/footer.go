@@ -45,7 +45,7 @@ import (
 //
 //	✓ 💎 1.9s (480 rules • 3,926 checked) • standard library: 258 from the binary
 //
-// A Go run that withheld house rules' findings in files a generator wrote, or in copies of upstream source, counts
+// A Go run that withheld our own rules' findings in files a generator wrote, or in copies of upstream source, counts
 // them, and `--verbose` says them by rule (#gqy2c8a):
 //
 //	✓ 💎 1.9s (480 rules • 3,926 checked) • 3 findings withheld in generated files
@@ -65,7 +65,7 @@ import (
 // It renders a runSummary and decides nothing: what ran, what was found and what went unchecked are the
 // summary's, so this file only says them.
 //
-// The glyphs are the house's: 💎 a clean run, ☠️ a failed one, 🪄 fixing, 💅 formatting,
+// The glyphs are ours: 💎 a clean run, ☠️ a failed one, 🪄 fixing, 💅 formatting,
 // 🔷 the type check and 👑 lint.
 //
 // One rule outranks the brevity. Anything the run did not check is in this line, green or not: a file a
@@ -77,7 +77,7 @@ import (
 // checked nothing could not print like one that checked everything, and a one-line summary that dropped those
 // cases would undo it in the line people actually read. So a gap is never left to `--verbose`.
 
-// phaseGlyphs are the house's glyph for each phase that has one.
+// phaseGlyphs are our glyph for each phase that has one.
 var phaseGlyphs = map[phaseName]string{
 	phaseFix:    "🪄",
 	phaseTypes:  "🔷",
@@ -166,12 +166,12 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.PackageCache != nil && summary.PackageCache.FromSystemCache > 0 {
 		line += " • " + summary.PackageCache.segment()
 	}
-	// What a Go run withheld of house rules' findings in generated and copied files, which no finding count holds, so a
-	// withheld finding is never invisible (#gqy2c8a). Not a marker of what went unchecked: those files are not ours.
+	// What a Go run withheld of our own rules' findings in generated and copied files, which no finding count holds, so
+	// a withheld finding is never invisible (#gqy2c8a). Not a marker of what went unchecked: those files are not ours.
 	if segment := summary.Withheld.segment(); segment != "" {
 		line += " • " + segment
 	}
-	// The checked files an override narrowed to some house sets' rules, said in every view so a narrowed file is
+	// The checked files an override narrowed to some carried sets' rules, said in every view so a narrowed file is
 	// never read as fully linted (#xm60qr6). Not a marker of what went unchecked: the narrowing is a ruling.
 	for _, segment := range rulesFromSegments(summary.LintedByRulesFrom) {
 		line += " • " + segment

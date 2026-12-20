@@ -904,9 +904,9 @@ func writeUnrunRuleReferences(out *bufio.Writer, references map[string]int) {
 // writeDepartures names every rule a config sets differently from a file it extends, with the reason it
 // gave, on every run and by default.
 //
-// A departure is a project choosing to differ from a house ruling (#rkm5a31). Loading already refuses
+// A departure is a project choosing to differ from the ruling it extends (#rkm5a31). Loading already refuses
 // one with no reason; printing it is what stops a reasoned one becoming a quiet allowance, because a
-// reader of any run can see each place the project and the house disagree and judge whether the reason
+// reader of any run can see each place the project and the file it extends disagree and judge whether the reason
 // still holds.
 //
 // Each nested repository's departures follow the run's, named by the repository whose files they judge (#r1wsj43),
@@ -946,7 +946,7 @@ func writeDeparturesOf(
 		if relative, relativePathError := filepath.Rel(root, departure.File); relativePathError == nil {
 			file = relative
 		}
-		body := fmt.Sprintf("%s is set differently from the house ruling in %s: %s", name, file, departure.Reason)
+		body := fmt.Sprintf("%s is set differently in %s from the ruling it extends: %s", name, file, departure.Reason)
 		if where == "" {
 			said[body] = true
 		} else if settings_file.IsSet(departure.File) && said[body] {

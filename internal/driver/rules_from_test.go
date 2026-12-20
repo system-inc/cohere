@@ -7,9 +7,9 @@ import (
 
 // An override's `rulesFrom` end to end (#xm60qr6), on Adamic's shape: a project extending cohere:typescript whose
 // fixed measurement set, bench/holdout's `.a` files, is linted by cohere:adamic's rules alone. A file there reports
-// the language's own violation and not the house's; the same text outside the narrowing reports both, which is
-// what shows the house rule is on; and the run counts the narrowed files as checked by the rules that ran, in the
-// footer and in `--json`, never as fully linted and never as a gap.
+// the language's own violation and not cohere:typescript's; the same text outside the narrowing reports both, which is
+// what shows cohere:typescript's rule is on; and the run counts the narrowed files as checked by the rules that ran, in
+// the footer and in `--json`, never as fully linted and never as a gap.
 
 // A narrowed file is no gap: the footer says the narrowing beside the counts, no marker of what went unchecked
 // names it, and a summary with nothing else to say passes.

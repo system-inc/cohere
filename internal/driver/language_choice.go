@@ -11,7 +11,7 @@ import (
 )
 
 // language is one name `--languages` or `--formats` takes (#s7gt4bj): the flag that takes it, the child whose
-// projects it checks, if any, and the files of its kind the house formatter formats, wherever they live, by
+// projects it checks, if any, and the files of its kind cohere's formatter formats, wherever they live, by
 // extension. A language is code, checked, linted and formatted; a format is a kind of file cohere only formats. Every
 // file a run checks is one language's or one format's, so a run naming some never checks the rest in silence.
 type language struct {
@@ -30,7 +30,7 @@ const (
 // languages are the names the two flags take, in the order a list of them is said: the languages, then the formats.
 // Read without regard to case, so `Go` and `go` name one. `typescript` takes JavaScript too, the programs and the
 // loose files alike, and Adamic's `.a`, which a TypeScript program type-checks and lints as its own, until Adamic has
-// a checker of its own (Kirk's design on #s7gt4bj). Every extension the house formatter registers is one name's
+// a checker of its own (Kirk's design on #s7gt4bj). Every extension cohere's formatter registers is one name's
 // (TestEveryFormattedExtensionIsOneLanguages).
 var languages = []language{
 	{flag: languagesFlagName, name: "go", kind: projectKindGoModule},
@@ -141,7 +141,7 @@ func (choice languageChoice) namesKind(kind projectKind) bool {
 	})
 }
 
-// formats reports whether the choice names any language the house formatter formats files of, so a format walk has
+// formats reports whether the choice names any language cohere's formatter formats files of, so a format walk has
 // something to do under it.
 func (choice languageChoice) formats() bool {
 	return slices.ContainsFunc(languages, func(known language) bool {

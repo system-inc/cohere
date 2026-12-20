@@ -82,7 +82,7 @@ func TestAGoSaveFormatsTheBufferNotTheFile(test *testing.T) {
 	}
 }
 
-// A Go save applies the house fix a lone file can take, the long-line wrap, over a load of the buffer, and the gate
+// A Go save applies the fix a lone file can take, the long-line wrap, over a load of the buffer, and the gate
 // writes the same.
 func TestAGoSaveWrapsALongLine(test *testing.T) {
 	test.Parallel()
