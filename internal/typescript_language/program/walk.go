@@ -396,6 +396,10 @@ type ruleClassNames struct {
 	// key. See derivedKey.
 	derivedReadsTypes bool
 
+	// designReadsTypes is whether any design-system rule reads types, which makes the design-system rules replay
+	// only while the file's type fingerprint holds too. See FindingsReuse.lookup.
+	designReadsTypes bool
+
 	// derivedRules is the derived rules themselves, in derived's order, for their program fingerprints. See
 	// programFingerprints.
 	derivedRules []rule.Entry

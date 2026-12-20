@@ -408,8 +408,10 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 // excluded were excluded for the type checker alone.
 //
 // ReadsDesignSystem is keyed on the design system's read set, everything its load asked the file system about,
-// observed rather than listed (#pyhm2t2, #35nqkwc). A rule reading the design system and also the types is
-// excluded rather than given a fifth class: none does, and a key over both would need both to hold.
+// observed rather than listed (#pyhm2t2, #35nqkwc). A rule reading the design system and also the types is a
+// design-system rule whose findings replay only while the file's type fingerprint holds too, as a content-keyed
+// type-aware rule's do (#x8nwggv): the Tailwind rules read the checker to tell a theme's class strings from plain
+// strings, and a key over both holds when both do.
 //
 // A rule that declares a program fingerprint without reading other files is derived as well: the fingerprint is
 // what it says its verdict reads beyond its file, such as a setting whose meaning depends on where the tree sits
@@ -434,7 +436,7 @@ func CacheClasses(rules []rule.Entry) (pure []rule.Entry, typeAware []rule.Entry
 			derived = append(derived, subject)
 		case readsLocation && !readsOtherFiles && !readsDesignSystem:
 			derived = append(derived, subject)
-		case readsOtherFiles, readsDesignSystem && (readsTypes || readsLocation):
+		case readsOtherFiles, readsDesignSystem && readsLocation:
 			uncacheable = append(uncacheable, subject)
 		case readsDesignSystem:
 			design = append(design, subject)
