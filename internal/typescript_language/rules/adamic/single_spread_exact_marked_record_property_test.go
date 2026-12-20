@@ -352,23 +352,32 @@ type Plain = Readonly<Record<string, { a: number }>>;
 interface SchemaInterface { readonly label: string }
 `
 
-// TestExactHolderSeenThroughAnIndex (Adamic's ruling on #3b0v08n): an index signature is a write path, so a holder
-// seen through one that applies to its marked property's name, is writable and takes the property's own type as its
-// values is reported (holderSeenAsUnmarked), whatever the values name: `seen[key] = v` replaces the property with no
-// reflection. One whose values the marked property's type doesn't fit, `Record<string, SchemaInterface>`, a readonly
-// one and one that doesn't apply to the name stay quiet.
+// TestExactHolderSeenThroughAnIndex (Adamic's rulings on #3b0v08n): an index signature is a write path, so a value
+// seen through one that applies to the name of a property on a path to a marker, the marked property itself or one a
+// holder is reachable from, is writable and takes the property's own type as its values is reported
+// (holderSeenAsUnmarked), whatever the values name: `seen[key] = v` replaces the property with no reflection, and
+// after `seen.inner = v` a read through the value meets a record nobody checked. One whose values the property's type
+// doesn't fit, `Record<string, SchemaInterface>` over a holder, a readonly one, one that doesn't apply to the name,
+// and one only a member off every path to a marker fits stay quiet.
 func TestExactHolderSeenThroughAnIndex(test *testing.T) {
 	test.Parallel()
 	prelude := recordPropertyPrelude + holdingPrelude
 	runExactRowsAfter(test, prelude, exactMarkerFiles, map[string]exactRow{
-		"Record<string, SchemaInterface> over values whose marked record is deeper": {source: `
-declare const schemas: { readonly users: { readonly label: string; readonly facts: Holding } };
-const seen: Record<string, SchemaInterface> = schemas;`},
 		"an index whose values the marked record doesn't fit, beside a member that keeps it": {source: `
 const seen: Record<string, SchemaInterface> | Holding = holding;`},
 		"a readonly index": {source: `const seen: Readonly<Record<string, Plain>> = holding;`},
 		"an index that doesn't apply to the name": {source: `
 const seen: { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>>; [index: number]: Plain } = holding;`},
+		"Adamic's row, quiet: an index the holder doesn't fit, beside a member that keeps it": {source: `
+declare const outer: { readonly inner: Holding };
+const seen: Record<string, SchemaInterface> | { readonly inner: Holding } = outer;`},
+		"Adamic's row, quiet: a readonly index the holder fits": {source: `
+declare const outer: { readonly inner: Holding };
+const seen: Readonly<Record<string, { readonly byKey: Plain }>> = outer;`},
+		"an index only a member off every path to a marker fits": {source: `
+declare const outer: { readonly inner: Holding; readonly note: { readonly a: number } };
+const seen: Record<string, { readonly a: number }> | { readonly inner: Holding; readonly note: { readonly a: number } } =
+	outer;`},
 	})
 	widened := []string{"holderSeenAsUnmarked"}
 	runExactRowsAfter(test, prelude, exactMarkerFiles, map[string]exactRow{
@@ -384,6 +393,16 @@ keepEach(holding);`, widened, []string{"holding"}},
 		"nested in a value whose member is seen through an index that fits": {`
 declare const wrapped: { readonly inner: Holding };
 const seen: { readonly inner: Record<string, Plain> } = wrapped;`, widened, []string{"wrapped"}},
+		"Adamic's row: the nested swap, a holder reachable as seen.inner": {`
+declare const outer: { readonly inner: Holding };
+const seen: Record<string, { readonly byKey: Plain }> = outer;`, widened, []string{"outer"}},
+		"Record<string, SchemaInterface> over values whose marked record is deeper": {`
+declare const schemas: { readonly users: { readonly label: string; readonly facts: Holding } };
+const seen: Record<string, SchemaInterface> = schemas;`, widened, []string{"schemas"}},
+		"Record<string, ExactType<Shape>>, a marker on a writable index's values, misplaced": {`
+const seen: Record<string, ExactType<{ a: number }>> = shapeHolding;`,
+			[]string{"misplacedExactMarker", "holderSeenAsUnmarked"},
+			[]string{"ExactType<{ a: number }>", "shapeHolding"}},
 	})
 }
 

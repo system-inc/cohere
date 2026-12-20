@@ -409,12 +409,12 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			source = constraint
 		}
 		// A value a holder is reachable from, nested in another, widened into a type that names nothing, a holder of
-		// a marked record seen as a type naming the record unmarked, or a holder seen through an index signature a
-		// write could replace its marked property through: after it no type shows what it holds. One at the site's
-		// top is judgeHolderUse's, where it is written.
+		// a marked record seen as a type naming the record unmarked, or a value seen through an index signature a
+		// write could replace a property on a path to a marker through: after it no type shows what it holds. One at
+		// the site's top is judgeHolderUse's, where it is written.
 		if len(pair.Path) > 0 && (exactNamesNothing(typeChecker, pair.Target) ||
 			exactRecordUnmarked(typeChecker, pair.Source, pair.Target) ||
-			exactIndexReplaces(typeChecker, pair.Source, pair.Target)) && holders.holds(pair.Source) {
+			holders.indexReplaces(pair.Source, pair.Target)) && holders.holds(pair.Source) {
 			shedHolder = true
 			return true, false
 		}

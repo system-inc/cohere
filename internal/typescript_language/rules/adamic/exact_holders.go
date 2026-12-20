@@ -35,8 +35,8 @@ import (
  *     whose values come back typed is no reflection the rule needs to stop at;
  *  2. a widening into a type that names nothing (exactNamesNothing, holderSeenAsUnmarked): `any`, `unknown`, `{}`,
  *     `object`, an index signature, or a type parameter whose constraint is one of those, after which no type shows
- *     the value is in the set; and a holder's widening into a type whose index signature a write could replace its
- *     marked property through (exactIndexReplaces), whatever the signature's values name;
+ *     the value is in the set; and a widening into a type whose index signature a write could replace a property on a
+ *     path to a marker through (indexReplaces), whatever the signature's values name;
  *  3. an `in` test for a key its type doesn't name (holderKeyTested), which narrows to `T & Record<K, unknown>` and
  *     hands the property out with no reflection and no cast.
  *
@@ -369,7 +369,7 @@ func exactNamesNothingAt(typeChecker *checker.Checker, subjectType *checker.Type
 		}
 		// An index signature whose values are typed, `Record<string, SchemaInterface>`, keeps each value it holds in
 		// a type an element read hands back; only one whose values name nothing, `Record<string, unknown>`, is a top.
-		// A write through one is exactIndexReplaces's.
+		// A write through one is indexReplaces's.
 		return !slices.ContainsFunc(typeChecker.GetIndexInfosOfType(subjectType), func(index *checker.IndexInfo) bool {
 			return !exactNamesNothingAt(typeChecker, index.ValueType(), depth+1)
 		})
@@ -467,9 +467,9 @@ func exactKeyNamed(typeChecker *checker.Checker, key *ast.Node, subjectType *che
 
 // widened is where a value of the set at node, of valueType, goes when its contextual type names nothing
 // (exactNamesNothing), names a marked record valueType holds without carrying it marked (exactRecordUnmarked), or has
-// an index signature a write could replace one of valueType's marked properties through (exactIndexReplaces), as the
-// report says it, or "" when it goes nowhere such: a comparison or a test (exactInspectedOnly), an assignment's
-// target, a reflector's argument and a `for...in`'s object, which judgeReflection reads.
+// an index signature a write could replace one of valueType's properties on a path to a marker through
+// (indexReplaces), as the report says it, or "" when it goes nowhere such: a comparison or a test (exactInspectedOnly),
+// an assignment's target, a reflector's argument and a `for...in`'s object, which judgeReflection reads.
 func (holders *exactHolders) widened(node *ast.Node, valueType *checker.Type) string {
 	typeChecker := holders.typeChecker
 	outer := node
@@ -501,11 +501,11 @@ func (holders *exactHolders) widened(node *ast.Node, valueType *checker.Type) st
 	// A shorthand's name is its value, and the checker gives it the type its literal's property wants.
 	contextual := checker.CheckerGetContextualType(typeChecker, outer, checker.ContextFlagsNone)
 	if exactNamesNothing(typeChecker, contextual) || exactRecordUnmarked(typeChecker, valueType, contextual) ||
-		exactIndexReplaces(typeChecker, valueType, contextual) {
+		holders.indexReplaces(valueType, contextual) {
 		return "where `" + typeChecker.TypeToString(contextual) + "` is wanted"
 	}
 	if declared := exactDeclaredParameterType(typeChecker, outer); exactNamesNothing(typeChecker, declared) ||
-		exactIndexReplaces(typeChecker, valueType, declared) {
+		holders.indexReplaces(valueType, declared) {
 		return "where `" + typeChecker.TypeToString(declared) + "` is wanted"
 	}
 	return ""
@@ -528,47 +528,68 @@ func exactRecordUnmarked(typeChecker *checker.Checker, source *checker.Type, tar
 }
 
 /*
- * exactIndexReplaces is whether target has an index signature through which a write could replace a property a value
- * of source holds exact or holds a marked record under (exactPropertyNames, exactMarkedRecordNames), as Adamic ruled
- * on #3b0v08n: one that applies to the property's name, as the checker decides it (getApplicableIndexInfo), is
- * writable, and takes the property's own type as its values. `seen[key] = v` then replaces the property with no
- * reflection, whatever the signature's values name. `Record<string, SchemaInterface>` over a holder whose marked record
- * is no SchemaInterface takes no write of that record's type. A readonly signature writes nothing: seen through a
- * writable one, it is the readonly-to-writable widening it always was. A union's members and a type parameter's
- * constraint are each a place the value can be seen.
+ * indexReplaces is whether target has an index signature through which a write could replace a property on a path to
+ * a marker in a value of source, as Adamic ruled on #3b0v08n. Such a property is one source holds exact or holds a
+ * marked record under (exactPropertyNames, exactMarkedRecordNames), or one whose type a holder is reachable from
+ * (holds): after `seen.inner = v`, a read through the value meets a record nobody checked. The signature applies to the
+ * property's name, as the checker decides it (getApplicableIndexInfo), is writable, and takes the property's own type
+ * as its values. `seen[key] = v` then replaces the property with no reflection, whatever the signature's values name,
+ * and a marker on a writable index's values is misplaced, so `Record<string, ExactType<Shape>>` is reported too.
+ * `Record<string, SchemaInterface>` takes no write of a property that is no SchemaInterface. A readonly signature
+ * writes nothing: seen through a writable one, it is the readonly-to-writable widening it always was. A union's
+ * members and a type parameter's constraint are each a place the value can be seen.
  */
-func exactIndexReplaces(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
-	names := slices.Concat(exactPropertyNames(typeChecker, source), exactMarkedRecordNames(typeChecker, source))
+func (holders *exactHolders) indexReplaces(source *checker.Type, target *checker.Type) bool {
+	if source == nil || target == nil {
+		return false
+	}
+	typeChecker := holders.typeChecker
+	marked := slices.Concat(exactPropertyNames(typeChecker, source), exactMarkedRecordNames(typeChecker, source))
+	names := slices.Clone(marked)
+	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker,
+		checker.CheckerGetApparentType(typeChecker, source)) {
+		if property.Flags()&ast.SymbolFlagsProperty != 0 && !slices.Contains(names, property.Name()) {
+			names = append(names, property.Name())
+		}
+	}
 	if len(names) == 0 {
 		return false
 	}
-	return exactIndexReplacesAt(typeChecker, source, target, names, 0)
+	return holders.indexReplacesAt(source, target, marked, names, 0)
 }
 
-// exactIndexReplacesAt is exactIndexReplaces for source's marked names, within depth, so a type parameter constrained
-// to itself through a union ends.
-func exactIndexReplacesAt(typeChecker *checker.Checker, source *checker.Type, target *checker.Type, names []string,
-	depth int) bool {
+// indexReplacesAt is indexReplaces for source's property names, its marked ones among them, within depth, so a type
+// parameter constrained to itself through a union ends. A name is read in the order its index, its type's fit and its
+// path to a marker cost, cheapest first.
+func (holders *exactHolders) indexReplacesAt(source *checker.Type, target *checker.Type, marked []string,
+	names []string, depth int) bool {
 	if target == nil || depth > exactPropertyDepth {
 		return false
 	}
+	typeChecker := holders.typeChecker
 	flags := target.Flags()
 	switch {
 	case flags&checker.TypeFlagsUnion != 0:
 		return slices.ContainsFunc(target.Types(), func(member *checker.Type) bool {
-			return exactIndexReplacesAt(typeChecker, source, member, names, depth+1)
+			return holders.indexReplacesAt(source, member, marked, names, depth+1)
 		})
 	case flags&checker.TypeFlagsTypeParameter != 0:
 		constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, target)
 		return constraint != nil && constraint != target &&
-			exactIndexReplacesAt(typeChecker, source, constraint, names, depth+1)
+			holders.indexReplacesAt(source, constraint, marked, names, depth+1)
 	}
 	apparent := checker.CheckerGetApparentType(typeChecker, target)
+	if len(typeChecker.GetIndexInfosOfType(apparent)) == 0 {
+		return false
+	}
 	return slices.ContainsFunc(names, func(name string) bool {
 		index := checker.CheckerGetApplicableIndexInfo(typeChecker, apparent, typeChecker.GetStringLiteralType(name))
+		if index == nil || index.IsReadonly() {
+			return false
+		}
 		propertyType := exactPropertyType(typeChecker, source, name)
-		return index != nil && !index.IsReadonly() && propertyType != nil &&
-			typeChecker.IsTypeAssignableTo(propertyType, index.ValueType())
+		return propertyType != nil && typeChecker.IsTypeAssignableTo(propertyType, index.ValueType()) &&
+			(slices.Contains(marked, name) || holders.holds(propertyType))
 	})
 }
 
