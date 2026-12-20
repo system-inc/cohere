@@ -40,6 +40,7 @@ const redundantMemoizationReact = `declare module 'react' {
         Provider: (properties: { value: T; children?: unknown }) => null;
     }
     export function createContext<T>(value: T): Context<T>;
+    export type ReactNode = unknown;
     const React: {
         useState: typeof useState;
         useMemo: typeof useMemo;
@@ -240,6 +241,30 @@ export function Receipt(properties: { dark: boolean }) {
 			redundantMemoizationNoFix("the value's type would change from `string` to `\"light\"`"): 1,
 		},
 	},
+	{
+		// Upstream: Identical, but with useMemo gone the declaration would bring in ReactNode alone, read only as a
+		// type, which @typescript-eslint/consistent-type-imports refuses.
+		name: "an unwrap that would leave a named import read only as a type",
+		source: `import { useMemo, ReactNode } from 'react';
+export function Badge(properties: { variant: string }): ReactNode {
+    const label = useMemo(() => properties.variant.toUpperCase(), [properties.variant]);
+    return <p>{label}</p>;
+}
+`,
+		notes: map[string]int{redundantMemoizationNoFix(reactHookNoRedundantMemoizationTypeOnlyImport): 1},
+	},
+	{
+		// Upstream: Identical, but unwrapped, React is read only in `React.ReactNode`. Reduced from Structure's
+		// buttons and dialog triggers in www, whose `import React` the type-import rule turned into `import type`.
+		name: "an unwrap that would leave a namespace import read only as a type",
+		source: `import * as React from 'react';
+export function Badge(properties: { variant: string }): React.ReactNode {
+    const label = React.useMemo(() => properties.variant.toUpperCase(), [properties.variant]);
+    return <p>{label}</p>;
+}
+`,
+		notes: map[string]int{redundantMemoizationNoFix(reactHookNoRedundantMemoizationTypeOnlyImport): 1},
+	},
 
 	// Silent where the compiler memoizes nothing.
 	{
@@ -337,6 +362,76 @@ export function useNotice(options: { store: number }) {
 		},
 	},
 	{
+		// Upstream bails, as written and unwrapped: Hooks may not be referenced as normal values, they must be called
+		// (Hooks). Reduced from a logs table in Structure, which hands its request hook to an infinite-scroll hook.
+		name: "a hook read as a value",
+		source: `import { useMemo } from 'react';
+declare function useRows(): number[];
+declare function useScroll(request: () => number[]): { count: number };
+export function Rows(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    const scroll = useScroll(useRows);
+    return <p title={label}>{scroll.count}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "5:19 `useRows` is read as a value on line 6 rather than called": 1,
+		},
+	},
+	{
+		// Upstream bails, as written and unwrapped: [PruneHoistedContexts] Rewrite hoisted function references
+		// (Todo). Reduced from a color picker hook in Structure, whose setter from hex calls the setter from RGB
+		// declared after it, and returns both.
+		name: "a function read before its declaration",
+		source: `import { useMemo, useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = useMemo(() => value * 2, [value]);
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:21 `setFromNumber` is read on line 6 before its declaration on " +
+				"line 8": 1,
+		},
+	},
+	{
+		// Upstream: Identical. The same functions in the order they read each other compile, so the memo is fixed.
+		name: "functions declared before they are read",
+		source: `import { useMemo, useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = useMemo(() => value * 2, [value]);
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+		fixed: `import { useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = value * 2;
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+	},
+	{
 		// Upstream: Different. Reduced from a form in www's Structure: `form` is read in its own hook's argument and
 		// then handed to a call, so unwrapped, the linked fields' range grows with it and they aren't memoized.
 		name: "a memo of a map's result handed to a hook that reads its own result",
@@ -425,6 +520,24 @@ export function Axis(properties: { timeInterval: number; label: string }) {
 		notes: map[string]int{
 			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, its dependency array would no longer read " +
 				"`timeInterval`": 1,
+		},
+	},
+	{
+		// Upstream: Identical, but the memo's dependency `secret.id` reads `const secret = properties.secret`, which
+		// the alias rule lets stand only while a dependency array reads it. Reduced from a secrets row in ahra.
+		name: "an unwrap that would take a dependency path keeping an alias",
+		source: `import { useCallback } from 'react';
+export function Row(properties: { secret: { id: string }; label: string }) {
+    const secret = properties.secret;
+    const reveal = useCallback(() => {
+        console.log(secret.id);
+    }, [secret.id]);
+    return <button onClick={reveal}>{properties.label}</button>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, its dependency array would no longer read " +
+				"`secret`": 1,
 		},
 	},
 	{

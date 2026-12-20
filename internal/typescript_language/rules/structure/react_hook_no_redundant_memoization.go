@@ -27,6 +27,11 @@ var reactHookNoRedundantMemoizationText = policy.MessageOf(
 // for its shape, the reason after it, so a run counts the memos it left for a later cut by why.
 const ReactHookNoRedundantMemoizationNoFixNotePrefix = "redundant, with no fix: "
 
+// reactHookNoRedundantMemoizationTypeOnlyImport is why the fixer has no fix for a memo whose unwrap would leave its
+// hook's import read only as a type.
+const reactHookNoRedundantMemoizationTypeOnlyImport = "the unwrap would leave the `react` import read only as a " +
+	"type, which @typescript-eslint/consistent-type-imports refuses"
+
 // reactHookNoRedundantMemoizationState is what the rule makes of one call.
 type reactHookNoRedundantMemoizationState int
 
@@ -392,15 +397,28 @@ func reactHookNoRedundantMemoizationReadAsIdentity(ruleContext rule.Context, roo
 	return read
 }
 
-// reactHookNoRedundantMemoizationExemptAlias is the name dependency reads when it is a `const` declared as a plain
-// read of a property named as it, `const timeInterval = properties.timeInterval`, or empty. Such a `const` is an
-// alias nexus/consistency-no-property-alias lets stand only while a hook's dependency array reads it, so the memo's
-// array may be what keeps it.
+// reactHookNoRedundantMemoizationExemptAlias is the name dependency reads, itself or as the root of the property
+// reads it makes (`secret.id`), when that name is a `const` declared as a plain read of a property named as it,
+// `const secret = properties.secret`, or empty. Such a `const` is an alias nexus/consistency-no-property-alias lets
+// stand only while a hook's dependency array reads it, through a path or not, so the memo's array may be what keeps
+// it.
 func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, dependency *ast.Node) string {
-	if dependency.Kind != ast.KindIdentifier {
-		return ""
+	root := dependency
+	for root.Kind != ast.KindIdentifier {
+		switch root.Kind {
+		case ast.KindPropertyAccessExpression:
+			root = root.AsPropertyAccessExpression().Expression
+		case ast.KindElementAccessExpression:
+			root = root.AsElementAccessExpression().Expression
+		case ast.KindNonNullExpression:
+			root = root.AsNonNullExpression().Expression
+		case ast.KindParenthesizedExpression:
+			root = root.AsParenthesizedExpression().Expression
+		default:
+			return ""
+		}
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(dependency)
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(root)
 	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return ""
 	}
@@ -413,7 +431,7 @@ func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, depend
 		return ""
 	}
 	initializer = ast.SkipParentheses(initializer)
-	name := dependency.Text()
+	name := root.Text()
 	if initializer.Kind != ast.KindPropertyAccessExpression ||
 		initializer.AsPropertyAccessExpression().Name().Text() != name ||
 		!reactHookNoRedundantMemoizationPlainChain(initializer) {
@@ -856,6 +874,10 @@ func reactHookNoRedundantMemoizationFixOf(ruleContext rule.Context,
 		if len(reactHookNoRedundantMemoizationOtherReferences(ruleContext, react)) == 0 {
 			return rule.Fix{}, "the unwrap would leave the `React` import unused"
 		}
+		if reactHookNoRedundantMemoizationLeavesTypeOnlyImport(ruleContext,
+			reactHookNoRedundantMemoizationImportDeclarationOf(site.hook.namespace), nil, react) {
+			return rule.Fix{}, reactHookNoRedundantMemoizationTypeOnlyImport
+		}
 	} else {
 		importDeclaration := reactHookNoRedundantMemoizationImportDeclarationOf(site.hook.specifier)
 		others := reactHookNoRedundantMemoizationOtherReferences(ruleContext, callee)
@@ -865,6 +887,10 @@ func reactHookNoRedundantMemoizationFixOf(ruleContext rule.Context,
 			if !removable {
 				return rule.Fix{}, "the unwrap would leave the `" + site.hook.name + "` import unused, and a " +
 					"comment in it keeps the fix from removing it"
+			}
+			if reactHookNoRedundantMemoizationLeavesTypeOnlyImport(ruleContext, importDeclaration, site.hook.specifier,
+				callee) {
+				return rule.Fix{}, reactHookNoRedundantMemoizationTypeOnlyImport
 			}
 			edits = append(edits, removal)
 			widen(rule.TokenRange(ruleContext.SourceFile, importDeclaration))
@@ -881,6 +907,56 @@ func reactHookNoRedundantMemoizationFixOf(ruleContext rule.Context,
 		return rule.Fix{}, "the unwrap's edits overlap"
 	}
 	return ruleContext.RetainRange(retained, merged), ""
+}
+
+// reactHookNoRedundantMemoizationLeavesTypeOnlyImport reports whether, once the fix takes removed out of
+// importDeclaration (nil when it takes nothing out) and unread is no longer read, every binding the declaration still
+// makes is read only in types: `import React from 'react'` with React left only in `React.ReactNode`, or
+// `import { useMemo, ReactNode }` with useMemo gone. @typescript-eslint/consistent-type-imports reports such a
+// declaration, which no unwrap may leave. An inline `type` specifier counts as a type. A declaration the fix removes
+// whole leaves nothing to report.
+func reactHookNoRedundantMemoizationLeavesTypeOnlyImport(ruleContext rule.Context, importDeclaration *ast.Node,
+	removed *ast.Node, unread *ast.Node) bool {
+	bindings := imports.BindingsOf(importDeclaration)
+	var names []*ast.Node
+	inlineTypes := 0
+	if bindings.Default != nil {
+		names = append(names, bindings.Default)
+	}
+	if bindings.Namespace != nil && bindings.Namespace.Name() != nil {
+		names = append(names, bindings.Namespace.Name())
+	}
+	for _, specifier := range bindings.Named {
+		switch {
+		case specifier == removed:
+		case specifier.AsImportSpecifier().IsTypeOnly:
+			inlineTypes++
+		default:
+			names = append(names, specifier.Name())
+		}
+	}
+	if len(names) == 0 {
+		return inlineTypes > 0
+	}
+	for _, name := range names {
+		for _, reference := range reactHookNoRedundantMemoizationOtherReferences(ruleContext, name) {
+			if reference != unread && !reactHookNoRedundantMemoizationInType(reference) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// reactHookNoRedundantMemoizationInType reports whether node sits in a type: some node above it is one, as
+// `React.ReactNode` holds `React`, which ast.IsPartOfTypeNode reads as no type for a qualified name's left side.
+func reactHookNoRedundantMemoizationInType(node *ast.Node) bool {
+	for current := node.Parent; current != nil; current = current.Parent {
+		if ast.IsTypeNode(current) {
+			return true
+		}
+	}
+	return false
 }
 
 // reactHookNoRedundantMemoizationAllFixable reports whether every reference is the callee of a call this rule
