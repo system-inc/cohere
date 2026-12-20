@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bufio"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -203,17 +205,21 @@ func TestTwoHandsMakingOnePinAtOnceShareOneCheckout(test *testing.T) {
 	fixture.pinLibrary()
 	fixture.withOrigin()
 	started := []*exec.Cmd{}
+	said := []*strings.Builder{}
 	for _, name := range []string{"one", "two"} {
 		command := exec.Command(fixture.wrapper, "worktree", name)
 		command.Dir, command.Env = fixture.repository, fixture.environment
+		standardError := &strings.Builder{}
+		command.Stderr = standardError
 		if startError := command.Start(); startError != nil {
 			test.Fatal(startError)
 		}
 		started = append(started, command)
+		said = append(said, standardError)
 	}
-	for _, command := range started {
+	for index, command := range started {
 		if waitError := command.Wait(); waitError != nil {
-			test.Errorf("a hand making its worktree ended with %v", waitError)
+			test.Errorf("a hand making its worktree ended with %v:\n%s", waitError, said[index])
 		}
 	}
 	pin := fixture.git(fixture.namedWorktreePath("one"), "rev-parse", "HEAD:library")
@@ -222,6 +228,124 @@ func TestTwoHandsMakingOnePinAtOnceShareOneCheckout(test *testing.T) {
 	if pins := fixture.sharedPins(); len(pins) != 1 || pins[0] != pin {
 		test.Errorf("the shared folder holds %q, want the one pin %s and no making folder", pins, pin)
 	}
+}
+
+// Making a shared checkout reads no other worktree its submodule's repository registers, so another hand's checkout
+// it can't write, as one being retired at that moment is, never stops it (#74dhqk4): a checkout of the library
+// registered beside, its .git file gone and its folder read-only, is left as it is, and the worktree links its shared
+// checkout.
+func TestMakingASharedCheckoutReadsNoOtherRegisteredCheckout(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	fixture.withOrigin()
+	pin := fixture.git(fixture.repository, "rev-parse", "HEAD:library")
+	other := filepath.Join(test.TempDir(), "other")
+	fixture.git(library, "worktree", "add", "-q", "--detach", other, pin)
+	if removeError := os.Remove(filepath.Join(other, ".git")); removeError != nil {
+		test.Fatal(removeError)
+	}
+	if changeModeError := os.Chmod(other, 0o555); changeModeError != nil {
+		test.Fatal(changeModeError)
+	}
+	// Its folder is given back its write permission, so the test's temporary folder can be removed.
+	test.Cleanup(func() {
+		// Ignored: a folder left read-only fails the temporary folder's removal, which says it.
+		_ = os.Chmod(other, 0o755)
+	})
+	path := fixture.namedWorktreePath("tools")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+		test.Fatalf("making the worktree beside another hand's checkout exited %d:\n%s", code, standardError)
+	}
+	shared := fixture.sharedAt(path, pin)
+	if _, statError := os.Lstat(filepath.Join(other, ".git")); !errors.Is(statError, fs.ErrNotExist) {
+		test.Errorf("the other checkout was written to: its .git reads %v", statError)
+	}
+	// git lists a worktree whose registration names a place it isn't as prunable, so the shared checkout is listed
+	// whole only when its registration was told where it is.
+	listed := fixture.git(library, "worktree", "list", "--porcelain")
+	whole := false
+	for _, entry := range strings.Split(listed, "\n\n") {
+		lines := strings.Split(entry, "\n")
+		if worktree, found := strings.CutPrefix(lines[0], "worktree "); found && sameFile(test, worktree, shared) &&
+			!strings.Contains(entry, "\nprunable") {
+			whole = true
+		}
+	}
+	if !whole {
+		test.Errorf("the library's repository doesn't list the shared checkout at %s whole:\n%s", shared, listed)
+	}
+}
+
+// A hand making a worktree holds the repository's worktree registrations while git reads them, and waits while
+// another hand holds them, so it never reads a registration another hand's add is still writing (#74dhqk4): git's own
+// worktree commands, and a fetch, stop at a registration whose commondir file is there and still empty. Held by the
+// test with such a registration planted, the hand says it waits and reads nothing; let go with the registration
+// gone, it makes its worktree.
+func TestAHandWaitsWhileAnotherHoldsTheWorktreeRegistrations(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	common := fixture.git(fixture.repository, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	lock, openError := os.OpenFile(filepath.Join(common, registrationsLockName), os.O_CREATE|os.O_RDWR, 0o644)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	// Ignored: the lock file is never written, and its lock goes with the descriptor.
+	defer lock.Close()
+	if taken, tryLockFileError := tryLockFile(lock); tryLockFileError != nil || !taken {
+		test.Fatalf("the test couldn't take the registrations' lock (%v)", tryLockFileError)
+	}
+	half := filepath.Join(common, "worktrees", "half")
+	if makeError := os.MkdirAll(half, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(half, "gitdir"),
+		[]byte(filepath.Join(test.TempDir(), "half", ".git")+"\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(half, "commondir"), nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	command := exec.Command(fixture.wrapper, "worktree", "tools")
+	command.Dir, command.Env = fixture.repository, fixture.environment
+	standardError, pipeError := command.StderrPipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	if startError := command.Start(); startError != nil {
+		test.Fatal(startError)
+	}
+	said := &strings.Builder{}
+	lines := bufio.NewScanner(standardError)
+	waiting := false
+	for !waiting && lines.Scan() {
+		said.WriteString(lines.Text() + "\n")
+		waiting = strings.Contains(lines.Text(), "waiting for another hand to let go of")
+	}
+	if !waiting {
+		// Ignored: the hand ended without waiting, which is the failure said here.
+		_ = command.Wait()
+		test.Fatalf("the hand never waited for the registrations the test holds:\n%s", said)
+	}
+	for _, planted := range []string{filepath.Join(half, "gitdir"), filepath.Join(half, "commondir"), half} {
+		if removeError := os.Remove(planted); removeError != nil {
+			test.Fatal(removeError)
+		}
+	}
+	unlockFile(lock)
+	for lines.Scan() {
+		said.WriteString(lines.Text() + "\n")
+	}
+	if scanError := lines.Err(); scanError != nil {
+		test.Errorf("reading what the hand said: %v", scanError)
+	}
+	if waitError := command.Wait(); waitError != nil {
+		test.Fatalf("the hand making its worktree once let go ended with %v:\n%s", waitError, said)
+	}
+	path := fixture.namedWorktreePath("tools")
+	fixture.sharedAt(path, fixture.git(path, "rev-parse", "HEAD:library"))
 }
 
 // makeWritable gives every folder and file under folder its owner's write permission back, as a test that changes a

@@ -71,7 +71,11 @@ func worktreeCeiling() (int, error) {
 // namedWorktreesOf is every named worktree of the checkout of main's repository, by path: each worktree git lists
 // that sits beside the checkout of main with worktreePrefix opening its name.
 func namedWorktreesOf(mainCheckout string) ([]string, error) {
-	listing, gitOutputError := gitOutput(mainCheckout, "worktree", "list", "--porcelain")
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		return nil, commonError
+	}
+	listing, gitOutputError := registeredGitOutput(common, mainCheckout, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
 		return nil, fmt.Errorf("listing the repository's worktrees: %w", gitOutputError)
 	}

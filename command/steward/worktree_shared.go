@@ -169,8 +169,8 @@ func makeSharedBeside(repository string, folder string, link project.Gitlink) (s
 	}
 	making := filepath.Join(folder, sharedMakingPrefix+strconv.Itoa(os.Getpid())+"-"+
 		strconv.FormatInt(time.Now().UnixNano(), 10))
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "add", "--quiet", "--detach",
-		making, link.Pin); gitCombinedError != nil {
+	if output, gitCombinedError := addRegisteredWorktree(repository, "", []string{"--git-dir=" + repository}, making,
+		link.Pin, false); gitCombinedError != nil {
 		return "", fmt.Errorf("making the shared checkout of %s at %s from %s: %w\n%s", link.Path,
 			shortCommit(link.Pin), repository, gitCombinedError, output)
 	}
@@ -210,12 +210,49 @@ func swapShared(repository string, folder string, making string, shared string, 
 	return keepShared(shared)
 }
 
-// repairShared tells repository, the submodule's repository, that its worktree is now at shared, after a rename.
+// repairShared tells repository, the submodule's repository, that its worktree is now at shared, after a rename. The
+// checkout's .git file names its registration in repository, worktrees/<id>, unchanged by the rename, and that
+// registration's gitdir file names where the checkout's .git file is (gitrepository-layout), so that one file is
+// rewritten, and nothing else repository registers is read. `git worktree repair` would read and rewrite every worktree
+// repository registers before the one it names, and stops at one it can't write, as another hand's checkout is while
+// that hand retires it.
 func repairShared(repository string, shared string) error {
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "repair",
-		shared); gitCombinedError != nil {
-		return fmt.Errorf("telling %s its shared checkout is at %s: %w\n%s", repository, shared, gitCombinedError,
-			output)
+	named, gitDirectoryError := worktreeGitDirectory(shared)
+	if gitDirectoryError != nil {
+		return gitDirectoryError
+	}
+	registration, registrationError := filepath.EvalSymlinks(named)
+	if registrationError != nil {
+		return fmt.Errorf("finding %s, the registration %s's .git names: %w", named, shared, registrationError)
+	}
+	registrations, registrationsError := filepath.EvalSymlinks(filepath.Join(repository, "worktrees"))
+	if registrationsError != nil {
+		return fmt.Errorf("finding %s's registrations: %w", repository, registrationsError)
+	}
+	if filepath.Dir(registration) != registrations {
+		return fmt.Errorf("%s's .git names %s, which is no registration of %s", shared, registration, repository)
+	}
+	place, placeError := filepath.EvalSymlinks(shared)
+	if placeError != nil {
+		return fmt.Errorf("finding where %s is: %w", shared, placeError)
+	}
+	// Written beside and renamed over it, so a git reading the registration at that moment reads one whole path.
+	written, createError := os.CreateTemp(registration, "gitdir-")
+	if createError != nil {
+		return fmt.Errorf("telling %s its shared checkout is at %s: %w", repository, shared, createError)
+	}
+	_, writeError := written.WriteString(filepath.Join(place, ".git") + "\n")
+	closeError := written.Close()
+	if writeError == nil {
+		writeError = closeError
+	}
+	if writeError == nil {
+		writeError = os.Rename(written.Name(), filepath.Join(registration, "gitdir"))
+	}
+	if writeError != nil {
+		// Ignored: the write's own failure is the one said; a file left beside is no registration git reads.
+		_ = os.Remove(written.Name())
+		return fmt.Errorf("telling %s its shared checkout is at %s: %w", repository, shared, writeError)
 	}
 	return nil
 }
@@ -320,8 +357,8 @@ func retireSharedSubmodule(repository string, shared string) error {
 	if walkError != nil {
 		return fmt.Errorf("giving the shared %s its write permission back to retire it: %w", shared, walkError)
 	}
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "remove", "--force",
-		shared); gitCombinedError != nil {
+	if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository, "worktree", "remove",
+		"--force", shared); gitCombinedError != nil {
 		return fmt.Errorf("retiring the shared %s from %s: %w\n%s", shared, repository, gitCombinedError, output)
 	}
 	return nil
@@ -337,7 +374,11 @@ func retireUnlinkedSharedSubmodules(mainCheckout string, worktree string) {
 	if repositoriesError != nil {
 		return
 	}
-	listing, gitOutputError := gitOutput(mainCheckout, "worktree", "list", "--porcelain")
+	common, commonError := commonGitDirectory(mainCheckout)
+	if commonError != nil {
+		return
+	}
+	listing, gitOutputError := registeredGitOutput(common, mainCheckout, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
 		return
 	}
