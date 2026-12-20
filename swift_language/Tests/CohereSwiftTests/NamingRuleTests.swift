@@ -860,7 +860,7 @@ struct NamingRuleTests {
         )
     }
 
-    /* swift-format's text, made a sentence, then the house's reason, filed under the catalog's id. */
+    /* swift-format's text, made a sentence, then our reason, filed under the catalog's id. */
     @Test func lowerCamelCaseSaysSwiftFormatsWordsAndTheReason() throws {
         let findings = SwiftFormatRule.requireLowerCamelCase(brands: try Self.brands()).findings(
             in: Self.file("let max_bytes = 1")

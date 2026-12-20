@@ -40,7 +40,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
     }
 
     /*
-     Go's table, name for name: the cohere and loom censuses, the tie-break, the brand, the house words, three pieces,
+     Go's table, name for name: the cohere and loom censuses, the tie-break, the brand, the added words, three pieces,
      words a split would break, names already separated, and names that split no way. An empty want is a name that
      passes. Go's `FormatOptions` is left out, since Swift reads its capital as the separator Go reads an underscore
      as.
@@ -67,7 +67,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
         ("nextjs", "next_js"),
         ("regexpattern", "regex_pattern"),
         ("regexsyntax", "regex_syntax"),
-        ("housesets", "house_sets"),
+        ("detectedsets", "detected_sets"),
         ("optionschema", "option_schema"),
         ("tooldirectory", "tool_directory"),
         ("crosscompile", "cross_compile"),
@@ -83,7 +83,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
         ("moduletest", "module_test"),
         ("gateinputs", "gate_inputs"),
         ("gatelines", "gate_lines"),
-        ("housecache", "house_cache"),
+        ("pagecache", "page_cache"),
         ("jsonlines", "json_lines"),
         ("livestatus", "live_status"),
         ("ownerbridge", "owner_bridge"),
@@ -95,11 +95,11 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
         /* A brand is a word, whole or as a piece. */
         ("imessage", ""),
         ("imessagebridge", "imessage_bridge"),
-        /* A house word, from policy/AddedWords.txt, is a word: a project's own name the lists lack. */
+        /* An added word, from policy/AddedWords.txt, is a word: a project's own name the lists lack. */
         ("micromark", ""),
         ("staticcheck", ""),
         /*
-         A house word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it
+         An added word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it
          together with another word splits on it whole, not as dat_agram.
          */
         ("datagram", ""),
@@ -190,7 +190,7 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
         #expect(try Self.rule().separated(name) == want)
     }
 
-    /* An all-capitals part, in a folder of both cases, is capitalized pieces run together, the house's PascalCase acronyms. */
+    /* An all-capitals part, in a folder of both cases, is capitalized pieces run together, our PascalCase acronyms. */
     @Test(arguments: [
         ("JSONLINESReader", "JsonLinesReader"),
         ("TextJSONLINES", "TextJsonLines"),

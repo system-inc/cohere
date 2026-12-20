@@ -14,7 +14,7 @@ import SwiftSyntax
    (see FileSet.isApplication and ApplicationEntry). Importing SwiftUI, AppKit or UIKit makes nothing an app.
  - Executable targets that are not applications are command-line tools, and may print.
  - Test targets may print. Test output is read by the person running the tests, and our TypeScript
-   configuration has no console rule at all, so forbidding it here would be stricter than the house.
+   configuration has no console rule at all, so forbidding it here would be stricter than that configuration.
 
  Only the free functions are matched: a method named `print` on some type (`printer.print(page)`) is
  that type's business.

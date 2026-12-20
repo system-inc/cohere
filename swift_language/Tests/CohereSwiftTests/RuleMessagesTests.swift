@@ -5,7 +5,7 @@ import Testing
 @testable import CohereSwift
 
 /*
- The compiled-in house messages (`RuleMessages`, generated from cohere's policy/messages/ by
+ The compiled-in messages of our own rules (`RuleMessages`, generated from cohere's policy/messages/ by
  `go run ./policy/tools/generate`) against the files they were made from, and against the rules that render them.
  */
 struct RuleMessagesTests {

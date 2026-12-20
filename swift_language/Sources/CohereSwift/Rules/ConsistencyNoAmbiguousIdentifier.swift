@@ -18,7 +18,7 @@ import SwiftSyntax
 
  Only a single lowercase ASCII letter is in scope, which is the Go rule's line. An uppercase single letter is
  a type parameter by convention (`<T>`), and the Go rule leaves it alone, so this rule does too, even though
- the house spells type parameters as words (`<Element>`). A lowercase generic parameter, `<t>`, is judged
+ we spell type parameters as words (`<Element>`). A lowercase generic parameter, `<t>`, is judged
  like any other name. One place the shared visitor is wider than the Go rule: a protocol's property
  requirement is judged here, where the Go rule skips a TypeScript interface's property signature as a name
  somebody else may have chosen. A protocol is declared by this file, so its names are ours to rename.

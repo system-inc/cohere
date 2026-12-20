@@ -1,9 +1,9 @@
 import SwiftSyntax
 
 /*
- No pause written out by hand where the house has one by name: `try? await Task.sleep(for: .seconds(1))`, or
+ No pause written out by hand where the project has one by name: `try? await Task.sleep(for: .seconds(1))`, or
  `do { try await Task.sleep(for: interval) } catch {}`. Each says "wait this long, and stop waiting if the task is
- cancelled", which is exactly `Task.sleepUnlessCancelled`, the primitive the house declares once in each project.
+ cancelled", which is exactly `Task.sleepUnlessCancelled`, the primitive each project declares once.
  `Task.sleep` throws only `CancellationError`, so the `try?` or the empty `catch`
  does nothing but end the pause early on cancellation, and spelled out at every call it makes the reader stop and
  check each one for the variant it might be (a value read from the `try?`, a `return` in the catch) before reading
@@ -36,7 +36,7 @@ import SwiftSyntax
    the rule: the shape is the whole body of a function or closure (its only statement) and its duration is a bare
    reference to one of that function's own parameters, by the name the body uses (`for duration: Duration` is
    `duration`, `nanoseconds: UInt64` is `nanoseconds`, a closure's `$0` when it declares none). Both of the
-   house's `sleepUnlessCancelled` definitions are this shape. A fixed duration, a computed one
+   projects' `sleepUnlessCancelled` definitions are this shape. A fixed duration, a computed one
    (`.seconds(seconds)`), another statement in the body, or the outer function's parameter makes it a use, and it
    is flagged.
 
@@ -48,7 +48,7 @@ import SwiftSyntax
 
  Beside `correctness-no-discarded-try-optional`: that rule flags the `try?` form too, as an error thrown away, and its repair,
  a `do`/`catch` with the reason in the catch, applied to a sleep writes this rule's second shape, which it does not
- flag. This rule names the house's pause for both, and its message says the `do`/`catch` is not the repair.
+ flag. This rule names the project's pause for both, and its message says the `do`/`catch` is not the repair.
 
  What it accepts as safe, and why: `try await Task.sleep` (cancellation passed up, so a wait on something
  settling stops with its task); a `do`/`catch` whose catch does something (a debounce that returns there, so a

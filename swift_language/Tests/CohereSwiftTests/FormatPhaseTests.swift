@@ -5,7 +5,7 @@ import Testing
 @testable import CohereSwift
 
 /*
- The format phase formats every file the house way, with no `.swift-format` anywhere, and must agree with
+ The format phase formats every file in the standard format, with no `.swift-format` anywhere, and must agree with
  `xcrun swift-format` given the same settings byte for byte, because a formatter cohere cannot reproduce
  by hand is one nobody can check. The fixture is deliberately misformatted, and its expected text is
  written out: if the outputs equalled the input, the comparison would pass for a formatter that does
@@ -37,7 +37,7 @@ struct FormatPhaseTests {
         """#
 
     /*
-     The house way, by hand: case labels indented, no spaces around `..<`, a call and a signature that do not
+     The standard format, by hand: case labels indented, no spaces around `..<`, a call and a signature that do not
      fit broken one argument per line with a trailing comma, the return type kept with the closing
      parenthesis, and a written-out array kept open with its trailing comma added.
      */
@@ -108,7 +108,7 @@ struct FormatPhaseTests {
         }
         #expect(formatted == Self.standardSource)
         guard case .unchanged = FormatPhase.format(Self.parsed(file, source: formatted)) else {
-            Issue.record("a second pass moved the house's own output")
+            Issue.record("a second pass moved the standard format's own output")
             return
         }
     }
@@ -121,9 +121,9 @@ struct FormatPhaseTests {
             Issue.record("the dirty fixture was not changed, so the comparison below would prove nothing")
             return
         }
-        /* The house written out as swift-format's own JSON, outside the workspace, and handed to the toolchain by flag. */
+        /* The standard format written out as swift-format's own JSON, outside the workspace, and handed to the toolchain by flag. */
         let settings = TemporaryFolder.base.appendingPathComponent(
-            "cohere-swift-house-\(UUID().uuidString).json"
+            "cohere-swift-standard-\(UUID().uuidString).json"
         )
         defer { TemporaryFolder.remove(settings) }
         try JSONEncoder().encode(StandardSwiftFormat.configuration).write(to: settings)

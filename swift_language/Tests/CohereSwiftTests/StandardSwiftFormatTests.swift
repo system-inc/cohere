@@ -5,10 +5,10 @@ import Testing
 @testable import CohereSwift
 
 /*
- The house Swift format holds exactly what was ruled (#mg4dgjm, 2026-10-03), and nothing configures it
+ The standard Swift format holds exactly what was ruled (#mg4dgjm, 2026-10-03), and nothing configures it
  anywhere else: a `.swift-format` at or above a file of ours is a finding by name that skips formatting, and a
  format key in the project's settings is refused by name. The values are written out here rather than read from
- the house, so changing a setting fails this test before it reformats every repository.
+ the standard format, so changing a setting fails this test before it reformats every repository.
  */
 struct StandardSwiftFormatTests {
     @Test func theStandardFormatHoldsTheRuledSettings() {
@@ -150,7 +150,7 @@ struct StandardSwiftFormatTests {
         )
     }
 
-    /* A compiler warning on line 5, a force unwrap lint reports on line 6, and a line the house format would rewrite. */
+    /* A compiler warning on line 5, a force unwrap lint reports on line 6, and a line the standard format would rewrite. */
     static let faultySource = """
         struct Control {
             let value: Int

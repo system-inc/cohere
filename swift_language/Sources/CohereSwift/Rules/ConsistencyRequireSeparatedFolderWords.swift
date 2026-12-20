@@ -23,7 +23,7 @@ import Foundation
 
  The replacement is the folder with each run-together part written as its pieces, in the style the folder already
  has. A folder with both capitals and lowercase letters is camel case, so its pieces are capitalized and run
- together, with the house's acronyms in the same PascalCase (`AhraOs`, not `AhraOS`): a capitalized part becomes
+ together, with our acronyms in the same PascalCase (`AhraOs`, not `AhraOS`): a capitalized part becomes
  `FormatOptions` from `Formatoptions`, an all-capitals one `JsonLinesReader` from `JSONLINESReader`, and a lowercase
  one keeps its first piece as written, so `goengineTests` becomes `goEngineTests`. A folder with no lowercase letter
  joins its pieces in capitals with `_` (`JSONLINES` becomes `JSON_LINES`), and a folder with no capital joins them

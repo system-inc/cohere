@@ -72,7 +72,7 @@ public struct ParsedFile: Sendable {
         )
     }
 
-    /* A finding whose id and text come from the house catalog (`RuleMessages`), so the two cannot be paired wrong. */
+    /* A finding whose id and text come from our catalog (`RuleMessages`), so the two cannot be paired wrong. */
     func finding(
         at node: some SyntaxProtocol,
         rule: String,

@@ -17,13 +17,13 @@ import Foundation
  (`optionsRead`). Any other key, a value of the wrong type, or an option cohere-swift does not read is refused by
  name, never dropped: a setting that looks chosen and does nothing is worse than none (#4x9h976, after a
  `file-length` `max` was silently ignored). An option may only make a rule stricter, so `file-length`'s `max`
- is read at or below the house limit and refused above it, since a looser limit is an allowance.
+ is read at or below the standard limit and refused above it, since a looser limit is an allowance.
 
- Formatting is not configured here. Swift has one house format built into cohere-swift (`StandardSwiftFormat`),
+ Formatting is not configured here. Swift has one standard format built into cohere-swift (`StandardSwiftFormat`),
  so a `format` key, at the top level or in the `swift` block, is refused by name rather than read or
  ignored: a setting that looks chosen and does nothing is worse than none.
 
- When the run is handed no settings, every house rule runs at `error`. That is not the permissive default the
+ When the run is handed no settings, every rule runs at `error`. That is not the permissive default the
  TypeScript loader refuses, because every rule runs, and the note this carries says so on every run, so a
  missing config never reads as a configured clean tree. Settings handed over that cannot be read are an
  error, never a fallback to the defaults.
@@ -61,7 +61,7 @@ public struct RuleConfiguration: Equatable, Sendable {
         FileLength().name: ["max": FileLength.maximumLines]
     ]
 
-    /* The severity a rule runs at: what the config says, or `error` for a house rule the config does not mention. */
+    /* The severity a rule runs at: what the config says, or `error` for a rule the config does not mention. */
     public func severity(of ruleName: String) -> Severity {
         severities[ruleName] ?? .error
     }

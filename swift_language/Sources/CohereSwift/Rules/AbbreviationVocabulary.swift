@@ -47,7 +47,7 @@ public struct AbbreviationVocabulary: Sendable {
         public var messageId: String
         public var message: String
 
-        /* A finding whose id and text come from the house catalog: the four shapes every word reports in, shared with TypeScript. */
+        /* A finding whose id and text come from our catalog: the four shapes every word reports in, shared with TypeScript. */
         init(form: String, abbreviation: String, message: RuleMessages.Message) {
             self.form = form
             self.abbreviation = abbreviation

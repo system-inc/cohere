@@ -13,7 +13,7 @@ import SwiftSyntax
  and those are not the rule's business.
 
  A discarded `try? await Task.sleep(for:)` (or `nanoseconds:`) is consistency-no-hand-rolled-delay's to
- report, so one site gets one finding with the right repair: that rule names the house's
+ report, so one site gets one finding with the right repair: that rule names the project's
  `Task.sleepUnlessCancelled`, where this rule's do/catch would be the same pause written out by hand.
 
  A `try?` that is the only statement of a body is often that body's value, not a discard, and syntax says

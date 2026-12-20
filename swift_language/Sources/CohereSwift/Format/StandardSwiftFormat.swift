@@ -8,14 +8,14 @@ import SwiftFormat
  place is refused (internal/format/format_options/resolve.go).
 
  The values are the `.swift-format` both proving grounds carried, identical in each, plus the ruling's
- changes toward the TypeScript house: trailing commas always, one argument per line once a call breaks,
+ changes toward the TypeScript standard format: trailing commas always, one argument per line once a call breaks,
  the return type kept with the closing parenthesis, generic requirements breaking like arguments, and
  indented case labels. Existing line breaks stay respected, because turning that off joins short bodies
  onto one line, which Prettier never does, and still changed files on a second pass. Range operators take
  no spaces.
 
- Every setting is written out, so the house reads in one place and a swift-format upgrade that moves a
- default cannot move the house with it. A setting carries its reason where it differs from swift-format's
+ Every setting is written out, so the standard format reads in one place and a swift-format upgrade that moves a
+ default cannot move the standard format with it. A setting carries its reason where it differs from swift-format's
  default.
 
  A `.swift-format` left at or above a file cohere-swift owns is a finding by name, never merged: a file
@@ -35,7 +35,7 @@ enum StandardSwiftFormat {
         configuration.spacesBeforeEndOfLineComments = 1
         /* Kept on by ruling: off joins short bodies onto one line and squashes written-out dictionaries, which Prettier never does. */
         configuration.respectsExistingLineBreaks = true
-        /* `else` and `catch` begin their own line, as the TypeScript house prints them. */
+        /* `else` and `catch` begin their own line, as the TypeScript standard format prints them. */
         configuration.lineBreakBeforeControlFlowKeywords = true
         /* Prettier's fits-or-breaks-all: a call that does not fit puts each argument on its own line. */
         configuration.lineBreakBeforeEachArgument = true
@@ -81,7 +81,7 @@ enum StandardSwiftFormat {
         "NeverUseImplicitlyUnwrappedOptionals": false,
         /* Off: an access level written on an extension stays where it was written rather than being pushed onto each member. */
         "NoAccessLevelOnExtensionDeclaration": false,
-        /* Off: the house writes its why-comments as block comments. */
+        /* Off: we write our why-comments as block comments. */
         "NoBlockComments": false,
         "NoEmptyLinesOpeningClosingBraces": false,
         "NoLeadingUnderscores": false,
@@ -99,7 +99,7 @@ enum StandardSwiftFormat {
         "ValidateDocumentationComments": false,
 
         /*
-         Off, though on by swift-format's default: the `.swift-format` the house was ruled from listed its rules,
+         Off, though on by swift-format's default: the `.swift-format` the standard format was ruled from listed its rules,
          and swift-format reads a rule missing from a listed table as off. They stay off until a ruling turns
          one on, because each that rewrites code (NoParensAroundConditions, GroupNumericLiterals and others)
          reformats files nobody measured.

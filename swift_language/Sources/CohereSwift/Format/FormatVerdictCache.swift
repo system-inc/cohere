@@ -7,11 +7,11 @@ import SwiftFormat
  every file again to learn that nothing moved. Formatting is most of a warm run's fix phase: 1,548 samples of it
  on ahraos-presence under `--no-fix`, every file every run, for a verdict that changes only when the file does.
 
- A verdict is the formatter's answer to one text under one house format, so the entry holds a fingerprint of
+ A verdict is the formatter's answer to one text under one standard format, so the entry holds a fingerprint of
  each thing that answer reads, and replays only when every one still holds:
 
  - the file's bytes, the text the formatter is handed, by content, under the file's path;
- - the house format's configuration (`StandardSwiftFormat`), every setting and rule, as swift-format encodes it;
+ - the standard format's configuration (`StandardSwiftFormat`), every setting and rule, as swift-format encodes it;
  - the swift-format version linked into cohere-swift (`ProgramVersion.swiftFormat`), since a new formatter can
    lay out the same text under the same settings differently.
 

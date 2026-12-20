@@ -4,9 +4,9 @@ import Testing
 @testable import CohereSwift
 
 /*
- `SwiftPortVerdicts.json` gives every TypeScript house rule (`nexus/`, `structure/`, `base/`) one Swift verdict,
+ `SwiftPortVerdicts.json` gives every TypeScript rule of our own (`nexus/`, `structure/`, `base/`) one Swift verdict,
  and the rule catalog (#gawdsvx) is generated from it, so the file must not drift from either registry.
- Its match to the TypeScript registry, a row for every house rule cohere-go registers and none for a rule it
+ Its match to the TypeScript registry, a row for every rule of our own cohere-go registers and none for a rule it
  doesn't, is held by Go's TestEveryRuleThatTakesASwiftVerdictHasOne in internal/documentation_data, which reads the
  live registry, so a `Name:` in a rule file the registry never registers needs no row. These tests hold what
  Swift alone can judge: the rows decode, none is named twice, they are sorted, and each Swift rule a row names is

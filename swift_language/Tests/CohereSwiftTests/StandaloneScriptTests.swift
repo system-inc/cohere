@@ -5,7 +5,7 @@ import Testing
 
 /*
  Standalone scripts (#13nbb1s): a file run as `swift <file>` that no target compiles is checked alone, for the platform
- its imports name, with the house's settings, the compiler's `SIL` passes and every file rule, and a file of
+ its imports name, with our settings, the compiler's `SIL` passes and every file rule, and a file of
  declarations only stays the named gap it was. Two icon scripts in ahraos-presence were the first such scripts.
 
  The pipeline tests run the whole of cohere-swift over a package in a repository (a `.git` beside it), so the file set walks
@@ -14,7 +14,7 @@ import Testing
  */
 @Suite(.serialized)
 struct StandaloneScriptTests {
-    /* A clean AppKit script, formatted the house way: top-level code a person runs to draw an image. */
+    /* A clean AppKit script, in the standard format: top-level code a person runs to draw an image. */
     static let appKitScript = """
         import AppKit
 

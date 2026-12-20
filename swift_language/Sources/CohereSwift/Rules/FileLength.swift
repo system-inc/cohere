@@ -20,7 +20,7 @@ import SwiftSyntax
  comments and blank lines included, with a final line break ending the last line rather than starting another.
  A line ends where Swift's grammar ends one, at a line feed, a carriage return and line feed, or a lone carriage
  return. A comment is part of what a reader has to hold, and a count that skipped comments would reward moving
- explanation out of the file, the opposite of what the house wants.
+ explanation out of the file, the opposite of what we want.
 
  The finding covers the excess, from the first line past the limit to the end of the file, the span every language
  gives in the text rules corpus (#4b337jk, family `long-file`; #7aa7d3y). SwiftLint reports at the last line.
@@ -30,10 +30,10 @@ public struct FileLength: FileRule {
     public let origin = RuleOrigin.swiftLint
     public let upstreamName: String? = "file_length"
 
-    /* The house limit, and the most a project's settings may set: a `max` above it would be an allowance (`RuleConfiguration`). */
+    /* The standard limit, and the most a project's settings may set: a `max` above it would be an allowance (`RuleConfiguration`). */
     public static let maximumLines = 2_000
 
-    /* The limit this run judges by: the house's, or a stricter `max` from the project's settings. */
+    /* The limit this run judges by: the standard one, or a stricter `max` from the project's settings. */
     public let maximum: Int
 
     public init(maximum: Int = FileLength.maximumLines) {

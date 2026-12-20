@@ -296,7 +296,7 @@ public struct Pipeline {
         let scope = try FileScope.resolve(options: options, fileSet: fileSet, workingDirectory: workingDirectory)
         /*
          A `.swift-format` left at or above any file of ours is a finding, whatever phases were asked for: Swift has
-         one house format, and a file still there is one that `Format.sh` or an editor reads and cohere never will.
+         one standard format, and a file still there is one that `Format.sh` or an editor reads and cohere never will.
          It never stops the run (#bj5egnw): types and lint still say what they find, so one run shows the whole
          tree. Only formatting is skipped while it is there, since that is where the two formats pull the same lines
          apart, and the fix record names the skip (`formattingNotChecked`).

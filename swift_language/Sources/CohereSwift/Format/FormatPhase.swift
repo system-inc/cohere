@@ -2,7 +2,8 @@ import Foundation
 import SwiftFormat
 
 /*
- The fix phase's formatting half: swift-format, as a library inside this process, applying the house
+ The fix phase's formatting half: swift-format, as a library inside this process, applying the standard
+
  format (`StandardSwiftFormat`) to every file it is handed, but one its store already holds as formatted
  (`FormatVerdictCache`).
 
@@ -27,7 +28,7 @@ struct FormatPhase {
         var outcomes: [(file: ParsedFile, outcome: Outcome)]
     }
 
-    /* The house format, made fresh for each use, since swift-format's `Configuration` does not cross tasks. A test passes another. */
+    /* The standard format, made fresh for each use, since swift-format's `Configuration` does not cross tasks. A test passes another. */
     var configuration: @Sendable () -> Configuration = { StandardSwiftFormat.configuration }
 
     /*
