@@ -319,6 +319,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/correctness-no-instant-operator"},
 		{Name: "nexus/correctness-no-leaked-number-render"},
 		{Name: "nexus/correctness-no-load-time-import-meta-path"},
+		{Name: "nexus/correctness-no-load-time-work", Arity: rule.OptionArityAt},
 		{Name: "nexus/correctness-no-mock-on-module-namespace"},
 		{Name: "nexus/correctness-no-node-global-on-workerd", Arity: rule.OptionArityAt},
 		{Name: "nexus/correctness-no-nullish-stripping-assertion"},

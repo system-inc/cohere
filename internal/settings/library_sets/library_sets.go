@@ -414,3 +414,28 @@ var Offs = []Off{
 			"Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 }
+
+// On is a rule some library sets turn on at error over the union, declared here because it holds the library's own
+// code to a rule no consumer chain turns on: a promise the library makes to every project that vendors it, which a
+// consumer's chain is not asked to keep. A set loads its rules with no reason beside an on, so Reason is said here.
+type On struct {
+	Rule string
+	// Libraries are the library sets, by `extends` name, that turn the rule on.
+	Libraries []string
+	Reason    string
+}
+
+// Ons are the rules the library sets turn on over the union, each with why, in order.
+var Ons = []On{
+	{
+		Rule: "nexus/correctness-no-load-time-work",
+		Libraries: []string{
+			"cohere:system-inc/nexus",
+			"cohere:system-inc/nexus-project",
+			"cohere:system-inc/structure-library",
+		},
+		Reason: "A Nexus or Structure module does nothing when it loads: its top level only declares, so a program " +
+			"that imports one for a single function pays for that function alone (Kirk, #kxbck69). It holds the " +
+			"libraries' own code, and no consumer chain is asked to hold its own yet.",
+	},
+}

@@ -1,0 +1,21 @@
+{
+    "rule": "nexus/correctness-no-load-time-work",
+    "assertedMessageIds": [
+        "assignment",
+        "await",
+        "branch",
+        "call",
+        "computedKey",
+        "decorator",
+        "exportDefaultCall",
+        "expression",
+        "filledCollection",
+        "globalWrite",
+        "loop",
+        "sideEffectImport",
+        "statement",
+        "staticBlock",
+        "staticField",
+        "try"
+    ]
+}

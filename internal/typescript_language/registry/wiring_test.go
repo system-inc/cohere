@@ -47,8 +47,12 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 	// sets' reasons and departures.
 	//
 	// The last one, @typescript-eslint/no-deprecated, left when its fix waves took every consumer to 0
-	// and cohere:typescript turned it on (#hc1qnze). The map stays, empty, for the next rule that needs it.
-	deliberatelyNotEnabled := map[string]string{}
+	// and cohere:typescript turned it on (#hc1qnze).
+	deliberatelyNotEnabled := map[string]string{
+		"nexus/correctness-no-load-time-work": "On at error only in the sets that judge Nexus, Phi's nexus-project " +
+			"and Structure from their own roots (library_sets.Ons), and named in no consumer set: Kirk asked it of " +
+			"the libraries' own code, and no consumer house yet (#kxbck69).",
+	}
 
 	rules := All()
 	if len(rules) == 0 {

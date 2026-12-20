@@ -71,9 +71,10 @@ func TestEveryOwnRepositoryRowsSetIsALibraryTheGeneratorWrites(test *testing.T) 
 }
 
 // Each library set, loaded as a project extending it alone loads it, turns on exactly its union on the library's
-// own file: every rule at error with the union's options, and nothing more, but each rule an Offs row names for the
-// library, which is off with the row's reason. The loader holds the set's departures to the rules it sets differently
-// from cohere:typescript, so a set that loads at all wrote those right.
+// own file, with each rule an Ons row names for the library in it: every rule at error with the union's options, and
+// nothing more, but each rule an Offs row names for the library, which is off with the row's reason. The loader holds
+// the set's departures to the rules it sets differently from cohere:typescript, so a set that loads at all wrote those
+// right.
 func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 	test.Parallel()
 	names := registry.Names()
@@ -103,6 +104,9 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 		union, unionError := unionOf(library, base.configuration.Resolve(file), resolutions, projectImport)
 		if unionError != nil {
 			test.Fatal(unionError)
+		}
+		if _, onsError := declaredOns(library, union, Ons); onsError != nil {
+			test.Fatal(onsError)
 		}
 		setName := library.SetName()
 		set, loadError := loadChain(scratch, ConsumerChain{Name: setName, Extends: []string{setName}}, names)
@@ -421,6 +425,40 @@ func TestAnOffOfNoRuleOrTwiceFailsByName(test *testing.T) {
 		if offsError == nil || !strings.Contains(offsError.Error(), check.offs[0].Rule) ||
 			!strings.Contains(offsError.Error(), check.want) {
 			test.Errorf("the offs %+v fail with %v, want them named with %q", check.offs, offsError, check.want)
+		}
+	}
+}
+
+// An on puts its rule in the named library's union at error and leaves every other library's alone, and an on of a
+// rule the union already turns on, or two rows turning one rule on in one set, fails the generator by the rule's name.
+func TestAnOnOfARuleAlreadyOnOrTwiceFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "nexus/correctness-no-load-time-work"
+	on := On{Rule: rule, Libraries: []string{Libraries[0].SetName()}, Reason: "a reason"}
+	union := map[string]ruling{}
+	if declared, onsError := declaredOns(Libraries[0], union, []On{on}); onsError != nil ||
+		!slices.Equal(declared, []string{rule}) || !sameSetting(union[rule].setting, settingWritten(test, `"error"`)) {
+		test.Errorf("an on of a rule the set leaves off declares %v, gives it %s, and fails with %v", declared,
+			settingJson(union[rule].setting), onsError)
+	}
+	other := map[string]ruling{}
+	if declared, onsError := declaredOns(Libraries[1], other, []On{on}); onsError != nil || len(declared) != 0 ||
+		len(other) != 0 {
+		test.Errorf("an on naming another library turns %v on in %s, and fails with %v", declared,
+			Libraries[1].SetName(), onsError)
+	}
+	for _, check := range []struct {
+		union map[string]ruling
+		ons   []On
+		want  string
+	}{
+		{map[string]ruling{rule: {}}, []On{on}, "already turns on"},
+		{map[string]ruling{}, []On{on, on}, "two Ons rows"},
+	} {
+		_, onsError := declaredOns(Libraries[0], check.union, check.ons)
+		if onsError == nil || !strings.Contains(onsError.Error(), rule) ||
+			!strings.Contains(onsError.Error(), check.want) {
+			test.Errorf("the ons %+v fail with %v, want them named with %q", check.ons, onsError, check.want)
 		}
 	}
 }

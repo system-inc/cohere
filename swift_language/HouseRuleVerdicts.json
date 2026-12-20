@@ -438,6 +438,12 @@
         "reason": "Swift has no import.meta: a file's path is #filePath or #fileID, a literal the compiler writes in, so it is defined wherever the code runs and nothing reads it at load."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-load-time-work",
+        "verdict": "Compiler",
+        "swiftRule": null,
+        "reason": "A library module's top level holds only declarations: Swift runs top-level statements only in an executable's main.swift, and initializes a global or a static stored property lazily, on its first read."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-mock-on-module-namespace",
         "verdict": "NotApplicable",
         "swiftRule": null,

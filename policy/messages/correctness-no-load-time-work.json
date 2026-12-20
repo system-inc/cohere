@@ -1,0 +1,55 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-load-time-work"
+    },
+    "messages": {
+        "loop": {
+            "text": "A loop at a module's top level runs when the module loads, in every program that imports it, whether or not anything reads what it builds. A Nexus or Structure module only declares: build the table in a function that makes it on first use and keeps it."
+        },
+        "branch": {
+            "text": "An `if` or `switch` at a module's top level runs when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the choice into a function its caller runs."
+        },
+        "try": {
+            "text": "A `try` at a module's top level runs its block when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "statement": {
+            "text": "This statement runs when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "expression": {
+            "text": "An expression statement at a module's top level runs when the module loads, in every program that imports it, and only for what it does to something else. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "assignment": {
+            "text": "An assignment at a module's top level changes a value when the module loads, so what a reader sees depends on which modules happened to load first. A Nexus or Structure module only declares: write the value where it is declared, or make it in a function on first use."
+        },
+        "globalWrite": {
+            "text": "A write to the global object at load puts this module's state on every realm that imports it, before anything asked for it. A Nexus or Structure module only declares: read or make the global's value in a function on its first call."
+        },
+        "await": {
+            "text": "A top-level `await` holds every module that imports this one until it settles, and runs its work at load. A Nexus or Structure module only declares: await inside the function that needs the value."
+        },
+        "staticBlock": {
+            "text": "A class's static block runs when the class is defined, which is when its module loads. A Nexus or Structure module only declares: make what the block makes in a static method on first use."
+        },
+        "staticField": {
+            "text": "A static field whose initializer calls something runs that call when the class is defined, which is when its module loads. A Nexus or Structure module only declares: give the field a literal, or make its value in a static method on first use."
+        },
+        "decorator": {
+            "text": "A decorator runs when its class is defined, which is when its module loads, so a decorated class is work at load however little the decorator does. A Nexus or Structure module only declares: say what the decorator registers where it is used."
+        },
+        "computedKey": {
+            "text": "A computed key that calls runs the call when the module loads, to learn the key. A Nexus or Structure module only declares: write the key as a literal or a constant."
+        },
+        "exportDefaultCall": {
+            "text": "`export default` of a call runs the call when the module loads, in every program that imports it. A Nexus or Structure module only declares: export a function or a class that makes the value when it is called."
+        },
+        "sideEffectImport": {
+            "text": "An import with no bindings, `import '{{specifier}}'`, exists only to run the other module's work when this one loads. A Nexus or Structure module only declares: import what you use from it by name, and call what does the work where it is needed. A stylesheet import is left alone."
+        },
+        "filledCollection": {
+            "text": "A `{{collection}}` filled from anything but a literal array of entries runs that work when the module loads, in every program that imports it. A Nexus or Structure module only declares: write the entries as a literal array, or build the collection in a function on first use and keep it."
+        },
+        "call": {
+            "text": "This call runs when the module loads, in every program that imports it, whether or not anything reads its result. A Nexus or Structure module only declares: make the value in a function on first use and keep it. The calls a declaration may make are Nexus's Schema builders, its Api function constructors, a call whose declared return type is a `DeclarationInterface`, React's `memo`, `forwardRef` and `createContext`, a `Map` or `Set` of literal entries, `Symbol` of a literal, `Object.freeze` of a literal, and a helper whose body only returns its parameter."
+        }
+    }
+}

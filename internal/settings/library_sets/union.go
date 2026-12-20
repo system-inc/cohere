@@ -43,6 +43,8 @@ type Report struct {
 	Ranked []string
 	// Off are the rules an Offs row turns off in this set, sorted.
 	Off []string
+	// On are the rules an Ons row turns on in this set, sorted.
+	On []string
 }
 
 // Build is every library set's file, keyed by its path from the module root and house-formatted, and what each
@@ -52,7 +54,7 @@ func Build(scratch string, registeredNames []string) (map[string][]byte, []Repor
 	if keptByError := consumerLocationsKeptByError(ConsumerLocations, Libraries); keptByError != nil {
 		return nil, nil, keptByError
 	}
-	declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs, Libraries)
+	declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Offs, Ons, Libraries)
 	if declaredError != nil {
 		return nil, nil, declaredError
 	}
@@ -207,6 +209,11 @@ func writeSet(
 	if unionError != nil {
 		return nil, report, unionError
 	}
+	onRules, onsError := declaredOns(library, union, Ons)
+	if onsError != nil {
+		return nil, report, onsError
+	}
+	report.On = onRules
 	offReasons, offsError := declaredOffs(library, union, Offs)
 	if offsError != nil {
 		return nil, report, offsError
@@ -494,13 +501,15 @@ func withSettingOverrides(
 	return overridden, nil
 }
 
-// declaredPerLibraryError fails by name a ProjectImportAllowances, SettingOverrides or Offs row whose library names a
-// set no library writes, that names no source, key, rule or library, or that gives no reason, since a misspelled set
-// would leave the library it meant without its contract, and a declaration with no reason would read as an oversight.
+// declaredPerLibraryError fails by name a ProjectImportAllowances, SettingOverrides, Offs or Ons row whose library
+// names a set no library writes, that names no source, key, rule or library, or that gives no reason, since a
+// misspelled set would leave the library it meant without its contract, and a declaration with no reason would read
+// as an oversight.
 func declaredPerLibraryError(
 	allowances []ProjectImportAllowance,
 	overrides []SettingOverride,
 	offs []Off,
+	ons []On,
 	libraries []Library,
 ) error {
 	written := func(name string) bool {
@@ -539,7 +548,47 @@ func declaredPerLibraryError(
 			}
 		}
 	}
+	for _, on := range ons {
+		// Go whitespace: a reason this table holds, which no JavaScript tool reads.
+		if on.Rule == "" || len(on.Libraries) == 0 || text.TrimWhitespace(on.Reason) == "" {
+			return fmt.Errorf("library_sets: the on of %q names no rule or no library set, or gives no reason", on.Rule)
+		}
+		for _, name := range on.Libraries {
+			if !written(name) {
+				return fmt.Errorf("library_sets: the on of %s names %s, a set no library in Libraries writes",
+					on.Rule, name)
+			}
+		}
+	}
 	return nil
+}
+
+// declaredOns puts each rule an Ons row turns on in library's set into its union, at error with no options, and
+// answers their names, sorted. An on of a rule the union already turns on would decide nothing, and two rows turning
+// one rule on would read as two reasons for one setting, so each fails the generator by name.
+//
+// Mutates: union gains each rule an Ons row turns on for library
+func declaredOns(library Library, union map[string]ruling, ons []On) ([]string, error) {
+	var declared []string
+	for _, on := range ons {
+		if !slices.Contains(on.Libraries, library.SetName()) {
+			continue
+		}
+		if slices.Contains(declared, on.Rule) {
+			return nil, fmt.Errorf("library_sets: %s: two Ons rows turn %s on", library.SetFile, on.Rule)
+		}
+		if _, alreadyOn := union[on.Rule]; alreadyOn {
+			return nil, fmt.Errorf("library_sets: %s: the on of %s names a rule the set already turns on",
+				library.SetFile, on.Rule)
+		}
+		union[on.Rule] = ruling{
+			setting:   settings.RuleSetting{Severity: settings.SeverityError},
+			enabledBy: []string{"its Ons row"},
+		}
+		declared = append(declared, on.Rule)
+	}
+	slices.Sort(declared)
+	return declared, nil
 }
 
 // declaredOffs is the reason for each rule an Offs row turns off in library's set. An off of a rule the union does
