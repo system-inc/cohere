@@ -249,3 +249,136 @@ func globalConstraintUnionFlips(test *testing.T, script string, wrap func(union 
 		}
 	}
 }
+
+// TestASecondOwnerOfAKeyReachesItsMint: a mapped brand's key is minted in the module exporting the alias that names it
+// with no alias its module reaches having keys strictly inside its own (#9crvbxd), and a second such alias in another
+// module makes the key minted nowhere. That alias sits in a file the mint never imports, so no import closure carries
+// it. EmailAddressValidation.ts mints its format, admitted; then a second owner appears, as a new file, as a file
+// whose reference already reads ValidatedType through a barrel the barrel's edit makes the real one, or as a larger
+// alias whose module stops reaching the email format's when a barrel between them is edited, and the warm run, keyed
+// on the run before, must refuse the mint exactly as a cold run does.
+func TestASecondOwnerOfAKeyReachesItsMint(test *testing.T) {
+	test.Parallel()
+	second := "import type { ValidatedType } from './Barrel';\n" +
+		"export type MineType = ValidatedType<string, 'EmailAddress'>;\n"
+	for name, fixture := range map[string]struct {
+		before map[string]string
+		after  map[string]string
+	}{
+		"a new file": {
+			after: map[string]string{"Second.ts": "import type { ValidatedType } from './Validated';\n" +
+				"export type MineType = ValidatedType<string, 'EmailAddress'>;\n"},
+		},
+		"a barrel between an alias and ValidatedType": {
+			before: map[string]string{
+				"Second.ts": second,
+				"Barrel.ts": "export { slugFrom } from './Validated';\n" +
+					"export type ValidatedType<Base, Validation> = Base & { readonly validation?: Validation };\n",
+			},
+			after: map[string]string{
+				"Barrel.ts": "export { slugFrom } from './Validated';\n" +
+					"export type { ValidatedType } from './Validated';\n",
+			},
+		},
+		// A larger alias takes nothing from EmailAddressType once its module no longer reaches the email format's.
+		"an import between two owners, through a barrel, removed": {
+			before: map[string]string{
+				"Larger.ts": "import type { ValidatedType } from './Validated';\n" +
+					"import { emailAddressFrom } from './Mid';\n" +
+					"export type LargerType = ValidatedType<string, 'EmailAddress' | 'Junk'>;\n" +
+					"export const larger = emailAddressFrom;\n",
+				"Mid.ts": "export { emailAddressFrom } from './EmailAddressValidation';\n",
+			},
+			after: map[string]string{
+				"Mid.ts": "export const emailAddressFrom = (raw: string): string | undefined => raw;\n",
+			},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			secondOwnerFlips(test, fixture.before, fixture.after)
+		})
+	}
+}
+
+// secondOwnerFlips is TestASecondOwnerOfAKeyReachesItsMint over a project holding before, then after written over it.
+func secondOwnerFlips(test *testing.T, before map[string]string, after map[string]string) {
+	test.Helper()
+	var subject *rule.Entry
+	for _, registered := range registry.All() {
+		if registered.Name == "adamic/no-unchecked-cast" {
+			found := registered
+			subject = &found
+		}
+	}
+	if subject == nil || !subject.HasProgramFingerprint {
+		test.Fatal("adamic/no-unchecked-cast is not registered with a program fingerprint, so this proves nothing")
+	}
+	files := map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"Validated.ts": "export type ValidatedType<\n" +
+			"  Base,\n" +
+			"  Validation extends 'EmailAddress' | 'Slug' | 'Junk',\n" +
+			"> = Base & {\n" +
+			"  readonly [Key in Validation]: undefined;\n" +
+			"};\n" +
+			"export function slugFrom(raw: string): ValidatedType<string, 'Slug'> | undefined {\n" +
+			"  return raw.length > 0 ? (raw as unknown as ValidatedType<string, 'Slug'>) : undefined;\n" +
+			"}\n",
+		"EmailAddressValidation.ts": "import type { ValidatedType } from './Validated';\n" +
+			"export type EmailAddressType = ValidatedType<string, 'EmailAddress'>;\n" +
+			"export function emailAddressFrom(raw: string): EmailAddressType | undefined {\n" +
+			"  return raw.includes(\"@\") ? (raw as unknown as EmailAddressType) : undefined;\n" +
+			"}\n",
+		"Reader.ts": "export const label: string = \"reader\";\n",
+	}
+	for name, source := range before {
+		files[name] = source
+	}
+	root := writeProject(test, files)
+	rules := append(findingsReuseRules(test), *subject)
+
+	cold, recorded := walkAndRecord(test, root, rules, nil)
+	for _, diagnostic := range cold.Diagnostics {
+		if diagnostic.RuleName == subject.Name {
+			test.Fatalf("the mint was refused before the second owner came, so its refusal after proves nothing: %v",
+				diagnosticKeys(cold.Diagnostics))
+		}
+	}
+	recordedMint := false
+	for _, entry := range recorded.Entries {
+		if filepath.Base(entry.Path) == "EmailAddressValidation.ts" {
+			for _, name := range entry.DerivedRules {
+				recordedMint = recordedMint || name == subject.Name
+			}
+		}
+	}
+	if !recordedMint {
+		test.Fatal("EmailAddressValidation.ts was not recorded with the rule, so a stale replay is untested here")
+	}
+
+	for name, source := range after {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(source), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	warm, _ := walkAndRecord(test, root, rules, recorded)
+	truth := plainWalk(test, root, rules)
+
+	refused := false
+	for _, diagnostic := range truth.Diagnostics {
+		if filepath.Base(diagnostic.SourceFile.FileName().AsString()) == "EmailAddressValidation.ts" &&
+			diagnostic.Message.Id == "brandKeyOwnedByManyModules" {
+			refused = true
+		}
+	}
+	if !refused {
+		test.Fatalf("a cold run with the second owner doesn't refuse the mint, so the fixture proves nothing: %v",
+			diagnosticKeys(truth.Diagnostics))
+	}
+	if !reflect.DeepEqual(diagnosticKeys(warm.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+		test.Errorf("a warm run after a second module came to own the format's key differs from a cold run, so the "+
+			"mint's admission replayed:\n warm %v\n cold %v",
+			diagnosticKeys(warm.Diagnostics), diagnosticKeys(truth.Diagnostics))
+	}
+}

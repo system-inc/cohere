@@ -15,6 +15,15 @@
         "brandKeyDeclaredInManyModules": {
             "text": "'{{source}}' can't be minted as the brand '{{target}}' here: its phantom key '{{key}}' is declared as a brand member in more than one module, {{modules}}, and a brand is structural, so a value minted in any of them carries the key and no one module seals it. Keep the key's one declaration in the module that mints the brand, and give every other brand a key of its own."
         },
+        "brandKeyMintedOutsideItsOwner": {
+            "text": "'{{source}}' can't be minted as the brand '{{target}}' here: the cast adds the key '{{key}}', which only {{module}} mints, the module exporting the type that owns '{{key}}', one no narrower type naming it is built under, so every value carrying it came through that module's own check. Cast from a value that already carries '{{key}}', one that module's function validated and minted, so this cast adds only keys this module owns."
+        },
+        "brandKeyOwnedByManyModules": {
+            "text": "'{{source}}' can't be minted as the brand '{{target}}' here: the cast adds the key '{{key}}', and more than one module, {{modules}}, exports a type owning '{{key}}', since a narrower type takes a key from a larger one only when the larger one's module imports it, so no one module mints it. Keep one such type, in the module that validates the value and mints it."
+        },
+        "brandTypeSharesItsKey": {
+            "text": "'{{alias}}' owns the key '{{key}}' beside a type in another module: {{modules}} each export a type owning '{{key}}', since a narrower type takes a key from a larger one only when the larger one's module imports it, so no module mints it and every cast adding it is refused. Keep one owner, in the module that validates the value and mints it: remove the others, give each a key of its own, or have a larger format's module import the narrower one it is built on."
+        },
         "uncheckedDowncast": {
             "text": "'{{source}}' can't be cast to '{{target}}' here: this program runs on tsc, which emits no runtime check behind a cast, so nothing confirms the value is '{{target}}' and every use after it inherits the guess. Narrow it with a type guard instead, a typeof, instanceof or discriminant test the checker narrows on, as `if (typeof value === 'string')` or `if (shape.kind === 'Circle')`, and use the value inside it with no cast."
         },

@@ -127,7 +127,8 @@ export const ipAddressOf = (address: ValidatedType<string, 'IpAddress' | 'IpV4Ad
 // TestCastsThatAreNoMintOfAMappedBrandKeepTheirRefusal: a cast is a mint of the mapped brand only when every phantom
 // member of its target was made by the alias's own mapped type, the alias keeps every member required and readonly,
 // its keys are a finite union of string literals, none named like the base's own, and the cast sits in the alias's
-// module. Every other cast keeps its refusal, by the plain message or the one naming the alias's module.
+// module. Every other cast keeps its refusal, by the plain message, the one naming the alias's module, or the one
+// naming the module that owns the key it adds.
 func TestCastsThatAreNoMintOfAMappedBrandKeepTheirRefusal(test *testing.T) {
 	test.Parallel()
 	inValidated := func(cast string) string {
@@ -274,19 +275,21 @@ export const forged = (raw: string) => raw as unknown as Wrapped<'EmailAddress'>
 			spans:   []string{emailAddressValidatedMint, ipAddressValidatedMint},
 			finding: "uncheckedCast",
 		},
+		// No alias names IpAddress, so only the mapped alias's module mints it.
 		"the brand cast in another module": {
 			under: "Case.ts",
 			source: `import type { ValidatedType } from './Validated.ts';
-export const forged = (raw: string) => raw as unknown as ValidatedType<string, 'EmailAddress'>;`,
-			spans:   []string{emailAddressValidatedMint},
+export const forged = (raw: string) => raw as unknown as ValidatedType<string, 'IpAddress'>;`,
+			spans:   []string{ipAddressValidatedMint},
 			finding: "brandMintOutsideItsModule",
 		},
+		// EmailAddressType, exported from Validated.ts, owns EmailAddress there (#9crvbxd).
 		"an instantiation alias cast in another module": {
 			under: "Case.ts",
 			source: `import type { EmailAddressType } from './Validated.ts';
 export const forged = (raw: string) => raw as unknown as EmailAddressType;`,
 			spans:   []string{"raw as unknown as EmailAddressType"},
-			finding: "brandMintOutsideItsModule",
+			finding: "brandKeyMintedOutsideItsOwner",
 		},
 		"an instantiation alias declared in another module": {
 			under: "Case.ts",
@@ -294,7 +297,7 @@ export const forged = (raw: string) => raw as unknown as EmailAddressType;`,
 type MineType = ValidatedType<string, 'EmailAddress'>;
 export const forged = (raw: string) => raw as unknown as MineType;`,
 			spans:   []string{"raw as unknown as MineType"},
-			finding: "brandMintOutsideItsModule",
+			finding: "brandKeyMintedOutsideItsOwner",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -311,8 +314,11 @@ export const forged = (raw: string) => raw as unknown as MineType;`,
 			for _, span := range fixture.spans {
 				expectNoMintAt(test, fixture.source, result, span)
 			}
-			if fixture.finding == "brandMintOutsideItsModule" {
+			switch fixture.finding {
+			case "brandMintOutsideItsModule":
 				expectDescriptionSays(test, result, "only in the module that declares it, ./Validated.ts,")
+			case "brandKeyMintedOutsideItsOwner":
+				expectDescriptionSays(test, result, "adds the key 'EmailAddress', which only ./Validated.ts mints")
 			}
 		})
 	}
