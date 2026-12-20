@@ -1438,7 +1438,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 356,
+        "rulesOn": 357,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2449,7 +2449,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 359,
+        "rulesOn": 360,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
