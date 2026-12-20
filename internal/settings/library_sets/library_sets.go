@@ -423,4 +423,38 @@ var Offs = []Off{
 			"Nexus's own tree reads none of; the wave turns the rule on here once Nexus reads 0, in the change " +
 			"renaming the last.",
 	},
+	{
+		Rule:      "nexus/correctness-no-load-time-work",
+		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
+		Reason: "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements " +
+			"that do work at its top level to 0: Nexus's mains, links and preloads are started from its own code, " +
+			"which no package.json names, and both libraries keep statements in modules and in tests not yet named " +
+			"`.Test`. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings file, so the " +
+			"debt is said here; Phi's nexus-project reads 0 and has it on.",
+	},
+}
+
+// On is a rule some library sets turn on at error over the union, declared here because it holds the library's own
+// code to a rule no consumer chain turns on: a promise the library makes to every project that vendors it, which a
+// consumer's chain is not asked to keep. A set loads its rules with no reason beside an on, so Reason is said here.
+type On struct {
+	Rule string
+	// Libraries are the library sets, by `extends` name, that turn the rule on.
+	Libraries []string
+	Reason    string
+}
+
+// Ons are the rules the library sets turn on over the union, each with why, in order.
+var Ons = []On{
+	{
+		Rule: "nexus/correctness-no-load-time-work",
+		Libraries: []string{
+			"cohere:system-inc/nexus",
+			"cohere:system-inc/nexus-project",
+			"cohere:system-inc/structure-library",
+		},
+		Reason: "A Nexus or Structure module does nothing when it loads: its top level declares and runs no " +
+			"statement, so importing one for a single function starts nothing else (Kirk, #kxbck69). It holds the " +
+			"libraries' own code, and no consumer chain is asked to hold its own yet.",
+	},
 }

@@ -1,0 +1,34 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-load-time-work"
+    },
+    "messages": {
+        "loop": {
+            "text": "A loop at a module's top level runs when the module loads, in every program that imports it, whether or not anything reads what it builds. A Nexus or Structure module only declares: build the table in a function that makes it on first use and keeps it."
+        },
+        "branch": {
+            "text": "An `if` or `switch` at a module's top level runs when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the choice into a function its caller runs."
+        },
+        "try": {
+            "text": "A `try` at a module's top level runs its block when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "statement": {
+            "text": "This statement runs when the module loads, in every program that imports it. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "expression": {
+            "text": "An expression statement at a module's top level runs when the module loads, in every program that imports it, and only for what it does to something else. A Nexus or Structure module only declares: move the work into a function its caller runs."
+        },
+        "write": {
+            "text": "A write at a module's top level, as a statement or inside a declaration's value, changes something when the module loads, so what a reader sees depends on which modules happened to load first. A Nexus or Structure module only declares: write the value where it is declared, or make it in a function on first use."
+        },
+        "await": {
+            "text": "A top-level `await` holds every module that imports this one until it settles, and runs its work at load. A Nexus or Structure module only declares: await inside the function that needs the value."
+        },
+        "staticBlock": {
+            "text": "A class's static block runs when the class is defined, which is when its module loads. A Nexus or Structure module only declares: make what the block makes in a static method on first use."
+        },
+        "sideEffectImport": {
+            "text": "An import with no bindings, `import '{{specifier}}'`, exists only to run the other module's work when this one loads. A Nexus or Structure module only declares: import what you use from it by name, and call what does the work where it is needed. A stylesheet import is left alone, and so is this one in an entry a package.json, a framework or a runner starts."
+        }
+    }
+}

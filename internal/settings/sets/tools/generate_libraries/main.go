@@ -70,6 +70,9 @@ func main() {
 	}
 	for _, report := range reports {
 		say("%s: %d rules on, %d written over cohere:typescript\n", report.SetFile, report.RulesOn, report.Written)
+		if len(report.On) > 0 {
+			say("  on by Ons, each with its reason:\n    %s\n", strings.Join(report.On, "\n    "))
+		}
 		if len(report.Off) > 0 {
 			say("  off by Offs, each with its reason:\n    %s\n", strings.Join(report.Off, "\n    "))
 		}
