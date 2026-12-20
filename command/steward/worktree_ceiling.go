@@ -132,8 +132,8 @@ func markWorktree(path string, marker string) error {
 // found by the nearest folder above it whose name opens with worktreePrefix and that holds a `.git` file. The verbs a
 // hand runs inside its worktree call it first, test, build, vet, exec, verify --fast and submit, so a tree a hand only
 // reads or tests in keeps from reading as idle. main itself calls nothing before it chooses a verb, so a release
-// starts with nothing run ahead of it (TestNothingRunsBeforeAReleaseThatChangesWhatItBuildsWith). It says nothing and fails nothing: a marker it can't write leaves the worktree
-// to read as git last touched it.
+// starts with nothing run ahead of it (TestNothingRunsBeforeAReleaseThatChangesWhatItBuildsWith). It says nothing
+// and fails nothing: a marker it can't write leaves the worktree to read as git last touched it.
 func markStewardActive() {
 	directory, workingDirectoryError := os.Getwd()
 	if workingDirectoryError != nil {
