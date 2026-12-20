@@ -36,6 +36,10 @@ const redundantMemoizationReact = `declare module 'react' {
     export function useCallback<T extends Function>(callback: T, dependencies: readonly unknown[]): T;
     export function memo<T>(component: T): T;
     export function useEffect(effect: () => void, dependencies?: readonly unknown[]): void;
+    export interface Context<T> {
+        Provider: (properties: { value: T; children?: unknown }) => null;
+    }
+    export function createContext<T>(value: T): Context<T>;
     const React: {
         useState: typeof useState;
         useMemo: typeof useMemo;
@@ -441,6 +445,40 @@ export function Ticker(properties: { first: number; onTick: (values: number[]) =
 			rule.CompilationUndecidedNotePrefix + "3:20 unwrapped, `values` would be made during render and is " +
 				"read as a dependency of `useEffect`": 1,
 		},
+	},
+	{
+		// Upstream: Identical, but unwrapped, `value` is an object made during render that a provider's `value`
+		// attribute reads, which react/jsx-no-constructed-context-values reports unless its own wrap reads Identical.
+		name: "an unwrap that would leave a construction a provider's value reads",
+		source: `import { createContext, useMemo } from 'react';
+const ThemeContext = createContext<{ theme: string } | null>(null);
+export function Shell(properties: { theme: string; children?: unknown }) {
+    const value = useMemo(() => ({ theme: properties.theme }), [properties.theme]);
+    return <ThemeContext.Provider value={value}>{properties.children}</ThemeContext.Provider>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:19 unwrapped, `value` would be made during render and is " +
+				"read as a `value` attribute": 1,
+		},
+	},
+	{
+		// Upstream: Identical. A string a provider's value reads is the same value when it is equal, so it is fixed.
+		name: "a primitive a provider's value reads",
+		source: `import { createContext, useMemo } from 'react';
+const ThemeContext = createContext<string>('');
+export function Shell(properties: { theme: string; children?: unknown }) {
+    const theme = useMemo(() => properties.theme.toUpperCase(), [properties.theme]);
+    return <ThemeContext.Provider value={theme}>{properties.children}</ThemeContext.Provider>;
+}
+`,
+		fixed: `import { createContext } from 'react';
+const ThemeContext = createContext<string>('');
+export function Shell(properties: { theme: string; children?: unknown }) {
+    const theme = properties.theme.toUpperCase();
+    return <ThemeContext.Provider value={theme}>{properties.children}</ThemeContext.Provider>;
+}
+`,
 	},
 	{
 		// Upstream: Identical. A number another hook depends on is the same value when it is equal, so it is fixed.
