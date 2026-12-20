@@ -131,7 +131,7 @@ func TestAMoveLinksItsNewPinAndAnUnlinkedOldOneIsRetiredOnceOld(test *testing.T)
 }
 
 // A shared checkout whose head isn't its pin, as one at the pin's path moved by hand would be, is never linked: the
-// next move retires it, says so, and makes it again at the pin.
+// next move makes it again beside it, swaps it in, says so, and retires the old one.
 func TestASharedCheckoutAtAnotherCommitIsMadeAgain(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -149,7 +149,10 @@ func TestASharedCheckoutAtAnotherCommitIsMadeAgain(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("moving the worktree exited %d:\n%s", code, standardError)
 	}
-	if !strings.Contains(standardError, "not its pin "+shortCommit(pin)+", so it is retired and made again") {
+	if !strings.Contains(
+		standardError,
+		"not its pin "+shortCommit(pin)+", so it is made again beside it and swapped in",
+	) {
 		test.Errorf("the move doesn't say the shared checkout was at another commit:\n%s", standardError)
 	}
 	fixture.sharedAt(path, pin)
@@ -227,5 +230,110 @@ func makeWritable(test *testing.T, folder string) {
 	})
 	if walkError != nil {
 		test.Fatal(walkError)
+	}
+}
+
+// A pin a worktree still links is never retired, however old (#51bjpvt, review must 1): a worktree links the pin of
+// its day, main moves the pin, and another worktree made at the new pin sweeps the shared folder. The old pin, three
+// hours untouched, stays while the first worktree links it.
+func TestALinkedPinIsNeverRetiredHoweverOld(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	_, upstream := fixture.pinLibraryFrom()
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("tools")
+	tools := fixture.namedWorktreePath("tools")
+	old := fixture.git(tools, "rev-parse", "HEAD:library")
+	threeHoursAgo := time.Now().Add(-3 * time.Hour)
+	if changeTimesError := os.Chtimes(filepath.Join(fixture.shared, "library", old), threeHoursAgo,
+		threeHoursAgo); changeTimesError != nil {
+		test.Fatal(changeTimesError)
+	}
+	fixture.commit(upstream, "third.txt")
+	pin := fixture.git(upstream, "rev-parse", "HEAD")
+	fixture.git(fixture.repository, "update-index", "--cacheinfo", "160000,"+pin+",library")
+	fixture.git(fixture.repository, "commit", "-q", "-m", "pin library's third commit")
+	fixture.land()
+	fixture.makeNamedWorktrees("other")
+	fixture.sharedAt(fixture.namedWorktreePath("other"), pin)
+	fixture.sharedAt(tools, old)
+}
+
+// A shared checkout is linked only when git sees nothing changed in it and its head can be read (review must 2): a
+// file changed by hand under the right head, a file made writable inside its read-only folder, and a .git a crash
+// broke are each found by the next move, which makes the checkout again beside it, swaps it in, and leaves every
+// file read-only and every file's content the pin's.
+func TestASharedCheckoutChangedUnderItsHeadIsMadeAgain(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name   string
+		change func(test *testing.T, shared string)
+		said   string
+	}{
+		{"a file changed under the right head", func(test *testing.T, shared string) {
+			makeWritable(test, shared)
+			writeFixtureFile(test, filepath.Join(shared, "second.txt"), "changed by hand\n")
+		}, "holds files git sees changed or added"},
+		{"a file made writable in a read-only folder", func(test *testing.T, shared string) {
+			if chmodError := os.Chmod(filepath.Join(shared, "second.txt"), 0o644); chmodError != nil {
+				test.Fatal(chmodError)
+			}
+		}, ""},
+		{"a broken .git", func(test *testing.T, shared string) {
+			makeWritable(test, shared)
+			writeFixtureFile(test, filepath.Join(shared, ".git"), "gitdir: /nowhere\n")
+		}, "has a head that can't be read"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newRepositoryFixture(test)
+			fixture.pinLibrary()
+			fixture.withOrigin()
+			fixture.makeNamedWorktrees("tools")
+			path := fixture.namedWorktreePath("tools")
+			pin := fixture.git(path, "rev-parse", "HEAD:library")
+			shared := fixture.sharedAt(path, pin)
+			original, readError := os.ReadFile(filepath.Join(shared, "second.txt"))
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			row.change(test, shared)
+			_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+			if code != 0 {
+				test.Fatalf("moving the worktree exited %d:\n%s", code, standardError)
+			}
+			if row.said != "" && !strings.Contains(standardError, row.said) {
+				test.Errorf("the move doesn't say %q:\n%s", row.said, standardError)
+			}
+			fixture.sharedAt(path, pin)
+			if now, nowError := os.ReadFile(filepath.Join(shared, "second.txt")); nowError != nil ||
+				string(now) != string(original) {
+				test.Errorf("the shared second.txt holds %q (%v), want the pin's %q", now, nowError, original)
+			}
+		})
+	}
+}
+
+// A worktree whose submodule is a link reads clean to git (review must 3): the gitlink is marked skip-worktree, so
+// `git status` exits 0 and says nothing of it, and `git commit -a` of a change beside it records the gitlink as the
+// commit held it, a submodule at its pin, never a link. A copy of its own clears the mark.
+func TestALinkedSubmoduleReadsCleanToGitAndCommitAllKeepsItsGitlink(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("tools")
+	path := fixture.namedWorktreePath("tools")
+	pin := fixture.git(path, "rev-parse", "HEAD:library")
+	if status := fixture.git(path, "status", "--porcelain"); status != "" {
+		test.Errorf("git status of a linked worktree says %q, want nothing", status)
+	}
+	writeFixtureFile(test, filepath.Join(path, "base.txt"), "changed beside the link\n")
+	fixture.git(path, "commit", "-q", "-a", "-m", "a change beside the link")
+	if entry := fixture.git(path, "ls-tree", "HEAD", "library"); !strings.HasPrefix(entry, "160000 commit "+pin) {
+		test.Errorf("commit -a recorded the library as %q, want the gitlink 160000 at %s", entry, pin)
+	}
+	if marked := fixture.git(path, "ls-files", "-v", "library"); !strings.HasPrefix(marked, "S ") {
+		test.Errorf("the linked gitlink reads %q in the index, want it marked skip-worktree (S)", marked)
 	}
 }

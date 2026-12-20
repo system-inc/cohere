@@ -221,7 +221,9 @@ Work starts in a worktree from `go run ./command/steward worktree <name>`, which
 TypeScript fork is a link to one read-only checkout of the pin its own gitlink names, shared by every
 worktree, under `~/Library/Caches/cohere/typescript_go/<pin>` (`COHERE_DEV_SHARED_SUBMODULES` moves the
 folder), so a worktree costs cohere's own files, not the fork's 70,000 again (#51bjpvt). A shared checkout
-whose head isn't its pin is made again, never linked, and one no worktree links is retired after an hour.
+whose head isn't its pin, or in which git sees a change, is made again beside it and swapped in, never linked;
+one no worktree has linked for an hour is retired. The link's gitlink is marked skip-worktree, so `git status`
+reads clean and `git commit -a` keeps the gitlink.
 `--with-typescript` gives a worktree a writable copy of its own, for a change to the fork; a move without
 it takes a clean copy back to the shared one. After that it moves the same worktree to `origin/main` with
 `git switch`, refusing one with changes or commits `origin/main` does not hold, so the files that didn't change keep

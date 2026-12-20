@@ -548,6 +548,9 @@ func copySubmodules(mainCheckout string, worktree string, own bool) error {
 		if copyError := copyWorktreeSubmodule(repository, worktree, link, own); copyError != nil {
 			return copyError
 		}
+		if markError := markLinkedSubmodule(worktree, link); markError != nil {
+			return markError
+		}
 	}
 	return nil
 }
