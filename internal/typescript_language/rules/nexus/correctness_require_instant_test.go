@@ -195,6 +195,36 @@ func TestCorrectnessRequireInstantWritesTheImportOnce(test *testing.T) {
 		"[Instant.fromMillisecondsSinceUnixEpoch(0), Instant.fromMillisecondsSinceUnixEpoch(1)];\n")
 }
 
+// instantOwnGlobalsTsconfig is a project with no default library, whose globals are its own declaration file's.
+var instantOwnGlobalsTsconfig = strings.Replace(instantTsconfig, `"lib": ["ES2022"],`, `"noLib": true,`, 1)
+
+// instantOwnGlobals declares, in the project's own declaration file, the globals the compiler needs and a `Date`, a
+// `NaN`, an `Infinity` and a `Number` of the default library's shape, none of them the default library's.
+const instantOwnGlobals = `interface Array<T> { length: number; [index: number]: T; }
+interface Boolean {}
+interface CallableFunction {}
+interface Function {}
+interface IArguments {}
+interface NewableFunction {}
+interface Object {}
+interface RegExp {}
+interface String {}
+interface Number {}
+interface NumberConstructor { readonly NaN: number; }
+declare var Number: NumberConstructor;
+interface Date { getTime(): number; }
+interface DateConstructor { new (value: number): Date; }
+declare var Date: DateConstructor;
+declare var NaN: number;
+declare var Infinity: number;
+`
+
+// instantOwnGlobalsFiles are the files that make a program's globals its own instead of the default library's.
+var instantOwnGlobalsFiles = map[string]string{
+	"tsconfig.json":       instantOwnGlobalsTsconfig,
+	"source/globals.d.ts": instantOwnGlobals,
+}
+
 // instantUnfixedCase is one making the rule reports with no fix, in a file at subject, under the note that says why
 // where there is one.
 type instantUnfixedCase struct {
@@ -221,6 +251,20 @@ func instantUnfixedCases() []instantUnfixedCase {
 			wantIds: []string{"instant"}},
 		{name: "a local named Infinity", source: "const Infinity = 0;\nexport const made = new Date(-Infinity);\n",
 			wantIds: []string{"instant"}},
+		{name: "a NaN imported from a declaration file",
+			source:  "import { NaN } from './Numbers';\nexport const made = new Date(NaN);\n",
+			others:  map[string]string{"source/orders/Numbers.d.ts": "export declare const NaN: number;\n"},
+			wantIds: []string{"instant"}},
+		{name: "an Infinity imported from a declaration file",
+			source:  "import { Infinity } from './Numbers';\nexport const made = new Date(Infinity);\n",
+			others:  map[string]string{"source/orders/Numbers.d.ts": "export declare const Infinity: number;\n"},
+			wantIds: []string{"instant"}},
+		{name: "a global NaN no default library declares", source: "export const made = new Date(NaN);\n",
+			others: instantOwnGlobalsFiles, wantIds: []string{"instant"}},
+		{name: "a global Infinity no default library declares", source: "export const made = new Date(Infinity);\n",
+			others: instantOwnGlobalsFiles, wantIds: []string{"instant"}},
+		{name: "a Number.NaN no default library declares", source: "export const made = new Date(Number.NaN);\n",
+			others: instantOwnGlobalsFiles, wantIds: []string{"instant"}},
 		{name: "NaN off a Number declared here",
 			source:  "const Number = { NaN: 0 };\nexport const made = new Date(Number.NaN);\n",
 			wantIds: []string{"instant"}},
