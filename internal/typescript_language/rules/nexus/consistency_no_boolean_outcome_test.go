@@ -154,7 +154,7 @@ func TestConsistencyNoBooleanOutcomeHoldsGeneratedFilesToTheRule(test *testing.T
 
 // A declaration file the house writes is the house's. A real run never lints a file under node_modules, so
 // a check that counted every declaration file as a dependency's would only ever silence one of these.
-func TestConsistencyNoBooleanOutcomeJudgesAHouseDeclarationFile(test *testing.T) {
+func TestConsistencyNoBooleanOutcomeJudgesAProjectsOwnDeclarationFile(test *testing.T) {
 	test.Parallel()
 	result := rule_testing.Run(test, ConsistencyNoBooleanOutcome, "/repository/source/Lookup.d.ts",
 		"export interface LookupResult {\n    success: boolean;\n    error: string;\n}\n")

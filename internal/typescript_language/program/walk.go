@@ -132,9 +132,9 @@ func newRuleNameCatalog(registered []string, configurationKeys []string, aliases
 	return catalog
 }
 
-// housePlugins are the plugins that are ours, whose every rule cohere runs, so a name under one that
+// ownPlugins are the plugins that are ours, whose every rule cohere runs, so a name under one that
 // cohere doesn't know is a typo or a stale prefix rather than a rule it hasn't ported.
-var housePlugins = map[string]bool{"adamic": true, "base": true, "cohere-go": true, "nexus": true, "structure": true}
+var ownPlugins = map[string]bool{"adamic": true, "base": true, "cohere-go": true, "nexus": true, "structure": true}
 
 // reportUnknownRuleReferences reports every rule name a disable or enable comment wrote that can only
 // be a mistake, the way ESLint does: rule id the unknown name, anchored on the whole comment, message
@@ -168,7 +168,7 @@ func reportUnknownRuleReferences(sourceFile *ast.SourceFile, directives *suppres
 			continue
 		}
 		plugin := pluginOf(reference.Name)
-		if plugin == "" && rule.IsEslintCoreRule(reference.Name) || plugin != "" && !housePlugins[plugin] {
+		if plugin == "" && rule.IsEslintCoreRule(reference.Name) || plugin != "" && !ownPlugins[plugin] {
 			unrun[reference.Name]++
 			continue
 		}

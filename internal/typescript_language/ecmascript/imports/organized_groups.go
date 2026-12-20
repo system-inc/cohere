@@ -18,7 +18,7 @@ const (
 // The order is Kirk's (#76rs2g8): a reader writing an import knows its heading from the line being typed, with
 // nothing to count or classify. Base and Structure share the fourth place, since a tree is built on one or the other,
 // and each is rendered only when the program declares its alias. A program's other aliases get headings of their own
-// between Project and Local, which HouseAliases.Headings places.
+// between Project and Local, which PathAliases.Headings places.
 var OrganizedGroupOrder = []string{
 	PlatformHeading,
 	ThirdPartyHeading,
