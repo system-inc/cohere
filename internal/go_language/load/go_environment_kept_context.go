@@ -33,13 +33,16 @@ const contextFormatVersion = "go-list-context-1"
 //     target, `CGO_ENABLED` and the architecture levels as given, which go's architecture tags read from the process
 //     alone (internal/buildcfg), never from the go env file, `GOMIPS`, `GOPPC64`, `GORISCV64` and `GOWASM` among them;
 //   - the bytes of the go env file the answer names (`GOENV`) and of the toolchain's `go.env`, either of which can set
-//     the target, an architecture level or an experiment with no variable in the process;
+//     the target, an architecture level or an experiment with no variable in the process, and none is kept when either
+//     path is relative, which go reads against the workspace (contextFile);
 //   - the go `PATH` finds, the one the command starts, and the toolchain's own `bin/go`, each resolved through its
 //     links, with its size and modification time, so a toolchain rebuilt in place keys apart.
 //
 // `HOME` is not in it: go reads it only for where the go env file, the build cache and `GOPATH` default to, the
-// template prints none of those paths, and the go env file's bytes are in the key. None is kept under an overlay, which
-// can replace a file go reads, nor with `GOFIPS140` on, which adds a build tag and the lister doubts anyway.
+// template prints none of those paths, and the go env file's bytes are in the key, at the path go env answers each
+// run. The test's contextKeyNames judges every variable go documents, in the key or left out and why. None is kept
+// under an overlay, which can replace a file go reads, nor with `GOFIPS140` on, which adds a build tag and the lister
+// doubts anyway.
 func contextKey(given []string, goFlags []string, cgoEnabled string, answer map[string]string) ([sha256.Size]byte,
 	bool) {
 	goRoot := answer["GOROOT"]
@@ -97,10 +100,14 @@ func contextVariables(given []string) map[string]string {
 }
 
 // contextFile is file's bytes as contextKey holds them, a word for none when file is not named, is `off` or is not
-// there, and false when it could not be read.
+// there, and false when it could not be read or is relative: go reads a relative file against its working directory,
+// the workspace, which the key holds nothing of, and this would read the one under cohere's own.
 func contextFile(file string) (string, bool) {
 	if file == "" || file == "off" {
 		return "no file", true
+	}
+	if !filepath.IsAbs(file) {
+		return "", false
 	}
 	contents, readError := os.ReadFile(file)
 	if errors.Is(readError, fs.ErrNotExist) {
