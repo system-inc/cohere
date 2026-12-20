@@ -436,13 +436,17 @@ func TestAShortRecordThePackServedIsCheckedAndPackedAgain(test *testing.T) {
 
 // A record a fresh pack serves whose export data is gone from the store's content, as when files are removed from the
 // store by hand, is still a miss when a package needs its types: a pack holds an identity's records alone, never the
-// export data they name, which is read from the store's content as with no pack (#h3dxwph). With user's entry corrupt
-// so user needs base's types, base's record is served from the pack, its shard's stamp the pack's, and its export data
-// does not read, so the load checks base from source too, and the result is the cold run's, with no problem said.
+// export data they name, which is read from the store's content as with no pack (#h3dxwph). With user edited so its
+// key moves and it needs base's types, base's record is served from the pack, its shard's stamp the pack's, and its
+// export data does not read, so the load checks base from source too, and the result is that of a run with no cache,
+// with no problem said. Nothing is written to the store between the pack and the run that reads it, so the pack's
+// stamp of base's shard holds wherever base's and user's keys fall, which their paths under a temporary directory
+// decide (#rcp137s).
 func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 	test.Parallel()
 
-	root := loadedFixtures(test)
+	root := test.TempDir()
+	writeFiles(test, root, fixtureFiles)
 	rules := []rule.Rule{ownRule(markedAnalyzer), ownRule(targetAnalyzer)}
 	storeDirectory := test.TempDir()
 	store := projectStore(storeDirectory)
@@ -453,10 +457,6 @@ func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 		test.Fatalf("want the second run to read the first's pack, got %+v", counts)
 	}
 	baseKey := sessionKey(test, cold.session, "example.com/fixture/base")
-	userKey := sessionKey(test, cold.session, "example.com/fixture/user")
-	if cache.ShardOf(baseKey) == cache.ShardOf(userKey) {
-		test.Fatal("base and user share a shard, so corrupting user's entry would leave no pack serving base's")
-	}
 	digest := storedRecordAt(test, store, baseKey).ExportData
 	if digest == nil {
 		test.Fatal("want base's record to name its export data")
@@ -467,9 +467,6 @@ func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 	); removeError != nil {
 		test.Fatalf("removing base's export data: %v", removeError)
 	}
-	if putError := store.Put(userKey, []byte("corrupt")); putError != nil {
-		test.Fatalf("corrupting user's entry: %v", putError)
-	}
 	pack, refused := store.ReadPack(settled.session.packs.byStore[0].place)
 	baseStamp, stamped := pack.Stamps[cache.ShardOf(baseKey)]
 	if _, held := pack.Entries[baseKey]; refused != "" || !held || !stamped ||
@@ -478,9 +475,12 @@ func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 			"stamped %v", refused, held, stamped)
 	}
 
+	// An edit to user's file, not a write to the store, so no shard the pack stamped moves.
+	writeFiles(test, root, map[string]string{"user/user.go": fixtureFiles["user/user.go"] + "\n// Edited.\n"})
 	edited := runPackedSession(test, root, storeDirectory, rules)
-	if counts := edited.result.Cache.Packs; counts == nil || counts.Read != 1 || counts.RecordsServed == 0 {
-		test.Fatalf("want the pack read and serving records, got %+v", counts)
+	if counts := edited.result.Cache.Packs; counts == nil || counts.Read != 1 || counts.RecordsServed == 0 ||
+		counts.RecordsStale != 0 {
+		test.Fatalf("want the pack read and serving base's record with no stale one, got %+v", counts)
 	}
 	if edited.loaded.FilesParsed != 2 || edited.loaded.PackagesFromExportData != 0 {
 		test.Fatalf("want base and user both checked from source, got %d parsed and %d read from export data",
@@ -489,8 +489,17 @@ func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
 	if len(edited.result.Cache.Problems) != 0 {
 		test.Fatalf("want no problem said, got %v", edited.result.Cache.Problems)
 	}
-	if !reflect.DeepEqual(withoutTimesOrCache(edited.result), withoutTimesOrCache(cold.result)) {
-		test.Fatalf("edited\n%+v\ncold\n%+v", withoutTimesOrCache(edited.result), withoutTimesOrCache(cold.result))
+	uncachedLoad, loadError := load.Packages(root, []string{"./..."}, []string{"GOWORK=off"}, nil)
+	if loadError != nil {
+		test.Fatalf("loading %s again: %v", root, loadError)
+	}
+	uncached, runError := Run(uncachedLoad.Packages, rules, Options{})
+	if runError != nil {
+		test.Fatalf("running without the cache: %v", runError)
+	}
+	if !reflect.DeepEqual(withoutTimesOrCache(edited.result), withoutTimesOrCache(uncached)) {
+		test.Fatalf("edited\n%+v\nwithout the cache\n%+v", withoutTimesOrCache(edited.result),
+			withoutTimesOrCache(uncached))
 	}
 }
 
