@@ -16,7 +16,10 @@ import (
 // Extension is a shape cohere accepts on purpose beyond upstream's schema: one key of one option
 // element, removed before the element is checked and left for the rule's own decoder to read.
 type Extension struct {
-	Rule string
+	// Rule is the one rule extended, or Plugin, when Rule is empty, every rule of that plugin: one key
+	// the plugin's settings hand all of its rules alike.
+	Rule   string
+	Plugin string
 	// Element counts as a config author does: 1 is the first element after the severity.
 	Element int
 	Key     string
@@ -56,6 +59,22 @@ var Extensions = []Extension{
 			"names the control characters it allows as escapes",
 		ElementBeyondUpstream: true,
 	},
+	{
+		Plugin:  "better-tailwindcss",
+		Element: 1,
+		Key:     "themes",
+		Reason: "upstream finds class strings only by a variable's name, never its type, so a theme object, " +
+			"`ButtonTheme: ButtonThemeInterface`, is judged only when wrapped in a call; a project names its " +
+			"themes by their declared type, and every rule of the plugin reads them alike (#mxnq3ma)",
+	},
+}
+
+// extensionCovers is whether the extension is one of this rule's.
+func extensionCovers(extension Extension, ruleName string) bool {
+	if extension.Rule != "" {
+		return extension.Rule == ruleName
+	}
+	return extension.Plugin != "" && strings.HasPrefix(ruleName, extension.Plugin+"/")
 }
 
 // SettingsList is a settings key a plugin's settings may write as an ordered list of candidates where upstream's
@@ -148,7 +167,7 @@ func Check(ruleName string, elements []json.RawMessage) error {
 func withoutExtensions(ruleName string, elements []json.RawMessage) []json.RawMessage {
 	var stripped []json.RawMessage
 	for _, extension := range Extensions {
-		if extension.Rule != ruleName || extension.Element < 1 || extension.Element > len(elements) {
+		if !extensionCovers(extension, ruleName) || extension.Element < 1 || extension.Element > len(elements) {
 			continue
 		}
 		var object map[string]json.RawMessage

@@ -82,6 +82,10 @@ const (
 // indentation that carries intent, and a fixer would be the first thing to reflow it.
 var EnforceConsistentImportantPosition = rule.Rule[EnforceConsistentImportantPositionOptions]{
 	Name: "better-tailwindcss/enforce-consistent-important-position",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[EnforceConsistentImportantPositionOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -96,7 +100,7 @@ var EnforceConsistentImportantPosition = rule.Rule[EnforceConsistentImportantPos
 			}
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		report := func(node *ast.Node) {
 			sourceText := ruleContext.SourceFile.Text()

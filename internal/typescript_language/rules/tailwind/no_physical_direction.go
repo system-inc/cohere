@@ -162,6 +162,10 @@ type NoPhysicalDirectionOptions struct {
 // error.
 var NoPhysicalDirection = rule.Rule[NoPhysicalDirectionOptions]{
 	Name: "structure/tailwind-no-physical-direction",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// The design system's location, read through the recording file system (DesignSystemFileSystem), so
 	// a stylesheet that appears or goes re-runs the rule on files that did not change.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
@@ -195,7 +199,7 @@ var NoPhysicalDirection = rule.Rule[NoPhysicalDirectionOptions]{
 		if isConfigured {
 			surfaces = configured.ClassLiteralSurfaces()
 		}
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		// Each run of static class text is judged on its own: a plain string, a string in a conditional's
 		// branch or an array, and each piece of a template between its holes, since `flex ${x} ml-4` holds

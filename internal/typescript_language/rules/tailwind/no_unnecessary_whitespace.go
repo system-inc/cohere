@@ -59,6 +59,10 @@ type NoUnnecessaryWhitespaceOptions struct {
 // attribute is the author's and this rule has no opinion about whether it should exist.
 var NoUnnecessaryWhitespace = rule.Rule[NoUnnecessaryWhitespaceOptions]{
 	Name: "better-tailwindcss/no-unnecessary-whitespace",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoUnnecessaryWhitespaceOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -73,7 +77,7 @@ var NoUnnecessaryWhitespace = rule.Rule[NoUnnecessaryWhitespaceOptions]{
 			surfaces = configured.ClassLiteralSurfaces()
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		report := func(node *ast.Node) {
 			for _, segment := range reader.ClassSegmentsIn(node) {

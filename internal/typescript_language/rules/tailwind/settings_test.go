@@ -31,6 +31,10 @@ var settingsSamples = map[string][2]string{
 		`[{"kind":"attribute","name":"fromSettings"}]`,
 		`[{"kind":"callee","name":"fromOptions"}]`,
 	},
+	"themes": {
+		`[{"declaredType":"FromSettingsInterface","name":"fromSettings"}]`,
+		`[{"declaredType":"FromOptionsInterface"}]`,
+	},
 	"attributes":             {`["fromSettings"]`, `["fromOptions"]`},
 	"callees":                {`["fromSettings"]`, `["fromOptions"]`},
 	"variables":              {`["fromSettings"]`, `["fromOptions"]`},

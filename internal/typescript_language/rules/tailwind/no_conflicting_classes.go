@@ -73,6 +73,10 @@ type NoConflictingClassesOptions struct {
 // picks for them.
 var NoConflictingClasses = rule.Rule[NoConflictingClassesOptions]{
 	Name: "better-tailwindcss/no-conflicting-classes",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// The design system: its stylesheets, read through the recording file system (DesignSystemFileSystem).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 	Run: func(ruleContext rule.Context, options rule.Given[NoConflictingClassesOptions]) rule.Listeners {
@@ -106,7 +110,7 @@ var NoConflictingClasses = rule.Rule[NoConflictingClassesOptions]{
 			surfaces = configured.ClassLiteralSurfaces()
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		report := func(node *ast.Node) {
 			for _, literal := range reader.ClassLiteralsIn(node) {

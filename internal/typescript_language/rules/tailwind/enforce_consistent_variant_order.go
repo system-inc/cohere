@@ -77,6 +77,10 @@ type EnforceConsistentVariantOrderOptions struct {
 // `better-tailwindcss/enforce-consistent-variant-order` line a project already has.
 var EnforceConsistentVariantOrder = rule.Rule[EnforceConsistentVariantOrderOptions]{
 	Name: "better-tailwindcss/enforce-consistent-variant-order",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// The design system: its stylesheets, read through the recording file system (DesignSystemFileSystem).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 	Run: func(ruleContext rule.Context, options rule.Given[EnforceConsistentVariantOrderOptions]) rule.Listeners {
@@ -107,7 +111,7 @@ var EnforceConsistentVariantOrder = rule.Rule[EnforceConsistentVariantOrderOptio
 			surfaces = configured.ClassLiteralSurfaces()
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		report := func(node *ast.Node) {
 			for _, literal := range reader.ClassLiteralsIn(node) {

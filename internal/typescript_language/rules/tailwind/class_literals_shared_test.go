@@ -30,15 +30,15 @@ func TestClassLiteralReaderIsSharedPerSettingsPerFile(test *testing.T) {
 	twSettings := TailwindClassLiteralOptions{Attributes: []LegacySelector{{Name: "tw"}}}.ClassLiteralSettings()
 
 	cache := rule.NewFileCache()
-	first := ClassLiteralSurfacesFor(DefaultClassLiteralSettings()).ReaderFor(cache)
-	second := DefaultClassLiteralSurfaces().ReaderFor(cache)
+	first := ClassLiteralSurfacesFor(DefaultClassLiteralSettings()).ReaderFor(cache, nil)
+	second := DefaultClassLiteralSurfaces().ReaderFor(cache, nil)
 	if first != second {
 		test.Fatal("two rules with the same settings got two readers for one file, so each reads every node again")
 	}
 	if fills := cache.Fills()["tailwind.classValues:"+DefaultClassLiteralSettings().key()]; fills != 1 {
 		test.Fatalf("the shared reader was built %d times for one file, want 1", fills)
 	}
-	if ClassLiteralSurfacesFor(twSettings).ReaderFor(cache) == first {
+	if ClassLiteralSurfacesFor(twSettings).ReaderFor(cache, nil) == first {
 		test.Fatal("rules reading different attributes shared a reader, so one reads the other's surfaces")
 	}
 
@@ -52,7 +52,7 @@ func TestClassLiteralReaderIsSharedPerSettingsPerFile(test *testing.T) {
 	}
 
 	// A new file gets its own memo, and still the patterns compiled once for the run.
-	nextFile := DefaultClassLiteralSurfaces().ReaderFor(rule.NewFileCache())
+	nextFile := DefaultClassLiteralSurfaces().ReaderFor(rule.NewFileCache(), nil)
 	if nextFile == first {
 		test.Fatal("two files shared a memo, so a node pointer from one could answer for the other")
 	}
@@ -78,7 +78,7 @@ func TestSharedReadingAgreesWithAFreshOne(test *testing.T) {
 	// Both readers share one file's cache, as two rules configured differently would.
 	cache := rule.NewFileCache()
 	for _, settings := range []ClassLiteralSettings{DefaultClassLiteralSettings(), twSettings, tagSettings} {
-		bound := ClassLiteralSurfacesFor(settings).ReaderFor(cache)
+		bound := ClassLiteralSurfacesFor(settings).ReaderFor(cache, nil)
 		fresh := NewClassLiteralReader(settings)
 
 		read := 0

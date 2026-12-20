@@ -1,10 +1,18 @@
 package tailwind
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
+
+// declaredTypeDepth is how far declaredTypeNames follows aliases' arguments and unions' members, which
+// is past any theme Structure writes, `DeepPartialThemeType<ButtonThemeInterface> | undefined` two
+// deep, and short of an alias that names itself.
+const declaredTypeDepth = 4
 
 // ClassLiteralReader finds class-carrying strings in a file.
 //
@@ -20,6 +28,14 @@ type ClassLiteralReader struct {
 	// values holds what each node read as, for the one file this reader serves. Nil on a reader that
 	// is not bound to a file, which then reads every node afresh.
 	values map[*ast.Node]classValues
+
+	// typeChecker reads a theme's declared type and its strings' contextual types. Nil on a reader not
+	// bound to a file and in a run with no checker, where a theme is read by its name alone and every
+	// string in it is read.
+	typeChecker *checker.Checker
+	// declaredTypes is which theme selectors each declared type matches, for the one file. Nil until a
+	// typed variable is asked about.
+	declaredTypes map[*checker.Type][]int
 }
 
 // ClassLiteralsIn returns the class strings a node carries, or nothing.
@@ -248,6 +264,9 @@ func (reader *ClassLiteralReader) calleeValues(node *ast.Node) classValues {
 // variableValues is upstream's getLiteralsByESVariableDeclarator: a variable named by an identifier,
 // read through every variable selector its name matches. A selector with matchers skips an initializer
 // that is a call or a function, which a callee selector reads if anything does.
+//
+// A theme selector, cohere's own, names a typed variable by its declared type and only an untyped one
+// by its name, and reads only the strings the checker types as plain `string` (ThemeSelector).
 func (reader *ClassLiteralReader) variableValues(node *ast.Node) classValues {
 	declaration := node.AsVariableDeclaration()
 	if declaration == nil || declaration.Initializer == nil {
@@ -259,14 +278,147 @@ func (reader *ClassLiteralReader) variableValues(node *ast.Node) classValues {
 		return classValues{}
 	}
 	indices := reader.variables.matching(name.Text(), nil)
+	if reader.variables.hasDeclaredTypes {
+		indices = reader.withDeclaredTypes(declaration, indices)
+	}
 	if len(indices) == 0 {
 		return classValues{}
 	}
 	matched := matchedNodes{}
 	for _, index := range indices {
-		readVariableSelector(reader.variables.selectors[index], declaration.Initializer, &matched)
+		selector := reader.variables.selectors[index]
+		if selector.declaredType == nil {
+			readVariableSelector(selector, declaration.Initializer, &matched)
+			continue
+		}
+		themed := matchedNodes{}
+		readVariableSelector(selector, declaration.Initializer, &themed)
+		for _, literal := range themed {
+			if reader.isTypedAsClassString(literal) {
+				matched.add(literal)
+			}
+		}
 	}
 	return classValuesOf(matched, ClassLiteralOriginVariable)
+}
+
+// withDeclaredTypes is the selectors a variable is read through once its declared type is asked: by
+// name, as matched, when it has no type to read, and otherwise by its type for each theme selector and
+// by name for every other.
+func (reader *ClassLiteralReader) withDeclaredTypes(
+	declaration *ast.VariableDeclaration,
+	byName []int,
+) []int {
+	declaredType := reader.declaredTypeOf(declaration)
+	if declaredType == nil {
+		return byName
+	}
+	byType := reader.declaredTypeMatches(declaredType)
+	var indices []int
+	for index, selector := range reader.variables.selectors {
+		matches := slices.Contains(byName, index)
+		if selector.declaredType != nil {
+			matches = slices.Contains(byType, index)
+		}
+		if matches {
+			indices = append(indices, index)
+		}
+	}
+	return indices
+}
+
+// declaredTypeOf is the type a variable's annotation resolves to, or nil when there is no type to read:
+// no annotation, no checker, or an annotation that does not resolve.
+func (reader *ClassLiteralReader) declaredTypeOf(declaration *ast.VariableDeclaration) *checker.Type {
+	if reader.typeChecker == nil || declaration.Type == nil {
+		return nil
+	}
+	declaredType := checker.CheckerGetTypeFromTypeNode(reader.typeChecker, declaration.Type)
+	if declaredType == nil || type_checking.IsIntrinsicErrorType(declaredType) {
+		return nil
+	}
+	return declaredType
+}
+
+// declaredTypeMatches is the theme selectors a declared type matches, remembered for the file.
+func (reader *ClassLiteralReader) declaredTypeMatches(declaredType *checker.Type) []int {
+	if remembered, isAsked := reader.declaredTypes[declaredType]; isAsked {
+		return remembered
+	}
+	var indices []int
+	for typeName := range declaredTypeNames(declaredType, declaredTypeDepth) {
+		for _, index := range reader.variables.matchingDeclaredType(typeName) {
+			if !slices.Contains(indices, index) {
+				indices = append(indices, index)
+			}
+		}
+	}
+	if reader.declaredTypes == nil {
+		reader.declaredTypes = map[*checker.Type][]int{}
+	}
+	reader.declaredTypes[declaredType] = indices
+	return indices
+}
+
+// declaredTypeNames yields the names a declared type is read by: its own symbol's and its alias's,
+// then the same of each of its alias's type arguments and, for a union or an intersection, each member.
+func declaredTypeNames(declaredType *checker.Type, depth int) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		yieldDeclaredTypeNames(declaredType, depth, yield)
+	}
+}
+
+func yieldDeclaredTypeNames(declaredType *checker.Type, depth int, yield func(string) bool) bool {
+	if declaredType == nil || depth == 0 {
+		return true
+	}
+	if symbol := checker.SymbolOfType(declaredType); symbol != nil && !yield(symbol.Name()) {
+		return false
+	}
+	if alias := checker.AliasOfType(declaredType); alias != nil {
+		if symbol := alias.Symbol(); symbol != nil && !yield(symbol.Name()) {
+			return false
+		}
+		for _, argument := range alias.TypeArguments() {
+			if !yieldDeclaredTypeNames(argument, depth-1, yield) {
+				return false
+			}
+		}
+	}
+	if type_checking.IsUnionType(declaredType) || type_checking.IsIntersectionType(declaredType) {
+		for _, member := range declaredType.Types() {
+			if !yieldDeclaredTypeNames(member, depth-1, yield) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// isTypedAsClassString is whether a string a theme holds is a class string to the checker: its
+// contextual type, short of `undefined` and `null`, is plain `string`, or it has none to read. A
+// string literal union, `kind: BadgeKindType`, a template literal type and `string | number` are
+// something else, and `any` and `unknown` say nothing either way, so none of them is read.
+func (reader *ClassLiteralReader) isTypedAsClassString(literal *ast.Node) bool {
+	if reader.typeChecker == nil {
+		return true
+	}
+	contextualType := checker.CheckerGetContextualType(reader.typeChecker, literal, checker.ContextFlagsNone)
+	if contextualType == nil {
+		return true
+	}
+	isString := false
+	for part := range type_checking.UnionTypePartsSequence(contextualType) {
+		flags := checker.FlagsOfType(part)
+		switch {
+		case flags&checker.TypeFlagsNullable != 0:
+		case flags&checker.TypeFlagsString != 0:
+			isString = true
+		default:
+			return false
+		}
+	}
+	return isString
 }
 
 // ClassSegmentsIn returns every run of static class text a node carries.

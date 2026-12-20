@@ -7,12 +7,16 @@ package tailwind
 // A legacy kind that is written replaces that kind's selectors whole, an empty list included, which
 // then reads nothing of that kind; a kind not written keeps the flat selectors of its kind, upstream's
 // defaults when `selectors` is not written. That is upstream's createRule (mergeSelectors).
+//
+// `themes` is cohere's own and upstream has none: the variables whose object values are class strings,
+// named by their declared type (ThemeSelector). Each is read beside whatever upstream's options read.
 type TailwindClassLiteralOptions struct {
 	Selectors  *[]Selector      `json:"selectors"`
 	Attributes []LegacySelector `json:"attributes"`
 	Callees    []LegacySelector `json:"callees"`
 	Tags       []LegacySelector `json:"tags"`
 	Variables  []LegacySelector `json:"variables"`
+	Themes     []ThemeSelector  `json:"themes"`
 
 	// surfaces is these options compiled, set once by the decoder, so a rule asking on every file reads
 	// a pointer rather than rebuilding the settings and their key. Nil on options a test builds by hand,
@@ -38,6 +42,9 @@ func (options *TailwindClassLiteralOptions) compileClassLiterals() error {
 			return checkSelectorsError
 		}
 	}
+	if checkThemesError := checkThemes(options.Themes); checkThemesError != nil {
+		return checkThemesError
+	}
 	options.surfaces = ClassLiteralSurfacesFor(options.ClassLiteralSettings())
 	return nil
 }
@@ -50,5 +57,6 @@ func (options TailwindClassLiteralOptions) ClassLiteralSettings() ClassLiteralSe
 		options.Callees,
 		options.Tags,
 		options.Variables,
+		options.Themes,
 	)}
 }

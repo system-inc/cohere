@@ -81,6 +81,10 @@ type NoUnknownClassesOptions struct {
 // in particular gets turned off the first time it flags a working class.
 var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 	Name: "better-tailwindcss/no-unknown-classes",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// The design system: its stylesheets, read through the recording file system (DesignSystemFileSystem).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 	Run: func(ruleContext rule.Context, options rule.Given[NoUnknownClassesOptions]) rule.Listeners {
@@ -121,7 +125,7 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 			detectComponentClasses = configured.DetectComponentClasses
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 		ignored := compileIgnorePatterns(ignore)
 		// Asked only after the design system has failed to read a class, where upstream asks it.
 		isKnown := func(className string) bool {
