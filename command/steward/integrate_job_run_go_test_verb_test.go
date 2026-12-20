@@ -16,17 +16,37 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
+// verbMeet is the stand-ins' meeting, which says whether two of them ran at once: meet, handed a party's name, marks
+// it in the folder VERB_MEET names, then waits up to VERB_MEET_SECONDS, or 10, for the mark of the party VERB_MEETS
+// pairs it with, `<party>:<other>` each, and says in VERB_CALLS `<party> met <other>` once that mark is there, or
+// `<party> alone`. A party run after the other ended finds its mark at once, so two parties met each other only when
+// both say they met.
+const verbMeet = `meet() {
+  local other="" pair waited=0
+  touch "$VERB_MEET/$1"
+  for pair in ${VERB_MEETS:-}; do [ "${pair%%:*}" != "$1" ] || other="${pair#*:}"; done
+  [ -n "$other" ] || return 0
+  until [ -e "$VERB_MEET/$other" ]; do
+    if [ "$waited" -ge "$((${VERB_MEET_SECONDS:-10} * 10))" ]; then echo "$1 alone" >> "$VERB_CALLS"; return 0; fi
+    sleep 0.1; waited=$((waited + 1))
+  done
+  echo "$1 met $other" >> "$VERB_CALLS"
+}
+`
+
 // verbRunner stands in for loom-job-runner's go-test verb (loom-node job_wrapper/go_test_client.go): it appends each
 // call's arguments and the end it was handed to VERB_CALLS, fails a call made while another runs, as root's verb
 // answers GoTestBusy, refuses any flag but -race and a joined -run=, as root does, and refuses in the word
 // VERB_REFUSES names, when it names one, as the client says root's refusal: every call, or only one whose arguments
 // hold VERB_REFUSES_ON. Then it replays what root's `go test -json` streams back: each named test's events under a -run
 // of `^(...)$`, and each pattern's package, a module directory read under example.com/module, passing, but the test
-// VERB_FAILS names as `<package> <test>`, which fails with its package, and the call exits 1.
+// VERB_FAILS names as `<package> <test>`, which fails with its package, and the call exits 1. With VERB_MEET set, its
+// first call meets (verbMeet) as verb before it runs.
 const verbRunner = `#!/bin/bash
-[ "$1" = go-test ] || { echo "loom-job-runner: no such word $1" >&2; exit 1; }
+` + verbMeet + `[ "$1" = go-test ] || { echo "loom-job-runner: no such word $1" >&2; exit 1; }
 shift
 printf '%s fd=%s\n' "$*" "${LOOM_GO_TEST_FD:-unset}" >> "$VERB_CALLS"
+if [ -n "${VERB_MEET:-}" ] && mkdir "$VERB_MEET/first-verb-call" 2>/dev/null; then meet verb; fi
 if ! mkdir "$VERB_LOCK" 2>/dev/null; then
   echo "overlapped: $*" >> "$VERB_CALLS"
   echo "loom-job-runner: go-test: GoTestBusy a verb of the job's runs, and one runs at a time" >&2
@@ -84,15 +104,20 @@ exit "$status"
 // modules' questions, finds a module directory's import path, and lists a sharded package's tests, VERB_LISTED's or
 // four of its own, failing the listing under VERB_LISTING_FAILS. A go test of the -run VERB_ACCOUNT_RUN names, or of
 // exactly the packages VERB_ACCOUNT_PACKAGES names with no -run, the runs the account's go keeps, passes each of its
-// tests or packages, but the test VERB_ACCOUNT_FAILS names, saying so in VERB_CALLS. Any other go test fails, saying so
-// there, so a recorded run that didn't go through the verb is red. A go that holds the verb's end, in its environment
-// or at the descriptor the script is handed it at, says so there too.
+// tests or packages, but the test VERB_ACCOUNT_FAILS names, saying so in VERB_CALLS, a -race run's line naming -race.
+// Any other go test fails, saying so there, so a recorded run that didn't go through the verb is red. A go that holds
+// the verb's end, in its environment or at the descriptor the script is handed it at, says so there too. Its platform
+// is VERB_GOOS's, darwin unless it names another, and a module directory's import path is under VERB_MODULE's, or
+// example.com/module. With VERB_MEET set, a run of VERB_ACCOUNT_RUN's says its threads and meets (verbMeet) as plain
+// or race.
 const verbBoxGo = `#!/bin/bash
-case "$1" in
-env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
+` + verbMeet + `case "$1" in
+env) [ "$2" = GOOS ] && echo "${VERB_GOOS:-darwin}"; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
 mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
 list)
-  for argument in "$@"; do case "$argument" in ./*) echo "example.com/module/${argument#./}" ;; esac; done
+  for argument in "$@"; do
+    case "$argument" in ./*) echo "${VERB_MODULE:-example.com/module}/${argument#./}" ;; esac
+  done
   exit 0 ;;
 test)
   [ -z "${LOOM_GO_TEST_FD+set}" ] || echo "the account's go saw the verb's end: $*" >> "$VERB_CALLS"
@@ -119,7 +144,13 @@ test)
     fi
   fi
   if [ -n "${VERB_ACCOUNT_RUN:-}" ] && [ "$run" = "$VERB_ACCOUNT_RUN" ]; then
-    echo "the account's go ran $run $package" >> "$VERB_CALLS"
+    race=""; case " $* " in *" -race "*) race="-race " ;; esac
+    echo "the account's go ran $race$run $package" >> "$VERB_CALLS"
+    if [ -n "${VERB_MEET:-}" ]; then
+      party=plain; [ -z "$race" ] || party=race
+      echo "$party on ${GOMAXPROCS:-unset} threads" >> "$VERB_CALLS"
+      meet "$party"
+    fi
     accountFailed=""
     for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
       if [ "$name" = "${VERB_ACCOUNT_FAILS:-}" ]; then
@@ -191,7 +222,7 @@ func TestTheRecordedRunsGoThroughTheRunnersGoTestVerbOneAtATime(test *testing.T)
 			if replaceError != nil {
 				test.Fatal(replaceError)
 			}
-			verbGate, verbError := throughGoTestVerb(gate, runner)
+			verbGate, verbError := throughGoTestVerb(gate, runner, ownGoLaneThreadsFor("", 0))
 			if verbError != nil {
 				test.Fatal(verbError)
 			}
@@ -290,7 +321,13 @@ func verbGateRun(test *testing.T, gate string, races string, packages []string, 
 		"GIT_CONFIG_GLOBAL=/dev/null", "VERB_CALLS="+calls, "VERB_LOCK="+filepath.Join(test.TempDir(), "running"),
 		boxBesideVariable+"=on"), environment...))
 	bash.Env, bash.ExtraFiles = handedEnvironment, handed
+	// A group of its own, and what the gate leaves running in it stopped once it ends, as the integrate job's run
+	// does (runIntegrateJobScriptHanding): a stage stopped at a red leaves the account's lane running.
+	bash.SysProcAttr = ownGroup()
 	output, gateError := bash.CombinedOutput()
+	if bash.Process != nil {
+		stopLeftInGroup(bash.Process.Pid, discarded())
+	}
 	return string(readMaybeMissing(test, calls)), head, output, gateError
 }
 
@@ -323,9 +360,17 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	if script != today {
 		test.Errorf("without the verb the script differs from the one written before it")
 	}
-	for _, verb := range []string{goTestFileVariable, "go-test", "goTestVerb", "shardsFailedInSeries"} {
+	// Nothing of the account's lane beside the verb (#m69cgj3) is in it either: no lane, no join, no threads beside the
+	// verb, and none of the lines any rewrite puts in.
+	for _, verb := range []string{goTestFileVariable, "go-test", "goTestVerb", "shardsFailedInSeries", "ownGo",
+		"own-go", ownGoLaneThreadsFor("", 0).why} {
 		if strings.Contains(script, verb) {
 			test.Errorf("without the verb the script names %s", verb)
+		}
+	}
+	for _, rewrite := range goTestVerbRewrites {
+		if added := strings.Replace(rewrite.to, rewrite.from, "", 1); strings.Contains(script, added) {
+			test.Errorf("without the verb the script holds what the verb's road puts in:\n%s", added)
 		}
 	}
 	job.goTestRunner = goTestRunner
@@ -337,12 +382,15 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	if swiftError != nil {
 		test.Fatal(swiftError)
 	}
-	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage+" "+swiftShard,
-		goTestVerbUncarriedPackages())+sharedBoxRunnerVariablesBlock) {
+	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage, swiftShard,
+		goTestVerbUncarriedPackages(), ownGoLaneThreadsFor(job.options.RunReason, macBoxCores()))+
+		sharedBoxRunnerVariablesBlock) {
 		test.Errorf("through the verb the script keeps no end aside before the runner's variables go")
 	}
+	// A rewrite that puts its lines in before its from keeps it, the line it was put in before.
 	for _, rewrite := range goTestVerbRewrites {
-		if strings.Contains(verbScript, rewrite.from) || strings.Count(verbScript, rewrite.to) < rewrite.count {
+		if (strings.Contains(verbScript, rewrite.from) && !strings.Contains(rewrite.to, rewrite.from)) ||
+			strings.Count(verbScript, rewrite.to) < rewrite.count {
 			test.Errorf("through the verb the script still holds %q, or not %d of %q", rewrite.from, rewrite.count,
 				rewrite.to)
 		}
@@ -433,7 +481,7 @@ func TestARefusalOfTheRunnersVerbReadsAsTheBoxRefusingNotAsARedTest(test *testin
 	if replaceError != nil {
 		test.Fatal(replaceError)
 	}
-	verbGate, verbError := throughGoTestVerb(gate, runner)
+	verbGate, verbError := throughGoTestVerb(gate, runner, ownGoLaneThreadsFor("", 0))
 	if verbError != nil {
 		test.Fatal(verbError)
 	}
