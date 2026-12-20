@@ -9,8 +9,13 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/stub_rules"
 )
 
-// main registers the stubs and hands the process to process_boundary.
-func main() {
+// init registers the stubs, as every_rule's packages register the real rules in theirs, so main is the same one call
+// as command/cohere's and the catalog is whole before the process boundary reads anything.
+func init() {
 	stub_rules.Register()
+}
+
+// main hands the process to process_boundary, as command/cohere's does.
+func main() {
 	process_boundary.Run()
 }
