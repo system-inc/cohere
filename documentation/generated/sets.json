@@ -1,7 +1,7 @@
 [
     {
         "name": "cohere:adamic",
-        "rulesOn": 44,
+        "rulesOn": 45,
         "rules": {
             "error": [
                 "@typescript-eslint/ban-ts-comment",
@@ -25,6 +25,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -68,7 +69,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 324,
+        "rulesOn": 325,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -194,6 +195,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -592,7 +594,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 391,
+        "rulesOn": 392,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -696,6 +698,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -1438,7 +1441,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 357,
+        "rulesOn": 358,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1542,6 +1545,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -2177,7 +2181,7 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 443,
+        "rulesOn": 444,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2240,7 +2244,7 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 495,
+        "rulesOn": 496,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2346,7 +2350,7 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 497,
+        "rulesOn": 498,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2449,7 +2453,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 360,
+        "rulesOn": 361,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2553,6 +2557,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -3151,7 +3156,7 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 481,
+        "rulesOn": 482,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -3212,7 +3217,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 313,
+        "rulesOn": 314,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3316,6 +3321,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -3724,7 +3730,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 301,
+        "rulesOn": 302,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3828,6 +3834,7 @@
                 "adamic/no-instanceof-redefinition",
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
+                "adamic/no-private-state-clone",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",

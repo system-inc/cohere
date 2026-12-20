@@ -1,0 +1,22 @@
+{
+    "rule": "adamic/no-private-state-clone",
+    "firing": {
+        "file": "Case.ts",
+        "source": "import { Accessed, LabeledStamp, MethodsOnly, PublicStamp, Stamp } from './Values.ts';\ndeclare const stamp: Stamp;\ndeclare const labeled: LabeledStamp;\ndeclare const maybe: Stamp | undefined;\ndeclare const open: PublicStamp;\ndeclare const methodsOnly: MethodsOnly;\ndeclare const anything: any;\ndeclare const something: unknown;\nstructuredClone({ at: labeled });\n",
+        "findings": [
+            {
+                "line": 9,
+                "column": 17,
+                "endLine": 9,
+                "endColumn": 32,
+                "messageId": "privateStateClone",
+                "message": "This value holds a 'LabeledStamp', a class that keeps its state in ECMAScript private fields, and structuredClone copies it by structured clone, which keeps only own enumerable properties. The copy arrives without the private fields and with no error, so a time value arrives as `{}`. Write the value as its schema's text before the clone, with the class's `toJSON()` output or `Json.encode`, and read it back through the schema."
+            }
+        ]
+    },
+    "clean": {
+        "file": "01_hello.ts",
+        "source": "console.log('In dedication, with gratitude, to Kenneth Lane Thompson, whose work we stand on. - Kirk and Ahra');\n"
+    },
+    "assertedMessageIds": ["privateStateClone", "privateStateQueue"]
+}
