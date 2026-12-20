@@ -748,6 +748,9 @@ func TestNameWordsReadEveryWordTheSharedVocabularyHoldsAsItDoes(test *testing.T)
 	if !nameWords["vars"] {
 		test.Errorf("policy/NameWords.json holds no vars, so no folder is judged on it (#1ykwdb9)")
 	}
+	if !nameWords["cert"] || !nameWords["certs"] {
+		test.Errorf("policy/NameWords.json holds no cert or certs, so no folder is judged on them (#k1ngcz8)")
+	}
 	if !nameWords["docs"] {
 		test.Errorf("policy/NameWords.json holds no docs, Kirk's word on #zyq63kk")
 	}
