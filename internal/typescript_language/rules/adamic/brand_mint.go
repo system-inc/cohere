@@ -33,26 +33,37 @@ import (
  *
  * The rule admits a recognized mint only in the source file that declares the brand, and only over a primitive
  * base: no string carries a phantom member without a cast, so a module that alone may cast to its brand alone
- * makes it. Over an object base an object literal writes the phantom member with no cast at all, so no mint rule
- * can seal it, and the cast stays refused. Each phantom member must also be written as the key index reads one
- * (writtenPhantomKey), and its key declared in no other module (phantomKeyIndex), since the brand's name alone
+ * makes it. Over an object base an object literal writes a string-keyed phantom member with no cast at all, so no
+ * mint rule can seal it, and the cast stays refused. Each phantom member must also be written as the key index reads
+ * one (writtenPhantomKey), and its key declared in no other module (phantomKeyIndex), since the brand's name alone
  * seals nothing.
  *
  * A brand written once for a union of keys, `Base & { readonly [Key in Validation]: undefined }`, is the same brand
- * read through its mapped type (mappedPhantomBrand).
+ * read through its mapped type (mappedPhantomBrand). One whose phantom members sit inside a mark keyed by a symbol
+ * only its module names, `Base & { readonly [validated]: { readonly [Key in Validation]: undefined } }`, is a marked
+ * brand (markedBrand), the one kind minted over object fields too: no literal outside that module can write its key,
+ * and a spread, which copies the key, is judged apart from any cast.
  */
 type brandMint struct {
-	// value is the innermost value's type, what the mint brands.
-	value *checker.Type
-	// base is the one type the brand extends: `string`, or the interface's base instantiated as the brand is.
+	// value is the innermost value's type, what the mint brands, and valueNode the expression that has it.
+	value     *checker.Type
+	valueNode *ast.Node
+	// base is the one type the brand extends: `string`, or the interface's base instantiated as the brand is. A
+	// marked brand over object fields has none, and fields holds them instead.
 	base *checker.Type
+	// fields is the object types a marked brand over object fields extends, every part of it but its marks
+	// (markedBrand), and empty for every other brand.
+	fields []*checker.Type
+	// markKey is the unique symbol a marked brand's marks are keyed by (sealedMarkKey), and nil for any other brand.
+	markKey *ast.Symbol
 	// declarations is every declaration that makes the brand: each phantom member's own, the interface's, and
 	// the alias naming it. Whether one file holds all of them is the module rule's question.
 	declarations []*ast.Node
 	// keys is the brand's phantom keys, the names of its phantom members, which the key seal looks up program-wide.
 	keys []string
 	// mapped is the alias's own mapped type node that made every phantom member of a mapped phantom brand
-	// (mappedPhantomBrand), and nil for a brand whose members are written out.
+	// (mappedPhantomBrand), or of a marked brand's marks (markedBrand), and nil for a brand whose members are
+	// written out.
 	mapped *ast.Node
 }
 
@@ -66,7 +77,7 @@ const brandablePrimitiveFlags = checker.TypeFlagsStringLike | checker.TypeFlagsN
 
 // overPrimitive is a brand whose base is a primitive, the one kind a mint rule can seal.
 func (mint brandMint) overPrimitive() bool {
-	return mint.base.Flags()&brandablePrimitiveFlags != 0
+	return mint.base != nil && mint.base.Flags()&brandablePrimitiveFlags != 0
 }
 
 // declaringModule is the one source file that holds every declaration of the brand, the module that may mint it,
@@ -85,19 +96,28 @@ func (mint brandMint) declaringModule() *ast.SourceFile {
 }
 
 // brandMintOf is the mint node makes, recognized by Adamic's predicate, or false when it is none: an `as`
-// whose operand is a cast to unknown, to a target phantomBrand calls a brand, of a value related to its base.
+// whose operand is a cast to unknown, to a target phantomBrand calls a brand, of a value related to its base. A
+// marked brand (markedBrand) is minted by a plain cast as well, `Object.freeze(fields) as CalendarDateType`, as
+// Adamic's ruling on #dbm1b37 writes it, and every mint is judged from the value under each hop to unknown (Adamic on
+// #9crvbxd, Dec 20 10:02), never from unknown.
 func brandMintOf(typeChecker *checker.Checker, node *ast.Node, target *checker.Type) (brandMint, bool) {
 	if node.Kind != ast.KindAsExpression {
 		return brandMint{}, false
 	}
 	// The hop to unknown is part of the mint's form, the spelling tsc accepts for a required undefined member.
-	hop := ast.SkipParentheses(node.Expression())
-	if hop.Kind != ast.KindAsExpression || hop.Type() == nil ||
-		checker.CheckerGetTypeFromTypeNode(typeChecker, hop.Type()).Flags()&checker.TypeFlagsUnknown == 0 {
+	valueNode := ast.SkipParentheses(node.Expression())
+	hops := 0
+	for valueNode.Kind == ast.KindAsExpression && valueNode.Type() != nil &&
+		checker.CheckerGetTypeFromTypeNode(typeChecker, valueNode.Type()).Flags()&checker.TypeFlagsUnknown != 0 {
+		valueNode = ast.SkipParentheses(valueNode.Expression())
+		hops++
+	}
+	// A plain cast mints only a marked brand, which is always an intersection, so any other plain cast asks nothing.
+	if hops == 0 && target.Flags()&checker.TypeFlagsIntersection == 0 {
 		return brandMint{}, false
 	}
 	// The innermost value is what's judged, so one typed any or unknown, or holding an any, has nothing to judge.
-	value := typeChecker.GetTypeAtLocation(hop.Expression())
+	value := typeChecker.GetTypeAtLocation(valueNode)
 	if value == nil || value.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 ||
 		type_checking.CanBeUnsafeAssignment(typeChecker, value) {
 		return brandMint{}, false
@@ -112,10 +132,20 @@ func brandMintOf(typeChecker *checker.Checker, node *ast.Node, target *checker.T
 	if type_checking.IsObjectType(value) && checker.ObjectFlagsOfType(value)&checker.ObjectFlagsObjectLiteral != 0 {
 		related = checker.CheckerGetWidenedType(typeChecker, value)
 	}
-	if !checker.CheckerIsTypeAssignableTo(typeChecker, related, mint.base) {
+	// A plain cast mints only a marked brand, and only when it is no upcast: one tsc relates already claims
+	// nothing, and the upcast test admits it as it admits any other.
+	if hops == 0 && (mint.markKey == nil || checker.CheckerIsTypeAssignableTo(typeChecker, related, target)) {
 		return brandMint{}, false
 	}
-	mint.value = value
+	if mint.base != nil && !checker.CheckerIsTypeAssignableTo(typeChecker, related, mint.base) {
+		return brandMint{}, false
+	}
+	for _, field := range mint.fields {
+		if !checker.CheckerIsTypeAssignableTo(typeChecker, related, field) {
+			return brandMint{}, false
+		}
+	}
+	mint.value, mint.valueNode = value, valueNode
 	return mint, true
 }
 
@@ -136,6 +166,9 @@ func modulePathFrom(sourceFile *ast.SourceFile, module string) string {
 // A type parameter is no brand: it has no declarations of its own to judge, so a generic forger stays refused.
 func phantomBrand(typeChecker *checker.Checker, target *checker.Type) (brandMint, bool) {
 	if target.Flags()&checker.TypeFlagsIntersection != 0 {
+		if mint, marked := markedBrand(typeChecker, target); marked {
+			return mint, true
+		}
 		return primitiveBrand(typeChecker, target)
 	}
 	return phantomExtension(typeChecker, target)

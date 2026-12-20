@@ -1215,6 +1215,22 @@ func TestConsistentIndexedObjectStyleLeavesAPhantomBrandAlone(test *testing.T) {
 				"    readonly [Key in Validation]: undefined;\n};\n",
 		},
 		{
+			reason: "a mark's value under a key nexus keeps to itself is a phantom brand",
+			sourceText: "declare const validated: unique symbol;\n" +
+				"export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    readonly [validated]: { readonly [Key in Validation]: undefined };\n};\n",
+		},
+		{
+			reason: "a mark's value under a writable member is no brand",
+			sourceText: "declare const validated: unique symbol;\n" +
+				"export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    [validated]: { readonly [Key in Validation]: undefined };\n};\n",
+			wantSpan: "{ readonly [Key in Validation]: undefined }",
+			wantFixed: "declare const validated: unique symbol;\n" +
+				"export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
+				"    [validated]: Readonly<Record<Validation, undefined>>;\n};\n",
+		},
+		{
 			reason: "optional, it is no brand",
 			sourceText: "export type ValidatedType<Base, Validation extends 'Email' | 'Phone'> = Base & {\n" +
 				"    readonly [Key in Validation]?: undefined;\n};\n",

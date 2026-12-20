@@ -6,7 +6,14 @@
 //	    readonly [Key in Validation]: undefined;
 //	};
 //
-// adamic/no-unchecked-cast mints and seals a mapped brand only in that form (Adamic's ruling on #x4mtxmv), and
+// or as the value of a mark, one member keyed by a symbol (MarkMember), as Adamic ruled it on #dbm1b37:
+//
+//	declare const validated: unique symbol;
+//	export type ValidatedType<Base, Validation extends SchemaValidationIdentifierType> = Base & {
+//	    readonly [validated]: { readonly [Key in Validation]: undefined };
+//	};
+//
+// adamic/no-unchecked-cast mints and seals a mapped brand only in those forms (Adamic's ruling on #x4mtxmv), and
 // @typescript-eslint/consistent-indexed-object-style leaves that form alone, since its repair would rewrite the brand
 // to a `Record` the mint refuses. It sits on the shared shelf so both read the one predicate and can't drift, and a
 // rule package imports only leaf packages (TestRulePackagesStayLeaves). It asks no checker, so the brand rule's key
@@ -39,9 +46,12 @@ func TypeNode(typeNode *ast.Node) bool {
 
 // MappedAlias is the type alias declaration holding node as a phantom-shaped mapped type, or nil when node is none:
 // written as the alias's type, or a part of it through parentheses and intersections, as
-// `Base & { readonly [Key in Validation]: undefined }`, with every value written `undefined`, no `as` clause, and
-// modifiers that keep every member readonly and required. It reads only what is written, so the brand rule's key
-// index asks it with no checker, and every alias that can mint is one the seal counts.
+// `Base & { readonly [Key in Validation]: undefined }`, or as the value of a mark member (MarkMember) in a type
+// literal standing there, as `Base & { readonly [validated]: { readonly [Key in Validation]: undefined } }`, with
+// every value written `undefined`, no `as` clause, and modifiers that keep every member readonly and required. It
+// reads only what is written, so the brand rule's key index asks it with no checker, and every alias that can mint is
+// one the seal counts: whether a mark's key is a symbol its module keeps to itself is the brand rule's question, asked
+// of the checker when a cast mints.
 func MappedAlias(node *ast.Node) *ast.Node {
 	if node.Kind != ast.KindMappedType {
 		return nil
@@ -52,6 +62,9 @@ func MappedAlias(node *ast.Node) *ast.Node {
 		return nil
 	}
 	alias := node.Parent
+	if alias != nil && MarkMember(alias) && alias.Type() == node {
+		alias = alias.Parent.Parent
+	}
 	for alias != nil && (alias.Kind == ast.KindIntersectionType || alias.Kind == ast.KindParenthesizedType) {
 		alias = alias.Parent
 	}
@@ -59,6 +72,23 @@ func MappedAlias(node *ast.Node) *ast.Node {
 		return nil
 	}
 	return alias
+}
+
+// MarkMember is whether node is written as a mark's member: a property signature, written `readonly` and required,
+// whose name is an identifier in brackets, `[validated]`, and which is the only member of its type literal. Its key
+// is a symbol when the checker says so; the brand rule asks that, and whether the module declaring the symbol keeps it
+// to itself.
+func MarkMember(node *ast.Node) bool {
+	if node.Kind != ast.KindPropertySignature || node.Parent == nil || node.Parent.Kind != ast.KindTypeLiteral ||
+		node.PostfixToken() != nil || !ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly) {
+		return false
+	}
+	name := node.Name()
+	if name == nil || name.Kind != ast.KindComputedPropertyName || name.Expression().Kind != ast.KindIdentifier {
+		return false
+	}
+	members := node.Parent.AsTypeLiteralNode().Members
+	return members != nil && len(members.Nodes) == 1
 }
 
 // mappedModifiers is a mapped type's modifiers making every member readonly and required: `readonly` or `+readonly`
