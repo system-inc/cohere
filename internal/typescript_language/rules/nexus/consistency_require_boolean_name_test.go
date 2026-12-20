@@ -28,7 +28,47 @@ export interface ButtonAttributesInterface {
     autoFocus?: boolean;
 }
 `,
+		// Stand-ins for Next's config type, better-sqlite3's constructor options and Node's overloaded https.get, the
+		// shapes the loom census met (#986p9jm, J-xzwftvx).
+		"node_modules/config-kit/index.d.ts": `export interface BuildConfigInterface {
+    output?: string;
+    typescript?: { ignoreBuildErrors?: boolean };
+    experimental?: { minify?: { server?: boolean } };
+    images?: { remotePatterns?: { secure?: boolean }[] };
+}
+export interface DatabaseOptionsInterface {
+    readonly?: boolean;
+    fileMustExist?: boolean;
+}
+declare class Database {
+    constructor(path: string, options?: DatabaseOptionsInterface);
+}
+export default Database;
+export interface RequestOptionsInterface {
+    rejectUnauthorized?: boolean;
+    timeout?: number;
+}
+export declare function get(options: RequestOptionsInterface, callback?: () => void): void;
+export declare function get(url: string, options: RequestOptionsInterface, callback?: () => void): void;
+`,
 	}
+}
+
+// booleanNameDependencyShapes is the loom census's three shapes, a nested config under `satisfies`, a constructor's
+// options and an overloaded call's, written against the package named, which the fixture declares or doesn't.
+func booleanNameDependencyShapes(packageName string) string {
+	return `// @ts-ignore the package may be missing, which is the row's point
+import Database, { get, type BuildConfigInterface } from '` + packageName + `';
+const spread = { output: 'standalone' };
+export default {
+    ...spread,
+    typescript: { ignoreBuildErrors: true },
+    experimental: { minify: { server: false } },
+    images: { remotePatterns: [{ secure: true }] },
+} satisfies BuildConfigInterface;
+export const database = new Database('usage.db', { readonly: true, fileMustExist: true });
+get('https://example.com', { rejectUnauthorized: true, timeout: 1 }, function() {});
+`
 }
 
 // expectBooleanNameReports runs the rule on one file of the fixture and asserts its findings, each as its message id
@@ -428,6 +468,23 @@ export interface WidePanelStateInterface extends PanelStateInterface { open: boo
 			name:   "a destructured parameter's member is judged at the member",
 			source: `export function run({ shouldRun }: { shouldRun: boolean }): boolean { return shouldRun; }`,
 			want:   []string{"refusedWord shouldRun"},
+		},
+		{
+			name:   "a dependency's nested config, constructor options and overloaded options",
+			source: booleanNameDependencyShapes("config-kit"),
+			want:   []string{},
+		},
+		{
+			name:   "the same shapes with the dependency missing",
+			source: booleanNameDependencyShapes("missing-kit"),
+			want:   []string{},
+		},
+		{
+			name: "a key handed to a parameter our own code declares any is ours",
+			source: `// eslint-disable-next-line
+export function send(body: any): void { void body; }
+send({ ok: true, inner: { done: false } });`,
+			want: []string{"stateQuestion ok", "stateQuestion done"},
 		},
 		{
 			name:   "a result envelope's flag is the outcome rule's",
