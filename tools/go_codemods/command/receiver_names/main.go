@@ -654,7 +654,7 @@ func isEligible(name string, vocabulary map[string]bool) bool {
 		return true
 	}
 	for _, word := range camelWords(name) {
-		// A word in capitals is never the house's form (`memoryFS`), so a receiver holding one is renamed too.
+		// A word in capitals is never our form (`memoryFS`), so a receiver holding one is renamed too.
 		if vocabulary[strings.ToLower(word)] || isInitialism(word) {
 			return true
 		}
@@ -742,11 +742,11 @@ func lastWords(words []string, count int) []string {
 	return words[start:]
 }
 
-// initialismExpansions are initialisms the house spells out in full rather than word-casing (ruled on
+// initialismExpansions are initialisms we spell out in full rather than word-casing (ruled on
 // #paym4r4: `FS` is an abbreviation, so a file system receiver reads `fileSystem`).
 var initialismExpansions = map[string]string{"FS": "FileSystem"}
 
-// wordCasedWord is one camel word as the house writes it in a name past its first position: an initialism with
+// wordCasedWord is one camel word as we write it in a name past its first position: an initialism with
 // an expansion becomes the expansion, any other initialism is word-cased (`JSON` to `Json`, `IDs` to `Ids`,
 // ruling 3), and an ordinary word is unchanged.
 func wordCasedWord(word string) string {
@@ -778,7 +778,7 @@ func isInitialism(word string) bool {
 	return true
 }
 
-// lowerCamel joins words as the house spells a local: every word in house form, and the first lowercased whole
+// lowerCamel joins words as we spell a local: every word in our form, and the first lowercased whole
 // (`memoryFS` gives memoryFileSystem, `parseJSON` gives parseJson).
 func lowerCamel(words []string) string {
 	cased := make([]string, len(words))

@@ -4,7 +4,7 @@ export default {
     ignorePatterns: [
         {
             pattern: 'libraries/typescript_go/**',
-            reason: "The TypeScript submodule, system-inc/TypeScript on its adamic branch: upstream's typescript-go with the house's patches, tested upstream, and in go.work, so the Go engine would lint it without this entry.",
+            reason: "The TypeScript submodule, system-inc/TypeScript on its adamic branch: upstream's typescript-go with our patches, tested upstream, and in go.work, so the Go engine would lint it without this entry.",
             kind: 'ThirdParty',
         },
         {

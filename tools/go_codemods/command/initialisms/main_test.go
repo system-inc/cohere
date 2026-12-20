@@ -112,7 +112,8 @@ func TestFileSystemIsSpelledOut(test *testing.T) {
 	}
 }
 
-// A name whose words split at a guess gets no house name, as the rule suggests none, so the pass renames it to nothing.
+// A name whose words split at a guess gets no name of ours, as the rule suggests none, so the pass renames it to
+// nothing.
 func TestAGuessedSplitHasNoWordCasedName(test *testing.T) {
 	test.Parallel()
 	if newName, isCertain := wordCasedName("ABCart"); isCertain {

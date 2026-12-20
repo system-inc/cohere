@@ -89,7 +89,7 @@ require (
 	// asks (internal/go_language/rules/typed_nil_interface_comparison).
 	golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678
 
-	// The house's steward contract, its Go library: steward verify declares its steps as a steward.Project and runs
+	// Our steward contract, its Go library: steward verify declares its steps as a steward.Project and runs
 	// them through steward.Run, which orders them, writes their report and says what cohere checks to `steward
 	// explain` (command/steward/integrate_job_run_steward.go).
 	github.com/system-inc/steward-go v0.19.0

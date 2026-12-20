@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings a cohere worktree's Go up to the house names main already holds, by running each codemod pass, in the
+# Brings a cohere worktree's Go up to the names main already holds, by running each codemod pass, in the
 # order the passes landed, over the whole tree. Every pass is deterministic: it renames only through
 # global_rename (a rename is accepted only if every identifier still resolves to the same object), reloads the tree, and
 # fails unless it type-checks with every identifier matching. Running it on a tree that already has the names

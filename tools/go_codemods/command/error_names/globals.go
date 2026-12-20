@@ -23,7 +23,7 @@ import (
 
 // globalErrorName is the new name of a declaration that is not a local, or false when its name does not
 // abbreviate error. A package-level variable opening on err keeps the prefix, spelled out. An exported name
-// opening on Err followed by more words is Go's own convention for a sentinel, which the house rule leaves
+// opening on Err followed by more words is Go's own convention for a sentinel, which our rule leaves
 // alone, so it is kept.
 func globalErrorName(name string, packageVariable bool, words origin_names.Vocabulary) (string, bool) {
 	if name == "Err" {

@@ -6,7 +6,7 @@ import (
 )
 
 // A Package is one object of go list's -json output. A field go list wasn't asked for (a -json field
-// list that leaves it out) is empty. A field whose name the house spells apart from go list's is
+// list that leaves it out) is empty. A field whose name we spell apart from go list's is
 // tagged with go list's.
 type Package struct {
 	// ImportPath is the package's path, with a test variant's " [p.test]" after it when -test listed

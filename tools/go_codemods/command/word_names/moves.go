@@ -1,6 +1,6 @@
 package main
 
-// A file named for a type moves with the type. The house names a file that serves one type with methods for that
+// A file named for a type moves with the type. We name a file that serves one type with methods for that
 // type in snake_case (cohere-go/consistency-require-matching-file-name), so renaming oneVarChecker leaves
 // one_var_checker.go naming a type that no longer exists, and the rule flags it. The pass moves such a file to the
 // new type's name, keeping any tail after the type's part, a toolchain suffix or a theme (registry_unix.go,

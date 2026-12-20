@@ -754,9 +754,9 @@ func namedTypeOf(resolvedType types.Type) *types.TypeName {
 	return nil
 }
 
-// wordCasedInitialisms writes every initialism after a name's first word as a word, the house's casing that
+// wordCasedInitialisms writes every initialism after a name's first word as a word, our casing that
 // consistency-no-uppercase-initialism asks for: `isURLArgument` is `isUrlArgument`. A renamed name is written
-// the way the house writes names, so the rename never trades one finding for another.
+// the way we write names, so the rename never trades one finding for another.
 func wordCasedInitialisms(name string) string {
 	words := camelWords(name)
 	for index := 1; index < len(words); index++ {

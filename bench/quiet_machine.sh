@@ -2,7 +2,7 @@
 # The quiet-machine benchmark: how long `cohere` takes on a real project, cold, on an unchanged replay,
 # and after a one-file edit, measured so that the number means what it says.
 #
-# It runs at the priority it is started with, never niced as the house's test and build runs are
+# It runs at the priority it is started with, never niced as our test and build runs are
 # (steward test, #2qc6j8g): it measures, and a niced run's times say how busy the machine was rather
 # than how fast cohere is. Run it only in a quiet window, where nothing else is competing.
 #

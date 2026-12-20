@@ -94,7 +94,7 @@ func fixImports(text []byte, pool []*sourceFile, importName func(string) string)
 			continue
 		}
 		// A block this trims to one import, with nothing to add and no comment inside, becomes the one-line
-		// form the house writes a single import in.
+		// form we write a single import in.
 		adding := len(standardLines)+len(otherLines) > 0
 		if gone > 0 && !adding && general.Lparen != token.NoPos && len(general.Specs)-gone == 1 &&
 			!holdsComment(syntax, general) {

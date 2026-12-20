@@ -264,7 +264,7 @@
         {
             "abbreviation": "buf",
             "expansions": ["buffer"],
-            "reason": "The thirteen from `buf` to `sb` are Go's everyday abbreviations, added for every engine by @system_cohere's ruling on #ec8mvbg so the house keeps one vocabulary. Each is judged as the whole name, as a prefix followed by a capital, and as a segment, so only a whole camelCase word counts: `Buffer` and `Buffalo` never read as `Buf`.",
+            "reason": "The thirteen from `buf` to `sb` are Go's everyday abbreviations, added for every engine by @system_cohere's ruling on #ec8mvbg so we keep one vocabulary. Each is judged as the whole name, as a prefix followed by a capital, and as a segment, so only a whole camelCase word counts: `Buffer` and `Buffalo` never read as `Buf`.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}

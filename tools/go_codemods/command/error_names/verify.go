@@ -25,7 +25,7 @@ type problemLine struct {
 // it was loaded with, and returns every line where something is wrong: a type error, an identifier whose name
 // or resolution is not what the edits and retargets mean. It is the per-package rehearsal of
 // workspace.ApplyVerifiedRetargeted, run before it so one wrong decision can be dropped instead of refusing
-// the whole pass. A line a longer name pushes past the house width is the line wrap's, run after the pass.
+// the whole pass. A line a longer name pushes past our line width is the line wrap's, run after the pass.
 func checkPackage(
 	goPackage *packages.Package,
 	edits []local_rename.Edit,

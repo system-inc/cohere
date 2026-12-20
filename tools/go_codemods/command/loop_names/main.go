@@ -972,7 +972,7 @@ func receiverTypeName(variable *types.Var) *types.TypeName {
 	return named.Origin().Obj()
 }
 
-// typeSwitchCandidates names the letter a type switch binds, `switch t := terminal.(type)`, as the house writes
+// typeSwitchCandidates names the letter a type switch binds, `switch t := terminal.(type)`, as we write
 // it, `typed`, and `typedTerminal` when that is taken: one candidate for each clause's variable, all in one group.
 func typeSwitchCandidates(typeInformation *types.Info, fileSet *token.FileSet, statement *ast.TypeSwitchStmt,
 	importNames map[string]bool, stack []ast.Node) []candidate {

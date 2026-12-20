@@ -1,4 +1,4 @@
-// Command initialisms spells every initialism in a declared name as a word, the house casing: `groupID`
+// Command initialisms spells every initialism in a declared name as a word, our casing: `groupID`
 // becomes `groupId`, `URL` becomes `Url`, `HTTPServer` becomes `HttpServer`, `EnforceForTSTypes` becomes
 // `EnforceForTsTypes`. Its candidates are exactly what the rules circle's
 // cohere-go/consistency-no-uppercase-initialism analyzer flags, with the same exemptions; every one goes through
@@ -210,7 +210,7 @@ func flagged(name string) bool {
 	return name != "_" && !isScreamingSnakeCase(name) && word_casing.WordCased(name) != name
 }
 
-// wordCasedName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
+// wordCasedName is a name word-cased, with the FS word spelled out: we write a file system as FileSystem
 // (NodeFileSystem, countingFileSystem), as receivernames names an FS receiver fileSystem, so FS reads FileSystem
 // and not Fs, which is only the abbreviation cased as a word. It is false where the word-cased name is a guess
 // (word_casing.SuggestedName), where the rule suggests none.
