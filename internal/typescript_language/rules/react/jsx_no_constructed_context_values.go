@@ -1,12 +1,14 @@
 package react
 
 import (
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	utilsreact "github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/next_configuration"
 )
 
 // jsxNoConstructedContextValuesConstruction is what the value expression was found to be, and
@@ -206,9 +208,27 @@ func jsxNoConstructedContextValuesMessage(
 // (`memoWithoutDependenciesMsg`). Kirk's ruling, 2026-10-01. The analysis and its one-sided
 // definition of "proven" live in jsx_no_constructed_context_values_stability.go, and the divergence
 // is recorded in jsx_no_constructed_context_values.md.
+//
+// # Where React Compiler already memoizes the value, a stated divergence from upstream
+//
+// Every message asks for a useMemo or useCallback. Inside a function React Compiler compiles, that memo
+// can be one the compiler makes anyway, and structure/react-hook-no-redundant-memoization unwraps exactly
+// those, so the two rules would ask for opposite edits forever (#7c2y6ad). So a provider whose value is
+// a `const` named directly, `value={value}`, goes quiet where the compiler memoizes that `const` the
+// same with the memo or without it: hir.Compilation calls the function Compiled, and
+// hir.WrapPreservesMemoization reads Identical for the memo the message asks for
+// (compilerMemoizesConstruction). That is the redundant-memo rule's own verdict, so the declaration its
+// unwrap writes is the one this stays quiet on. A value written inline in the attribute, reached through
+// a property or an assignment, or declared as a function, has no memo the redundant-memo rule would
+// unwrap, and still reports; so does every value with the compiler off, in a function it bails on or
+// the port can't decide, or whose memo would change what it memoizes. Upstream reports either way.
 var JsxNoConstructedContextValues = rule.Rule[rule.NoOptions]{
 	Name:             "react/jsx-no-constructed-context-values",
 	NeedsTypeChecker: true,
+	// The compiler verdict reads next.config and the files it spreads, and the import graph, all reached through
+	// the project's tsconfig (compilerMemoizesConstruction).
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: jsxNoConstructedContextValuesFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return nil
@@ -243,6 +263,13 @@ var JsxNoConstructedContextValues = rule.Rule[rule.NoOptions]{
 			// observable in cost, and this is the cheaper arrangement on a tree where most
 			// providers are fine.
 			if !jsxNoConstructedContextValuesInComponent(node) {
+				return
+			}
+
+			// The memo this asks for is one the compiler makes anyway; see "Where React Compiler already
+			// memoizes the value" above.
+			declaration := jsxNoConstructedContextValuesDeclarationOf(ruleContext, value, construction)
+			if declaration != nil && compilerMemoizesConstruction(ruleContext, ruleContext.Program, declaration) {
 				return
 			}
 
@@ -282,6 +309,43 @@ var JsxNoConstructedContextValues = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// jsxNoConstructedContextValuesFingerprint is the rule's program fingerprint, the compiler verdict's, which is all it
+// reads beyond the file and its checker.
+func jsxNoConstructedContextValuesFingerprint(
+	program rule.Program,
+	options rule.Given[rule.NoOptions],
+) [sha256.Size]byte {
+	return next_configuration.CompilerVerdictFingerprint(program, next_configuration.ReactCompilerLocation(program))
+}
+
+// jsxNoConstructedContextValuesDeclarationOf is the `const` a provider's value names directly, when the construction
+// found is built in its initializer: the shape a memo's unwrap writes, `const value = built` handed as
+// `value={value}`. Nil for every other shape, which keeps reporting.
+func jsxNoConstructedContextValuesDeclarationOf(
+	ruleContext rule.Context,
+	value *ast.Node,
+	construction *jsxNoConstructedContextValuesConstruction,
+) *ast.Node {
+	usage := construction.usage
+	if usage == nil || usage.Kind != ast.KindIdentifier || unwrapExpression(value) != usage {
+		return nil
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(usage)
+	if symbol == nil || len(symbol.Declarations()) == 0 {
+		return nil
+	}
+	// The last declaration, as jsxNoConstructedContextValuesFollowIdentifier reads it.
+	declaration := symbol.Declarations()[len(symbol.Declarations())-1]
+	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration {
+		return nil
+	}
+	initializer := declaration.AsVariableDeclaration().Initializer
+	if initializer == nil || !nodeContains(initializer, construction.node) {
+		return nil
+	}
+	return declaration
 }
 
 // jsxNoConstructedContextValuesIsProvider reports whether a tag name names a context provider.

@@ -95,6 +95,32 @@ func ServerComponentsOnlyFingerprint(program rule.Program) [sha256.Size]byte {
 	return fingerprint
 }
 
+// CompilerVerdictFingerprint is the program fingerprint of a rule judging what the React Compiler does to a file,
+// through ReactCompilerFor and ServerComponentsOnly, as hir.Compilation's callers do: the configuration reader's, and,
+// where next.config turns the compiler on, which modules only the server holds. A file's verdict reads those two
+// beyond the file and its checker, so an edit to next.config or to what it spreads, or one that moves a module into a
+// browser bundle or out of one, moves this, and any other edit replays. Where `sources` name part of the project's
+// path, the root is in it too, so a copy of the project elsewhere walks again; otherwise a copy replays.
+//
+// location is ReactCompilerLocation(program), which the rule's own fingerprint reads and hands in, so the guards
+// keying a rule's findings on where the project sits find that read in the rule's file (#5esed6j).
+func CompilerVerdictFingerprint(program rule.Program, location string) [sha256.Size]byte {
+	hash := sha256.New()
+	configuration := ReactCompilerFingerprint(program)
+	hash.Write(configuration[:])
+	// With the compiler off for the project every file is declined before the graph is asked, so it isn't read.
+	if ReactCompilerOf(program).State != ReactCompilerOff {
+		serverComponents := ServerComponentsOnlyFingerprint(program)
+		hash.Write(serverComponents[:])
+		if location != "" {
+			hash.Write([]byte("location\x00" + location))
+		}
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
+}
+
 // serverComponentsOnlyFor returns the program's reading, reading it on the first ask. The caller holds the cache's
 // lock.
 func serverComponentsOnlyFor(program rule.Program) map[tspath.PathKey]bool {

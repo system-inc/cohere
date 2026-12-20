@@ -237,27 +237,11 @@ func reactComponentNoCompilerBailoutReasons(
 	return strings.Join(written, "; ")
 }
 
-// reactComponentNoCompilerBailoutFingerprint is the rule's program fingerprint: the configuration reader's, and, where
-// next.config turns the compiler on, which modules only the server holds. A file's verdict reads those two beyond
-// the file and its checker, so an edit to next.config or to what it spreads, or one that moves a module into a
-// browser bundle or out of one, moves this, and any other edit replays. Where `sources` name part of the project's
-// path, the root is in it too, so a copy of the project elsewhere walks again; otherwise a copy replays.
+// reactComponentNoCompilerBailoutFingerprint is the rule's program fingerprint, the one every rule judging a file's
+// compiler verdict keeps (next_configuration.CompilerVerdictFingerprint).
 func reactComponentNoCompilerBailoutFingerprint(
 	program rule.Program,
 	options rule.Given[rule.NoOptions],
 ) [sha256.Size]byte {
-	hash := sha256.New()
-	configuration := next_configuration.ReactCompilerFingerprint(program)
-	hash.Write(configuration[:])
-	// With the compiler off for the project every file is declined before the graph is asked, so it isn't read.
-	if next_configuration.ReactCompilerOf(program).State != next_configuration.ReactCompilerOff {
-		serverComponents := next_configuration.ServerComponentsOnlyFingerprint(program)
-		hash.Write(serverComponents[:])
-		if location := next_configuration.ReactCompilerLocation(program); location != "" {
-			hash.Write([]byte("location\x00" + location))
-		}
-	}
-	var fingerprint [sha256.Size]byte
-	copy(fingerprint[:], hash.Sum(nil))
-	return fingerprint
+	return next_configuration.CompilerVerdictFingerprint(program, next_configuration.ReactCompilerLocation(program))
 }

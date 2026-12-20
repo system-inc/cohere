@@ -132,3 +132,19 @@ Measured after the react wave fixed the 18 sites: the session-start binary still
 unstable sites properly (each theme merge in its own `useMemo` over `theme?.Dialog`-style property
 paths, `columnPinMap`, `gridTemplate` and `fieldContextValue` memoized), and the stricter memo check
 stays silent on all of them, which is the right answer.
+
+## Deliberate divergence: quiet where React Compiler memoizes the value the same
+
+Every message asks for a `useMemo` or `useCallback`. Where React Compiler compiles the component, that memo can be
+one the compiler makes anyway, and `structure/react-hook-no-redundant-memoization` unwraps exactly those, so the two
+rules would ask for opposite edits forever (#7c2y6ad). So a provider whose value is a `const` named directly,
+`value={value}`, goes quiet where `hir.Compilation` calls the function Compiled and `hir.WrapPreservesMemoization`
+reads Identical for the memo the message asks for, with the dependencies `react-hooks/exhaustive-deps` would ask it
+to name. That is the redundant-memo rule's own verdict, so the declaration its unwrap writes is the one this stays
+quiet on. `react-hooks/exhaustive-deps` goes quiet on its construction finding by the same test.
+
+Everything else reports as before: the compiler off, a module only server components import, a function the
+compiler bails on, an undecided verdict, a wrap that would change what the compiler memoizes, and a value written
+inline, reached through a property or an assignment, or declared as a function. ESLint reports in every case, since
+it doesn't read the compiler. Fixtures: `compiler_memoized_construction_test.go`, both directions, each quiet row
+and each wrap verdict compiled through babel-plugin-react-compiler 1.0.0 wrapped and bare.

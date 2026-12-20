@@ -152,7 +152,14 @@ func UnwrapPreservesMemoization(ruleContext rule.Context, compilation Compilatio
 		return UnwrapVerdict{State: UnwrapDifferent, Reason: "unwrapped, another memo in the function fails " +
 			"the compiler's preservation check, so it bails on the whole function"}
 	}
+	return compareMemoization(ruleContext, before, beforePipeline, beforeMemoization, after, afterPipeline, memoId)
+}
 
+// compareMemoization is the verdict on two runs of the pipeline over copies of one lowering, before with memo
+// memoId's markers and after without them, once every gap and bail has been ruled out: Different when the scopes
+// check other dependencies, Identical when the trees match, and SameChecks otherwise.
+func compareMemoization(ruleContext rule.Context, before *Function, beforePipeline reactiveScopePipeline,
+	beforeMemoization memoization, after *Function, afterPipeline reactiveScopePipeline, memoId int) UnwrapVerdict {
 	afterMemoization := memoizationOf(after, afterPipeline, memoId)
 	if !slices.Equal(beforeMemoization.checks, afterMemoization.checks) {
 		return UnwrapVerdict{State: UnwrapDifferent, Reason: fmt.Sprintf("unwrapped, the scopes check %s "+
