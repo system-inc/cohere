@@ -70,22 +70,22 @@ type booleanFinding struct {
 // ConsistencyRequireBooleanName holds Kirk's two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
 // state reads as a question, a boolean option names its behavior plainly, and nothing says should, did or was.
 //
-//	valid:   const isOpen = true
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
 //	valid:   interface CopyOptionsInterface { recursive: boolean }
 //	valid:   function copy(source: string, options: { overwrite: boolean }): void
 //	valid:   function cloneNode(deep: boolean): void       (a lone parameter may be plain)
 //	valid:   function start(canStartAgain: boolean): void  (or a question)
 //	valid:   button.disabled = true                        (a read, and the DOM's member)
-//	invalid: const loading = true
-//	invalid: const isolated = true                         (is opens a word, not this one)
+//	valid:   const loading = true                          (a variable is not judged)
 //	invalid: interface PanelStateInterface { open: boolean }
+//	invalid: export const page = { truncated: true }
+//	invalid: class Batch { isolated = true }               (is opens a word, not this one)
 //	invalid: interface CopyOptionsInterface { isRecursive: boolean }
 //	invalid: function copy(options: { shouldOverwrite: boolean }): void
 //	invalid: function retry(wasCancelled: boolean): void
 //
-// What a name is judged by is where it is declared. A variable, a property, a private field, a getter, a member of a
-// type, and a key of an object literal nothing types are state, and open with is, has or can as a whole word, read by
+// What a name is judged by is where it is declared. A property, a private field, a getter, a member of a type, and a
+// key of an object literal nothing types are state, and open with is, has or can as a whole word, read by
 // the house's word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. A member of a
 // type whose own declared name ends in Options or Settings, before its role suffix, is an option, and so is a member of
 // a parameter's inline object type; either opens with none of is, has or can. The type's own declaration is read,
@@ -95,17 +95,24 @@ type booleanFinding struct {
 // (react.IsComponentPropertiesParameter), since Structure tells its own properties, `isLoading` and `isOpen`, from the
 // DOM's, `disabled` and `checked`, by the prefix. A lone parameter may be plain or a question. should, did and was are
 // refused in every position and anywhere in a name, as whole words: `shouldRun`, `isShouldRender` and `hasWasSent`
-// are, `isWasmReady` is not. A function or method is a predicate, named by its verb, and is not judged.
+// are, `isWasmReady` is not. A function or method is a predicate, named by its verb, and is not judged. A `const`
+// or `let` binding, local or at the top of a module, is not judged in this release, as phi decided the rule (#986p9jm):
+// the waves name members, properties, private fields, getters and keys, and a parameter's destructured binding is a
+// parameter's.
 //
 // Whose a name is, it never decides itself: it asks the judgment the word rules ask (declared_name_ownership.go), so a
 // member a library or lib's DOM declares, one an External type or schema declares, one implementing, overriding or
 // intersected with such a member, and a key a declared member types are each left to their declaration. Beyond that, a
 // name that only repeats one declared elsewhere is judged there, once: a member redeclaring one its class or interface
-// inherits, a setter beside its getter, a destructured `{ force }`, a key whose literal's contextual type has a member
-// of its name, a mapped type's over a schema's columns among them, and a shorthand key reading a variable this rule
-// judges. A result envelope's flag, `success` beside `error`, is nexus/consistency-no-boolean-outcome's, whose repair
-// is a named outcome rather than a better name, so it is left to that rule (booleanOutcomeFlagOf). Data under test gets
-// no exemption: a test's payload is typed from the shape it stands for, and a case table's column is a name of ours.
+// inherits, a setter beside its getter, a destructured `{ force }`, and a key whose literal's contextual type, or any
+// alternative of it, has a property of its name, declared or a mapped type's over a schema's columns, since the type
+// chose the name. A key only an index signature gives, `Record<string, boolean>`, is the literal's own and judged, and
+// a key whose contextual type the checker couldn't resolve stays quiet, since its declaration may give the name once
+// it exists. A result envelope's flag, `success` beside `error`, is nexus/consistency-no-boolean-outcome's, whose
+// repair is a named outcome rather than a better name, so it is left to that rule (booleanOutcomeFlagOf). That rule's
+// allowedTypeNames option is its own: a type a consumer lists there is still met by this rule, which reads no other
+// rule's options. Data under test gets no exemption: a test's payload is typed from the shape it stands for, and a
+// case table's column is a name of ours.
 //
 // The type is the checker's, declared or inferred: boolean, true or false, alone or with undefined or null. A name
 // whose words already fit its kind is never asked for its type, so most declarations cost the checker nothing.
@@ -139,10 +146,10 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			property, declared := ownership.declares(node, name)
-			if !declared || !isBooleanName(ruleContext, node) {
+			if !declared || !isBooleanNameType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
 				return
 			}
-			if repeatsJudgedDeclaration(ruleContext, node, isComponentFile) || !ownership.confirms(node, property) {
+			if repeatsJudgedDeclaration(ruleContext, node) || !ownership.confirms(node, property) {
 				return
 			}
 			// Each message takes the values its text names and no others.
@@ -164,8 +171,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 }
 
 // booleanDeclarationOf is the kind of the declaration node names, a binding's or a member's, and false for a name the
-// rule doesn't judge: a read, a function, a method, a type, or a destructured `{ force }`, whose name is the member's.
-// isComponentFile says whether the file can hold a component (react.IsComponentFileName).
+// rule doesn't judge: a read, a function, a method, a type, a `const` or `let` binding, or a destructured `{ force }`,
+// whose name is the member's. isComponentFile says whether the file can hold a component (react.IsComponentFileName).
 func booleanDeclarationOf(node *ast.Node, isComponentFile bool) (booleanDeclaration, bool) {
 	key := node
 	parent := node.Parent
@@ -177,8 +184,6 @@ func booleanDeclarationOf(node *ast.Node, isComponentFile bool) (booleanDeclarat
 		return booleanDeclaration{}, false
 	}
 	switch parent.Kind {
-	case ast.KindVariableDeclaration:
-		return booleanDeclaration{kind: booleanState}, true
 	case ast.KindParameter:
 		// A constructor's `private readonly open: boolean` declares a member of its class.
 		if ast.IsParameterPropertyDeclaration(parent, parent.Parent) {
@@ -187,14 +192,14 @@ func booleanDeclarationOf(node *ast.Node, isComponentFile bool) (booleanDeclarat
 		return booleanDeclaration{kind: booleanParameter}, true
 	case ast.KindBindingElement:
 		// `{ force }` takes the member's name, judged where the member is declared. `{ force: isForced }` and an
-		// array's element choose a name of their own.
+		// array's element choose a name of their own, a parameter's when they destructure one, and a variable's,
+		// which is not judged, when they don't.
 		if parent.AsBindingElement().PropertyName == nil && parent.Parent.Kind == ast.KindObjectBindingPattern {
 			return booleanDeclaration{}, false
 		}
 		if bindsParameter(parent) {
 			return booleanDeclaration{kind: booleanParameter}, true
 		}
-		return booleanDeclaration{kind: booleanState}, true
 	case ast.KindPropertySignature, ast.KindPropertyDeclaration, ast.KindGetAccessor, ast.KindSetAccessor:
 		return booleanMemberDeclaration(parent.Parent, isComponentFile), true
 	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
@@ -315,56 +320,11 @@ func isBooleanNameType(valueType *checker.Type) bool {
 	return holdsBoolean
 }
 
-// isBooleanName reports whether node names a boolean, by the checker's type for its declaration. A `let found;` with no
-// annotation and no initializer has no type of its own there, the checker reading its type off each assignment as the
-// flow reaches it, so its type is the assignments' it holds: a boolean when every `found = ...` in its scope assigns a
-// boolean, undefined or null, and one of them a boolean.
-func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
-	if isBooleanNameType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
-		return true
-	}
-	declaration := node.Parent
-	if declaration.Kind != ast.KindVariableDeclaration || declaration.Type() != nil ||
-		declaration.Initializer() != nil || declaration.Symbol() == nil {
-		return false
-	}
-	scope := declaration.Parent
-	for scope != nil && scope.Kind != ast.KindSourceFile && !ast.IsFunctionLikeDeclaration(scope) {
-		scope = scope.Parent
-	}
-	if scope == nil {
-		return false
-	}
-	holdsBoolean := false
-	holdsOther := false
-	var walk func(current *ast.Node) bool
-	walk = func(current *ast.Node) bool {
-		if current.Kind == ast.KindBinaryExpression {
-			assignment := current.AsBinaryExpression()
-			if assignment.OperatorToken.Kind == ast.KindEqualsToken && assignment.Left.Kind == ast.KindIdentifier &&
-				ruleContext.TypeChecker.GetSymbolAtLocation(assignment.Left) == declaration.Symbol() {
-				assigned := ruleContext.TypeChecker.GetTypeAtLocation(assignment.Right)
-				switch {
-				case isBooleanNameType(assigned):
-					holdsBoolean = true
-				case assigned != nil && assigned.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0:
-				default:
-					holdsOther = true
-				}
-			}
-		}
-		// Stops the walk at the first assignment of anything else, which settles the answer.
-		return holdsOther || current.ForEachChild(walk)
-	}
-	scope.ForEachChild(walk)
-	return holdsBoolean && !holdsOther
-}
-
 // repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
 // result envelope's flag, which nexus/consistency-no-boolean-outcome judges; a setter beside its getter; a member
-// redeclaring one its class or interface inherits; a key its literal's contextual type gives, a mapped type's among
-// them; and a shorthand key reading a variable this rule judges as state.
-func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node, isComponentFile bool) bool {
+// redeclaring one its class or interface inherits; and a key its literal's contextual type gives, a mapped type's
+// among them.
+func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
 	member := node.Parent
 	if member.Kind == ast.KindComputedPropertyName {
 		member = member.Parent
@@ -394,11 +354,8 @@ func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node, isCompon
 		if ast.IsParameterPropertyDeclaration(member, member.Parent) {
 			return redeclaresInheritedMember(ruleContext, member.Parent.Parent, node, false)
 		}
-	case ast.KindPropertyAssignment:
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
 		return keyFollowsContextualType(ruleContext, member, node)
-	case ast.KindShorthandPropertyAssignment:
-		return keyFollowsContextualType(ruleContext, member, node) ||
-			readsJudgedVariable(ruleContext, member, isComponentFile)
 	}
 	return false
 }
@@ -414,15 +371,12 @@ func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *
 	return booleanContextHasProperty(ruleContext, contextual, declaredNameText(name))
 }
 
-// booleanContextHasProperty reports whether contextualType, or any alternative of it, has a property named name. A
-// contextual type the checker couldn't resolve is taken to have it, since its declaration may give the name once it
-// exists.
+// booleanContextHasProperty reports whether contextualType, or any alternative of it, has a property named name.
+// A contextual type the checker couldn't resolve never reaches here: the ownership judgment already leaves its keys,
+// since its declaration may give the name once it exists (abbreviatedContextDeclaresProperty).
 func booleanContextHasProperty(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
 	if contextualType == nil {
 		return false
-	}
-	if rule.IsUnresolvedType(contextualType) {
-		return true
 	}
 	if contextualType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
 		for _, part := range contextualType.Types() {
@@ -461,26 +415,6 @@ func redeclaresInheritedMember(ruleContext rule.Context, owner *ast.Node, name *
 			if ruleContext.TypeChecker.GetPropertyOfType(baseType, declaredNameText(name)) != nil {
 				return true
 			}
-		}
-	}
-	return false
-}
-
-// readsJudgedVariable reports whether shorthand, a `{ loading }` key, reads a variable of ours this rule judges as
-// state, whose declaration carries the finding the key would repeat. A key reading a parameter or an import is a name
-// the literal declares, judged as a key.
-func readsJudgedVariable(ruleContext rule.Context, shorthand *ast.Node, isComponentFile bool) bool {
-	symbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(shorthand)
-	if symbol == nil {
-		return false
-	}
-	for _, declaration := range symbol.Declarations() {
-		name := declaration.Name()
-		if name == nil || rule.IsDependencyDeclaration(ruleContext.Program, declaration) {
-			continue
-		}
-		if judged, isJudged := booleanDeclarationOf(name, isComponentFile); isJudged && judged.kind == booleanState {
-			return true
 		}
 	}
 	return false
