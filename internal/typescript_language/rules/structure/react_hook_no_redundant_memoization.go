@@ -392,13 +392,25 @@ func reactHookNoRedundantMemoizationReadAsIdentity(ruleContext rule.Context, roo
 	return read
 }
 
-// reactHookNoRedundantMemoizationExemptAlias is the name dependency reads when it is a `const` declared as a plain
-// read of a property named as it, `const timeInterval = properties.timeInterval`, or empty. Such a `const` is an
-// alias nexus/consistency-no-property-alias lets stand only while a hook's dependency array reads it, so the memo's
-// array may be what keeps it.
+// reactHookNoRedundantMemoizationExemptAlias is the name dependency reads, itself or as the root of the property
+// reads it makes (`secret.id`), when that name is a `const` declared as a plain read of a property named as it,
+// `const secret = properties.secret`, or empty. Such a `const` is an alias nexus/consistency-no-property-alias lets
+// stand only while a hook's dependency array reads it, through a path or not, so the memo's array may be what keeps
+// it.
 func reactHookNoRedundantMemoizationExemptAlias(ruleContext rule.Context, dependency *ast.Node) string {
-	if dependency.Kind != ast.KindIdentifier {
-		return ""
+	for dependency.Kind != ast.KindIdentifier {
+		switch dependency.Kind {
+		case ast.KindPropertyAccessExpression:
+			dependency = dependency.AsPropertyAccessExpression().Expression
+		case ast.KindElementAccessExpression:
+			dependency = dependency.AsElementAccessExpression().Expression
+		case ast.KindNonNullExpression:
+			dependency = dependency.AsNonNullExpression().Expression
+		case ast.KindParenthesizedExpression:
+			dependency = dependency.AsParenthesizedExpression().Expression
+		default:
+			return ""
+		}
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(dependency)
 	if symbol == nil || len(symbol.Declarations()) != 1 {

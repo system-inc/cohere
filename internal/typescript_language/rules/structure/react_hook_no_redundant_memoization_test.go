@@ -498,6 +498,24 @@ export function Axis(properties: { timeInterval: number; label: string }) {
 		},
 	},
 	{
+		// Upstream: Identical, but the memo's dependency `secret.id` reads `const secret = properties.secret`, which
+		// the alias rule lets stand only while a dependency array reads it. Reduced from a secrets row in ahra.
+		name: "an unwrap that would take a dependency path keeping an alias",
+		source: `import { useCallback } from 'react';
+export function Row(properties: { secret: { id: string }; label: string }) {
+    const secret = properties.secret;
+    const reveal = useCallback(() => {
+        console.log(secret.id);
+    }, [secret.id]);
+    return <button onClick={reveal}>{properties.label}</button>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:20 unwrapped, its dependency array would no longer read " +
+				"`secret`": 1,
+		},
+	},
+	{
 		// Upstream: Identical, but unwrapped, `values` is an array made during render that an effect's dependency
 		// array reads, which react-hooks/exhaustive-deps' construction finding reports unless its own wrap reads
 		// Identical.
