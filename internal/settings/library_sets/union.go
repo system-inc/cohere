@@ -17,6 +17,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // SetsDirectory is where the sets are kept, from the module root.
@@ -527,7 +528,7 @@ func declaredPerLibraryError(
 	}
 	for _, off := range offs {
 		// Go whitespace: a reason the set writes, which no JavaScript tool reads.
-		if off.Rule == "" || len(off.Libraries) == 0 || strings.TrimSpace(off.Reason) == "" {
+		if off.Rule == "" || len(off.Libraries) == 0 || text.TrimWhitespace(off.Reason) == "" {
 			return fmt.Errorf("library_sets: the off of %q names no rule or no library set, or gives no reason",
 				off.Rule)
 		}

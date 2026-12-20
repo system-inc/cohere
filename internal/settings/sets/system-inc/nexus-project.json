@@ -299,9 +299,9 @@
         "structure/tailwind-no-physical-direction": "error"
     },
     "reasons": {
-        "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's doors, in the wave that makes InstantType nanoseconds (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae). The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."
+        "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's doors, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."
     },
     "overrides": [
         {

@@ -389,8 +389,8 @@ func librarySetNames(libraries []Library) []string {
 }
 
 // libraryDebt closes the reason of each Off the time redo lifts.
-const libraryDebt = " The library keeps no settings file, so the debt is said here; consumers have it on and say " +
-	"their own debt in their Cohere.ts."
+const libraryDebt = " #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the " +
+	"debt is said here; consumers have it on and say their own debt in their Cohere.ts."
 
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
