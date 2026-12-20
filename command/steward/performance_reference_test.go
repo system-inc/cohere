@@ -4,72 +4,39 @@ package main
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
-	"github.com/system-inc/cohere/modules/jsonc"
 	measuresettings "github.com/system-inc/cohere/steward"
 )
 
 // performanceOtherCommit is a commit the reference's tag may peel to that isn't the one Measure.jsonc names.
 const performanceOtherCommit = "4444444444444444444444444444444444444444"
 
-// measuredReference is the reference steward/Measure.jsonc names, as steward reads it (measureReference), for a test
-// that builds what a measurement says or asks of git: a file that doesn't read fails the test, naming why.
+// measuredReference is the reference steward/Measure.jsonc names, as steward reads it
+// (measuresettings.MeasureReference), in the shape a record names it, for a test that builds what a measurement says
+// or asks of git: a file that doesn't read fails the test, naming why.
 func measuredReference(test testing.TB) performanceReferenceRecord {
 	test.Helper()
-	reference, referenceError := measureReference()
+	reference, referenceError := measuresettings.MeasureReference()
 	if referenceError != nil {
 		test.Fatal(referenceError)
 	}
-	return reference
-}
-
-// decodedMeasureFile is Measure.jsonc as a test reads it on its own, encoding/json straight into the file's shape,
-// apart from steward's reader (measureReferenceOf), so a test can hold what steward reads to what the file says.
-type decodedMeasureFile struct {
-	Reference struct {
-		Tag       string            `json:"tag"`
-		TagObject string            `json:"tagObject"`
-		Commit    string            `json:"commit"`
-		Pins      map[string]string `json:"pins"`
-	} `json:"reference"`
-}
-
-// decodedMeasure is the embedded Measure.jsonc, read as decodedMeasureFile.
-func decodedMeasure(test *testing.T) decodedMeasureFile {
-	test.Helper()
-	standard, standardError := jsonc.Standardize(measuresettings.MeasureFile())
-	if standardError != nil {
-		test.Fatal(standardError)
-	}
-	decoded := decodedMeasureFile{}
-	if decodeError := json.Unmarshal(standard, &decoded); decodeError != nil {
-		test.Fatal(decodeError)
-	}
-	return decoded
+	return performanceReferenceRecord{Tag: reference.Tag, Commit: reference.Commit}
 }
 
 // The reference a measurement times is the one steward/Measure.jsonc names, which steward's binary embeds: `steward
 // measure` asks git for its tag, hands Shackler the script naming it and the commit it peels to, and records both.
-// What the file says is read here apart from steward's reader, so a reader that reads another member, or ignores the
-// file, fails here, while a refresh of the reference edits Measure.jsonc alone.
-func TestTheMeasureReadsItsReferenceFromMeasureJsonc(test *testing.T) {
+// That the reader reads what the file says is held in the reader's own package
+// (TestTheReferenceIsTheOneMeasureJsoncNames), so a refresh of the reference edits Measure.jsonc alone.
+func TestTheMeasureTimesTheReferenceMeasureJsoncNames(test *testing.T) {
 	test.Parallel()
-	file := decodedMeasure(test)
-	tag, commit := file.Reference.Tag, file.Reference.Commit
-	if tag == "" || commit == "" {
-		test.Fatalf("Measure.jsonc, decoded on its own, names no tag or commit: %+v", file)
-	}
-	if reference := measuredReference(test); reference != (performanceReferenceRecord{Tag: tag, Commit: commit}) {
-		test.Errorf("steward reads the reference %+v from Measure.jsonc, which names %s at %s", reference, tag, commit)
-	}
+	reference := measuredReference(test)
+	tag, commit := reference.Tag, reference.Commit
 	fixture := newPerformanceFixture(test, true)
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"), shacklerSays([]int64{9900, 9700,
 		9800}))
@@ -91,54 +58,6 @@ func TestTheMeasureReadsItsReferenceFromMeasureJsonc(test *testing.T) {
 	want := "\"reference\": {\n        \"tag\": \"" + tag + "\",\n        \"commit\": \"" + commit + "\"\n    }"
 	if !strings.Contains(output, want) {
 		test.Errorf("the record doesn't name the reference as %q:\n%s", want, output)
-	}
-}
-
-// Measure.jsonc is read strictly, as Loom reads it: reference alone, holding exactly its tag, tagObject, commit and
-// pins, its tag performance/ and a version, its tagObject, commit and each pin a whole commit. Anything else is
-// refused in words naming what, never read as a default, while comments and trailing commas read.
-func TestAMeasureFileThatDoesntReadIsRefused(test *testing.T) {
-	test.Parallel()
-	file := string(measuresettings.MeasureFile())
-	reference := measuredReference(test)
-	replaced := func(old string, new string) string {
-		test.Helper()
-		if !strings.Contains(file, old) {
-			test.Fatalf("Measure.jsonc holds no %q to replace", old)
-		}
-		return strings.Replace(file, old, new, 1)
-	}
-	const refused = "steward/Measure.jsonc doesn't read: "
-	for _, row := range []struct{ name, contents, said string }{
-		{"a fifth key", replaced(`"pins": {`, `"mirror": "cohere.git", "pins": {`), refused +
-			"its reference holds commit, mirror, pins, tag, tagObject, where it holds tag, tagObject, commit, pins"},
-		{"a key missing", replaced(`"commit": "`+reference.Commit+`",`, ""), refused +
-			"its reference holds pins, tag, tagObject, where it holds tag, tagObject, commit, pins"},
-		{"a short commit", replaced(reference.Commit, reference.Commit[:12]), refused + "its reference's commit is " +
-			`"` + reference.Commit[:12] + `", not a whole commit's 40 hex digits`},
-		{"a commit in capitals", replaced(reference.Commit, strings.ToUpper(reference.Commit)), refused +
-			"its reference's commit is \"" + strings.ToUpper(reference.Commit) + "\", not a whole commit's 40 hex " +
-			"digits"},
-		{"a short tag object", replaced(`"tagObject": "`, `"tagObject": "0`), refused + "its reference's tagObject " +
-			"is \"0" + decodedMeasure(test).Reference.TagObject + "\", not a whole commit's 40 hex digits"},
-		{"a tag of another series", replaced(reference.Tag, "v1.2.3"), refused +
-			`its reference's tag is "v1.2.3", where a tag is performance/ and its version`},
-		{"a tag a shell would read apart", replaced(reference.Tag, reference.Tag+`\"; rm -f x; \"`), refused +
-			"its reference's tag is " + strconv.Quote(reference.Tag+`"; rm -f x; "`) + ", where a tag is " +
-			"performance/ and its version"},
-		{"a tag that is no string", replaced(`"`+reference.Tag+`"`, "12"), refused +
-			"its reference's tag is 12, not a string"},
-		{"a short pin", replaced(`"pins": {`, `"pins": {"libraries/a": "4c94707",`), refused +
-			`its reference pins "libraries/a" at "4c94707", where a pin is a path and a whole commit's 40 hex digits`},
-		{"a second setting beside the reference", replaced(`"reference": {`, `"rounds": 3, "reference": {`), refused +
-			"it holds reference, rounds, where it holds reference alone"},
-		{"a key set twice", replaced(`"commit": "`, `"commit": "`+reference.Commit+`", "commit": "`), refused +
-			"its reference sets commit twice"},
-		{"no object", "[]", refused + "the file is not an object"},
-	} {
-		if _, readError := measureReferenceOf([]byte(row.contents)); readError == nil || readError.Error() != row.said {
-			test.Errorf("%s: the file reads with %v, want it refused saying %q", row.name, readError, row.said)
-		}
 	}
 }
 

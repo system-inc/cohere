@@ -111,6 +111,13 @@ func main() {
 func run(arguments []string, standardOutput io.Writer, standardError io.Writer) int {
 	say := progress{writer: standardOutput}
 	complain := progress{writer: standardError}
+	// The reference corpus is named by and checked out at the tag Measure.jsonc names, so a file that doesn't read
+	// leaves no corpus to name it by, and the pair refuses before it reads the command line, whose --skip names
+	// corpora.
+	if measureReferenceError != nil {
+		complain.say("cohere-pairs: refused before measuring: %v\n", measureReferenceError)
+		return exitRefusedToMeasure
+	}
 	asked, parseError := parseCommandLine(arguments)
 	if parseError != nil {
 		complain.say("cohere-pairs: %v\n%s\n", parseError, usage)

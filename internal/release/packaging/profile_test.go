@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"debug/buildinfo"
 	"encoding/hex"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	measuresettings "github.com/system-inc/cohere/steward"
 )
 
 // A release is profile-guided and built at arm64 v8.4 on darwin (#r6sqd2c), and nothing fails when either quietly
@@ -159,6 +161,35 @@ func TestTheProfileAndTheArm64LevelReachTheBinaryGoBuilds(test *testing.T) {
 		if level != "v8.4" {
 			test.Errorf("the darwin/arm64 binary was built at GOARM64 %q, and it should be v8.4", level)
 		}
+	}
+}
+
+// trainProfileScript is the script that makes ProfilePath, from this package's directory.
+var trainProfileScript = filepath.Join("..", "tools", "train_profile.sh")
+
+// The profile never trains on the reference every landing's performance record times, so train_profile.sh refuses
+// the reference's tag as the commit trained. The script is shell and can't read Measure.jsonc's JSON without a parser
+// of its own, so it writes the tag down on its one `referenceTag=` line, and this holds that line to the tag
+// steward/Measure.jsonc names (measuresettings.MeasureReference): a refresh that moves either alone is red here.
+func TestTheProfileScriptRefusesTheTagMeasureJsoncNames(test *testing.T) {
+	test.Parallel()
+	reference, referenceError := measuresettings.MeasureReference()
+	if referenceError != nil {
+		test.Fatal(referenceError)
+	}
+	contents, readError := os.ReadFile(trainProfileScript)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	tags := []string{}
+	for line := range strings.Lines(string(contents)) {
+		if tag, isTag := strings.CutPrefix(strings.TrimRight(line, "\n"), "referenceTag="); isTag {
+			tags = append(tags, tag)
+		}
+	}
+	if want := []string{reference.Tag}; !slices.Equal(tags, want) {
+		test.Errorf("%s sets referenceTag to %q, and it should set it once, to %q, the tag Measure.jsonc names",
+			trainProfileScript, tags, reference.Tag)
 	}
 }
 
