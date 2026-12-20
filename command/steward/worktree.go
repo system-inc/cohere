@@ -109,6 +109,11 @@ func namedWorktree(arguments []string) int {
 	}
 
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
+		// A new worktree is one more on the machine, so the landed and idle are retired first, and the ceiling holds
+		// (#51bjpvt). A move adds none.
+		if code := checkWorktreeCeiling(mainCheckout, base, path); code != 0 {
+			return code
+		}
 		if code := createNamedWorktree(mainCheckout, path, base, own); code != 0 {
 			return code
 		}
@@ -716,6 +721,14 @@ func removeNamedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
+	return retireWorktree(mainCheckout, path, base)
+}
+
+// retireWorktree removes the worktree at path, refusing, changing nothing, one a removal would lose work from
+// (checkWorktreeHoldsNoWork against base, origin/main's commit). Its submodules go first, as git wants: a link is
+// unlinked and a copied checkout retired from the checkout of main's submodule repository. A nonzero code is the exit
+// code of a refusal or a failure it has said.
+func retireWorktree(mainCheckout string, path string, base string) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}

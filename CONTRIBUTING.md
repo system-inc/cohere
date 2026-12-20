@@ -231,6 +231,9 @@ the fetch fails, since main moves only through GitHub's merge queue and the chec
 falls behind. The checkout of main's own TypeScript is never moved or linked. A name is per hand, not per
 member, so a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
+Before it makes a new one, it retires every named worktree whose work has landed and that git hasn't touched for two
+hours, and past 20 on the machine (`COHERE_DEV_WORKTREE_CEILING`) it refuses to make another, naming the oldest idle
+ones to remove; a move of one that stands is never refused.
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
