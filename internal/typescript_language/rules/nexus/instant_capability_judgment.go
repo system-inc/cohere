@@ -11,18 +11,24 @@ import (
 // since most files have none, and which doors it has, each asked on the first fix that writes it.
 type instantCapabilityJudgment struct {
 	capability *capabilityJudgment
+	// program is the rule's own, handed in by name: whether a value is the default library's is a read of it.
+	program rule.Program
 	// doors are the doors asked about so far, each by name, and whether the program's Instant has it.
 	doors map[string]bool
 }
 
-// checkNew reports `new Date(value)` given one argument or more; `new Date()` with none reads the clock and is
-// nexus/correctness-require-clock's.
+// checkNew reports `new Date(value)` given one argument or more, but one that is provably no instant; `new Date()`
+// with none reads the clock and is nexus/correctness-require-clock's.
 func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 	expression := node.AsNewExpression()
 	if expression.Arguments == nil || len(expression.Arguments.Nodes) == 0 {
 		return
 	}
 	if !judgment.capability.isGlobal(ast.SkipParentheses(expression.Expression), "Date") {
+		return
+	}
+	if judgment.isGivenNoInstant(expression.Arguments.Nodes) {
+		// An invalid Date names no instant, so Instant has nothing to make in its place.
 		return
 	}
 	if len(expression.Arguments.Nodes) != 1 {
@@ -64,6 +70,46 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 	default:
 		judgment.report(node, instantMade, nil, "")
 	}
+}
+
+// noInstantGlobals are the default library's globals that hold no instant, each by its name.
+var noInstantGlobals = map[string]bool{"NaN": true, "Infinity": true}
+
+// noInstantNumberMembers are the default library's members of Number that hold no instant, each by its name.
+var noInstantNumberMembers = map[string]bool{"NaN": true, "POSITIVE_INFINITY": true, "NEGATIVE_INFINITY": true}
+
+// isGivenNoInstant says whether a `new Date` is given exactly one argument and that argument provably holds no
+// instant, so the Date it makes is invalid on purpose.
+func (judgment *instantCapabilityJudgment) isGivenNoInstant(arguments []*ast.Node) bool {
+	return len(arguments) == 1 && judgment.isNoInstant(arguments[0])
+}
+
+// isNoInstant says whether a value is provably no instant: the default library's `NaN` or `Infinity`, or its
+// `Number.NaN`, `Number.POSITIVE_INFINITY` or `Number.NEGATIVE_INFINITY`, through any parentheses and any unary minus,
+// since either negated is still no instant. Text is never one, whatever it says: what Date reads of a string is the
+// engine's parser, so no text is provably no instant.
+func (judgment *instantCapabilityJudgment) isNoInstant(node *ast.Node) bool {
+	value := ast.SkipParentheses(node)
+	switch value.Kind {
+	case ast.KindPrefixUnaryExpression:
+		unary := value.AsPrefixUnaryExpression()
+		return unary.Operator == ast.KindMinusToken && judgment.isNoInstant(unary.Operand)
+	case ast.KindIdentifier:
+		return noInstantGlobals[value.Text()] && judgment.isDefaultLibraryValue(value)
+	case ast.KindPropertyAccessExpression:
+		name := value.Name()
+		return name.Kind == ast.KindIdentifier && noInstantNumberMembers[name.Text()] &&
+			judgment.capability.isGlobal(ast.SkipParentheses(value.Expression()), "Number") &&
+			judgment.isDefaultLibraryValue(name)
+	}
+	return false
+}
+
+// isDefaultLibraryValue says whether a name resolves to a symbol the default library declares and no source file does,
+// so a local or a parameter of the same name is never one.
+func (judgment *instantCapabilityJudgment) isDefaultLibraryValue(name *ast.Node) bool {
+	symbol := judgment.capability.ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	return rule.IsDeclaredOnlyInDeclarationFiles(symbol) && rule.IsSymbolFromDefaultLibrary(judgment.program, symbol)
 }
 
 // reportUtc reports `new Date(Date.UTC(parts...))`, one finding for the pair, fixed to `Instant.fromRfc3339DateTime`
