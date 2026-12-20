@@ -7,11 +7,11 @@
 // reports word for word, at the same range, the comparison. The original uses no pattern: it walks every binary
 // expression, reads the right operand through code.ExprToInt, and judges the left by syntax alone, a call of a selector
 // whose left is an identifier spelled strings or bytes. The port asks the same of the right operand, through
-// staticcheck_code.ExpressionToInt, and of the call's shape, but judges its qualifier by object: an import of the
-// standard library's strings or bytes, under whatever name. It builds the fix's syntax as the original builds it,
-// around the call's own qualifier and arguments, so the fix names the package as the call does, and reports through
-// staticcheck_report.Report where the original reports through report.Report, with the fix made by staticcheck's
-// analysis/edit, borrowed for this wave.
+// staticcheck_code.ExpressionToInteger, and of the call's shape, but judges its qualifier by object: an import of
+// the standard library's strings or bytes, under whatever name. It builds the fix's syntax as the original builds
+// it, around the call's own qualifier and arguments, so the fix names the package as the call does, and reports
+// through staticcheck_report.Report where the original reports through report.Report, with the fix made by
+// staticcheck's analysis/edit, borrowed for this wave.
 //
 // It parts from the original where the original is wrong, by the ruling that a port judges by object (#zhfsft8): a
 // variable, or another path's package, spelled strings or bytes is no call of the standard library's, and the
@@ -66,7 +66,7 @@ var Analyzer = dispatch.RuleAnalyzer(
 func Check(context *rule.Context, binary *ast.BinaryExpr) {
 	// code.ExprToInt reads the constant the type checker recorded, so -1 parenthesized, a named constant and a
 	// conversion count as the literal does, and a constant too large for an int64 counts as none.
-	value, isInteger := staticcheck_code.ExpressionToInt(context, binary.Y)
+	value, isInteger := staticcheck_code.ExpressionToInteger(context, binary.Y)
 	if !isInteger {
 		return
 	}

@@ -32,7 +32,7 @@ const (
 )
 
 // hexadecimalArguments are what %x and %X accept.
-const hexadecimalArguments = verbs.Rune | verbs.Int | verbs.String | verbs.Pointer | verbs.Float |
+const hexadecimalArguments = verbs.Rune | verbs.Integer | verbs.String | verbs.Pointer | verbs.Float |
 	verbs.Complex
 
 // printVerbs are the verbs printf knows. A `-` is a width modifier, always valid; a `.` is a float's precision and a
@@ -40,25 +40,25 @@ const hexadecimalArguments = verbs.Rune | verbs.Int | verbs.String | verbs.Point
 // verbs; a space pads numbers.
 var printVerbs = []printVerb{
 	{'%', noFlag, 0},
-	{'b', sharpNumberFlags, verbs.Int | verbs.Float | verbs.Complex | verbs.Pointer},
-	{'c', "-", verbs.Rune | verbs.Int},
+	{'b', sharpNumberFlags, verbs.Integer | verbs.Float | verbs.Complex | verbs.Pointer},
+	{'c', "-", verbs.Rune | verbs.Integer},
 	// Code of go1.27 or later takes no pointer with %d (checkOperation).
-	{'d', numberFlags, verbs.Int | verbs.Pointer},
+	{'d', numberFlags, verbs.Integer | verbs.Pointer},
 	{'e', sharpNumberFlags, verbs.Float | verbs.Complex},
 	{'E', sharpNumberFlags, verbs.Float | verbs.Complex},
 	{'f', sharpNumberFlags, verbs.Float | verbs.Complex},
 	{'F', sharpNumberFlags, verbs.Float | verbs.Complex},
 	{'g', sharpNumberFlags, verbs.Float | verbs.Complex},
 	{'G', sharpNumberFlags, verbs.Float | verbs.Complex},
-	{'o', sharpNumberFlags, verbs.Int | verbs.Pointer},
-	{'O', sharpNumberFlags, verbs.Int | verbs.Pointer},
+	{'o', sharpNumberFlags, verbs.Integer | verbs.Pointer},
+	{'O', sharpNumberFlags, verbs.Integer | verbs.Pointer},
 	{'p', "-#", verbs.Pointer},
 	// Code of go1.26 or later takes only a byte or a rune of the integers with %q (checkOperation).
-	{'q', " -+.0#", verbs.Rune | verbs.Int | verbs.String},
+	{'q', " -+.0#", verbs.Rune | verbs.Integer | verbs.String},
 	{'s', " -+.0", verbs.String},
 	{'t', "-", verbs.Bool},
 	{'T', "-", verbs.Any},
-	{'U', "-#", verbs.Rune | verbs.Int},
+	{'U', "-#", verbs.Rune | verbs.Integer},
 	{'v', allFlags, verbs.Any},
 	{'w', allFlags, verbs.Error},
 	{'x', sharpNumberFlags, hexadecimalArguments},

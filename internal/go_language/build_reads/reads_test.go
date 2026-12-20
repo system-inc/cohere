@@ -385,9 +385,9 @@ func TestTiedObjectsAreOrderedByTheirTextThenPosition(test *testing.T) {
 		return types.NewField(position, owner, "Value", types.Typ[kind], false)
 	}
 	// By text, `field Value bool`, `field Value int` twice, then `field Value string`; by position, 1, 2, 4, 7.
-	laterInt, text, earlierBool, earlierInt := field(7, types.Int), field(2, types.String), field(1, types.Bool),
-		field(4, types.Int)
-	wantObjects := []types.Object{earlierBool, earlierInt, laterInt, text}
+	laterInteger, text, earlierBool, earlierInteger := field(7, types.Int), field(2, types.String),
+		field(1, types.Bool), field(4, types.Int)
+	wantObjects := []types.Object{earlierBool, earlierInteger, laterInteger, text}
 	// By text, `type example.com/owner.Holder int` before its struct twin; by position, the struct first.
 	integerHolder := types.NewTypeName(9, owner, "Holder", nil)
 	types.NewNamed(integerHolder, types.Typ[types.Int], nil)
@@ -397,7 +397,7 @@ func TestTiedObjectsAreOrderedByTheirTextThenPosition(test *testing.T) {
 
 	reads := &Reads{}
 	collected := typeReads{uses: map[ObjectUse]bool{}, selections: map[selectionIdentity]Selection{}}
-	for _, object := range []types.Object{laterInt, text, earlierBool, earlierInt} {
+	for _, object := range []types.Object{laterInteger, text, earlierBool, earlierInteger} {
 		collected.uses[ObjectUse{Object: object, Kind: UseMember}] = true
 	}
 	for _, receiver := range []*types.TypeName{structHolder, integerHolder} {
@@ -405,7 +405,7 @@ func TestTiedObjectsAreOrderedByTheirTextThenPosition(test *testing.T) {
 		collected.selections[selectionKey(selection)] = selection
 	}
 	reads.publishTypes(collected)
-	for _, object := range []types.Object{text, laterInt, earlierInt, earlierBool} {
+	for _, object := range []types.Object{text, laterInteger, earlierInteger, earlierBool} {
 		reads.AddFact(Fact{Object: object, Package: owner, FactType: reflect.TypeFor[*readFact](), Found: true})
 		reads.AddLookup(Lookup{Query: QueryMethod, Path: owner.Path(), Name: "Value", Subject: object, Rule: "test"})
 	}

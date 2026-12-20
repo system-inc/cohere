@@ -14,7 +14,7 @@ type Kinds int
 const (
 	Bool Kinds = 1 << iota
 	Byte
-	Int
+	Integer
 	Rune
 	String
 	Float
@@ -29,17 +29,17 @@ const (
 // sets the file's Go version gives %q and %d, and the * of a width or precision. A struct fits a verb when every
 // field does, so these are the answers a field can give printf; the printf package's tests hold its table to them.
 var AcceptedSets = []Kinds{
-	Int | Float | Complex | Pointer,
-	Rune | Int,
-	Int | Pointer,
+	Integer | Float | Complex | Pointer,
+	Rune | Integer,
+	Integer | Pointer,
 	Float | Complex,
 	Pointer,
-	Rune | Int | String,
+	Rune | Integer | String,
 	String,
 	Bool,
-	Rune | Int | String | Pointer | Float | Complex,
+	Rune | Integer | String | Pointer | Float | Complex,
 	Rune | Byte | String,
-	Int,
+	Integer,
 }
 
 // ErrorInterface is the predeclared error's interface.
@@ -206,7 +206,7 @@ func (matcher *argumentMatcher) matchPointer(pointer *types.Pointer, topLevel bo
 	case *types.Struct, *types.Array, *types.Slice, *types.Map:
 	default:
 		// Whether the verb prints pointers.
-		if matcher.accepted&Pointer == 0 && matcher.accepted&Int != 0 {
+		if matcher.accepted&Pointer == 0 && matcher.accepted&Integer != 0 {
 			matcher.reason = "use %p for a pointer"
 		}
 		return matcher.accepted&Pointer != 0
@@ -239,13 +239,13 @@ func (matcher *argumentMatcher) matchBasic(basic *types.Basic) bool {
 	case types.UntypedBool, types.Bool:
 		return matcher.accepted&Bool != 0
 	case types.Byte:
-		return matcher.accepted&(Int|Byte) != 0
+		return matcher.accepted&(Integer|Byte) != 0
 	case types.Rune, types.UntypedRune:
-		return matcher.accepted&(Int|Rune) != 0
+		return matcher.accepted&(Integer|Rune) != 0
 	case types.UntypedInt, types.Int, types.Int8, types.Int16, types.Int64, types.Uint, types.Uint16, types.Uint32,
 		types.Uint64, types.Uintptr:
 		// int32 is the case of rune, and uint8 of byte.
-		return matcher.accepted&Int != 0
+		return matcher.accepted&Integer != 0
 	case types.UntypedFloat, types.Float32, types.Float64:
 		return matcher.accepted&Float != 0
 	case types.UntypedComplex, types.Complex64, types.Complex128:
@@ -253,7 +253,7 @@ func (matcher *argumentMatcher) matchBasic(basic *types.Basic) bool {
 	case types.UntypedString, types.String:
 		return matcher.accepted&String != 0
 	case types.UnsafePointer:
-		if matcher.accepted&Pointer == 0 && matcher.accepted&Int != 0 {
+		if matcher.accepted&Pointer == 0 && matcher.accepted&Integer != 0 {
 			matcher.reason = "use %p for a pointer"
 		}
 		return matcher.accepted&Pointer != 0

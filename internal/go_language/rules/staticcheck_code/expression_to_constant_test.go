@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/staticcheck_code"
 )
 
-// integerAnswer is what ExpressionToInt answered, spelled to compare.
+// integerAnswer is what ExpressionToInteger answered, spelled to compare.
 type integerAnswer struct {
 	value int64
 	exact bool
@@ -28,7 +28,7 @@ type stringAnswer struct {
 // unless an integer that fits an int64, one that does not, a string, a constant of another kind and an expression of
 // no constant value were each met by each helper, so a fixture that stops holding one cannot pass by asking nothing
 // of it.
-func TestExpressionToIntAndExpressionToStringMatchStaticcheck(test *testing.T) {
+func TestExpressionToIntegerAndExpressionToStringMatchStaticcheck(test *testing.T) {
 	test.Parallel()
 	met := compareHelper(test, "compareexprtoconstant", []fixtureLoad{pathFixture("constants")},
 		compareExpressionToConstant)
@@ -54,7 +54,7 @@ func compareExpressionToConstant(pass *analysis.Pass, context *rule.Context) []q
 				answered, exact := code.ExprToInt(pass, expression)
 				return integerAnswer{answered, exact}
 			}, func() integerAnswer {
-				answered, exact := staticcheck_code.ExpressionToInt(context, expression)
+				answered, exact := staticcheck_code.ExpressionToInteger(context, expression)
 				return integerAnswer{answered, exact}
 			})
 			text := ask("ExprToString", position, "", func() stringAnswer {

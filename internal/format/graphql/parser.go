@@ -534,7 +534,7 @@ func (parser *parser) parseValueLiteral(isConst bool) *estree.Node {
 		return parser.parseList(isConst)
 	case tokenKindBraceL:
 		return parser.parseObject(isConst)
-	case tokenKindInt:
+	case tokenKindInteger:
 		parser.advanceLexer()
 		return parser.node(token, "IntValue",
 			[]estree.Property{

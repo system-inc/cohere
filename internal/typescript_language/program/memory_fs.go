@@ -82,11 +82,11 @@ func decodeLikeDisk(text string) string {
 // decodeUtf16LikeDisk is typescript-go's decodeUtf16, beside decodeBytes: a trailing odd byte is dropped, as
 // binary.Read into len/2 code units leaves it unread.
 func decodeUtf16LikeDisk(text string, order binary.ByteOrder) string {
-	ints := make([]uint16, len(text)/2)
-	if readError := binary.Read(strings.NewReader(text), order, &ints); readError != nil {
+	integers := make([]uint16, len(text)/2)
+	if readError := binary.Read(strings.NewReader(text), order, &integers); readError != nil {
 		return ""
 	}
-	return string(utf16.Decode(ints))
+	return string(utf16.Decode(integers))
 }
 
 var _ vfs.FS = (*MemoryFileSystem)(nil)
