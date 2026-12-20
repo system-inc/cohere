@@ -39,6 +39,9 @@ type phantomKeyIndex struct {
 	written map[string][]string
 	// mapped is every phantom-shaped mapped alias's mapped type node, in the order the walk met them.
 	mapped []*ast.Node
+	// owners is every type alias that may own a mapped brand's keys (brandOwnerCandidates), in the order the walk
+	// met them. The checker decides which do (brandKeyOwnersOf).
+	owners []*ast.Node
 }
 
 // declaringFiles is the sorted files that declare key as a brand member: each writing it as a phantom member, and each
@@ -78,8 +81,19 @@ func phantomKeysOf(program rule.Program) phantomKeyIndex {
 		return cache.index
 	}
 	index := phantomKeyIndex{written: map[string][]string{}}
+	var aliases []*ast.Node
 	for _, sourceFile := range program.SourceFiles() {
 		fileName := sourceFile.FileName().AsString()
+		// Only a module exports an alias, and only one at its top, so only there may one own a mapped brand's keys.
+		if ast.IsExternalModule(sourceFile) {
+			for _, statement := range sourceFile.Statements.Nodes {
+				if statement.Kind == ast.KindTypeAliasDeclaration && len(statement.TypeParameters()) == 0 &&
+					statement.Type() != nil && statement.Type().Kind == ast.KindTypeReference &&
+					len(statement.Type().TypeArguments()) != 0 {
+					aliases = append(aliases, statement)
+				}
+			}
+		}
 		var visit func(node *ast.Node) bool
 		visit = func(node *ast.Node) bool {
 			if node.Kind == ast.KindPropertySignature && node.Name() != nil {
@@ -99,6 +113,7 @@ func phantomKeysOf(program rule.Program) phantomKeyIndex {
 	for key := range index.written {
 		slices.Sort(index.written[key])
 	}
+	index.owners = brandOwnerCandidates(program, aliases, index.mapped)
 	cache.program, cache.index, cache.made = program.Identity(), index, true
 	return index
 }
@@ -121,7 +136,11 @@ func writtenPhantomKey(declaration *ast.Node, key string) bool {
 // declaration file among them, moves it, and an edit that declares no key leaves it. The keys a mapped alias admits
 // are read from its constraint, which any file its module imports may declare, or any file declaring global types, a
 // script or a module's `declare global` block, with no import imported, so every such file's name and text is in it
-// too (globalDeclarationFiles), and an edit to either moves it. The options choose no data, so none reach it.
+// too (globalDeclarationFiles), and an edit to either moves it. Which module owns a mapped brand's key is read from
+// every alias that may own one (brandOwnerCandidates), which no mint imports, so each file holding one is in it with
+// its import closure, name and text: the checker reads the alias's keys, and the mapped alias its reference names,
+// through those imports, a barrel re-exporting it among them, and a file that newly holds one, or newly reaches a
+// mapped alias, joins the hash and moves it. The options choose no data, so none reach it.
 func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCastOptions]) [sha256.Size]byte {
 	index := phantomKeysOf(program)
 	keys := make([]string, 0, len(index.written))
@@ -142,7 +161,14 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 		hash.Write([]byte{1})
 	}
 	hash.Write([]byte{2})
-	closure := mappedPhantomFiles(program, index)
+	roots := make([]*ast.SourceFile, 0, len(index.mapped)+len(index.owners))
+	for _, node := range index.mapped {
+		roots = append(roots, ast.GetSourceFileOfNode(node))
+	}
+	for _, alias := range index.owners {
+		roots = append(roots, ast.GetSourceFileOfNode(alias))
+	}
+	closure := importClosure(program, roots)
 	closure = append(closure, globalDeclarationFiles(program)...)
 	names := make([]string, 0, len(closure))
 	texts := make(map[string]string, len(closure))
@@ -166,14 +192,14 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 	return fingerprint
 }
 
-// mappedPhantomFiles is every file holding a phantom-shaped mapped alias, whether or not any file imports it, so a
-// global declaration file's alias counts, and every file those import, transitively: the files a mapped alias's
-// admitted keys can be read from. An import written for types alone counts, since a key constraint is a type.
-func mappedPhantomFiles(program rule.Program, index phantomKeyIndex) []*ast.SourceFile {
+// importClosure is every file of roots, whether or not any file imports it, so a global declaration file's mapped
+// alias counts, and every file those import, transitively: for a file holding a phantom-shaped mapped alias, the
+// files its admitted keys can be read from, and for one holding an alias that may own a key, the files its keys and
+// its reference's target are. An import written for types alone counts, since a key constraint is a type.
+func importClosure(program rule.Program, roots []*ast.SourceFile) []*ast.SourceFile {
 	reached := map[string]*ast.SourceFile{}
 	var queue []*ast.SourceFile
-	for _, node := range index.mapped {
-		file := ast.GetSourceFileOfNode(node)
+	for _, file := range roots {
 		if _, seen := reached[file.FileName().AsString()]; !seen {
 			reached[file.FileName().AsString()] = file
 			queue = append(queue, file)

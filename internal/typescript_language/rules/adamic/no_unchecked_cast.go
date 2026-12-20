@@ -30,6 +30,18 @@ var brandMintOutsideItsModuleText = policy.MessageOf("adamic/no-unchecked-cast",
 // own declares too, from the same file, naming the key and every file that declares it.
 var brandKeyDeclaredInManyModulesText = policy.MessageOf("adamic/no-unchecked-cast", "brandKeyDeclaredInManyModules")
 
+// brandKeyMintedOutsideItsOwnerText is the message for a mint of a mapped brand that adds a key another module owns,
+// from the same file, naming the key and that module.
+var brandKeyMintedOutsideItsOwnerText = policy.MessageOf("adamic/no-unchecked-cast", "brandKeyMintedOutsideItsOwner")
+
+// brandKeyOwnedByManyModulesText is the message for a mint of a mapped brand that adds a key whose owning aliases sit
+// in more than one module, from the same file, naming the key and those modules.
+var brandKeyOwnedByManyModulesText = policy.MessageOf("adamic/no-unchecked-cast", "brandKeyOwnedByManyModules")
+
+// brandTypeSharesItsKeyText is the message on an alias owning a mapped brand's key that an alias in another module
+// owns too, from the same file, naming the key and every module owning it.
+var brandTypeSharesItsKeyText = policy.MessageOf("adamic/no-unchecked-cast", "brandTypeSharesItsKey")
+
 // uncheckedCastText is the message for a cast nothing could check, chosen from the option here and nowhere
 // else: Adamic's names the union downcast it checks as the way out, and tsc's names a type guard instead.
 func uncheckedCastText(settings NoUncheckedCastOptions) policy.MessageHandle {
@@ -99,8 +111,13 @@ const CheckedDowncastNote = "checked downcast"
  *   module declares too, since a brand is structural (phantomKeyIndex), which makes the verdict read every file
  *   and keys it on the program fingerprint. A mint checks nothing on Adamic or on tsc alike, so
  *   runtimeChecksEmitted leaves it as it is. A brand written once for a union of keys,
- *   `Base & { readonly [Key in Validation]: undefined }`, is minted the same way, in its alias's module
- *   (mappedPhantomBrand, #x4mtxmv).
+ *   `Base & { readonly [Key in Validation]: undefined }`, is minted the same way (mappedPhantomBrand,
+ *   #x4mtxmv), each key in the module exporting the alias that names it with the fewest keys, as
+ *   `export type EmailAddressType = ValidatedType<string, 'EmailAddress'>`, and a key no alias names in the
+ *   mapped alias's own module (brandKeyOwners, #9crvbxd). A cast mints only the keys its source doesn't
+ *   already carry, so a nested format is made from its parent's value. A key two modules own is minted in
+ *   neither, and each alias owning it is reported, so the ownership, read from every file, keys the verdict
+ *   on the program fingerprint too.
  * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
  *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
  *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
@@ -139,7 +156,8 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
 	// the fingerprint, as every rule with a program fingerprint and the checker is. A pattern proof asks whether a
 	// test calls the default library's RegExp method (patternTestRefusal). The fingerprint follows the imports of
-	// each file holding a phantom-shaped mapped alias (mappedPhantomFiles), the file it is handed among them.
+	// each file holding a phantom-shaped mapped alias, or an alias that may own one's keys (importClosure), the file
+	// it is handed among them, and those aliases are found by resolving other files' imports (brandOwnerCandidates).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noUncheckedCastFingerprint,
@@ -241,15 +259,46 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 		return rule.Listeners{
 			ast.KindAsExpression:            judge,
 			ast.KindTypeAssertionExpression: judge,
+			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
+				if ruleContext.Program != nil {
+					reportSharedBrandKeys(ruleContext, node)
+				}
+			},
 		}
 	},
+}
+
+// reportSharedBrandKeys reports alias for each mapped brand key it owns that an alias in another module owns too: such
+// a key is minted nowhere, and naming each owner is how the program learns which one to keep.
+func reportSharedBrandKeys(ruleContext rule.Context, alias *ast.Node) {
+	// Only an alias at a module's top, written as a reference, may own a key (brandOwnerCandidates).
+	if alias.Parent != ruleContext.SourceFile.AsNode() || alias.Type() == nil ||
+		alias.Type().Kind != ast.KindTypeReference {
+		return
+	}
+	keys, files := brandKeyOwnersOf(ruleContext.Program, ruleContext.TypeChecker).sharedKeys(alias)
+	for _, key := range keys {
+		modules := make([]string, 0, len(files[key]))
+		for _, file := range files[key] {
+			modules = append(modules, modulePathFrom(ruleContext.SourceFile, file))
+		}
+		ruleContext.ReportNode(alias.Name(), rule.Message{
+			Id: brandTypeSharesItsKeyText.Id,
+			Description: brandTypeSharesItsKeyText.Render(map[string]string{
+				"alias":   alias.Name().Text(),
+				"key":     key,
+				"modules": strings.Join(modules, ", "),
+			}),
+		})
+	}
 }
 
 // judgeBrandMint admits a recognized mint of a primitive's brand, declared whole in module, when the key seal holds
 // and the mint is module's own, and names it in the run's account. A key declared in another module refuses it
 // first, naming every file that declares the key, since no one module seals it; a mint in any other file is refused
-// naming the module that may make it. It returns false, judging nothing, for a written-out mint of a key a mapped
-// phantom type in its own module admits: that is no mint of the mapped brand, and the cast keeps the plain refusal.
+// naming the module that may make it, and a mapped brand's mint is judged key by key (judgeMappedBrandMint). It
+// returns false, judging nothing, for a written-out mint of a key a mapped phantom type in its own module admits:
+// that is no mint of the mapped brand, and the cast keeps the plain refusal.
 func judgeBrandMint(
 	ruleContext rule.Context,
 	node *ast.Node,
@@ -285,19 +334,93 @@ func judgeBrandMint(
 		})
 		return true
 	}
+	if mint.mapped != nil {
+		judgeMappedBrandMint(ruleContext, node, target, mint, module)
+		return true
+	}
 	if module != ruleContext.SourceFile {
-		ruleContext.ReportNode(node, rule.Message{
-			Id: brandMintOutsideItsModuleText.Id,
-			Description: brandMintOutsideItsModuleText.Render(map[string]string{
-				"source": typeChecker.TypeToString(mint.value),
-				"target": typeChecker.TypeToString(target),
-				"module": modulePathFrom(ruleContext.SourceFile, module.FileName().AsString()),
-			}),
-		})
+		reportBrandMintOutsideItsModule(ruleContext, node, target, mint, module)
 		return true
 	}
 	ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
 	return true
+}
+
+// judgeMappedBrandMint admits a recognized mint of a mapped brand, whose alias module declares, when the cast's file
+// owns every key the cast adds, and names it in the run's account (brandKeyOwners). A key the source already carries
+// is no key it adds, so a cast adding none mints nothing and is admitted unnamed. An added key with owners in two
+// modules refuses it, one another module owns refuses it naming that module, and one no alias owns refuses it outside
+// module, the mapped alias's own.
+func judgeMappedBrandMint(
+	ruleContext rule.Context,
+	node *ast.Node,
+	target *checker.Type,
+	mint brandMint,
+	module *ast.SourceFile,
+) {
+	typeChecker := ruleContext.TypeChecker
+	ownership := brandKeyOwnersOf(ruleContext.Program, typeChecker)
+	carried := carriedMappedKeys(typeChecker, mint.value, mint.mapped)
+	added := false
+	for _, key := range mint.keys {
+		if slices.Contains(carried, key) {
+			continue
+		}
+		added = true
+		owners := ownership.owningFiles(mint.mapped, key)
+		switch {
+		case len(owners) > 1:
+			modules := make([]string, 0, len(owners))
+			for _, file := range owners {
+				modules = append(modules, modulePathFrom(ruleContext.SourceFile, file))
+			}
+			ruleContext.ReportNode(node, rule.Message{
+				Id: brandKeyOwnedByManyModulesText.Id,
+				Description: brandKeyOwnedByManyModulesText.Render(map[string]string{
+					"source":  typeChecker.TypeToString(mint.value),
+					"target":  typeChecker.TypeToString(target),
+					"key":     key,
+					"modules": strings.Join(modules, ", "),
+				}),
+			})
+			return
+		case len(owners) == 1 && owners[0] != ruleContext.SourceFile.FileName().AsString():
+			ruleContext.ReportNode(node, rule.Message{
+				Id: brandKeyMintedOutsideItsOwnerText.Id,
+				Description: brandKeyMintedOutsideItsOwnerText.Render(map[string]string{
+					"source": typeChecker.TypeToString(mint.value),
+					"target": typeChecker.TypeToString(target),
+					"key":    key,
+					"module": modulePathFrom(ruleContext.SourceFile, owners[0]),
+				}),
+			})
+			return
+		case len(owners) == 0 && module != ruleContext.SourceFile:
+			reportBrandMintOutsideItsModule(ruleContext, node, target, mint, module)
+			return
+		}
+	}
+	if added {
+		ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
+	}
+}
+
+// reportBrandMintOutsideItsModule refuses mint at node, made outside module, the one that may make it, naming that.
+func reportBrandMintOutsideItsModule(
+	ruleContext rule.Context,
+	node *ast.Node,
+	target *checker.Type,
+	mint brandMint,
+	module *ast.SourceFile,
+) {
+	ruleContext.ReportNode(node, rule.Message{
+		Id: brandMintOutsideItsModuleText.Id,
+		Description: brandMintOutsideItsModuleText.Render(map[string]string{
+			"source": ruleContext.TypeChecker.TypeToString(mint.value),
+			"target": ruleContext.TypeChecker.TypeToString(target),
+			"module": modulePathFrom(ruleContext.SourceFile, module.FileName().AsString()),
+		}),
+	})
 }
 
 // checkedDowncast is a cast from a union to some of its members that the runtime can check.

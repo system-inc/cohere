@@ -4563,7 +4563,10 @@
             },
             "messageIds": [
                 "brandKeyDeclaredInManyModules",
+                "brandKeyMintedOutsideItsOwner",
+                "brandKeyOwnedByManyModules",
                 "brandMintOutsideItsModule",
+                "brandTypeSharesItsKey",
                 "patternDoesNotProve",
                 "uncheckedCast",
                 "uncheckedCastUnderTsc",
