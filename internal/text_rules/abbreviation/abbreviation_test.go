@@ -105,6 +105,10 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"whereGtValue", []string{"whereGreaterThanValue"}},
 		{"isGte", []string{"isGreaterThanOrEqual"}},
 		{"ltValue", []string{"lessThanValue"}},
+		// `cert` and `certs` in every form name their one spelling (#k1ngcz8).
+		{"readCertFile", []string{"readCertificateFile"}},
+		{"serverCert", []string{"serverCertificate"}},
+		{"loadCerts", []string{"loadCertificates"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -496,6 +500,41 @@ func TestFindJudgesTheComparisonWordsInEveryForm(test *testing.T) {
 		"alternate", "isAlternate", "light", "filter", "getResult", "isDefault", "length", "multiply",
 		"productGtin", "gtagEvent", "GtkWindow", "ltrDirection", "CompanyLtd", "OPERATOR_GTE", "GTE",
 		"lte", "isLte", "lteValue", "LteSignalStrength",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `cert` is judged in every form, spelled `certificate` (#k1ngcz8): the whole name, a prefix, a suffix and a segment,
+// each naming its one spelling, and its plural `certs` is an entry of its own naming `certificates`, since each form
+// needs a word boundary after the word. So `certificate` itself and the words that only hold its letters read clean,
+// a constant's capitals among them, and a name holding both words reports the plural, which precedes it.
+func TestFindJudgesCertificateInEveryForm(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"cert", `Identifier "cert" should not be abbreviated. Use "certificate" or a more descriptive name.`},
+		{"certPem", `Identifier "certPem" should not be abbreviated. Use "certificatePem".`},
+		{"serverCert", `Identifier "serverCert" should not end with "Cert". Use "serverCertificate".`},
+		{"readCertFile", `Identifier "readCertFile" abbreviates "Cert". Use "readCertificateFile".`},
+		{"TlsCertOptions", `Identifier "TlsCertOptions" abbreviates "Cert". Use "TlsCertificateOptions".`},
+		{"certs", `Identifier "certs" should not be abbreviated. Use "certificates" or a more descriptive name.`},
+		{"loadCerts", `Identifier "loadCerts" should not end with "Certs". Use "loadCertificates".`},
+		{"rootCertsCertPool", `Identifier "rootCertsCertPool" abbreviates "Certs". ` +
+			`Use "rootCertificatesCertPool".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"certificate", "certificates", "serverCertificate", "CertificateAuthority", "isCertain", "uncertainty",
+		"Certified", "certify", "certbotRenewal", "concertHall", "ascertainValue", "TLS_CERT_PATH",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

@@ -107,6 +107,17 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			"abbreviatedFileName",
 			`File name "GteCondition.ts" abbreviates "gte". Spell it out as "greaterThanOrEqual".`,
 		},
+		// `cert` as a name's first word, and `certs` as its last, each reporting its own word (#k1ngcz8).
+		{
+			"/project/source/CertUtilities.ts",
+			"abbreviatedFileName",
+			`File name "CertUtilities.ts" abbreviates "cert". Spell it out as "certificate".`,
+		},
+		{
+			"/project/source/TrustedCerts.ts",
+			"abbreviatedFileName",
+			`File name "TrustedCerts.ts" abbreviates "certs". Spell it out as "certificates".`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -154,6 +165,10 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/GreaterThanOrEqualCondition.ts",
 		"/project/source/AlternateFilter.ts",
 		"/project/source/LteSignal.ts",
+		// `cert` spelled out, and words that hold its letters (#k1ngcz8).
+		"/project/source/CertificateUtilities.ts",
+		"/project/source/UncertainConcert.ts",
+		"/project/source/CertbotRenewal.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

@@ -649,6 +649,24 @@ enum PolicyAbbreviations {
                     "prefix": { "phase": "late" },
                     "suffix": {},
                     "segment": {}
+                },
+                {
+                    "abbreviation": "certs",
+                    "expansions": ["certificates"],
+                    "reason": "The plural of `cert`, an entry of its own as `admins` is of `admin`, since every form needs a word boundary after the word and so `Certs` never reads as `Cert`. It has the same forms and the same allowances, and precedes `cert` as `admins` precedes `admin`, so a name holding both words reports the longer one.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
+                },
+                {
+                    "abbreviation": "cert",
+                    "expansions": ["certificate"],
+                    "reason": "The house spells the word out (#k1ngcz8), as `admin` became administrator on #1jsseat, so every form names the one expansion and the Go engine offers it as a rename: the whole name, a late prefix as in `certPem`, a suffix as in `serverCert`, and a segment as in `readCertFile`. Each needs a word boundary after it, so `certificate`, `certain`, `Certify` and `certbot` never read as it, and a suffix or a segment needs the capital, so `concert` and `ascertain` never do. Another system's spelling keeps it through the allowances every word has, never a word allowance: the `cert` key of Node's TLS options, typed by the library's member, a command's `-cert-file` flag, which is text inside a string, and a member of an External type. A shorthand `{ cert }` handed to those options writes the key from a binding the house declared, and that binding is judged where it is declared; the key Node reads stays, so it becomes `{ cert: certificate }`. With `certs`, last in the file, after `lt`, so no earlier entry's finding moves.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
                 }
             ],
             "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],

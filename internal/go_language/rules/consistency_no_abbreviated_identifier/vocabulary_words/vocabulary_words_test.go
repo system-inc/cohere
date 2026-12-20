@@ -90,6 +90,26 @@ func TestTheComparisonWordsAreRenamedInEveryFormAndTheDependencysSpellingsAreLef
 	}
 }
 
+// `cert` is judged in every form with its one spelling, and its plural `certs` with its own, each of which the Go
+// engine offers as a rename (#k1ngcz8). certificatewords.go also calls the LoadCert function of a package standing in
+// for a dependency and sets its Options.Cert, names the standard library's x509.CertPool and calls its
+// AppendCertsFromPEM, all other systems' spellings, and declares words that hold the same letters, none carrying a
+// want, so a rule that judged them fails on a finding no want expects. The rename of `cert` follows the variable
+// through the types, so the Options.Cert key it is set to, the dependency's field, keeps its spelling.
+func TestCertificateIsRenamedInEveryFormAndOtherSystemsSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "readCertFile" to "readCertificateFile" at its declaration and at every reference.`,
+		`Rename "cert" to "certificate" at its declaration and at every reference.`,
+		`Rename "certPem" to "certificatePem" at its declaration and at every reference.`,
+		`Rename "serverCert" to "serverCertificate" at its declaration and at every reference.`,
+		`Rename "certs" to "certificates" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "certificatewords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
 // A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
 // than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
 // name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a

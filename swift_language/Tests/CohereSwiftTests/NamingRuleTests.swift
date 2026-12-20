@@ -51,6 +51,7 @@ struct NamingRuleTests {
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
                 "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
+                "certs", "cert",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +59,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 243 in all. */
+    /* The Go test's count: every form of every entry judged once, 251 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +91,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 243)
+        #expect(judged == 251)
     }
 
     @Test(arguments: [
@@ -436,6 +437,46 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "gt:2"
+            ]
+        )
+    }
+
+    /* `cert` and `certs` name their one spelling in every form: Go's `TestFindJudgesCertificateInEveryForm`. */
+    @Test(arguments: [
+        ("cert", #"Identifier "cert" should not be abbreviated. Use "certificate" or a more descriptive name."#),
+        ("certPem", #"Identifier "certPem" should not be abbreviated. Use "certificatePem"."#),
+        ("serverCert", #"Identifier "serverCert" should not end with "Cert". Use "serverCertificate"."#),
+        ("readCertFile", #"Identifier "readCertFile" abbreviates "Cert". Use "readCertificateFile"."#),
+        ("certs", #"Identifier "certs" should not be abbreviated. Use "certificates" or a more descriptive name."#),
+        ("loadCerts", #"Identifier "loadCerts" should not end with "Certs". Use "loadCertificates"."#),
+    ])
+    func certificateIsNamedInEveryForm(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that hold `cert`'s letters are no abbreviation. */
+    @Test(arguments: [
+        "certificate", "serverCertificates", "isCertain", "uncertainty", "Certified", "certbotRenewal", "concertHall",
+        "ascertainValue", "SecCertificate",
+    ])
+    func certificateSpelledOutIsClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A dependency's `loadCert` call and `cert` label declare nothing, so only this file's are judged (#k1ngcz8). */
+    @Test func aDependencysCertificateCallIsNotJudged() throws {
+        let source = """
+            struct Gateway {
+                let serverCert: String
+                func serve(listener: Listener, path: String) -> Bool {
+                    listener.listen(Listener.Options(cert: listener.loadCert(path), key: path))
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "serverCert:2"
             ]
         )
     }
