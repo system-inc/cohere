@@ -25,7 +25,7 @@ func fixedTestsPlanInputs() testsPlanInputs {
 	handed := []string{"PATH=/account/bin", "HOME=/home/job", "GOFLAGS=-mod=mod",
 		"GOMODCACHE=/opt/loom-tools/gomod-cohere", "GOPATH=/account/go", "GOTMPDIR=/account/tmp",
 		"LOOM_JOB_COMMIT=abc", swiftEngineSharedVariable + "=/swift/shared", "STEWARD_EVENT=Land",
-		needs.SwiftToolchainVariable + "=xcode"}
+		needs.SwiftToolchainVariable + "=xcode", performanceBaselineVariable + "=e30="}
 	return testsPlanInputs{
 		packages: []string{"example.com/m/alpha", goTestVerbSwiftPackage, "example.com/m/beta"},
 		races:    []string{"./alpha", "./beta@^TestBeta$", "./internal/driver"},
@@ -120,8 +120,8 @@ func TestTheTestsPlansEnvironmentIsTheScriptsLineForLine(test *testing.T) {
 	if !maps.Equal(plan.Variables, want) {
 		test.Errorf("the plan's variables are %v, want %v", plan.Variables, want)
 	}
-	wantUnset := []string{"EXAMPLE_STEWARD_ONLY", "GOCACHEPROG", "GOINSECURE", "GONOSUMCHECK", "GONOSUMDB",
-		"GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT"}
+	wantUnset := []string{performanceBaselineVariable, "EXAMPLE_STEWARD_ONLY", "GOCACHEPROG", "GOINSECURE",
+		"GONOSUMCHECK", "GONOSUMDB", "GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT"}
 	if !slices.Equal(plan.Unset, wantUnset) {
 		test.Errorf("the plan unsets %q, want %q", plan.Unset, wantUnset)
 	}

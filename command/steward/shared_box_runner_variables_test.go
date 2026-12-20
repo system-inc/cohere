@@ -17,7 +17,8 @@ import (
 // process with its own environment, so J-95mbxe4 reran nine packages whose binaries were the last job's. The two a test
 // reads, the Swift engine's, stay, held to dispatch's own names, and the run says what it took. The job's facts the
 // runner hands steward, its `STEWARD_` variables, go too (#6mnvk9x): steward reads them before the script runs, and a
-// test that inherited one would have an outcome that depends on which job ran it.
+// test that inherited one would have an outcome that depends on which job ran it. The measure's baseline goes under
+// both its names, since it is main's last landed record and moves every job (#a4amf0j).
 func TestTheTestsSeeNoRunnerVariableThatMovesEveryJob(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
@@ -31,7 +32,8 @@ func TestTheTestsSeeNoRunnerVariableThatMovesEveryJob(test *testing.T) {
 		"GATE_ENVIRONMENT="+seen, "LOOM_CACHE_GO_BYTES=74973028352", "LOOM_CACHE_GO_BYTES_BEFORE=74973028352",
 		"LOOM_CACHE_GO_REMOVED=0", "LOOM_JOB_COMMIT="+strings.Repeat("a", 40), "LOOM_CACHE_SWIFT_SHARED=/shared",
 		"LOOM_CACHE_SWIFT_LAYER=/layer", "STEWARD_BASE="+strings.Repeat("b", 40),
-		"STEWARD_CANDIDATE="+strings.Repeat("c", 40), "STEWARD_TASK=6mnvk9x")
+		"STEWARD_CANDIDATE="+strings.Repeat("c", 40), "STEWARD_TASK=6mnvk9x", performanceBaselineVariable+"=e30=",
+		"STEWARD_PREVIOUS_BASELINE=e30=")
 	if gateError != nil {
 		test.Fatalf("the gate failed: %v\n%s", gateError, output)
 	}
@@ -40,7 +42,8 @@ func TestTheTestsSeeNoRunnerVariableThatMovesEveryJob(test *testing.T) {
 		test.Fatalf("the stand-in go recorded no environment:\n%s", output)
 	}
 	for _, dropped := range []string{"LOOM_CACHE_GO_BYTES=", "LOOM_CACHE_GO_BYTES_BEFORE=", "LOOM_CACHE_GO_REMOVED=",
-		"LOOM_JOB_COMMIT=", "STEWARD_BASE=", "STEWARD_CANDIDATE=", "STEWARD_TASK="} {
+		"LOOM_JOB_COMMIT=", "STEWARD_BASE=", "STEWARD_CANDIDATE=", "STEWARD_TASK=", performanceBaselineVariable + "=",
+		"STEWARD_PREVIOUS_BASELINE="} {
 		if strings.Contains("\n"+environment, "\n"+dropped) {
 			test.Errorf("the tests' environment holds %s:\n%s", dropped, environment)
 		}
@@ -50,8 +53,8 @@ func TestTheTestsSeeNoRunnerVariableThatMovesEveryJob(test *testing.T) {
 			test.Errorf("the tests' environment lacks %s:\n%s", kept, environment)
 		}
 	}
-	want := boxDroppedMarker + "LOOM_CACHE_GO_BYTES LOOM_CACHE_GO_BYTES_BEFORE LOOM_CACHE_GO_REMOVED LOOM_JOB_COMMIT " +
-		"STEWARD_BASE STEWARD_CANDIDATE STEWARD_TASK\n"
+	want := boxDroppedMarker + performanceBaselineVariable + " LOOM_CACHE_GO_BYTES LOOM_CACHE_GO_BYTES_BEFORE " +
+		"LOOM_CACHE_GO_REMOVED LOOM_JOB_COMMIT STEWARD_BASE STEWARD_CANDIDATE STEWARD_PREVIOUS_BASELINE STEWARD_TASK\n"
 	if !strings.Contains(string(output), want) {
 		test.Errorf("the run doesn't say %q:\n%s", want, output)
 	}
