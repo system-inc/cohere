@@ -100,26 +100,11 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 			}
 		}
 
-		report := func(members []*ast.Node, declarationName string, declarationKind string) {
-			if allowedTypeNames[declarationName] {
+		report := func(node *ast.Node) {
+			flag, declarationName, declarationKind := booleanOutcomeFlagOf(node)
+			if flag == nil || allowedTypeNames[declarationName] {
 				return
 			}
-			// React props describe what to render, not how an operation turned out.
-			if strings.HasSuffix(declarationName, "Properties") {
-				return
-			}
-
-			flag := findBooleanOutcomeFlag(members)
-			if flag == nil {
-				return
-			}
-			// A type named `...ExternalType` or `...ExternalInterface` writes down a shape someone outside
-			// the project decides. The flag is asked, through the helper the name rules ask, so every rule
-			// draws a contract's edge in one place.
-			if rule.IsInExternalContractType(flag) {
-				return
-			}
-
 			suggested := roleSuffixes.ReplaceAllString(declarationName, "")
 			if suggested == "" {
 				suggested = declarationName
@@ -129,32 +114,50 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 		}
 
 		return rule.Listeners{
-			ast.KindInterfaceDeclaration: func(node *ast.Node) {
-				declaration := node.AsInterfaceDeclaration()
-				if declaration == nil || declaration.Name() == nil || declaration.Members == nil {
-					return
-				}
-				report(declaration.Members.Nodes, declaration.Name().Text(), "interface")
-			},
-
-			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
-				declaration := node.AsTypeAliasDeclaration()
-				if declaration == nil || declaration.Name() == nil || declaration.Type == nil {
-					return
-				}
-				// Only a bare type literal is a struct. A union alias is already discriminated and
-				// is the shape this rule steers toward.
-				if declaration.Type.Kind != ast.KindTypeLiteral {
-					return
-				}
-				literal := declaration.Type.AsTypeLiteralNode()
-				if literal == nil || literal.Members == nil {
-					return
-				}
-				report(literal.Members.Nodes, declaration.Name().Text(), "type")
-			},
+			ast.KindInterfaceDeclaration: report,
+			ast.KindTypeAliasDeclaration: report,
 		}
 	},
+}
+
+// booleanOutcomeFlagOf is the flag that makes declaration, an interface or a type alias, a result envelope, with the
+// declaration's name and kind, or nil when it is none. nexus/consistency-require-boolean-name asks it too, and leaves
+// the flag to this rule: the flag's repair is a named outcome, not a better name for the boolean.
+func booleanOutcomeFlagOf(declaration *ast.Node) (*ast.Node, string, string) {
+	var members *ast.NodeList
+	declarationKind := ""
+	switch declaration.Kind {
+	case ast.KindInterfaceDeclaration:
+		members = declaration.AsInterfaceDeclaration().Members
+		declarationKind = "interface"
+	case ast.KindTypeAliasDeclaration:
+		// Only a bare type literal is a struct. A union alias is already discriminated and is the shape this
+		// rule steers toward.
+		aliased := declaration.AsTypeAliasDeclaration().Type
+		if aliased == nil || aliased.Kind != ast.KindTypeLiteral {
+			return nil, "", ""
+		}
+		members = aliased.AsTypeLiteralNode().Members
+		declarationKind = "type"
+	default:
+		return nil, "", ""
+	}
+	name := declaration.Name()
+	if name == nil || members == nil {
+		return nil, "", ""
+	}
+	// React props describe what to render, not how an operation turned out.
+	if strings.HasSuffix(name.Text(), "Properties") {
+		return nil, "", ""
+	}
+	flag := findBooleanOutcomeFlag(members.Nodes)
+	// A type named `...ExternalType` or `...ExternalInterface` writes down a shape someone outside the project
+	// decides. The flag is asked, through the helper the name rules ask, so every rule draws a contract's edge in
+	// one place.
+	if flag == nil || rule.IsInExternalContractType(flag) {
+		return nil, "", ""
+	}
+	return flag, name.Text(), declarationKind
 }
 
 // propertySignatureName returns the identifier a property signature declares, or empty.

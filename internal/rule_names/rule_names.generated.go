@@ -529,6 +529,7 @@ var names = []string{
 	"nexus/consistency-require-adapter-name",
 	"nexus/consistency-require-api-function-export-name",
 	"nexus/consistency-require-assert-reason",
+	"nexus/consistency-require-boolean-name",
 	"nexus/consistency-require-constant-casing",
 	"nexus/consistency-require-identifier-casing",
 	"nexus/consistency-require-kebab-case-folder-name",

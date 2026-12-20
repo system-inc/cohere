@@ -432,6 +432,14 @@ var Offs = []Off{
 			"work in modules. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings " +
 			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
 	},
+	{
+		Rule:      "nexus/consistency-require-boolean-name",
+		Libraries: everyLibrarySet,
+		Reason: "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to " +
+			"questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy " +
+			"turns it on here once the library reads 0. The library keeps no settings file, so the debt is said " +
+			"here; consumers have it on and say their own debt in their Cohere.ts.",
+	},
 }
 
 // On is a rule some library sets turn on at error over the union, declared here because it holds the library's own

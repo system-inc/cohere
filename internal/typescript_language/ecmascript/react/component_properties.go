@@ -19,42 +19,76 @@ func IsComponentFileName(fileName string) bool {
 	return strings.HasSuffix(normalizedPath, ".tsx") || strings.HasSuffix(normalizedPath, ".jsx")
 }
 
+// ComponentPropertiesParameter is the parameter a component takes its properties in, when declaration declares a
+// component, and nil otherwise. A component is a function declaration, or a variable initialized with an arrow function
+// or a function expression, named as one (IsLikelyComponentName), with exactly one parameter, and that parameter is
+// its properties. The file's extension is not read: a caller asks IsComponentFileName first, as the React rule does.
+func ComponentPropertiesParameter(declaration *ast.Node) *ast.Node {
+	if declaration == nil {
+		return nil
+	}
+	var name *ast.Node
+	var parameters *ast.NodeList
+	switch declaration.Kind {
+	case ast.KindFunctionDeclaration:
+		name = declaration.Name()
+		parameters = declaration.AsFunctionDeclaration().Parameters
+	case ast.KindVariableDeclaration:
+		name = declaration.Name()
+		initializer := declaration.AsVariableDeclaration().Initializer
+		if initializer == nil {
+			return nil
+		}
+		initializer = ast.SkipParentheses(initializer)
+		switch initializer.Kind {
+		case ast.KindArrowFunction:
+			parameters = initializer.AsArrowFunction().Parameters
+		case ast.KindFunctionExpression:
+			parameters = initializer.AsFunctionExpression().Parameters
+		}
+	}
+	if name == nil || name.Kind != ast.KindIdentifier || !IsLikelyComponentName(name.Text()) ||
+		parameters == nil || len(parameters.Nodes) != 1 {
+		return nil
+	}
+	return parameters.Nodes[0]
+}
+
+// IsComponentPropertiesParameter says whether parameter is the one a component takes its properties in
+// (ComponentPropertiesParameter): the parameter of a function declaration, or of an arrow function or a function
+// expression a variable is initialized with, through any parentheses around it.
+func IsComponentPropertiesParameter(parameter *ast.Node) bool {
+	if parameter == nil || parameter.Kind != ast.KindParameter || parameter.Parent == nil {
+		return false
+	}
+	function := parameter.Parent
+	switch function.Kind {
+	case ast.KindFunctionDeclaration:
+		return ComponentPropertiesParameter(function) == parameter
+	case ast.KindArrowFunction, ast.KindFunctionExpression:
+		holder := function.Parent
+		for holder != nil && holder.Kind == ast.KindParenthesizedExpression {
+			holder = holder.Parent
+		}
+		return holder != nil && holder.Kind == ast.KindVariableDeclaration &&
+			ComponentPropertiesParameter(holder) == parameter
+	}
+	return false
+}
+
 // ForEachComponentPropertiesType calls visit with the name and the annotation of each type a component in the rule's
-// file takes as its properties, wherever the component is declared, inside a function among them. A component is a
-// function declaration, or a variable initialized with an arrow function or a function expression, named as one
-// (IsLikelyComponentName), with exactly one parameter. Its properties type is that parameter's annotation where it is
-// a reference to a type named by a plain identifier, which the program declares itself (IsUnownedPropertiesType).
-// The file's extension is not read: a caller asks IsComponentFileName first, as the React rule does.
+// file takes as its properties, wherever the component is declared, inside a function among them. Its properties type
+// is the annotation of the parameter ComponentPropertiesParameter finds, where it is a reference to a type named by a
+// plain identifier, which the program declares itself (IsUnownedPropertiesType). The file's extension is not read: a
+// caller asks IsComponentFileName first, as the React rule does.
 func ForEachComponentPropertiesType(ruleContext rule.Context, visit func(typeName string, typeNode *ast.Node)) {
 	var walk func(*ast.Node)
 	walk = func(node *ast.Node) {
 		if node == nil {
 			return
 		}
-		var name *ast.Node
-		var parameters *ast.NodeList
-		switch node.Kind {
-		case ast.KindFunctionDeclaration:
-			declaration := node.AsFunctionDeclaration()
-			name = declaration.Name()
-			parameters = declaration.Parameters
-		case ast.KindVariableDeclaration:
-			declaration := node.AsVariableDeclaration()
-			name = declaration.Name()
-			if declaration.Initializer == nil {
-				break
-			}
-			initializer := ast.SkipParentheses(declaration.Initializer)
-			switch initializer.Kind {
-			case ast.KindArrowFunction:
-				parameters = initializer.AsArrowFunction().Parameters
-			case ast.KindFunctionExpression:
-				parameters = initializer.AsFunctionExpression().Parameters
-			}
-		}
-		if name != nil && name.Kind == ast.KindIdentifier && IsLikelyComponentName(name.Text()) &&
-			parameters != nil && len(parameters.Nodes) == 1 {
-			typeNode := parameters.Nodes[0].AsParameterDeclaration().Type
+		if parameter := ComponentPropertiesParameter(node); parameter != nil {
+			typeNode := parameter.AsParameterDeclaration().Type
 			if typeName := plainTypeReferenceName(typeNode); typeName != "" &&
 				!IsUnownedPropertiesType(ruleContext, typeNode) {
 				visit(typeName, typeNode)
