@@ -14,8 +14,9 @@
 //  3. The opt-out directives, suppressions and `Todo` constructs CompilerBailoutsFor finds.
 //  4. The failures of upstream's default-on validators, as the port's react-hooks rules find them, through
 //     CompilationValidators.
-//  5. Undecided wherever the port can't tell: a shape where upstream raises an `Invariant`, a construct the
-//     port's lowering doesn't model, or a validator the port has no per-function answer for.
+//  5. Undecided wherever the port can't tell: a shape where upstream raises an `Invariant`, a hook called inside a
+//     function the root defines (hooksInNestedFunctions), a construct the port's lowering doesn't model, or a
+//     validator the port has no per-function answer for.
 //
 // # Which reason wins
 //
@@ -194,6 +195,7 @@ func compileRoot(ruleContext rule.Context, program rule.Program, root *ast.Node)
 
 	var gaps []CompilerBailout
 	gaps = append(gaps, findings.invariants...)
+	gaps = append(gaps, hooksInNestedFunctions(root)...)
 	gaps = append(gaps, unmodelledLowering(ruleContext, root)...)
 	gaps = append(gaps, unanswered...)
 	if len(gaps) > 0 {
@@ -219,6 +221,58 @@ func earliestStage(reasons []CompilerBailout) []CompilerBailout {
 		}
 	}
 	return kept
+}
+
+// hooksInNestedFunctions is each hook called inside a function root defines: a callback, or a component the root
+// makes, as `useMemo(() => function Notice() { useStore(...) })` does. Upstream's hooks validation refuses every one
+// ("may not be called within function expressions") and gives up on root, while the port's rules-of-hooks reads a
+// component-named function as a component of its own and lets its hooks pass. So until rules-of-hooks ports that
+// family, no verdict of the port's can say root compiles, and each such call is a reason it is undecided. A call
+// rules-of-hooks does report has made the verdict Bailed before this is read.
+func hooksInNestedFunctions(root *ast.Node) []CompilerBailout {
+	sourceFile := ast.GetSourceFileOfNode(root)
+	var gaps []CompilerBailout
+	var visit func(node *ast.Node, nested bool)
+	visit = func(node *ast.Node, nested bool) {
+		if node != root && ast.IsFunctionLike(node) {
+			nested = true
+		}
+		if nested && node.Kind == ast.KindCallExpression {
+			if name := hookNameOfCallee(node.AsCallExpression().Expression); name != "" {
+				line, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile,
+					scanner.GetTokenPosOfNode(node, sourceFile, false))
+				gaps = append(gaps, CompilerBailout{
+					Category: CompilerBailoutCategoryUnmodelled,
+					Reason: "`" + name + "` is called on line " + strconv.Itoa(line+1) + " inside a function this " +
+						"one defines, which upstream's hooks validation refuses and the port's rules-of-hooks " +
+						"doesn't judge yet, so no verdict of the port's says the function compiles",
+					Range: tokenRange(sourceFile, node),
+				})
+			}
+		}
+		node.ForEachChild(func(child *ast.Node) bool {
+			visit(child, nested)
+			return false
+		})
+	}
+	visit(root, false)
+	return gaps
+}
+
+// hookNameOfCallee is the hook a callee names, bare or read off an object, or empty for a callee that names none.
+func hookNameOfCallee(callee *ast.Node) string {
+	written := ast.SkipParentheses(callee)
+	name := ""
+	switch written.Kind {
+	case ast.KindIdentifier:
+		name = written.Text()
+	case ast.KindPropertyAccessExpression:
+		name = written.AsPropertyAccessExpression().Name().Text()
+	}
+	if !utilsreact.IsCompilerHookName(name) {
+		return ""
+	}
+	return name
 }
 
 // unmodelledLowering is each construct the port's lowering of root, or of a function inside it, reads as an

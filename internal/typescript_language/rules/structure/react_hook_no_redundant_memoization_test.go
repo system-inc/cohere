@@ -297,6 +297,31 @@ export function Receipt(properties: { items: { id: string }[] }) {
 		},
 	},
 	{
+		// Upstream bails, as written and unwrapped: Hooks must be called at the top level in the body of a function
+		// component or custom hook, and may not be called within function expressions (Hooks). Unwrapped, the
+		// component the memo returns would be made again every render, so it would remount.
+		name: "a hook called inside a component the function defines",
+		source: `import { useMemo, useState } from 'react';
+declare function useStore(store: number): number;
+export function useNotice(options: { store: number }) {
+    const [count] = useState(0);
+    const renderNotice = useMemo(
+        () =>
+            function NoticeComponent(properties: { label: string }) {
+                const value = useStore(options.store);
+                return <p>{properties.label}{value}{count}</p>;
+            },
+        [options.store, count],
+    );
+    return renderNotice;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "5:26 `useStore` is called on line 8 inside a function this one " +
+				"defines": 1,
+		},
+	},
+	{
 		// Upstream: Identical. The port reads SameChecks, since the memo's markers kept its unused value alive, and
 		// SameChecks is a gap, never a finding.
 		name: "a SameChecks unwrap",
