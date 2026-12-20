@@ -210,8 +210,8 @@ export const held = Assert;`))
 }
 
 // Assert re-exported through another module is not followed: only imports from Assert's own module are read, since
-// asking every binding of every file where it resolves costs hundreds of milliseconds on a large tree, and the house
-// keeps no barrels.
+// asking every binding of every file where it resolves costs hundreds of milliseconds on a large tree, and we
+// keep no barrels.
 func TestConsistencyRequireAssertReasonLeavesAReExport(test *testing.T) {
 	test.Parallel()
 

@@ -25,7 +25,7 @@ var consistencyRequireAdapterNameText = policy.MessageOf(
 // nexus gives every capability two interfaces: `<Capability>Interface`, what code calls, and
 // `<Capability>AdapterInterface`, what an adapter fills, the thing plugged in behind it. An adapter is named
 // `<Capability><Variant>Adapter`, the capability, then one or more words that say which adapter it is, then
-// `Adapter`: ClockNativeAdapter, FileSystemMemoryAdapter, and the house's own families, MindRuntimeCodexAdapter and
+// `Adapter`: ClockNativeAdapter, FileSystemMemoryAdapter, and our own families, MindRuntimeCodexAdapter and
 // FinanceMercuryAdapter. Whoever meets the name anywhere knows what it plugs into and that it is the plug.
 //
 //	invalid: class ManualClock implements ClockAdapterInterface {}

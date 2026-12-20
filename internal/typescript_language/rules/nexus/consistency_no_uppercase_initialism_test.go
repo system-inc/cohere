@@ -44,8 +44,8 @@ func uppercaseInitialismFindings(test *testing.T, subjectFileName string, source
 }
 
 // Every spelling of the ruling on #npb05mq both ways, as a type's name: a run of capitals is at most two, and two
-// only where the first is a one-letter word, so IOs, IPhone and OkLch pass, and `IOS`, GraphQL and SQLite are told the
-// house's spelling. A plural of a two-letter initialism is a run too (IDs), a capital before a listed spelling is a
+// only where the first is a one-letter word, so IOs, IPhone and OkLch pass, and `IOS`, GraphQL and SQLite are told
+// our spelling. A plural of a two-letter initialism is a run too (IDs), a capital before a listed spelling is a
 // one-letter word (XOAuth1Credentials), an initialism after listed ones is a word of its own (ApiOs), and a version is
 // a word with its capital (IpV4).
 func TestConsistencyNoUppercaseInitialismReadsTheRuling(test *testing.T) {
@@ -214,12 +214,12 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 			nil,
 		},
 		{
-			"control, the same shape as the house's own",
+			"control, the same shape as the project's own",
 			"export interface StatusShape { userID: string; fetchURL(): void; nested: { rowID: number }[] }\n",
 			[]string{"userID", "fetchURL", "rowID"},
 		},
 		{
-			"an External type's own name and a method's parameter are the house's",
+			"an External type's own name and a method's parameter are the project's",
 			"export interface StatusIDExternalInterface { fetch(requestID: string): void }\n",
 			[]string{"StatusIDExternalInterface", "requestID"},
 		},
@@ -247,7 +247,7 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 			nil,
 		},
 		{
-			"control, an interface of the house's own in the same kind of file",
+			"control, an interface of the project's own in the same kind of file",
 			"interface SiteURLSettings { pageURL: string }\n",
 			[]string{"SiteURLSettings", "pageURL"},
 		},
@@ -532,7 +532,7 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 			nil,
 		},
 		{
-			"a kind in parentheses that satisfies a house type, exported by a clause",
+			"a kind in parentheses that satisfies a type of the project's own, exported by a clause",
 			"type Carrier = string;\n" +
 				"const CarrierKind = ({ GraphQL: 'GraphQL' } as const) satisfies Record<string, Carrier>;\n" +
 				"export { CarrierKind };\n" + uppercaseInitialismKindRead("CarrierKind"),
@@ -555,8 +555,8 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 			nil,
 		},
 		// External goes right before Kind, so a name with External after it, or with External and no Kind, is the
-		// house's kind, and so is ExternalKind alone, which names no outside system's thing. The first two are read
-		// by a type of the house's, since a paired alias, `DeliveryServiceKindExternalType`, ends in ExternalType.
+		// project's kind, and so is ExternalKind alone, which names no outside system's thing. The first two are read
+		// by a type of the project's, since a paired alias, `DeliveryServiceKindExternalType`, ends in ExternalType.
 		{
 			"a kind named with External after its Kind",
 			"export const DeliveryServiceKindExternal = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
@@ -579,14 +579,14 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 			[]string{"UPS", "'UPS'"},
 		},
 		{
-			"an External kind by a read in an External type, after a read of the house's",
+			"an External kind by a read in an External type, after a read of the project's",
 			repro + "export type DeliveryServiceExternalType = " +
 				"(typeof DeliveryServiceKind)[keyof typeof DeliveryServiceKind];\n",
 			"",
 			nil,
 		},
 		{
-			"an External kind by a read in an External type, before a read of the house's",
+			"an External kind by a read in an External type, before a read of the project's",
 			"export const DeliveryServiceKind = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
 				"export type DeliveryServiceExternalType = " +
 				"(typeof DeliveryServiceKind)[keyof typeof DeliveryServiceKind];\n" +

@@ -219,7 +219,7 @@ func FilesContentFingerprint(program rule.Program, moduleNames []string) [sha256
 // NameOf is the name a file is imported as through the program's `paths`, among the names beginning with namePrefix:
 // `@nexus/source/Clock` for nexus's Clock.ts in a program mapping `"@nexus/*": ["./libraries/nexus/*"]`, and false when
 // no key beginning so maps a folder or file holding it. It is Paths read the other way, so a rule asks whether a file
-// is one of a house library's by where the program reaches that library, never by a folder's name: every copy the
+// is one of our library's by where the program reaches that library, never by a folder's name: every copy the
 // program imports by the alias answers, vendored or installed, wherever the checkout sits (#cqzwpnc).
 func NameOf(
 	options *core.CompilerOptions,

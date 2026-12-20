@@ -63,7 +63,7 @@ var writtenFileNames = map[string]bool{
 
 // projectEntryBaseNames are the files Next.js reads by name at the project's root, or in its `src` folder, rather than
 // in a route: `middleware.ts`, run before a request reaches a route, and `instrumentation.ts`, whose `register` Next
-// calls once as the server starts. Each is the house's trees' own, measured by the folder and file casing census on
+// calls once as the server starts. Each is our trees' own, measured by the folder and file casing census on
 // 2026-12-06 (#c3rekvk): middleware in two apps, instrumentation in two.
 //
 // They are not conventionFileBaseNames, which every rule reading IsConventionFile takes for a route file wherever it

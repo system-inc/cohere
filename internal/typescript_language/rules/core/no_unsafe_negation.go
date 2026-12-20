@@ -56,7 +56,7 @@ type NoUnsafeNegationOptions struct {
 //
 // Parentheses are the whole discrimination and this rule deliberately does not skip them.
 //
-// `(!a) in b` is clean and `!(a) in b` reports, which is the reverse of what the house reflex
+// `(!a) in b` is clean and `!(a) in b` reports, which is the reverse of what our reflex
 // produces. `ast.SkipParentheses` is used in ten rules in this package, and the reasoning for it
 // there does not transfer: those rules ask what an expression *is*, and parentheses do not change
 // that. This rule asks what the author *said*, and parentheses are exactly how an author says it.

@@ -32,7 +32,7 @@ type uppercaseInitialismKindReads struct {
 
 // noteUppercaseInitialismKindRead records the constant node reads as a value union, when node is that read of a
 // constant this file declares. The judging waits for the file's end, since a read in an External type may come after
-// one in a type of the house's.
+// one in a type of the project's.
 //
 // Mutates: reads gains the constant and whether this read is an External type's.
 func noteUppercaseInitialismKindRead(

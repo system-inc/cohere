@@ -8,7 +8,7 @@ import (
 
 // getterReturnFile is where the fixtures live: a TypeScript file in a real program, since the rule
 // asks the checker whether a descriptor's `Object` is the global, and since it checks TypeScript files
-// as ESLint does under the house config (#mnmx9s4). It ran against a `.js` name while the rule
+// as ESLint does under our config (#mnmx9s4). It ran against a `.js` name while the rule
 // declined TypeScript, and `TestGetterReturnChecksTypeScript` below pins that it no longer does.
 const getterReturnFile = "Getter.ts"
 
@@ -478,7 +478,7 @@ func TestGetterReturnStaysSilentWithAllowImplicit(test *testing.T) {
 	}
 }
 
-// A TypeScript file is checked, as ESLint checks it where the house config turns the rule on in .ts
+// A TypeScript file is checked, as ESLint checks it where our config turns the rule on in .ts
 // files (#mnmx9s4). oxc's second Tester block pinned the opposite, a getter annotated
 // `boolean | undefined` with a path that returns nothing as clean, by declining every TypeScript file.
 // ESLint reports it, since the rule reads no types, and ESLint is the authority here (#jjfa7qb).

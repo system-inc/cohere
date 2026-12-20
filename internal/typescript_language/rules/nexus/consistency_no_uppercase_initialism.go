@@ -62,7 +62,7 @@ const jsonSerializationMethod = "toJSON"
 //
 // Not judged yet:
 //   - a string literal type's value, `'GET' | 'POST'`: most such values are someone else's spelling on the wire, an
-//     HTTP method or a provider's status, and judging them waits on deciding how an outside value reaches the house's
+//     HTTP method or a provider's status, and judging them waits on deciding how an outside value reaches the project's
 //     spelling at the edge;
 //   - any other object literal's keys, which are wire keys in TypeScript, as
 //     nexus/consistency-require-identifier-casing leaves them;
@@ -71,8 +71,8 @@ const jsonSerializationMethod = "toJSON"
 // Left alone, as the other naming rules leave them:
 //   - an ambient declaration, which describes something under the spelling its owner chose;
 //   - a member of a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, at any depth
-//     (rule.IsInExternalContractType), whose spelling someone outside the house decides; the type's own name and a
-//     parameter of its methods are the house's, as nexus/consistency-require-identifier-casing reads them;
+//     (rule.IsInExternalContractType), whose spelling someone outside the project decides; the type's own name and a
+//     parameter of its methods are the project's, as nexus/consistency-require-identifier-casing reads them;
 //   - a member a base or an implemented type declares, an `override` included, which is judged at the base, or at a
 //     dependency or an External type, which fixes its spelling;
 //   - an interface merged into one a dependency declares, and its members (rule.IsDeclaredByAContract);

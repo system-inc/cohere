@@ -1604,7 +1604,7 @@ func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheBugCheck(test *te
 		findings int
 	}{
 		{
-			name:     "the house's program, whose nexus exports the check",
+			name:     "our program, whose nexus exports the check",
 			files:    narrowCatchFiles(narrowCatchSwallowing, nil),
 			findings: 1,
 		},

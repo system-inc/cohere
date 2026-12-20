@@ -402,7 +402,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 //   - It is a test (test_material.IsTestFile), a scenes file (test_material.IsScenesFile), or a fake, a file whose
 //     name holds Fake or Stub as a whole word (isNamedFake), by its name alone: unlike test support, nothing about
 //     who imports it decides, so a library's are judged as an application's are, a single fake among them.
-//   - A fake sits outside Nexus's Test module (inTestModule), which builds tests for every house and ships its fakes,
+//   - A fake sits outside Nexus's Test module (inTestModule), which builds tests for every project and ships its fakes,
 //     `TestFake.ts`, as its product. The module is known by what its name resolves to, never by a folder's name.
 //   - It sits in the project, in no `tests` folder, and outside the folders the rule never judges
 //     (isTestMaterialName): node_modules, a folder a tool names with a dot, and Go's `testdata`.

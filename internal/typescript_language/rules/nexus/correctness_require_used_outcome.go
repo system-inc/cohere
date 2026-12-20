@@ -49,7 +49,7 @@ func correctnessRequireUsedOutcomeMessage(id string, call string) rule.Message {
 }
 
 // CorrectnessRequireUsedOutcome reports a call that returns an outcome whose `outcome` nobody reads:
-// rustc's `#[must_use]` for the house's failures-as-values.
+// rustc's `#[must_use]` for our failures-as-values.
 //
 //	invalid: File.remove(path);
 //	invalid: await removeLater(path);              // Promise<FileSystemResultType>
@@ -73,7 +73,7 @@ func correctnessRequireUsedOutcomeMessage(id string, call string) rule.Message {
 // `undefined` and `null` set aside, where each arm is an object type (an intersection included, as
 // FileSystemResultType's `{ outcome: 'Success' } & Fields` is) with a property `outcome` whose type is
 // one string literal, and the arms name at least two of them. So `{ outcome: 'Success' } | { outcome:
-// 'Failure', error }` and every other spelling the house uses (`'Read' | 'NoCohere'`), since a dropped
+// 'Failure', error }` and every other spelling we use (`'Read' | 'NoCohere'`), since a dropped
 // outcome is the same bug whatever its words. A lone object type with an `outcome` property is not a
 // union to look at, and a union discriminated on another key (`kind`) is not an outcome.
 //

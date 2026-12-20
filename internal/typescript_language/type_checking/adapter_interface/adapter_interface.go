@@ -288,7 +288,7 @@ const nexusAdapterTestFileKey = "adapter_interface.IsNexusAdapterTestFile"
 // against the very primitive it wraps, `Assert.near(ClockNativeAdapter.nowInMilliseconds(), Date.now(), 1000)`, so
 // a rule that sends that primitive to a capability has nothing to ask of it.
 //
-// It is a nexus test file named for its subject (test_material.TestFileStems, which reads a test as the house's one
+// It is a nexus test file named for its subject (test_material.TestFileStems, which reads a test as our one
 // notion, test_material.IsTestFile, its `.test` marker right before its extension), so
 // `ClockNativeAdapter.test.helpers.ts`, support for a test rather than a test, is never one. One of its imports
 // resolves, through the checker, to that subject:

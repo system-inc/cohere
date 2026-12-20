@@ -20,7 +20,7 @@ import (
  * A marker is recognized by its declaration's name and shape, never by the path of the file declaring it, which stops
  * matching when a folder moves (#krzykxb). The shape (IsContractMarkerDeclaration) is what keeps a same-named
  * declaration that does something else from counting: an alias whose body isn't its own type parameter changes the
- * type it marks, and an interface with members or a supertype holds something. A house that declares its own copy in
+ * type it marks, and an interface with members or a supertype holds something. A project that declares its own copy in
  * the right shape declares the same contract, no wider than the doc tag it replaced, which any file could write.
  */
 type ContractMarker struct {
@@ -71,7 +71,7 @@ var (
 
 // isExactTypeHome is whether an identity alias named ExactType is written exactly `export type ExactType<T> = T`: an
 // exported alias whose one type parameter is named T. Adamic's ruling on #6bjfem3 holds the marker to that one
-// spelling, in any file: Nexus's, Adamic's standard library's under its `adamic:` specifier, or a house's own. A copy
+// spelling, in any file: Nexus's, Adamic's standard library's under its `adamic:` specifier, or a project's own. A copy
 // in any other spelling is no marker, and a rule reports it where it is used as one, since it grants nothing.
 func isExactTypeHome(declaration *ast.Node) bool {
 	parameters := declaration.TypeParameters()

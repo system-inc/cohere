@@ -165,7 +165,7 @@ type Rule[Options any] struct {
 	Name string
 	Run  func(ruleContext Context, options Given[Options]) Listeners
 
-	// Aliases are the other names a disable directive may call this rule by: the twin a house plugin runs in its
+	// Aliases are the other names a disable directive may call this rule by: the twin a plugin of ours runs in its
 	// place under ESLint, such as Nexus's `nexus/require-await` for core `require-await`, so one directive spelling
 	// works in both linters (#004vj72). A directive naming the rule by a prefixed name that is neither its own, an
 	// alias declared here, nor a key the configuration resolves onto it silences nothing (#gkw218q). Each alias

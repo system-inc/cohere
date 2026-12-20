@@ -437,7 +437,7 @@ func TestConsistencyNoReplacedWordReportsLiteralTypes(test *testing.T) {
 	}
 }
 
-// A literal at a position that names something declared elsewhere, one whose spelling someone outside the house
+// A literal at a position that names something declared elsewhere, one whose spelling someone outside the project
 // decides, text a person reads, a registered rule's name, and a constant in capitals are left alone.
 func TestConsistencyNoReplacedWordLeavesLiteralTypesAlone(test *testing.T) {
 	test.Parallel()

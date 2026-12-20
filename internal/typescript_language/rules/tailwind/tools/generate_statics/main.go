@@ -284,7 +284,7 @@ var FrameworkStaticDeclarations = map[string][]StaticDeclaration{
 	)
 
 	// gofmt aligns an entry's value on the widest key among its neighbours, so an entry is measured at the widest key
-	// in the table, the most padding gofmt can give it. One whose line could pass the house's limit is written a
+	// in the table, the most padding gofmt can give it. One whose line could pass our line limit is written a
 	// declaration to a line, and no entry's line passes it whatever its neighbours.
 	keyWidth := 0
 	for _, entry := range shared {

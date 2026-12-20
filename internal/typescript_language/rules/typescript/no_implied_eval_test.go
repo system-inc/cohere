@@ -618,7 +618,7 @@ func TestNoImpliedEvalPointsAtTheRightNodeAndCarriesTheRightText(test *testing.T
 // TestNoImpliedEvalDeclaresItNeedsTheTypeChecker pins the declarations and the nil guard.
 //
 // Every listener in this rule reads `ctx.TypeChecker`. While the rule was adapted, the nil guard the
-// house style asks for could not be written, because the listener was upstream's; `upstream.Adapt`
+// our style asks for could not be written, because the listener was upstream's; `upstream.Adapt`
 // set NeedsTypeChecker unconditionally, which made the nil case unreachable through it. Absorbing
 // the rule made the listener ours to edit and made that case reachable, so both halves are asserted.
 //

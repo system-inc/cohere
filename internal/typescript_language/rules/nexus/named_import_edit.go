@@ -14,7 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// namedImportEdit is the edit that brings one named export of a module into a file, written the way the house
+// namedImportEdit is the edit that brings one named export of a module into a file, written the way we
 // writes imports, for a fix whose replacement calls it.
 //
 // The name joins an import of the module the file already writes, so the file keeps the one statement per module

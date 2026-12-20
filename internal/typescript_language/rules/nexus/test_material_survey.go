@@ -45,7 +45,7 @@ type testMaterialSurvey struct {
 
 // inTestModule reports whether a file sits in Nexus's Test module, a folder holding the Test an import of its module
 // resolves to, or below one (testModules). The module is known by what the program resolves its name to, never by a
-// folder named `test`, so a house's own `test/` is judged as any folder is, and Nexus's module keeps its place if its
+// folder named `test`, so a project's own `test/` is judged as any folder is, and Nexus's module keeps its place if its
 // folder moves.
 func (survey *testMaterialSurvey) inTestModule(fileName string) bool {
 	for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory); directory =

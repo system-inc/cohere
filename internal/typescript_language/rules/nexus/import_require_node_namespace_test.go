@@ -373,7 +373,7 @@ func TestExpectedAliasOfEveryNodeImport(test *testing.T) {
 		"node:util/types":     "NodeUtilTypes",
 		"node:stream/web":     "NodeStreamWeb",
 		"node:test/reporters": "NodeTestReporters",
-		// Each promises subpath keeps the alias the house already writes.
+		// Each promises subpath keeps the alias we already write.
 		"node:stream/promises": "NodeStreamPromises",
 		"node:timers/promises": "NodeTimersPromises",
 		"node:dns/promises":    "NodeDnsPromises",

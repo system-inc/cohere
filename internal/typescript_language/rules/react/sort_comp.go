@@ -134,7 +134,7 @@ func DecodeSortCompOptions(raw []byte) (SortCompOptions, error) {
 // the rendered text names the two members the way upstream's `{{propA}} should be placed
 // {{position}} {{propB}}` interpolation does. The first sentence is upstream's text verbatim,
 // because it is the part a reader matches against upstream's own output; the rest is this
-// codebase's house style of saying why rather than restating the rule name.
+// codebase's style of saying why rather than restating the rule name.
 func sortCompUnsortedProperties(propertyA string, position string, propertyB string) rule.Message {
 	return rule.Message{
 		Id: "unsortedProps",

@@ -240,7 +240,7 @@ merged(mergedOf({ a: 1, k: 'text' }, { k: 2 }));`},
 			[]string{"hiddenKeyReturn"}, []string{merge}},
 		"a third spread": {mergeOf("Omit<Shape, keyof Added> & Added", "{ ...shape, ...added, ...other }"),
 			[]string{"hiddenKeyReturn"}, []string{"{ ...shape, ...added, ...other }"}},
-		"a house's own Omit": {`type Omit<Kept, Left extends PropertyKey> = Pick<Kept, never>;
+		"a project's own Omit": {`type Omit<Kept, Left extends PropertyKey> = Pick<Kept, never>;
 ` + mergeOf("Omit<Shape, keyof Added> & Added", merge), []string{"hiddenKeyReturn"}, []string{merge}},
 		"a spread not exact": {`declare const loose: { k: number };
 function mergedOf<Shape extends object>(

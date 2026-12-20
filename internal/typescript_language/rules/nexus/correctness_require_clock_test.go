@@ -388,8 +388,8 @@ func clockImportCases() []clockImportCase {
 	}
 }
 
-// TestCorrectnessRequireClockWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where the house's
-// import rules want it, the organized rendering and the order of named imports accept the fixed file, and the fixed
+// TestCorrectnessRequireClockWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where our import
+// rules want it, the organized rendering and the order of named imports accept the fixed file, and the fixed
 // program type-checks.
 func TestCorrectnessRequireClockWritesTheImportWhereTheImportRulesOrderIt(test *testing.T) {
 	test.Parallel()
@@ -428,14 +428,14 @@ func TestCorrectnessRequireClockLeavesACommentedTypeOnlyImport(test *testing.T) 
 	expectFixedProgramTypeChecks(test, files, clockSubject, want)
 }
 
-// clockConnectedTsconfig is the fixture's project with an alias beyond the house's five, `@connected/`, whose
+// clockConnectedTsconfig is the fixture's project with an alias beyond our five, `@connected/`, whose
 // heading, Connected, renders after Project and so after Nexus.
 var clockConnectedTsconfig = strings.Replace(clockTsconfig,
 	`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`,
 	`"paths": { "@nexus/*": ["./libraries/nexus/*"], "@connected/*": ["./source/*"] }`, 1)
 
 // TestCorrectnessRequireClockPlacesTheGroupAmongTheProgramsHeadings: the new Nexus group goes before the heading of an
-// alias the program declares beyond the house's five, read from its paths as the organized rendering reads them.
+// alias the program declares beyond our five, read from its paths as the organized rendering reads them.
 func TestCorrectnessRequireClockPlacesTheGroupAmongTheProgramsHeadings(test *testing.T) {
 	test.Parallel()
 	source := "// Dependencies - Connected\nimport { helper } from '@connected/world/World';\n\n" +

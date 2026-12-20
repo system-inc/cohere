@@ -96,7 +96,7 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //     end in `Schema`, since it is no schema. A type the checker can't name, `any`, `unknown`, `never` or one it
 //     failed to resolve, says nothing either way, so such a const is left alone.
 //   - A type alias whose target is a reference to nexus's `SchemaOutputType`, through any import alias or namespace,
-//     ends in `Type`: it names a schema's value, which the house's type suffix rule allows four endings for, and this
+//     ends in `Type`: it names a schema's value, which our type suffix rule allows four endings for, and this
 //     one is the value's. Its argument is not read, so `SchemaOutputType<typeof AccountEmailSchema>` and a generic
 //     helper's `SchemaOutputType<Schema>` are judged alike. An alias that wraps the reference, `Readonly<...>` or an
 //     intersection with it, names a type of its own, and is not judged. One a component takes as its properties

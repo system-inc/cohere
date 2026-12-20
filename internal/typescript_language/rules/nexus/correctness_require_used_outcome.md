@@ -1,20 +1,20 @@
 # `nexus/correctness-require-used-outcome`
 
-|                        |                                                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, on at `error` in the typescript set.** The house fixes forward, in the bump that takes the release carrying it |
-| Findings               | **ahra 30** (measured 2026-12-07): 28 statements, 1 `void`, 1 field read, 0 void callbacks, 0 bindings                |
-| Measured precision     | 30 of 30 true: each drops a value whose type is an outcome union, and none of them reads that outcome                 |
-| Plugin                 | cohere-native, `nexus`                                                                                                |
-| Auto-fixable           | no                                                                                                                    |
-| Needs type information | yes, to read the call's type, an arrow's contextual type and the binding a reference reads                            |
+|                        |                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Recommendation**     | **Yes, on at `error` in the typescript set.** We fix forward, in the bump that takes the release carrying it |
+| Findings               | **ahra 30** (measured 2026-12-07): 28 statements, 1 `void`, 1 field read, 0 void callbacks, 0 bindings       |
+| Measured precision     | 30 of 30 true: each drops a value whose type is an outcome union, and none of them reads that outcome        |
+| Plugin                 | cohere-native, `nexus`                                                                                       |
+| Auto-fixable           | no                                                                                                           |
+| Needs type information | yes, to read the call's type, an arrow's contextual type and the binding a reference reads                   |
 
 ## What it checks
 
 A call whose value is an outcome, where nothing reads its `outcome`. An outcome is read from the type, never a
 name: after unwrapping one `Promise`, a union of two or more object arms (`undefined` and `null` set aside),
 each with an `outcome` property typed as one string literal, naming at least two literals. Nexus's
-`FileSystemResultType` is one, and so is every other spelling the house uses.
+`FileSystemResultType` is one, and so is every other spelling we use.
 
 Dropped, under three messages, each at the call:
 
@@ -35,7 +35,7 @@ Kirk's word on 2026-12-07 (`#yyrmwwf`): a rule like Rust's `#[must_use]`, for ou
 read of a field only one arm carries before the outcome is checked, but lets the whole value be dropped. Nexus's
 File and Directory return outcomes rather than throwing, so a dropped outcome is a swallowed error.
 
-It reports every shape the house's first outcome rule did, which knew Nexus's five JSON and package.json outcome
+It reports every shape our first outcome rule did, which knew Nexus's five JSON and package.json outcome
 types by name (`#1vf0qwd`), and those cases are among its fixtures. That rule offered `void` as its opt-out, so a
 `void` before an outcome call, correct by it, is a finding here.
 

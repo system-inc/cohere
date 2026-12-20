@@ -901,7 +901,7 @@ func redundantMemoizationTypeErrors(test *testing.T, files map[string]string) []
 }
 
 // redundantMemoizationRunPass type-checks the program with subject's text, walks the rule over it, and applies what
-// the fix pass would: the rule's fixes, overlaps resolved, then the house format.
+// the fix pass would: the rule's fixes, overlaps resolved, then the standard format.
 func redundantMemoizationRunPass(test *testing.T, files map[string]string,
 	subject string) redundantMemoizationPass {
 	test.Helper()
@@ -1072,7 +1072,7 @@ export function Receipt(properties: { price: number; quantity: number }) {
 }
 
 // TestReactHookNoRedundantMemoizationSettles drives each row's fix through the fix pass's overlap resolution and the
-// house format until a pass changes nothing, and holds every pass's text to the checker under noUnusedLocals: the
+// standard format until a pass changes nothing, and holds every pass's text to the checker under noUnusedLocals: the
 // fixer's output type-checks, survives the formatter, unwraps one memo per function per pass, and settles.
 func TestReactHookNoRedundantMemoizationSettles(test *testing.T) {
 	test.Parallel()

@@ -16,7 +16,7 @@ Disallow member access on a value with type `any`
 
 5 of 6 sampled sites are `.from`/`.toString` on the `Buffer: any` global injected by @cloudflare/workers-types, so the count measures a broken ambient type, not unsafe code.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **Maybe**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

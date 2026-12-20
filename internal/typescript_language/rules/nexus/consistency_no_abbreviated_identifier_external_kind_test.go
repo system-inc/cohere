@@ -9,14 +9,14 @@ import (
 
 // An External kind, a const named `...ExternalKind`, holds another system's spellings, so its keys are that system's
 // as an External schema's are, through the parentheses, `satisfies` and `as const` a kind is written with. An
-// assertion to a type ends the walk, and a kind of the house's and `ExternalKind` alone are judged.
+// assertion to a type ends the walk, and a kind of the project's and `ExternalKind` alone are judged.
 func TestConsistencyNoAbbreviatedIdentifierLeavesExternalKindKeysAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name, source string
 		want         []string
 	}{
-		{"control, a kind of the house's own", `const ItemKind = { itemMs: 'itemMs' } as const;`, []string{"itemMs"}},
+		{"control, a kind of the project's own", `const ItemKind = { itemMs: 'itemMs' } as const;`, []string{"itemMs"}},
 		{"an External kind's keys", `const ItemExternalKind = { itemMs: 'itemMs' } as const;`, nil},
 		{
 			"an External kind in parentheses that satisfies a type",

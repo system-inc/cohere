@@ -23,7 +23,7 @@ var testFileExtensions = []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"}
 // `TEST` and `tESt` are not it: nexus/consistency-require-pascal-case-file-name asks a lowercase `.test` for `.Test`.
 const testMarker = ".Test"
 
-// IsTestFile reports whether a name is a test file by the house's notion: a `.Test` segment right before a script
+// IsTestFile reports whether a name is a test file by our notion: a `.Test` segment right before a script
 // extension, `Dog.Test.ts`, `Dog.Test.tsx`, `Dog.Test.js` and their kin. A `.spec` name, a lowercase `.test` one and a
 // name holding the marker in its middle, `Dog.Test.Helpers.ts`, are not tests, and neither is `Dog.TestHelpers.ts`,
 // whose last segment is a word of its own. It is the one notion every reader of a test asks, IsTestMaterial, which the

@@ -10,7 +10,7 @@ import (
 //
 // The two forms are not interchangeable: a namespace object is frozen and, under esModuleInterop,
 // is not the value the default import yields. So the correct style is a property of the package
-// rather than a house preference, and pinning the name without pinning the form would leave half
+// rather than our preference, and pinning the name without pinning the form would leave half
 // the drift in place.
 type ImportStyle string
 
@@ -37,7 +37,7 @@ type ImportRequireModuleAliasOptions struct {
 
 // defaultModuleAliases are the packages every consumer gets without asking.
 //
-// These are not house style, which is why they can live in a framework-agnostic library: both have
+// These are not our style, which is why they can live in a framework-agnostic library: both have
 // a single correct answer that no codebase disagrees with. React's ecosystem binds it as `React`
 // and emits the default form everywhere, and `typescript.d.ts` ends in `export = ts` with no
 // default export at all, so the namespace form is the only accurate one rather than a preference.

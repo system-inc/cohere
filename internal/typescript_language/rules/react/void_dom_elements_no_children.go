@@ -99,7 +99,7 @@ var messageVoidDomElementsNoChildren = rule.Message{
 // `{['children']: 'Foo'}` are both silent even though both name the prop unambiguously. That is
 // narrower than the rest of this package, which reads keys through `ast.TryGetTextOfPropertyName`
 // and therefore resolves a quoted key and a computed key holding a literal. The narrowness is
-// upstream's and is reproduced here deliberately, because reaching for the house helper would widen
+// upstream's and is reproduced here deliberately, because reaching for our helper would widen
 // the rule past upstream on two inputs no imported fixture covers. Established by running
 // `oxlint --config` with `{"plugins":["react"],"rules":{"react/void-dom-elements-no-children":"error"}}`
 // over both spellings and reading zero findings, with a known-failing control in the same run.
@@ -286,7 +286,7 @@ func hasContentAttribute(attributes *ast.Node) bool {
 // Only a static identifier key answers, which is upstream's `PropertyKey::StaticIdentifier` arm.
 // The key's text is read through the node's own `Name()` and guarded on `KindIdentifier` rather
 // than through `ast.TryGetTextOfPropertyName`, and that is the deliberate narrowing described in
-// the doc comment above: the house helper resolves a quoted key and a computed key holding a
+// the doc comment above: our helper resolves a quoted key and a computed key holding a
 // literal, both of which upstream is measurably silent on. A spread carries a nil name and declines
 // through the same guard rather than through a kind list, so a member shape nobody has met yet
 // declines instead of panicking.

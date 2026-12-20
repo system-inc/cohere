@@ -20,8 +20,8 @@ func abbreviatedCookieLibraryFiles(source string) map[string]string {
 }
 
 // `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix, each with its one
-// spelling (#p8vappq). A library's `maxAge` and a call of `Math.max` are spellings someone outside the house chose, and
-// keep them through the allowances every word has. Each row names the text every finding covers, in order, and the
+// spelling (#p8vappq). A library's `maxAge` and a call of `Math.max` are spellings someone outside the project chose,
+// and keep them through the allowances every word has. Each row names the text every finding covers, in order, and the
 // message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierJudgesMaximumAndMinimumBetweenWords(test *testing.T) {
 	test.Parallel()

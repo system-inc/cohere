@@ -50,7 +50,7 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 }()
 
 // ImportNoNodeBuiltin reports a Node built-in imported outside nexus, in a project whose nexus wraps Node. nexus is
-// the house's standard library: it wraps every Node built-in, so the rest of the code reaches Node through nexus and
+// our standard library: it wraps every Node built-in, so the rest of the code reaches Node through nexus and
 // runs wherever nexus does, and an import that nexus can't yet replace carries a reasoned
 // `cohere-disable-next-line`, which the unused-disable check takes out once the import goes.
 //

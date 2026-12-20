@@ -27,7 +27,7 @@ func TestRuleNameCatalogExistsIsTheTestCoversApplies(test *testing.T) {
 		{"nexus/consistency-no-enum", true},
 		{"nexus/require-await", true},            // an alias the rule declares
 		{"plugin/no-console", false},             // a prefix no rule declares
-		{"structure/require-await", false},       // a house prefix no rule declares
+		{"structure/require-await", false},       // a prefix of ours no rule declares
 		{"react-internal/not-ported-here", true}, // a config key proves the rule exists
 		{"no-consol", false},
 		{"consistency-no-enum", false},           // bare, which Covers does not resolve

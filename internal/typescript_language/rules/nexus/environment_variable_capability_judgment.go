@@ -234,7 +234,7 @@ func (judgment *environmentVariableCapabilityJudgment) isBuildInlined(name strin
 }
 
 // environmentVariableProgramIsNext says whether a program is a Next program: one of its own files, none the compiler
-// found by searching node_modules, imports `next` or a path into it, as the house's `cohere:next` is detected. A
+// found by searching node_modules, imports `next` or a path into it, as `cohere:next` is detected. A
 // package's declarations that mention `next` say nothing of how this program is built.
 func environmentVariableProgramIsNext(program rule.Program) bool {
 	for _, sourceFile := range program.SourceFiles() {
@@ -410,7 +410,7 @@ func (judgment *environmentVariableCapabilityJudgment) isWrittenArgument(environ
 }
 
 // fileQuote is the quote the file writes its strings with: the quote of its first string outside a JSX attribute,
-// whose quotes follow JSX's own convention, and a single quote, the house's, in a file that writes none.
+// whose quotes follow JSX's own convention, and a single quote, ours, in a file that writes none.
 func (judgment *environmentVariableCapabilityJudgment) fileQuote() string {
 	if judgment.quote != "" {
 		return judgment.quote

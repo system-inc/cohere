@@ -68,7 +68,7 @@ var correctnessNoMockOnModuleNamespaceMockMethods = map[string]bool{
 // which the namespace refuses the same way. There is no argument, option or export that gets past
 // it, which is what makes the report exact rather than likely.
 //
-// `nexus/import-require-node-namespace` makes `import * as NodeX from 'node:x'` the house spelling for
+// `nexus/import-require-node-namespace` makes `import * as NodeX from 'node:x'` our spelling for
 // every builtin, so the namespace is the first object a test author reaches for.
 //
 // # What it matches, by declaration

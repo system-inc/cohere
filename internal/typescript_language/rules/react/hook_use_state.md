@@ -16,7 +16,7 @@ Ensure destructuring and symmetric naming of useState hook value and setter vari
 
 It requires a destructured value+setter pair, which fights react-hook-no-destructuring and flags deliberate single-element reads like `const [animateInitial] = React.useState(...)` in TaskDetailPanel.tsx and useKingdomLive.tsx.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **No** to **Strong No**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

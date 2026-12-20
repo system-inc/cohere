@@ -281,7 +281,7 @@ func containsLine(haystack string, needle string) bool {
 }
 
 // TestNoNonNullAssertionMessageGivesTheRepairsInOrder pins the wording's shape rather than its every
-// word: the finding names the four repairs in the order the house's migration waves ranked them, and
+// word: the finding names the four repairs in the order our migration waves ranked them, and
 // the suggestion offers `?.` only with its condition attached. Upstream's text recommended `?.` as a
 // repair outright, and a reworded message that drifted back to that would pass an id-only test.
 func TestNoNonNullAssertionMessageGivesTheRepairsInOrder(test *testing.T) {

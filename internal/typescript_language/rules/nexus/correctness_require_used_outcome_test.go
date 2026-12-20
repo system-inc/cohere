@@ -12,7 +12,7 @@ const correctnessRequireUsedOutcomeFile = "/repository/modules/garden/Correctnes
 
 // correctnessRequireUsedOutcomePrelude declares the producers the cases call. `ResultType` is Nexus's
 // file system result in its own shape, an intersection arm beside an interface arm, so the arms the
-// rule reads are the ones File's calls answer. `readSettings` is another house spelling with a field
+// rule reads are the ones File's calls answer. `readSettings` is another spelling of ours with a field
 // both arms carry, so a read of that field compiles and is still not a read of the outcome.
 // `single`, `maybeSingle`, `sameWord` and `kinded` are the shapes that must stay silent: one object
 // with an `outcome` property, alone or beside `undefined`; two arms naming one outcome, so nothing is
@@ -332,7 +332,7 @@ func TestCorrectnessRequireUsedOutcomeMessage(test *testing.T) {
 
 // correctnessRequireUsedOutcomeJsonPrelude declares Nexus's five JSON and package.json outcome types and
 // their producers, in the shapes Nexus gives them, with the weather station's names the cases use: the
-// first dropped outcomes the house found were these, four state writes. This rule reads an outcome from
+// first dropped outcomes we found were these, four state writes. This rule reads an outcome from
 // its shape, so the declarations sit in the subject file rather than in a Nexus folder.
 var correctnessRequireUsedOutcomeJsonPrelude = strings.Join([]string{
 	"type JsonParseOutcomeType<ValueType = unknown> =",

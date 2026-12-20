@@ -8,7 +8,7 @@ import (
 )
 
 // `info` is judged in every form, with its one spelling, `information`, as nexus's `Log.information` spells it
-// (#p8vappq). A call of `console.info` and a key an External type declares are spellings someone outside the house
+// (#p8vappq). A call of `console.info` and a key an External type declares are spellings someone outside the project
 // chose, and keep them through the allowances every word has. Each row names the text every finding covers, in order,
 // and the message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierJudgesInformationInEveryForm(test *testing.T) {

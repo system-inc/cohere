@@ -22,7 +22,7 @@ var messageNoSetState = rule.Message{
 //
 // The rule exists for codebases keeping component state somewhere else, a store or a hook, where a
 // direct setState is the thing that escapes that discipline. Upstream marks it `recommended: false`,
-// so it is a house choice rather than a correctness rule.
+// so it is our choice rather than a correctness rule.
 //
 // # Component membership is the gate, and it is a real question here
 //

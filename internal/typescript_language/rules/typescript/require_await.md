@@ -16,7 +16,7 @@ Disallow async functions which do not return promises and have no `await` expres
 
 All 6 samples are `export async function generateMetadata(): Promise<Metadata>`, a Next.js framework signature contract present in 65 route files that must stay async whether or not it awaits.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **No**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

@@ -235,8 +235,8 @@ func randomImportCases() []randomImportCase {
 	}
 }
 
-// TestCorrectnessRequireRandomWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where the house's
-// import rules want it, and the fixed program type-checks.
+// TestCorrectnessRequireRandomWritesTheImportWhereTheImportRulesOrderIt: each fix's import lands where our import
+// rules want it, and the fixed program type-checks.
 func TestCorrectnessRequireRandomWritesTheImportWhereTheImportRulesOrderIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range randomImportCases() {

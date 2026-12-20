@@ -1011,7 +1011,7 @@ func effectHookKind(
 //
 // **Both of these should be lifted to `internal/utilities/hir` later, and neither is lifted now.** They
 // are genuinely general: "resolve the nested function this expression creates" and "get the syntax
-// node behind a value" are questions about the representation, not about either rule, and the house
+// node behind a value" are questions about the representation, not about either rule, and our
 // rule is that two helpers doing almost the same thing is worse than one slightly the wrong shape.
 // Lifting was declined here only because doing it unilaterally while a sibling holds the other copy
 // mid-edit is how the collision above happened in the first place. It wants one commit that moves

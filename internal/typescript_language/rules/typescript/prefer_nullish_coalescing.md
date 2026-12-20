@@ -1,12 +1,12 @@
 # `@typescript-eslint/prefer-nullish-coalescing`
 
-|                        |                                                                        |
-| ---------------------- | ---------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**                                                                |
-| Violations in ahra     | **64** with every check on; none under the house sets' interim options |
-| Plugin                 | `@typescript-eslint`                                                   |
-| Auto-fixable           | no (a suggestion on every finding)                                     |
-| Needs type information | yes                                                                    |
+|                        |                                                                  |
+| ---------------------- | ---------------------------------------------------------------- |
+| **Recommendation**     | **Yes**                                                          |
+| Violations in ahra     | **64** with every check on; none under our sets' interim options |
+| Plugin                 | `@typescript-eslint`                                             |
+| Auto-fixable           | no (a suggestion on every finding)                               |
+| Needs type information | yes                                                              |
 
 ## What it checks
 
@@ -55,7 +55,7 @@ so the two mentions can drift apart.
 The ternary and `if` checks shipped late. Until 2026-10-04 the decoder parsed `ignoreTernaryTests` and
 `ignoreIfStatements` while neither check existed, so the options did nothing and this page described
 checks that never ran. ESLint, which does run them, found 64 sites in ahra that cohere never
-reported (#10kqgs6). The house sets turned the rule on with both options set to true in both linters,
+reported (#10kqgs6). Our sets turned the rule on with both options set to true in both linters,
 so neither linter reports those shapes while the sites are fixed. The options come off once ahra, www
 and api read 0 in both linters.
 

@@ -12,7 +12,7 @@ const (
 )
 
 // OrganizedGroupOrder is the sequence of headings structure/consistency-require-organized-imports renders, farthest
-// origin to nearest: what the code runs on, every other package, then the house's own layers from the bottom up, then
+// origin to nearest: what the code runs on, every other package, then our own layers from the bottom up, then
 // the file's neighbours. A file is organized when its imports appear under these headings in this order.
 //
 // The order is Kirk's (#76rs2g8): a reader writing an import knows its heading from the line being typed, with

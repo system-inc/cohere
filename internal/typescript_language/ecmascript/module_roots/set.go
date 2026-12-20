@@ -48,8 +48,8 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 	}
 
 	// A test runner loads test files by glob. They import the code under test and nothing imports
-	// them, which is exactly the shape the reference index reports as unused. A test is the house's
-	// one notion, test_material.IsTestFile, so a `.spec` name or a `Run.test.helpers.ts` is judged by its
+	// them, which is exactly the shape the reference index reports as unused. A test is our one
+	// notion, test_material.IsTestFile, so a `.spec` name or a `Run.test.helpers.ts` is judged by its
 	// importers like any other module, and so is a fixture or a helper in a `tests` folder: test material
 	// (test_material.IsTestMaterial) takes a test's allowances, but only a test is a root the runner loads.
 	if test_material.IsTestFile(fileName) {

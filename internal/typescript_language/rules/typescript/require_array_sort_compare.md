@@ -16,7 +16,7 @@ Require `Array#sort` and `Array#toSorted` calls to always provide a `compareFunc
 
 Already disabled in VerifySettings.json, and 3 of 4 sites are `results.sort()` on small number arrays inside PromiseGroup.test.ts assertions where the default lexicographic sort is harmless.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Maybe**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

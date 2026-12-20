@@ -28,7 +28,7 @@ type PathAliases struct {
 }
 
 // PathAliasesOf reads the aliases from a program's `paths` keys. A key counts when it is shaped `@name/*` with a name
-// of one segment; `@/*`, `~/*` and `@scope/package/*` are not house aliases.
+// of one segment; `@/*`, `~/*` and `@scope/package/*` are not path aliases.
 func PathAliasesOf(pathKeys []string) PathAliases {
 	pathAliases := PathAliases{}
 	for _, pathKey := range pathKeys {

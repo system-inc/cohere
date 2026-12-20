@@ -43,7 +43,7 @@ second binding a line further down still report. The fixture is
 
 The stated reason is wrong (it is a correctness rule, not formatting), but the verdict stands for a different reason: verify already ships no-unused-vars and all 12 sites are already suppressed with `eslint-disable-next-line @typescript-eslint/no-unused-vars`, so the base rule would double-report and its disable comments would not match.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong No** to **No**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

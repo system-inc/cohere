@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// weatherStandIn stands in for a weather service's client, a package the house does not own, whose reading spells the
+// weatherStandIn stands in for a weather service's client, a package the project does not own, whose reading spells the
 // temperature `temp` and its low `tempMin`, as OpenWeather's response does.
 const weatherStandIn = "declare module 'weather-client' {\n" +
 	"    interface Reading { temp: number; tempMin: number; humidity: number }\n" +
@@ -25,11 +25,11 @@ func weatherFiles(source string) map[string]string {
 	}
 }
 
-// `temp` is refused as `tmp` is, and the house says temporary and temperature both, so every form names both and asks
+// `temp` is refused as `tmp` is, and we say temporary and temperature both, so every form names both and asks
 // which, with no fix, and its plural `temps` names both plurals (#zv6sc9v). Another system's `temp` keeps its spelling
 // by its type and its position, never by a list of names: a key the weather client's Reading declares, written in a
 // literal it types, text inside a string such as an environment variable's name, and a member of an External type. A
-// shorthand `{ temp }` handed to the client writes the client's key from a binding the house declared, so the binding
+// shorthand `{ temp }` handed to the client writes the client's key from a binding the project declared, so the binding
 // is judged where it is declared and the key is not. Each row names the text every finding covers, in order, and the
 // message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierAsksWhetherAWordMeansTemporaryOrTemperature(test *testing.T) {
@@ -93,7 +93,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhetherAWordMeansTemporaryOrTempe
 			nil,
 			"",
 		},
-		// A key the Reading does not declare is the house's, which shows the stand-in resolves: an unresolved
+		// A key the Reading does not declare is the project's, which shows the stand-in resolves: an unresolved
 		// contextual type would leave every key unjudged.
 		{
 			"control, a key the weather client's Reading does not declare",
@@ -102,7 +102,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhetherAWordMeansTemporaryOrTempe
 			[]string{"tempHigh"},
 			`Use "temporaryHigh" or "temperatureHigh", whichever it means.`,
 		},
-		// The shorthand's keys are the client's, and the bindings they read are the house's, judged at their
+		// The shorthand's keys are the client's, and the bindings they read are the project's, judged at their
 		// declarations only.
 		{
 			"a shorthand temp handed to the weather client",
@@ -118,7 +118,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhetherAWordMeansTemporaryOrTempe
 			nil,
 			"",
 		},
-		// An outside service's `temp` keeps its spelling, and the house's own is judged at its declaration.
+		// An outside service's `temp` keeps its spelling, and the project's own is judged at its declaration.
 		{
 			"an External interface's temp key",
 			"interface SensorExternalInterface { temp: number; tempMin: number } " +
@@ -127,7 +127,7 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhetherAWordMeansTemporaryOrTempe
 			"",
 		},
 		{
-			"control, a temp key of the house's own interface",
+			"control, a temp key of the project's own interface",
 			"interface SensorShape { temp: number } export const sensor: SensorShape = { temp: 21 };\n",
 			[]string{"temp"},
 			`Use "temporary" or "temperature", whichever it means`,

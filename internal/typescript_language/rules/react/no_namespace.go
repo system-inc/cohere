@@ -75,7 +75,7 @@ var messageNoNamespace = rule.Message{
 // zero bare `createElement` calls today, measured, so the checker buys nothing here right now and is
 // declared because the rule's correctness rests on it rather than because the tree exercises it. The
 // alternative was a second helper differing from the first in one direction, which is the shape the
-// house rules refuse.
+// our own rules refuse.
 //
 // # The colon test is on the whole rendered name, not on a namespace node
 //

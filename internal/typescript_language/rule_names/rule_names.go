@@ -1,6 +1,6 @@
 // Package rule_names holds the names of the rules internal/driver addresses by name, so the driver reads them
 // without linking the rule packages. Each rule keeps its name as a literal, which tools read from the rule's source
-// (registry's tests, the Swift house-rule verdicts), and a registry test holds every constant here to a registered
+// (registry's tests, the Swift port verdicts), and a registry test holds every constant here to a registered
 // rule's name.
 package rule_names
 

@@ -25,7 +25,7 @@ babel-plugin-react-compiler 1.0.0's own conditions), and `structure/react-compon
 a later unit of #7c2y6ad adds, reports each one with the compiler's reason (#4b337jk owns that shape). This rule
 stays off, so a bailout is one finding, never two.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **No** to **Strong No**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

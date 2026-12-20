@@ -42,7 +42,7 @@ func TestADirectiveNamesARuleOnlyByASpellingTheRuleOrConfigGives(test *testing.T
 		unrun                          bool
 	}{
 		{
-			name:          "a house prefix no rule declares, the reproduction",
+			name:          "a prefix of ours no rule declares, the reproduction",
 			directive:     "structure/require-await",
 			configuration: `{"rules": {"require-await": "error"}}`,
 			unknown: "Definition for rule 'structure/require-await' was not found. A suppression naming it " +

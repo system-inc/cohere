@@ -60,7 +60,7 @@ and a test of whether it is set, `'NAME' in process.env`, is left alone:
 
 - `NODE_ENV`, in every program, since every bundler writes it in.
 - `NEXT_RUNTIME` and every name that opens with `NEXT_PUBLIC_`, in a Next program: one where a file of the program's
-  own, outside `node_modules`, imports `next` or a path into it, as the house's `cohere:next` is detected. Outside a
+  own, outside `node_modules`, imports `next` or a path into it, as `cohere:next` is detected. Outside a
   Next program they are the process's like any other name.
 - Each name in `buildInlinedEnvironmentVariables`.
 

@@ -16,7 +16,7 @@ Validates the rules of hooks
 
 It validates the rules of hooks, which is a correctness rule and not stylistic, and at 21 sites the cleanup is bounded.
 
-> Reviewed against real violation sites and the house conventions in `CLAUDE.md`,
+> Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Yes**. The first pass classified rules by
 > correctness-versus-style crossed with violation count, and that is blind to
 > whether a rule fights a convention we chose on purpose.

@@ -46,7 +46,7 @@ export const File = {
 // nodeBuiltinCleanSubject is a subject that imports no built-in, for a case whose judged file is another.
 const nodeBuiltinCleanSubject = "export const settings = 1;\n"
 
-// nodeBuiltinStaticImport is a file that imports Node's file system the way the house used to.
+// nodeBuiltinStaticImport is a file that imports Node's file system the way we used to.
 const nodeBuiltinStaticImport = "import * as NodeFileSystem from 'node:fs';\n" +
 	"export const exists = NodeFileSystem.existsSync;\n"
 

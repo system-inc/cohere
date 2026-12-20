@@ -150,7 +150,7 @@ type NoPhysicalDirectionOptions struct {
 //
 // # The namespace is `structure`, not `better-tailwindcss`, and the difference is load-bearing
 //
-// This is a house rule named `structure/tailwind-no-physical-direction`, the name Structure's own
+// This is one of our own rules, named `structure/tailwind-no-physical-direction`, the name Structure's own
 // ESLint rule carried. The `better-tailwindcss` package ships no such rule; its nearest equivalent is
 // `enforce-logical-properties`, a different rule that is not enabled here. Only that package's
 // `settings` block appears in the config, which this rule reads as its siblings do, and that is what

@@ -59,7 +59,7 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 // `Button.Test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
 // declared inside them are fixtures and harnesses for that one. Requiring a harness to be named
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
-// for its scaffolding. Test material is the house's one notion, test_material.IsTestMaterial, a test,
+// for its scaffolding. Test material is our one notion, test_material.IsTestMaterial, a test,
 // a scenes file, or any file in a `tests` folder, whose fixtures and harnesses are the same kind of
 // scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other.
 // Measured: the ahra tree holds no file with a stories suffix today, so that half is a decision for
@@ -97,12 +97,12 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 //
 // A function or function literal is a component if either predicate in `react_detection.go` says so:
 // `IsLikelyReactComponent` (a `properties` or `props` parameter, or a top-level JSX return) or
-// `HasJsxOrReactHookCalls` (JSX or a hook call anywhere in a bounded walk). The house rules use one or
+// `HasJsxOrReactHookCalls` (JSX or a hook call anywhere in a bounded walk). Our own rules use one or
 // the other, and this one takes both, because of which direction a miss costs here. This rule
 // reports when exactly one component is found, so a detector that misses one of two components
 // reports the other under a false premise: the file is not named for it because it is not the file's
 // component. A detector that over-counts only makes a file read as "several", which is silent. So
-// the detector is built to over-count, and classes are counted although no house rule counts them,
+// the detector is built to over-count, and classes are counted although none of our own rules counts them,
 // for the same reason: an error boundary class beside a function fallback is two components, and
 // counting only the function would report the fallback against the boundary's file.
 //
@@ -133,7 +133,7 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 //	test material or stories      see storiesFileSuffixes
 //	a .ts or .js file             a component file is a .tsx or .jsx file
 //
-// `index.tsx` is not exempt. The house bans barrel files, so an `index.tsx` that declares a component
+// `index.tsx` is not exempt. We ban barrel files, so an `index.tsx` that declares a component
 // is a component living under a name that is not its own, and it reports like any other. A barrel
 // that only re-exports declares no component and is silent here; whether it should exist is not this
 // rule's question.

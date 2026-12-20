@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
-// goLiteral is one composite literal the table writes: on one line when it fits within the house's limit, and
+// goLiteral is one composite literal the table writes: on one line when it fits within our line limit, and
 // broken across lines when it does not, its fields a field to a line and its values filled across lines, each
 // broken again when it is still too wide. gofmt keeps the breaks as written, so the generator's layout is the
 // file's.

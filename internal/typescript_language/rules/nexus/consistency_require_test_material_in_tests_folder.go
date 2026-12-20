@@ -113,7 +113,7 @@ var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
 // `source/test/TestMaterial.ts` matches for steward's check that no deployed bundle carries a fake. A word holding
 // one inside it is a word of its own, so `Stubborn.ts`, `Fakery.ts` and `Stubbed.ts` are product. A single fake in a
 // library is judged, as a test is, since its name alone decides. Nexus's Test module ships fakes that build every
-// house's tests, `TestFake.ts`, as its product, so a fake in it is never reported: the module is the folder holding
+// project's tests, `TestFake.ts`, as its product, so a fake in it is never reported: the module is the folder holding
 // the file an import of `@nexus/source/test/Test` resolves to, as nexus/testing-require-static-registration knows
 // Test, and never a folder named `test`. A fake takes a test's allowances in other rules only once it sits in a
 // `tests` folder (test_material.IsTestMaterial).

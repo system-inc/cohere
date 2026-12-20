@@ -140,7 +140,7 @@ func TestNoBareThrowFires(test *testing.T) {
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			wantSpans:  []string{"new Error('x')"},
 			wantNames:  []string{"Error"},
-			reason:     "a spec file is not a test file by the house's notion (#4b337jk)",
+			reason:     "a spec file is not a test file by our notion (#4b337jk)",
 		},
 		{
 			fileName:   "/repository/source/modules/thing/Service.test.helpers.tsx",

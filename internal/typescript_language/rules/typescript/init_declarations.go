@@ -136,7 +136,7 @@ func initDeclarationsModeOf(name string) InitDeclarationsMode {
 //	  valid:   const foo = 1;                  a constant must be initialized, so it is exempt
 //	  invalid: var foo = 1;
 //
-// The two modes are opposite house styles rather than a correctness judgment, which is why the same
+// The two modes are opposite styles rather than a correctness judgment, which is why the same
 // source appears in both halves of upstream's corpus. Under `always` a declaration without a value is
 // a variable whose type the reader has to infer from a later assignment; under `never` an initializer
 // on a `var` is a value that will be reassigned before it is read.

@@ -48,7 +48,7 @@ const routeSegmentExtensionSeparator = "."
 // The folders judged are the ones nexus/consistency-require-separated-folder-words judges, between the project root
 // and the file, and nothing below node_modules, which holds packages, not the project's source. The root's own name is
 // the checkout's, which nobody inside can rename. Each exception is told by structure, never by a list of paths, and
-// the App Router's are the ones the folder and file casing census of 2026-12-06 found in the house's trees (#c3rekvk):
+// the App Router's are the ones the folder and file casing census of 2026-12-06 found in our trees (#c3rekvk):
 //
 //   - A private folder, `_components`, is judged by the name after its underscore, which opts it out of routing and
 //     is Next's, so `_form-fields` passes and `_formFields` asks for `_form-fields`. The census found 262, every one

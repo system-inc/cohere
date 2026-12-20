@@ -338,7 +338,7 @@ func exactMergeFits(typeChecker *checker.Checker, program rule.Program, value *a
 }
 
 // exactLibraryOmit is whether a type reference names lib's Omit, every declaration of its symbol the default
-// library's, so a house's own alias of the name, whose body may name other keys, is none.
+// library's, so a project's own alias of the name, whose body may name other keys, is none.
 func exactLibraryOmit(typeChecker *checker.Checker, program rule.Program, reference *ast.Node) bool {
 	name := reference.AsTypeReferenceNode().TypeName
 	if program == nil || name.Kind != ast.KindIdentifier || name.Text() != "Omit" {

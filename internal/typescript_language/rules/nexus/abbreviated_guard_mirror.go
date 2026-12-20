@@ -10,7 +10,7 @@ import (
 
 // How nexus/consistency-no-abbreviated-identifier finds the interface a schema's key mirrors. A schema built from an
 // object literal, `Schema.object({ idx: Schema.number() })`, gives its key a record as its contextual type, so no
-// declaration reaches it the way an annotated literal's does. The house then holds the schema to an interface by
+// declaration reaches it the way an annotated literal's does. We then hold the schema to an interface by
 // annotating its check: `const isEntry: GuardType<EntryInterface> = entrySchema.check`, which the compiler accepts
 // only when what the check narrows to fits the interface. Where the interface declares the key, the name was chosen
 // there and is judged there, under that declaration's own directive, so the schema's copy of it is not judged again

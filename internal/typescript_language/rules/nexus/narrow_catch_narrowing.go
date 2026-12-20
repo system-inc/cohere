@@ -11,7 +11,7 @@ import (
 // name, and a bound on a chain that never ends.
 const narrowCatchConstantDepth = 4
 
-// narrowCatchBaseDepth is how many bases deep a class is followed to Error, past any hierarchy the house writes and
+// narrowCatchBaseDepth is how many bases deep a class is followed to Error, past any hierarchy we write and
 // short of a cycle a broken program could declare.
 const narrowCatchBaseDepth = 16
 
@@ -241,7 +241,7 @@ func (narrowing *narrowCatchNarrowing) isPropertyOfBinding(expression *ast.Node)
 
 // isTestOfBinding says whether a call tests the binding: the signature the checker resolves for it answers a type
 // predicate on the parameter the binding is passed to, `isNotFound(value: unknown): value is NotFoundError`, or
-// answers a boolean and is passed the binding, `isSqliteBusyError(error: unknown): boolean`. The house is retiring
+// answers a boolean and is passed the binding, `isSqliteBusyError(error: unknown): boolean`. We are retiring
 // type predicates (adamic/no-type-predicate), so a boolean test is how most catches name what they handle. An
 // assertion signature, `asserts value is T`, is no test, and neither is a predicate to a type every Error is, such
 // as `value is Record<string, unknown>`. A boolean test's answer can't be read, so one that holds for every error,

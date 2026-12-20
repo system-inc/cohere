@@ -9,7 +9,7 @@ import (
 
 // `admin` is judged in every form, with its one spelling, `administrator`, and its plural `admins` names
 // `administrators` (#1jsseat). A dependency's `admin` called or set through the dependency's own type, and a key an
-// External type declares, are spellings someone outside the house chose, and keep them through the allowances every
+// External type declares, are spellings someone outside the project chose, and keep them through the allowances every
 // word has; the package specifier that names the dependency is a string and never judged. Each row names the text
 // every finding covers, in order, and the message the first one carries.
 func TestConsistencyNoAbbreviatedIdentifierJudgesAdministratorInEveryForm(test *testing.T) {
@@ -42,7 +42,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesAdministratorInEveryForm(test *
 			nil,
 			"",
 		},
-		// An outside service's `admin` keeps its spelling, and the house's own is judged at its declaration.
+		// An outside service's `admin` keeps its spelling, and the project's own is judged at its declaration.
 		{
 			"an External interface's admin key",
 			"interface DirectoryExternalInterface { admin: boolean } " +
@@ -51,7 +51,7 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesAdministratorInEveryForm(test *
 			"",
 		},
 		{
-			"control, an admin key of the house's own interface",
+			"control, an admin key of the project's own interface",
 			"interface DirectoryShape { admin: boolean } export const directory: DirectoryShape = { admin: true };\n",
 			[]string{"admin"},
 			`Use "administrator"`,

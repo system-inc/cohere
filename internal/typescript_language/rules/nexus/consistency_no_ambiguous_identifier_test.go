@@ -380,7 +380,7 @@ func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test
 	}{
 		{"an External interface's method signatures at every depth",
 			"interface SearchExternalInterface { q(): string; nested: { t(): void } }\n", 0},
-		{"control, the same shape as the house's own",
+		{"control, the same shape as the project's own",
 			"interface SearchShape { q(): string; nested: { t(): void } }\n", 2},
 		{"an External type alias", "type SearchExternalType = { q(): string };\n", 0},
 		{"a class implementing an External interface",
@@ -389,7 +389,7 @@ func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test
 		{"a class implementing a qualified External interface",
 			"declare namespace Contracts { interface SearchExternalInterface { q: string } }\n" +
 				"class Client implements Contracts.SearchExternalInterface { q = ''; }\n", 0},
-		{"control, a class implementing the house's own interface",
+		{"control, a class implementing the project's own interface",
 			"interface SearchShape { q: string }\nclass Client implements SearchShape { q = ''; }\n", 1},
 		{"control, a look-alike in the implements clause",
 			"interface SearchExternalTypes { q: string }\n" +
@@ -402,7 +402,7 @@ func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test
 		{"an External interface imported under another name fails closed",
 			"import type { SearchExternalInterface as Search } from './contract';\n" +
 				"class Client implements Search { q = ''; }\n", 1},
-		{"control, an object literal's methods in a schema of the house's own",
+		{"control, an object literal's methods in a schema of the project's own",
 			"const SearchSchema = Schema.object({ q() {}, nested: Schema.array(Schema.object({ t() {} })) });\n",
 			2},
 		{"an External schema's object literal methods at every depth",

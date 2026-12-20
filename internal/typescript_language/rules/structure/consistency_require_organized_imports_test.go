@@ -9,8 +9,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// The corpus is written rather than imported, because this is a house rule and no oxc implementation exists. The
-// headings and the merge are Kirk's rulings on #76rs2g8; the section mechanics, the directive, the comments and the
+// The corpus is written rather than imported, because this is one of our own rules and no oxc implementation exists.
+// The headings and the merge are Kirk's rulings on #76rs2g8; the section mechanics, the directive, the comments and the
 // fix's declines, were run against the ESLint twin before they were written down.
 //
 // A program's aliases come from its tsconfig, so every row runs in a program built under one. A row names its tree,
@@ -355,7 +355,7 @@ func TestConsistencyOrganizeImportsWithNoProgramHasNoAliases(test *testing.T) {
 const organizedImportsGeneratedSource = "import z from 'zebra';\nimport a from 'alpha';\n\nexport const X = 1;\n"
 
 // Generated code is held to the rule like hand-written code (Kirk's ruling on generated code, #c076xbg): the
-// generator writes the house form, so a finding here is a defect in the generator.
+// generator writes our form, so a finding here is a defect in the generator.
 func TestConsistencyOrganizeImportsHoldsGeneratedFilesToTheRule(test *testing.T) {
 	test.Parallel()
 	for _, fileName := range []string{"/repository/app/generated/Thing.tsx", "/repository/app/Thing.generated.ts"} {

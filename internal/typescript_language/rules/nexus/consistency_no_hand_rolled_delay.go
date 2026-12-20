@@ -31,7 +31,7 @@ func consistencyNoHandRolledDelayMessage() rule.Message {
 //
 // # Name
 //
-// `consistency-` because the judgment is one spelling for one act, the family the other house rules
+// `consistency-` because the judgment is one spelling for one act, the family our other rules
 // about shape live in, and `no-hand-rolled-delay` because the thing reported is a reimplementation of
 // a named primitive: the name says what to reach for (`delay`) and that the problem is writing it out,
 // not waiting. `prefer-nexus-delay` was the review's working name; Nexus rules here are named for
