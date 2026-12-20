@@ -453,6 +453,38 @@ func TestTheCertificateAbbreviationIsJudgedInFolderNames(test *testing.T) {
 	}
 }
 
+// `temp` and `temps` are judged in a folder's name through policy/NameWords.json, each naming both its meanings and
+// asking which, as a file's name is through the shared vocabulary (#zv6sc9v). The full words and the words that only
+// hold the letters pass.
+func TestTheTemporaryOrTemperatureAbbreviationIsJudgedInFolderNames(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct{ parent, folder, word, expansions string }{
+		{"", "temp", "temp", `"temporary" or "temperature", whichever it means`},
+		{"sensors", "temps", "temps", `"temporaries" or "temperatures", whichever it means`},
+		{"", "build-temp", "temp", `"temporary" or "temperature", whichever it means`},
+		{"", "temp_uploads", "temp", `"temporary" or "temperature", whichever it means`},
+		{"", "CpuTempLogs", "temp", `"temporary" or "temperature", whichever it means`},
+	} {
+		finding, found := FolderAbbreviated(testCase.parent, testCase.folder, nil)
+		if !found || finding.Entry.Abbreviation != testCase.word {
+			test.Errorf("%s/%s: %+v (found %t), want the word %q", testCase.parent, testCase.folder, finding.Entry,
+				found, testCase.word)
+			continue
+		}
+		id, values := FolderAdvice(testCase.folder, finding.Entry)
+		if id != AbbreviatedFolderName || values["expansions"] != testCase.expansions {
+			test.Errorf("%s/%s: %s %v, want %q", testCase.parent, testCase.folder, id, values, testCase.expansions)
+		}
+	}
+	for _, folder := range []string{
+		"temporary", "temperatures", "templates", "email-templates", "tempo", "attempts", "contempt", "Temporal",
+	} {
+		if finding, found := FolderAbbreviated("", folder, nil); found {
+			test.Errorf("%s: reported %q, and it passes", folder, finding.Entry.Abbreviation)
+		}
+	}
+}
+
 // The message names every meaning of a word with more than one and asks for whichever it means, and a word with no
 // expansion gives its entry's advice.
 func TestAdvice(test *testing.T) {

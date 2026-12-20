@@ -189,6 +189,18 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `temp` as a name's first word names both its meanings and asks which (#zv6sc9v). */
+    @Test func temporaryOrTemperatureAsTheFirstWordIsFound() throws {
+        let expected =
+            #"File name "TempFiles.swift" abbreviates "temp". "#
+            + #"Spell it out as "temporary" or "temperature", whichever it means."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/TempFiles.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -213,6 +225,11 @@ struct FileNameRuleTests {
         /* `cert` spelled out, and words that hold its letters (#k1ngcz8). */
         "/project/Sources/Fixture/CertificateUtilities.swift",
         "/project/Sources/Fixture/UncertainConcert.swift",
+        /* `temp` spelled out, and words that hold its letters (#zv6sc9v). */
+        "/project/Sources/Fixture/TemporaryFiles.swift",
+        "/project/Sources/Fixture/SensorTemperature.swift",
+        "/project/Sources/Fixture/TemplateRenderer.swift",
+        "/project/Sources/Fixture/RetryAttempt.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",

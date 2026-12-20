@@ -118,6 +118,20 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			"abbreviatedFileName",
 			`File name "TrustedCerts.ts" abbreviates "certs". Spell it out as "certificates".`,
 		},
+		// `temp` as a name's first word, and `temps` as its last, each naming both meanings and asking which
+		// (#zv6sc9v).
+		{
+			"/project/source/TempFiles.ts",
+			"abbreviatedFileName",
+			`File name "TempFiles.ts" abbreviates "temp". Spell it out as "temporary" or "temperature", ` +
+				`whichever it means.`,
+		},
+		{
+			"/project/source/SensorTemps.ts",
+			"abbreviatedFileName",
+			`File name "SensorTemps.ts" abbreviates "temps". Spell it out as "temporaries" or "temperatures", ` +
+				`whichever it means.`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -169,6 +183,12 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/CertificateUtilities.ts",
 		"/project/source/UncertainConcert.ts",
 		"/project/source/CertbotRenewal.ts",
+		// `temp` spelled out, and words that hold its letters (#zv6sc9v).
+		"/project/source/TemporaryFiles.ts",
+		"/project/source/SensorTemperature.ts",
+		"/project/source/TemplateRenderer.ts",
+		"/project/source/RetryAttempt.ts",
+		"/project/source/TemporalPlainDate.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",
