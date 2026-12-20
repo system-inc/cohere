@@ -1431,7 +1431,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 351,
+        "rulesOn": 354,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1622,11 +1622,13 @@
                 "nexus/correctness-no-callback-in-parse-try",
                 "nexus/correctness-no-caller-data-mutation",
                 "nexus/correctness-no-collection-misuse",
+                "nexus/correctness-no-date",
                 "nexus/correctness-no-discarded-pure-result",
                 "nexus/correctness-no-global-listener-target-assertion",
                 "nexus/correctness-no-identical-branches",
                 "nexus/correctness-no-implicit-return",
                 "nexus/correctness-no-import-cycle-load-time-read",
+                "nexus/correctness-no-instant-operator",
                 "nexus/correctness-no-leaked-number-render",
                 "nexus/correctness-no-load-time-import-meta-path",
                 "nexus/correctness-no-mock-on-module-namespace",
@@ -1634,6 +1636,7 @@
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-unitless-instant-number",
                 "nexus/correctness-no-write-only-collection",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-clock",
@@ -2170,7 +2173,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 143,
+            "written": 146,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2233,7 +2236,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 196,
+            "written": 199,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2339,7 +2342,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 196,
+            "written": 199,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2436,7 +2439,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 354,
+        "rulesOn": 357,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2613,17 +2616,20 @@
                 "nexus/correctness-no-callback-in-parse-try",
                 "nexus/correctness-no-caller-data-mutation",
                 "nexus/correctness-no-collection-misuse",
+                "nexus/correctness-no-date",
                 "nexus/correctness-no-discarded-pure-result",
                 "nexus/correctness-no-global-listener-target-assertion",
                 "nexus/correctness-no-identical-branches",
                 "nexus/correctness-no-implicit-return",
                 "nexus/correctness-no-import-cycle-load-time-read",
+                "nexus/correctness-no-instant-operator",
                 "nexus/correctness-no-leaked-number-render",
                 "nexus/correctness-no-mock-on-module-namespace",
                 "nexus/correctness-no-node-global-on-workerd",
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-unitless-instant-number",
                 "nexus/correctness-no-write-only-collection",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-clock",
@@ -3137,7 +3143,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 181,
+            "written": 184,
             "consumers": [
                 {
                     "chain": "the Structure chain",

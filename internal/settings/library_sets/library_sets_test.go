@@ -3,6 +3,7 @@ package library_sets
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,8 +71,9 @@ func TestEveryOwnRepositoryRowsSetIsALibraryTheGeneratorWrites(test *testing.T) 
 }
 
 // Each library set, loaded as a project extending it alone loads it, turns on exactly its union on the library's
-// own file: every rule at error with the union's options, and nothing more. The loader holds the set's departures
-// to the rules it sets differently from cohere:typescript, so a set that loads at all wrote those right.
+// own file: every rule at error with the union's options, and nothing more, but each rule an Offs row names for the
+// library, which is off with the row's reason. The loader holds the set's departures to the rules it sets differently
+// from cohere:typescript, so a set that loads at all wrote those right.
 func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 	test.Parallel()
 	names := registry.Names()
@@ -109,7 +111,26 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 			continue
 		}
 		resolved := set.Resolve(file)
+		offs := map[string]string{}
+		for _, off := range Offs {
+			if slices.Contains(off.Libraries, setName) {
+				offs[off.Rule] = off.Reason
+			}
+		}
+		for name, reason := range offs {
+			if setting := resolved.Rules[name]; setting.Severity != settings.SeverityOff {
+				test.Errorf("%s gives %s %s on %s, and an Offs row turns it off there", setName, name,
+					settingJson(setting), library.RepresentativeFile)
+			}
+			if offReason, reasoned := set.OffReasonFor(name); !reasoned || offReason.Reason != reason {
+				test.Errorf("%s says %s is off because %q, want its Offs row's %q", setName, name, offReason.Reason,
+					reason)
+			}
+		}
 		for name, ruling := range union {
+			if _, off := offs[name]; off {
+				continue
+			}
 			setting, configured := resolved.Rules[name]
 			if !configured {
 				test.Errorf("%s leaves %s unconfigured on %s, want its union's %s", setName, name,
@@ -370,6 +391,36 @@ func TestAnExceptionReachingEveryFileOrNoRuleFailsByName(test *testing.T) {
 			!strings.Contains(exceptionsError.Error(), check.want) {
 			test.Errorf("the exception %+v fails with %v, want it named with %q", check.exception, exceptionsError,
 				check.want)
+		}
+	}
+}
+
+// An off of a rule the set does not turn on, or two rows turning one rule off in one set, fails the generator by the
+// rule's name, and an off naming another library leaves this one's set as it is.
+func TestAnOffOfNoRuleOrTwiceFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "nexus/correctness-no-date"
+	union := map[string]ruling{rule: {}}
+	off := Off{Rule: rule, Libraries: []string{Libraries[0].SetName()}, Reason: "a reason"}
+	if reasons, offsError := declaredOffs(Libraries[0], union, []Off{off}); offsError != nil ||
+		reasons[rule] != "a reason" {
+		test.Errorf("an off of a rule the set turns on gives %v and %v", reasons, offsError)
+	}
+	if reasons, offsError := declaredOffs(Libraries[1], union, []Off{off}); offsError != nil || len(reasons) != 0 {
+		test.Errorf("an off naming another library turns %v off in %s, and fails with %v", reasons,
+			Libraries[1].SetName(), offsError)
+	}
+	for _, check := range []struct {
+		offs []Off
+		want string
+	}{
+		{[]Off{{Rule: "no-debugger", Libraries: off.Libraries, Reason: "a reason"}}, "does not turn on"},
+		{[]Off{off, off}, "two Offs rows"},
+	} {
+		_, offsError := declaredOffs(Libraries[0], union, check.offs)
+		if offsError == nil || !strings.Contains(offsError.Error(), check.offs[0].Rule) ||
+			!strings.Contains(offsError.Error(), check.want) {
+			test.Errorf("the offs %+v fail with %v, want them named with %q", check.offs, offsError, check.want)
 		}
 	}
 }

@@ -38,6 +38,13 @@ func newGlobalSymbols() *globalSymbols {
 
 // isGlobal says whether a name node resolves to the global of its name, declared only in declaration files.
 func (globals *globalSymbols) isGlobal(ruleContext rule.Context, nameNode *ast.Node, name string) bool {
+	global := globals.symbolOf(ruleContext, name)
+	return global != nil && ruleContext.TypeChecker.GetSymbolAtLocation(nameNode) == global
+}
+
+// symbolOf is the global symbol of a name, the one the name resolves to with no scope around it, declared only in
+// declaration files, and nil when no such global exists.
+func (globals *globalSymbols) symbolOf(ruleContext rule.Context, name string) *ast.Symbol {
 	global, asked := globals.symbols[name]
 	if !asked {
 		global = ruleContext.TypeChecker.ResolveName(name, nil, ast.SymbolFlagsValue, false)
@@ -47,5 +54,5 @@ func (globals *globalSymbols) isGlobal(ruleContext rule.Context, nameNode *ast.N
 		}
 		globals.symbols[name] = global
 	}
-	return global != nil && ruleContext.TypeChecker.GetSymbolAtLocation(nameNode) == global
+	return global
 }

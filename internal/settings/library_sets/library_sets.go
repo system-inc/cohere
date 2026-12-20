@@ -1,10 +1,10 @@
 // Package library_sets writes the house sets that judge our libraries from their own roots (#c8hbhd2):
 // cohere:system-inc/nexus, cohere:system-inc/nexus-project, cohere:system-inc/base-library and
-// cohere:system-inc/structure-library. Each is the strictest
-// reading of what the repositories that vendor the library already hold its code to: the union of every rule any
-// consumer chain turns on for the library's files, the stricter option kept where two chains disagree. Written by a
-// generator from the consumer sets, never by hand, so a rule a consumer set turns on later cannot drift out of the
-// library's set: the test beside this file recomputes them and fails until they are written again.
+// cohere:system-inc/structure-library. Each is the strictest reading of what the repositories that vendor the library
+// already hold its code to: the union of every rule any consumer chain turns on for the library's files, the stricter
+// option kept where two chains disagree, but for the rules Offs turns off, each with why. Written by a generator from
+// the consumer sets, never by hand, so a rule a consumer set turns on later cannot drift out of the library's set: the
+// test beside this file recomputes them and fails until they are written again.
 package library_sets
 
 // ConsumerChain is the sets a consumer repository's settings put over a library's code, in its `extends` order.
@@ -362,5 +362,55 @@ var Exceptions = []Exception{
 		Reason: "A test may write `@ts-expect-error` with a description: a test that a call does not compile has no " +
 			"other spelling, and the description says what must not compile. `@ts-ignore` and `@ts-nocheck` stay " +
 			"refused here too, as does `@ts-check`, as everywhere in the library (" + ticket + ").",
+	},
+}
+
+// Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and
+// the library's own code does not hold to it yet. A library keeps no settings file, so the debt a consumer says in its
+// own Cohere.ts is said here. The set writes the rule off with Reason under `reasons`, or under `departures` where
+// cohere:typescript writes the rule, so a run over the library reads why beside the off.
+type Off struct {
+	Rule string
+	// Libraries are the library sets, by `extends` name, that turn the rule off.
+	Libraries []string
+	Reason    string
+}
+
+// everyLibrarySet is every library set by `extends` name, for an Off every library holds.
+var everyLibrarySet = librarySetNames(Libraries)
+
+// librarySetNames are the libraries' sets by `extends` name, in order.
+func librarySetNames(libraries []Library) []string {
+	names := make([]string, 0, len(libraries))
+	for _, library := range libraries {
+		names = append(names, library.SetName())
+	}
+	return names
+}
+
+// libraryDebt closes the reason of each Off the time redo lifts.
+const libraryDebt = " #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the " +
+	"debt is said here; consumers have it on and say their own debt in their Cohere.ts."
+
+// Offs are the rules the library sets turn off over the union, each with why, in order.
+var Offs = []Off{
+	{
+		Rule:      "nexus/correctness-no-date",
+		Libraries: everyLibrarySet,
+		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind " +
+			"Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae)." +
+			libraryDebt,
+	},
+	{
+		Rule:      "nexus/correctness-no-instant-operator",
+		Libraries: everyLibrarySet,
+		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two " +
+			"instants onto Instant's doors, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
+	},
+	{
+		Rule:      "nexus/correctness-no-unitless-instant-number",
+		Libraries: everyLibrarySet,
+		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto " +
+			"Instant's unit-named doors, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 }
