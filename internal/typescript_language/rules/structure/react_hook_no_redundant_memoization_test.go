@@ -354,6 +354,59 @@ export function Rows(properties: { label: string }) {
 		},
 	},
 	{
+		// Upstream bails, as written and unwrapped: [PruneHoistedContexts] Rewrite hoisted function references
+		// (Todo). Reduced from a color picker hook in Structure, whose setter from hex calls the setter from RGB
+		// declared after it, and returns both.
+		name: "a function read before its declaration",
+		source: `import { useMemo, useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = useMemo(() => value * 2, [value]);
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:21 `setFromNumber` is read on line 6 before its declaration on " +
+				"line 8": 1,
+		},
+	},
+	{
+		// Upstream: Identical. The same functions in the order they read each other compile, so the memo is fixed.
+		name: "functions declared before they are read",
+		source: `import { useMemo, useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = useMemo(() => value * 2, [value]);
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+		fixed: `import { useState } from 'react';
+export function usePicker(start: number) {
+    const [value, setValue] = useState(start);
+    const doubled = value * 2;
+    function setFromNumber(next: number) {
+        setValue(next);
+    }
+    function setFromText(text: string) {
+        setFromNumber(Number(text));
+    }
+    return { doubled, setFromText, setFromNumber };
+}
+`,
+	},
+	{
 		// Upstream: Different. Reduced from a form in www's Structure: `form` is read in its own hook's argument and
 		// then handed to a call, so unwrapped, the linked fields' range grows with it and they aren't memoized.
 		name: "a memo of a map's result handed to a hook that reads its own result",

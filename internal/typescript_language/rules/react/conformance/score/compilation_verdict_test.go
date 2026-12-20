@@ -34,10 +34,12 @@ import (
 //
 // Ten of the Hooks bailouts went from compiled to undecided when the verdict began reading a hook read as a value
 // as a reason it can't tell (hooksReadAsValues, #7c2y6ad): the ceiling fell from 109 to 99, and no function
-// upstream compiles became undecided.
+// upstream compiles became undecided. Two of the Todo bailouts went the same way when it began reading a function
+// read before its declaration as one (hoistedFunctionReads): the ceiling fell to 97, again with none upstream
+// compiles moving.
 const (
-	verdictCompiledUpstreamBails    = 99
-	verdictUndecidedUpstreamBails   = 10
+	verdictCompiledUpstreamBails    = 97
+	verdictUndecidedUpstreamBails   = 12
 	verdictBailedUpstreamCompiles   = 3
 	verdictUndecidedUpstreamCompile = 0
 	verdictBailedForAnotherCategory = 12
@@ -52,7 +54,7 @@ var verdictCompiledUpstreamBailsByCategory = map[string]int{
 	"Refs":                     7,
 	"PreserveManualMemo":       6,
 	"CapitalizedCalls":         3,
-	"Todo":                     4,
+	"Todo":                     2,
 	"Purity":                   2,
 	"Gating":                   1,
 	"Suppression":              1,

@@ -15,8 +15,9 @@
 //  4. The failures of upstream's default-on validators, as the port's react-hooks rules find them, through
 //     CompilationValidators.
 //  5. Undecided wherever the port can't tell: a shape where upstream raises an `Invariant`, a hook called inside a
-//     function the root defines (hooksInNestedFunctions) or read as a value (hooksReadAsValues), a construct the
-//     port's lowering doesn't model, or a validator the port has no per-function answer for.
+//     function the root defines (hooksInNestedFunctions) or read as a value (hooksReadAsValues), a function read
+//     before its declaration (hoistedFunctionReads), a construct the port's lowering doesn't model, or a validator
+//     the port has no per-function answer for.
 //
 // # Which reason wins
 //
@@ -197,6 +198,7 @@ func compileRoot(ruleContext rule.Context, program rule.Program, root *ast.Node)
 	gaps = append(gaps, findings.invariants...)
 	gaps = append(gaps, hooksInNestedFunctions(root)...)
 	gaps = append(gaps, hooksReadAsValues(root)...)
+	gaps = append(gaps, hoistedFunctionReads(ruleContext, root)...)
 	gaps = append(gaps, unmodelledLowering(ruleContext, root)...)
 	gaps = append(gaps, unanswered...)
 	if len(gaps) > 0 {
@@ -278,6 +280,59 @@ func hooksReadAsValues(root *ast.Node) []CompilerBailout {
 					"yet, so no verdict of the port's says the function compiles",
 				Range: tokenRange(sourceFile, node),
 			})
+		}
+		return node.ForEachChild(visit)
+	}
+	root.ForEachChild(visit)
+	return gaps
+}
+
+// hoistedFunctionReads is each function declared inside root that root reads before its declaration, the first
+// read of each. Upstream hoists such a function as a context binding and, where its scopes keep the hoisted
+// reference, gives up on root with the `Todo` `[PruneHoistedContexts] Rewrite hoisted function references`, which
+// turns on reactive scopes no syntax walk can see (CompilerBailoutsFor lists it among those it doesn't). Measured on
+// 1.0.0: two functions returned from a hook, the first calling the second, bail; the same pair in the other order
+// compiles, and so does the first order when only a JSX handler reads them. So every such read is a reason the
+// verdict is undecided, wider than upstream's condition, never narrower.
+func hoistedFunctionReads(ruleContext rule.Context, root *ast.Node) []CompilerBailout {
+	sourceFile := ast.GetSourceFileOfNode(root)
+	declarations := map[*ast.Symbol]*ast.Node{}
+	var declare func(node *ast.Node) bool
+	declare = func(node *ast.Node) bool {
+		if node.Kind == ast.KindFunctionDeclaration && node.Name() != nil {
+			if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(node.Name()); symbol != nil {
+				declarations[symbol] = node
+			}
+		}
+		return node.ForEachChild(declare)
+	}
+	root.ForEachChild(declare)
+	if len(declarations) == 0 {
+		return nil
+	}
+	var gaps []CompilerBailout
+	reported := map[*ast.Node]bool{}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier {
+			declaration := declarations[ruleContext.TypeChecker.GetSymbolAtLocation(node)]
+			if declaration != nil && !reported[declaration] && node != declaration.Name() &&
+				scanner.GetTokenPosOfNode(node, sourceFile, false) <
+					scanner.GetTokenPosOfNode(declaration, sourceFile, false) {
+				reported[declaration] = true
+				readLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile,
+					scanner.GetTokenPosOfNode(node, sourceFile, false))
+				declarationLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile,
+					scanner.GetTokenPosOfNode(declaration, sourceFile, false))
+				gaps = append(gaps, CompilerBailout{
+					Category: CompilerBailoutCategoryUnmodelled,
+					Reason: "`" + node.Text() + "` is read on line " + strconv.Itoa(readLine+1) + " before its " +
+						"declaration on line " + strconv.Itoa(declarationLine+1) + ", which upstream hoists and may " +
+						"refuse to rewrite ([PruneHoistedContexts] Rewrite hoisted function references), turning on " +
+						"scopes the port can't follow, so no verdict of the port's says the function compiles",
+					Range: tokenRange(sourceFile, node),
+				})
+			}
 		}
 		return node.ForEachChild(visit)
 	}
