@@ -394,7 +394,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	holders := newExactHolders(typeChecker, program)
 	// untagged is the member the view sheds a tag of, or the zero member when the view is a function type's.
 	var untagged exactMember
-	// shedHolder is whether the view widens a value a holder is reachable from into a type that names nothing.
+	// shedHolder is whether the view widens a value a holder is reachable from into a type that no longer shows what
+	// it holds.
 	shedHolder := false
 	// skipSignatures is set while walking a site whose value is a name judgeTaken already rules on.
 	skipSignatures := false
@@ -407,11 +408,13 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 			}
 			source = constraint
 		}
-		// A value a holder is reachable from, nested in another, widened into a type that names nothing, or a holder
-		// of a marked record seen as a type naming the record unmarked: after it no type shows what it holds. One at
-		// the site's top is judgeHolderUse's, where it is written.
+		// A value a holder is reachable from, nested in another, widened into a type that names nothing, a holder of
+		// a marked record seen as a type naming the record unmarked, or a holder seen through an index signature a
+		// write could replace its marked property through: after it no type shows what it holds. One at the site's
+		// top is judgeHolderUse's, where it is written.
 		if len(pair.Path) > 0 && (exactNamesNothing(typeChecker, pair.Target) ||
-			exactRecordUnmarked(typeChecker, pair.Source, pair.Target)) && holders.holds(pair.Source) {
+			exactRecordUnmarked(typeChecker, pair.Source, pair.Target) ||
+			exactIndexReplaces(typeChecker, pair.Source, pair.Target)) && holders.holds(pair.Source) {
 			shedHolder = true
 			return true, false
 		}

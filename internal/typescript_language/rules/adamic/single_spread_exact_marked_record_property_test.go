@@ -342,6 +342,51 @@ const values = Object.values(holder);`, widened, at},
 	})
 }
 
+// holdingPrelude declares holders as type literals, which an index signature's type accepts as Nexus's facts are
+// accepted, and the views of them TestExactHolderSeenThroughAnIndex reads.
+const holdingPrelude = `type Holding = { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>> };
+type ShapeHolding = { readonly shape: ExactType<{ a: number }> };
+declare const holding: Holding;
+declare const shapeHolding: ShapeHolding;
+type Plain = Readonly<Record<string, { a: number }>>;
+interface SchemaInterface { readonly label: string }
+`
+
+// TestExactHolderSeenThroughAnIndex (Adamic's ruling on #3b0v08n): an index signature is a write path, so a holder
+// seen through one that applies to its marked property's name, is writable and takes the property's own type as its
+// values is reported (holderSeenAsUnmarked), whatever the values name: `seen[key] = v` replaces the property with no
+// reflection. One whose values the marked property's type doesn't fit, `Record<string, SchemaInterface>`, a readonly
+// one and one that doesn't apply to the name stay quiet.
+func TestExactHolderSeenThroughAnIndex(test *testing.T) {
+	test.Parallel()
+	prelude := recordPropertyPrelude + holdingPrelude
+	runExactRowsAfter(test, prelude, exactMarkerFiles, map[string]exactRow{
+		"Record<string, SchemaInterface> over values whose marked record is deeper": {source: `
+declare const schemas: { readonly users: { readonly label: string; readonly facts: Holding } };
+const seen: Record<string, SchemaInterface> = schemas;`},
+		"an index whose values the marked record doesn't fit, beside a member that keeps it": {source: `
+const seen: Record<string, SchemaInterface> | Holding = holding;`},
+		"a readonly index": {source: `const seen: Readonly<Record<string, Plain>> = holding;`},
+		"an index that doesn't apply to the name": {source: `
+const seen: { readonly byKey: Readonly<Record<string, ExactType<{ a: number }>>>; [index: number]: Plain } = holding;`},
+	})
+	widened := []string{"holderSeenAsUnmarked"}
+	runExactRowsAfter(test, prelude, exactMarkerFiles, map[string]exactRow{
+		"a V that fits the marked record": {`const seen: Record<string, Plain> = holding;`, widened,
+			[]string{"holding"}},
+		"a V that fits an ExactType property": {`const seen: Record<string, { a: number }> = shapeHolding;`, widened,
+			[]string{"shapeHolding"}},
+		"a parameter whose index fits": {`declare function keepAll(value: { [key: string]: Plain }): void;
+keepAll(holding);`, widened, []string{"holding"}},
+		"a type parameter constrained to an index that fits": {`
+function keepEach<Kept extends Record<string, Plain>>(value: Kept): Kept { return value; }
+keepEach(holding);`, widened, []string{"holding"}},
+		"nested in a value whose member is seen through an index that fits": {`
+declare const wrapped: { readonly inner: Holding };
+const seen: { readonly inner: Record<string, Plain> } = wrapped;`, widened, []string{"wrapped"}},
+	})
+}
+
 // TestExactRecordPropertyInADeclarationFileIsNotRead: a declaration file's marker is never read, so a holder declared
 // there holds no marked record, and a read off it is no exact value, where the same holder in a source file holds one.
 func TestExactRecordPropertyInADeclarationFileIsNotRead(test *testing.T) {
