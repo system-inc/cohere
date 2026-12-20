@@ -29,8 +29,8 @@ func TestCommandCohereIsOnlyTheBoundaryCallAndEveryRule(test *testing.T) {
 		}
 	}
 	if len(sources) != 1 {
-		// t.Fatalf("command/cohere holds %d Go files that are not tests, want main.go alone: %v", len(sources),
-		// sources)
+		test.Fatalf("command/cohere holds %d Go files that are not tests, want main.go alone: %v", len(sources),
+			sources)
 	}
 	file, parseError := parser.ParseFile(token.NewFileSet(), sources[0], nil, parser.SkipObjectResolution)
 	if parseError != nil {

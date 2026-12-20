@@ -28,6 +28,8 @@ type sharedBinary struct {
 var sharedBinaries = map[string]*sharedBinary{
 	".":                                  {name: "cohere-dispatch"},
 	"../../internal/testing/stub_cohere": {name: "cohere"},
+	// The real cohere, with every rule linked, which only the tests built with cohere_rules start.
+	"../cohere": {name: "cohere-real"},
 }
 
 // buildBinary returns the binary of the package at packagePath, built from the working tree on the first call. A

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -22,107 +23,142 @@ import (
 func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 	test.Parallel()
 	dispatcher, cohere := buildDispatcherAndCohere(test)
-	scenarios := []struct {
-		name      string
-		files     map[string]string
-		arguments []string
-	}{
-		{"clean", map[string]string{"Clean.ts": "export const clean = 1;\n"}, []string{"--no-fix"}},
+	scenarios := []earlyReturnScenario{
+		{"clean", map[string]string{"Clean.ts": "export const clean = 1;\n"}, []string{"--no-fix"}, 0, ""},
 		{
 			"findings",
 			map[string]string{"Producer.ts": "export function value(): number {\n    return 1;\n}\n"},
 			[]string{"--no-fix"},
+			1,
+			"",
 		},
 		{
 			"a type error",
 			map[string]string{"Broken.ts": "export const broken: number = \"text\";\n"},
 			[]string{"--no-fix"},
+			1,
+			"",
 		},
 		{
 			"a rewrite",
 			map[string]string{"Producer.ts": "export function value(): number {\n    return 1;\n}\n"},
 			nil,
+			0,
+			"",
 		},
 	}
+	for _, scenario := range scenarios {
+		test.Run(scenario.name, func(test *testing.T) {
+			test.Parallel()
+			requireReturningEarlyChangesNothing(test, dispatcher, cohere, scenario)
+		})
+	}
+}
+
+// earlyReturnScenario is one project and command line the early-return check runs, the exit code both runs of it
+// must give, and text the output must hold when it is set: the code is asserted, so a fixture that went clean by
+// accident, and so proves nothing about findings, fails here instead of passing as two identical clean runs, and the
+// text names the finding the scenario is about, so another finding can't stand in for it.
+type earlyReturnScenario struct {
+	name      string
+	files     map[string]string
+	arguments []string
+	exitCode  int
+	says      string
+}
+
+// requireReturningEarlyChangesNothing runs scenario through dispatcher and cohere twice, waiting for cohere and
+// returning early, and fails unless the caller sees the same bytes and code both times, the code scenario names, and
+// cohere then writes its cache table.
+func requireReturningEarlyChangesNothing(
+	test *testing.T,
+	dispatcher string,
+	cohere string,
+	scenario earlyReturnScenario,
+) {
+	test.Helper()
 	durations := regexp.MustCompile(`\d+(\.\d+)?(ms|s|µs| GB)\b`)
 	clock := regexp.MustCompile(`\d\d:\d\d:\d\d`)
 	invocationLines := regexp.MustCompile(`(?m)^ *(total|memory:) .*\n`)
 
-	for _, scenario := range scenarios {
-		test.Run(scenario.name, func(test *testing.T) {
-			test.Parallel()
-			type outcome struct {
-				stdout, stderr string
-				code           int
-				root           string
+	type outcome struct {
+		stdout, stderr string
+		code           int
+		root           string
+	}
+	run := func(wait bool) outcome {
+		root := writeEarlyReturnProject(test, scenario.files)
+		command := earlyReturnCommand(dispatcher, cohere, root, scenario.arguments...)
+		if wait {
+			command.Env = append(command.Env, "COHERE_WAIT=1")
+		}
+		var stdout bytes.Buffer
+		var stderr bytes.Buffer
+		command.Stdout, command.Stderr = &stdout, &stderr
+		code := 0
+		if runError := command.Run(); runError != nil {
+			exitError, isExit := runError.(*exec.ExitError)
+			if !isExit {
+				test.Fatalf("running the dispatcher: %v", runError)
 			}
-			run := func(wait bool) outcome {
-				root := writeEarlyReturnProject(test, scenario.files)
-				command := earlyReturnCommand(dispatcher, cohere, root, scenario.arguments...)
-				if wait {
-					command.Env = append(command.Env, "COHERE_WAIT=1")
-				}
-				var stdout bytes.Buffer
-				var stderr bytes.Buffer
-				command.Stdout, command.Stderr = &stdout, &stderr
-				code := 0
-				if runError := command.Run(); runError != nil {
-					exitError, isExit := runError.(*exec.ExitError)
-					if !isExit {
-						test.Fatalf("running the dispatcher: %v", runError)
-					}
-					code = exitError.ExitCode()
-				}
-				normalize := func(text string) string {
-					normalized := invocationLines.ReplaceAllString(text, "")
-					normalized = bytes.NewBufferString(normalized).String()
-					resolved, resolveSymlinksError := filepath.EvalSymlinks(root)
-					if resolveSymlinksError != nil {
-						test.Fatalf("resolving the project's root: %v", resolveSymlinksError)
-					}
-					normalized = regexp.MustCompile(regexp.QuoteMeta(resolved)).ReplaceAllString(normalized, "ROOT")
-					normalized = regexp.MustCompile(regexp.QuoteMeta(root)).ReplaceAllString(normalized, "ROOT")
-					return clock.ReplaceAllString(durations.ReplaceAllString(normalized, "D"), "T")
-				}
-				return outcome{normalize(stdout.String()), normalize(stderr.String()), code, root}
+			code = exitError.ExitCode()
+		}
+		normalize := func(text string) string {
+			normalized := invocationLines.ReplaceAllString(text, "")
+			normalized = bytes.NewBufferString(normalized).String()
+			resolved, resolveSymlinksError := filepath.EvalSymlinks(root)
+			if resolveSymlinksError != nil {
+				test.Fatalf("resolving the project's root: %v", resolveSymlinksError)
 			}
+			normalized = regexp.MustCompile(regexp.QuoteMeta(resolved)).ReplaceAllString(normalized, "ROOT")
+			normalized = regexp.MustCompile(regexp.QuoteMeta(root)).ReplaceAllString(normalized, "ROOT")
+			return clock.ReplaceAllString(durations.ReplaceAllString(normalized, "D"), "T")
+		}
+		return outcome{normalize(stdout.String()), normalize(stderr.String()), code, root}
+	}
 
-			waited := run(true)
-			early := run(false)
-			if early.stdout != waited.stdout || early.stderr != waited.stderr || early.code != waited.code {
-				test.Fatalf(
-					"returning early changed what the caller sees:\n--- waited (exit %d)\n%s\n%s\n--- early (exit %d)\n%s\n%s",
-					waited.code,
-					waited.stdout,
-					waited.stderr,
-					early.code,
-					early.stdout,
-					early.stderr,
-				)
-			}
+	waited := run(true)
+	early := run(false)
+	if waited.code != scenario.exitCode {
+		test.Fatalf("the run that waited exited %d, want %d, so the fixture does not hold what %q means:\n%s\n%s",
+			waited.code, scenario.exitCode, scenario.name, waited.stdout, waited.stderr)
+	}
+	if !strings.Contains(waited.stdout, scenario.says) {
+		test.Fatalf("the run that waited never said %q, so %q is not the finding it was:\n%s", scenario.says,
+			scenario.name, waited.stdout)
+	}
+	if early.stdout != waited.stdout || early.stderr != waited.stderr || early.code != waited.code {
+		test.Fatalf(
+			"returning early changed what the caller sees:\n--- waited (exit %d)\n%s\n%s\n--- early (exit %d)\n%s\n%s",
+			waited.code,
+			waited.stdout,
+			waited.stderr,
+			early.code,
+			early.stdout,
+			early.stderr,
+		)
+	}
 
-			// cohere finishes alone after an early return, and what it finishes is the cache table: a run that
-			// rewrote files records no run of its own, and still writes the sections it produced.
-			deadline := time.Now().Add(30 * time.Second)
-			for {
-				files, globError := filepath.Glob(filepath.Join(early.root, ".cache", "cohere", "*.gob"))
-				if globError != nil {
-					test.Fatalf("looking for the cache table: %v", globError)
-				}
-				if len(files) > 0 {
-					break
-				}
-				if time.Now().After(deadline) {
-					test.Fatal("cohere that returned early never wrote its cache table")
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			if _, statError := os.Stat(
-				filepath.Join(early.root, ".cache", "cohere", "notes-after-return.txt"),
-			); statError == nil {
-				test.Error("cohere left a note after returning, so something it did in the background failed")
-			}
-		})
+	// cohere finishes alone after an early return, and what it finishes is the cache table: a run that
+	// rewrote files records no run of its own, and still writes the sections it produced.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		files, globError := filepath.Glob(filepath.Join(early.root, ".cache", "cohere", "*.gob"))
+		if globError != nil {
+			test.Fatalf("looking for the cache table: %v", globError)
+		}
+		if len(files) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			test.Fatal("cohere that returned early never wrote its cache table")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, statError := os.Stat(
+		filepath.Join(early.root, ".cache", "cohere", "notes-after-return.txt"),
+	); statError == nil {
+		test.Error("cohere left a note after returning, so something it did in the background failed")
 	}
 }
 

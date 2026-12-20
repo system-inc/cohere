@@ -44,6 +44,13 @@ var Rows = []Row{
 			"and a change to a rule reruns that binary and not the driver's plain tests, which run on stub rules",
 	},
 	{
+		Directory: "command/cohere-dispatch",
+		Tag:       "cohere_rules",
+		Reason: "its early-return test on a lint rule's finding starts the real cohere, with every rule linked, " +
+			"while the rest start the cohere on stub rules, so a change to a rule reruns that one test and not " +
+			"the dispatcher's plain tests",
+	},
+	{
 		Directory: "internal/go_language/rename/global_rename",
 		Tag:       "rename_differential",
 		EveryTest: true,
