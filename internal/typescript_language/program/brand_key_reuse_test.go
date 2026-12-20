@@ -269,6 +269,21 @@ func TestASecondOwnerOfAKeyReachesItsMint(test *testing.T) {
 			after: map[string]string{"Second.ts": "import type { ValidatedType } from './Validated';\n" +
 				"export type MineType = ValidatedType<string, 'EmailAddress'>;\n"},
 		},
+		// Adamic's marked ValidatedType (#dbm1b37) owns the literal inside the mark the same way.
+		"a new file, under a mark keyed by an unexported symbol": {
+			before: map[string]string{"Validated.ts": "declare const validated: unique symbol;\n" +
+				"export type ValidatedType<\n" +
+				"  Base,\n" +
+				"  Validation extends 'EmailAddress' | 'Slug' | 'Junk',\n" +
+				"> = Base & {\n" +
+				"  readonly [validated]: { readonly [Key in Validation]: undefined };\n" +
+				"};\n" +
+				"export function slugFrom(raw: string): ValidatedType<string, 'Slug'> | undefined {\n" +
+				"  return raw.length > 0 ? (raw as ValidatedType<string, 'Slug'>) : undefined;\n" +
+				"}\n"},
+			after: map[string]string{"Second.ts": "import type { ValidatedType } from './Validated';\n" +
+				"export type MineType = ValidatedType<string, 'EmailAddress'>;\n"},
+		},
 		"a barrel between an alias and ValidatedType": {
 			before: map[string]string{
 				"Second.ts": second,

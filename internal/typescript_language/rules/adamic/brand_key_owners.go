@@ -200,7 +200,8 @@ func exportedFromItsModule(typeChecker *checker.Checker, alias *ast.Node, symbol
 }
 
 // carriedMappedKeys is the keys value's type already carries as members mapped made: each a phantom member of an
-// object it is intersected with, and for a union, the keys every member carries. Any other type carries none.
+// object it is intersected with, or of the value of such an object's member keyed by a symbol, a mark's (markedBrand),
+// and for a union, the keys every member carries. Any other type carries none.
 func carriedMappedKeys(typeChecker *checker.Checker, value *checker.Type, mapped *ast.Node) []string {
 	if value.Flags()&checker.TypeFlagsUnion != 0 {
 		var common []string
@@ -220,12 +221,26 @@ func carriedMappedKeys(typeChecker *checker.Checker, value *checker.Type, mapped
 	}
 	var keys []string
 	for _, part := range parts {
-		if part.Flags()&checker.TypeFlagsObject == 0 || part.ObjectFlags()&checker.ObjectFlagsMapped == 0 {
+		if part.Flags()&checker.TypeFlagsObject == 0 {
 			continue
 		}
 		for _, member := range checker.CheckerGetPropertiesOfType(typeChecker, part) {
 			if phantomBrandMember(typeChecker, member) && mappedMemberDeclaration(typeChecker, member) == mapped {
 				keys = append(keys, member.Name())
+				continue
+			}
+			// Only the mapped type node made the members it finds, and that node is a mark's value only in its alias.
+			if !checker.IsKnownSymbol(member) {
+				continue
+			}
+			markValue := checker.CheckerGetTypeOfSymbol(typeChecker, member)
+			if markValue.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+				continue
+			}
+			for _, marked := range checker.CheckerGetPropertiesOfType(typeChecker, markValue) {
+				if phantomBrandMember(typeChecker, marked) && mappedMemberDeclaration(typeChecker, marked) == mapped {
+					keys = append(keys, marked.Name())
+				}
 			}
 		}
 	}
