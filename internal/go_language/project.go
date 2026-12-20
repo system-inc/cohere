@@ -100,13 +100,15 @@ func describeProject(request invocation) (described *describedProject, describeE
 	// A run that writes nothing before its first load has each answer whose lister state failed, as a vendored
 	// workspace's does, listed by go list beside the reads too (#6tj6hxk), since what go list reads on disk is what
 	// each of its loads would find. No session, and so no project store, is open yet here: each build's opens its own
-	// once its go env has answered (lintCache), so this opens one of its own, read-only, under the run's shard stamps.
-	// Its read of a listing is the one the load's session would make first: a damaged entry it removes, marking its
-	// shard moved, as that read would, and a whole one it leaves in place for the load to read again.
+	// once its go env has answered (lintCache), so this opens the store's listings of its own, read-only, under the
+	// run's shard stamps: every executable identity shares them, so they need none of cohere-go's identity, unread
+	// here (cache.OpenListings). Its read of a listing is the one the load's session would make first: a damaged entry
+	// it removes, marking its shard moved, as that read would, and a whole one it leaves in place for the load to read
+	// again.
 	listsEarly := !timed && loads && request.writesNothingBeforeLoad()
 	var listings load.ListingReader
 	if listsEarly && !request.switches["no-cache"] {
-		listings = keptListings{store: cache.Open(request.projectCacheDirectory(), shardStamps)}
+		listings = keptListings{store: cache.OpenListings(request.projectCacheDirectory(), shardStamps)}
 	}
 	early := startEarly(workspace, held, children, system.contexts(), !timed && loads, readsBuilds,
 		request.hostFetchHeld, listsEarly, listings)

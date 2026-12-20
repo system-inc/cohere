@@ -444,7 +444,7 @@ func TestABuildDependenceRunRefusesADeclarationsRecord(test *testing.T) {
 	if len(planted) == 0 {
 		test.Fatal("the census run wrote no declarations record")
 	}
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := cache.Open(cache_directory.For(root, "."), ownIdentity(test), nil)
 	for _, key := range planted {
 		record, isStored := store.Get(check.DeclarationsRecordKey(key))
 		if !isStored {

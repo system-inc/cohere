@@ -279,11 +279,12 @@ func TestTheStandardLibrarysStoredRecordsKeepTheFactsCensus(test *testing.T) {
 	_, standardLibraryKeys := storedRecordKeys(test, sideRoot)
 	for key := range standardLibraryKeys {
 		name := hex.EncodeToString(key[:])
-		contents, readError := os.ReadFile(filepath.Join(storeDirectory(sideRoot), name[:2], name))
+		contents, readError := os.ReadFile(filepath.Join(identityStoreDirectory(sideRoot, ownIdentity(test)), name[:2],
+			name))
 		if readError != nil {
 			test.Fatal(readError)
 		}
-		copied := filepath.Join(storeDirectory(storedRoot), name[:2], name)
+		copied := filepath.Join(identityStoreDirectory(storedRoot, ownIdentity(test)), name[:2], name)
 		if makeError := os.MkdirAll(filepath.Dir(copied), 0o755); makeError != nil {
 			test.Fatal(makeError)
 		}

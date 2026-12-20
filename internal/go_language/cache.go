@@ -132,7 +132,7 @@ func lintCache(
 		return &check.Caching{StandardLibrary: standardLibrary, CgoToolchain: cgoToolchain(values)}, nil
 	}
 	return &check.Caching{
-		Store:           cache.Open(request.projectCacheDirectory(), stamps),
+		Store:           cache.Open(request.projectCacheDirectory(), identity, stamps),
 		ExtraInputs:     newStaticcheckConfigurationInputs().inputs,
 		Context:         projectCacheContext(identity, values, enabled),
 		StandardLibrary: standardLibrary,

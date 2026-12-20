@@ -1,0 +1,106 @@
+package check
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/go_language/cache"
+	"github.com/system-inc/cohere/internal/go_language/rule"
+)
+
+// cachingOf is cachingAt for the executable whose identity is executable: its store is that identity's (cache.Open)
+// and its keys hold it, so it hits no entry another executable wrote.
+func cachingOf(directory string, executable string, rules []rule.Rule) *Caching {
+	caching := cachingAt(directory, rules)
+	caching.Store = cache.Open(cache_directory.For(directory, "."), executable, nil)
+	caching.Context.ExecutableIdentity = executable
+	return caching
+}
+
+// Export data is shared by every executable identity over one tree, in `go/content`, since it is named by its own
+// digest (#h3dxwph): a second executable's first run, which hits no entry of the first's, writes none of base's export
+// data again, the file the first wrote standing, and its later runs read that file, so with it removed they check
+// base from source.
+func TestExportDataIsSharedByEveryIdentity(test *testing.T) {
+	test.Parallel()
+
+	root := loadedFixtures(test)
+	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	directory := test.TempDir()
+	first := cachingOf(directory, "the first executable", rules)
+	firstCold := runWithSession(test, root, first, rules)
+	digest := storedRecordAt(test, first.Store, sessionKey(test, firstCold.session, "example.com/fixture/base")).
+		ExportData
+	if digest == nil {
+		test.Fatal("want base's record to name its export data")
+	}
+	blob := exportDataKey(digest).String()
+	exportDataPath := filepath.Join(directory, ".cache", "cohere", "go", "content", blob[:2], blob)
+	written, statError := os.Stat(exportDataPath)
+	if statError != nil {
+		test.Fatalf("the first executable's run kept base's export data elsewhere: %v", statError)
+	}
+
+	second := cachingOf(directory, "the second executable", rules)
+	secondCold := runWithSession(test, root, second, rules)
+	if secondCold.result.Cache.Hit != 0 {
+		test.Fatalf("want the second executable's first run to hit no entry, got %d", secondCold.result.Cache.Hit)
+	}
+	if again, againError := os.Stat(exportDataPath); againError != nil || !os.SameFile(again, written) ||
+		!again.ModTime().Equal(written.ModTime()) {
+		test.Errorf("want the second executable's first run to leave the export data the first wrote, got %v",
+			againError)
+	}
+	if secondDigest := storedRecordAt(test, second.Store,
+		sessionKey(test, secondCold.session, "example.com/fixture/base")).ExportData; string(secondDigest) !=
+		string(digest) {
+		test.Fatalf("the second executable's record of base names other export data, %x, than the first's, %x",
+			secondDigest, digest)
+	}
+
+	// With user's entry corrupt, user needs base's types, which the second executable reads from the export data.
+	userKey := sessionKey(test, secondCold.session, "example.com/fixture/user")
+	if putError := second.Store.Put(userKey, []byte("corrupt")); putError != nil {
+		test.Fatal(putError)
+	}
+	if read := runWithSession(test, root, second, rules); read.loaded.PackagesFromExportData != 1 {
+		test.Fatalf("want base's types read from export data, got %d packages read so and %d files parsed",
+			read.loaded.PackagesFromExportData, read.loaded.FilesParsed)
+	}
+	if removeError := os.Remove(exportDataPath); removeError != nil {
+		test.Fatal(removeError)
+	}
+	if putError := second.Store.Put(userKey, []byte("corrupt")); putError != nil {
+		test.Fatal(putError)
+	}
+	if parsed := runWithSession(test, root, second, rules); parsed.loaded.PackagesFromExportData != 0 ||
+		parsed.loaded.FilesParsed != 2 {
+		test.Errorf("want base checked from source once the export data the first executable wrote is gone, got %d "+
+			"packages read from export data and %d files parsed", parsed.loaded.PackagesFromExportData,
+			parsed.loaded.FilesParsed)
+	}
+}
+
+// A listing kept by one executable is read kept by the run of another over the same tree, since a listing's key holds
+// no identity and every identity shares `go/listings` (#h3dxwph).
+func TestAListingIsSharedByEveryIdentity(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeFiles(test, root, unimportedFiles)
+	rules := []rule.Rule{houseRule(markedAnalyzer)}
+	directory := test.TempDir()
+	if first := runWithSession(test, root, cachingOf(directory, "the first executable", rules), rules); first.loaded.
+		ListingKept {
+		test.Fatal("the first executable's run read a listing kept before it")
+	}
+	second := runWithSession(test, root, cachingOf(directory, "the second executable", rules), rules)
+	if !second.loaded.ListingKept {
+		test.Error("the second executable's run listed again what the first kept")
+	}
+	if second.result.Cache.Hit != 0 {
+		test.Errorf("want the second executable's run to hit no entry of the first's, got %d", second.result.Cache.Hit)
+	}
+}

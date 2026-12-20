@@ -609,9 +609,10 @@ func TestAStoresMeasuredHoldingIsNotBudgeted(test *testing.T) {
 	const buildBytes = 256 << 20
 	hostLive := forcedLiveHeapBytes()
 	limit := int64(hostLive + 16*buildBytes)
+	store := cache.Open(test.TempDir(), "go_language tests", nil)
 	pipeline := &pipeline{
 		memory:  halfOfAvailable(limit),
-		session: check.NewCacheSession(&check.Caching{Store: cache.Open(test.TempDir(), nil)}, nil),
+		session: check.NewCacheSession(&check.Caching{Store: store}, nil),
 	}
 	if !pipeline.withFindingsStore() {
 		test.Fatal("cohere-go has no findings store, want one")

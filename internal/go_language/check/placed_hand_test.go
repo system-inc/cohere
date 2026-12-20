@@ -281,7 +281,7 @@ func TestThePlacedHandKeepsAStandingAnswerAfterARejectedOne(test *testing.T) {
 // under or an entry whose placed columns do not read, so a caller falls back as it would with no store.
 func TestStoredPlacedAtReadsOnlyAWholeEntrysPlacedAnswers(test *testing.T) {
 	test.Parallel()
-	store := cache.Open(test.TempDir(), nil)
+	store := cache.Open(test.TempDir(), testsExecutable, nil)
 	answers := []fact_resolver.PlacedAnswer{{Kind: "function_purity", File: "bottom.go", FileDigest: []byte("digest"),
 		Offset: 16, Parameter: -1, Encoded: []byte("true")}}
 	put := func(key cache.Key, placed storedPlaced) {

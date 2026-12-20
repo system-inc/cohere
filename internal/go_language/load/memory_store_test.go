@@ -18,16 +18,16 @@ func newMemoryStore() *memoryStore {
 	return &memoryStore{entries: map[[sha256.Size]byte][]byte{}}
 }
 
-// Kept is what the store holds under key.
-func (store *memoryStore) Kept(key [sha256.Size]byte) ([]byte, bool) {
+// KeptListing is what the store holds under key.
+func (store *memoryStore) KeptListing(key [sha256.Size]byte) ([]byte, bool) {
 	store.lock.Lock()
 	defer store.lock.Unlock()
 	contents, stored := store.entries[key]
 	return contents, stored
 }
 
-// Keep holds a copy of contents under key.
-func (store *memoryStore) Keep(key [sha256.Size]byte, contents []byte) error {
+// KeepListing holds a copy of contents under key.
+func (store *memoryStore) KeepListing(key [sha256.Size]byte, contents []byte) error {
 	store.lock.Lock()
 	defer store.lock.Unlock()
 	store.entries[key] = slices.Clone(contents)

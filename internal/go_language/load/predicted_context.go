@@ -26,7 +26,7 @@ func PredictContext(store ListingStore, host *GoEnvironment, environment []strin
 	if !keeps {
 		return nil
 	}
-	kept, stored := store.Kept(key)
+	kept, stored := store.KeptListing(key)
 	return &PredictedContext{store: store, key: key, kept: kept, stored: stored}
 }
 
@@ -42,5 +42,5 @@ func (predicted *PredictedContext) read() ([]byte, bool) {
 	if predicted.stored {
 		return predicted.kept, true
 	}
-	return predicted.store.Kept(predicted.key)
+	return predicted.store.KeptListing(predicted.key)
 }

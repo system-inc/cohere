@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,14 +23,35 @@ func laterClock() time.Time {
 	return time.Now().Add(time.Hour)
 }
 
-// runStore is the project's store at root as a new run opens it, holding shard stamps of its own judged by clock.
-func runStore(root string, clock func() time.Time) *cache.Store {
-	return cache.Open(cache_directory.For(root, "."), cache.NewShardStamps(clock))
+// packedContext is the context of packedSession's session, which names its alias table (aliasTable).
+var packedContext = cache.Context{ExecutableIdentity: testsExecutable}
+
+// projectStore is the project's store at root, of testsExecutable, holding no shard stamps, as a test writes through
+// it before a run.
+func projectStore(root string) *cache.Store {
+	return cache.Open(cache_directory.For(root, "."), testsExecutable, nil)
 }
 
-// projectShard is the directory of key's shard in the store Open keeps under root.
+// runStore is the project's store at root as a new run of testsExecutable opens it, holding shard stamps of its own
+// judged by clock.
+func runStore(root string, clock func() time.Time) *cache.Store {
+	return runStoreOf(root, testsExecutable, clock)
+}
+
+// runStoreOf is runStore for a run of the executable whose identity is executable.
+func runStoreOf(root string, executable string, clock func() time.Time) *cache.Store {
+	return cache.Open(cache_directory.For(root, "."), executable, cache.NewShardStamps(clock))
+}
+
+// identityDirectory is the directory of the executable whose identity is executable in the project's store under
+// root, which holds its entries, packs and ran markers.
+func identityDirectory(root string, executable string) string {
+	return filepath.Join(root, ".cache", "cohere", "go", "identities", cache.PackIdentity(executable).String())
+}
+
+// projectShard is the directory of key's shard in the store projectStore keeps under root.
 func projectShard(root string, key cache.Key) string {
-	return filepath.Join(root, ".cache", "cohere", "go", key.String()[:2])
+	return filepath.Join(identityDirectory(root, testsExecutable), key.String()[:2])
 }
 
 // modifiedAt is directory's modification time, a shard's stamp as the store reads it.
@@ -85,13 +107,15 @@ func afterTheStamp(test *testing.T, shardDirectory string, write func()) {
 // packedSession is an extra build's session over store, a run's, with its packs opened under the source loader, as
 // the build's first Restore opens them before it reads its hits.
 func packedSession(store *cache.Store) *CacheSession {
-	return packedSessionOf(store, "")
+	return packedSessionOf(store, testsExecutable)
 }
 
 // packedSessionOf is packedSession run by the executable whose identity is executable, which names its packs'
 // directory.
 func packedSessionOf(store *cache.Store, executable string) *CacheSession {
-	session := NewCacheSession(&Caching{Store: store, Context: cache.Context{ExecutableIdentity: executable}}, nil)
+	context := packedContext
+	context.ExecutableIdentity = executable
+	session := NewCacheSession(&Caching{Store: store, Context: context}, nil)
 	session.KeepBuildPacks("project")
 	session.openPacks("source")
 	return session
@@ -119,7 +143,7 @@ func TestAKeyThePackDoesNotHoldIsReadFromTheStore(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	// packed shares stored's shard, which the store holds, so the shard has a stamp the pack can hold.
 	packed, stored, absent := cache.Key{0x02, 0x01}, cache.Key{0x02}, cache.Key{0x03}
 	if putError := store.Put(stored, []byte("the store's record")); putError != nil {
@@ -183,7 +207,7 @@ func TestAKeyWrittenAgainSinceThePackIsReadFromTheStore(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x07}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -245,7 +269,7 @@ func TestARacyShardIsNeverServed(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x0B}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -309,7 +333,7 @@ func TestAPackServesAShardOnlyOnceItsStampIsTwoSecondsBehindTheClock(test *testi
 		{behind: 2 * time.Second, served: 1},
 	} {
 		root := test.TempDir()
-		store := cache.Open(cache_directory.For(root, "."), nil)
+		store := projectStore(root)
 		key := cache.Key{0x13}
 		if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 			test.Fatal(putError)
@@ -359,7 +383,7 @@ func TestAShortRecordThePackServedIsCheckedAndPackedAgain(test *testing.T) {
 	writeFiles(test, root, unimportedFiles)
 	rules := []rule.Rule{houseRule(markedAnalyzer)}
 	storeDirectory := test.TempDir()
-	store := cache.Open(cache_directory.For(storeDirectory, "."), nil)
+	store := projectStore(storeDirectory)
 	// The first run packs what it wrote, the second what it read, by stamps taken before its reads.
 	runPackedSession(test, root, storeDirectory, rules)
 	settled := runPackedSession(test, root, storeDirectory, rules)
@@ -410,6 +434,66 @@ func TestAShortRecordThePackServedIsCheckedAndPackedAgain(test *testing.T) {
 	}
 }
 
+// A record a fresh pack serves whose export data is gone from the store's content, as when files are removed from the
+// store by hand, is still a miss when a package needs its types: a pack holds an identity's records alone, never the
+// export data they name, which is read from the store's content as with no pack (#h3dxwph). With user's entry corrupt
+// so user needs base's types, base's record is served from the pack, its shard's stamp the pack's, and its export data
+// does not read, so the load checks base from source too, and the result is the cold run's, with no problem said.
+func TestARecordThePackServesWhoseExportDataIsGoneIsAMiss(test *testing.T) {
+	test.Parallel()
+
+	root := loadedFixtures(test)
+	rules := []rule.Rule{houseRule(markedAnalyzer), houseRule(targetAnalyzer)}
+	storeDirectory := test.TempDir()
+	store := projectStore(storeDirectory)
+	// The first run packs what it wrote, the second what it read, by stamps taken before its reads.
+	cold := runPackedSession(test, root, storeDirectory, rules)
+	settled := runPackedSession(test, root, storeDirectory, rules)
+	if counts := settled.result.Cache.Packs; counts == nil || counts.Read != 1 {
+		test.Fatalf("want the second run to read the first's pack, got %+v", counts)
+	}
+	baseKey := sessionKey(test, cold.session, "example.com/fixture/base")
+	userKey := sessionKey(test, cold.session, "example.com/fixture/user")
+	if cache.ShardOf(baseKey) == cache.ShardOf(userKey) {
+		test.Fatal("base and user share a shard, so corrupting user's entry would leave no pack serving base's")
+	}
+	digest := storedRecordAt(test, store, baseKey).ExportData
+	if digest == nil {
+		test.Fatal("want base's record to name its export data")
+	}
+	blob := exportDataKey(digest).String()
+	if removeError := os.Remove(
+		filepath.Join(storeDirectory, ".cache", "cohere", "go", "content", blob[:2], blob),
+	); removeError != nil {
+		test.Fatalf("removing base's export data: %v", removeError)
+	}
+	if putError := store.Put(userKey, []byte("corrupt")); putError != nil {
+		test.Fatalf("corrupting user's entry: %v", putError)
+	}
+	pack, refused := store.ReadPack(settled.session.packs.byStore[0].place)
+	baseStamp, stamped := pack.Stamps[cache.ShardOf(baseKey)]
+	if _, held := pack.Entries[baseKey]; refused != "" || !held || !stamped ||
+		baseStamp != modifiedAt(test, projectShard(storeDirectory, baseKey)).UnixNano() {
+		test.Fatalf("want a pack serving base's record, its shard's stamp the store's, got it %q, holding it %v, "+
+			"stamped %v", refused, held, stamped)
+	}
+
+	edited := runPackedSession(test, root, storeDirectory, rules)
+	if counts := edited.result.Cache.Packs; counts == nil || counts.Read != 1 || counts.RecordsServed == 0 {
+		test.Fatalf("want the pack read and serving records, got %+v", counts)
+	}
+	if edited.loaded.FilesParsed != 2 || edited.loaded.PackagesFromExportData != 0 {
+		test.Fatalf("want base and user both checked from source, got %d parsed and %d read from export data",
+			edited.loaded.FilesParsed, edited.loaded.PackagesFromExportData)
+	}
+	if len(edited.result.Cache.Problems) != 0 {
+		test.Fatalf("want no problem said, got %v", edited.result.Cache.Problems)
+	}
+	if !reflect.DeepEqual(withoutTimesOrCache(edited.result), withoutTimesOrCache(cold.result)) {
+		test.Fatalf("edited\n%+v\ncold\n%+v", withoutTimesOrCache(edited.result), withoutTimesOrCache(cold.result))
+	}
+}
+
 // keysApartFrom are count keys, each in a shard of its own and none in shard's, so a write to one moves no other's
 // shard.
 func keysApartFrom(shard byte, count int) []cache.Key {
@@ -429,9 +513,9 @@ func keysApartFrom(shard byte, count int) []cache.Key {
 func aliasedStore(test *testing.T, root string) (store *cache.Store, alias cache.Key, target cache.Key,
 	second cache.Key) {
 	test.Helper()
-	store = cache.Open(cache_directory.For(root, "."), nil)
-	// The session's alias table is the one of its context, which packedSession leaves empty.
-	keys := keysApartFrom(cache.ShardOf(newAliasTable(store, cache.Context{}).key), 3)
+	store = projectStore(root)
+	// The session's alias table is the one of its context (packedContext).
+	keys := keysApartFrom(cache.ShardOf(newAliasTable(store, packedContext).key), 3)
 	alias, target, second = keys[0], keys[1], keys[2]
 	besideTheAlias := alias
 	besideTheAlias[1] = 0x01
@@ -443,7 +527,7 @@ func aliasedStore(test *testing.T, root string) (store *cache.Store, alias cache
 			test.Fatal(putError)
 		}
 	}
-	if addError := newAliasTable(store, cache.Context{}).add(map[cache.Key]cache.Key{alias: target},
+	if addError := newAliasTable(store, packedContext).add(map[cache.Key]cache.Key{alias: target},
 		aliasTableFloor); addError != nil {
 		test.Fatal(addError)
 	}
@@ -463,7 +547,7 @@ func TestAnEntryReadThroughAnAliasIsReadAgainOnceItsTableIsRewritten(test *testi
 	}
 	packedOnce(test, runStore(root, laterClock), alias, "the entry the alias stands for")
 	// Only the table's shard is written.
-	table := newAliasTable(store, cache.Context{})
+	table := newAliasTable(store, packedContext)
 	afterTheStamp(test, projectShard(root, table.key), func() {
 		if addError := table.add(map[cache.Key]cache.Key{alias: second}, aliasTableFloor); addError != nil {
 			test.Fatal(addError)
@@ -559,7 +643,7 @@ func TestAWriteBetweenAReadAndTheSaveIsReadFromTheStoreNextRun(test *testing.T) 
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x0D}
 	if putError := store.Put(key, []byte("the record the run read")); putError != nil {
 		test.Fatal(putError)
@@ -624,7 +708,7 @@ func TestATableRewrittenBetweenAResolutionAndTheSaveIsReadFromTheStoreNextRun(te
 		string(contents) != "the entry the alias stands for" {
 		test.Fatalf("the run read %q (found %v)", contents, found)
 	}
-	table := newAliasTable(store, cache.Context{})
+	table := newAliasTable(store, packedContext)
 	afterTheStamp(test, projectShard(root, table.key), func() {
 		if addError := table.add(map[cache.Key]cache.Key{alias: second}, aliasTableFloor); addError != nil {
 			test.Fatal(addError)
@@ -647,7 +731,7 @@ func TestAKeyTheRunWritesIsNeverStampedAfterItsWrite(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x0E}
 	session := packedSession(runStore(root, laterClock))
 	if putError := session.putRecord(session.caching.Store, key,
@@ -676,7 +760,7 @@ func TestAShardTheRunWroteAfterReadingItsStampIsNeverRecorded(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x11}
 	if putError := store.Put(key, []byte("the record the run read")); putError != nil {
 		test.Fatal(putError)
@@ -721,7 +805,7 @@ func TestARecordTheRunWroteAgainIsNeverServedOldOnAReload(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x0F}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -740,7 +824,8 @@ func TestARecordTheRunWroteAgainIsNeverServedOldOnAReload(test *testing.T) {
 	}
 	// A directory where the pack goes fails its rename, so the save writes no pack.
 	place := session.packs.byStore[0].place
-	packPath := filepath.Join(root, ".cache", "cohere", "go", "packs", place.Identity.String(), place.Name.String())
+	packPath := filepath.Join(identityDirectory(root, testsExecutable), "packs", place.Identity.String(),
+		place.Name.String())
 	if removeError := os.Remove(packPath); removeError != nil {
 		test.Fatal(removeError)
 	}
@@ -765,7 +850,7 @@ func TestAKeyThePackHeldStaleIsServedOnAReloadAsTheRunReadIt(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x12}
 	if putError := store.Put(key, []byte("the record the pack was made of")); putError != nil {
 		test.Fatal(putError)
@@ -795,60 +880,83 @@ func TestAKeyThePackHeldStaleIsServedOnAReloadAsTheRunReadIt(test *testing.T) {
 	}
 }
 
-// The project's first pack write of a run removes every pack of an executable identity older than the two others a
-// sweep keeps, file by file and then its directory, a pack's temporary file left behind among them, and keeps every
-// pack of its own executable, another build's included, and of the two others whose packs are newest: each new
-// executable would otherwise leave every pack of the one before where no run reads it (#b2t9xmf, #frh9sp4).
-func TestAPackOfAnotherIdentityIsRemovedAtTheSave(test *testing.T) {
+// The project's first pack write of a run removes the directory of every executable identity older than the two others
+// a sweep keeps, its entries and its packs, a pack's temporary file left behind among them, and keeps its own, another
+// build's pack included, and the two others whose packs are newest: each new executable would otherwise leave every
+// entry and pack of the one before where no run reads it (#b2t9xmf, #frh9sp4, #h3dxwph). What the sweep leaves that no
+// store writes is one problem of the store, naming it.
+func TestAnotherIdentitysDirectoryIsRemovedAtTheSave(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x10}
 	if putError := store.Put(key, []byte("a record")); putError != nil {
 		test.Fatal(putError)
 	}
 	// The session's executable identity is its context's, as a session opening its pack finds it.
 	identity := packedSession(runStore(root, laterClock)).packs.byStore[0].place.Identity
-	other := cache.PackPlace{
-		Identity: cache.PackIdentity("another executable"),
-		Name:     cache.PackName([]string{"other"}),
-	}
 	ours := cache.PackPlace{Identity: identity, Name: cache.PackName([]string{"another build"})}
-	// As many other executables as a sweep keeps, each newer than other.
-	kept := []cache.PackPlace{
-		{Identity: cache.PackIdentity("a kept executable"), Name: cache.PackName([]string{"kept"})},
-		{Identity: cache.PackIdentity("another kept executable"), Name: cache.PackName([]string{"kept"})},
+	if writeError := store.WritePack(ours, nil, nil); writeError != nil {
+		test.Fatal(writeError)
 	}
-	for _, place := range append([]cache.PackPlace{other, ours}, kept...) {
-		if writeError := store.WritePack(place, nil, nil); writeError != nil {
+	// As many other executables as a sweep keeps, each newer than other.
+	place := func(executable string) cache.PackPlace {
+		return cache.PackPlace{Identity: cache.PackIdentity(executable), Name: cache.PackName([]string{executable})}
+	}
+	kept := []string{"a kept executable", "another kept executable"}
+	for _, executable := range append([]string{"another executable"}, kept...) {
+		executableStore := cache.Open(cache_directory.For(root, "."), executable, nil)
+		if putError := executableStore.Put(key, []byte(executable+"'s record")); putError != nil {
+			test.Fatal(putError)
+		}
+		if writeError := executableStore.WritePack(place(executable), nil, nil); writeError != nil {
 			test.Fatal(writeError)
 		}
 	}
-	packs := filepath.Join(root, ".cache", "cohere", "go", "packs")
-	otherDirectory := filepath.Join(packs, other.Identity.String())
-	// An hour older than the kept executables' packs, so other's are the ones the sweep removes.
+	otherDirectory := identityDirectory(root, "another executable")
+	otherPack := filepath.Join(otherDirectory, "packs", place("another executable").Identity.String(),
+		place("another executable").Name.String())
+	// An hour older than the kept executables' packs, so other's directory is the one the sweep removes.
 	aged := time.Now().Add(-time.Hour)
-	if timesError := os.Chtimes(filepath.Join(otherDirectory, other.Name.String()), aged, aged); timesError != nil {
+	if timesError := os.Chtimes(otherPack, aged, aged); timesError != nil {
 		test.Fatal(timesError)
 	}
-	leftBehind := filepath.Join(otherDirectory, other.Name.String()+".123.temporary")
-	if writeError := os.WriteFile(leftBehind, []byte("half a pack"), 0o644); writeError != nil {
+	if writeError := os.WriteFile(otherPack+".123.temporary", []byte("half a pack"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	written := packedOnce(test, runStore(root, laterClock), key, "a record")
+	stray := filepath.Join(root, ".cache", "cohere", "go", "notes.txt")
+	if writeError := os.WriteFile(stray, []byte("a person's notes"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	session := packedSession(runStore(root, laterClock))
+	if contents, _, found := session.entryAt(session.caching.Store, key); !found || string(contents) != "a record" {
+		test.Fatalf("the run read %q (found %v), want its own record", contents, found)
+	}
+	session.writePacks()
+	written := session.packs.byStore[0].place
 	if _, statError := os.Stat(otherDirectory); !os.IsNotExist(statError) {
-		test.Errorf("want another executable's packs and their directory removed, got %v", statError)
+		test.Errorf("want another executable's directory removed, got %v", statError)
 	}
-	for _, place := range []cache.PackPlace{ours, written} {
-		if _, refused := store.ReadPack(place); refused != "" {
-			test.Errorf("want cohere-go's pack %x kept, got it %s", place.Name[:2], refused)
+	for _, held := range []cache.PackPlace{ours, written} {
+		if _, refused := store.ReadPack(held); refused != "" {
+			test.Errorf("want cohere-go's pack %x kept, got it %s", held.Name[:2], refused)
 		}
 	}
-	for _, place := range kept {
-		if _, refused := store.ReadPack(place); refused != "" {
-			test.Errorf("want the newer executable's pack %x kept, got it %s", place.Identity[:2], refused)
+	for _, executable := range kept {
+		executableStore := cache.Open(cache_directory.For(root, "."), executable, nil)
+		if _, refused := executableStore.ReadPack(place(executable)); refused != "" {
+			test.Errorf("want the newer executable %s's pack kept, got it %s", executable, refused)
 		}
+		if _, found := executableStore.Get(key); !found {
+			test.Errorf("want the newer executable %s's record kept", executable)
+		}
+	}
+	if problems := session.counts.Problems; len(problems) != 1 || !strings.Contains(problems[0], stray) {
+		test.Errorf("want one problem naming %s, which the sweep left, got %q", stray, problems)
+	}
+	if _, statError := os.Stat(stray); statError != nil {
+		test.Errorf("the sweep removed %s, which no store writes: %v", stray, statError)
 	}
 }
 
@@ -859,13 +967,15 @@ func TestARunAfterAnotherExecutablesReadsItsWholePack(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
 	key := cache.Key{0x11}
-	if putError := store.Put(key, []byte("a record")); putError != nil {
-		test.Fatal(putError)
+	for _, executable := range []string{"x", "y"} {
+		if putError := cache.Open(cache_directory.For(root, "."), executable, nil).Put(key,
+			[]byte("a record")); putError != nil {
+			test.Fatal(putError)
+		}
 	}
 	for turn, executable := range []string{"x", "y", "x"} {
-		session := packedSessionOf(runStore(root, laterClock), executable)
+		session := packedSessionOf(runStoreOf(root, executable, laterClock), executable)
 		if contents, _, found := session.entryAt(session.caching.Store, key); !found || string(contents) != "a record" {
 			test.Fatalf("%s's run %d read %q (found %v), want the record", executable, turn+1, contents, found)
 		}
@@ -925,13 +1035,14 @@ func TestARunMarksTheProjectsPackItReadUsed(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	store := cache.Open(cache_directory.For(root, "."), nil)
+	store := projectStore(root)
 	key := cache.Key{0x13}
 	if putError := store.Put(key, []byte("a record")); putError != nil {
 		test.Fatal(putError)
 	}
 	place := packedOnce(test, runStore(root, laterClock), key, "a record")
-	packPath := filepath.Join(root, ".cache", "cohere", "go", "packs", place.Identity.String(), place.Name.String())
+	packPath := filepath.Join(identityDirectory(root, testsExecutable), "packs", place.Identity.String(),
+		place.Name.String())
 	// Aged past the hour a mark waits (cache.markInterval), so the read sets the pack's time.
 	aged := time.Now().Add(-2 * time.Hour)
 	if timesError := os.Chtimes(packPath, aged, aged); timesError != nil {

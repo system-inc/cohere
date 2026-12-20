@@ -18,18 +18,53 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 )
 
-// projectStoreDirectory is the findings store of the project at root, whose packs are in its `packs` directory, each
-// in its executable identity's.
+// projectStoreDirectory is the findings store of the project at root, which keeps each executable identity's entries,
+// packs and ran markers in a directory of its own (identityStoreDirectory).
 func projectStoreDirectory(root string) string {
 	return filepath.Join(root, ".cache", "cohere", "go")
+}
+
+// identityStoreDirectory is the directory the findings store of the project at root keeps the entries, packs and ran
+// markers of the executable whose identity is identity in (cache.Open).
+func identityStoreDirectory(root string, identity string) string {
+	return filepath.Join(projectStoreDirectory(root), "identities", cache.PackIdentity(identity).String())
+}
+
+// ownIdentity is the test binary's executable identity, a run's unless the test names another
+// (pipeline.executableIdentity).
+func ownIdentity(test *testing.T) string {
+	test.Helper()
+	identity, identityError := cache.ExecutableIdentity()
+	if identityError != nil {
+		test.Fatal(identityError)
+	}
+	return identity
+}
+
+// packsDirectories are the directories of packs of every store directory of directories: the system cache's own
+// `packs`, and in the project's store, each executable identity's.
+func packsDirectories(test *testing.T, directories ...string) []string {
+	test.Helper()
+	var found []string
+	for _, directory := range directories {
+		for _, pattern := range []string{filepath.Join(directory, "packs"),
+			filepath.Join(directory, "identities", "*", "packs")} {
+			listed, listError := filepath.Glob(pattern)
+			if listError != nil {
+				test.Fatal(listError)
+			}
+			found = append(found, listed...)
+		}
+	}
+	return found
 }
 
 // packFiles are the pack files of every store directory of directories, of every executable identity, sorted.
 func packFiles(test *testing.T, directories ...string) []string {
 	test.Helper()
 	var files []string
-	for _, directory := range directories {
-		listed, listError := filepath.Glob(filepath.Join(directory, "packs", "*", "*"))
+	for _, packs := range packsDirectories(test, directories...) {
+		listed, listError := filepath.Glob(filepath.Join(packs, "*", "*"))
 		if listError != nil {
 			test.Fatal(listError)
 		}
@@ -312,7 +347,8 @@ func packPlaceOf(test *testing.T, path string) cache.PackPlace {
 	return cache.PackPlace{Identity: keyOf(filepath.Base(filepath.Dir(path))), Name: keyOf(filepath.Base(path))}
 }
 
-// storeOfPack is the directory of the store the pack file at path is in: `<store>/packs/<identity>/<name>`.
+// storeOfPack is the directory of the store the pack file at path is in, `<store>/packs/<identity>/<name>`: the system
+// cache's, or in the project's, the directory of an executable identity.
 func storeOfPack(path string) string {
 	return filepath.Dir(filepath.Dir(filepath.Dir(path)))
 }
@@ -330,10 +366,9 @@ func TestTheHostKeepsNoPack(test *testing.T) {
 		if packs := lintRecordOf(test, stream).Cache.Packs; packs != nil {
 			test.Errorf("the %s run of the host alone counts packs: %+v", run, *packs)
 		}
-		for _, directory := range []string{projectStoreDirectory(root), systemStoreDirectory(systemRoot)} {
-			if _, statError := os.Stat(filepath.Join(directory, "packs")); !os.IsNotExist(statError) {
-				test.Errorf("the %s run of the host alone made %s/packs: %v", run, directory, statError)
-			}
+		made := packsDirectories(test, projectStoreDirectory(root), systemStoreDirectory(systemRoot))
+		if len(made) != 0 {
+			test.Errorf("the %s run of the host alone made %v", run, made)
 		}
 	}
 }

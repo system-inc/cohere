@@ -13,12 +13,13 @@ import (
 // since warm beside wins and cold inline does (load.Caching.InputsBeside).
 func TestOnlyARunWithAFindingsStoreCollectsItsInputsBeside(test *testing.T) {
 	test.Parallel()
+	store := cache.Open(test.TempDir(), "go_language tests", nil)
 	for _, each := range []struct {
 		name    string
 		session *check.CacheSession
 		beside  bool
 	}{
-		{"with a store", check.NewCacheSession(&check.Caching{Store: cache.Open(test.TempDir(), nil)}, nil), true},
+		{"with a store", check.NewCacheSession(&check.Caching{Store: store}, nil), true},
 		{"with a session and no store", check.NewCacheSession(&check.Caching{}, nil), false},
 		{"with no session", nil, false},
 	} {

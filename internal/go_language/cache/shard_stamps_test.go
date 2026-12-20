@@ -17,7 +17,7 @@ import (
 func TestAShardsStampMovesWithEveryChangeToItsFiles(test *testing.T) {
 	test.Parallel()
 
-	store := Open(test.TempDir(), nil)
+	store := Open(test.TempDir(), sampleIdentity, nil)
 	if putError := store.Put(sampleKey, []byte("first")); putError != nil {
 		test.Fatal(putError)
 	}
@@ -94,10 +94,10 @@ func TestAStoreOfTheRunMarksAShardItChangesMoved(test *testing.T) {
 
 	root := test.TempDir()
 	run := NewShardStamps(nil)
-	reading := Open(cache_directory.For(root, "."), run)
-	writing := Open(cache_directory.For(root, "."), run)
-	elsewhere := Open(test.TempDir(), run)
-	notOfTheRun := Open(cache_directory.For(root, "."), NewShardStamps(nil))
+	reading := Open(cache_directory.For(root, "."), sampleIdentity, run)
+	writing := Open(cache_directory.For(root, "."), sampleIdentity, run)
+	elsewhere := Open(test.TempDir(), sampleIdentity, run)
+	notOfTheRun := Open(cache_directory.For(root, "."), sampleIdentity, NewShardStamps(nil))
 	written, damaged, early := sampleKey, Key{0x12}, Key{0x34}
 	for _, key := range []Key{written, damaged, early} {
 		if putError := writing.Put(key, []byte("before the run read its stamp")); putError != nil {
@@ -146,7 +146,7 @@ func TestAStoreOfTheRunMarksAShardItChangesMoved(test *testing.T) {
 // stampedShard is a store under a temporary root holding the shard of sampleKey, its directory's time set to stamp.
 func stampedShard(test *testing.T, stamp time.Time) *Store {
 	test.Helper()
-	store := Open(test.TempDir(), nil)
+	store := Open(test.TempDir(), sampleIdentity, nil)
 	directory := filepath.Join(store.directory, hex.EncodeToString([]byte{ShardOf(sampleKey)}))
 	if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
 		test.Fatal(makeError)
@@ -195,62 +195,50 @@ func TestAShardStampIsJudgedByTheSystemClockByDefault(test *testing.T) {
 	}
 }
 
-// A run removes the packs of other executables from each store directory once, at its first ask, however many builds
-// write packs there or through however many stores, so no build after the first lists the directory again; another
-// directory is swept at its own first ask, and a store holding no stamps, or another run's, sweeps each time it asks.
-// Each ask finds one other executable more than a sweep keeps, the oldest's pack the one a sweep removes.
-func TestARunSweepsEachStoreOfOtherIdentitiesPacksOnce(test *testing.T) {
+// A run removes the directories of other executables from each project store once, at its first ask, however many
+// builds write packs there or through however many stores, so no build after the first lists the directory again;
+// another directory is swept at its own first ask, and a store holding no stamps, or another run's, sweeps each time it
+// asks. Each ask finds one other executable more than a sweep keeps, the oldest's pack the one a sweep removes.
+func TestARunSweepsEachStoreOfOtherIdentitiesOnce(test *testing.T) {
 	test.Parallel()
 
-	ours := PackIdentity("cohere-go")
-	other := PackPlace{Identity: PackIdentity("another executable"), Name: PackName([]string{"other"})}
 	swept := func(store *Store) bool {
 		test.Helper()
 		for index := range keptOtherIdentities {
-			kept := PackPlace{Identity: PackIdentity(fmt.Sprint("a kept executable ", index)),
-				Name: PackName([]string{"kept"})}
-			if writeError := store.WritePack(kept, nil, nil); writeError != nil {
-				test.Fatal(writeError)
-			}
-		}
-		if writeError := store.WritePack(other, nil, nil); writeError != nil {
-			test.Fatal(writeError)
+			packOf(test, store.projectCacheDirectory, fmt.Sprint("a kept executable ", index), time.Now())
 		}
 		// An hour older than the kept executables' packs, so it is the one a sweep removes.
-		aged := time.Now().Add(-time.Hour)
-		if timesError := os.Chtimes(store.packPath(other), aged, aged); timesError != nil {
-			test.Fatal(timesError)
-		}
-		store.RemoveOtherIdentitiesPacks(ours)
-		_, refused := store.ReadPack(other)
+		other := packOf(test, store.projectCacheDirectory, "another executable", time.Now().Add(-time.Hour))
+		store.RemoveOtherIdentities()
+		_, refused := Open(store.projectCacheDirectory, "another executable", nil).ReadPack(other)
 		return refused == PackMissing
 	}
 
 	root := test.TempDir()
 	run := NewShardStamps(nil)
-	first := Open(cache_directory.For(root, "."), run)
+	first := Open(cache_directory.For(root, "."), sampleIdentity, run)
 	if !swept(first) {
 		test.Error("the run's first ask left another executable's pack")
 	}
 	for name, store := range map[string]*Store{
 		"the same store":           first,
-		"another store of the run": Open(cache_directory.For(root, "."), run),
+		"another store of the run": Open(cache_directory.For(root, "."), sampleIdentity, run),
 	} {
 		if swept(store) {
 			test.Errorf("%s swept the directory again", name)
 		}
 	}
-	elsewhere := Open(test.TempDir(), run)
+	elsewhere := Open(test.TempDir(), sampleIdentity, run)
 	if !swept(elsewhere) {
 		test.Error("the run's first ask of another directory left another executable's pack")
 	}
 	if swept(elsewhere) {
 		test.Error("the run swept another directory twice")
 	}
-	if !swept(Open(cache_directory.For(root, "."), NewShardStamps(nil))) {
+	if !swept(Open(cache_directory.For(root, "."), sampleIdentity, NewShardStamps(nil))) {
 		test.Error("another run's first ask left another executable's pack")
 	}
-	unstamped := Open(cache_directory.For(root, "."), nil)
+	unstamped := Open(cache_directory.For(root, "."), sampleIdentity, nil)
 	for ask := range 2 {
 		if !swept(unstamped) {
 			test.Errorf("a store holding no stamps left another executable's pack at its ask %d", ask+1)

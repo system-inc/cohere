@@ -30,9 +30,9 @@ type ShardStamps struct {
 
 	lock     sync.Mutex
 	readings map[shardInStore]ShardReading
-	// swept are the store directories the run has swept of other executables' packs, all but the most recently used
-	// few's (Store.RemoveOtherIdentitiesPacks), so the first build to write a pack sweeps it and no other build of the
-	// run reads the directory again.
+	// swept are the project stores' directories the run has swept of other executables' directories, all but the most
+	// recently used few's (Store.RemoveOtherIdentities), so the first build to write a pack sweeps it and no other
+	// build of the run reads the directory again.
 	swept map[string]bool
 }
 

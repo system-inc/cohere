@@ -20,7 +20,7 @@ func aliasKeyNamed(name string) cache.Key {
 func TestABuildsAliasTableKeepsEveryAliasExactAndTheNewestWithinItsBound(test *testing.T) {
 	test.Parallel()
 
-	store := cache.Open(test.TempDir(), nil)
+	store := cache.Open(test.TempDir(), "executable", nil)
 	context := cache.Context{FormatVersion: "test", ExecutableIdentity: "executable", Build: []string{"GOOS=darwin"},
 		RuleSet: []string{"rule"}}
 	first, second, third := aliasKeyNamed("first"), aliasKeyNamed("second"), aliasKeyNamed("third")

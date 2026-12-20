@@ -87,9 +87,9 @@ func (system *systemCache) contexts() load.ListingStore {
 	return system
 }
 
-// Kept is what the system cache's store holds under key, marked used on a hit, so its trim keeps what runs read
-// (cache.TrimSystemCache).
-func (system *systemCache) Kept(key [sha256.Size]byte) ([]byte, bool) {
+// KeptListing is what the system cache's store holds under key, a build context, marked used on a hit, so its trim
+// keeps what runs read (cache.TrimSystemCache).
+func (system *systemCache) KeptListing(key [sha256.Size]byte) ([]byte, bool) {
 	if system.store == nil {
 		return nil, false
 	}
@@ -100,9 +100,9 @@ func (system *systemCache) Kept(key [sha256.Size]byte) ([]byte, bool) {
 	return contents, stored
 }
 
-// Keep writes contents whole under key in the system cache's store. A write that fails is why the system cache is
-// not kept as it should be, which the run says, never an error of the run's.
-func (system *systemCache) Keep(key [sha256.Size]byte, contents []byte) error {
+// KeepListing writes contents, a build context, whole under key in the system cache's store. A write that fails is why
+// the system cache is not kept as it should be, which the run says, never an error of the run's.
+func (system *systemCache) KeepListing(key [sha256.Size]byte, contents []byte) error {
 	if system.store == nil {
 		return errorNoSystemStore
 	}

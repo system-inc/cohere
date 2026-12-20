@@ -573,8 +573,8 @@ func (session *CacheSession) KeepsSystemCache() bool {
 	return session.caching.StandardLibrary != nil
 }
 
-// Kept is what a run kept in the session's store under key beside the entries, go list's answer for
-// load.ListingStore and gofmt's verdicts among it, and nothing for a session without a store.
+// Kept is what a run kept in the session's store under key beside the entries, in its executable identity's
+// directory, gofmt's verdicts among it, keyed by KeyFor, and nothing for a session without a store.
 func (session *CacheSession) Kept(key [sha256.Size]byte) ([]byte, bool) {
 	if session.caching.Store == nil {
 		return nil, false
@@ -588,6 +588,25 @@ func (session *CacheSession) Keep(key [sha256.Size]byte, contents []byte) error 
 		return errors.New("keeping what the run read: the run has no store, under --no-cache")
 	}
 	return session.caching.Store.Put(cache.Key(key), contents)
+}
+
+// KeptListing is go list's answer kept under key in the session's store, for load.ListingStore, among the listings
+// every executable identity of the project shares (cache.Store.GetListing), and nothing for a session without a
+// store.
+func (session *CacheSession) KeptListing(key [sha256.Size]byte) ([]byte, bool) {
+	if session.caching.Store == nil {
+		return nil, false
+	}
+	return session.caching.Store.GetListing(cache.Key(key))
+}
+
+// KeepListing keeps listing under key among the session's store's listings, and refuses for a session without a
+// store.
+func (session *CacheSession) KeepListing(key [sha256.Size]byte, listing []byte) error {
+	if session.caching.Store == nil {
+		return errors.New("keeping go list's answer: the run has no store, under --no-cache")
+	}
+	return session.caching.Store.PutListing(cache.Key(key), listing)
 }
 
 // KeyFor is the key of what a run keeps under label that depends on cohere-go itself and the build, as gofmt's
@@ -720,7 +739,7 @@ func (session *CacheSession) markSystemCacheUsed(store *cache.Store, key cache.K
 		store.MarkUsed(cache.Key(record.BodyAt))
 	}
 	if record.ExportData != nil {
-		store.MarkUsed(exportDataKey(record.ExportData))
+		store.MarkContentUsed(exportDataKey(record.ExportData))
 	}
 }
 
@@ -777,12 +796,13 @@ func (session *CacheSession) exportDataReader(keyed *packages.Package, digest []
 	}
 }
 
-// readExportDataByDigest is the export data whose sha256 is digest, read from store, for keyed, whose entry names it.
+// readExportDataByDigest is the export data whose sha256 is digest, read from store's content (cache.Store.GetContent),
+// which every executable identity of the project shares, for keyed, whose entry names it.
 func readExportDataByDigest(store *cache.Store, keyed *packages.Package, digest []byte) ([]byte, error) {
 	if digest == nil {
 		return nil, fmt.Errorf("the entry of %s names no export data", keyed.ID)
 	}
-	exportData, stored := store.Get(exportDataKey(digest))
+	exportData, stored := store.GetContent(exportDataKey(digest))
 	if !stored {
 		return nil, fmt.Errorf("the store holds no export data for %s", keyed.ID)
 	}
@@ -1234,12 +1254,13 @@ func (session *CacheSession) aliasWritten(
 // putEntry writes entry's record under key in store, the package's (storeFor), its export data first, so a record is
 // never in the store before what it needs to be read, and returns the record's bytes as written. saveMisses and
 // writeThrough run it with no slot of the run's pool held (fanOutWriting). The export data is kept by its digest in the
-// same store, and not written again when the store holds it whole, as it does for a package another build wrote with
-// the same types. The record holds its body, or names the record that does (throughEntry).
+// store's content (cache.Store.PutContent), which every executable identity of the project shares, and not written
+// again when it is there whole, as it is for a package another build, or another executable, wrote with the same
+// types. The record holds its body, or names the record that does (throughEntry).
 func putEntry(store *cache.Store, key cache.Key, entry encodedEntry) ([]byte, error) {
 	if entry.exportData != nil {
 		digest := exportDataDigest(entry.exportData)
-		if putError := store.PutAbsent(exportDataKey(digest), entry.exportData); putError != nil {
+		if putError := store.PutContent(exportDataKey(digest), entry.exportData); putError != nil {
 			return nil, putError
 		}
 	}

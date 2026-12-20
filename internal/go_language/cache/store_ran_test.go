@@ -14,7 +14,7 @@ import (
 func TestARanMarkerIsKeptOnce(test *testing.T) {
 	test.Parallel()
 
-	store := Open(test.TempDir(), NewShardStamps(nil))
+	store := Open(test.TempDir(), sampleIdentity, NewShardStamps(nil))
 	if store.HasRun(samplePackPlace) {
 		test.Fatal("an empty store holds a ran marker")
 	}
@@ -34,39 +34,39 @@ func TestARanMarkerIsKeptOnce(test *testing.T) {
 	}
 }
 
-// The sweep of the packs sweeps the ran markers with them, by the same decision (#mqv5fbd): a fourth executable's run
-// keeps its own markers, however old its packs, and those of the keptOtherIdentities others whose newest pack is the
-// newest, and removes the oldest's, its markers and then its directory, as it does an identity's whose markers have
-// no packs beside them, which no sweep keeps.
+// A sweep removes the ran markers of the identities whose packs it removes, with them (#mqv5fbd): a fourth
+// executable's run keeps its own markers, however old its packs, and those of the keptOtherIdentities others whose
+// newest pack is the newest, and removes the oldest's, its markers and then its directory, as it does an identity's
+// whose markers have no packs beside them, which no sweep keeps.
 func TestASweepRemovesTheRanMarkersOfTheIdentitiesWhosePacksItRemoves(test *testing.T) {
 	test.Parallel()
 
-	store := Open(test.TempDir(), nil)
+	directory := test.TempDir()
 	now := time.Now()
-	// The sweep's own pack is the oldest of all, a month old, so only its identity keeps its markers.
-	own := packOf(test, store, "w", now.Add(-30*24*time.Hour))
 	swept := []struct {
 		executable string
 		place      PackPlace
 		kept       bool
 	}{
-		{executable: "w", place: own, kept: true},
+		// The sweep's own pack is the oldest of all, a month old, so only its identity keeps its markers.
+		{executable: "w", place: packOf(test, directory, "w", now.Add(-30*24*time.Hour)), kept: true},
 		// Each an hour older than the one before it, so the third, z, is past the kept few.
-		{executable: "x", place: packOf(test, store, "x", now), kept: true},
-		{executable: "y", place: packOf(test, store, "y", now.Add(-time.Hour)), kept: true},
-		{executable: "z", place: packOf(test, store, "z", now.Add(-2*time.Hour))},
+		{executable: "x", place: packOf(test, directory, "x", now), kept: true},
+		{executable: "y", place: packOf(test, directory, "y", now.Add(-time.Hour)), kept: true},
+		{executable: "z", place: packOf(test, directory, "z", now.Add(-2*time.Hour))},
 		{executable: "v", place: PackPlace{Identity: PackIdentity("v"), Name: PackName([]string{"v"})}},
 	}
 	if keptOtherIdentities != 2 {
 		test.Fatalf("the test keeps two other identities, the sweep %d", keptOtherIdentities)
 	}
 	for _, identity := range swept {
-		if markError := store.MarkRan(identity.place); markError != nil {
+		if markError := Open(directory, identity.executable, nil).MarkRan(identity.place); markError != nil {
 			test.Fatal(markError)
 		}
 	}
-	store.RemoveOtherIdentitiesPacks(own.Identity)
+	Open(directory, "w", nil).RemoveOtherIdentities()
 	for _, identity := range swept {
+		store := Open(directory, identity.executable, nil)
 		_, statError := os.Stat(filepath.Dir(store.ranPath(identity.place)))
 		if identity.kept != store.HasRun(identity.place) || identity.kept == errors.Is(statError, fs.ErrNotExist) {
 			test.Errorf("want %s's ran marker kept %t, got the marker %t and its directory %v", identity.executable,

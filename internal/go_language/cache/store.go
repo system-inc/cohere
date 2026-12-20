@@ -15,9 +15,17 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 )
 
-// Store is the directory of entries, one file per key under a directory named for the key's first two hex
-// characters, so no one directory holds them all. Each file is the sha256 of the entry, then the entry: a file
-// cut short, or written over by something else, no longer matches its sum, and reads as a miss.
+// Store is a directory of entries, one file per key under a directory named for the key's first two hex characters,
+// so no one directory holds them all. Each file is the sha256 of the entry, then the entry: a file cut short, or
+// written over by something else, no longer matches its sum, and reads as a miss.
+//
+// The project's store, at `go` in the project's cache directory (Open), keeps each executable identity's entries apart
+// from every other's, in `go/identities/<identity>`, its packs and ran markers there too: every key of an entry holds
+// the identity, so a new executable, each rebuild, writes a whole new set, and the old one is read by no run of it. A
+// sweep removes each identity's directory once no run has used it lately (RemoveOtherIdentities). What no key's
+// identity names is shared by every identity, in a directory of its own: export data, named by its own digest, in
+// `go/content` (PutContent), and go list's kept listings in `go/listings` (PutListing). The system cache's store
+// (OpenAt) keeps everything in its one directory, export data among it, and keeps no listing.
 type Store struct {
 	directory string
 
@@ -29,41 +37,103 @@ type Store struct {
 	// projectCacheDirectory is the project's `.cache/cohere` a store from Open lives in, empty for one from OpenAt,
 	// whose directory is no project's.
 	projectCacheDirectory string
-	// cacheRoot is made once per store, before the first shard, through cache_directory.Make, so a store that
-	// creates the project's `.cache/cohere` leaves it ignoring itself (#6vhp0vd).
-	cacheRoot sync.Once
-	// cacheRootError is the error making the cache root ended with, which every Put that needs it returns.
-	cacheRootError error
+	// cacheRoot is the making of the project's cache directory, once, before the first shard, through
+	// cache_directory.Make, so a store that creates the project's `.cache/cohere` leaves it ignoring itself
+	// (#6vhp0vd). The stores one Open makes share it, so the identity's, the content's and the listings' make it once.
+	cacheRoot *cacheRootMaking
 
 	// stamps are the shard stamps of the run that opened the store, which every change it makes to a shard's files
 	// marks moved (ShardStamps), nil for a store no pack is read through. Every store of a run holds the same, so a
 	// write by any session, the host's or a build's, moves the shard for every build reading it.
 	stamps *ShardStamps
+
+	// content is the store export data is kept in by its own digest (PutContent): `go/content` for the project's
+	// store, which every identity shares, the store itself for the system cache's, and nil for the store of listings
+	// alone (OpenListings).
+	content *Store
+	// listings is the store go list's listings are kept in (PutListing): `go/listings` for the project's store, which
+	// every identity shares, the store itself for the store of listings alone (OpenListings), and nil for the system
+	// cache's, which keeps none.
+	listings *Store
+	// projectStoreDirectory is the project's `go`, which holds every identity's directory and the shared ones, for the
+	// project's store of an identity (Open), which sweeps it (RemoveOtherIdentities), and empty for every other.
+	projectStoreDirectory string
 }
 
-// Open is the store in projectCacheDirectory, the project's cache directory, at `go` there, beside the driver's
-// table: the folder the driver handed the run, or the root's own `.cache/cohere` (cache_directory.Handed), which
-// the caller decides. It marks the shards it changes moved in stamps, the run's, or nil for a store no pack is read
-// through: each opener names them, so no store a run writes through can leave a build's pack serving what it replaced
-// (#b2t9xmf). Nothing is made until the first Put.
-func Open(projectCacheDirectory string, stamps *ShardStamps) *Store {
+// cacheRootMaking is the making of a project's cache directory, once for the stores that share it, and the error it
+// ended with, which every Put that needs it returns.
+type cacheRootMaking struct {
+	once      sync.Once
+	makeError error
+}
+
+// The directories of the project's `go`: each executable identity's, and the two every identity shares.
+const (
+	identitiesDirectoryName = "identities"
+	contentDirectoryName    = "content"
+	listingsDirectoryName   = "listings"
+)
+
+// Open is the project's store for the executable identity, cohere-go's, in projectCacheDirectory, the project's cache
+// directory, at `go` there, beside the driver's table: the folder the driver handed the run, or the root's own
+// `.cache/cohere` (cache_directory.Handed), which the caller decides. Its entries, packs and ran markers are in
+// `go/identities/<PackIdentity(identity)>`, its export data in `go/content` and its listings in `go/listings`. It marks
+// the shards it changes moved in stamps, the run's, or nil for a store no pack is read through: each opener names
+// them, so no store a run writes through can leave a build's pack serving what it replaced (#b2t9xmf). Nothing is made
+// until the first Put.
+func Open(projectCacheDirectory string, identity string, stamps *ShardStamps) *Store {
+	projectStoreDirectory := filepath.Join(projectCacheDirectory, "go")
+	identityDirectory := filepath.Join(projectStoreDirectory, identitiesDirectoryName, PackIdentity(identity).String())
+	cacheRoot := &cacheRootMaking{}
 	return &Store{
-		directory:             filepath.Join(projectCacheDirectory, "go"),
+		directory:             identityDirectory,
 		projectCacheDirectory: projectCacheDirectory,
+		cacheRoot:             cacheRoot,
 		stamps:                stamps,
+		content: &Store{
+			directory:             filepath.Join(projectStoreDirectory, contentDirectoryName),
+			projectCacheDirectory: projectCacheDirectory,
+			cacheRoot:             cacheRoot,
+			stamps:                stamps,
+		},
+		listings:              openListings(projectCacheDirectory, cacheRoot, stamps),
+		projectStoreDirectory: projectStoreDirectory,
 	}
 }
 
+// OpenListings is the project's store of go list's kept listings alone, in projectCacheDirectory's `go/listings`,
+// which every executable identity shares, for a reader that has no identity: the run's early batch, which reads a
+// listing before any build's session is open (GetListing). It marks the shards it changes moved in stamps, as Open's
+// store does, and makes nothing until the first Put.
+func OpenListings(projectCacheDirectory string, stamps *ShardStamps) *Store {
+	return openListings(projectCacheDirectory, &cacheRootMaking{}, stamps)
+}
+
+// openListings is the store of listings in projectCacheDirectory's `go/listings`, making the cache directory through
+// cacheRoot, shared with the stores opened beside it.
+func openListings(projectCacheDirectory string, cacheRoot *cacheRootMaking, stamps *ShardStamps) *Store {
+	listings := &Store{
+		directory:             filepath.Join(projectCacheDirectory, "go", listingsDirectoryName),
+		projectCacheDirectory: projectCacheDirectory,
+		cacheRoot:             cacheRoot,
+		stamps:                stamps,
+	}
+	listings.listings = listings
+	return listings
+}
+
 // OpenAt is the store whose directory is exactly directory, the system cache's, outside any project, marking the shards
-// it changes moved in stamps as Open's store does. Nothing is made until the first Put, and then only directory and the
-// parents it needs.
+// it changes moved in stamps as Open's store does. Its export data is in directory too, beside its entries, and it
+// keeps no listing. Nothing is made until the first Put, and then only directory and the parents it needs.
 //
 // It writes no ignore file, as Open's store does into the project's `.cache/cohere`. That file keeps a cache out of
 // a repository's `git status`, and the system cache is in the user's cache directory, where no repository is. And
 // cache_directory.Make writes it into the store's parent, which a store given its directory exactly does not own:
 // `$COHERE_SYSTEM_CACHE` names any directory the person chose.
 func OpenAt(directory string, stamps *ShardStamps) *Store {
-	return &Store{directory: directory, stamps: stamps}
+	store := &Store{directory: directory, cacheRoot: &cacheRootMaking{}, stamps: stamps}
+	store.content = store
+	return store
 }
 
 // ShardStamps are the stamps of the run that opened the store, nil for a store no pack is read through.
@@ -84,7 +154,7 @@ func ObserveReads(observe func(Key)) (stop func()) {
 
 // Get is the entry under key. Any failure to read it whole is a miss, never an error: the package is analyzed
 // again and the entry written over. A file that is there but not whole, cut short or written over, is removed, so a
-// PutAbsent of the same key, which leaves a file that is there alone, writes it again rather than keep the damage.
+// PutContent of the same key, which leaves a file that is there alone, writes it again rather than keep the damage.
 func (store *Store) Get(key Key) ([]byte, bool) {
 	if observe := readObserver.Load(); observe != nil {
 		(*observe)(key)
@@ -122,11 +192,58 @@ func (store *Store) Holds(key Key) bool {
 	return statError == nil && information.Mode().IsRegular()
 }
 
-// PutAbsent keeps entry under key unless a file of exactly its size is there already, for a key named by its entry's
-// own digest, whose file holds the same bytes whoever wrote it: an export data's (#5s1x2hg). A file of that size that
-// is not whole reads as a miss, and Get removes it, so the next PutAbsent writes it again. Two writers of one key at
-// once both write, and the rename leaves one whole file.
-func (store *Store) PutAbsent(key Key, entry []byte) error {
+// PutContent keeps entry, export data, under key, named by its own digest, in the store's content (Store.content),
+// unless a file of exactly its size is there already: the file holds the same bytes whoever wrote it, under whatever
+// executable identity (#5s1x2hg). A file of that size that is not whole reads as a miss, and GetContent removes it, so
+// the next PutContent writes it again. Two writers of one key at once both write, and the rename leaves one whole file.
+// A store with no content, the store of listings alone, refuses.
+func (store *Store) PutContent(key Key, entry []byte) error {
+	if store.content == nil {
+		return errors.New("keeping export data: the store of listings keeps none")
+	}
+	return store.content.putAbsent(key, entry)
+}
+
+// GetContent is the export data under key in the store's content, read as Get reads an entry: a file not whole is a
+// miss, and is removed, and its shard of the content's directory marked moved. A store with no content holds none.
+func (store *Store) GetContent(key Key) ([]byte, bool) {
+	if store.content == nil {
+		return nil, false
+	}
+	return store.content.Get(key)
+}
+
+// MarkContentUsed marks the export data under key used, as MarkUsed marks an entry, in the store's content: a read of
+// the system cache calls it after a hit, so its trim keeps the export data with the record naming it.
+func (store *Store) MarkContentUsed(key Key) {
+	if store.content == nil {
+		return
+	}
+	store.content.MarkUsed(key)
+}
+
+// PutListing keeps listing, go list's answer, under key in the store's listings (Store.listings), which every
+// executable identity of the project shares: a listing's key holds no identity, so a run of another executable over
+// the same tree reads it. The system cache's store keeps no listing, and refuses.
+func (store *Store) PutListing(key Key, listing []byte) error {
+	if store.listings == nil {
+		return errors.New("keeping a listing: the system cache keeps none")
+	}
+	return store.listings.Put(key, listing)
+}
+
+// GetListing is the listing under key in the store's listings, read as Get reads an entry. The system cache's store
+// holds none.
+func (store *Store) GetListing(key Key) ([]byte, bool) {
+	if store.listings == nil {
+		return nil, false
+	}
+	return store.listings.Get(key)
+}
+
+// putAbsent keeps entry under key unless a file of exactly its size is there already, for a key named by its entry's
+// own digest (PutContent).
+func (store *Store) putAbsent(key Key, entry []byte) error {
 	if information, statError := os.Stat(store.path(key)); statError == nil &&
 		information.Size() == int64(sha256.Size+len(entry)) {
 		return nil
@@ -184,12 +301,12 @@ func (store *Store) writeWhole(path string, entry []byte) error {
 	return nil
 }
 
-// makeDirectory makes directory and every parent it needs, and remembers it made. The project's cache directory, the
-// store's parent, is made first by cache_directory.Make, so the run that creates it writes its ignore file.
+// makeDirectory makes directory and every parent it needs, and remembers it made. The project's cache directory, which
+// holds the store's, is made first by cache_directory.Make, so the run that creates it writes its ignore file.
 func (store *Store) makeDirectory(directory string) error {
-	store.cacheRoot.Do(func() { store.cacheRootError = store.makeProjectCacheDirectory() })
-	if store.cacheRootError != nil {
-		return store.cacheRootError
+	store.cacheRoot.once.Do(func() { store.cacheRoot.makeError = store.makeProjectCacheDirectory() })
+	if store.cacheRoot.makeError != nil {
+		return store.cacheRoot.makeError
 	}
 	if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
 		return fmt.Errorf("making the cache directory %s: %w", directory, makeError)

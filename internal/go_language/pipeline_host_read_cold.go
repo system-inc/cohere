@@ -47,7 +47,7 @@ func (pipeline *pipeline) hostReadColdReason() string {
 // marker is named as the pack is, by the executable, the build, the rules and the
 // loader, is written wherever a build's packs are, at its save and by a build that ran none, a broken one among them
 // (check.CacheSession.WritePacksWithoutSave), and is swept only with its executable's packs, kept exactly while they
-// are (cache.Store.RemoveOtherIdentitiesPacks, #mqv5fbd), so a build that has run under this executable keeps it while
+// are (cache.Store.RemoveOtherIdentities, #mqv5fbd), so a build that has run under this executable keeps it while
 // the executable is among the most recently used few. It says the build's restore ran, not that its store holds
 // entries: a broken build marks its run too, so a fixed all-broken tree takes one run of builds checking from source,
 // then settles. Each is named as the build's session names its pack (check.ProjectPackPlace), by the context lintCache
@@ -65,8 +65,9 @@ func (pipeline *pipeline) buildPacksMissing() bool {
 	}
 	// The rules the settings turn off are named for the lint record alone; no key holds them.
 	enabled, _ := pipeline.enabledRules()
-	// The store each build's session opens (lintCache): the project's, in the same directory, under the run's stamps.
-	store := cache.Open(pipeline.request.projectCacheDirectory(), pipeline.shardStamps)
+	// The store each build's session opens (lintCache): the project's, in the same directory, of the same identity,
+	// under the run's stamps.
+	store := cache.Open(pipeline.request.projectCacheDirectory(), identity, pipeline.shardStamps)
 	for _, extra := range extras {
 		goEnvironment := pipeline.buildGoEnvironments[extra.String()].answer()
 		if goEnvironment == nil {

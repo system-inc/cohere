@@ -48,8 +48,11 @@ import (
 // (#g9kaytv). At 17 the stamp is spelled go-language where 16 and every earlier one said go-engine (#9gjmwgs): the
 // entry's shape is 16's, and the new number with the new name makes every entry written before it a clean miss. At 18,
 // each file holds the words its generated header says wrote it (storedFile.Generator), which an entry of 17 has none
-// of, so a restored file of our own generator's would read as a third party's (#fbvjw2m).
-const CacheFormatVersion = "go-language-cache-18"
+// of, so a restored file of our own generator's would read as a third party's (#fbvjw2m). At 19, the project's store
+// keeps each executable identity's entries in a directory of its own, and export data and listings in directories
+// every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
+// written before it a clean miss, whose files the store's sweep removes.
+const CacheFormatVersion = "go-language-cache-19"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.
@@ -501,8 +504,9 @@ func holdsFacts(known *cacheAnalyzers, stored map[string]storedAnalysis) bool {
 	return true
 }
 
-// exportDataKey is where the store keeps the export data whose sha256 is digest, apart from every entry's key: one
-// copy of the bytes, however many entries name it (entryRecord.ExportData).
+// exportDataKey is where the store keeps the export data whose sha256 is digest, in its content, apart from every
+// entry's key: one copy of the bytes, however many entries, of however many executable identities, name it
+// (entryRecord.ExportData, cache.Store.PutContent).
 func exportDataKey(digest []byte) cache.Key {
 	return sha256.Sum256(append([]byte("export data by content "), digest...))
 }

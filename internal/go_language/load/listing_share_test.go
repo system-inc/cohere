@@ -298,7 +298,7 @@ func TestEachPatternIsWalkedOnceARun(test *testing.T) {
 // decodedKeptListing is the listing listings keeps under key, failing the test when it keeps none.
 func decodedKeptListing(test *testing.T, listings *listingMap, key [sha256.Size]byte) keptListing {
 	test.Helper()
-	contents, stored := listings.Kept(key)
+	contents, stored := listings.KeptListing(key)
 	if !stored {
 		test.Fatalf("no listing is kept under %x", key)
 	}

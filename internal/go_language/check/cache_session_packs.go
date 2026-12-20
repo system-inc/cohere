@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
 )
@@ -19,9 +20,10 @@ import (
 // body by BodyAt and its export data by digest from the store, so a record a pack serves whose body or export data the
 // store has lost since is a miss, as it is read from the store. The pack is written at the save when the run read or
 // wrote a record it did not hold, a shard's stamp moved, or it was missing or refused, so a warm run whose pack served
-// everything writes nothing. The host's session keeps none. The project's packs are kept by executable identity, and
-// the run's first write of one removes the packs of every other executable but the two most recently used
-// (cache.Store.RemoveOtherIdentitiesPacks), so two executables taking turns over one tree each find their own.
+// everything writes nothing. The host's session keeps none. The project's packs are kept in the directory of their
+// executable identity, beside its entries, and the run's first write of one removes the directory of every other
+// executable but the two most recently used (cache.Store.RemoveOtherIdentities), so two executables taking turns over
+// one tree each find their own.
 
 // PackCounts is what an extra build's session did with its packs over every load of the run: the packs read whole and
 // those missing, the records they served, those they held whose shard had moved, read from the store, the keys asked
@@ -196,9 +198,9 @@ func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 // it was read or written (ShardStamps). A shard a store of the run has changed since, this session's writes included,
 // is moved, and recorded as none, as is a stamp not trusted as it was read, within two seconds of the clock then
 // (cache.ShardStamps): the next run reads that shard from the store. The first project pack the run writes removes
-// the packs of every other executable but the two most recently used (cache.Store.RemoveOtherIdentitiesPacks).
-// A pack that could not be written is a problem of its store, never a finding: the next run reads that store's records
-// one by one, as it would with no pack.
+// the directory of every other executable but the two most recently used (cache.Store.RemoveOtherIdentities), and
+// what that sweep left unrecognized is a problem of the store, said once. A pack that could not be written is a
+// problem of its store, never a finding: the next run reads that store's records one by one, as it would with no pack.
 func (session *CacheSession) writePacks() {
 	packs := session.packs
 	if packs == nil {
@@ -241,7 +243,7 @@ func (session *CacheSession) writePacks() {
 			packs.counts.Written++
 			// The system cache's trim ages its packs out; nothing trims the project's but this.
 			if !pack.system {
-				pack.store.RemoveOtherIdentitiesPacks(pack.place.Identity)
+				session.sweepOtherIdentities(pack.store)
 			}
 			// A reload's Restore serves from what this save wrote, and a save after it compares with it: the entries
 			// and the stamps together, so no entry is ever served by a stamp taken of another's read.
@@ -266,4 +268,15 @@ func (session *CacheSession) writePacks() {
 	counts.RecordsServed, counts.RecordsStale = int(packs.served.Load()), int(packs.stale.Load())
 	counts.RecordsMissed, counts.ShardReads = int(packs.missed.Load()), int(packs.shardReads.Load())
 	session.counts.Packs = &counts
+}
+
+// sweepOtherIdentities removes from store, the project's, the directory of every other executable identity but the
+// two most recently used, once a run (cache.Store.RemoveOtherIdentities), and says what the sweep left that it does not
+// recognize, a link or a file no store writes, as one problem of the store naming each: the sweep removes nothing it
+// does not know, so whoever put it there decides.
+func (session *CacheSession) sweepOtherIdentities(store *cache.Store) {
+	if left := store.RemoveOtherIdentities(); len(left) > 0 {
+		session.problem(fmt.Sprintf("sweeping the store of other executables left what no store writes: %s",
+			strings.Join(left, ", ")))
+	}
 }

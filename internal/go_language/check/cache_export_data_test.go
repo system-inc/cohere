@@ -296,7 +296,7 @@ func TestAnEntryWhoseExportDataIsGoneHasItsPackageCheckedFromSource(test *testin
 	}
 	blob := exportDataKey(digest).String()
 	if removeError := os.Remove(
-		filepath.Join(directory, ".cache", "cohere", "go", blob[:2], blob),
+		filepath.Join(directory, ".cache", "cohere", "go", "content", blob[:2], blob),
 	); removeError != nil {
 		test.Fatalf("removing base's export data: %v", removeError)
 	}
@@ -373,7 +373,7 @@ func TestAnEntryOfTheFormatBeforeShallowExportDataIsAMiss(test *testing.T) {
 	if writeError := gcexportdata.Write(&deep, user.Fset, user.Types); writeError != nil {
 		test.Fatalf("writing user's deep export data: %v", writeError)
 	}
-	if putError := caching.Store.Put(exportDataKey(contentDigest(deep.Bytes())), deep.Bytes()); putError != nil {
+	if putError := caching.Store.PutContent(exportDataKey(contentDigest(deep.Bytes())), deep.Bytes()); putError != nil {
 		test.Fatal(putError)
 	}
 	entry.Version = "go-language-cache-13"

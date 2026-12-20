@@ -23,7 +23,7 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 		return
 	}
 	if listings != nil && keepsListings(goEnvironment) {
-		if _, kept := listings.Kept(listingKey(goEnvironment, patterns)); kept {
+		if _, kept := listings.KeptListing(listingKey(goEnvironment, patterns)); kept {
 			return
 		}
 	}
