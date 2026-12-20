@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-value-class-key"
+    },
+    "messages": {
+        "valueClassKey": {
+            "text": "This {{collection}} is keyed by '{{type}}', a class whose `equals` says when two of its values are the same. A {{collection}} finds a key by reference, so two equal values are two different keys, and a lookup with an equal value made elsewhere finds nothing. Key it by the value's text instead, such as an Instant's `toRfc3339DateTime()`."
+        },
+        "valueClassWeakKey": {
+            "text": "This {{collection}} is keyed by '{{type}}', a class whose `equals` says when two of its values are the same. A {{collection}} finds a key by reference, so two equal values are two different keys, and a lookup with an equal value made elsewhere finds nothing. Hold it in a Map or Set keyed by the value's text instead, such as an Instant's `toRfc3339DateTime()`."
+        }
+    }
+}
