@@ -1,0 +1,15 @@
+// The settings steward's measure reads, written by hand. A runner reads them at the base it judges against, never the
+// candidate's, so a pull request can't move the reference it is measured against until it lands.
+{
+    // What Measure times every binary-changing integration against: a frozen tag of cohere, refreshed only when how
+    // cohere is configured changes. tagObject and commit hold the tag to one commit, and pins names each submodule as
+    // that commit pins it, under its path then.
+    "reference": {
+        "tag": "performance/2026-12-12",
+        "tagObject": "528d0061f2b284ccbc3d77eaedf92f09cb147393",
+        "commit": "2ecd37eeee68d8e4578988ad3dda36708cfafdfe",
+        "pins": {
+            "libraries/typescript_go": "4c947079567871c49398ee901979f411e59f1ab6",
+        },
+    },
+}
