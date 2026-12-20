@@ -22,13 +22,12 @@ import (
 	"go/types"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/go_language/rules/declared_ownership"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
-	"github.com/system-inc/cohere/internal/go_language/rules/link_names"
 	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/policy"
@@ -92,12 +91,12 @@ var wordCasedRenameMessage = policy.MessageOf(Name, "wordCasedRename")
 
 // packageState is what the rule reads once for its package and once for each file, held in its context's state.
 type packageState struct {
-	// directed is directedObjects of the package, read as the walk enters its first file, since a //go:linkname in
-	// any file names a declaration in any other.
+	// directed is declared_ownership.DirectedObjects of the package, read as the walk enters its first file, since a
+	// //go:linkname in any file names a declaration in any other.
 	directed map[types.Object]bool
 	// interfaces is the package's index of foreign interfaces, built the first time a method's name could be a
 	// finding.
-	interfaces *foreignInterfaces
+	interfaces *declared_ownership.ForeignInterfaces
 	// isTestFile is whether the file being walked is a _test.go file.
 	isTestFile bool
 }
@@ -106,12 +105,18 @@ type packageState struct {
 func enterFile(context *rule.Context, file *ast.File) {
 	state := rule.State[packageState](context)
 	if state.directed == nil {
-		state.directed = directedObjects(context)
-		state.interfaces = &foreignInterfaces{current: context.Package, reads: context.Reads(),
-			rule: context.RuleName()}
+		state.directed = declared_ownership.DirectedObjects(context, lookupIn)
+		state.interfaces = declared_ownership.NewForeignInterfaces(context, lookupIn)
 	}
 	// The file's own name, not one a //line directive gives it, since only a _test.go file holds examples.
 	state.isTestFile = strings.HasSuffix(context.FileSet.PositionFor(file.Package, false).Filename, "_test.go")
+}
+
+// lookupIn is the rule's own question of a package's scope, which declared_ownership asks through it: of the judged
+// package for a //go:linkname's local name, and of each package its imports reach for the interfaces that may fix a
+// method's name, each answer of which Fixes records.
+func lookupIn(declaring *types.Package, name string) types.Object {
+	return declaring.Scope().Lookup(name)
 }
 
 // judgeNode judges a declaring identifier, or the name a type switch binds.
@@ -156,7 +161,7 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 
 // isOurs is whether object's name is ours to spell. A package name is the imported package's, an embedded field is
 // named by its type, which is judged where that type is declared, and a method may be named by an interface.
-func isOurs(object types.Object, isTestFile bool, interfaces *foreignInterfaces) bool {
+func isOurs(object types.Object, isTestFile bool, interfaces *declared_ownership.ForeignInterfaces) bool {
 	switch declared := object.(type) {
 	case *types.Var:
 		return !declared.Embedded()
@@ -164,60 +169,13 @@ func isOurs(object types.Object, isTestFile bool, interfaces *foreignInterfaces)
 		return true
 	case *types.Func:
 		if declared.Signature().Recv() != nil {
-			return !interfaces.fix(declared)
+			return !interfaces.Fixes(declared)
 		}
 		// An example's name is go doc's grammar for what it documents, ExampleRecord_MarshalJSON, so it spells
 		// whatever that is spelled, and that name is judged where it is declared.
-		return !isTestFile || !isExampleName(declared.Name())
+		return !isTestFile || !declared_ownership.IsExampleName(declared.Name())
 	}
 	return false
-}
-
-// isExampleName is go test's reading of an example's name: Example, or Example followed by anything but a lower-case
-// letter, so Examples and Exampled are helpers like any other function.
-func isExampleName(name string) bool {
-	rest, found := strings.CutPrefix(name, "Example")
-	if !found {
-		return false
-	}
-	if rest == "" {
-		return true
-	}
-	first, _ := utf8.DecodeRuneInString(rest)
-	return !unicode.IsLower(first)
-}
-
-// directedObjects are the package-level declarations whose names a directive fixes for something outside Go's own
-// naming: the local name of a //go:linkname, which the linker matches by name, and a function a cgo //export comment
-// hands to C under its Go name.
-func directedObjects(context *rule.Context) map[types.Object]bool {
-	directed := map[types.Object]bool{}
-	// A //go:linkname may sit anywhere in any file of the package, and names its local declaration by name, which
-	// link_names reads for this rule and consistency-no-abbreviated-identifier alike. The scope is asked here, the
-	// rule's own question.
-	for _, name := range link_names.LocalNames(context) {
-		if object := context.Package.Scope().Lookup(name); object != nil {
-			directed[object] = true
-		}
-	}
-	for _, file := range context.Files {
-		// cgo reads //export from the function's own doc comment, and only when it names that function.
-		for _, declaration := range file.Decls {
-			function, isFunction := declaration.(*ast.FuncDecl)
-			if !isFunction || function.Recv != nil || function.Doc == nil {
-				continue
-			}
-			for _, comment := range function.Doc.List {
-				named, isExport := strings.CutPrefix(comment.Text, "//export ")
-				if isExport && named == function.Name.Name {
-					if object := context.TypeInformation.Defs[function.Name]; object != nil {
-						directed[object] = true
-					}
-				}
-			}
-		}
-	}
-	return directed
 }
 
 // judge reports identifier when its name holds an initialism spelled in capitals, with the name it suggests where its
@@ -264,38 +222,4 @@ func isScreamingSnakeCase(name string) bool {
 		}
 	}
 	return true
-}
-
-// implementsInShape is whether implementer has every method of the generic interface candidate with as many
-// parameters and results, and the same variadic ending. Some instantiation may then be what implementer implements,
-// so its names are left to that interface: a finding there could be a rename that breaks the implementation, and
-// silence on a near miss costs only a finding.
-func implementsInShape(implementer types.Type, candidate *types.Interface) bool {
-	for index := range candidate.NumMethods() {
-		wanted := candidate.Method(index)
-		object, _, _ := types.LookupFieldOrMethod(implementer, true, wanted.Pkg(), wanted.Name())
-		found, isFunction := object.(*types.Func)
-		if !isFunction {
-			return false
-		}
-		if found.Signature().Params().Len() != wanted.Signature().Params().Len() ||
-			found.Signature().Results().Len() != wanted.Signature().Results().Len() ||
-			found.Signature().Variadic() != wanted.Signature().Variadic() {
-			return false
-		}
-	}
-	return true
-}
-
-// implementerOf is the type whose method set holds method: an interface type for a method an interface declares,
-// and otherwise a pointer to the receiver's type, whose method set holds both value and pointer methods.
-func implementerOf(method *types.Func) types.Type {
-	receiverType := method.Signature().Recv().Type()
-	if pointer, isPointer := types.Unalias(receiverType).(*types.Pointer); isPointer {
-		receiverType = pointer.Elem()
-	}
-	if types.IsInterface(receiverType) {
-		return receiverType
-	}
-	return types.NewPointer(receiverType)
 }
