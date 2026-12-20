@@ -213,6 +213,11 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	slices.SortFunc(standing, func(first standingWorktree, second standingWorktree) int {
 		return first.lastActive.Compare(second.lastActive)
 	})
+	// Said once before the first, when any has stood idle: each removal can take minutes, and a hand waiting on a make
+	// that says nothing would read them as a hang.
+	if slices.ContainsFunc(standing, func(worktree standingWorktree) bool { return worktree.idle }) {
+		fmt.Fprintf(streams.Errors, "steward: retiring up to %d landed idle worktrees first\n", worktreeRetiredAtMost)
+	}
 	left := []standingWorktree{}
 	retired := 0
 	for _, worktree := range standing {

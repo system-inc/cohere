@@ -126,6 +126,10 @@ func TestAMakeRetiresAtMostThreeWorktreesTheOldestFirst(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
+	// Said before the first removal, so a hand waiting minutes on the make doesn't read it as a hang.
+	if !strings.Contains(standardError, "steward: retiring up to 3 landed idle worktrees first\n") {
+		test.Errorf("the make doesn't say it is retiring before it does:\n%s", standardError)
+	}
 	for index, name := range names {
 		fixture.standsAfter(name, index >= 3, standardError)
 	}
@@ -266,4 +270,107 @@ func TestAWorktreeStewardRanInIsNotRetiredAsIdle(test *testing.T) {
 		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
 	}
 	fixture.standsAfter("reading", true, standardError)
+}
+
+// Retiring never takes work (#07h4w8g). Each worktree here is idle, holds no commit of its own but a merge, and is kept
+// on disk by a make: one with a tracked file changed and one with a file git doesn't track, which the retiring's own
+// status read passes by; one whose copied submodule checkout holds a change, which that read leaves out and only
+// retireWorktree's check sees; one whose copied submodule checkout holds a commit on its detached head that no ref
+// holds, which git's own removal would pass; and one whose only commit is a merge holding a conflict's resolution,
+// which has no patch id for origin/main to hold.
+//
+// The first three are each kept by three guards: the retiring's status read, retireWorktree's check, and git's own
+// `worktree remove`, run without `--force` for the worktree and for its copied submodule, which refuses a checkout with
+// a file changed or untracked. Losing any of them takes all three failing, so one guard dropped alone leaves this test
+// green, and the three dropped together turn it red. Stubbing git's refusal out to pin each guard alone would test a
+// git that doesn't exist.
+func TestRetiringNeverTakesAWorktreeHoldingWork(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	fixture.commit(fixture.repository, "later.txt")
+	fixture.land()
+	fixture.makeNamedWorktrees("changed", "untracked", "merged")
+	for _, name := range []string{"copied", "forked"} {
+		if _, standardError, code := fixture.namedWorktree(fixture.repository, name, withTypeScriptFlag); code != 0 {
+			test.Fatalf("making the worktree %s exited %d:\n%s", name, code, standardError)
+		}
+	}
+	writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("changed"), "base.txt"), "changed\n")
+	writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("untracked"), "draft.txt"), "work in progress\n")
+	writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath("copied"), "library", "first.txt"),
+		"changed in the fork\n")
+	fixture.commit(filepath.Join(fixture.namedWorktreePath("forked"), "library"), "fork.txt")
+	// A merge of two landed commits whose tree is neither's, as a conflict's resolution leaves it, made with git's
+	// plumbing and checked out by moving the head onto it: the index already holds its tree, so the worktree is clean.
+	merged := fixture.namedWorktreePath("merged")
+	writeFixtureFile(test, filepath.Join(merged, "resolution.txt"), "the conflict, resolved\n")
+	fixture.git(merged, "add", "resolution.txt")
+	merge := fixture.git(merged, "commit-tree", fixture.git(merged, "write-tree"), "-p", "HEAD", "-p", "HEAD~1", "-m",
+		fixtureSubject("merge holding a resolution"))
+	fixture.git(merged, "update-ref", "--no-deref", "HEAD", merge)
+	names := []string{"changed", "untracked", "copied", "forked", "merged"}
+	for _, name := range names {
+		fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
+	}
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "new")
+	if code != 0 {
+		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
+	}
+	for _, name := range names {
+		fixture.standsAfter(name, true, standardError)
+	}
+}
+
+// remove refuses a worktree whose copied submodule checkout holds a commit on its detached head that no branch, remote
+// branch or tag of the submodule's repository holds, naming it (#07h4w8g): git's own removal passes such a checkout,
+// and the commit would be left reachable from nothing. The worktree and its copy stay as they were.
+func TestRemoveRefusesACopiedSubmoduleHoldingAnUnpushedCommit(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	fixture.withOrigin()
+	path := fixture.namedWorktreePath("tools")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
+		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+	}
+	fixture.commit(filepath.Join(path, "library"), "fork.txt")
+	forked := fixture.git(filepath.Join(path, "library"), "rev-parse", "HEAD")
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "tools")
+	if code != 2 || !strings.Contains(standardError, "holds commits no branch, remote branch or tag holds") ||
+		!strings.Contains(standardError, "add fork.txt") {
+		test.Errorf("removing a worktree whose copy holds an unpushed commit exited %d, want 2 naming it:\n%s", code,
+			standardError)
+	}
+	fixture.standsAfter("tools", true, standardError)
+	fixture.copiedAt(path, library, forked)
+}
+
+// A clean copied submodule checkout at its pin holds no work, though no ref of the submodule's repository holds the pin
+// (#07h4w8g): submoduleHoldsPin fetches a pin by its hash, under no ref. Here the pin is a commit made in that
+// repository under no ref at all, and the worktree, idle, is retired.
+func TestRetiringTakesACleanCopyAtAPinNoRefHolds(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	fixture.withOrigin()
+	pin := fixture.git(library, "commit-tree", fixture.git(library, "rev-parse", "HEAD^{tree}"), "-p", "HEAD", "-m",
+		"a pin under no ref")
+	if holders := fixture.git(library, "for-each-ref", "--contains", pin); holders != "" {
+		test.Fatalf("a ref holds the pin %s, so this shows nothing:\n%s", pin, holders)
+	}
+	fixture.git(fixture.repository, "update-index", "--cacheinfo", "160000,"+pin+",library")
+	fixture.git(fixture.repository, "commit", "-q", "-m", "pin library under no ref")
+	fixture.land()
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "pinned", withTypeScriptFlag); code != 0 {
+		test.Fatalf("making the worktree pinned exited %d:\n%s", code, standardError)
+	}
+	fixture.copiedAt(fixture.namedWorktreePath("pinned"), library, pin)
+	fixture.ageWorktree(fixture.namedWorktreePath("pinned"), 3*time.Hour)
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "new")
+	if code != 0 {
+		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
+	}
+	fixture.standsAfter("pinned", false, standardError)
 }

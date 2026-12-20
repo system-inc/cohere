@@ -378,9 +378,10 @@ func unlandedCommits(path string, base string) (string, error) {
 }
 
 // checkCopiedSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
-// copied submodule checkout (copySubmodules) holds changes or untracked files: the status above leaves submodules out,
-// and a move would carry the submodule to a new pin under them, a removal would take them. Read before anything moves,
-// so a refusal changes nothing. A nonzero code is the exit code of a refusal or a failure it has said.
+// copied submodule checkout (copySubmodules) holds changes or untracked files, or commits no ref holds: the status
+// above leaves submodules out, and a move would carry the submodule to a new pin under them, a removal would take
+// them. Read before anything moves, so a refusal changes nothing. A nonzero code is the exit code of a refusal or a
+// failure it has said.
 func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing string) int {
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
@@ -419,6 +420,24 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 				doing,
 				changes,
 			)
+			return 2
+		}
+		// A commit made in the copy, on its detached head and never pushed, reads clean to both status reads, and git's
+		// own `worktree remove` passes it, so a removal would leave it reachable from nothing. The copy's repository is
+		// the one in the checkout of main's git directory, so its branches, remote branches and tags are every place
+		// such a commit could be kept. The pin is left out too: submoduleHoldsPin fetches a pin by its hash, under no
+		// ref, and a copy at its pin holds nothing of its own.
+		unpushed, gitOutputError := gitOutput(directory, "log", "--oneline", "HEAD", "--not", link.Pin, "--branches",
+			"--remotes", "--tags")
+		if gitOutputError != nil {
+			fmt.Fprintf(streams.Errors, "steward: reading %s's commits no branch holds: %v\n", directory,
+				gitOutputError)
+			return 1
+		}
+		if unpushed != "" {
+			fmt.Fprintf(streams.Errors, "steward: %s's submodule %s holds commits no branch, remote branch or tag "+
+				"holds, so it is not %s it; push them to a branch of the submodule's origin, or keep them on a "+
+				"branch:\n%s\n", path, link.Path, doing, unpushed)
 			return 2
 		}
 	}
