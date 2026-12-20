@@ -10,8 +10,8 @@ func getFunctionArgumentsText(node *estree.Node, walk valueRootWalk) string {
 	return estree.TrimJavaScript(
 		sliceJavaScript(
 			getValueRoot(walk).String("text"),
-			intProperty(node.Child("group").Child("open"), "sourceIndex")+1,
-			intProperty(node.Child("group").Child("close"), "sourceIndex"),
+			integerProperty(node.Child("group").Child("open"), "sourceIndex")+1,
+			integerProperty(node.Child("group").Child("close"), "sourceIndex"),
 		),
 	)
 }

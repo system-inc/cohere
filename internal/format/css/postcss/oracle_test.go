@@ -322,9 +322,9 @@ func dumpParseValue(value estree.Value, offsets func(int) int) json_value.Value 
 			end, hasEnd := source["end"].(estree.Record)
 			wantRange := [2]int{0, 0}
 			if start != nil && hasEnd {
-				startOffset, startIsInt := start["offset"].(estree.Integer)
-				endOffset, endIsInt := end["offset"].(estree.Integer)
-				if !startIsInt || !endIsInt {
+				startOffset, startIsInteger := start["offset"].(estree.Integer)
+				endOffset, endIsInteger := end["offset"].(estree.Integer)
+				if !startIsInteger || !endIsInteger {
 					result["range"] = jsonString(fmt.Sprintf(
 						"source offsets %#v and %#v are not both ints",
 						start["offset"],
@@ -352,7 +352,7 @@ func dumpParseValue(value estree.Value, offsets func(int) int) json_value.Value 
 		result := json_value.Object{}
 		for key, each := range typed {
 			if key == "offset" {
-				if offset, isInt := each.(estree.Integer); isInt {
+				if offset, isInteger := each.(estree.Integer); isInteger {
 					result[key] = jsonInteger(offsets(int(offset)))
 					continue
 				}

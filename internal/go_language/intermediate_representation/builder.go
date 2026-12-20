@@ -71,7 +71,7 @@ var (
 	tBool       = types.Typ[types.Bool]
 	tByte       = types.Typ[types.Byte]
 	tRune       = types.Universe.Lookup("rune").Type() // prints as "rune" (Typ[Rune] is same as Int32)
-	tInt        = types.Typ[types.Int]
+	tInteger    = types.Typ[types.Int]
 	tInvalid    = types.Typ[types.Invalid]
 	tString     = types.Typ[types.String]
 	tUntypedNil = types.Typ[types.UntypedNil]
@@ -79,15 +79,15 @@ var (
 	tDeferStack = types.NewPointer(typeutil.NewDeferStack())
 
 	varOk    = newVariable("ok", tBool)
-	varIndex = newVariable("index", tInt)
+	varIndex = newVariable("index", tInteger)
 
-	vOne      = intConstant(1, nil)
+	vOne      = integerConstant(1, nil)
 	vTrue     = NewConstant(constant.MakeBool(true), tBool, nil)
 	vNoReturn = NewConstant(constant.MakeString("noreturn"), tString, nil)
 
-	jReady        = intConstant(0, nil)  // range-over-func jump is ready
-	jBusy         = intConstant(-1, nil) // range-over-func jump is busy
-	jDone         = intConstant(-2, nil) // range-over-func jump is done
+	jReady        = integerConstant(0, nil)  // range-over-func jump is ready
+	jBusy         = integerConstant(-1, nil) // range-over-func jump is busy
+	jDone         = integerConstant(-2, nil) // range-over-func jump is done
 	jDroppedPanic = stringConstant("iterator call did not preserve panic", nil)
 	jLateYield    = stringConstant("yield function called after range loop exit", nil)
 
@@ -396,7 +396,7 @@ func (packageBuilder *builder) buildYieldFunction(function *Function) {
 			//     jump = id
 			//     return false
 			function.currentBlock = lb._goto
-			id := intConstant(exit.id, exit.source)
+			id := integerConstant(exit.id, exit.source)
 			storeVariable(function, function.jump, id, exit.source)
 			vFalse := NewConstant(constant.MakeBool(false), tBool, exit.source)
 			function.emit(&Return{Results: []Value{vFalse}}, exit.source)

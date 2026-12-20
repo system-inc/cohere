@@ -127,8 +127,8 @@ func numberProperty(node *estree.Node, key string) (int, bool) {
 	return toNumber(node.Get(key))
 }
 
-// intProperty is node[key] as a number, 0 when it is not one.
-func intProperty(node *estree.Node, key string) int {
+// integerProperty is node[key] as a number, 0 when it is not one.
+func integerProperty(node *estree.Node, key string) int {
 	number, _ := numberProperty(node, key)
 	return number
 }

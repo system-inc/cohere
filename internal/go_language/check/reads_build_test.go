@@ -451,14 +451,14 @@ func TestEachLookupKindIsAskedAgainOfTheBuild(test *testing.T) {
 			name: "no deprecation of an instance's field, which has no objectpath",
 			lookup: func(test *testing.T, host verdictWorld) build_reads.Lookup {
 				return build_reads.Lookup{Query: build_reads.QueryDeprecated, Path: verdictPlatform,
-					Subject: boxIntField(test, host)}
+					Subject: boxIntegerField(test, host)}
 			},
 		},
 		{
 			name: "a deprecation of an instance's field, which no build can hold",
 			lookup: func(test *testing.T, host verdictWorld) build_reads.Lookup {
 				return build_reads.Lookup{Query: build_reads.QueryDeprecated, Path: verdictPlatform,
-					Subject: boxIntField(test, host), Found: true, Text: "use Other"}
+					Subject: boxIntegerField(test, host), Found: true, Text: "use Other"}
 			},
 			want: "D lookup Deprecated " + verdictPlatform + ": the subject has no objectpath",
 		},
@@ -483,9 +483,9 @@ func TestEachLookupKindIsAskedAgainOfTheBuild(test *testing.T) {
 	}
 }
 
-// boxIntField is the field Held of platform's Box instantiated with int, a field of an instance, which has no
+// boxIntegerField is the field Held of platform's Box instantiated with int, a field of an instance, which has no
 // objectpath, as a key of a composite literal of the instance names it.
-func boxIntField(test *testing.T, host verdictWorld) types.Object {
+func boxIntegerField(test *testing.T, host verdictWorld) types.Object {
 	test.Helper()
 
 	instance, instanceError := types.Instantiate(nil, host.platform.Scope().Lookup("Box").Type(),

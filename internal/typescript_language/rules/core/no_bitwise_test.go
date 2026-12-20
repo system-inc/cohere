@@ -222,11 +222,11 @@ func TestNoBitwiseFires(test *testing.T) {
 	}
 }
 
-// TestNoBitwiseInt32HintEdges pins the exemption's boundaries, every row measured upstream.
+// TestNoBitwiseInteger32HintEdges pins the exemption's boundaries, every row measured upstream.
 //
 // The corpus writes exactly two `int32Hint` cases, `a|0` on and `a|0` with allow, so nothing in it
 // separates "the right operand is the literal zero" from any looser reading. These do.
-func TestNoBitwiseInt32HintEdges(test *testing.T) {
+func TestNoBitwiseInteger32HintEdges(test *testing.T) {
 	test.Parallel()
 	const hintOn = `{"int32Hint":true}`
 	cases := []noBitwiseCase{
@@ -364,8 +364,8 @@ func TestNoBitwiseDecoderAcceptsTheShapesTheConfigLayerDelivers(test *testing.T)
 			if decodeNoBitwiseOptionsError != nil {
 				test.Fatalf("the decoder refused %s: %v", testCase.raw, decodeNoBitwiseOptionsError)
 			}
-			if decoded.Int32Hint != testCase.wantHint {
-				test.Errorf("int32Hint: expected %v, got %v", testCase.wantHint, decoded.Int32Hint)
+			if decoded.Integer32Hint != testCase.wantHint {
+				test.Errorf("int32Hint: expected %v, got %v", testCase.wantHint, decoded.Integer32Hint)
 			}
 			if strings.Join(decoded.Allow, ",") != strings.Join(testCase.wantAllow, ",") {
 				test.Errorf("allow: expected %v, got %v", testCase.wantAllow, decoded.Allow)

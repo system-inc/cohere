@@ -261,7 +261,7 @@ func (writer *jsonWriter) key(first *bool, name string) {
 
 func (writer *jsonWriter) text(text string) { writeJsonString(&writer.builder, stringToUnits(text)) }
 
-func (writer *jsonWriter) ints(values []int) {
+func (writer *jsonWriter) integers(values []int) {
 	if values == nil {
 		writer.raw("null")
 		return
@@ -326,7 +326,7 @@ func (writer *jsonWriter) node(node *Node) {
 	writer.text(node.Class)
 	if node.Range != nil {
 		writer.key(&first, "range")
-		writer.ints(node.Range)
+		writer.integers(node.Range)
 	}
 	if node.SourceToken != nil {
 		writer.key(&first, "srcToken")
@@ -426,7 +426,7 @@ func (writer *jsonWriter) errors(errors []*YamlError) {
 		writer.key(&first, "message")
 		writer.text(yamlError.Message)
 		writer.key(&first, "pos")
-		writer.ints(yamlError.Position[:])
+		writer.integers(yamlError.Position[:])
 		writer.builder.WriteByte('}')
 	}
 	writer.builder.WriteByte(']')
@@ -438,7 +438,7 @@ func (writer *jsonWriter) document(document *Document) {
 	writer.key(&first, "contents")
 	writer.node(document.Contents)
 	writer.key(&first, "range")
-	writer.ints(document.Range)
+	writer.integers(document.Range)
 	writer.key(&first, "comment")
 	writer.nullableText(document.Comment)
 	writer.key(&first, "commentBefore")

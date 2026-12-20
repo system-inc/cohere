@@ -287,7 +287,7 @@ func knownSliceLength(
 ) (length int, unreadable *intermediate_representation.Allocation) {
 	constantOf := func(bound intermediate_representation.Value) int {
 		if known, isConstant := bound.(*intermediate_representation.Constant); isConstant {
-			return int(known.Int64())
+			return int(known.Integer64())
 		}
 		return -1
 	}

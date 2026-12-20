@@ -51,18 +51,18 @@ func (packageBuilder *builder) rangeIndexed(
 		// elimination if x is pure, static unrolling, etc.
 		// Ranging over a nil *array may have >0 iterations.
 		// We still generate code for x, in case it has effects.
-		length = intConstant(array.Len(), nil)
+		length = integerConstant(array.Len(), nil)
 	} else {
 		// length = len(x).
 		var call Call
 		call.Call.Value = makeLength(x.Type())
 		call.Call.Arguments = []Value{x}
-		call.setType(tInt)
+		call.setType(tInteger)
 		length = function.emit(&call, source)
 	}
 
-	index := emitLocal(function, tInt, source, "rangeindex")
-	emitStore(function, index, intConstant(-1, nil), source)
+	index := emitLocal(function, tInteger, source, "rangeindex")
+	emitStore(function, index, integerConstant(-1, nil), source)
 
 	loop = function.newBasicBlock("rangeindex.loop")
 	loop.RangeIndexLoop = true
@@ -74,7 +74,7 @@ func (packageBuilder *builder) rangeIndexed(
 		X:        emitLoad(function, index, source),
 		Y:        vOne,
 	}
-	incr.setType(tInt)
+	incr.setType(tInteger)
 	emitStore(function, index, function.emit(incr, source), source)
 
 	body := function.newBasicBlock("rangeindex.body")
@@ -155,7 +155,7 @@ func (packageBuilder *builder) rangeIter(
 		ak, av = mapping.Key(), mapping.Elem()
 	} else {
 		isString = true
-		ak, av = tInt, tRune
+		ak, av = tInteger, tRune
 	}
 	if tk == nil {
 		ak = tInvalid
@@ -256,12 +256,12 @@ func (packageBuilder *builder) rangeChannel(
 	return
 }
 
-// rangeInt emits to fn the header for a range loop with an integer operand.
+// rangeInteger emits to fn the header for a range loop with an integer operand.
 // tk is the key value's type, or nil if the `value` result is not wanted.
 // pos is the position of the "for" token.
 //
 // Mutates: function gains the loop header's blocks, and its current block moves into the body
-func (packageBuilder *builder) rangeInt(
+func (packageBuilder *builder) rangeInteger(
 	function *Function,
 	x Value,
 	tk types.Type,
@@ -281,7 +281,7 @@ func (packageBuilder *builder) rangeInt(
 
 	limit := x
 	if basic, ok := x.Type().(*types.Basic); ok && basic.Info()&types.IsUntyped != 0 {
-		limit = emitConv(function, x, tInt, source)
+		limit = emitConv(function, x, tInteger, source)
 	}
 
 	counterType := limit.Type()
@@ -304,7 +304,7 @@ func (packageBuilder *builder) rangeInt(
 	incr := &BinaryOperation{
 		Operator: token.ADD,
 		X:        emitLoad(function, iter, source),
-		Y:        emitConv(function, intConstant(1, source), counterType, source),
+		Y:        emitConv(function, integerConstant(1, source), counterType, source),
 	}
 	incr.setType(counterType)
 	emitStore(function, iter, function.emit(incr, source), source)
@@ -395,7 +395,7 @@ func (packageBuilder *builder) rangeStatement(
 			key, value, loop, done = packageBuilder.rangeIter(function, x, tk, tv, source)
 
 		case rt.Info()&types.IsInteger != 0:
-			key, loop, done = packageBuilder.rangeInt(function, x, tk, source)
+			key, loop, done = packageBuilder.rangeInteger(function, x, tk, source)
 
 		default:
 			// Invariant: go/types accepts ranging over a basic type only for strings and integers.
@@ -575,7 +575,7 @@ func (packageBuilder *builder) rangeFunction(function *Function, x Value, rng *a
 
 	anonymousIndex := len(function.AnonymousFunctions)
 
-	jump := newVariable(fmt.Sprintf("jump$%d", anonymousIndex+1), tInt)
+	jump := newVariable(fmt.Sprintf("jump$%d", anonymousIndex+1), tInteger)
 	emitLocalVariable(function, jump, nil) // zero value is jReady
 
 	xsig, isSignature := core_type.Of(x.Type()).(*types.Signature)
@@ -694,7 +694,7 @@ func (packageBuilder *builder) buildYieldResume(function *Function, jump *types.
 	for _, exit := range exits {
 		body := function.newBasicBlock(fmt.Sprintf("rangefunc.resume.exit.%d", exit.id))
 		bodies = append(bodies, body)
-		id := intConstant(exit.id, nil)
+		id := integerConstant(exit.id, nil)
 		conditions = append(conditions, id)
 
 		function.currentBlock = body

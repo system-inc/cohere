@@ -8,7 +8,7 @@ package intermediate_representation
 
 import "go/types"
 
-var lenResults = types.NewTuple(anonymousVariable(tInt))
+var lenResults = types.NewTuple(anonymousVariable(tInteger))
 
 // makeLength returns the len builtin specialized to type func(T)int.
 func makeLength(operandType types.Type) *Builtin {

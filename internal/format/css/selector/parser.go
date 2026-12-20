@@ -464,7 +464,7 @@ func (parser *parser) splitWord(namespace namespacePrefix, firstCallback func(fi
 	if len(interpolations) > 0 {
 		filtered := []int{}
 		for _, hashIndex := range hasId {
-			if !containsInt(interpolations, hashIndex) {
+			if !containsInteger(interpolations, hashIndex) {
 				filtered = append(filtered, hashIndex)
 			}
 		}
@@ -487,7 +487,7 @@ func (parser *parser) splitWord(namespace namespacePrefix, firstCallback func(fi
 		nodeSource := source(currToken.at(2), currToken.at(3)+ind, currToken.at(4), currToken.at(3)+index-1)
 		position, hasPosition := currToken.loose(6)
 		var node *estree.Node
-		if containsInt(hasClass, ind) {
+		if containsInteger(hasClass, ind) {
 			node = newSelectorNode(typeClass,
 				[]estree.Property{
 					{Key: "value", Value: estree.String(unitsToWtf8(value[1:]))},
@@ -495,7 +495,7 @@ func (parser *parser) splitWord(namespace namespacePrefix, firstCallback func(fi
 					{Key: "sourceIndex", Value: estree.Integer(position + indices[indexIndex])},
 				},
 			)
-		} else if containsInt(hasId, ind) {
+		} else if containsInteger(hasId, ind) {
 			node = newSelectorNode(typeId,
 				[]estree.Property{
 					{Key: "value", Value: estree.String(unitsToWtf8(value[1:]))},
@@ -766,7 +766,7 @@ func sortAscending(list []int) []int {
 	return list
 }
 
-func containsInt(list []int, value int) bool {
+func containsInteger(list []int, value int) bool {
 	for _, each := range list {
 		if each == value {
 			return true

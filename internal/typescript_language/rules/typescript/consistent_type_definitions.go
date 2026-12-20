@@ -357,7 +357,9 @@ func consistentTypeDefinitionsInterfaceFixes(ruleContext rule.Context, node *ast
 		consistentTypeDefinitionsHasModifier(node, ast.KindExportKeyword) {
 		nameText := node.Name().Text()
 		fixes = append(fixes,
-			rule.RemoveRange(core.NewTextRange(statement.Pos(), *consistentTypeDefinitionsIntPointer(keyword.Pos()))),
+			rule.RemoveRange(
+				core.NewTextRange(statement.Pos(), *consistentTypeDefinitionsIntegerPointer(keyword.Pos())),
+			),
 			rule.Fix{
 				Range: core.NewTextRange(bodyEnd, bodyEnd),
 				Text:  "\nexport default " + nameText,
@@ -387,8 +389,8 @@ func consistentTypeDefinitionsUnwrapParentheses(node *ast.Node) *ast.Node {
 	return current
 }
 
-// consistentTypeDefinitionsIntPointer is a small helper so a computed int can be taken by address inline.
-func consistentTypeDefinitionsIntPointer(value int) *int { return new(value) }
+// consistentTypeDefinitionsIntegerPointer is a small helper so a computed int can be taken by address inline.
+func consistentTypeDefinitionsIntegerPointer(value int) *int { return new(value) }
 
 // consistentTypeDefinitionsHeritageTypes returns the types an interface extends, in source order.
 func consistentTypeDefinitionsHeritageTypes(declaration *ast.InterfaceDeclaration) []*ast.Node {

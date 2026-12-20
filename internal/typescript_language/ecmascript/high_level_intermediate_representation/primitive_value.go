@@ -31,12 +31,12 @@ type PrimitiveNumber string
 // text, without the quotes. A method call's property name lowers to one as well.
 type PrimitiveString string
 
-// PrimitiveBigInt is a bigint literal, held as its source text, the `n` suffix included.
-type PrimitiveBigInt string
+// PrimitiveBigInteger is a bigint literal, held as its source text, the `n` suffix included.
+type PrimitiveBigInteger string
 
-func (PrimitiveNull) primitiveValue()      {}
-func (PrimitiveUndefined) primitiveValue() {}
-func (PrimitiveBoolean) primitiveValue()   {}
-func (PrimitiveNumber) primitiveValue()    {}
-func (PrimitiveString) primitiveValue()    {}
-func (PrimitiveBigInt) primitiveValue()    {}
+func (PrimitiveNull) primitiveValue()       {}
+func (PrimitiveUndefined) primitiveValue()  {}
+func (PrimitiveBoolean) primitiveValue()    {}
+func (PrimitiveNumber) primitiveValue()     {}
+func (PrimitiveString) primitiveValue()     {}
+func (PrimitiveBigInteger) primitiveValue() {}

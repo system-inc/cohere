@@ -524,7 +524,7 @@ func readNumber(lexer *lexer, start int, firstCode int) *token {
 		))
 	}
 
-	kind := tokenKindInt
+	kind := tokenKindInteger
 	if isFloat {
 		kind = tokenKindFloat
 	}

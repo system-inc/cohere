@@ -1,4 +1,4 @@
-package string_int_conv
+package string_integer_conv
 
 import (
 	"fmt"
@@ -47,7 +47,7 @@ func computeTermSetOf(candidate types.Type, seen map[types.Type]*termSet) (*term
 	if candidate == nil {
 		// Invariant: every type the checker records for a constraint, an embedded type or a union's term is set, an
 		// invalid one as types.Typ[types.Invalid]; the original panics here too.
-		panic("string_int_conv: a term set of a nil type")
+		panic("string_integer_conv: a term set of a nil type")
 	}
 	if remembered, isSeen := seen[candidate]; isSeen {
 		// Kept for fidelity, and no fixture reaches it: the checker refuses a constraint that embeds itself, so a
@@ -112,7 +112,7 @@ func computeTermSetOf(candidate types.Type, seen map[types.Type]*termSet) (*term
 		}
 	case *types.TypeParam:
 		// Invariant: a type's underlying type is never a type parameter; the original panics here too.
-		panic("string_int_conv: a type parameter as an underlying type")
+		panic("string_integer_conv: a type parameter as an underlying type")
 	default:
 		// Any other type's term set is the one term of the type itself, and an invalid type's is empty.
 		if underlying != types.Typ[types.Invalid] {
