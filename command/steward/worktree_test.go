@@ -135,7 +135,7 @@ func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleCopiedAtItsPin(test *testing
 	origin := fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
 
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.worktree("a"), "tools")
+	standardOutput, standardError, code := fixture.namedWorktree(fixture.worktree("a"), "tools", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
@@ -170,7 +170,7 @@ func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *te
 	fixture.commit(fixture.repository, "changing.txt")
 	origin := fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 	// A time no write could give it by accident.
@@ -189,7 +189,7 @@ func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *te
 	fixture.git(fixture.repository, "add", "changing.txt")
 	fixture.git(fixture.repository, "commit", "-q", "-m", "change changing.txt")
 	fixture.land()
-	standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	standardOutput, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("moving the worktree exited %d:\n%s", code, standardError)
 	}
@@ -447,7 +447,7 @@ func TestAWorktreeCopiesItsPinWhateverTheCheckoutOfMainHolds(test *testing.T) {
 	held := fixture.git(library, "rev-parse", "HEAD")
 	path := fixture.namedWorktreePath("tools")
 
-	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
@@ -469,7 +469,7 @@ func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
 	library, upstream := fixture.pinLibraryFrom()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 	held := fixture.git(library, "rev-parse", "HEAD")
@@ -489,7 +489,7 @@ func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
 		test.Fatalf("the checkout of main's library already holds %s, so this shows no fetch", pin)
 	}
 
-	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("moving the worktree across the pin exited %d:\n%s", code, standardError)
 	}
@@ -530,7 +530,7 @@ func TestAWorktreeCopiesASubmoduleTheCheckoutOfMainHoldsAtAnotherPath(test *test
 	moved := fixture.git(clone, "rev-parse", "HEAD")
 	path := fixture.namedWorktreePath("tools")
 
-	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("making a worktree whose commit moved its submodule exited %d:\n%s", code, standardError)
 	}
@@ -568,7 +568,7 @@ func TestAMoveReplacesASubmoduleSymlinkWithACopiedCheckout(test *testing.T) {
 	library := fixture.pinLibrary()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 	copied := filepath.Join(path, "library")
@@ -579,7 +579,7 @@ func TestAMoveReplacesASubmoduleSymlinkWithACopiedCheckout(test *testing.T) {
 	fixture.commit(fixture.repository, "later.txt")
 	fixture.land()
 
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("moving a worktree whose submodule is a symlink exited %d:\n%s", code, standardError)
 	}
 	fixture.copiedAt(path, library, fixture.git(path, "rev-parse", "HEAD:library"))
@@ -598,7 +598,7 @@ func TestAMoveRefusesACopiedSubmoduleHoldingWork(test *testing.T) {
 	fixture.pinLibrary()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 	before := fixture.git(path, "rev-parse", "HEAD")
@@ -609,7 +609,7 @@ func TestAMoveRefusesACopiedSubmoduleHoldingWork(test *testing.T) {
 	fixture.commit(fixture.repository, "later.txt")
 	fixture.land()
 
-	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 2 ||
 		!strings.Contains(standardError, "notes.txt") ||
 		!strings.Contains(standardError, "submodule library") {
@@ -736,7 +736,7 @@ func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 	library := fixture.pinLibrary()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 
@@ -777,7 +777,7 @@ func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 	library := fixture.pinLibrary()
 	fixture.withOrigin()
 	path := fixture.namedWorktreePath("tools")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools"); code != 0 {
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag); code != 0 {
 		test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
 	}
 	refusedInPlace := func(named string) {

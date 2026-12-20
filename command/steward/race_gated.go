@@ -54,6 +54,11 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
 				},
 				{
+					test: "TestTwoHandsMakingOnePinAtOnceShareOneCheckout",
+					reason: "its name says it runs code at once: two steward worktree processes make one shared " +
+						"checkout side by side (worktree_shared_test.go)",
+				},
+				{
 					test:   "TestALandAndAFillNeverWaitOnAFullPool",
 					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
 				},

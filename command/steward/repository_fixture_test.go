@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,8 @@ type repositoryFixture struct {
 	repository  string
 	log         string
 	environment []string
+	// shared is the folder steward worktree keeps its shared submodule checkouts in (sharedSubmodulesVariable).
+	shared string
 }
 
 func newRepositoryFixture(test *testing.T) *repositoryFixture {
@@ -41,10 +44,13 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 		test.Fatal(writeError)
 	}
 	home := privatePool(test)
+	fixture.shared = writableAtCleanup(test, test.TempDir())
 	fixture.environment = append(
 		outsideThePool(os.Environ()),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		homeVariable+"="+home,
+		// The shared submodule checkouts steward worktree links (#51bjpvt), the test's own, never the user cache's.
+		sharedSubmodulesVariable+"="+fixture.shared,
 		tokensVariable+"=2",
 		"GIT_AUTHOR_NAME=test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
@@ -104,4 +110,26 @@ func (fixture *repositoryFixture) commitOn(directory string, files map[string]st
 		fixture.git(directory, "add", name)
 	}
 	fixture.git(directory, "commit", "-q", "-m", subject+" (#"+fixtureTask+")")
+}
+
+// writableAtCleanup gives every folder and file under folder its owner's write permission back when the test ends,
+// before the temporary folder holding it is removed: steward worktree makes its shared submodule checkouts read-only,
+// which the removal would otherwise be refused. It returns folder.
+func writableAtCleanup(test *testing.T, folder string) string {
+	test.Cleanup(func() {
+		walkError := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, walkError error) error {
+			if walkError != nil || entry.Type()&fs.ModeSymlink != 0 {
+				return walkError
+			}
+			information, informationError := entry.Info()
+			if informationError != nil {
+				return informationError
+			}
+			return os.Chmod(path, information.Mode().Perm()|0o200)
+		})
+		if walkError != nil {
+			test.Errorf("giving the shared submodule checkouts their write permission back: %v", walkError)
+		}
+	})
+	return folder
 }
