@@ -43,8 +43,8 @@ func removeUnderscores(text []uint16) []uint16 {
 	return result
 }
 
-// yaml11IntResolve is int.js's intResolve. intAsBigInt is never set on this path.
-func yaml11IntResolve(value []uint16, offset int, radix int) float64 {
+// yaml11IntegerResolve is int.js's intResolve. intAsBigInt is never set on this path.
+func yaml11IntegerResolve(value []uint16, offset int, radix int) float64 {
 	sign := characterAt(value, 0)
 	digitsOffset := offset
 	if sign == '-' || sign == '+' {
@@ -58,42 +58,42 @@ func yaml11IntResolve(value []uint16, offset int, radix int) float64 {
 	return number
 }
 
-var yaml11IntBinTag = &Tag{
+var yaml11IntegerBinTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "BIN",
 	Test:    regexp.MustCompile(`^[-+]?0b[0-1_]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(yaml11IntResolve(value, 2, 2)), nil
+		return nil, ScalarNumber(yaml11IntegerResolve(value, 2, 2)), nil
 	},
 }
 
-var yaml11IntOctTag = &Tag{
+var yaml11IntegerOctTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "OCT",
 	Test:    regexp.MustCompile(`^[-+]?0[0-7_]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(yaml11IntResolve(value, 1, 8)), nil
+		return nil, ScalarNumber(yaml11IntegerResolve(value, 1, 8)), nil
 	},
 }
 
-var yaml11IntTag = &Tag{
+var yaml11IntegerTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Test:    regexp.MustCompile(`^[-+]?[0-9][0-9_]*$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(yaml11IntResolve(value, 0, 10)), nil
+		return nil, ScalarNumber(yaml11IntegerResolve(value, 0, 10)), nil
 	},
 }
 
-var yaml11IntHexTag = &Tag{
+var yaml11IntegerHexTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "HEX",
 	Test:    regexp.MustCompile(`^[-+]?0x[0-9a-fA-F_]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(yaml11IntResolve(value, 2, 16)), nil
+		return nil, ScalarNumber(yaml11IntegerResolve(value, 2, 16)), nil
 	},
 }
 
@@ -417,7 +417,7 @@ func parseSexagesimal(text []uint16) float64 {
 	return result
 }
 
-var intTimeTag = &Tag{
+var integerTimeTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "TIME",
@@ -561,10 +561,10 @@ var yaml11Schema = []*Tag{
 	nullTag,
 	trueTag,
 	falseTag,
-	yaml11IntBinTag,
-	yaml11IntOctTag,
-	yaml11IntTag,
-	yaml11IntHexTag,
+	yaml11IntegerBinTag,
+	yaml11IntegerOctTag,
+	yaml11IntegerTag,
+	yaml11IntegerHexTag,
 	yaml11FloatNaNTag,
 	yaml11FloatExpTag,
 	yaml11FloatTag,
@@ -573,7 +573,7 @@ var yaml11Schema = []*Tag{
 	omapTag,
 	pairsTag,
 	setTag,
-	intTimeTag,
+	integerTimeTag,
 	floatTimeTag,
 	timestampTag,
 }

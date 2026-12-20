@@ -181,7 +181,7 @@ func walkingFind(vocabulary *Vocabulary, name string) (Finding, bool) {
 			}
 			continue
 		}
-		if !endsWithCapitalized(name, entry.Abbreviation) {
+		if !endsWithCapitalized(name, entry.Abbreviation) || vocabulary.allowedSegmentHolds(name, entry.Abbreviation) {
 			continue
 		}
 		return suffixFinding(entry, name, Capitalize(entry.Abbreviation)), true

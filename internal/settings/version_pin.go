@@ -227,7 +227,7 @@ func compareVersions(left semanticVersion, right semanticVersion) int {
 			return order
 		}
 	}
-	return compareInts(len(left.prerelease), len(right.prerelease))
+	return compareIntegers(len(left.prerelease), len(right.prerelease))
 }
 
 // compareIdentifiers orders prerelease identifiers: numeric ones numerically and below any
@@ -237,7 +237,7 @@ func compareIdentifiers(left string, right string) int {
 	rightNumber, rightError := strconv.Atoi(right)
 	switch {
 	case leftError == nil && rightError == nil:
-		return compareInts(leftNumber, rightNumber)
+		return compareIntegers(leftNumber, rightNumber)
 	case leftError == nil:
 		return -1
 	case rightError == nil:
@@ -247,7 +247,7 @@ func compareIdentifiers(left string, right string) int {
 	}
 }
 
-func compareInts(left int, right int) int {
+func compareIntegers(left int, right int) int {
 	switch {
 	case left < right:
 		return -1

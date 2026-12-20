@@ -1,4 +1,4 @@
-package string_int_conv
+package string_integer_conv
 
 import (
 	"reflect"

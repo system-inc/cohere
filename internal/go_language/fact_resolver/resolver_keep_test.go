@@ -210,11 +210,11 @@ func TestNothingIsKeptAboutAnInstancesObject(test *testing.T) {
 	if instantiateError != nil {
 		test.Fatalf("instantiating middle.Box with int: %v", instantiateError)
 	}
-	boxOfInt, isInstance := instance.(*types.Named)
-	if !isInstance || boxOfInt.NumMethods() != 1 || boxOfInt.Method(0).Origin() == boxOfInt.Method(0) {
+	boxOfInteger, isInstance := instance.(*types.Named)
+	if !isInstance || boxOfInteger.NumMethods() != 1 || boxOfInteger.Method(0).Origin() == boxOfInteger.Method(0) {
 		test.Fatalf("want middle.Box[int] a named type whose one method is an instance's, got %v", instance)
 	}
-	fact_resolver.Keep(run.resolver, run.middle, keepProbe, boxOfInt.Method(0), true)
+	fact_resolver.Keep(run.resolver, run.middle, keepProbe, boxOfInteger.Method(0), true)
 	if answered := answeredNames(run.resolver.Answered()); len(answered) != 0 {
 		test.Errorf("want nothing held of an instance's method, got %q", answered)
 	}

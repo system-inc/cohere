@@ -158,38 +158,38 @@ var boolTag = &Tag{
 	},
 }
 
-// coreIntResolve is int.js's intResolve: `parseInt(str.substring(offset), radix)`. intAsBigInt is never
+// coreIntegerResolve is int.js's intResolve: `parseInt(str.substring(offset), radix)`. intAsBigInt is never
 // set on this path.
-func coreIntResolve(value []uint16, offset int, radix int) float64 {
+func coreIntegerResolve(value []uint16, offset int, radix int) float64 {
 	return parseInt(substring(value, offset, len(value)), radix)
 }
 
-var coreIntOctTag = &Tag{
+var coreIntegerOctTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "OCT",
 	Test:    regexp.MustCompile(`^0o[0-7]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(coreIntResolve(value, 2, 8)), nil
+		return nil, ScalarNumber(coreIntegerResolve(value, 2, 8)), nil
 	},
 }
 
-var coreIntTag = &Tag{
+var coreIntegerTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Test:    regexp.MustCompile(`^[-+]?[0-9]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(coreIntResolve(value, 0, 10)), nil
+		return nil, ScalarNumber(coreIntegerResolve(value, 0, 10)), nil
 	},
 }
 
-var coreIntHexTag = &Tag{
+var coreIntegerHexTag = &Tag{
 	Default: defaultTrue,
 	Tag:     "tag:yaml.org,2002:int",
 	Format:  "HEX",
 	Test:    regexp.MustCompile(`^0x[0-9a-fA-F]+$`),
 	resolveScalar: func(value []uint16, _ func(string), _ *Options) (*Node, ScalarValue, error) {
-		return nil, ScalarNumber(coreIntResolve(value, 2, 16)), nil
+		return nil, ScalarNumber(coreIntegerResolve(value, 2, 16)), nil
 	},
 }
 
@@ -263,9 +263,9 @@ var coreSchema = []*Tag{
 	stringTag,
 	nullTag,
 	boolTag,
-	coreIntOctTag,
-	coreIntTag,
-	coreIntHexTag,
+	coreIntegerOctTag,
+	coreIntegerTag,
+	coreIntegerHexTag,
 	coreFloatNaNTag,
 	coreFloatExpTag,
 	coreFloatTag,

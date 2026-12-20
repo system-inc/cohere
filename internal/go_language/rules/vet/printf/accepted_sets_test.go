@@ -15,7 +15,7 @@ import (
 func TestEveryVerbsAcceptedSetIsRenderedByTheRestore(test *testing.T) {
 	test.Parallel()
 
-	asked := []verbs.Kinds{verbs.Rune | verbs.Byte | verbs.String, verbs.Int}
+	asked := []verbs.Kinds{verbs.Rune | verbs.Byte | verbs.String, verbs.Integer}
 	for _, known := range printVerbs {
 		if known.accepted != 0 && known.accepted != verbs.Any && known.accepted != verbs.Error {
 			asked = append(asked, known.accepted)

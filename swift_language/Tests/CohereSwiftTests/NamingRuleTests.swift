@@ -51,15 +51,20 @@ struct NamingRuleTests {
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
                 "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
-                "certs", "cert", "temps", "temp",
+                "certs", "cert", "temps", "temp", "ints", "int",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
         #expect(vocabulary.allowedNames == ["URLSearchParams"])
-        #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
+        #expect(
+            vocabulary.allowedSegments == [
+                "InnoDb", "oAuth", "BigInt", "bigInt", "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt",
+                "ToInt32", "toInt32",
+            ]
+        )
     }
 
-    /* The Go test's count: every form of every entry judged once, 259 in all. */
+    /* The Go test's count: every form of every entry judged once, 267 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -91,7 +96,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 259)
+        #expect(judged == 267)
     }
 
     @Test(arguments: [
@@ -534,6 +539,102 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "cpuTemp:2"
+            ]
+        )
+    }
+
+    /*
+     `int` gives advice naming integer in every form, since a name may mean an interrupt, and its plural `ints` the same
+     for integers (#hgf0d5c): Go's `TestFindJudgesIntegerInEveryForm`. A bare `Int` beside a platform's whole name
+     is ours.
+     */
+    @Test(arguments: [
+        ("int", #"Identifier "int" should not be abbreviated."#, false),
+        ("intValue", #"Identifier "int" should not be abbreviated."#, false),
+        ("maxInt", #"Identifier "maxInt" should not end with "Int"."#, false),
+        ("readIntList", #"Identifier "readIntList" abbreviates "Int"."#, false),
+        ("readInt16", #"Identifier "readInt16" abbreviates "Int"."#, false),
+        ("intOfBigInt", #"Identifier "int" should not be abbreviated."#, false),
+        ("compareInts", #"Identifier "compareInts" should not end with "Ints"."#, true),
+    ])
+    func integerIsAdvisedInEveryForm(name: String, opening: String, plural: Bool) throws {
+        let advice =
+            plural
+            ? #"Use "Integers" for integers, or a name saying it means interrupts."#
+            : #"Use "Integer" for an integer, or a name saying it means an interrupt."#
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == opening + " " + advice + " " + Self.reasoning)
+    }
+
+    /*
+     Words that hold `int`'s letters are no abbreviation, and a name quoting a platform's whole name holds it as an
+     allowed segment, at the name's end too (#hgf0d5c).
+     */
+    @Test(arguments: [
+        "integer", "isInteger", "interval", "isInternal", "InterfaceName", "userIntent", "IntlFormatter", "showHint",
+        "printLine", "endpoint", "readUint16", "int64", "bytesToBigInt", "bigIntOfDigits", "readInt32Array",
+        "isAParseIntCallee", "parseIntPrefix", "valueToInt32",
+    ])
+    func integerSpelledOutIsClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /*
+     The standard library's `Int`, `Int64` and `UInt8` are types this file names and never declares, and `Int(_:)` is
+     a call, so only this file's own names are judged (#hgf0d5c).
+     */
+    @Test func thePlatformsIntegerTypesAreNotJudged() throws {
+        let source = """
+            struct Counter {
+                let maxInt: Int
+                let wide: Int64
+                let byte: UInt8
+                func total(text: String) -> Int {
+                    Int(text) ?? maxInt
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "maxInt:2"
+            ]
+        )
+    }
+
+    /*
+     CodingKey requires `intValue` and `init?(intValue:)`, so a type or extension that names it in its inheritance
+     clause witnesses the standard library's spelling, while a member of its own, a local in one of its methods, and a
+     name after a label are still judged (#hgf0d5c). The same names in a type that conforms to nothing report. Each
+     finding is an advice-style prefix, which names the word `int` rather than the name.
+     */
+    @Test func aCodingKeyConformersRequirementsAreTheStandardLibrarys() throws {
+        let source = """
+            struct Key: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                var intCount: Int { 0 }
+                init(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+                func describe() -> Int {
+                    let intValue = 1
+                    return intValue
+                }
+            }
+            struct Index {}
+            extension Index: Swift.CodingKey {
+                var stringValue: String { "" }
+                var intValue: Int? { 0 }
+                init?(stringValue: String) { nil }
+                init?(intValue int: Int) { nil }
+            }
+            struct Plain {
+                var intValue: Int? { nil }
+                init?(intValue: Int) { nil }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "int:4", "int:8", "int:17", "int:20", "int:21",
             ]
         )
     }

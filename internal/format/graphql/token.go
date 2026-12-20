@@ -24,7 +24,7 @@ const (
 	tokenKindPipe        tokenKind = "|"
 	tokenKindBraceR      tokenKind = "}"
 	tokenKindName        tokenKind = "Name"
-	tokenKindInt         tokenKind = "Int"
+	tokenKindInteger     tokenKind = "Int"
 	tokenKindFloat       tokenKind = "Float"
 	tokenKindString      tokenKind = "String"
 	tokenKindBlockString tokenKind = "BlockString"

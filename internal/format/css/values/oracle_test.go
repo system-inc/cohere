@@ -256,8 +256,8 @@ func dumpValuesValue(value estree.Value, toUtf16 func(int) int) json_value.Value
 		result := json_value.Object{"type": json_value.String(typed.Type())}
 		for _, key := range typed.Keys() {
 			if key == "sourceIndex" {
-				index, isInt := typed.Get(key).(estree.Integer)
-				if !isInt {
+				index, isInteger := typed.Get(key).(estree.Integer)
+				if !isInteger {
 					result[key] = json_value.String(fmt.Sprintf("a sourceIndex of type %T", typed.Get(key)))
 					continue
 				}

@@ -200,7 +200,7 @@ func (packageBuilder *builder) builtin(
 			}
 			if constantCapacity, ok := capacity.(*Constant); ok {
 				// treat make([]T, n, m) as new([m]T)[:n]
-				cap := constantCapacity.Int64()
+				cap := constantCapacity.Integer64()
 				at := types.NewArray(ct.Elem(), cap)
 				slice := &Slice{
 					X:    emitNew(function, at, source, "makeslice"),
@@ -226,7 +226,7 @@ func (packageBuilder *builder) builtin(
 			return function.emit(makeMap, source)
 
 		case *types.Chan:
-			var sz Value = intConstant(0, source)
+			var sz Value = integerConstant(0, source)
 			if len(arguments) == 2 {
 				sz = packageBuilder.expression(function, arguments[1])
 			}
@@ -260,7 +260,7 @@ func (packageBuilder *builder) builtin(
 		resolvedType := core_type.Of(dereference(function.typeOf(arguments[0])))
 		if at, ok := resolvedType.(*types.Array); ok {
 			packageBuilder.expression(function, arguments[0]) // for effects only
-			return intConstant(at.Len(), arguments[0])
+			return integerConstant(at.Len(), arguments[0])
 		}
 		// Otherwise treat as normal.
 
@@ -397,7 +397,7 @@ func (packageBuilder *builder) address(function *Function, expression ast.Expr, 
 		}
 		index := packageBuilder.expression(function, typed.Index)
 		if isUntyped(index.Type()) {
-			index = emitConv(function, index, tInt, typed.Index)
+			index = emitConv(function, index, tInteger, typed.Index)
 		}
 
 		// Due to the two phases of resolving AssignStmt, a panic from x[i] = p()
@@ -920,7 +920,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 			// Note: for ixArrVar and CoreType(xt)==nil can be IndexAddress and Load.
 			index := packageBuilder.expression(function, typed.Index)
 			if isUntyped(index.Type()) {
-				index = emitConv(function, index, tInt, typed.Index)
+				index = emitConv(function, index, tInteger, typed.Index)
 			}
 			elementValue := &Index{
 				X:     packageBuilder.expression(function, typed.X),
@@ -1143,7 +1143,7 @@ func (packageBuilder *builder) emitCallArguments(
 			for index, argument := range varargs {
 				iaddr := &IndexAddress{
 					X:     allocation,
-					Index: intConstant(int64(index), nil),
+					Index: integerConstant(int64(index), nil),
 				}
 				iaddr.setType(types.NewPointer(vt))
 				function.emit(iaddr, expression)
@@ -1202,7 +1202,7 @@ func (packageBuilder *builder) arrayLength(function *Function, elts []ast.Expr) 
 				// Invariant: go/types requires every index key of an array or slice literal to be a constant.
 				panic(fmt.Sprintf("array literal key %T is not a constant", kv.Key))
 			}
-			index = key.Int64()
+			index = key.Integer64()
 		} else {
 			index++
 		}
@@ -1404,14 +1404,14 @@ func (packageBuilder *builder) compLit(
 				} else {
 					var idxval int64
 					if index != nil {
-						idxval = index.Int64() + 1
+						idxval = index.Integer64() + 1
 					}
-					index = intConstant(idxval, elt)
+					index = integerConstant(idxval, elt)
 				}
 
 				iaddr := &compositeElement{
 					cv:          value,
-					index:       int(index.Int64()),
+					index:       int(index.Integer64()),
 					elementType: at.Elem(),
 					expression:  elt,
 				}
@@ -1421,7 +1421,7 @@ func (packageBuilder *builder) compLit(
 				// conversions have to be emitted before we emit the
 				// CompositeValue.
 				packageBuilder.assign(function, iaddr, elt, true, nil, elt)
-				value.Bitmap.SetBit(&value.Bitmap, int(index.Int64()), 1)
+				value.Bitmap.SetBit(&value.Bitmap, int(index.Integer64()), 1)
 				value.ExplicitCount++
 			}
 			final = value
@@ -1448,9 +1448,9 @@ func (packageBuilder *builder) compLit(
 				} else {
 					var idxval int64
 					if index != nil {
-						idxval = index.Int64() + 1
+						idxval = index.Integer64() + 1
 					}
-					index = intConstant(idxval, elt)
+					index = integerConstant(idxval, elt)
 				}
 				iaddr := &IndexAddress{
 					X:     array,
@@ -1479,7 +1479,7 @@ func (packageBuilder *builder) compLit(
 		}
 
 	case *types.Map:
-		makeMap := &MakeMap{Reserve: intConstant(int64(len(lit.Elts)), lit)}
+		makeMap := &MakeMap{Reserve: integerConstant(int64(len(lit.Elts)), lit)}
 		makeMap.setType(literalType)
 		function.emit(makeMap, lit)
 		for _, elt := range lit.Elts {

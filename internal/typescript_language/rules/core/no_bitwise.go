@@ -41,8 +41,8 @@ var noBitwiseOperatorSpellings = map[ast.Kind]string{
 type NoBitwiseOptions struct {
 	// Allow lists operator spellings that are permitted, e.g. `["~", "|"]`.
 	Allow []string `json:"allow"`
-	// Int32Hint exempts `x|0`, the idiom for coercing to a 32-bit integer.
-	Int32Hint bool `json:"int32Hint"`
+	// Integer32Hint exempts `x|0`, the idiom for coercing to a 32-bit integer.
+	Integer32Hint bool `json:"int32Hint"`
 }
 
 // DecodeNoBitwiseOptions reads the option object off the config.
@@ -202,7 +202,7 @@ var NoBitwise = rule.Rule[NoBitwiseOptions]{
 			if slices.Contains(settings.Allow, spelling) {
 				return
 			}
-			if noBitwiseIsInt32Hint(node, operator, settings) {
+			if noBitwiseIsInteger32Hint(node, operator, settings) {
 				return
 			}
 			ruleContext.ReportNode(node, rule.Message{
@@ -224,7 +224,7 @@ var NoBitwise = rule.Rule[NoBitwiseOptions]{
 	},
 }
 
-// noBitwiseIsInt32Hint is upstream's `isInt32Hint`: the `x | 0` coercion idiom.
+// noBitwiseIsInteger32Hint is upstream's `isInt32Hint`: the `x | 0` coercion idiom.
 //
 // Three conditions and all three are upstream's. The option must be on, the operator must be `|`,
 // and the right operand must be a numeric literal whose value is zero. Upstream tests
@@ -236,8 +236,8 @@ var NoBitwise = rule.Rule[NoBitwiseOptions]{
 // `a|(0)` is exempt there and reports here; that is a divergence and it is pinned by a fixture
 // rather than corrected, because this arm is an exemption and widening an exemption silently is the
 // direction that loses findings for real.
-func noBitwiseIsInt32Hint(node *ast.Node, operator ast.Kind, settings NoBitwiseOptions) bool {
-	if !settings.Int32Hint || operator != ast.KindBarToken {
+func noBitwiseIsInteger32Hint(node *ast.Node, operator ast.Kind, settings NoBitwiseOptions) bool {
+	if !settings.Integer32Hint || operator != ast.KindBarToken {
 		return false
 	}
 	if node.Kind != ast.KindBinaryExpression {

@@ -95,8 +95,8 @@ func NewConstant(value constant.Value, constantType types.Type, source ast.Node)
 
 // intConst returns an 'int' constant that evaluates to `index`.
 // (index is an int64 in case the host is narrower than the target.)
-func intConstant(index int64, source ast.Node) *Constant {
-	return NewConstant(constant.MakeInt64(index), tInt, source)
+func integerConstant(index int64, source ast.Node) *Constant {
+	return NewConstant(constant.MakeInt64(index), tInteger, source)
 }
 
 // nilConst returns a nil constant of the specified type, which may
@@ -188,9 +188,9 @@ func nillable(resolvedType types.Type) bool {
 
 // The methods below read a constant's value as a Go number, the way an interpreter would.
 
-// Int64 returns the numeric value of this constant truncated to fit
+// Integer64 returns the numeric value of this constant truncated to fit
 // a signed 64-bit integer.
-func (irConstant *Constant) Int64() int64 {
+func (irConstant *Constant) Integer64() int64 {
 	switch x := constant.ToInt(irConstant.Value); x.Kind() {
 	case constant.Int:
 		if index, ok := constant.Int64Val(x); ok {

@@ -52,7 +52,7 @@ func (check *printfCall) checkOperation(span analysis.Range, operation *formatOp
 	}
 	// Code of go1.27 or later takes no pointer with %d (#62595).
 	if verb == 'd' && check.fileVersion != "" && atLeast(check.fileVersion, go127) {
-		known.accepted = verbs.Int
+		known.accepted = verbs.Integer
 	}
 	// An argument that may implement fmt.Formatter takes any verb and flag. %w's needs an error, so it is not asked.
 	formatter := false
@@ -77,7 +77,7 @@ func (check *printfCall) checkOperation(span analysis.Range, operation *formatOp
 			return false
 		}
 		argument := check.call.Args[argumentIndex]
-		if reason, matched := matchArgumentType(check.pass, verbs.Int, argument); !matched {
+		if reason, matched := matchArgumentType(check.pass, verbs.Integer, argument); !matched {
 			check.pass.ReportRangef(span, "%s format %s uses non-int %s%s as argument of *", check.name, operation.text,
 				formatNode(check.pass, argument), detailsOf(reason))
 			return false

@@ -124,6 +124,20 @@ func TestTemporaryOrTemperatureIsAskedAndNeverRenamed(test *testing.T) {
 	}
 }
 
+// `int` is judged in every form, and its plural `ints`, each giving advice naming integer, since a name may mean an
+// interrupt, so the Go engine renames neither (#hgf0d5c). integerwords.go also names the builtin types int8 through
+// uint64, calls strconv's ParseInt, FormatInt, Atoi and Itoa, reads math.MaxInt, implements math/rand's Source with
+// its Int63, embeds math/big's Int, and declares bytesToBigInt and toInt32, which quote JavaScript's and ECMAScript's
+// whole names, all the platform's spellings, and words that hold the same letters, none carrying a want, so a rule
+// that judged them fails on a finding no want expects. A lowercase `int64` opening a name is the builtin's spelling,
+// since a prefix needs a capital after the word. Any rename offered fails too.
+func TestIntegerIsAdvisedInEveryFormAndThePlatformsSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	for _, rename := range renames(test, "integerwords") {
+		test.Errorf("a word with two meanings offered a rename: %s", rename)
+	}
+}
+
 // A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
 // than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
 // name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a

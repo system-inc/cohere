@@ -1,4 +1,4 @@
-package string_int_conv
+package string_integer_conv
 
 import (
 	"go/ast"
@@ -27,7 +27,7 @@ func addImport(
 	scope := information.Scopes[file].Innermost(position)
 	if scope == nil {
 		// Invariant: position is within file, whose scope holds every position in it; the original panics here too.
-		panic("string_int_conv: no enclosing lexical block")
+		panic("string_integer_conv: no enclosing lexical block")
 	}
 	for _, specification := range file.Imports {
 		imported := information.PkgNameOf(specification)
@@ -117,7 +117,7 @@ func addImportEdits(file *ast.File, name string, packagePath string) []analysis.
 		first, isImport := group.Specs[0].(*ast.ImportSpec)
 		if !isImport {
 			// Invariant: the parser puts only import specs in an import declaration.
-			panic("string_int_conv: an import declaration holds a spec that is not an import")
+			panic("string_integer_conv: an import declaration holds a spec that is not an import")
 		}
 		position = first.Pos()
 		// The first spec's path is read with its quotes, as the original reads it, which answers as the bare path

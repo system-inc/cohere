@@ -201,6 +201,18 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `int` as a name's first word gives its advice (#hgf0d5c). */
+    @Test func integerAsTheFirstWordIsFound() throws {
+        let expected =
+            #"File name "IntParser.swift" abbreviates "int". "#
+            + #"Use "Integer" for an integer, or a name saying it means an interrupt."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/IntParser.swift") == [
+                "1:1-1:1 abbreviatedFileNameAdvice \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -230,6 +242,11 @@ struct FileNameRuleTests {
         "/project/Sources/Fixture/SensorTemperature.swift",
         "/project/Sources/Fixture/TemplateRenderer.swift",
         "/project/Sources/Fixture/RetryAttempt.swift",
+        /* `int` spelled out, and words that hold its letters (#hgf0d5c). */
+        "/project/Sources/Fixture/IntegerParser.swift",
+        "/project/Sources/Fixture/IntervalTimer.swift",
+        "/project/Sources/Fixture/InternalHint.swift",
+        "/project/Sources/Fixture/BigIntCodec.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",

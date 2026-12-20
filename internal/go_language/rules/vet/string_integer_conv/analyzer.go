@@ -1,4 +1,4 @@
-// Package string_int_conv is vet's stringintconv pass, a conversion `string(x)` of an integer x that is neither a
+// Package string_integer_conv is vet's stringintconv pass, a conversion `string(x)` of an integer x that is neither a
 // byte nor a rune, which yields the UTF-8 encoding of the code point x, a string of one rune, where the writer most
 // likely meant x's decimal digits. A conversion to a type parameter, or of a value of one, is judged over the type
 // sets: it is reported when some type in the target's set is a string and some type in the source's set is such an
@@ -24,7 +24,7 @@
 //
 // It sits on cohere-go's syntax dispatcher, entering each file and hearing each call within it on the walk the
 // dispatcher makes once for every syntax rule.
-package string_int_conv
+package string_integer_conv
 
 import (
 	"fmt"

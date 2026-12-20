@@ -367,7 +367,8 @@ public struct AbbreviationVocabulary: Sendable {
                 continue
             }
             let word = Self.capitalized(entry.abbreviation)
-            guard name.hasSuffix(word) else { continue }
+            /* A suffix inside an allowed segment is the proper noun's letters, as Go's `Find` reads it (#hgf0d5c). */
+            guard name.hasSuffix(word), !allowedSegmentHolds(name, entry.abbreviation) else { continue }
             var advice = suffix.advice
             if advice.isEmpty {
                 let head = String(name.dropLast(word.count))

@@ -685,6 +685,24 @@ enum PolicyAbbreviations {
                     "prefix": { "phase": "late" },
                     "suffix": {},
                     "segment": {}
+                },
+                {
+                    "abbreviation": "ints",
+                    "advice": "Use \"Integers\" for integers, or a name saying it means interrupts.",
+                    "reason": "The plural of `int`, an entry of its own as `certs` is of `cert`, since every form needs a word boundary after the word and so `Ints` never reads as `Int`. It has the same forms, the same advice and the same allowances, and precedes `int` as `certs` precedes `cert`, so a name holding both words reports the longer one.",
+                    "whole": { "style": "advice" },
+                    "prefix": { "phase": "late", "style": "advice" },
+                    "suffix": { "advice": "Use \"Integers\" for integers, or a name saying it means interrupts." },
+                    "segment": { "style": "advice" }
+                },
+                {
+                    "abbreviation": "int",
+                    "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt.",
+                    "reason": "Kirk's ask (#hgf0d5c): if a name is our spelling and not the platform's, it does not abbreviate. In our names `int` almost always means integer, and sometimes an interrupt, as adamic's signal tests say `SignalInt` for SIGINT, so every form gives advice naming integer and asks for a name saying it means an interrupt otherwise, and the Go engine renames nothing: the whole name, a late prefix as in `intValue`, a suffix as in `maxInt`, and a segment as in `readIntList`. Each needs a word boundary after it, so `interval`, `internal`, `integer`, `interface`, `intent` and `Intl` never read as it, and a suffix or a segment needs the capital, so `hint`, `print` and `point` never do. A digit closes the word as it does for every entry, so `readInt16` and `isInt64` are judged. The platform's spellings keep it two ways. A name the platform declares is never one a file declares: TypeScript's `parseInt` and `BigInt` called, Go's `int` through `uint64`, `strconv.ParseInt` and `math.MaxInt`, Swift's `Int`, and a member a library's or an External type declares. And a name of ours that quotes one of the platform's whole names, `bytesToBigInt` or Go's `toInt32` for ECMAScript's ToInt32, holds it as an allowed segment, read at a name's end too. A bare `Int` beside it is ours. With `ints`, last in the file, after `temp`, so no earlier entry's finding moves.",
+                    "whole": { "style": "advice" },
+                    "prefix": { "phase": "late", "style": "advice" },
+                    "suffix": { "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt." },
+                    "segment": { "style": "advice" }
                 }
             ],
             "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
@@ -696,6 +714,42 @@ enum PolicyAbbreviations {
                 {
                     "segment": "oAuth",
                     "reason": "OAuth, the protocol, spelled as a name's first word: `oAuthHeader`, and `OAuth1a.ts`, whose words a file name rule reads as `oAuthA`. Its `Auth` is the protocol's own name, short for neither authentication nor authorization. Inside a name it is spelled `OAuth` and needs no entry, since the segment form reads `Auth` only after a lowercase letter, a digit or no letter, never after the capital `O`. It holds only where a name's first word does, so `noAuth` is still judged."
+                },
+                {
+                    "segment": "BigInt",
+                    "reason": "JavaScript's arbitrary-precision integer type, a platform's whole name: a name of ours that quotes it, `bytesToBigInt` or `describedBigInt`, means that type, and `BigInteger` names none (#hgf0d5c). It holds wherever its letters stand, so `BigInt64Array` holds it too."
+                },
+                {
+                    "segment": "bigInt",
+                    "reason": "`BigInt` spelled as a name's first word, `bigIntToBytes` (#hgf0d5c)."
+                },
+                {
+                    "segment": "Int8Array",
+                    "reason": "JavaScript's typed array of signed bytes, the platform's whole name (#hgf0d5c)."
+                },
+                {
+                    "segment": "Int16Array",
+                    "reason": "JavaScript's typed array of signed 16-bit integers, the platform's whole name (#hgf0d5c)."
+                },
+                {
+                    "segment": "Int32Array",
+                    "reason": "JavaScript's typed array of signed 32-bit integers, the platform's whole name, which adamic's compiler names as it emits it (#hgf0d5c)."
+                },
+                {
+                    "segment": "ParseInt",
+                    "reason": "JavaScript's `parseInt` and Go's `strconv.ParseInt` inside a name, `isAParseIntCallee`, the platform's whole name (#hgf0d5c)."
+                },
+                {
+                    "segment": "parseInt",
+                    "reason": "`parseInt` spelled as a name's first word, as the global is, `parseIntPrefix` (#hgf0d5c)."
+                },
+                {
+                    "segment": "ToInt32",
+                    "reason": "ECMAScript's abstract operation ToInt32, the specification's whole name, inside a name (#hgf0d5c)."
+                },
+                {
+                    "segment": "toInt32",
+                    "reason": "`ToInt32` spelled as a name's first word, as adamic's runtime writes the operation (#hgf0d5c)."
                 }
             ]
         }

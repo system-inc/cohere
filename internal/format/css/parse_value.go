@@ -61,11 +61,11 @@ func parseValueNode(valueNode *estree.Node, walk valueRootWalk, options *parseOp
 			group := node.Child("group")
 			selector := sliceJavaScript(
 				getValueRoot(walk).String("text"),
-				intProperty(group.Child("open"), "sourceIndex")+1,
-				intProperty(group.Child("close"), "sourceIndex"),
+				integerProperty(group.Child("open"), "sourceIndex")+1,
+				integerProperty(group.Child("close"), "sourceIndex"),
 			)
 			parsedSelector := parseSelector(selector)
-			parsedSelector.Set("sourceIndex", estree.Integer(intProperty(group.Child("open"), "sourceIndex")+1))
+			parsedSelector.Set("sourceIndex", estree.Integer(integerProperty(group.Child("open"), "sourceIndex")+1))
 			raws, _ := parsedSelector.Get("raws").(estree.Record)
 			if raws == nil {
 				raws = estree.Record{}

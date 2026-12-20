@@ -232,7 +232,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/sql_rows_err"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/std_methods"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/std_version"
-	"github.com/system-inc/cohere/internal/go_language/rules/vet/string_int_conv"
+	"github.com/system-inc/cohere/internal/go_language/rules/vet/string_integer_conv"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/struct_tag"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/testing_goroutine"
 	"github.com/system-inc/cohere/internal/go_language/rules/vet/tests"
@@ -543,7 +543,7 @@ var ports = map[string]port{
 	"sqlrowserr":       {analyzer: sql_rows_err.Analyzer, listener: &sql_rows_err.Listener},
 	"stdmethods":       {analyzer: std_methods.Analyzer, listener: &std_methods.Listener},
 	"stdversion":       {analyzer: std_version.Analyzer, listener: &std_version.Listener},
-	"stringintconv":    {analyzer: string_int_conv.Analyzer, listener: &string_int_conv.Listener},
+	"stringintconv":    {analyzer: string_integer_conv.Analyzer, listener: &string_integer_conv.Listener},
 	"structtag":        {analyzer: struct_tag.Analyzer, listener: &struct_tag.Listener},
 	"testinggoroutine": {analyzer: testing_goroutine.Analyzer, listener: &testing_goroutine.Listener},
 	"tests":            {analyzer: tests.Analyzer, listener: &tests.Listener},

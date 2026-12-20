@@ -137,8 +137,8 @@ func checkLongShift(context *rule.Context, shift ast.Node, shifted ast.Expr, cou
 	}
 	// ToInt gives an Int, or Unknown for a count no integer holds, which Int64Val refuses, as it does an Int too large
 	// for an int64.
-	amount, isInt64 := constant.Int64Val(constant.ToInt(countValue))
-	if !isInt64 {
+	amount, isInteger64 := constant.Int64Val(constant.ToInt(countValue))
+	if !isInteger64 {
 		return
 	}
 	shiftedType := context.TypeInformation.Types[shifted].Type

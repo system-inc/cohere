@@ -404,7 +404,7 @@ func (packageBuilder *builder) typeSwitchStatement(function *Function, statement
 		} else {
 			for _, expression := range cc.List {
 				tswtch.Conditions = append(tswtch.Conditions, function.typeOf(expression))
-				cswtch.Conditions = append(cswtch.Conditions, intConstant(int64(index), expression))
+				cswtch.Conditions = append(cswtch.Conditions, integerConstant(int64(index), expression))
 				index++
 			}
 			if len(cc.List) == 1 {
@@ -429,7 +429,7 @@ func (packageBuilder *builder) typeSwitchStatement(function *Function, statement
 	// default branch
 	function.currentBlock = entry
 	function.emit(tswtch, statement)
-	cswtch.Conditions = append(cswtch.Conditions, intConstant(int64(-1), nil))
+	cswtch.Conditions = append(cswtch.Conditions, integerConstant(int64(-1), nil))
 	cswtch.Tag = emitExtract(function, tswtch, 0, statement)
 	function.emit(cswtch, statement)
 
@@ -674,10 +674,10 @@ func (packageBuilder *builder) selectStatement(
 			packageBuilder.statementList(function, clause.Body)
 			emitJump(function, done, statement)
 			function.targets = function.targets.tail
-			swtch.Conditions = append(swtch.Conditions, intConstant(-1, nil))
+			swtch.Conditions = append(swtch.Conditions, integerConstant(-1, nil))
 			continue
 		}
-		swtch.Conditions = append(swtch.Conditions, intConstant(int64(state), nil))
+		swtch.Conditions = append(swtch.Conditions, integerConstant(int64(state), nil))
 		body := function.newBasicBlock("select.body")
 		function.currentBlock = body
 		bodies = append(bodies, body)
@@ -1177,7 +1177,7 @@ func (packageBuilder *builder) branchStatement(function *Function, statement *as
 	} else { // break outside of fn.
 		// fn must be a range-over-func
 		exit := blockExit(function, block, statement)
-		id := intConstant(exit.id, statement)
+		id := integerConstant(exit.id, statement)
 		storeVariable(function, function.jump, id, statement)
 		vFalse := NewConstant(constant.MakeBool(false), tBool, statement)
 		function.emit(&Return{Results: []Value{vFalse}}, exit.source)
@@ -1239,7 +1239,7 @@ func (packageBuilder *builder) returnStatement(function *Function, statement *as
 		// The return statement is syntactically within the loop,
 		// but the generated code is in the 'switch jump {...}' after it.
 		exit := returnExit(function, statement)
-		id := intConstant(exit.id, exit.source)
+		id := integerConstant(exit.id, exit.source)
 		storeVariable(function, function.jump, id, exit.source)
 		vFalse := NewConstant(constant.MakeBool(false), tBool, exit.source)
 		function.emit(&Return{Results: []Value{vFalse}}, exit.source)

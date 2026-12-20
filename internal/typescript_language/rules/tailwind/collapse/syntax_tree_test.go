@@ -132,7 +132,7 @@ func TestPropertySortMatchesTailwind(test *testing.T) {
 		if got.Count != testCase.PropertySort.Count {
 			test.Errorf("%s: count = %d, Tailwind says %d", testCase.ClassName, got.Count, testCase.PropertySort.Count)
 		}
-		if !equalInts(got.Order, testCase.PropertySort.Order) {
+		if !equalIntegers(got.Order, testCase.PropertySort.Order) {
 			test.Errorf("%s: order = %v, Tailwind says %v", testCase.ClassName, got.Order, testCase.PropertySort.Order)
 		}
 
@@ -228,7 +228,7 @@ func TestShadowArbitraryVariableReading(test *testing.T) {
 		node := testCase.Node.toNode(test)
 		got := PropertySort(seedFor(node))
 
-		if got.Count != 2 || !equalInts(got.Order, []int{315, 316}) {
+		if got.Count != 2 || !equalIntegers(got.Order, []int{315, 316}) {
 			test.Errorf("shadow-[--x] reads {order:%v count:%d}, want {order:[315 316] count:2}", got.Order, got.Count)
 		}
 		if !treeHasKind(node, KindAtRoot) {
@@ -318,7 +318,7 @@ func TestPropertySortTwSortLatch(test *testing.T) {
 			Declaration("--tw-sort", "row-gap"),
 			Declaration("display", "flex"),
 		})
-		if !equalInts(got.Order, []int{rowGap}) {
+		if !equalIntegers(got.Order, []int{rowGap}) {
 			test.Errorf("order = %v, want [%d]; display must not contribute after the latch", got.Order, rowGap)
 		}
 		if got.Count != 2 {
@@ -332,7 +332,7 @@ func TestPropertySortTwSortLatch(test *testing.T) {
 			Declaration("display", "flex"),
 			Declaration("--tw-sort", "row-gap"),
 		})
-		if !equalInts(got.Order, []int{display, rowGap}) && !equalInts(got.Order, []int{rowGap, display}) {
+		if !equalIntegers(got.Order, []int{display, rowGap}) && !equalIntegers(got.Order, []int{rowGap, display}) {
 			test.Errorf("order = %v, want both %d and %d", got.Order, display, rowGap)
 		}
 	})
@@ -343,7 +343,7 @@ func TestPropertySortTwSortLatch(test *testing.T) {
 			Declaration("--tw-sort", "not-a-real-property"),
 			Declaration("display", "flex"),
 		})
-		if !equalInts(got.Order, []int{display}) {
+		if !equalIntegers(got.Order, []int{display}) {
 			test.Errorf("order = %v, want [%d]; an unrecognized --tw-sort must not latch", got.Order, display)
 		}
 	})
@@ -499,7 +499,7 @@ func treeCountKind(node *Node, kind NodeKind) int {
 	return count
 }
 
-func equalInts(left, right []int) bool {
+func equalIntegers(left, right []int) bool {
 	if len(left) != len(right) {
 		return false
 	}
