@@ -379,6 +379,42 @@ export function Rows(properties: { label: string }) {
 		},
 	},
 	{
+		// Upstream bails, as written and unwrapped: Hooks may not be referenced as normal values (Hooks). Zustand's
+		// shape, a store hook whose state render reads off it with getState.
+		name: "a property read off a hook in render",
+		source: `import { useMemo } from 'react';
+declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    const start = useStore.getState().count;
+    return <p title={label}>{start}</p>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "4:19 `useStore` is read as a value on line 5 rather than called": 1,
+		},
+	},
+	{
+		// Upstream: Identical. The same read in an event handler is no read of the hook upstream refuses, so the
+		// memo is fixed.
+		name: "a property read off a hook in a handler",
+		source: `import { useMemo } from 'react';
+declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = useMemo(() => properties.label.trim(), [properties.label]);
+    const reset = () => useStore.getState().count;
+    return <p title={label}><button onClick={reset}>reset</button></p>;
+}
+`,
+		fixed: `declare const useStore: { (): { count: number }; getState(): { count: number } };
+export function Counter(properties: { label: string }) {
+    const label = properties.label.trim();
+    const reset = () => useStore.getState().count;
+    return <p title={label}><button onClick={reset}>reset</button></p>;
+}
+`,
+	},
+	{
 		// Upstream bails, as written and unwrapped: [PruneHoistedContexts] Rewrite hoisted function references
 		// (Todo). Reduced from a color picker hook in Structure, whose setter from hex calls the setter from RGB
 		// declared after it, and returns both.
