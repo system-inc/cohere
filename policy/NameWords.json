@@ -55,21 +55,21 @@
         },
         {
             "abbreviation": "ints",
-            "expansions": ["integers"],
-            "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). It precedes `int` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
-            "whole": { "style": "orDescriptive" },
-            "prefix": { "phase": "late" },
-            "suffix": {},
-            "segment": {}
+            "advice": "Use \"Integers\" for integers, or a name saying it means interrupts.",
+            "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). It precedes `int` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+            "whole": { "style": "advice" },
+            "prefix": { "phase": "late", "style": "advice" },
+            "suffix": { "advice": "Use \"Integers\" for integers, or a name saying it means interrupts." },
+            "segment": { "style": "advice" }
         },
         {
             "abbreviation": "int",
-            "expansions": ["integer"],
-            "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). Every form needs a word boundary after it, so internal/, interfaces/ and intervals/ pass.",
-            "whole": { "style": "orDescriptive" },
-            "prefix": { "phase": "late" },
-            "suffix": {},
-            "segment": {}
+            "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt.",
+            "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). Every form needs a word boundary after it, so internal/, interfaces/ and intervals/ pass.",
+            "whole": { "style": "advice" },
+            "prefix": { "phase": "late", "style": "advice" },
+            "suffix": { "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt." },
+            "segment": { "style": "advice" }
         }
     ],
     "allowedSegments": [
@@ -80,6 +80,42 @@
         {
             "segment": "googleDocs",
             "reason": "`GoogleDocs` as a name's words read it, first word lowercased: GoogleDocsApi.ts is judged as `googleDocsApi`, and google/docs as `googleDocs`."
+        },
+        {
+            "segment": "BigInt",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "bigInt",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "Int8Array",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "Int16Array",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "Int32Array",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "ParseInt",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "parseInt",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "ToInt32",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
+        },
+        {
+            "segment": "toInt32",
+            "reason": "Abbreviations.json's allowed segment, the platform's whole name, held here so a file or a folder whose name quotes it reads as an identifier does, since a name on a path that the shared vocabulary passes is asked of this list next (#hgf0d5c)."
         }
     ]
 }

@@ -142,7 +142,7 @@ func (reference regexpOnlyFind) find(name string) (Finding, bool) {
 			continue
 		}
 		suffix := Capitalize(entry.Abbreviation)
-		if !strings.HasSuffix(name, suffix) {
+		if !strings.HasSuffix(name, suffix) || vocabulary.allowedSegmentHolds(name, entry.Abbreviation) {
 			continue
 		}
 		return suffixFinding(entry, name, suffix), true

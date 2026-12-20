@@ -485,17 +485,18 @@ func TestTheTemporaryOrTemperatureAbbreviationIsJudgedInFolderNames(test *testin
 	}
 }
 
-// `int` and `ints` are judged in a folder's name through policy/NameWords.json, each spelling its one expansion, as a
-// file's name is through the shared vocabulary (#hgf0d5c). The full words and the words that only hold the letters
-// pass.
+// `int` and `ints` are judged in a folder's name through policy/NameWords.json, each giving its advice, as a file's
+// name is through the shared vocabulary (#hgf0d5c). The full words and the words that only hold the letters pass,
+// and so do names quoting a platform's whole name, which NameWords holds as allowed segments too, in a folder and in a
+// file.
 func TestTheIntegerAbbreviationIsJudgedInFolderNames(test *testing.T) {
 	test.Parallel()
-	for _, testCase := range []struct{ parent, folder, word, expansion string }{
-		{"parsers", "int", "int", "integer"},
-		{"", "ints", "ints", "integers"},
-		{"", "sorted-ints", "ints", "integers"},
-		{"", "int_parser", "int", "integer"},
-		{"", "RowIntCodec", "int", "integer"},
+	for _, testCase := range []struct{ parent, folder, word, advice string }{
+		{"parsers", "int", "int", `Use "Integer" for an integer`},
+		{"", "ints", "ints", `Use "Integers" for integers`},
+		{"", "sorted-ints", "ints", `Use "Integers" for integers`},
+		{"", "int_parser", "int", `Use "Integer" for an integer`},
+		{"", "RowIntCodec", "int", `Use "Integer" for an integer`},
 	} {
 		finding, found := FolderAbbreviated(testCase.parent, testCase.folder, nil)
 		if !found || finding.Entry.Abbreviation != testCase.word {
@@ -504,15 +505,29 @@ func TestTheIntegerAbbreviationIsJudgedInFolderNames(test *testing.T) {
 			continue
 		}
 		id, values := FolderAdvice(testCase.folder, finding.Entry)
-		if id != AbbreviatedFolderName || values["expansions"] != `"`+testCase.expansion+`"` {
-			test.Errorf("%s/%s: %s %v, want %q", testCase.parent, testCase.folder, id, values, testCase.expansion)
+		if id != AbbreviatedFolderNameAdvice || !strings.HasPrefix(values["advice"], testCase.advice) {
+			test.Errorf("%s/%s: %s %v, want %q", testCase.parent, testCase.folder, id, values, testCase.advice)
 		}
 	}
 	for _, folder := range []string{
 		"integers", "internal", "interfaces", "intervals", "intent", "hints", "printers", "endpoints", "intl",
+		"big-int-math", "BigIntMath", "parse-int",
 	} {
 		if finding, found := FolderAbbreviated("", folder, nil); found {
 			test.Errorf("%s: reported %q, and it passes", folder, finding.Entry.Abbreviation)
+		}
+	}
+	for _, testCase := range []struct {
+		fileName string
+		language Language
+	}{
+		{"BigIntCodec.ts", LanguageTypeScript},
+		{"big_int_codec.go", LanguageGo},
+		{"ParseIntOptions.swift", LanguageSwift},
+	} {
+		words, _ := Words(testCase.fileName, testCase.language)
+		if finding, found := Abbreviated(words, nil); found {
+			test.Errorf("%s: reported %q, and it passes", testCase.fileName, finding.Entry.Abbreviation)
 		}
 	}
 }

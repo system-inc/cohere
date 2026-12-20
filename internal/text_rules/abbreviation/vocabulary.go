@@ -81,7 +81,8 @@ func (vocabulary *Vocabulary) ContainsAllowedSegment(name string) bool {
 }
 
 // allowedSegmentHolds reports whether an allowed segment in the name contains this abbreviation's letters, which is
-// what exempts `db` from an `InnoDb` name's early prefix check.
+// what exempts `db` from an `InnoDb` name's early prefix check, and `int` from the suffix check of a name ending in
+// JavaScript's `BigInt` (#hgf0d5c).
 func (vocabulary *Vocabulary) allowedSegmentHolds(name string, abbreviation string) bool {
 	for _, segment := range vocabulary.AllowedSegments {
 		if HoldsAllowedSegment(name, segment) && strings.Contains(strings.ToLower(segment), abbreviation) {
@@ -254,7 +255,9 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 			}
 			continue
 		}
-		if !endsWithCapitalized(name, entry.Abbreviation) {
+		// A suffix inside an allowed segment is the proper noun's letters, as an early prefix's is, so
+		// `bytesToBigInt` ends in JavaScript's BigInt and not in the word `Int`.
+		if !endsWithCapitalized(name, entry.Abbreviation) || vocabulary.allowedSegmentHolds(name, entry.Abbreviation) {
 			continue
 		}
 		return suffixFinding(entry, name, Capitalize(entry.Abbreviation)), true

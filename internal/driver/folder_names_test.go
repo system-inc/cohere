@@ -213,18 +213,20 @@ func TestTheFolderCheckReportsTheTemporaryOrTemperatureAbbreviation(test *testin
 }
 
 // `int` and `ints` are judged in a folder's name as policy/NameWords.json holds them beside the shared vocabulary
-// (#hgf0d5c), each naming its one spelling, and internal/, interfaces/, intervals/ and hints/ pass, since every form
-// needs a word boundary after the word and a suffix or a segment its capital.
+// (#hgf0d5c), each giving its advice, since a name may mean an interrupt, and internal/, interfaces/, intervals/ and
+// hints/ pass, since every form needs a word boundary after the word and a suffix or a segment its capital, as does
+// big-int-math/, which quotes JavaScript's BigInt, an allowed segment.
 func TestTheFolderCheckReportsTheIntegerAbbreviation(test *testing.T) {
 	test.Parallel()
 	root := newRepository(test, map[string]string{
-		"go.mod":                        "module example.com/root\n",
-		"parsers/int/README.md":         "# Parsers\n",
-		"columns/sorted-ints/README.md": "# Columns\n",
-		"engine/internal/README.md":     "# Internal\n",
-		"engine/interfaces/README.md":   "# Interfaces\n",
-		"timers/intervals/README.md":    "# Intervals\n",
-		"editor/hints/README.md":        "# Hints\n",
+		"go.mod":                         "module example.com/root\n",
+		"parsers/int/README.md":          "# Parsers\n",
+		"columns/sorted-ints/README.md":  "# Columns\n",
+		"engine/internal/README.md":      "# Internal\n",
+		"engine/interfaces/README.md":    "# Interfaces\n",
+		"timers/intervals/README.md":     "# Intervals\n",
+		"editor/hints/README.md":         "# Hints\n",
+		"numbers/big-int-math/README.md": "# Numbers\n",
 	})
 	found, discoverProjectsError := discoverProjects(root, nil)
 	if discoverProjectsError != nil {
@@ -235,11 +237,13 @@ func TestTheFolderCheckReportsTheIntegerAbbreviation(test *testing.T) {
 		test.Fatalf("reported %v, want %v", got, want)
 	}
 	opening := map[string]string{
-		"parsers/int":         `Folder name "int" abbreviates "integer". `,
-		"columns/sorted-ints": `Folder name "sorted-ints" abbreviates "integers" as "ints". `,
+		"parsers/int": `Folder name "int" is an abbreviation. ` +
+			`Use "Integer" for an integer, or a name saying it means an interrupt. `,
+		"columns/sorted-ints": `Folder name "sorted-ints" abbreviates "ints". ` +
+			`Use "Integers" for integers, or a name saying it means interrupts. `,
 	}
 	for _, finding := range found.Folders {
-		if finding.MessageId != "abbreviatedFolderName" ||
+		if finding.MessageId != "abbreviatedFolderNameAdvice" ||
 			!strings.HasPrefix(finding.Message, opening[finding.Directory]) {
 			test.Errorf("%s/ reads %s %q", finding.Directory, finding.MessageId, finding.Message)
 		}

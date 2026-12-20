@@ -124,23 +124,17 @@ func TestTemporaryOrTemperatureIsAskedAndNeverRenamed(test *testing.T) {
 	}
 }
 
-// `int` is judged in every form with its one spelling, and its plural `ints` with its own, each of which the Go engine
-// offers as a rename (#hgf0d5c). integerwords.go also names the builtin types int8 through uint64, calls strconv's
-// ParseInt, FormatInt, Atoi and Itoa, reads math.MaxInt, implements math/rand's Source with its Int63 and embeds
-// math/big's Int, all the platform's spellings, and declares words that hold the same letters, none carrying a want, so
-// a rule that judged them fails on a finding no want expects. A lowercase `int64` opening a name is the builtin's
-// spelling, since a prefix needs a capital after the word.
-func TestIntegerIsRenamedInEveryFormAndThePlatformsSpellingsAreLeft(test *testing.T) {
+// `int` is judged in every form, and its plural `ints`, each giving advice naming integer, since a name may mean an
+// interrupt, so the Go engine renames neither (#hgf0d5c). integerwords.go also names the builtin types int8 through
+// uint64, calls strconv's ParseInt, FormatInt, Atoi and Itoa, reads math.MaxInt, implements math/rand's Source with
+// its Int63, embeds math/big's Int, and declares bytesToBigInt and toInt32, which quote JavaScript's and ECMAScript's
+// whole names, all the platform's spellings, and words that hold the same letters, none carrying a want, so a rule
+// that judged them fails on a finding no want expects. A lowercase `int64` opening a name is the builtin's spelling,
+// since a prefix needs a capital after the word. Any rename offered fails too.
+func TestIntegerIsAdvisedInEveryFormAndThePlatformsSpellingsAreLeft(test *testing.T) {
 	test.Parallel()
-	want := []string{
-		`Rename "toInt" to "toInteger" at its declaration and at every reference.`,
-		`Rename "maxInt" to "maxInteger" at its declaration and at every reference.`,
-		`Rename "readInt32" to "readInteger32" at its declaration and at every reference.`,
-		`Rename "intValue" to "integerValue" at its declaration and at every reference.`,
-		`Rename "ints" to "integers" at its declaration and at every reference.`,
-	}
-	if got := renames(test, "integerwords"); !slices.Equal(got, want) {
-		test.Errorf("renames %q, want %q", got, want)
+	for _, rename := range renames(test, "integerwords") {
+		test.Errorf("a word with two meanings offered a rename: %s", rename)
 	}
 }
 

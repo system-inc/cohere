@@ -132,16 +132,18 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			`File name "SensorTemps.ts" abbreviates "temps". Spell it out as "temporaries" or "temperatures", ` +
 				`whichever it means.`,
 		},
-		// `int` as a name's first word, and `ints` as its last, each naming its one spelling (#hgf0d5c).
+		// `int` as a name's first word, and `ints` as its last, each giving its advice (#hgf0d5c).
 		{
 			"/project/source/IntParser.ts",
-			"abbreviatedFileName",
-			`File name "IntParser.ts" abbreviates "int". Spell it out as "integer".`,
+			"abbreviatedFileNameAdvice",
+			`File name "IntParser.ts" abbreviates "int". ` +
+				`Use "Integer" for an integer, or a name saying it means an interrupt.`,
 		},
 		{
 			"/project/source/SortedInts.ts",
-			"abbreviatedFileName",
-			`File name "SortedInts.ts" abbreviates "ints". Spell it out as "integers".`,
+			"abbreviatedFileNameAdvice",
+			`File name "SortedInts.ts" abbreviates "ints". Use "Integers" for integers, or a name saying it means ` +
+				`interrupts.`,
 		},
 	}
 	for _, testCase := range cases {
@@ -207,6 +209,9 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/IntentHint.ts",
 		"/project/source/PrintPoint.ts",
 		"/project/source/IntlFormatter.ts",
+		// A platform's whole name, read in a file's name as in an identifier (#hgf0d5c).
+		"/project/source/BigIntCodec.ts",
+		"/project/source/ParseIntOptions.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

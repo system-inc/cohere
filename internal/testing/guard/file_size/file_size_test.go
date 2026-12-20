@@ -353,6 +353,14 @@ var productDataFiles = []productDataFile{
 			"`go run ./policy/tools/generate`, is Go, and a Go and a Swift test fail while the two differ.",
 	},
 	{
+		path:             "swift_language/Sources/CohereSwift/Policy/PolicyAbbreviations.generated.swift",
+		ceilingKilobytes: 60,
+		reason: "Policy/Abbreviations.json byte for byte as a string, which the Swift build compiles in so a " +
+			"released cohere-swift carries the vocabulary with no checkout; the generator, `go run " +
+			"./policy/tools/generate`, is Go, and a Go and a Swift test fail while the two differ. It grows with " +
+			"every word the vocabulary learns.",
+	},
+	{
 		path:             "policy/Words.txt",
 		ceilingKilobytes: 1460,
 		reason: "The folder-words rule's dictionary, embedded by policy/words.go and compiled into cohere-swift; " +

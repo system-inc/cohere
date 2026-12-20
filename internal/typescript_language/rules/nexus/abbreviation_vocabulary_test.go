@@ -97,7 +97,11 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
 			"certs", "cert", "temps", "temp", "ints", "int",
 		}},
-		{"allowed segment", vocabulary.AllowedSegments, []string{"InnoDb", "oAuth"}},
+		// The two proper nouns, then the platform's whole names that hold `int` (#hgf0d5c).
+		{"allowed segment", vocabulary.AllowedSegments, []string{
+			"InnoDb", "oAuth", "BigInt", "bigInt", "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt",
+			"ToInt32", "toInt32",
+		}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.form, func(test *testing.T) {
@@ -187,7 +191,8 @@ func TestAbbreviationVocabularyJudgesEveryForm(test *testing.T) {
 // the `cert` inside `concert` and `ascertain`, nor `Certs` read as `Cert` (#k1ngcz8). `Temp` must never read
 // `Template`, `Tempo`, `Temporary`, `Temperature` or `Temporal`, nor the `temp` inside `attempt` and `contempt`, nor
 // `Temps` read as `Temp` (#zv6sc9v). `Int` must never read `Integer`, `Interval`, `Internal`, `Interface`, `Intent` or
-// `Intl`, nor the `int` inside `hint`, `print` and `point`, nor `Ints` read as `Int` (#hgf0d5c).
+// `Intl`, nor the `int` inside `hint`, `print` and `point`, nor `Ints` read as `Int`, nor the `Int` of a platform's
+// whole name a name of ours quotes, `bytesToBigInt` (#hgf0d5c).
 func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
@@ -214,7 +219,8 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"template", "renderTemplate", "TemplateName", "tempoBpm", "isTemporal", "responseTemperature",
 		"readTemperatures", "temporaryPath", "attempt", "retryAttemptCount", "contempt", "isContemporary",
 		"integer", "isInteger", "IntegerList", "setInterval", "IntervalTimer", "isInternal", "InterfaceName",
-		"userIntent", "IntlFormatter", "showHint", "printLine", "endpoint", "readUint16",
+		"userIntent", "IntlFormatter", "showHint", "printLine", "endpoint", "readUint16", "bytesToBigInt",
+		"bigIntPowerOfTen", "readInt32Array", "isAParseIntCallee", "parseIntPrefix", "valueToInt32",
 	} {
 		if finding, found := findAbbreviation(name, true); found {
 			test.Errorf("%q reads as an abbreviation: %+v", name, finding)
@@ -235,7 +241,8 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"ltValue", "isLt", "whereLtValue", "LtCondition",
 		"cert", "certPem", "serverCert", "readCertFile", "CertUtilities", "certs", "loadCerts", "rootCertsPool",
 		"temp", "tempPath", "cpuTemp", "writeTempFile", "TempFiles", "temps", "readTemps", "cpuTempsLog",
-		"int", "intValue", "maxInt", "parseIntList", "IntParser", "readInt16", "ints", "compareInts", "toIntsList",
+		"int", "intValue", "maxInt", "readIntList", "IntParser", "readInt16", "ints", "compareInts", "toIntsList",
+		"intOfBigInt",
 	} {
 		if _, found := findAbbreviation(name, true); !found {
 			test.Errorf("%q holds a whole abbreviated word and was not judged", name)

@@ -56,7 +56,12 @@ struct NamingRuleTests {
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
         #expect(vocabulary.allowedNames == ["URLSearchParams"])
-        #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
+        #expect(
+            vocabulary.allowedSegments == [
+                "InnoDb", "oAuth", "BigInt", "bigInt", "Int8Array", "Int16Array", "Int32Array", "ParseInt", "parseInt",
+                "ToInt32", "toInt32",
+            ]
+        )
     }
 
     /* The Go test's count: every form of every entry judged once, 267 in all. */
@@ -539,26 +544,36 @@ struct NamingRuleTests {
     }
 
     /*
-     `int` is spelled `integer` in every form, and its plural `ints` `integers` (#hgf0d5c): Go's
-     `TestFindJudgesIntegerInEveryForm`.
+     `int` gives advice naming integer in every form, since a name may mean an interrupt, and its plural `ints` the same
+     for integers (#hgf0d5c): Go's `TestFindJudgesIntegerInEveryForm`. A bare `Int` beside a platform's whole name
+     is ours.
      */
     @Test(arguments: [
-        ("int", #"Identifier "int" should not be abbreviated. Use "integer" or a more descriptive name."#),
-        ("intValue", #"Identifier "intValue" should not be abbreviated. Use "integerValue"."#),
-        ("maxInt", #"Identifier "maxInt" should not end with "Int". Use "maxInteger"."#),
-        ("parseIntList", #"Identifier "parseIntList" abbreviates "Int". Use "parseIntegerList"."#),
-        ("readInt16", #"Identifier "readInt16" abbreviates "Int". Use "readInteger16"."#),
-        ("compareInts", #"Identifier "compareInts" should not end with "Ints". Use "compareIntegers"."#),
+        ("int", #"Identifier "int" should not be abbreviated."#, false),
+        ("intValue", #"Identifier "int" should not be abbreviated."#, false),
+        ("maxInt", #"Identifier "maxInt" should not end with "Int"."#, false),
+        ("readIntList", #"Identifier "readIntList" abbreviates "Int"."#, false),
+        ("readInt16", #"Identifier "readInt16" abbreviates "Int"."#, false),
+        ("intOfBigInt", #"Identifier "int" should not be abbreviated."#, false),
+        ("compareInts", #"Identifier "compareInts" should not end with "Ints"."#, true),
     ])
-    func integerIsSpelledOutInEveryForm(name: String, want: String) throws {
+    func integerIsAdvisedInEveryForm(name: String, opening: String, plural: Bool) throws {
+        let advice =
+            plural
+            ? #"Use "Integers" for integers, or a name saying it means interrupts."#
+            : #"Use "Integer" for an integer, or a name saying it means an interrupt."#
         let finding = try #require(try Self.vocabulary().find(name))
-        #expect(finding.message == want + " " + Self.reasoning)
+        #expect(finding.message == opening + " " + advice + " " + Self.reasoning)
     }
 
-    /* Words that hold `int`'s letters are no abbreviation. */
+    /*
+     Words that hold `int`'s letters are no abbreviation, and a name quoting a platform's whole name holds it as an
+     allowed segment, at the name's end too (#hgf0d5c).
+     */
     @Test(arguments: [
         "integer", "isInteger", "interval", "isInternal", "InterfaceName", "userIntent", "IntlFormatter", "showHint",
-        "printLine", "endpoint", "readUint16", "int64",
+        "printLine", "endpoint", "readUint16", "int64", "bytesToBigInt", "bigIntOfDigits", "readInt32Array",
+        "isAParseIntCallee", "parseIntPrefix", "valueToInt32",
     ])
     func integerSpelledOutIsClean(name: String) throws {
         #expect(try Self.vocabulary().find(name) == nil, "\(name)")
@@ -589,7 +604,8 @@ struct NamingRuleTests {
     /*
      CodingKey requires `intValue` and `init?(intValue:)`, so a type or extension that names it in its inheritance
      clause witnesses the standard library's spelling, while a member of its own, a local in one of its methods, and a
-     name after a label are still judged (#hgf0d5c). The same names in a type that conforms to nothing report.
+     name after a label are still judged (#hgf0d5c). The same names in a type that conforms to nothing report. Each
+     finding is an advice-style prefix, which names the word `int` rather than the name.
      */
     @Test func aCodingKeyConformersRequirementsAreTheStandardLibrarys() throws {
         let source = """
@@ -618,7 +634,7 @@ struct NamingRuleTests {
             """
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
-                "intCount:4", "intValue:8", "int:17", "intValue:20", "intValue:21",
+                "int:4", "int:8", "int:17", "int:20", "int:21",
             ]
         )
     }
