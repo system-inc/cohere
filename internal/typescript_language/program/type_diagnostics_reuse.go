@@ -172,7 +172,7 @@ func replaysInACopy(stored StoredDiagnostic, anchor PathAnchor) bool {
 	}
 	for _, parts := range [][]StoredDiagnostic{stored.Chain, stored.Related} {
 		for _, part := range parts {
-			if pathRelativeToTheCopyCodes[part.Code] {
+			if !replaysInACopy(part, anchor) {
 				return false
 			}
 		}

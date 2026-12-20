@@ -273,6 +273,13 @@ func TestATypeDiagnosticWithAPathRelativeToTheCopyIsNeverRecorded(test *testing.
 		{"the diagnostic", resolvesTo, false},
 		{"its chain", StoredDiagnostic{Code: 2322, MessageKey: "k", Chain: []StoredDiagnostic{resolvesTo}}, false},
 		{
+			"its chain's chain",
+			StoredDiagnostic{Code: 2322, MessageKey: "k", Chain: []StoredDiagnostic{
+				{Code: 2322, MessageKey: "k", Chain: []StoredDiagnostic{resolvesTo}},
+			}},
+			false,
+		},
+		{
 			"its related information",
 			StoredDiagnostic{Code: 2322, MessageKey: "k", Related: []StoredDiagnostic{resolvesTo}},
 			false,
