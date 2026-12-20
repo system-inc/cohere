@@ -53,7 +53,7 @@ func TestAnUnmovedSharedCoreWorktreeIsWarnedAndARewrittenOneRefused(test *testin
 	path := fixture.namedWorktreePath("tools")
 	pin := fixture.git(library, "rev-parse", "HEAD")
 
-	_, said, code := fixture.namedWorktree(fixture.repository, "tools")
+	_, said, code := fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 || !strings.Contains(said, "steward: warning: the checkout of main's submodule repository") ||
 		len(warnedCommands(said)) != 3 {
 		test.Fatalf("making a worktree beside an unmoved core.worktree exited %d without the warning and its three "+
@@ -96,7 +96,7 @@ func TestAMovedCoreWorktreeOutlivesASubmoduleUpdateInAWorktree(test *testing.T) 
 	fixture.withOrigin()
 	pin := fixture.git(library, "rev-parse", "HEAD")
 
-	_, said, code := fixture.namedWorktree(fixture.repository, "first")
+	_, said, code := fixture.namedWorktree(fixture.repository, "first", withTypeScriptFlag)
 	if code != 0 {
 		test.Fatalf("making the first worktree exited %d:\n%s", code, said)
 	}
@@ -110,7 +110,7 @@ func TestAMovedCoreWorktreeOutlivesASubmoduleUpdateInAWorktree(test *testing.T) 
 	fixture.mainsLibraryReadsItsPin(library, pin)
 
 	path := fixture.namedWorktreePath("tools")
-	_, said, code = fixture.namedWorktree(fixture.repository, "tools")
+	_, said, code = fixture.namedWorktree(fixture.repository, "tools", withTypeScriptFlag)
 	if code != 0 || strings.Contains(said, "warning") {
 		test.Fatalf("making a worktree beside a moved core.worktree exited %d or warned:\n%s", code, said)
 	}
