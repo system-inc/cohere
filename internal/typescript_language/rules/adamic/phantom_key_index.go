@@ -27,15 +27,16 @@ import (
  * other property signature written so, a `{ error: undefined }` arm say, counts as a declaration of its key too:
  * written that way it is a brand member the moment a primitive is intersected with it, so counting it fails closed.
  *
- * A mapped type whose value is written so, `{ readonly [Key in Validation]: undefined }`, declares every key its
- * constraint admits (Adamic on #x4mtxmv), which only the checker can list, so the walk keeps the node and the seal
- * reads its keys when a mint asks (mappedPhantomAdmits). Every such node counts, an alias's or not, and one whose
- * keys can't be listed, over `string` say, declares every key.
+ * A phantom-shaped mapped alias, `type ValidatedType<Base, Validation> = Base & { readonly [Key in Validation]:
+ * undefined }` (mappedPhantomAlias), declares every key its constraint admits (Adamic on #x4mtxmv), which only the
+ * checker can list, so the walk keeps the node and the seal reads its keys when a mint asks (mappedPhantomAdmits).
+ * One whose keys can't be listed, over `string` or `keyof T`, declares every key. A mapped type of any other shape,
+ * an optional or writable helper valued undefined say, is no phantom alias and declares none.
  */
 type phantomKeyIndex struct {
 	// written is every phantom key written as a member, each with the sorted names of the files that write it.
 	written map[string][]string
-	// mapped is every mapped type node whose value is written phantom, in the order the walk met them.
+	// mapped is every phantom-shaped mapped alias's mapped type node, in the order the walk met them.
 	mapped []*ast.Node
 }
 
@@ -86,7 +87,7 @@ func phantomKeysOf(program rule.Program) phantomKeyIndex {
 					index.written[key] = append(index.written[key], fileName)
 				}
 			}
-			if node.Kind == ast.KindMappedType && phantomTypeNode(node.AsMappedTypeNode().Type) {
+			if node.Kind == ast.KindMappedType && mappedPhantomAlias(node) != nil {
 				index.mapped = append(index.mapped, node)
 			}
 			node.ForEachChild(visit)
@@ -135,11 +136,12 @@ func phantomTypeNode(typeNode *ast.Node) bool {
 }
 
 // noUncheckedCastFingerprint is the rule's program fingerprint: every phantom key the program writes, each with the
-// files that write it, named relative to the current directory, and every module holding a mapped phantom type with
-// its import closure, each file's name and text. A mint's verdict reads, beyond its own file and its imports, which
-// files declare its keys, so a second declaration anywhere, in a file the mint never imports, moves it, and an edit
-// that declares no key leaves it. The keys a mapped type admits are read from its constraint, which any file its
-// module imports may declare, so an edit there moves it too. The options choose no data, so none reach it.
+// files that write it, named relative to the current directory, and every file holding a phantom-shaped mapped alias
+// with its import closure, each file's name and text. A mint's verdict reads, beyond its own file and its imports,
+// which files declare its keys, so a second declaration anywhere, in a file the mint never imports, a global
+// declaration file among them, moves it, and an edit that declares no key leaves it. The keys a mapped alias admits
+// are read from its constraint, which any file its module imports may declare, so an edit there moves it too. The
+// options choose no data, so none reach it.
 func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCastOptions]) [sha256.Size]byte {
 	index := phantomKeysOf(program)
 	keys := make([]string, 0, len(index.written))
@@ -160,7 +162,7 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 		hash.Write([]byte{1})
 	}
 	hash.Write([]byte{2})
-	closure := mappedPhantomClosure(program, index)
+	closure := mappedPhantomFiles(program, index)
 	names := make([]string, 0, len(closure))
 	texts := make(map[string]string, len(closure))
 	for _, file := range closure {
@@ -180,10 +182,10 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 	return fingerprint
 }
 
-// mappedPhantomClosure is every module holding a mapped phantom type and every file it imports, transitively: the
-// files a mapped type's admitted keys can be read from. An import written for types alone counts, since
-// a key constraint is a type.
-func mappedPhantomClosure(program rule.Program, index phantomKeyIndex) []*ast.SourceFile {
+// mappedPhantomFiles is every file holding a phantom-shaped mapped alias, whether or not any file imports it, so a
+// global declaration file's alias counts, and every file those import, transitively: the files a mapped alias's
+// admitted keys can be read from. An import written for types alone counts, since a key constraint is a type.
+func mappedPhantomFiles(program rule.Program, index phantomKeyIndex) []*ast.SourceFile {
 	reached := map[string]*ast.SourceFile{}
 	var queue []*ast.SourceFile
 	for _, node := range index.mapped {

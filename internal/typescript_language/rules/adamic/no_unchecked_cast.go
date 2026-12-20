@@ -139,7 +139,7 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
 	// the fingerprint, as every rule with a program fingerprint and the checker is. A pattern proof asks whether a
 	// test calls the default library's RegExp method (patternTestRefusal). The fingerprint follows the imports of
-	// each module holding a mapped phantom type (mappedPhantomClosure), the file it is handed among them.
+	// each file holding a phantom-shaped mapped alias (mappedPhantomFiles), the file it is handed among them.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noUncheckedCastFingerprint,

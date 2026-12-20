@@ -215,6 +215,11 @@ func TestCastsThatAreNoMintOfAMappedBrandKeepTheirRefusal(test *testing.T) {
 			spans:   []string{emailAddressValidatedMint, ipAddressValidatedMint},
 			finding: "uncheckedCast",
 		},
+		"a member written without readonly": {
+			source:  validatedModuleWith(test, "readonly [Key", "[Key"),
+			spans:   []string{emailAddressValidatedMint, ipAddressValidatedMint},
+			finding: "uncheckedCast",
+		},
 		"a member made writable": {
 			source:  validatedModuleWith(test, "readonly [Key", "-readonly [Key"),
 			spans:   []string{emailAddressValidatedMint, ipAddressValidatedMint},
@@ -271,8 +276,9 @@ export const forged = (raw: string) => raw as unknown as MineType;`,
 }
 
 // TestAMappedBrandsKeysAreSealedBothWays: every literal the alias admits is its phantom key, so another module that
-// writes one as a phantom member, or holds a mapped phantom type admitting it, mints the brand in neither, whether or
-// not it ever mints. A mapped type over plain string admits every literal. A key no one else declares stays minted.
+// writes one as a phantom member, or holds a phantom-shaped mapped alias admitting it, mints the brand in neither,
+// whether or not it ever mints. One over plain string admits every literal. An optional or writable helper valued
+// undefined is no phantom alias and seals nothing, and a key no one else declares stays minted.
 func TestAMappedBrandsKeysAreSealedBothWays(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -305,6 +311,22 @@ export const forged = (raw: string) => raw as unknown as ForgedType;`,
 			otherMint:      "raw as unknown as ForgedType",
 			emailRefused:   true,
 			sealingModules: "./Other.ts, ./Validated.ts,",
+		},
+		"a readonly and required alias over plain string held directly": {
+			other:          `export type LooseType<Key extends string> = { readonly [K in Key]: undefined };`,
+			emailRefused:   true,
+			ipRefused:      true,
+			sealingModules: "./Other.ts, ./Validated.ts,",
+		},
+		// A library's helper valued undefined is no phantom alias: optional, or writable, it seals nothing.
+		"a library-style optional helper over keyof": {
+			other: `export type NullifiedType<Shape> = { [K in keyof Shape]?: undefined };`,
+		},
+		"a readonly optional helper over keyof": {
+			other: `export type NullifiedType<Shape> = { readonly [K in keyof Shape]?: undefined };`,
+		},
+		"a writable required helper over keyof": {
+			other: `export type NullifiedType<Shape> = { [K in keyof Shape]: undefined };`,
 		},
 		"a mapped alias admitting other keys": {
 			other: `export type SlugType<Key extends 'Slug'> = string & { readonly [K in Key]: undefined };
@@ -354,8 +376,8 @@ export const slugOf = (raw: string): SlugType<'Slug'> => raw as unknown as SlugT
 }
 
 // TestTheFingerprintMovesWithAMappedBrandsKeys: the keys a mapped brand admits are read from its constraint, so a
-// second module holding a mapped phantom type, or an edit to the union the constraint names, in a file a forger's
-// mint never imports, moves the fingerprint, and the cache walks the mints again.
+// second module holding a phantom-shaped mapped alias, a global declaration file holding one that no file imports, or
+// an edit to the union the constraint names, moves the fingerprint, and the cache walks the mints again.
 func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
@@ -382,6 +404,11 @@ func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 		"Other.ts": `export type LooseType<Key extends string> = string & { readonly [K in Key]: undefined };`,
 	})); second == alone {
 		test.Error("a second module's mapped phantom type held the fingerprint, so the mint's admission would replay")
+	}
+	if global := fingerprintOf(validatedFiles(validatedModule, map[string]string{
+		"Globals.d.ts": `type GlobalPhantomType<Key extends string> = string & { readonly [K in Key]: undefined };`,
+	})); global == alone {
+		test.Error("a global declaration file's phantom alias, which no file imports, held the fingerprint")
 	}
 	widened := validatedFiles(validatedModule, map[string]string{
 		"SchemaValidationIdentifier.ts": strings.Replace(schemaValidationIdentifierModule, "'IpV4Address'",

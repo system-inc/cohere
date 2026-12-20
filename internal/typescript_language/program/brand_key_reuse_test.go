@@ -83,3 +83,79 @@ func TestASecondDeclarationOfABrandsKeyReachesItsMint(test *testing.T) {
 			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
 	}
 }
+
+// TestAGlobalPhantomAliasReachesAMappedBrandsMint: a mapped phantom brand's keys are sealed by every phantom-shaped
+// mapped alias in the program (#x4mtxmv), and one a global declaration file holds is imported by no file, so no import
+// closure carries it. Validated.ts mints its brand, admitted; then Globals.d.ts declares a phantom alias over plain
+// string, which admits the minted key, and the warm run, keyed on the run before, must refuse the mint exactly as a
+// cold run does.
+func TestAGlobalPhantomAliasReachesAMappedBrandsMint(test *testing.T) {
+	test.Parallel()
+	var subject *rule.Entry
+	for _, registered := range registry.All() {
+		if registered.Name == "adamic/no-unchecked-cast" {
+			found := registered
+			subject = &found
+		}
+	}
+	if subject == nil || !subject.HasProgramFingerprint {
+		test.Fatal("adamic/no-unchecked-cast is not registered with a program fingerprint, so this proves nothing")
+	}
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"Validated.ts": "export type ValidatedType<Base, Validation extends 'EmailAddress'> = Base & {\n" +
+			"  readonly [Key in Validation]: undefined;\n" +
+			"};\n" +
+			"export function emailAddressFrom(raw: string): ValidatedType<string, 'EmailAddress'> | undefined {\n" +
+			"  return raw.includes(\"@\") ? (raw as unknown as ValidatedType<string, 'EmailAddress'>) : undefined;\n" +
+			"}\n",
+		"Reader.ts": "export const label: string = \"reader\";\n",
+	})
+	rules := append(findingsReuseRules(test), *subject)
+
+	before, recorded := walkAndRecord(test, root, rules, nil)
+	for _, diagnostic := range before.Diagnostics {
+		if diagnostic.RuleName == subject.Name {
+			test.Fatalf("the mint was refused before the global alias came, so its refusal after proves nothing: %v",
+				diagnosticKeys(before.Diagnostics))
+		}
+	}
+	recordedMint := false
+	for _, entry := range recorded.Entries {
+		if filepath.Base(entry.Path) == "Validated.ts" {
+			for _, name := range entry.DerivedRules {
+				recordedMint = recordedMint || name == subject.Name
+			}
+		}
+	}
+	if !recordedMint {
+		test.Fatal("Validated.ts was not recorded with the rule, so a stale replay is untested here")
+	}
+
+	if writeError := os.WriteFile(
+		filepath.Join(root, "Globals.d.ts"),
+		[]byte("type GlobalPhantomType<Key extends string> = string & { readonly [K in Key]: undefined };\n"),
+		0o644,
+	); writeError != nil {
+		test.Fatal(writeError)
+	}
+	after, _ := walkAndRecord(test, root, rules, recorded)
+	truth := plainWalk(test, root, rules)
+
+	refused := false
+	for _, diagnostic := range truth.Diagnostics {
+		if filepath.Base(diagnostic.SourceFile.FileName().AsString()) == "Validated.ts" &&
+			diagnostic.Message.Id == "brandKeyDeclaredInManyModules" {
+			refused = true
+		}
+	}
+	if !refused {
+		test.Fatalf("a cold run with the global alias doesn't refuse the mint, so the fixture proves nothing: %v",
+			diagnosticKeys(truth.Diagnostics))
+	}
+	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+		test.Errorf("a warm run after a global declaration file sealed the brand's key differs from a cold run, so "+
+			"the mint's admission replayed:\n warm %v\n cold %v",
+			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
+	}
+}
