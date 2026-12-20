@@ -9,10 +9,13 @@ import (
 )
 
 const (
-	registryPackage      = "github.com/system-inc/cohere/internal/typescript_language/registry"
-	everyRulePackage     = "github.com/system-inc/cohere/internal/typescript_language/every_rule"
-	ruleTreePackage      = "github.com/system-inc/cohere/internal/typescript_language/rules"
-	ruleFrameworkPackage = "github.com/system-inc/cohere/internal/typescript_language/rule"
+	registryPackage        = "github.com/system-inc/cohere/internal/typescript_language/registry"
+	everyRulePackage       = "github.com/system-inc/cohere/internal/typescript_language/every_rule"
+	stubRulesPackage       = "github.com/system-inc/cohere/internal/typescript_language/stub_rules"
+	testingPrograms        = "github.com/system-inc/cohere/internal/testing/"
+	processBoundaryPackage = "github.com/system-inc/cohere/internal/process_boundary"
+	ruleTreePackage        = "github.com/system-inc/cohere/internal/typescript_language/rules"
+	ruleFrameworkPackage   = "github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // The driver's own build links no TypeScript rule (#ed15d0h). Go keys a package's test result on the linked test
@@ -54,6 +57,11 @@ func TestTheDriversBuildLinksNoRulePackage(test *testing.T) {
 // (#ed15d0h). The registry reads the catalog the rule packages fill and links none of them, so a program that forgot
 // the import would read a partial or empty catalog: the driver, which refuses an empty one by name, and the generators,
 // which would write files from what they saw. This fails before any such program is built.
+//
+// A program under internal/testing may link stub_rules instead: the cohere on stub rules (stub_cohere) is for tests
+// that judge the driver and not a rule, and its catalog holds every rule's name without its code. It must link one of
+// the two, and a program outside internal/testing may take only every_rule, since a shipped binary on stubs reports
+// nothing.
 func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -69,7 +77,7 @@ func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 		if each.DepOnly || (each.Name != "main" && each.ImportPath != rootPackage) {
 			continue
 		}
-		linksRegistry, linksRules := false, false
+		linksRegistry, linksRules, linksStubs := false, false, false
 		for _, listedDependency := range each.Deps {
 			// A listing of the whole module names a dependency as `path [importer]`.
 			dependency, _, _ := strings.Cut(listedDependency, " ")
@@ -79,14 +87,19 @@ func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 			if dependency == everyRulePackage {
 				linksRules = true
 			}
+			if dependency == stubRulesPackage {
+				linksStubs = true
+			}
 		}
 		if !linksRegistry {
 			continue
 		}
 		checked = append(checked, each.ImportPath)
-		if !linksRules {
+		isTestingProgram := strings.HasPrefix(each.ImportPath, testingPrograms)
+		if !linksRules && !(linksStubs && isTestingProgram) {
 			test.Errorf("%s links the registry and not every_rule, so it reads a catalog without the TypeScript "+
-				"rules: import internal/typescript_language/every_rule for its side effect", each.ImportPath)
+				"rules: import internal/typescript_language/every_rule for its side effect (only a program under "+
+				"internal/testing may import stub_rules instead)", each.ImportPath)
 		}
 	}
 	// The control: the cohere binary and the root package run the driver and the schema generator writes from the
@@ -95,6 +108,7 @@ func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 	for _, expected := range []string{
 		rootPackage,
 		rootPackage + "/command/cohere",
+		rootPackage + "/internal/testing/stub_cohere",
 		rootPackage + "/internal/settings/schema/tools/generate",
 	} {
 		found := false
@@ -104,6 +118,40 @@ func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 		if !found {
 			test.Fatalf("%s was not among the programs that link the registry %v, so this test compared nothing it "+
 				"knows", expected, checked)
+		}
+	}
+}
+
+// The stub cohere links no TypeScript rule (#ed15d0h). Its point is that a test starting it as a child reruns for a
+// change to the driver and never for a change to a rule, which holds only while the build of the program lists no
+// package under typescript_language/rules and not every_rule. A rule imported by the stub main, or by anything it
+// imports, would bring every rule's source back into what Go keys those tests on, quietly, since the tests would
+// still pass.
+func TestTheStubCohereBuildLinksNoRulePackage(test *testing.T) {
+	test.Parallel()
+	root := filepath.Join("..", "..", "..")
+	listed := build_inputs.Listing(
+		test,
+		root,
+		[]string{"ImportPath"},
+		"-buildvcs=false",
+		"./internal/testing/stub_cohere",
+	)
+	// The controls: the stub main links the boundary it calls and the stubs it registers, so an empty or truncated
+	// listing fails here rather than passing with nothing compared.
+	linked := map[string]bool{}
+	for _, each := range listed {
+		linked[each.ImportPath] = true
+		if each.ImportPath == everyRulePackage || each.ImportPath == ruleTreePackage ||
+			strings.HasPrefix(each.ImportPath, ruleTreePackage+"/") {
+			test.Errorf("the stub cohere's build links %s, so a change to a rule rebuilds it and reruns every test "+
+				"that starts it: the stub main registers stub_rules and imports no rule", each.ImportPath)
+		}
+	}
+	for _, expected := range []string{stubRulesPackage, processBoundaryPackage} {
+		if !linked[expected] {
+			test.Fatalf("the stub cohere's build, as listed, holds no %s among its %d packages, so this test compared "+
+				"nothing it knows", expected, len(listed))
 		}
 	}
 }

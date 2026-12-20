@@ -26,8 +26,8 @@ type sharedBinary struct {
 // sharedBinaries are the binaries the tests run, by the package path each is built from, relative to this package.
 // Only read once the package's tests start, so tests running in parallel share it without a lock.
 var sharedBinaries = map[string]*sharedBinary{
-	".":         {name: "cohere-dispatch"},
-	"../cohere": {name: "cohere"},
+	".":                                  {name: "cohere-dispatch"},
+	"../../internal/testing/stub_cohere": {name: "cohere"},
 }
 
 // buildBinary returns the binary of the package at packagePath, built from the working tree on the first call. A

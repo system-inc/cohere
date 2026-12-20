@@ -110,13 +110,8 @@ func TestTheDriversTaggedJobRunsOnlyItsTaggedTests(test *testing.T) {
 		!strings.HasPrefix(run, "^(TestPrintConfigExplainsAFile|") {
 		test.Errorf("the driver's tagged run does not hold a test that names a rule: %.200s", run)
 	}
-	for _, plain := range []string{
-		"TestARunOverNoLinkedRulesIsRefusedByName",
-		"TestRulesFlagListsEveryRegisteredRule",
-	} {
-		if strings.Contains(run, plain) {
-			test.Errorf("the driver's tagged run holds the plain test %s", plain)
-		}
+	if plain := "TestARunOverNoLinkedRulesIsRefusedByName"; strings.Contains(run, plain) {
+		test.Errorf("the driver's tagged run holds the plain test %s", plain)
 	}
 }
 

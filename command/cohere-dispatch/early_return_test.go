@@ -16,9 +16,9 @@ import (
 )
 
 // A run that returns early gives its caller exactly what a run that waits gives: every byte of stdout and
-// stderr and the exit code, on a clean tree, a tree with findings, one with a type error, and a run whose
-// fixes rewrite a file. Only what the caller does not wait for moves: cohere's cache write, which this
-// also waits for and reads back (#zqsdzbq, early return).
+// stderr and the exit code, on a clean tree, a tree with findings (the formatter's, since the stub rules report none),
+// one with a type error, and a run whose fixes rewrite a file. Only what the caller does not wait for moves: cohere's
+// cache write, which this also waits for and reads back (#zqsdzbq, early return).
 func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 	test.Parallel()
 	dispatcher, cohere := buildDispatcherAndCohere(test)
@@ -30,7 +30,7 @@ func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 		{"clean", map[string]string{"Clean.ts": "export const clean = 1;\n"}, []string{"--no-fix"}},
 		{
 			"findings",
-			map[string]string{"Producer.ts": "export function value(): number {\n    debugger;\n    return 1;\n}\n"},
+			map[string]string{"Producer.ts": "export function value(): number {\n    return 1;\n}\n"},
 			[]string{"--no-fix"},
 		},
 		{
@@ -40,7 +40,7 @@ func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 		},
 		{
 			"a rewrite",
-			map[string]string{"Producer.ts": "export function value(): number {\n    debugger;\n    return 1;\n}\n"},
+			map[string]string{"Producer.ts": "export function value(): number {\n    return 1;\n}\n"},
 			nil,
 		},
 	}
@@ -126,9 +126,12 @@ func TestReturningEarlyChangesNothingTheCallerSees(test *testing.T) {
 	}
 }
 
-// buildDispatcherAndCohere returns this dispatcher and cohere it runs, built from the working tree.
+// buildDispatcherAndCohere returns this dispatcher and the cohere it runs, built from the working tree. The cohere is
+// the one on stub rules (internal/testing/stub_cohere): these tests judge what the dispatcher hands its caller and
+// the driver's verdict byte, never a rule's finding, so a change to a rule does not rerun them. What the cohere still
+// reports is the checker's type errors and the formatter's findings and fixes, which the scenarios use.
 func buildDispatcherAndCohere(test *testing.T) (dispatcher string, cohere string) {
-	return buildBinary(test, "."), buildBinary(test, "../cohere")
+	return buildBinary(test, "."), buildBinary(test, "../../internal/testing/stub_cohere")
 }
 
 // writeEarlyReturnProject writes a small project with one lint rule on, plus the given files, and returns

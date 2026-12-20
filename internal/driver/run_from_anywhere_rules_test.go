@@ -51,3 +51,33 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 		}
 	}
 }
+
+// TestTheRealCohereBinaryRunsFromAnotherDirectoryAndReportsARule holds the shipped program end to end: the cohere that
+// command/cohere builds, every rule linked, started as a child in a directory below the project, finds the project and
+// reports a rule's finding with the exit code a caller reads. The tests that judge the driver start the stub main
+// (internal/testing/stub_cohere) instead, which reports no rule, so this is the one that proves the real binary reads
+// the process, links the rules and gives the verdict through its own main.
+func TestTheRealCohereBinaryRunsFromAnotherDirectoryAndReportsARule(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": incrementalFixtureConfiguration,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
+		"Producer.ts":   "export function value(): number {\n  debugger;\n  return 1;\n}\n",
+	})
+	deeper := filepath.Join(root, "sub", "deeper")
+	if createError := os.MkdirAll(deeper, 0o755); createError != nil {
+		test.Fatal(createError)
+	}
+
+	output, code := runCohere(test, buildCohere(test), deeper, "--no-fix", "--lint", "../../Producer.ts")
+	if code != 1 {
+		test.Fatalf("exit %d from a project with a debugger statement, want 1:\n%s", code, output)
+	}
+	if !strings.Contains(output, "no-debugger") {
+		test.Errorf("the real binary did not report the no-debugger rule's finding:\n%s", output)
+	}
+	if !strings.Contains(output, "checked the project at ") {
+		test.Errorf("the report did not say which project it checked from where:\n%s", output)
+	}
+}
