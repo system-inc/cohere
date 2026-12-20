@@ -16,58 +16,58 @@
             "text": "This spread's type declares every field before it, but an optional key it carries may be present and `undefined`, and the literal's type drops that `undefined`: `{ margin: '0', ...style }` is typed `{ margin: string }` though `style.margin` may be `undefined`. Write the literal straight into a declared, non-generic type whose overwritten keys are optional (an annotated variable, a parameter, a property of a declared type or a declared return), or turn on `exactOptionalPropertyTypes`.<<trust>>"
         },
         "inexactArgument": {
-            "text": "This value reaches `{{parameter}}`, which `{{callee}}` declares `@exact`, but it is none of the values the contract can see carry exactly the keys their type names: a fresh object literal, an exact const or a readonly member path into one, or a value already held exact (another `@exact` parameter, or a readonly field assigned only such values). Its type may hide a key, and a spread of the parameter would copy that key over whatever came before it. Pass one of those, or build the object here."
+            "text": "This value reaches `{{parameter}}`, which `{{callee}}` declares `ExactType<...>`, but it is none of the values the contract can see carry exactly the keys their type names: a fresh object literal, an exact const or a readonly member path into one, or a value already held exact (another `ExactType` parameter, or a readonly field assigned only such values). Its type may hide a key, and a spread of the parameter would copy that key over whatever came before it. Pass one of those, or build the object here."
         },
         "hiddenKeyArgument": {
             "text": "This value is exact, but its type, `{{source}}`, names a key that `{{target}}`, the type of `{{parameter}}` in `{{callee}}`, does not, so the parameter would hold a key its type hides and a spread of it would copy that key over whatever came before it. Pass only the keys the parameter declares."
         },
         "spreadArgument": {
-            "text": "This spread passes values to a parameter `{{callee}}` declares `@exact`, and which value lands there can't be read from a spread. Pass that argument by itself."
+            "text": "This spread passes values to a parameter `{{callee}}` declares `ExactType<...>`, and which value lands there can't be read from a spread. Pass that argument by itself."
         },
         "takenAsValue": {
-            "text": "`{{name}}` declares an `@exact` parameter, and this uses it without calling it, so whatever calls it later (a variable, a callback, `call`, `apply` or `bind`, a JSX element, a template tag or a decorator) passes arguments the contract never checks. Call it here, put it in a slot whose declaration tags the same parameter (Adamic.md#shapes.exact-contract-views), or wrap the call in a function whose own parameters say what it accepts."
+            "text": "`{{name}}` declares an `ExactType<...>` parameter, and this uses it without calling it, so whatever calls it later (a variable, a callback, `call`, `apply` or `bind`, a JSX element, a template tag or a decorator) passes arguments the contract never checks. Call it here, put it in a slot whose declaration marks the same parameter `ExactType<...>` (Adamic.md#shapes.exact-contract-views), or wrap the call in a function whose own parameters say what it accepts."
         },
-        "seenAsUntagged": {
-            "text": "This value has a method `{{name}}` that declares an `@exact` parameter, and it is put where `{{target}}` is wanted, whose `{{name}}` declares none, so a call through `{{target}}` reaches the tagged body with an argument nothing checked. Tag `{{name}}` in `{{target}}` too, or pass a value without the tagged method."
+        "seenAsUnmarked": {
+            "text": "This value has a method `{{name}}` that declares an `ExactType<...>` parameter, and it is put where `{{target}}` is wanted, whose `{{name}}` declares none, so a call through `{{target}}` reaches the marked body with an argument nothing checked. Mark the parameter `ExactType<...>` in `{{target}}`'s `{{name}}` too, or pass a value without the marked method."
         },
-        "functionSeenAsUntagged": {
-            "text": "This function declares an `@exact` parameter, and it is put where `{{target}}` is wanted, whose signature declares none, so a call through `{{target}}` passes an argument nothing checked (Adamic.md#shapes.exact-contract-views). Give the slot a type whose declaration tags the parameter, as a property signature carrying `@exact` does."
+        "functionSeenAsUnmarked": {
+            "text": "This function declares an `ExactType<...>` parameter, and it is put where `{{target}}` is wanted, whose signature declares none, so a call through `{{target}}` passes an argument nothing checked (Adamic.md#shapes.exact-contract-views). Give the slot a type whose declaration marks the parameter `ExactType<...>`, as a property signature typed as such a function does."
         },
-        "untaggedBase": {
-            "text": "This declares `{{parameter}}` `@exact`, but `{{other}}`, the base member it overrides, does not, so a call through the base type reaches this body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Tag the parameter in `{{other}}` too, or leave this override untagged, which keeps it out of the trust."
+        "unmarkedBase": {
+            "text": "This declares `{{parameter}}` `ExactType<...>`, but `{{other}}`, the base member it overrides, does not, so a call through the base type reaches this body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Mark the parameter `ExactType<...>` in `{{other}}` too, or leave this override unmarked, which keeps it out of the trust."
         },
-        "untaggedHeritage": {
-            "text": "This class or interface is seen as this type, whose `{{other}}` does not tag the parameter its own member declares `@exact` as `{{parameter}}`, so a call through this type reaches the tagged body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Tag the parameter in `{{other}}` too."
+        "unmarkedHeritage": {
+            "text": "This class or interface is seen as this type, whose `{{other}}` does not mark the parameter its own member declares `ExactType<...>` as `{{parameter}}`, so a call through this type reaches the marked body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Mark the parameter `ExactType<...>` in `{{other}}` too."
         },
-        "untaggedHere": {
-            "text": "`{{other}}`, another overload of this declaration, declares its parameter at the position of `{{parameter}}` `@exact`, and this one does not. A call resolves to one overload and runs the one body, so every overload says the tag: tag `{{parameter}}` here too."
+        "unmarkedHere": {
+            "text": "`{{other}}`, another overload of this declaration, declares its parameter at the position of `{{parameter}}` `ExactType<...>`, and this one does not. A call resolves to one overload and runs the one body, so every overload says the marker: mark `{{parameter}}` `ExactType<...>` here too."
         },
         "inexactFieldOverride": {
             "text": "`{{other}}` holds its value exact, and `{{name}}` overrides it with one the contract can't see is exact, so a value typed as the base may hold this one. Make `{{name}}` readonly and assign it only exact values, or leave the base's field as it is."
         },
         "decoratedExact": {
-            "text": "A decorator receives `{{name}}`, which declares an `@exact` parameter, and can call it with arguments the contract never checks. Keep the tag and the decorator on different functions."
+            "text": "A decorator receives `{{name}}`, which declares an `ExactType<...>` parameter, and can call it with arguments the contract never checks. Keep the marker and the decorator on different functions."
         },
-        "unknownExactParameter": {
-            "text": "This `@exact` tag names none of its declaration's parameters, so it declares nothing. Write `@exact <parameter>` with the name of a plain parameter, never `this`, a rest parameter or a destructured one."
+        "contractTag": {
+            "text": "This `@exact` tag is no longer read, so it changes nothing. Its contract is written in the type now, as `ExactType<Shape>` on the parameter's or the property's annotation, where TypeScript sees it and a rename carries it along. Write the marker instead, and keep the tag's reason as an ordinary comment beside the declaration."
         },
         "inexactProperty": {
-            "text": "This value is put where `{{target}}` is wanted, whose `{{property}}` is `@exact`, but its `{{property}}` is none of the values the contract can see carry exactly the keys their type names: a property its own type tags `@exact`, a readonly field held exact, or in a literal a fresh object, an exact const, a member path into one or a value already held exact. A read of `{{property}}` through `{{target}}` counts as exact, so a key its type hides would be copied over whatever a spread of it follows. Build the value here with an exact `{{property}}`, or pass a value whose own type tags it."
+            "text": "This value is put where `{{target}}` is wanted, whose `{{property}}` is `ExactType<...>`, but its `{{property}}` is none of the values the contract can see carry exactly the keys their type names: a property its own type marks `ExactType<...>`, a readonly field held exact, or in a literal a fresh object, an exact const, a member path into one or a value already held exact. A read of `{{property}}` through `{{target}}` counts as exact, so a key its type hides would be copied over whatever a spread of it follows. Build the value here with an exact `{{property}}`, or pass a value whose own type marks it."
         },
         "hiddenKeyProperty": {
             "text": "This value's `{{property}}` is exact, but its type, `{{source}}`, names a key that `{{slot}}`, the type of `{{property}}` in `{{target}}`, does not, so a read of `{{property}}` through `{{target}}` would hold a key its type hides. Give `{{property}}` only the keys `{{target}}` declares."
         },
         "anyIntoExactProperty": {
-            "text": "This value is `any`, put where `{{target}}` is wanted, which holds a property declared `@exact`, and nothing shows what `any` holds there. A read of that property counts as exact, so check the value into a typed one first, or build it here."
+            "text": "This value is `any`, put where `{{target}}` is wanted, which holds a property declared `ExactType<...>`, and nothing shows what `any` holds there. A read of that property counts as exact, so check the value into a typed one first, or build it here."
         },
         "castIntoExactProperty": {
-            "text": "This assertion makes a value `{{target}}`, whose `{{property}}` is `@exact`, and an assertion checks nothing about what the value holds there, so a read of `{{property}}` through `{{target}}` would trust a value the contract never saw. Put the value where `{{target}}` is wanted without the assertion, so the contract checks its `{{property}}`."
+            "text": "This assertion makes a value `{{target}}`, whose `{{property}}` is `ExactType<...>`, and an assertion checks nothing about what the value holds there, so a read of `{{property}}` through `{{target}}` would trust a value the contract never saw. Put the value where `{{target}}` is wanted without the assertion, so the contract checks its `{{property}}`."
         },
         "writableExactProperty": {
-            "text": "`{{name}}` is tagged `@exact` but isn't `readonly`, so a write through the type can replace its value with one the contract never checked, and the tag declares nothing. Make it `readonly`, or drop the tag."
+            "text": "`{{name}}` is marked `ExactType<...>` but isn't `readonly`, so a write through the type can replace its value with one the contract never checked, and the marker declares nothing. Make it `readonly`, or drop the marker."
         },
         "inexactImplementation": {
-            "text": "This class implements `{{target}}`, whose `{{property}}` is `@exact`, but its own `{{property}}` isn't a readonly field assigned only exact values, so an instance seen as `{{target}}` reads a `{{property}}` the contract never checked. Make it readonly and assign it only exact values, as from a constructor parameter tagged `@exact`."
+            "text": "This class implements `{{target}}`, whose `{{property}}` is `ExactType<...>`, but its own `{{property}}` isn't a readonly field assigned only exact values, so an instance seen as `{{target}}` reads a `{{property}}` the contract never checked. Make it readonly and assign it only exact values, as from a constructor parameter marked `ExactType<...>`."
         },
         "misplacedExactMarker": {
             "text": "This `ExactType` is not where the exact contract reads one, so it declares nothing. The contract counts it as the outermost type of a plain parameter of a function, method, constructor or signature it checks, or of a property signature: `shape: ExactType<Shape>`, `shape?: ExactType<Shape>`, `readonly shape: ExactType<Shape>` or `ExactType<Shape> | undefined`; as the declared result of a function, or of a class's method or getter, with a body; and as the value type of a `Record` wrapped in `Readonly` on such a parameter, written there, in the constraint of the function's own type parameter, or in one alias, or on a `readonly` property signature, written there, in one alias, or in the constraint of a type parameter its interface, type alias or function declares that is the property's whole type. Inside another type, on a variable, a class field, a writable property or record, or a rest, destructured or arrow function's parameter, it says nothing anyone checks. Move it to where the contract reads it, or remove it."
@@ -79,7 +79,7 @@
             "text": "This `ExactType` resolves to an alias in `{{file}}` that looks like the marker but isn't written as it, exactly `export type ExactType<T> = T` with nothing else declared under that name, so cohere can't trust it: it declares nothing, and the value it marks is not held exact. Import ExactType from Nexus, or from Adamic's standard library in `.a` code, or write the alias exactly so."
         },
         "declaredExactMarker": {
-            "text": "This `ExactType` sits in a declaration file, where the exact contract reads no marker, as it reads no `@exact` tag there: the body behind a declaration is none cohere checks, so a marker here would trust what nothing held to the contract. It declares nothing. Mark the source the declaration is built from instead."
+            "text": "This `ExactType` sits in a declaration file, where the exact contract reads no marker: the body behind a declaration is none cohere checks, so a marker here would trust what nothing held to the contract. It declares nothing. Mark the source the declaration is built from instead."
         },
         "inexactReturn": {
             "text": "This value is returned from `{{callee}}`, which declares its result `ExactType`, but it is none of the values the contract can see carry exactly the keys their type names: a fresh object literal, an exact const or a readonly member path into one, a spread of exact values, or a value already held exact. Its type may hide a key, and every caller trusts the result to hold none. Return one of those, or build the object here."
@@ -93,8 +93,8 @@
         "unmarkedResultOverride": {
             "text": "This overrides `{{other}}`, which declares its result `ExactType`, and doesn't declare its own. A read through the base type trusts the result to carry exactly its type's keys, and this body would hand back what nothing checked. Mark this result too, so its returns are held to it."
         },
-        "untaggedTypeArgument": {
-            "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `@exact`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that tags `{{property}}`, or bind a type that tags it."
+        "unmarkedTypeArgument": {
+            "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `ExactType<...>`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that marks `{{property}}`, or bind a type that marks it."
         },
         "inexactRecordArgument": {
             "text": "This value reaches `{{parameter}}`, which `{{callee}}` declares a readonly record whose values are `ExactType`, but it is none of the records the contract can see hold only exact values: a fresh object literal each of whose values is exact and names no key the record's value type leaves out, another such record's parameter, or a read off a `readonly` property declaring one, a record built key by key from such values, or a const bound to such a literal that nothing writes, passes or captures. A value read from the record is trusted to hold no hidden key, and this one may hold one. Pass one of those, or build the record here."
@@ -106,10 +106,10 @@
             "text": "`{{property}}` holds a readonly record whose values are `ExactType`, and every holder of its type reaches the same record, so each read of it may only read: read a value by its key, pass it straight to a function declaring such a record that only reads it, or put it under another property declaring one. This use does more, and `Readonly` keeps no write through a call, an alias or a binding out, so a value written here would be read elsewhere as exact without any check. Read the values you need by key, or copy them into a record of your own."
         },
         "holderSeenAsUnmarked": {
-            "text": "This value can hold, here or at some depth, a property the exact contract trusts, an `ExactType` or `@exact` property or a readonly record whose values are `ExactType`, and it goes {{where}}, after which no type shows what it holds: a reflection or a write through it would reach that property and read elsewhere as exact without any check. Keep it in a type that names what it holds, or pass only the members you need."
+            "text": "This value can hold, here or at some depth, a property the exact contract trusts, an `ExactType` property or a readonly record whose values are `ExactType`, and it goes {{where}}, after which no type shows what it holds: a reflection or a write through it would reach that property and read elsewhere as exact without any check. Keep it in a type that names what it holds, or pass only the members you need."
         },
         "reflectedHolder": {
-            "text": "This reflects on `{{value}}`, which can hold, here or at some depth, a property the exact contract trusts, an `ExactType` or `@exact` property or a readonly record whose values are `ExactType`. Reflection reads and writes keys no type names and hands values out as `any`, the last place the contract can see them, so a key or a value written through what it hands out would read elsewhere as exact without any check. Read the members you need by name instead."
+            "text": "This reflects on `{{value}}`, which can hold, here or at some depth, a property the exact contract trusts, an `ExactType` property or a readonly record whose values are `ExactType`. Reflection reads and writes keys no type names and hands values out as `any`, the last place the contract can see them, so a key or a value written through what it hands out would read elsewhere as exact without any check. Read the members you need by name instead."
         },
         "holderKeyTested": {
             "text": "This tests `{{value}}` for `{{key}}`, a key its type doesn't name, and `{{value}}` can hold, here or at some depth, a property the exact contract trusts. The narrowing hands that property out as `unknown`, with no reflection and no cast, so a write through it would read elsewhere as exact without any check. Test a key its type names, or read the member you need by name."

@@ -8,9 +8,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// exactTagFingerprintOver is single-spread's program fingerprint over files, read through a probe that runs the rule's
-// own ProgramFingerprint with the view the walk hands it.
-func exactTagFingerprintOver(test *testing.T, files map[string]string) [sha256.Size]byte {
+// exactMarkerFingerprintOver is single-spread's program fingerprint over files, read through a probe that runs the
+// rule's own ProgramFingerprint with the view the walk hands it.
+func exactMarkerFingerprintOver(test *testing.T, files map[string]string) [sha256.Size]byte {
 	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := SingleSpread
@@ -25,57 +25,33 @@ func exactTagFingerprintOver(test *testing.T, files map[string]string) [sha256.S
 	return fingerprint
 }
 
-// TestExactTagFingerprintMovesWithTheFirstTag: the fingerprint is whether the program holds an `@exact` tag, so a
-// tag in a file nothing imports moves it, an edit with no tag in it doesn't, and a tag in a declaration file, which
-// exactTagsOf never reads, doesn't either.
-func TestExactTagFingerprintMovesWithTheFirstTag(test *testing.T) {
+// TestExactContractFingerprintIgnoresTheTag: the `@exact` tag is read only in its own file, to be refused there, so a
+// tag in a file nothing imports leaves the fingerprint where it was, as an edit holding no marker does (#6bjfem3).
+func TestExactContractFingerprintIgnoresTheTag(test *testing.T) {
 	test.Parallel()
 	const caseSource = "export const value = { a: 1 };\n"
-	untagged := exactTagFingerprintOver(test, map[string]string{
+	untagged := exactMarkerFingerprintOver(test, map[string]string{
 		"Case.ts": caseSource, "Other.ts": "export function other(shape: { a: number }): number { return 1; }\n",
 	})
-	tagged := exactTagFingerprintOver(test, map[string]string{
+	tagged := exactMarkerFingerprintOver(test, map[string]string{
 		"Case.ts":  caseSource,
 		"Other.ts": "/** @exact shape */\nexport function other(shape: { a: number }): number { return 1; }\n",
 	})
-	if tagged == untagged {
-		test.Error("a tag in a file nothing imports left the fingerprint where it was, so a program's first tag " +
-			"would replay findings judged with the contract's checks off")
+	if tagged != untagged {
+		test.Error("a tag in a file nothing imports moved the fingerprint, though no rule reads it beyond its file")
 	}
-	edited := exactTagFingerprintOver(test, map[string]string{
+	edited := exactMarkerFingerprintOver(test, map[string]string{
 		"Case.ts": caseSource, "Other.ts": "export function other(shape: { a: number }): number { return 2; }\n",
 	})
 	if edited != untagged {
-		test.Error("an edit holding no tag moved the fingerprint, so every file would run again on any edit")
-	}
-	declared := exactTagFingerprintOver(test, map[string]string{
-		"Case.ts":    caseSource,
-		"Other.d.ts": "/** @exact shape */\nexport declare function other(shape: { a: number }): number;\n",
-	})
-	if declared != untagged {
-		test.Error("a tag in a declaration file, which no body trusts, moved the fingerprint")
-	}
-	mentioned := exactTagFingerprintOver(test, map[string]string{
-		"Case.ts": caseSource,
-		"Other.ts": "/** An alias such as `@exact` is no tag. */\nexport const alias = '@exact';\n" +
-			"/** @exactly a longer name */\nexport const other = 1;\n",
-	})
-	if mentioned != untagged {
-		test.Error("`@exact` in a string, in backticks or as part of a longer tag moved the fingerprint")
-	}
-	bare := exactTagFingerprintOver(test, map[string]string{
-		"Case.ts": caseSource, "Other.ts": "/**\n * @exact\n */\nexport function other(): number { return 1; }\n",
-	})
-	if bare == untagged {
-		test.Error("a bare `@exact` tag, which the rule reports as naming no parameter, left the fingerprint where " +
-			"it was, so the gate would hide that finding")
+		test.Error("an edit holding no marker moved the fingerprint, so every file would run again on any edit")
 	}
 }
 
-// TestExactTagFingerprintMovesWithAHolder (#3b0v08n): the holder set reads the names of every holder of a property
-// declared exact, in files a file's import closure may not hold, so the fingerprint moves with a holder's file and
-// stays put for an edit to a file that can declare none.
-func TestExactTagFingerprintMovesWithAHolder(test *testing.T) {
+// TestExactContractFingerprintMovesWithAHolder (#3b0v08n): the holder set reads the names of every holder of a
+// property declared exact, in files a file's import closure may not hold, so the fingerprint moves with a holder's
+// file and stays put for an edit to a file that can declare none.
+func TestExactContractFingerprintMovesWithAHolder(test *testing.T) {
 	test.Parallel()
 	const marker = "export type ExactType<T> = T;\n"
 	holderOf := func(property string) string {
@@ -83,7 +59,7 @@ func TestExactTagFingerprintMovesWithAHolder(test *testing.T) {
 			"export interface Holder { readonly " + property + ": ExactType<{ a: number }> }\n"
 	}
 	fingerprintOf := func(holder string, other string) [sha256.Size]byte {
-		return exactTagFingerprintOver(test, map[string]string{
+		return exactMarkerFingerprintOver(test, map[string]string{
 			"Case.ts": "export const value = 1;\n", "Markers.ts": marker, "Holder.ts": holder, "Other.ts": other,
 		})
 	}
@@ -96,41 +72,21 @@ func TestExactTagFingerprintMovesWithAHolder(test *testing.T) {
 	}
 }
 
-// TestTextMayHoldExactTagReadsEveryTagPlacement: the scan is a superset of the tags exactTagsOf reads, wherever a tag
-// sits in its comment, and leaves out `@exact` outside a doc comment or inside a longer word.
-func TestTextMayHoldExactTagReadsEveryTagPlacement(test *testing.T) {
+// TestSingleSpreadRefusesTheTagInAProgramWithNoMarker: the refusal reads the tag's own file and nothing else, so a
+// program holding no marker, whose contract checks the gate spares, still has its tag reported, a bare one on a
+// property and one naming a parameter alike (#6bjfem3).
+func TestSingleSpreadRefusesTheTagInAProgramWithNoMarker(test *testing.T) {
 	test.Parallel()
-	for text, want := range map[string]bool{
-		"/** @exact shape */":                 true,
-		"/**@exact shape*/":                   true,
-		"/**\n * @exact shape\n */":           true,
-		"/** @exact first @exact second */":   true,
-		"/** @exact\tshape */":                true,
-		"/** @exact*/":                        true,
-		"/** done */ const alias = '@exact';": false,
-		"// @exact shape":                     false,
-		"/* @exact shape */":                  false,
-		"/** a mention of `@exact` */":        false,
-		"/** @exactly shape */":               false,
-		"/** shape@exact */":                  false,
-	} {
-		if got := textMayHoldExactTag(text); got != want {
-			test.Errorf("textMayHoldExactTag(%q) = %v, want %v", text, got, want)
-		}
-	}
-}
-
-// TestSingleSpreadReportsABareTagInAProgramWithNoOther: the gate opens for a tag naming nothing, so its finding stands.
-func TestSingleSpreadReportsABareTagInAProgramWithNoOther(test *testing.T) {
-	test.Parallel()
-	const source = "/** @exact */\nexport function named(shape: { a: number }): object { return shape; }\n"
+	const source = "/** @exact shape */\nexport function named(shape: { a: number }): object { return shape; }\n" +
+		"export interface Holder {\n\t/** @exact */\n\treadonly shape: { a: number };\n}\n"
 	result := runGuarded(test, map[string]string{"Case.ts": source}, heldGuardsOn)
-	rule_testing.ExpectFindings(test, result, "unknownExactParameter")
+	rule_testing.ExpectFindings(test, result, "contractTag", "contractTag")
+	expectSpans(test, source, result, "@exact shape ", "@exact ")
 }
 
-// TestSingleSpreadJudgesAFieldOverrideInAProgramWithNoTag: a field held exact needs no tag, so a program holding none
-// still has its overriding fields judged, while the rest of the contract is spared.
-func TestSingleSpreadJudgesAFieldOverrideInAProgramWithNoTag(test *testing.T) {
+// TestSingleSpreadJudgesAFieldOverrideInAProgramWithNoMarker: a field held exact needs no marker, so a program
+// holding none still has its overriding fields judged, while the rest of the contract is spared.
+func TestSingleSpreadJudgesAFieldOverrideInAProgramWithNoMarker(test *testing.T) {
 	test.Parallel()
 	const source = `declare const wide: { a: number };
 class Holder { readonly shape = { a: 1 }; }
@@ -142,15 +98,15 @@ class Loose extends Holder { override readonly shape: { a: number } = wide; }
 }
 
 // TestExactContractFingerprintMovesWithTheFirstMarker: a program whose only contract is an ExactType marker is one
-// whose contract is checked, so the marker's home moves the fingerprint as a tag does, and a misplaced marker in a
-// program with no tag is still reported (#6bjfem3).
+// whose contract is checked, so the marker's home moves the fingerprint, and a misplaced marker is still reported
+// (#6bjfem3).
 func TestExactContractFingerprintMovesWithTheFirstMarker(test *testing.T) {
 	test.Parallel()
 	const caseSource = "export const value = { a: 1 };\n"
-	unmarked := exactTagFingerprintOver(test, map[string]string{
+	unmarked := exactMarkerFingerprintOver(test, map[string]string{
 		"Case.ts": caseSource, "Other.ts": "export function other(shape: { a: number }): number { return 1; }\n",
 	})
-	marked := exactTagFingerprintOver(test, map[string]string{
+	marked := exactMarkerFingerprintOver(test, map[string]string{
 		"Case.ts": caseSource, "Markers.ts": exactMarkerHome,
 	})
 	if marked == unmarked {

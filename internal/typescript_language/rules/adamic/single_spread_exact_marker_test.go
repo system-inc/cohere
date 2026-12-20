@@ -6,65 +6,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// exactMarkerHome is the ExactType marker's home as Nexus and Adamic's standard library declare it, Markers.ts beside
-// every marker row.
-const exactMarkerHome = "export type ExactType<T> = T;\n"
-
-// exactMarkerFiles are the files every marker row's program holds beside its Case.ts.
-var exactMarkerFiles = map[string]string{"Markers.ts": exactMarkerHome}
-
-// markerPrelude is exactPrelude with each tag written as the marker. merged's type parameter is its own, bound at each
-// call, and its return type names it, which (c) asks of a marker on a type parameter.
-const markerPrelude = `import type { ExactType } from './Markers.ts';
-declare const base: { z: number };
-declare const wide: { a: number };
-declare const flag: boolean;
-export function merged<Shape extends object>(shape: ExactType<Shape>): Shape {
-	return { ...base, ...shape };
-}
-export function strict(shape: ExactType<{ a: number }>): object {
-	return { ...base, ...shape };
-}
-`
-
-// markerPropertyPrelude is propertyPrelude with each tag written as the marker.
-const markerPropertyPrelude = `import type { ExactType } from './Markers.ts';
-declare const base: { z: number };
-declare const flag: boolean;
-type Check = (value: unknown) => boolean;
-declare const isString: Check;
-type NameShape = { readonly name: Check };
-export interface Facts {
-	readonly shape: ExactType<NameShape>;
-	readonly exact: boolean;
-}
-declare const facts: Facts;
-declare const loose: { readonly shape: NameShape; readonly exact: boolean };
-export function spread(shape: ExactType<NameShape>): object {
-	return { ...base, ...shape };
-}
-`
-
-// TestExactMarkerAcceptsWhatTheTagAccepts: every argument form and every checked way to the body the tag's rows admit
-// passes with the contract written as the marker, and every acquisition of a property the tag's rows admit passes
-// with the property marked (Adamic's condition e: the trust in the body and the checks at each way in are read from
-// the same declaration).
-func TestExactMarkerAcceptsWhatTheTagAccepts(test *testing.T) {
-	test.Parallel()
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, exactArgumentAcceptedRows())
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, exactCheckedWayRows())
-	runPropertyRowsAfter(test, markerPropertyPrelude, exactMarkerFiles, exactPropertyAcceptedRows())
-}
-
-// TestExactMarkerReportsWhatTheTagReports: every argument the contract can't see is exact, every unchecked way to the
-// body, and every inexact acquisition of a property the tag's rows report is reported the same with the marker.
-func TestExactMarkerReportsWhatTheTagReports(test *testing.T) {
-	test.Parallel()
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, exactArgumentReportedRows())
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, exactUncheckedWayRows())
-	runPropertyRowsAfter(test, markerPropertyPrelude, exactMarkerFiles, exactPropertyReportedRows())
-}
-
 // TestExactMarkerIsReadFromTheTypeNodeAsWritten (Adamic's condition a): the checker erases the alias, so only an
 // annotation naming the marker counts. A parameter whose type is a marked type reached any other way, through an
 // alias of it or read off another parameter, holds nothing exact, and the marker written in an alias's body is
@@ -72,7 +13,7 @@ func TestExactMarkerReportsWhatTheTagReports(test *testing.T) {
 func TestExactMarkerIsReadFromTheTypeNodeAsWritten(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{"Markers.ts": exactMarkerHome, "Reexport.ts": "export * from './Markers.ts';\n"}
-	runExactRowsAfter(test, markerPrelude, files, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, files, map[string]exactRow{
 		"a renamed import": {source: `import type { ExactType as Exact } from './Markers.ts';
 function renamed(shape: Exact<{ a: number }>): object { return { ...base, ...shape }; }
 renamed({ a: 1 });`},
@@ -98,7 +39,7 @@ function aliased(shape: MarkedType): object { return { ...base, ...shape }; }`,
 // reported beside it.
 func TestExactMarkerCountsOnlyAsTheOutermostTypeOfAParameterOrProperty(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"an optional parameter": {source: `function optional(shape?: ExactType<{ a: number }>): object {
 	return { ...base, ...shape };
 }
@@ -163,7 +104,7 @@ func TestExactMarkerOfATypeParameterCountsOnlyWhereACallBindsIt(test *testing.T)
 	test.Parallel()
 	const object = `function object<T extends object>(shape: ExactType<T>): T { return { ...base, ...shape }; }
 `
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"Adamic's program": {object + `const x = { a: 1, b: 2 };
 const v: { a: number } = x;
 const made = object(v);`, []string{"inexactArgument"}, []string{"v"}},
@@ -283,25 +224,27 @@ marked(wide);
 
 // TestExactMarkerHoldsEveryOverloadToOneContract: a call resolves to an overload and runs the one body, so a marker
 // on the implementation alone would let a call through an unmarked overload pass anything into a body that trusts it.
-// Every overload of one function says the same, marker or tag, or the one that doesn't is reported.
+// Every overload of one function says the same, or the one that doesn't is reported. A tag on one says nothing, so it
+// stands for no marker there.
 func TestExactMarkerHoldsEveryOverloadToOneContract(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"a marker on the implementation alone": {`function over(shape: { a: number }): object;
 function over(shape: ExactType<{ a: number }>): object { return { ...base, ...shape }; }
-over(wide);`, []string{"untaggedHere"}, []string{"over"}},
+over(wide);`, []string{"unmarkedHere"}, []string{"over"}},
 		"a marker on the overload alone": {`function over(shape: ExactType<{ a: number }>): object;
 function over(shape: { a: number }): object { return { ...base, ...shape }; }`,
-			[]string{"untaggedHere", "laterSpread"}, []string{"over", "...shape"}},
+			[]string{"unmarkedHere", "laterSpread"}, []string{"over", "...shape"}},
 		"a marker on every declaration": {source: `function over(shape: ExactType<{ a: number }>): object;
 function over(shape: ExactType<{ a: number }>, label: string): object;
 function over(shape: ExactType<{ a: number }>, label?: string): object { return { ...base, ...shape }; }
 over({ a: 1 });`},
-		"a marker on the overload, a tag on the implementation": {source: `
+		"a marker on the overload, a tag on the implementation": {`
 function over(shape: ExactType<{ a: number }>): object;
 /** @exact shape */
 function over(shape: { a: number }): object { return { ...base, ...shape }; }
-over({ a: 1 });`},
+over({ a: 1 });`, []string{"contractTag", "unmarkedHere", "laterSpread"},
+			[]string{"@exact shape ", "over", "...shape"}},
 	})
 }
 
@@ -310,7 +253,7 @@ over({ a: 1 });`},
 // same program, with the tag nowhere.
 func TestExactMarkerTrustsAndChecksTogether(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"the body trusted, a call checked": {`strict({ a: 1 });
 strict(wide);`, []string{"inexactArgument"}, []string{"wide"}},
 		"a property's read trusted, its acquisition checked": {`interface Facts {
@@ -323,7 +266,7 @@ const seen: Facts = loose;`, []string{"inexactProperty"}, []string{"loose"}},
 	})
 }
 
-// TestExactMarkerInADeclarationFileIsNotRead: a declaration file's marker is read as its tag is, not at all, so no
+// TestExactMarkerInADeclarationFileIsNotRead: a declaration file's marker is not read at all, so no
 // value cohere can't see is trusted: a property marked in a declaration file is no exact read, and a call into a
 // function declared with a marked parameter there is not held to the contract, where the same declarations in a
 // source file are.
@@ -352,7 +295,7 @@ declared(wide);
 }
 
 // TestNoHiddenKeyWriteReportsAMarkedKeyWritten: lib's key-writing calls writing a key a type marks ExactType are
-// reported as one it tags `@exact` is, and a key it doesn't mark passes.
+// reported, and a key it doesn't mark passes.
 func TestNoHiddenKeyWriteReportsAMarkedKeyWritten(test *testing.T) {
 	test.Parallel()
 	const target = `import type { ExactType } from './Markers.ts';
@@ -387,27 +330,21 @@ declare const wide: NameShape;
 }
 
 // TestExactContractAcceptsUndefinedWhereTheParameterAdmitsIt (#ac1acn6): `undefined` holds no key, so the global
-// `undefined` and a `void` expression passed to a parameter declared exact whose type admits it are accepted, through
-// the marker and through the tag alike. A value merely typed `S | undefined` is judged by its origin and still
-// reported, and so is a binding that only calls itself undefined.
+// `undefined` and a `void` expression passed to a parameter declared exact whose type admits it are accepted. A
+// value merely typed `S | undefined` is judged by its origin and still reported, and so is a binding that only calls
+// itself undefined.
 func TestExactContractAcceptsUndefinedWhereTheParameterAdmitsIt(test *testing.T) {
 	test.Parallel()
 	const declared = `function marked(shape: ExactType<{ a: number }> | undefined): object { return { ...base, ...shape }; }
 function optional(shape?: ExactType<{ a: number }>): object { return { ...base, ...shape }; }
-/** @exact shape */
-function tagged(shape: { a: number } | undefined): object { return { ...base, ...shape }; }
 declare const maybe: { a: number } | undefined;
 `
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"undefined to the marker": {source: declared + `marked(undefined);
 optional(undefined);`},
 		"void 0 to the marker": {source: declared + `marked(void 0);
 optional(void 0);`},
-		"undefined and void 0 to the tag": {source: declared + `tagged(undefined);
-tagged(void 0);`},
 		"a value typed with undefined to the marker": {declared + `marked(maybe);`,
-			[]string{"inexactArgument"}, []string{"maybe"}},
-		"a value typed with undefined to the tag": {declared + `tagged(maybe);`,
 			[]string{"inexactArgument"}, []string{"maybe"}},
 		"a binding named undefined": {declared + `function shadowed(undefined: { a: number }): object {
 	return marked(undefined);

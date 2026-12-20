@@ -6,27 +6,21 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// recordBuildPrelude declares the values a key-by-key build writes, and a function whose parameter the `@exact` tag
-// declares exact, beside markerPrelude's marked merged.
+// recordBuildPrelude declares the values a key-by-key build writes, beside exactPrelude's marked merged.
 const recordBuildPrelude = `declare const questions: { readonly id: string; readonly value: number }[];
 declare function use(value: unknown): void;
-/** @exact shape */
-function tagged<Shape extends object>(shape: Shape): Shape { return { ...base, ...shape }; }
 `
 
 // TestExactRecordBuiltKeyByKeyIsExactByOrigin (#3b0v08n, form 1): a const initialized with a fresh `{}`, written only
-// by indexed assignment under a string or number key before the read, is exact at the read, passed to the marker or
-// the tag and spread. A record typed the same but made any other way, or touched any other way before the read, is not:
-// the pin is a `Record<string, number>` assigned from an object holding a symbol key, which a spread copies.
+// by indexed assignment under a string or number key before the read, is exact at the read, passed to the marker and
+// spread. A record typed the same but made any other way, or touched any other way before the read, is not: the pin is
+// a `Record<string, number>` assigned from an object holding a symbol key, which a spread copies.
 func TestExactRecordBuiltKeyByKeyIsExactByOrigin(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, markerPrelude+recordBuildPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude+recordBuildPrelude, exactMarkerFiles, map[string]exactRow{
 		"built in a loop, passed to the marker": {source: `const fields: Record<string, number> = {};
 for (const question of questions) fields[question.id] = question.value;
 merged(fields);`},
-		"built in a loop, passed to the tag": {source: `const fields: Record<string, number> = {};
-for (const question of questions) fields[question.id] = question.value;
-tagged(fields);`},
 		"built, then spread": {source: `const fields: Record<string, number> = {};
 fields['a'] = 1;
 const copy = { ...base, ...fields };`},
@@ -127,7 +121,7 @@ const copy = { ...base, ...fields };`, []string{"laterSpread"}, []string{"...fie
 // value it was given, which still carries the wider key.
 func TestExactResultDeclaredIsHeldAndTrusted(test *testing.T) {
 	test.Parallel()
-	runExactRowsAfter(test, markerPrelude+recordBuildPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude+recordBuildPrelude, exactMarkerFiles, map[string]exactRow{
 		"a fresh literal returned, the call passed and spread": {source: `function make(): ExactType<{ a: number }> {
 	return { a: 1 };
 }
@@ -219,7 +213,7 @@ func mergeOf(result string, spread string) string {
 func TestExactResultMergeFitsOmitOfTheSecondAndTheSecond(test *testing.T) {
 	test.Parallel()
 	const merge = "{ ...shape, ...added }"
-	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+	runExactRowsAfter(test, exactPrelude, exactMarkerFiles, map[string]exactRow{
 		"type parameters": {source: mergeOf("Omit<Shape, keyof Added> & Added", merge) +
 			`merged(mergedShapeOf({ a: 1, k: 'text' }, { k: 2 }, { c: 3 }));`},
 		"known shapes": {source: `type First = { a: number; k: string };

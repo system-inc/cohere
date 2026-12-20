@@ -19,8 +19,8 @@ func isMethodDeclaration(declaration *ast.Node) bool {
 }
 
 // OverriddenMembers returns the declarations a class or interface member overrides or implements, at any depth, of
-// the kinds counts admits. adamic/single-spread reads every kind, since a member an `@exact` method overrides is a
-// way to call it whether it is written as a method or as a property holding a function.
+// the kinds counts admits. adamic/single-spread reads every kind, since a member a method with an ExactType parameter
+// overrides is a way to call it whether it is written as a method or as a property holding a function.
 //
 // Each class or interface is asked for its base types (the class it extends, the interfaces it extends) and its
 // implemented interfaces, and each base for a member of the member's name. That member's declarations of the kinds

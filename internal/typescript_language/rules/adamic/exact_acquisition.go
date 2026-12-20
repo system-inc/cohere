@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
-// exactPropertyFinding is one tagged property a value acquires without showing it exact: the property's name, the
+// exactPropertyFinding is one marked property a value acquires without showing it exact: the property's name, the
 // finding's message id, the source and target types it names, and the type the target gives the property.
 type exactPropertyFinding struct {
 	name   string
@@ -18,7 +18,7 @@ type exactPropertyFinding struct {
 	slot   *checker.Type
 }
 
-// exactSlot is one tagged property a type carries: its name and the type the carrying type gives it, which a value
+// exactSlot is one marked property a type carries: its name and the type the carrying type gives it, which a value
 // put there must fit, and whether it is a marked readonly record (record), whose every value is judged
 // (exact_reading_marked_record_property.go) rather than the record as a whole.
 type exactSlot struct {
@@ -27,8 +27,8 @@ type exactSlot struct {
 	record bool
 }
 
-// exactAcquisition judges the values of one file that acquire a type carrying an `@exact` property, reading each
-// type's tagged properties once (exactPropertyNames), with whether every class is nominal (exactNominalClasses).
+// exactAcquisition judges the values of one file that acquire a type carrying an ExactType property, reading each
+// type's marked properties once (exactPropertyNames), with whether every class is nominal (exactNominalClasses).
 type exactAcquisition struct {
 	typeChecker    *checker.Checker
 	walker         *flow.Walker
@@ -45,7 +45,7 @@ func newExactAcquisition(typeChecker *checker.Checker, walker *flow.Walker,
 	}
 }
 
-// carriedSlots are the tagged properties a type that is no union carries (exactPropertyNames), and the marked readonly
+// carriedSlots are the marked properties a type that is no union carries (exactPropertyNames), and the marked readonly
 // records it carries (exactMarkedRecordNames), read once per type.
 func (acquisition *exactAcquisition) carriedSlots(subjectType *checker.Type) []exactSlot {
 	if slots, read := acquisition.slots[subjectType]; read {
@@ -66,7 +66,7 @@ func (acquisition *exactAcquisition) carriedSlots(subjectType *checker.Type) []e
 	return slots
 }
 
-// targetSlots are the tagged properties a value of source acquires in target: for a union, those of each member source
+// targetSlots are the marked properties a value of source acquires in target: for a union, those of each member source
 // is assignable to, as Adamic rules a union's acquisition checks the member the value is, or of every member when
 // source is nil. A name two members carry is two slots, and the value fits each.
 func (acquisition *exactAcquisition) targetSlots(target *checker.Type, source *checker.Type) []exactSlot {
@@ -84,9 +84,9 @@ func (acquisition *exactAcquisition) targetSlots(target *checker.Type, source *c
 	return slots
 }
 
-// holdsTagged is whether a value of subjectType holds a tagged property at any depth: its own, or one under a
+// holdsMarked is whether a value of subjectType holds a marked property at any depth: its own, or one under a
 // property, an element, or a union or intersection member, which an `any` put there can't show exact.
-func (acquisition *exactAcquisition) holdsTagged(subjectType *checker.Type, depth int) bool {
+func (acquisition *exactAcquisition) holdsMarked(subjectType *checker.Type, depth int) bool {
 	if subjectType == nil || depth > exactPropertyDepth {
 		return false
 	}
@@ -101,15 +101,15 @@ func (acquisition *exactAcquisition) holdsTagged(subjectType *checker.Type, dept
 	case held:
 	case subjectType.Flags()&checker.TypeFlagsUnionOrIntersection != 0:
 		held = slices.ContainsFunc(subjectType.Types(), func(member *checker.Type) bool {
-			return acquisition.holdsTagged(member, depth+1)
+			return acquisition.holdsMarked(member, depth+1)
 		})
 	case flow.IsArrayLike(typeChecker, subjectType):
 		held = slices.ContainsFunc(checker.CheckerGetTypeArguments(typeChecker, subjectType),
-			func(element *checker.Type) bool { return acquisition.holdsTagged(element, depth+1) })
+			func(element *checker.Type) bool { return acquisition.holdsMarked(element, depth+1) })
 	case subjectType.Flags()&checker.TypeFlagsObject != 0:
 		for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, subjectType) {
 			if property.Flags()&ast.SymbolFlagsProperty != 0 &&
-				acquisition.holdsTagged(checker.CheckerGetTypeOfSymbol(typeChecker, property), depth+1) {
+				acquisition.holdsMarked(checker.CheckerGetTypeOfSymbol(typeChecker, property), depth+1) {
 				held = true
 				break
 			}
@@ -119,7 +119,7 @@ func (acquisition *exactAcquisition) holdsTagged(subjectType *checker.Type, dept
 	return held
 }
 
-// judge is the first tagged property pair's source puts into pair's target without showing it exact. value is the
+// judge is the first marked property pair's source puts into pair's target without showing it exact. value is the
 // expression the site's whole source is, which shows a property exact only at the site's top; nil where there is no
 // such expression.
 func (acquisition *exactAcquisition) judge(pair flow.Pair, value *ast.Node) (exactPropertyFinding, bool) {
@@ -127,7 +127,7 @@ func (acquisition *exactAcquisition) judge(pair flow.Pair, value *ast.Node) (exa
 		return exactPropertyFinding{}, false
 	}
 	if pair.Source.Flags()&checker.TypeFlagsAny != 0 {
-		if acquisition.holdsTagged(pair.Target, 0) {
+		if acquisition.holdsMarked(pair.Target, 0) {
 			return exactPropertyFinding{id: "anyIntoExactProperty", source: pair.Source, target: pair.Target}, true
 		}
 		return exactPropertyFinding{}, false
@@ -168,7 +168,7 @@ func (acquisition *exactAcquisition) judge(pair flow.Pair, value *ast.Node) (exa
 	return exactPropertyFinding{}, false
 }
 
-// typeHeld is whether a value of source holds an exact value under name that fits slot, by its type alone: a tagged
+// typeHeld is whether a value of source holds an exact value under name that fits slot, by its type alone: a marked
 // property it carries, or a field held exact. When it is exact and doesn't fit, hidden is the property's type.
 func (acquisition *exactAcquisition) typeHeld(source *checker.Type, name string, slot *checker.Type) (
 	bool,

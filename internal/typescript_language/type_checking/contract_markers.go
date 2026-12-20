@@ -64,8 +64,8 @@ var (
 	DeclarationMarker = ContractMarker{Name: "DeclarationInterface", Interface: true}
 
 	// ExactMarker marks a parameter or a property signature as holding exactly the keys its type names (adamic's
-	// single-spread and no-hidden-key-write, beside `@exact`). It counts only when written exactly
-	// `export type ExactType<T> = T` (isExactTypeHome).
+	// single-spread, which refuses the `@exact` tag it replaced, and no-hidden-key-write). It counts only when written
+	// exactly `export type ExactType<T> = T` (isExactTypeHome).
 	ExactMarker = ContractMarker{Name: "ExactType", Placed: isExactTypeHome}
 )
 

@@ -5,10 +5,10 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 )
 
-// exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether `@exact`-held
-// values count (held), whether every class is nominal (nominalClasses, adamic/nominal-class on for every file the
-// program lints, asked only when a receiver needs it), which a method's declared exact result reads its receiver by
-// (exactReceiverTrusted), and the
+// exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether values an
+// ExactType contract holds count (held), whether every class is nominal (nominalClasses, adamic/nominal-class on for
+// every file the program lints, asked only when a receiver needs it), which a method's declared exact result reads its
+// receiver by (exactReceiverTrusted), and the
 // declarations being judged further out (judging). A variable declaration, a member's property assignment or a field
 // is added while its value is judged and taken back out after, so a value two paths reach (a diamond) is judged twice
 // and only a true cycle ends as not exact.
@@ -67,7 +67,7 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 }
 
 // member is whether the value base holds under property is exact under the reading: under a held reading a readonly
-// field held exact, or a property base's type tags `@exact` (exactPropertyCarried), and under any reading a readonly
+// field held exact, or a property base's type marks ExactType (exactPropertyCarried), and under any reading a readonly
 // property of an exact value whose own value is exact.
 func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
 	if reading.held && (reading.heldField(property) ||
@@ -191,7 +191,7 @@ func (reading *exactReading) literal(literal *ast.Node) bool {
 }
 
 // heldField is whether property is a readonly field every write of which is exact and fits its declared type: a
-// property declaration's initializer, a parameter property's `@exact` parameter, and every `this.field = value` in
+// property declaration's initializer, a parameter property's marked parameter, and every `this.field = value` in
 // the class (heldFieldWrites). A `declare` or abstract field holds what something else wrote, and is none.
 func (reading *exactReading) heldField(property *ast.Symbol) bool {
 	if property == nil || property.Flags()&ast.SymbolFlagsProperty == 0 {

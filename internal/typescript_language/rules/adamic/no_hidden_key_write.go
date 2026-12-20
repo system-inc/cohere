@@ -184,17 +184,22 @@ const (
  *     `Object.assign(...parts)` or `Reflect.set(First, 'b', ...rest)` with the receiver in rest, is one too, whatever
  *     the keys: the rule can't read which object the write lands on, so any key may be one its type hides.
  *
- * # A key the type declares `@exact`
+ * # A key the type declares `ExactType`
  *
- * A property signature tagged `@exact` is one whose value adamic/single-spread checks wherever a value acquires its
- * type, and reads as exact through it (exact_property.go, #thx4gr8). A declared key is no hidden one, so the loop above
- * passes it, yet each of the five calls writes it past `readonly` with a value nothing checked. So before any key is
- * judged as hidden, a call onto a target whose type carries a tagged property (exactPropertyNames, through a union's
- * members, an intersection and a type parameter's constraint), or a readonly property declaring a marked record
- * (exactMarkedRecordNames, #3b0v08n), is reported (exactKeyWrite):
- *   - `exactKeyWrite`: a key the rule can name that the target's type tags.
- *   - `unknownKeyOntoExact`: a key it can't name, which can be the tagged one.
+ * A property signature marked `ExactType<Shape>` is one whose value adamic/single-spread checks wherever a value
+ * acquires its type, and reads as exact through it (exact_property.go, #thx4gr8). A declared key is no hidden one, so
+ * the loop above passes it, yet each of the five calls writes it past `readonly` with a value nothing checked. So
+ * before any key is judged as hidden, a call onto a target whose type carries a marked property (exactPropertyNames,
+ * through a union's members, an intersection and a type parameter's constraint), or a readonly property declaring a
+ * marked record (exactMarkedRecordNames, #3b0v08n), is reported (exactKeyWrite):
+ *   - `exactKeyWrite`: a key the rule can name that the target's type marks.
+ *   - `unknownKeyOntoExact`: a key it can't name, which can be the marked one.
  * A fresh target holds no checked value yet and stays unreported, as for any key.
+ *
+ * Only the marker declares a property exact. A doc tag, a bare `@exact` on the property, is read by no rule, so no
+ * rule trusts a value it calls exact and there is no checked value for this one to guard: a house running this rule
+ * without adamic/single-spread fails closed. The tag is adamic/single-spread's to report (#6bjfem3), and this rule
+ * leaves it alone, so one tag is one finding.
  *
  * # A method or getter declaring its result exact
  *
@@ -367,7 +372,7 @@ type writtenKey struct {
 	from *ast.Node
 }
 
-// exactKeyWrite reports a call writing a key onto a target whose type declares it `@exact` (exact_property.go), or a
+// exactKeyWrite reports a call writing a key onto a target whose type marks it ExactType (exact_property.go), or a
 // key it can't name onto a target whose type declares any property so, and says whether it did. A declared key is no
 // hidden one, so the loop over keys would pass it, and the write replaces a value the contract checked.
 func (writes noHiddenKeyWrite) exactKeyWrite(call *ast.Node, target *ast.Node, targetType *checker.Type,
