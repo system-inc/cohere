@@ -11,8 +11,8 @@ import (
 
 // A declaration of another package is described the same whichever way a load read that package: from its source,
 // or from cgo's translation of it in the build cache, which names its source file in //line directives. Adamic's
-// first house_names pass over its cgo package bridge/tsgo/archive found runtime/cgo's Incomplete keyed by cgo.go before
-// the rewrite and by a build-cache file after it, one mismatch that held every rename back.
+// first naming_passes pass over its cgo package bridge/tsgo/archive found runtime/cgo's Incomplete keyed by cgo.go
+// before the rewrite and by a build-cache file after it, one mismatch that held every rename back.
 func TestADeclarationIsDescribedByTheFileItsLineDirectivesName(test *testing.T) {
 	test.Parallel()
 	declaration := "package cgo\n\ntype Incomplete struct{}\n"

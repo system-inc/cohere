@@ -746,10 +746,10 @@ func lastWords(words []string, count int) []string {
 // #paym4r4: `FS` is an abbreviation, so a file system receiver reads `fileSystem`).
 var initialismExpansions = map[string]string{"FS": "FileSystem"}
 
-// houseWord is one camel word as the house writes it in a name past its first position: an initialism with
+// wordCasedWord is one camel word as the house writes it in a name past its first position: an initialism with
 // an expansion becomes the expansion, any other initialism is word-cased (`JSON` to `Json`, `IDs` to `Ids`,
 // ruling 3), and an ordinary word is unchanged.
-func houseWord(word string) string {
+func wordCasedWord(word string) string {
 	if expansion, expands := initialismExpansions[strings.TrimSuffix(word, "s")]; expands {
 		if strings.HasSuffix(word, "s") && word != strings.TrimSuffix(word, "s") {
 			return expansion + "s"
@@ -781,11 +781,11 @@ func isInitialism(word string) bool {
 // lowerCamel joins words as the house spells a local: every word in house form, and the first lowercased whole
 // (`memoryFS` gives memoryFileSystem, `parseJSON` gives parseJson).
 func lowerCamel(words []string) string {
-	housed := make([]string, len(words))
+	cased := make([]string, len(words))
 	for index, word := range words {
-		housed[index] = houseWord(word)
+		cased[index] = wordCasedWord(word)
 	}
-	return strings.ToLower(housed[0][:1]) + housed[0][1:] + strings.Join(housed[1:], "")
+	return strings.ToLower(cased[0][:1]) + cased[0][1:] + strings.Join(cased[1:], "")
 }
 
 // describeRename records one accepted rename with its declaring line before and after; the after line applies

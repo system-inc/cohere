@@ -937,7 +937,10 @@ func receiverDecisions(
 		}
 		names = append(names, namesFromType(group.letters[0].Type(), words)...)
 		if typeName.Pkg() != nil && !strings.Contains(typeName.Pkg().Name(), "_") {
-			qualified := houseLowerCamel(append([]string{typeName.Pkg().Name()}, camelWords(typeName.Name())...), words)
+			qualified := wordCasedLowerCamel(
+				append([]string{typeName.Pkg().Name()}, camelWords(typeName.Name())...),
+				words,
+			)
 			names = append(names, qualified)
 		}
 		names = usableNames(names, group.importNames)

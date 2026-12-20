@@ -317,7 +317,7 @@ func namesFromTypeName(typeName string, words vocabulary) []string {
 		if count > len(parts) {
 			continue
 		}
-		name := houseLowerCamel(parts[len(parts)-count:], words)
+		name := wordCasedLowerCamel(parts[len(parts)-count:], words)
 		if name == "" {
 			continue
 		}
@@ -332,10 +332,10 @@ func namesFromTypeName(typeName string, words vocabulary) []string {
 	return names
 }
 
-// houseLowerCamel joins camel words as the house spells a local: every vocabulary word expanded, an initialism
+// wordCasedLowerCamel joins camel words as the house spells a local: every vocabulary word expanded, an initialism
 // word-cased (`SSA` to `Ssa`), and the first word lowered whole. It returns "" when a word has no mechanical
 // expansion.
-func houseLowerCamel(parts []string, words vocabulary) string {
+func wordCasedLowerCamel(parts []string, words vocabulary) string {
 	var builder strings.Builder
 	for index, part := range parts {
 		lowered := strings.ToLower(part)

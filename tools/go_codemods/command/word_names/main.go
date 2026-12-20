@@ -754,10 +754,10 @@ func namedTypeOf(resolvedType types.Type) *types.TypeName {
 	return nil
 }
 
-// houseInitialisms writes every initialism after a name's first word as a word, the house's casing that
+// wordCasedInitialisms writes every initialism after a name's first word as a word, the house's casing that
 // consistency-no-uppercase-initialism asks for: `isURLArgument` is `isUrlArgument`. A renamed name is written
 // the way the house writes names, so the rename never trades one finding for another.
-func houseInitialisms(name string) string {
+func wordCasedInitialisms(name string) string {
 	words := camelWords(name)
 	for index := 1; index < len(words); index++ {
 		word := words[index]
@@ -1011,7 +1011,7 @@ func planPackage(renamePackage local_rename.Package, vocabulary *vocabulary) ([]
 				// suggestion, so this is a guard, reported rather than silently dropped.
 				local.outcome = wavePrefix + "expansion leaves the name unchanged"
 			default:
-				expanded.newName = houseInitialisms(expanded.newName)
+				expanded.newName = wordCasedInitialisms(expanded.newName)
 				qualified := qualifiedNames(
 					vocabulary,
 					renamePackage.Information,
