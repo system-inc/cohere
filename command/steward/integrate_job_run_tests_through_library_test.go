@@ -190,8 +190,8 @@ func TestWithTheSwitchSetTheTestsRunThroughTheLibraryInTheJobsTree(test *testing
 		"Tests runs its tools in " + testsThroughLibraryTree,
 		"packages tests 3 ran, 0 replayed (cached)",
 		"packages -race 1 ran, 0 replayed (cached)",
-		"Shackler's tests on " + runtime.GOOS + "/" + runtime.GOARCH + " passed, 4 packages",
-		"Shackler's -race run passed, 2 packages",
+		integrateJobBox() + "'s tests on " + runtime.GOOS + "/" + runtime.GOARCH + " passed, 4 packages",
+		integrateJobBox() + "'s -race run passed, 2 packages",
 	} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the job's log doesn't say %q:\n%s", want, ran.errors)
@@ -213,7 +213,7 @@ func TestWithTheSwitchSetARedTestEndsTheTestsStepRedNamingIt(test *testing.T) {
 			ran.lastLine, ran.errors)
 	}
 	for _, want := range []string{
-		integrateJobBox + "'s tests on " + runtime.GOOS + "/" + runtime.GOARCH + " failed",
+		integrateJobBox() + "'s tests on " + runtime.GOOS + "/" + runtime.GOARCH + " failed",
 		"example.com/fixture/alpha TestStandIn",
 		"planted: it fails",
 	} {

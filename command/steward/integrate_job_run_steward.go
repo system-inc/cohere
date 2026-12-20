@@ -41,6 +41,7 @@ var verifyInputs = []string{
 	"GOCACHEPROG",
 	integrateJobHistoryVariable,
 	integrateJobCommitVariable,
+	integrateJobBoxVariable,
 	"GOMODCACHE",
 	goTestFileVariable,
 	jobStartedVariable,

@@ -124,8 +124,24 @@ const (
 // Unset, as in a plain checkout, the commit is the working directory's `HEAD`.
 const integrateJobCommitVariable = "LOOM_JOB_COMMIT"
 
-// integrateJobBox is the box an integrate job runs on, which its lines name: Shackler, who holds numbers of record.
-const integrateJobBox = performanceBox
+// integrateJobBoxVariable names the box an integrate job runs on, as Loom's rows spell it, which Loom's runner hands
+// every job from the body the server signs (#tvpzt0q).
+const integrateJobBoxVariable = "LOOM_JOB_BOX"
+
+// integrateJobBox is the machine an integrate job runs on, which its lines name: integrateJobBoxVariable's, or, where
+// no runner names one, as in a local run, this machine's host name to its first dot. It names the machine alone and
+// keys nothing, since it differs by box; measure's own machine is performanceBox.
+func integrateJobBox() string {
+	if box := strings.TrimSpace(os.Getenv(integrateJobBoxVariable)); box != "" {
+		return box
+	}
+	host, hostError := os.Hostname()
+	if hostError != nil || host == "" {
+		return "this machine"
+	}
+	name, _, _ := strings.Cut(host, ".")
+	return name
+}
 
 // integrateJobScratch is where the integrate job keeps its mirrors, its tree and its tests' temporary directory, one
 // level under its home: macOS's file policy walks every ancestor of a file on each open, about 15 µs an ancestor on
@@ -1739,7 +1755,7 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	job.testOutput = output
 	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
 	// nothing of its -race run is one that ended short whichever tokens ask for one.
-	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
+	verdict, unavailable := readBoxRun(output, runError, integrateJobBox(), job.merge,
 		slices.Concat(gated.races, dueRaceTokens(dueReaders)))
 	return job.testsAccount(scriptTestsRun(output), verdict, unavailable, after)
 }
@@ -1800,7 +1816,7 @@ func (job *integrateJobRun) landingLines() (string, error) {
 // landingMessageOf is the message the merge integrates with: its subject `Land #<task>: <what>`, its body the gate's
 // account, the measurement and every step's seconds.
 func (job *integrateJobRun) landingMessageOf() string {
-	gated := fmt.Sprintf("Gated by steward verify on %s in %s: %s.", integrateJobBox,
+	gated := fmt.Sprintf("Gated by steward verify on %s in %s: %s.", integrateJobBox(),
 		time.Since(job.started).Round(time.Second), strings.Join(job.ran, ", "))
 	account := gated + "\n\n" + job.measured + "\n\nSteps: " + strings.Join(job.steps, ", ") + "."
 	return strings.TrimRight(

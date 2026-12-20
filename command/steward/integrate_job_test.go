@@ -483,7 +483,8 @@ func (fixture *integrateJobFixture) checkMergesOwnTree(merge string, said landin
 // keeps no cache of the integrate job's own, never naming one, and with the runner's steward folder named it keeps the
 // tests' Go cache there; either way it reads the integrate job's own mirrors. Every git the job starts is the one it
 // says it found (#5wj23dd): its own reads and its packages', each through the stand-in, and both scripts carry that
-// git's directory first on their path.
+// git's directory first on their path. The job runs on the box the runner names it (#tvpzt0q), Sun1 here, which the
+// gate's account names as where it ran, while the measurement names Shackler, its own machine.
 func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 	test.Parallel()
 	for _, kept := range []bool{false, true} {
@@ -494,7 +495,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			planted := plantRecordFile(fixture.repositoryFixture)
 			merge := fixture.merged()
-			environment := []string{}
+			environment := []string{integrateJobBoxVariable + "=Sun1"}
 			cache := filepath.Join(test.TempDir(), "integrate cache")
 			if kept {
 				environment = append(environment, keptSettings(cache)...)
@@ -596,10 +597,10 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			}
 			for _, want := range []string{
 				"Land #" + fixtureTask + ": a module measured and gated\n\n",
-				"Gated by steward verify on Shackler in ",
+				"Gated by steward verify on Sun1 in ",
 				// The checks that read no test run before the tests (#1j7qd09), and the landing says them in that
 				// order.
-				": go vet, cohere on the tree, 0 findings and no gaps, go test of the module on Shackler (" +
+				": go vet, cohere on the tree, 0 findings and no gaps, go test of the module on Sun1 (" +
 					runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, shared uid, ",
 				"Measured on Shackler: " + noBaselineNote + ".",
 				"Steps: preflight ",
@@ -916,7 +917,7 @@ func TestAnIntegrateJobRefusesARedTestNamingIt(test *testing.T) {
 		test.Fatalf("the integrate job exited %d and said %q, want 1 and no landing:\n%s", ran.exit, ran.output,
 			ran.errors)
 	}
-	for _, want := range []string{"Shackler's tests on", "failed, so nothing landed",
+	for _, want := range []string{integrateJobBox() + "'s tests on", "failed, so nothing landed",
 		"example.com/fixture/alpha TestPlantedFailure", "planted: it fails", "verify step tests refused in ",
 		"verify refused after "} {
 		if !strings.Contains(ran.errors, want) {

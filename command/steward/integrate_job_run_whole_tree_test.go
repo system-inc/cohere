@@ -558,8 +558,8 @@ func TestARunThatEndedShortIsRefusedForItsOwnReasonBeforeTheReadersAreProven(tes
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and nothing integrated:\n%s", ran.exit,
 			ran.lastLine, ran.errors)
 	}
-	want := "steward: no verdict from Shackler's own run, so nothing integrates: Shackler's run ended exit status 1 " +
-		"with no test failing (write error: No space left on device"
+	want := "steward: no verdict from " + integrateJobBox() + "'s own run, so nothing integrates: " +
+		integrateJobBox() + "'s run ended exit status 1 with no test failing (write error: No space left on device"
 	if !strings.Contains(ran.errors, want) {
 		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 	}
@@ -598,7 +598,7 @@ func TestARedRunsFailuresAreSaidBeforeTheReadersRefusal(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and nothing integrated:\n%s", ran.exit,
 			ran.lastLine, ran.errors)
 	}
-	failed := strings.Index(ran.errors, "steward: Shackler's tests on "+runtime.GOOS+"/"+runtime.GOARCH+
+	failed := strings.Index(ran.errors, "steward: "+integrateJobBox()+"'s tests on "+runtime.GOOS+"/"+runtime.GOARCH+
 		" failed, so nothing landed:\n  example.com/fixture/alpha TestAlpha\n    "+
 		"    alpha_test.go:9: export data version 5 is greater than maximum supported version 4\n")
 	refused := strings.Index(ran.errors, "steward: the whole tree readers and the list disagree")
