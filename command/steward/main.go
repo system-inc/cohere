@@ -212,8 +212,10 @@ func niceness() (int, error) {
 }
 
 // run runs a heavy command, niced, through a token: go test, the fast tier for verify (which the command line
-// reaches only as verify --fast), go build, go vet, or any command with exec.
+// reaches only as verify --fast), go build, go vet, or any command with exec. Run inside a named worktree, it first
+// marks the worktree active (markStewardActive), so a tree a hand only tests in isn't retired as idle.
 func run(verb string, arguments []string) int {
+	markStewardActive()
 	commandArguments, fullPriority := withoutFlag(arguments, fullPriorityFlag)
 	commandArguments, through, throughError := withoutThroughFlag(commandArguments, verb == "exec")
 	if throughError != nil {

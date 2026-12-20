@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
@@ -109,6 +110,11 @@ func namedWorktree(arguments []string) int {
 	}
 
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
+		// A new worktree is one more on the machine, so the landed and idle are retired first, and the ceiling holds
+		// (#51bjpvt). A move adds none.
+		if code := checkWorktreeCeiling(mainCheckout, base, path); code != 0 {
+			return code
+		}
 		if code := createNamedWorktree(mainCheckout, path, base, own); code != 0 {
 			return code
 		}
@@ -236,6 +242,11 @@ func createNamedWorktree(mainCheckout string, path string, base string, own bool
 		fmt.Fprintf(streams.Errors, "steward: adding a worktree at %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
 	}
+	// Marked before anything else can fail, so every worktree steward made counts toward the machine's ceiling.
+	if markError := markWorktree(path, stewardMadeMarker); markError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", markError)
+		return 1
+	}
 	if copySubmodulesError := copySubmodules(mainCheckout, path, own); copySubmodulesError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", copySubmodulesError)
 		return 1
@@ -329,12 +340,7 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 	if code := checkCopiedSubmodulesHoldNoWork(mainCheckout, path, doing); code != 0 {
 		return code
 	}
-	// origin/main is where a pull request lands, so a commit it holds is landed though the checkout of main's
-	// own branch never saw it. A commit whose patch origin/main holds counts as landed too: a lead brings a
-	// hand's unit home by cherry-pick, which gives it a new hash, and base..`HEAD` would refuse that hand's
-	// worktree for good. A patch that differs at all, a conflict resolved, still counts as unlanded, which
-	// keeps the refusal on the safe side.
-	unlanded, gitOutputError := gitOutput(path, "log", "--oneline", "--cherry-pick", "--right-only", base+"...HEAD")
+	unlanded, gitOutputError := unlandedCommits(path, base)
 	if gitOutputError != nil {
 		fmt.Fprintf(
 			streams.Errors,
@@ -353,10 +359,29 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 	return 0
 }
 
+// unlandedCommits lists, one a line, the commits of the worktree at path whose patch base, origin/main's commit, does
+// not hold: empty when its work has landed. A move, a removal and a retirement all read it, so they agree on what is
+// landed.
+//
+// origin/main is where a pull request lands, so a commit it holds is landed though the checkout of main's own branch
+// never saw it. A commit whose patch origin/main holds counts as landed too, by patch id: a lead brings a hand's unit
+// home by cherry-pick, or cuts a branch again for a long subject, which gives it a new hash, and base..`HEAD` would
+// refuse that hand's worktree for good. A patch that differs at all, a conflict resolved, still counts as unlanded,
+// which keeps the refusal on the safe side.
+//
+// It reads `git log --cherry-pick --right-only base...HEAD`, which marks a commit landed exactly as `git cherry base
+// HEAD` marks one `-`: both drop a commit whose patch id a commit on base's side holds. They differ on a merge: git
+// cherry passes merge commits by, so a worktree whose only commit of its own is a merge, holding a conflict's
+// resolution, would read as landed and be retired, and this lists the merge, which has no patch id, as unlanded.
+func unlandedCommits(path string, base string) (string, error) {
+	return gitOutput(path, "log", "--oneline", "--cherry-pick", "--right-only", base+"...HEAD")
+}
+
 // checkCopiedSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
-// copied submodule checkout (copySubmodules) holds changes or untracked files: the status above leaves submodules out,
-// and a move would carry the submodule to a new pin under them, a removal would take them. Read before anything moves,
-// so a refusal changes nothing. A nonzero code is the exit code of a refusal or a failure it has said.
+// copied submodule checkout (copySubmodules) holds changes or untracked files, or commits no ref holds: the status
+// above leaves submodules out, and a move would carry the submodule to a new pin under them, a removal would take
+// them. Read before anything moves, so a refusal changes nothing. A nonzero code is the exit code of a refusal or a
+// failure it has said.
 func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing string) int {
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
@@ -395,6 +420,24 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 				doing,
 				changes,
 			)
+			return 2
+		}
+		// A commit made in the copy, on its detached head and never pushed, reads clean to both status reads, and git's
+		// own `worktree remove` passes it, so a removal would leave it reachable from nothing. The copy's repository is
+		// the one in the checkout of main's git directory, so its branches, remote branches and tags are every place
+		// such a commit could be kept. The pin is left out too: submoduleHoldsPin fetches a pin by its hash, under no
+		// ref, and a copy at its pin holds nothing of its own.
+		unpushed, gitOutputError := gitOutput(directory, "log", "--oneline", "HEAD", "--not", link.Pin, "--branches",
+			"--remotes", "--tags")
+		if gitOutputError != nil {
+			fmt.Fprintf(streams.Errors, "steward: reading %s's commits no branch holds: %v\n", directory,
+				gitOutputError)
+			return 1
+		}
+		if unpushed != "" {
+			fmt.Fprintf(streams.Errors, "steward: %s's submodule %s holds commits no branch, remote branch or tag "+
+				"holds, so it is not %s it; push them to a branch of the submodule's origin, or keep them on a "+
+				"branch:\n%s\n", path, link.Path, doing, unpushed)
 			return 2
 		}
 	}
@@ -610,8 +653,13 @@ func copyWorktreeSubmodule(repository string, worktree string, link project.Gitl
 	if holdError := submoduleHoldsPin(repository, link); holdError != nil {
 		return holdError
 	}
-	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "add", "--quiet", "--detach",
-		directory, link.Pin); gitCombinedError != nil {
+	// --force takes the place of a registration the submodule's repository still holds for directory with nothing
+	// there: a plain `git worktree remove --force` of a worktree before this one, under the same name, clears the
+	// worktree's registration and leaves its copy's, and git then refuses the path as "missing but already
+	// registered". directory is this worktree's own and was found empty or taken out above, so the registration is its
+	// own too. A detached add names no branch, so --force overrides nothing else.
+	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "add", "--quiet", "--force",
+		"--detach", directory, link.Pin); gitCombinedError != nil {
 		return fmt.Errorf("copying %s at %s from %s: %w\n%s", directory, shortCommit(link.Pin), repository,
 			gitCombinedError, output)
 	}
@@ -719,6 +767,14 @@ func removeNamedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
+	return retireWorktree(mainCheckout, path, base)
+}
+
+// retireWorktree removes the worktree at path, refusing, changing nothing, one a removal would lose work from
+// (checkWorktreeHoldsNoWork against base, origin/main's commit). Its submodules go first, as git wants: a link is
+// unlinked and a copied checkout retired from the checkout of main's submodule repository. A nonzero code is the exit
+// code of a refusal or a failure it has said.
+func retireWorktree(mainCheckout string, path string, base string) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}
@@ -838,8 +894,37 @@ func removeNamedWorktree(arguments []string) int {
 		)
 		return 1
 	}
+	pruneSubmoduleRepositories(repositories)
 	fmt.Fprintf(streams.Errors, "steward: removed %s\n", path)
 	return 0
+}
+
+// pruneSubmoduleRepositories prunes the worktrees of each submodule repository in the checkout of main's git directory
+// (submoduleRepositories) whose directory is gone. A copied checkout steward retires is removed from its repository
+// above, but a worktree taken away by a plain `git worktree remove --force` leaves its copy's registration in the
+// submodule's repository, `modules/<name>/worktrees/<id>`, which git keeps until a prune.
+//
+// Only a registration whose index is sharedRetireAfter old is pruned. A shared checkout is made under a making name and
+// renamed into place before git is told where it is now (sharedSubmoduleAt), so for that moment its registration names
+// a directory that is gone; its index was written by the checkout just made, so the expiry passes it by. It says, never
+// fails, what it couldn't prune: the worktree is removed either way, and the next removal prunes again.
+func pruneSubmoduleRepositories(repositories map[string]string) {
+	pruned := map[string]bool{}
+	expire := strconv.Itoa(int(sharedRetireAfter.Seconds())) + ".seconds.ago"
+	for _, repository := range repositories {
+		if pruned[repository] {
+			continue
+		}
+		pruned[repository] = true
+		if _, statError := os.Stat(repository); statError != nil {
+			continue
+		}
+		if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "prune",
+			"--expire="+expire); gitCombinedError != nil {
+			fmt.Fprintf(streams.Errors, "steward: pruning the worktrees of %s: %v\n%s\n", repository, gitCombinedError,
+				output)
+		}
+	}
 }
 
 // putBackSubmodules copies each of worktree's submodules again at its pin after a removal that failed took them out, so
