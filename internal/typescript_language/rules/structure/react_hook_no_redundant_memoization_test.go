@@ -53,6 +53,16 @@ const redundantMemoizationJsx = `declare namespace JSX {
 }
 `
 
+// redundantMemoizationFormPrelude declares the form hook the hook-argument rows hand their memo to, seven lines.
+const redundantMemoizationFormPrelude = `import { useMemo } from 'react';
+type Fields = { linkedFields?: { source: string }[]; first: number; children?: (form: unknown) => unknown };
+declare function useForm(options: { fields?: unknown; onSubmit: () => Promise<void> }): {
+    Form: (formProperties: { children?: unknown }) => null;
+    values: number;
+};
+declare function send(values: number): Promise<void>;
+`
+
 // redundantMemoizationRow is one program and what the rule says of its subject.
 type redundantMemoizationRow struct {
 	name string
@@ -319,6 +329,46 @@ export function useNotice(options: { store: number }) {
 		notes: map[string]int{
 			rule.CompilationUndecidedNotePrefix + "5:26 `useStore` is called on line 8 inside a function this one " +
 				"defines": 1,
+		},
+	},
+	{
+		// Upstream: Different. Reduced from a form in www's Structure: `form` is read in its own hook's argument and
+		// then handed to a call, so unwrapped, the linked fields' range grows with it and they aren't memoized.
+		name: "a memo of a map's result handed to a hook that reads its own result",
+		source: redundantMemoizationFormPrelude + `export function Fields(properties: Fields) {
+    const fields = useMemo(() => properties.linkedFields?.map((field) => ({ name: field.source })), [properties.linkedFields]);
+    const form = useForm({
+        fields: fields,
+        onSubmit: async function () {
+            await send(form.values);
+        },
+    });
+    return <form.Form>{properties.children?.(form)}</form.Form>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "9:20 whether the unwrap keeps the compiler's memoization is " +
+				"undecided: the memo's value is handed to `useForm`, whose argument also reads the hook's own " +
+				"result": 1,
+		},
+	},
+	{
+		// Upstream: Different, as for the map's result: the path doesn't turn on what the value is.
+		name: "a memo of an array handed to a hook that reads its own result",
+		source: redundantMemoizationFormPrelude + `export function Fields(properties: Fields) {
+    const fields = useMemo(() => [properties.first], [properties.first]);
+    const form = useForm({
+        fields: fields,
+        onSubmit: async function () {
+            await send(form.values);
+        },
+    });
+    return <form.Form>{properties.children?.(form)}</form.Form>;
+}
+`,
+		notes: map[string]int{
+			rule.CompilationUndecidedNotePrefix + "9:20 whether the unwrap keeps the compiler's memoization is " +
+				"undecided: the memo's value is handed to `useForm`": 1,
 		},
 	},
 	{
