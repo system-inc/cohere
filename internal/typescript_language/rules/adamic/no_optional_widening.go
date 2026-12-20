@@ -103,8 +103,15 @@ func noOptionalWideningFingerprint(
  * So an exact source may widen to a target whose every optional key it lacks is `readonly`, and is
  * reported when one is writable (exactWidening). A writable index signature in the target is a writable
  * optional key it lacks too, which closes `Record<string, unknown>` (exactIndexWidening). A parameter is
- * a relation position like any other. The amendment holds at the site's top, the value exactConst
- * judged; what it holds is judged as any other source's parts.
+ * a relation position like any other.
+ *
+ * A part of an exact source is exact where the member path naming it would be (Adamic's ruling on #wj299b1,
+ * exactPartOf): every member on the way a readonly one, from `as const` or a readonly type, holding an object
+ * literal written in place, past `satisfies` and `as const` and never a cast, or an exact value it names. Such a part
+ * widens as the top does, only to readonly optional keys. A writable member on the way can be swapped, `First.inner
+ * = hidden`, with no widening at the write, for a value hiding a key a readonly view then reads, so what it holds is
+ * judged as any other source's parts. A source that is readonly itself admits nothing more: `as const` is a type, and
+ * a write through a writable optional key of the view still lands on the value.
  *
  * A parameter of a default-library function that only reads it, Object.values among them, counts as a
  * readonly view for those two reports (amended ruling (a)): the consumer can't make lib's parameter readonly,
@@ -178,6 +185,10 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		// closure per site (#m6tyg79).
 		var exactAtTop bool
 		var readonlyView bool
+		// exactSource is the site's source type, which an exact source's parts are read from (exactPartOf), and
+		// exactMissing whether the part missing a key was exact.
+		var exactSource *checker.Type
+		var exactMissing bool
 		var missing *ast.Symbol
 		var writableIndex *checker.IndexInfo
 		// indexTyped is whether the site's walk passed over a key only because the source's index signature typed it,
@@ -201,7 +212,9 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			if apparent == nil || apparent.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 				return false, true
 			}
-			exact := exactAtTop && len(pair.Path) == 0
+			// A part of an exact source is exact where its member path would be, through readonly members alone
+			// (#wj299b1).
+			exact := exactAtTop && (len(pair.Path) == 0 || exactPartOf(typeChecker, exactSource, pair.Path))
 			for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, pair.Target) {
 				if property.Flags()&ast.SymbolFlagsOptional == 0 ||
 					checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name()) != nil {
@@ -226,7 +239,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 					indexTyped = true
 					continue
 				}
-				missing = property
+				missing, exactMissing = property, exact
 				return true, false
 			}
 			if exact && !readonlyView {
@@ -248,6 +261,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				return
 			}
 			exactAtTop, missing, writableIndex = exactConst(typeChecker, site.Node), nil, nil
+			exactSource, exactMissing = site.Source, false
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			indexTyped = false
 			found, wrong := walker.Walk(site, judge)
@@ -273,7 +287,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				return
 			}
 			property := type_checking.StablePropertyName(missing.Name())
-			if exactAtTop && len(found.Path) == 0 {
+			if exactMissing {
 				ruleContext.ReportNode(site.Node, rule.Message{
 					Id: "exactWidening",
 					Description: exactWideningText.Render(map[string]string{

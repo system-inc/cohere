@@ -290,7 +290,7 @@ strict.url;`
 		"a key inside an exact source": {
 			`const First = { inner: { a: 1 } } as const;
 const loose: { readonly inner: { readonly a: number; url?: unknown } } = First;`,
-			"optionalWidening", "First",
+			"exactWidening", "First",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

@@ -78,9 +78,14 @@ func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
 		exactPropertyCarried(reading.typeChecker, reading.typeChecker.GetTypeAtLocation(base), property.Name()) {
 		return true
 	}
-	if !reading.value(base) {
-		return false
-	}
+	return reading.value(base) && reading.readonlyMember(property)
+}
+
+// readonlyMember is whether property, a member of a value already judged exact, holds an exact value too: a readonly
+// property written in place as a property assignment, whose value is an object literal by the same definition, past
+// `satisfies` and `as const` but never a cast, or an exact value it names. Readonly is what holds it, since a
+// writable member can be swapped for a value with hidden keys (Adamic's ruling on #wj299b1).
+func (reading *exactReading) readonlyMember(property *ast.Symbol) bool {
 	if property == nil || !checker.CheckerIsReadonlySymbol(reading.typeChecker, property) {
 		return false
 	}
@@ -97,9 +102,9 @@ func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
 	return reading.value(initializer)
 }
 
-// binding is whether a symbol, followed through any import or re-export, is an exact const, or under a held reading
-// a const whose initializer is exact: unannotated, or, when the initializer is no object literal, annotated with a type
-// that adds nothing (annotationAddsNothing).
+// binding is whether a symbol, followed through any import or re-export, is an exact const, an unannotated const
+// whose initializer is an exact member path, or under a held reading a const whose initializer is exact: unannotated,
+// or, when the initializer is no object literal, annotated with a type that adds nothing (annotationAddsNothing).
 func (reading *exactReading) binding(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
@@ -120,7 +125,10 @@ func (reading *exactReading) binding(symbol *ast.Symbol) bool {
 	if variable.Type != nil && (!reading.held || literal != nil || !reading.annotationAddsNothing(variable)) {
 		return false
 	}
-	if literal == nil && !reading.held {
+	// A member path read into a binding is the same object, so it is exact as the path is (Adamic's ruling on
+	// #wj299b1): `const parts = Schema.types`. Any other initializer that is no literal is a held reading's alone.
+	if literal == nil && !reading.held &&
+		ast.SkipParentheses(variable.Initializer).Kind != ast.KindPropertyAccessExpression {
 		return false
 	}
 	reading.judging[declaration] = true
