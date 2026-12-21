@@ -46,11 +46,11 @@ func TestAFusedCheckReportsWhatTheWholeProgramCheckReports(test *testing.T) {
 	); walkError != nil {
 		test.Fatalf("walk: %v", walkError)
 	}
-	// Every checker has project files here, so the walk checks every program file, declarations included, on the
-	// checker its worker walks on, and nothing is left for the remainder.
-	if checked := fused.FusedCheck.Checked(); checked != len(fused.Program.GetSourceFiles()) {
-		test.Fatalf("the walk checked %d of %d program files, so the parts below came from the remainder, not the walk",
-			checked, len(fused.Program.GetSourceFiles()))
+	// The walk checks every project file, and the declarations of each checker a worker walks on. A checker the
+	// compiler gave only declarations has no worker, so its files are left for the remainder, which no rule reaches.
+	if checked := fused.FusedCheck.Checked(); checked < len(fused.ProjectFiles()) {
+		test.Fatalf("the walk checked %d files, fewer than the %d project files it walked, so the parts below came "+
+			"from the remainder, not the walk", checked, len(fused.ProjectFiles()))
 	}
 	actual := fused.FusedCheck.DiagnosticParts(context.Background(), fused)
 
