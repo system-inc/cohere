@@ -450,10 +450,9 @@ var Offs = []Off{
 	{
 		Rule:      "nexus/boundary-no-product-name",
 		Libraries: []string{"cohere:system-inc/nexus"},
-		Reason: "Off in the Nexus set until phi's wave (#1ddjmw7) takes Nexus's product names to 0: its examples and " +
-			"tests naming ahra and Loom, and its `ahra-signal: own-child` marker, which ahra's hook already reads " +
-			"as `signal: own-child`. #1ddjmw7 turns it on here once Nexus reads 0. The library keeps no settings " +
-			"file, so the debt is said here; Base says its own in its Cohere.ts.",
+		Reason: "Off in the Nexus set until phi's wave (#1ddjmw7) takes Nexus's product names to 0: the examples in " +
+			"its comments, tests and steward naming ahra and Loom. #1ddjmw7 turns it on here once Nexus reads 0. The " +
+			"library keeps no settings file, so the debt is said here; Base says its own in its Cohere.ts.",
 	},
 	{
 		Rule:      "nexus/boundary-no-product-name",
