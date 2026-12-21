@@ -102,8 +102,9 @@ func TestServerComponentsOnlyReadsTheProjectWhereverItSits(test *testing.T) {
 	}
 }
 
-// TestServerComponentsOnlyFollowsTheImportGraph: a module is only the server's when an App Router entry or a project
-// entry reaches it and no `'use client'` file or Pages Router page does, whatever lies between.
+// TestServerComponentsOnlyFollowsTheImportGraph: a module is only the server's when an App Router entry or a server
+// project entry reaches it and no `'use client'` file, browser project entry or Pages Router page does, whatever lies
+// between.
 func TestServerComponentsOnlyFollowsTheImportGraph(test *testing.T) {
 	test.Parallel()
 	rows := []struct {
@@ -206,6 +207,24 @@ func TestServerComponentsOnlyFollowsTheImportGraph(test *testing.T) {
 				"components/Receipt.tsx": receiptModule,
 			},
 			want: []string{"components/Receipt.tsx", "src/middleware.ts"},
+		},
+		{
+			name: "a module proxy imports",
+			files: map[string]string{
+				"proxy.ts":               "import { Receipt } from './components/Receipt';\nexport const seen = Receipt;\n",
+				"components/Receipt.tsx": receiptModule,
+			},
+			want: []string{"components/Receipt.tsx", "proxy.ts"},
+		},
+		{
+			name: "a module a page and instrumentation-client both import",
+			files: map[string]string{
+				"app/page.tsx":           pageImportingReceipt,
+				"components/Receipt.tsx": receiptModule,
+				"src/instrumentation-client.ts": "import { Receipt } from '../components/Receipt';\n" +
+					"export const seen = Receipt;\n",
+			},
+			want: []string{"app/page.tsx"},
 		},
 		{
 			name: "a layout under src/app",

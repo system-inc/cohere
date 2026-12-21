@@ -31,9 +31,10 @@ import (
 // bundle, so a rule may report one the compiler never sees, never stay silent on one it does.
 //
 // The server's roots are the App Router's files Next reads by name (next_js.IsConventionFile under `app` or
-// `src/app`) that aren't `'use client'`, and the project's entries, middleware and instrumentation. The browser's
-// roots are every `'use client'` file and the Pages Router's pages (under `pages` or `src/pages`), which Next renders
-// in the browser too. The browser's reach stops at a `'use server'` file, whose actions a client bundle calls by
+// `src/app`) that aren't `'use client'`, and the project's server entries, middleware, proxy and instrumentation
+// (next_js.ProjectEntryAt). The browser's roots are every `'use client'` file, the project's browser entry,
+// instrumentation-client, and the Pages Router's pages (under `pages` or `src/pages`), which Next renders in the
+// browser too. The browser's reach stops at a `'use server'` file, whose actions a client bundle calls by
 // reference, never holding their code. A module neither reaches, one nothing imports, isn't only the server's: it is
 // in no bundle of the project's, and a rule judges it as its own file says.
 
@@ -227,9 +228,13 @@ func rootOf(projectRoot string, file *ast.SourceFile) bundleRoot {
 	case len(folders) > 1:
 		routerFolder = folders[1]
 	}
-	switch {
-	case next_js.IsProjectEntryFile(stem, folders):
+	switch next_js.ProjectEntryAt(stem, folders) {
+	case next_js.ServerEntry:
 		return serverRoot
+	case next_js.BrowserEntry:
+		return browserRoot
+	}
+	switch {
 	case routerFolder == applicationFolder && next_js.IsConventionFile(stem):
 		return serverRoot
 	case routerFolder == pagesFolder:

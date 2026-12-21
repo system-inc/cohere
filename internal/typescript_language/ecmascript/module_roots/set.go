@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
@@ -56,7 +57,11 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 		return true, ReasonTest
 	}
 
-	if buildConfigFiles[stem] {
+	// A project entry is spared by its name wherever it sits, rather than at the root or in `src` alone
+	// (next_js.ProjectEntryAt). This errs permissive, as the set does throughout: a stray `middleware.ts` deep in a
+	// module goes unreported, and the live entry of a Next project nested below the run's root is never reported as
+	// dead.
+	if buildConfigFiles[stem] || next_js.IsProjectEntryName(stem) {
 		return true, ReasonBuildConfiguration
 	}
 
