@@ -138,6 +138,23 @@ const view: { readonly components: { radius: number; readonly Switch?: string } 
 const view: { radius: number; readonly Switch?: string } = Theme.components;`,
 			"optionalWidening", []int{2},
 		},
+		// An element of a readonly tuple and a value a container holds are not trusted yet: an array literal and a
+		// `new Map` are no exact value, so no part past them is exact, whichever step reaches it.
+		"an element of a readonly tuple": {
+			`const Theme = { list: [{ radius: 2 }] } as const;
+const view: { readonly list: readonly [{ readonly radius: number; readonly Switch?: string }] } = Theme;`,
+			"optionalWidening", []int{2},
+		},
+		"an element of a readonly tuple, read by index": {
+			`const Theme = { list: [{ radius: 2 }] } as const;
+const view: { readonly radius: number; readonly Switch?: string } = Theme.list[0];`,
+			"optionalWidening", []int{2},
+		},
+		"a value a readonly map holds": {
+			`const Theme = { byName: new Map([['a', { radius: 2 }]]) } as const;
+const view: { readonly byName: ReadonlyMap<string, { readonly radius: number; readonly Switch?: string }> } = Theme;`,
+			"optionalWidening", []int{2},
+		},
 		"a binding of a writable member": {
 			`const Theme = { components: { radius: 2 } };
 const parts = Theme.components;

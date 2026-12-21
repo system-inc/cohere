@@ -129,6 +129,10 @@ func noOptionalWideningFingerprint(
  * A listed library function's readonly view, below, counts at an exact part as at the top. No entry's parameter is
  * reached through a member's step today, so no row pins that choice.
  *
+ * An element of a readonly tuple, and a value a container holds, are not trusted yet: an array literal and a `new
+ * Map` are no exact value, so the walk's element and type-argument steps never follow a part exactPartOf holds exact,
+ * and any part past them is judged as any other source's. It is a gap, for Adamic only if someone needs it.
+ *
  * A parameter of a default-library function that only reads it, Object.values among them, counts as a
  * readonly view for those two reports (amended ruling (a)): the consumer can't make lib's parameter readonly,
  * and the call keeps no view to write through. The list, why each entry only reads, and how a callee is
