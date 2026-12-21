@@ -41,6 +41,15 @@ signature an External interface declares, and its keys are the contract's (#8q4b
     type HtmlEntityTableExternalType = Record<string, string>;
     const namedHtmlEntities: HtmlEntityTableExternalType = { lt: '<', gt: '>' };
 
+A key a mapped type makes from its key type is the key type's literal, so a literal typed by a `Record`
+or any mapped type over an External alias, or over a union of External aliases, holds the contract's
+keys too (#9qsswva). The checker finds the mapped type and its key type, never the key's text:
+
+    type GraphQlTypeNameExternalType = 'Int' | 'ID';
+    const scalars: Readonly<Record<GraphQlTypeNameExternalType, string>> = { Int: 'number', ID: 'string' };
+
+A value under such a key is the project's again, and its own keys are judged.
+
 What stays judged:
 
 - The External type's own name, which is the project's: `type ctxExternalType` is reported.

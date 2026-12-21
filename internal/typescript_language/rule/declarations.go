@@ -194,6 +194,35 @@ func IsInExternalContractType(node *ast.Node) bool {
 	return false
 }
 
+// IsExternalContractKeyType reports whether keyType, the keys a mapped type such as `Record<K, V>` makes, is another
+// system's spelling: a type an alias names whose name IsExternalContractName accepts, as
+// `type GraphQlTypeNameExternalType = 'Int' | 'Float'` is, or a union written of such aliases alone, as
+// `GraphQlTypeNameExternalType | GraphQlDirectiveNameExternalType` is, whose aliases the checker keeps in the
+// union's origin. A union that mixes in a literal or an alias of the project's own is the project's, and so is a
+// single string literal, since the checker shares one type per literal and hangs no alias on it.
+func IsExternalContractKeyType(keyType *checker.Type) bool {
+	if keyType == nil {
+		return false
+	}
+	if alias := keyType.Alias(); alias != nil && alias.Symbol() != nil &&
+		IsExternalContractName(alias.Symbol().Name()) {
+		return true
+	}
+	if keyType.Flags()&checker.TypeFlagsUnion == 0 {
+		return false
+	}
+	origin := keyType.AsUnionType().Origin()
+	if origin == nil || origin.Flags()&checker.TypeFlagsUnion == 0 {
+		return false
+	}
+	for _, constituent := range origin.Types() {
+		if !IsExternalContractKeyType(constituent) {
+			return false
+		}
+	}
+	return true
+}
+
 // isExternalValueMember climbs from member, a member of an object literal, through the expressions a
 // schema or a kind is built from to the const whose initializer holds them, and reports whether its name is
 // an External schema's or an External kind's. See IsExternalContractMember.

@@ -128,6 +128,13 @@ func TestConsistencyNoReplacedWordReportsOurNames(test *testing.T) {
 			`export interface FetchReplyExternalInterface { fetched: boolean }`,
 			[]string{"FetchReplyExternalInterface"},
 		},
+		// A Record over the project's own key union keeps its keys ours, as the union's literals are.
+		{
+			"keys a Record over the project's own alias makes",
+			`type ClientOption = 'fetch' | 'refetchInterval'; ` +
+				`export const options: Readonly<Record<ClientOption, number>> = { fetch: 1, refetchInterval: 2 };`,
+			[]string{"'fetch'", "'refetchInterval'", "fetch", "refetchInterval"},
+		},
 		// orm is read only as a whole word, in any case.
 		{"orm as a name's first word", `export const ormAdapter = 1;`, []string{"ormAdapter"}},
 		{"an Orm class", `export class Orm {}`, []string{"Orm"}},
@@ -181,6 +188,13 @@ func TestConsistencyNoReplacedWordLeavesOthersNamesAlone(test *testing.T) {
 			"subject.ts",
 			`export interface PlatformExternalInterface { fetch: (url: string) => Promise<Response>; ` +
 				`refetchInterval: number; nested: { fetched: boolean } }`,
+		},
+		// A Record over an External alias makes its keys from the alias's literals, the outside grammar's (#9qsswva).
+		{
+			"keys a Record over an External alias makes",
+			"subject.ts",
+			`type ClientOptionExternalType = 'fetch' | 'refetchInterval'; ` +
+				`export const options: Readonly<Record<ClientOptionExternalType, number>> = { fetch: 1, refetchInterval: 2 };`,
 		},
 		{
 			"keys a library's parameter declares",
