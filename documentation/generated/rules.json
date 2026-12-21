@@ -15,7 +15,7 @@
         "typeScriptRules": "swift_language/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 845,
+    "count": 843,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -6928,14 +6928,6 @@
             "typeAware": true
         },
         {
-            "name": "cohere-go/consistency-no-replaced-word",
-            "language": "Go",
-            "namespace": "cohere-go",
-            "origin": "own",
-            "category": "consistency",
-            "typeAware": true
-        },
-        {
             "name": "cohere-go/consistency-no-screaming-snake-case",
             "language": "Go",
             "namespace": "cohere-go",
@@ -7599,14 +7591,6 @@
             "category": "consistency",
             "typeAware": false,
             "typeScriptRules": ["nexus/consistency-no-property-alias"]
-        },
-        {
-            "name": "cohere-swift/consistency-no-replaced-word",
-            "language": "Swift",
-            "namespace": "cohere-swift",
-            "origin": "own",
-            "category": "consistency",
-            "typeAware": false
         },
         {
             "name": "cohere-swift/consistency-no-shouting",
