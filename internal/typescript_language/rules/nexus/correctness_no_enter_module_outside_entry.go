@@ -23,7 +23,7 @@ const enteringFunctionName = "enterEnvironment"
 var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-module-outside-entry",
 	"enterOutsideEntry")
 
-// CorrectnessNoEnterModuleOutsideEntry reports a side-effect import of an Enter module from a file that is no entry.
+// CorrectnessNoEnterModuleOutsideEntry reports an import of an Enter module from a file that is no entry.
 // Entering is order-dependent work, the kind nexus/correctness-no-load-time-work exists to refuse: an Enter module
 // imported from product code would make which environment the program enters depend on which module happened to load
 // first, which is how a build's environment once ended up inside Nexus's Environment.ts (#kpfs3f6).
@@ -50,7 +50,12 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 //
 // # Who may import one
 //
-// A side-effect import of an Enter module, `import '...'`, is left alone in:
+// Every import that loads an Enter module is judged, since each evaluates it as the importer loads: a side-effect
+// import, `import '...'`, one that binds a name, a value re-export, `import x = require(...)` and `import()` of a
+// literal specifier, through the compiler's own list of a file's imports. Only what the compiler erases loads
+// nothing and is skipped, read as nexus/correctness-no-load-time-work reads it (noLoadTimeWorkErases): an
+// `import type`, an `export type ... from`, and an import naming only bindings marked `type`, unless the program
+// sets `verbatimModuleSyntax`. Such an import is left alone in:
 //
 //   - an entry, as nexus/correctness-no-load-time-work tells one by how it is started (noLoadTimeWorkEntries): Next's
 //     route, layout and page files, a test file, a Worker's main, a file a package.json starts or preloads, a test
@@ -72,9 +77,6 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 // module_roots spares `middleware.ts`, `proxy.ts` and the other project entries by name wherever they sit, so a module
 // deep in the tree named like one may import an Enter module unreported. Telling them by where they sit, as
 // next_js.ProjectEntryAt does, would close it, at the cost of a second reading of which files module_roots knows.
-//
-// An import that binds a name, a re-export and `import()` are not judged: an Enter module exports nothing, so a side
-// effect is the only reason to import one.
 //
 // # Which programs
 //
@@ -104,13 +106,18 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 		}
 		program := ruleContext.Program
 		sourceFile := ruleContext.SourceFile
-		var bareImports []*ast.Node
-		for _, statement := range sourceFile.Statements.Nodes {
-			if noLoadTimeWorkIsBareImport(statement) {
-				bareImports = append(bareImports, statement)
+		verbatim := program.Options().VerbatimModuleSyntax.IsTrue()
+		var loads []*ast.Node
+		for _, specifier := range sourceFile.Imports() {
+			if specifier == nil || !ast.IsStringLiteralLike(specifier) {
+				continue
+			}
+			written := noLoadTimeWorkImportOf(sourceFile, specifier.Parent, verbatim)
+			if (written.static || written.dynamic) && !written.typeOnly {
+				loads = append(loads, specifier)
 			}
 		}
-		if len(bareImports) == 0 {
+		if len(loads) == 0 {
 			return nil
 		}
 		entering := mapped_module.Export(program, ruleContext.TypeChecker, environmentModule, enteringFunctionName,
@@ -119,11 +126,7 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 			return nil
 		}
 		var entered []*ast.Node
-		for _, statement := range bareImports {
-			specifier := statement.AsImportDeclaration().ModuleSpecifier
-			if !ast.IsStringLiteralLike(specifier) {
-				continue
-			}
+		for _, specifier := range loads {
 			resolved := program.ResolveModule(sourceFile, specifier)
 			if !resolved.IsResolved() {
 				continue
@@ -131,22 +134,32 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 			target := program.GetSourceFileForResolvedModule(resolved.ResolvedFileName)
 			if target != nil && target != sourceFile &&
 				(enters(ruleContext.TypeChecker, entering, target) || isBuildEnterModule(program, target)) {
-				entered = append(entered, statement)
+				entered = append(entered, specifier)
 			}
 		}
 		if len(entered) == 0 || enterModuleOutsideEntryMayEnter(ruleContext, options, entering) {
 			return nil
 		}
-		for _, statement := range entered {
-			ruleContext.ReportNode(statement, rule.Message{
+		for _, specifier := range entered {
+			ruleContext.ReportNode(enterModuleOutsideEntryReported(specifier), rule.Message{
 				Id: enterModuleOutsideEntryText.Id,
 				Description: enterModuleOutsideEntryText.Render(map[string]string{
-					"module": importSpecifierText(statement),
+					"module": specifier.Text(),
 				}),
 			})
 		}
 		return nil
 	},
+}
+
+// enterModuleOutsideEntryReported is the node a finding is reported on for the specifier of an import that loads an
+// Enter module: the statement that holds it, an `import x = require(...)` for its `require`, or the `import()` call.
+func enterModuleOutsideEntryReported(specifier *ast.Node) *ast.Node {
+	holder := specifier.Parent
+	if holder.Kind == ast.KindExternalModuleReference && holder.Parent != nil {
+		return holder.Parent
+	}
+	return holder
 }
 
 // enterModuleOutsideEntryMayEnter says whether the rule's file may import an Enter module: an entry, test material,

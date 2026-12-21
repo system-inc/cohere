@@ -54,6 +54,12 @@ func enterModuleOutsideEntryFiles() map[string]string {
 	}
 }
 
+// enterModuleOutsideEntryExporting is Nexus's Node Enter module with an export of its own, so a case can import a
+// name from it: it still enters as it loads.
+var enterModuleOutsideEntryExporting = map[string]string{
+	enterNodeEnvironmentFile: enterModuleOutsideEntryEnters("Node") + "export const Entered = true;\n",
+}
+
 // enterModuleOutsideEntryCase is one source at subject, or else enterModuleOutsideEntrySubject, beside the program's
 // other files, less the ones without names, and the findings it gives, none where it is silent.
 type enterModuleOutsideEntryCase struct {
@@ -117,6 +123,17 @@ func TestCorrectnessNoEnterModuleOutsideEntryRefusesAnEnterModuleImportedFromAMo
 		{name: "EnterBuildEnvironment, by the identity the paths give it",
 			source:  "import '@nexus/source/environment/EnterBuildEnvironment';\nexport const Orders = 1;\n",
 			wantIds: refused},
+		{name: "an import binding a name from an Enter module",
+			source: "import { Entered } from '@nexus/source/environment/EnterNodeEnvironment';\n" +
+				"export const Orders = Entered;\n", files: enterModuleOutsideEntryExporting, wantIds: refused},
+		{name: "a value re-export of an Enter module", source: "export { Entered } from " +
+			"'@nexus/source/environment/EnterNodeEnvironment';\n", files: enterModuleOutsideEntryExporting,
+			wantIds: refused},
+		{name: "an import x = require of an Enter module", source: "import Entering = require(" +
+			"'@nexus/source/environment/EnterNodeEnvironment');\nexport const Orders = Entering;\n",
+			wantIds: refused},
+		{name: "an import() of an Enter module", source: "export const enter = () => " +
+			"import('@nexus/source/environment/EnterNodeEnvironment');\n", wantIds: refused},
 		{name: "two Enter modules", source: enterNodeImport + enterProjectNodeImport + "export const Orders = 1;\n",
 			wantIds: []string{enterModuleOutsideEntryText.Id, enterModuleOutsideEntryText.Id}},
 		{name: "a module entering through a namespace import", source: customImport + "export const Orders = 1;\n",
@@ -151,7 +168,12 @@ func TestCorrectnessNoEnterModuleOutsideEntryLeavesAModuleThatEntersNothing(test
 				"'@nexus/source/environment/Environment';\n" +
 				"export class Enter {\n    static {\n        enterEnvironment({ name: 'Orders' });\n    }\n}\n"}},
 		{name: "a stylesheet", source: "import './orders.css';\nexport const Orders = 1;\n"},
-		{name: "an Enter module imported by name", source: "import { enterEnvironment } from " +
+		{name: "a type-only import from an Enter module", source: "import type { Entered } from " +
+			"'@nexus/source/environment/EnterNodeEnvironment';\nexport type Orders = typeof Entered;\n",
+			files: enterModuleOutsideEntryExporting},
+		{name: "a type-only re-export of an Enter module", source: "export type { Entered } from " +
+			"'@nexus/source/environment/EnterNodeEnvironment';\n", files: enterModuleOutsideEntryExporting},
+		{name: "Environment.ts imported by name", source: "import { enterEnvironment } from " +
 			"'@nexus/source/environment/Environment';\nexport const Orders = enterEnvironment;\n"},
 		{name: "a program whose Nexus has no entering function", source: enterNodeImport + "export const Orders = 1;\n",
 			without: []string{enterEnvironmentFile}},
@@ -173,6 +195,9 @@ func TestCorrectnessNoEnterModuleOutsideEntryLeavesAnEntry(test *testing.T) {
 		{name: "a root layout", subject: "app/layout.tsx", source: enterProjectNodeImport + "export default 1;\n"},
 		{name: "a root layout importing EnterBuildEnvironment", subject: "app/layout.tsx",
 			source: "import '@nexus/source/environment/EnterBuildEnvironment';\nexport default 1;\n"},
+		{name: "a route binding a name from an Enter module", subject: "app/api/orders/route.ts",
+			source: "import { Entered } from '@nexus/source/environment/EnterNodeEnvironment';\n" +
+				"export const GET = Entered;\n", files: enterModuleOutsideEntryExporting},
 		{name: "a route", subject: "app/api/orders/route.ts", source: enterNodeImport + "export const GET = 1;\n"},
 		{name: "middleware", subject: "middleware.ts", source: worker + "export const middleware = 1;\n"},
 		{name: "proxy in src", subject: "src/proxy.ts", source: worker + "export const proxy = 1;\n"},
