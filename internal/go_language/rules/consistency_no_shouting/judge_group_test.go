@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/rules/comment_text"
 )
 
 // A comment group with no two capitals in a row in any comment can hold nothing to report, and most of a tree's groups
@@ -66,7 +68,7 @@ package quiet
 		test.Fatalf("the case holds %d comment groups, and it is meant to hold one", len(file.Comments))
 	}
 	group := file.Comments[0]
-	marker := generatedMarkerOf(file)
+	marker := comment_text.GeneratedMarker(file)
 	if marker != group.List[0] {
 		test.Fatalf("the case's first comment is meant to be its generated-code marker")
 	}

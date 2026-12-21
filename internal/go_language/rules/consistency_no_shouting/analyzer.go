@@ -10,20 +10,18 @@
 // gutter is. A fence, an indented code block, or a quote or backtick pair that wraps across a group's lines is then
 // code here as it is inside a block comment, and a command line on a // line is masked. Each comment still reports
 // only its own words, each at the word. Go's own notations are not prose and are not read: directives, go/doc notes,
-// an example's output, and the marker a generated file opens with.
+// an example's output, and the marker a generated file opens with. Which comments are prose, and the text a group
+// makes, are internal/go_language/rules/comment_text's, the one reading cohere-go's comment rules share.
 package consistency_no_shouting
 
 import (
 	"go/ast"
 	"go/token"
-	"regexp"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/go_language/rules/comment_text"
 	"github.com/system-inc/cohere/internal/text_rules/shouting"
 	"github.com/system-inc/cohere/policy"
 )
@@ -45,26 +43,10 @@ var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: false, Analy
 
 var shoutingInCommentMessage = policy.MessageOf(Name, "shoutingInComment")
 
-var (
-	// directive is go/doc's own definition of a directive comment, from go.dev/doc/comment: a line starting
-	// //line, //extern or //export and a space, or a tool's //name:directive with no space after the slashes. It
-	// is an instruction to a tool, //go:generate or //lint:ignore, and its arguments are the tool's words.
-	directive = regexp.MustCompile(`^//(line |extern |export |[a-z0-9]+:[a-z0-9])`)
-
-	// noteMarker is go/doc's note, `MARKER(uid)`, where it opens a comment: two or more capitals naming the kind
-	// of note, `BUG(who)` the one go doc lists, and the uid in parentheses. go/doc collects these into their own
-	// section, so the marker is notation; the note's body after it is prose and is read.
-	noteMarker = regexp.MustCompile(`^/[/*][ \t]*([A-Z][A-Z]+\([^)]+\))`)
-
-	// exampleOutput is go/doc's test for the comment that holds an example's expected output, which is whatever
-	// the example prints, capitals and all.
-	exampleOutput = regexp.MustCompile(`(?i)^[[:space:]]*(unordered )?output:`)
-)
-
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		outputs := exampleOutputGroups(pass, file)
-		marker := generatedMarkerOf(file)
+		outputs := comment_text.ExampleOutputGroups(pass.Fset, file)
+		marker := comment_text.GeneratedMarker(file)
 		for _, group := range file.Comments {
 			if outputs[group] {
 				continue
@@ -75,35 +57,6 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// generatedMarkerOf is the first comment before file's package clause that is the generated-code marker, where
-// go/ast.IsGenerated looks for it, or nil when file has none. The convention counts the line only there, so the same
-// words after the package clause are a comment like any other and are read. What the marker is, its capitals the
-// convention's and no writer's, is shouting.IsGeneratedMarker's one judgment, which the TypeScript rule reads too.
-func generatedMarkerOf(file *ast.File) *ast.Comment {
-	for _, group := range file.Comments {
-		for _, comment := range group.List {
-			if comment.Pos() > file.Package {
-				return nil
-			}
-			if shouting.IsGeneratedMarker(comment.Text) {
-				return comment
-			}
-		}
-	}
-	return nil
-}
-
-// commentSpan is where one comment's body sits in its group's joined text, and where it starts in the comment's own
-// text.
-type commentSpan struct {
-	comment *ast.Comment
-	start   int
-	end     int
-	// bodyStart is what bodyOf cut from the front of the comment's text, so a word's offset in the body plus this is
-	// its offset in the comment.
-	bodyStart int
-}
-
 // judgeGroup masks a comment group as one text, then reports each shout left in each comment's own span of it, one
 // finding per word covering the word's bytes, so a fix lands on what shouted rather than the whole comment. marker is
 // the file's generated-code marker, or nil.
@@ -111,35 +64,17 @@ func judgeGroup(pass *analysis.Pass, group *ast.CommentGroup, marker *ast.Commen
 	if !anyReadCommentShouts(group, marker) {
 		return
 	}
-	var joined strings.Builder
-	spans := []commentSpan{}
-	for _, comment := range group.List {
-		// go/doc leaves a directive out of the comment's text, so it is neither read nor a line between its
-		// neighbours, and the generated-code marker is set aside the same way.
-		if comment == marker || directive.MatchString(comment.Text) {
-			continue
-		}
-		if len(spans) > 0 {
-			joined.WriteByte('\n')
-		}
-		start := joined.Len()
-		body, bodyStart := bodyOf(comment)
-		joined.WriteString(body)
-		spans = append(spans, commentSpan{comment: comment, start: start, end: joined.Len(), bodyStart: bodyStart})
-	}
-	text := joined.String()
+	joined := comment_text.Join(group, marker)
+	text := joined.Text
 	// Asked again of the joined text, since a comment the gate admitted for its go/doc note marker alone holds no
 	// shout once the marker is blanked, and masking costs more than the asking.
 	if !shouting.HasShoutedToken(text) {
 		return
 	}
 	masked, definedAcronyms := shouting.MaskAndFindDefinedAcronyms(text)
-	for _, span := range spans {
-		// Masking keeps every byte's place, so a word's offset in the span is its offset in the body, and the text's
-		// bytes are the file's: go/scanner changes a comment's text only by dropping a carriage return, which gofmt
-		// never writes.
-		for _, shouted := range shouting.ShoutedTokensInMasked(masked[span.start:span.end], definedAcronyms) {
-			start := span.comment.Pos() + token.Pos(span.bodyStart+shouted.Offset)
+	for _, span := range joined.Spans {
+		for _, shouted := range shouting.ShoutedTokensInMasked(masked[span.Start:span.End], definedAcronyms) {
+			start := span.Position(shouted.Offset)
 			pass.Report(analysis.Diagnostic{
 				Pos:      start,
 				End:      start + token.Pos(len(shouted.Text)),
@@ -168,83 +103,9 @@ func anyReadCommentShouts(group *ast.CommentGroup, marker *ast.Comment) bool {
 		if comment == marker || !shouting.HasAdjacentUppercaseLetters(comment.Text) {
 			continue
 		}
-		if !directive.MatchString(comment.Text) && shouting.HasShoutedToken(comment.Text) {
+		if !comment_text.IsDirective(comment.Text) && shouting.HasShoutedToken(comment.Text) {
 			return true
 		}
 	}
 	return false
-}
-
-// bodyOf is the text of comment the masks read, and where it starts in the comment's text, so a word maps back to the
-// file. A // line is shouting.GoCommentBody, which the warning-comment rule reads too, so the two rules measure a code
-// block's indentation alike. A block comment loses its `/*` and `*/` (#0n6zmqq), as the TypeScript rule and ESLint's
-// comment value read one: the command patterns anchor at a line's start, so a `/* git commit --amend */` read whole
-// opens on its delimiter and is never masked. The delimiters are cut, not blanked, since two spaces before a line's
-// text would make it an indented code block. A go/doc note marker opening the comment is blanked, keeping every
-// offset.
-func bodyOf(comment *ast.Comment) (string, int) {
-	body := shouting.GoCommentBody(comment.Text)
-	// A // line's body is a suffix of its text, so what it lost from the front is where it starts.
-	start := len(comment.Text) - len(body)
-	if afterOpening, isBlock := strings.CutPrefix(comment.Text, "/*"); isBlock {
-		// go/scanner reports an unterminated block comment as an error and the load stops, but the cut is safe
-		// without its closer anyway.
-		body = strings.TrimSuffix(afterOpening, "*/")
-		start = len("/*")
-	}
-	location := noteMarker.FindStringSubmatchIndex(comment.Text)
-	if location == nil {
-		return body, start
-	}
-	// The marker follows the delimiter and any spaces or tabs after it, so it never starts before the body does.
-	markerStart, markerEnd := location[2]-start, location[3]-start
-	return body[:markerStart] + strings.Repeat(" ", markerEnd-markerStart) + body[markerEnd:], start
-}
-
-// exampleOutputGroups is the comment group holding each example's expected output in file, found as go/doc finds it:
-// the last comment group inside an example function's body, when its text opens with Output: or Unordered output:.
-// An output comment anywhere else is only a comment, and go test does not compare against it.
-func exampleOutputGroups(pass *analysis.Pass, file *ast.File) map[*ast.CommentGroup]bool {
-	outputs := map[*ast.CommentGroup]bool{}
-	// The file's own name, not one a //line directive gives it, since only a _test.go file holds examples.
-	if !strings.HasSuffix(pass.Fset.PositionFor(file.Package, false).Filename, "_test.go") {
-		return outputs
-	}
-	for _, declaration := range file.Decls {
-		function, isFunction := declaration.(*ast.FuncDecl)
-		if !isFunction || !isExample(function) {
-			continue
-		}
-		var last *ast.CommentGroup
-		for _, group := range file.Comments {
-			if group.Pos() < function.Body.Pos() {
-				continue
-			}
-			if group.End() > function.Body.End() {
-				break
-			}
-			last = group
-		}
-		if last != nil && exampleOutput.MatchString(last.Text()) {
-			outputs[last] = true
-		}
-	}
-	return outputs
-}
-
-// isExample is go/doc's reading of an example function: no receiver, a body, no parameters, and named Example, or
-// Example followed by anything but a lower-case letter.
-func isExample(function *ast.FuncDecl) bool {
-	if function.Recv != nil || function.Body == nil || function.Type.Params.NumFields() > 0 {
-		return false
-	}
-	rest, found := strings.CutPrefix(function.Name.Name, "Example")
-	if !found {
-		return false
-	}
-	if rest == "" {
-		return true
-	}
-	first, _ := utf8.DecodeRuneInString(rest)
-	return !unicode.IsLower(first)
 }
