@@ -440,13 +440,6 @@ var Offs = []Off{
 	},
 	{
 		Rule:      "nexus/boundary-no-product-name",
-		Libraries: []string{"cohere:system-inc/nexus"},
-		Reason: "Off in the Nexus set until phi's wave (#1ddjmw7) takes Nexus's product names to 0: the examples in " +
-			"its comments, tests and steward naming ahra and Loom. #1ddjmw7 turns it on here once Nexus reads 0. The " +
-			"library keeps no settings file, so the debt is said here; Base says its own in its Cohere.ts.",
-	},
-	{
-		Rule:      "nexus/boundary-no-product-name",
 		Libraries: []string{"cohere:system-inc/structure-library"},
 		Reason: "Off in Structure's set until phi writes the reasoned disables its last six findings take, each " +
 			"naming its ruling (#1ddjmw7): vi.ts's three Vietnamese currency names, where Phi is Africa, and " +
