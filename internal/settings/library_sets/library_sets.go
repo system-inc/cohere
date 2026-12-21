@@ -430,15 +430,6 @@ var Offs = []Off{
 			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 	{
-		Rule:      "nexus/consistency-no-replaced-word",
-		Libraries: []string{"cohere:system-inc/nexus"},
-		Reason: "Off in the Nexus set until phi_api's rename wave (#6mjsbse) renames the names Nexus still spells " +
-			"with door, which joined the replaced words (#02havrw): `doorName` in its time folder and the steward " +
-			"launcher's door types and their tests among them. The off holds fetch, orm and drizzle too, which " +
-			"Nexus's own tree reads none of; the wave turns the rule on here once Nexus reads 0, in the change " +
-			"renaming the last.",
-	},
-	{
 		Rule:      "nexus/correctness-no-load-time-work",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
 		Reason: "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements " +
