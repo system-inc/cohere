@@ -65,112 +65,40 @@ func TestFindReadsTheWordInsideEveryWordButCapitals(test *testing.T) {
 	}
 }
 
-// orm and its plural orms, whole-word entries, are found only as a word of the name in any case, and never inside the
-// our ordinary words that hold their letters; drizzle, read as fetch is, is found inside any word.
-func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
-	test.Parallel()
-	cases := []struct {
-		name  string
-		entry string
-		word  string
-	}{
-		{"orm", "orm", "orm"},
-		{"Orm", "orm", "Orm"},
-		{"ormAdapter", "orm", "orm"},
-		{"OrmAdapter", "orm", "Orm"},
-		{"userOrm", "orm", "Orm"},
-		{"orm_rows", "orm", "orm"},
-		{"orm-schema", "orm", "orm"},
-		{"ORM_orm", "orm", "orm"},
-		{"orms", "orms", "orms"},
-		{"userOrms", "orms", "Orms"},
-		{"OrmsTable", "orms", "Orms"},
-		{"drizzle", "drizzle", "drizzle"},
-		{"drizzleClient", "drizzle", "drizzle"},
-		{"DrizzleSchema", "drizzle", "Drizzle"},
-		{"isDrizzled", "drizzle", "Drizzled"},
-		{"__drizzle_migrations", "drizzle", "drizzle"},
-	}
-	for _, testCase := range cases {
-		finding, found := Policy.Find(testCase.name)
-		if !found {
-			test.Errorf("Find(%q) found nothing, want the word %q for %s", testCase.name, testCase.word,
-				testCase.entry)
-			continue
-		}
-		if finding.Word != testCase.word || finding.Entry.Word != testCase.entry {
-			test.Errorf("Find(%q) = %q for %q, want %q for %s", testCase.name, finding.Word, finding.Entry.Word,
-				testCase.word, testCase.entry)
-		}
-	}
-
-	for _, name := range []string{
-		// orm's letters inside ordinary words.
-		"form",
-		"format",
-		"formatDate",
-		"platform",
-		"normal",
-		"normalize",
-		"transformer",
-		"performance",
-		"uniform",
-		"storm",
-		"inform",
-		"forms",
-		"platforms",
-		"transforms",
-		// Capitals spell another system's constant or an initialism.
-		"ORM_VERSION",
-		"ORM",
-		"DRIZZLE_KIT",
-	} {
-		if finding, found := Policy.Find(name); found {
-			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
-		}
-	}
-}
-
 // Holds admits every name Find reports, so a rule may ask it first and pass over the rest.
 func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	test.Parallel()
-	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED", "orm",
-		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "userOrms", "isDrizzled"} {
+	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED"} {
 		if !Policy.Holds(name) {
 			test.Errorf("Holds(%q) is false, though the name holds the letters", name)
 		}
 	}
-	// orm's letters inside a word are not orm, so the ordinary words holding them cost a rule no more than a name
-	// without them.
-	for _, name := range []string{"request", "fetc", "etch", "", "format", "platform", "normalize", "transformer",
-		"performance", "forms", "platforms"} {
+	for _, name := range []string{"request", "fetc", "etch", ""} {
 		if Policy.Holds(name) {
 			test.Errorf("Holds(%q) is true, though the name lacks the letters", name)
 		}
 	}
 }
 
-// policy/ReplacedWords.json loads with fetch, orm, orms and drizzle, orm and orms alone read whole, and no message
-// calls its word an abbreviation. door is no entry, so `doorName` is no finding (#k5aqqjd).
+// policy/ReplacedWords.json loads with fetch alone, and its message never calls it an abbreviation.
+// door, drizzle, orm and orms are no entries, so names holding them are no findings (#k5aqqjd).
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
-	want := []struct {
-		word      string
-		wholeWord bool
-	}{{"fetch", false}, {"orm", true}, {"orms", true}, {"drizzle", false}}
+	want := []string{"fetch"}
 	if len(Policy.Entries) != len(want) {
 		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
 	for index, entry := range Policy.Entries {
-		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord {
-			test.Errorf("entry %d is %q, whole word %v, want %q, whole word %v", index, entry.Word, entry.WholeWord,
-				want[index].word, want[index].wholeWord)
+		if entry.Word != want[index] {
+			test.Errorf("entry %d is %q, want %q", index, entry.Word, want[index])
 		}
 		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
 		}
 	}
-	for _, name := range []string{"door", "doorName", "DoorKeeper", "doorway"} {
+	for _, name := range []string{"door", "doorName", "DoorKeeper", "doorway", "drizzle", "drizzleClient",
+		"DrizzleSchema", "isDrizzled", "__drizzle_migrations", "orm", "Orm", "ormAdapter", "userOrm", "orm_rows",
+		"orms", "userOrms", "OrmsTable"} {
 		if finding, found := Policy.Find(name); found {
 			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
 		}
@@ -190,6 +118,12 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 		want string
 	}{
 		{"unknown key", `{"replacedWords": [{"word": "fetch", "message": "Send.", "spelling": "x"}]}`, "unknown field"},
+		// No entry is read only as a whole word, so the key is refused as any unknown one is.
+		{
+			"whole word",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "wholeWord": true}]}`,
+			"unknown field",
+		},
 		{"capital", `{"replacedWords": [{"word": "Fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"hyphen", `{"replacedWords": [{"word": "re-fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"empty word", `{"replacedWords": [{"word": "", "message": "Send."}]}`, "lowercase letters"},
