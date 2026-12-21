@@ -13,12 +13,19 @@
         }
     ],
     "departures": {
+        "@typescript-eslint/no-extraneous-class": "Generated as the strictest reading of the one consumer chain that judges the code of Base, the Base chain (#c8hbhd2): a LibraryOptions row gives it these options over that reading, at error: A decorated class is a registration, not a namespace: a DI token, an RPC or GraphQL service, or a test's fixture standing for one is empty by design, which is Base's own idiom as cohere:system-inc/base rules it (@system_cohere in 17199, api b9d02dbc). It holds in Base's source as in its tests, and an empty class with no decorator still reports (#hg6gdkz).",
         "@typescript-eslint/no-require-imports": "Generated as the strictest reading of the one consumer chain that judges the code of Base, the Base chain (#c8hbhd2): it sets it so for **/*.cjs. CommonJS has no import statement and import() is async, so require is the only module form a .cjs can use.",
         "no-control-regex": "Generated as the strictest reading of the one consumer chain that judges the code of Base, the Base chain (#c8hbhd2): it turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
         "no-implicit-globals": "Generated as the strictest reading of the one consumer chain that judges the code of Base, the Base chain (#c8hbhd2): it turns it on as written here, at error.",
         "no-restricted-globals": "Generated as the strictest reading of the one consumer chain that judges the code of Base, the Base chain (#c8hbhd2): it turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
     },
     "rules": {
+        "@typescript-eslint/no-extraneous-class": [
+            "error",
+            {
+                "allowWithDecorator": true
+            }
+        ],
         "base/boundary-no-module-worker-import": "error",
         "base/consistency-no-bare-throw": "error",
         "base/consistency-no-console": "error",

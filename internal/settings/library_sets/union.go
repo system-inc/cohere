@@ -214,6 +214,9 @@ func writeSet(
 		return nil, report, onsError
 	}
 	report.On = onRules
+	if optionsError := declaredLibraryOptions(library, union, LibraryOptions); optionsError != nil {
+		return nil, report, optionsError
+	}
 	offReasons, offsError := declaredOffs(library, union, Offs)
 	if offsError != nil {
 		return nil, report, offsError
@@ -589,6 +592,46 @@ func declaredOns(library Library, union map[string]ruling, ons []On) ([]string, 
 	}
 	slices.Sort(declared)
 	return declared, nil
+}
+
+// declaredLibraryOptions gives each rule a LibraryOptions row names for library's set the row's options in its union,
+// at error, with the row's reason as its departure. A row naming a set no library writes, a rule the set does not turn
+// on, options that are not JSON, no reason, or a rule another row already gives options would decide nothing or
+// decide it twice, so each fails the generator by name.
+//
+// Mutates: union takes each LibraryOptions row's options and reason for the rule it names for library
+func declaredLibraryOptions(library Library, union map[string]ruling, rows []LibraryOption) error {
+	given := map[string]bool{}
+	for _, row := range rows {
+		if !slices.ContainsFunc(Libraries, func(written Library) bool { return written.SetName() == row.Library }) {
+			return fmt.Errorf("library_sets: the options row for %s names %s, a set no library in Libraries writes",
+				row.Rule, row.Library)
+		}
+		if row.Library != library.SetName() {
+			continue
+		}
+		existing, on := union[row.Rule]
+		if !on {
+			return fmt.Errorf("library_sets: %s: the options row for %s names a rule the set does not turn on",
+				library.SetFile, row.Rule)
+		}
+		// Go whitespace: a reason the set writes, which no JavaScript tool reads.
+		if !json.Valid([]byte(row.Options)) || text.TrimWhitespace(row.Reason) == "" {
+			return fmt.Errorf("library_sets: %s: the options row for %s gives options that are not JSON, or no "+
+				"reason", library.SetFile, row.Rule)
+		}
+		if given[row.Rule] {
+			return fmt.Errorf("library_sets: %s: two options rows give %s its options", library.SetFile, row.Rule)
+		}
+		given[row.Rule] = true
+		existing.setting = settings.RuleSetting{
+			Severity: settings.SeverityError,
+			Options:  []json.RawMessage{json.RawMessage(row.Options)},
+		}
+		existing.declaredReason = row.Reason
+		union[row.Rule] = existing
+	}
+	return nil
 }
 
 // declaredOffs is the reason for each rule an Offs row turns off in library's set. An off of a rule the union does
