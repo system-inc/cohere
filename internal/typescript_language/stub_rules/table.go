@@ -304,6 +304,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-require-matching-return-type"},
 		{Name: "nexus/consistency-require-pascal-case-file-name", Arity: rule.OptionArityAt},
 		{Name: "nexus/consistency-require-pascal-case-string-literal"},
+		{Name: "nexus/consistency-require-schema-field-by-reference"},
 		{Name: "nexus/consistency-require-schema-name"},
 		{Name: "nexus/consistency-require-separated-folder-words", Arity: rule.OptionArityAt},
 		{Name: "nexus/consistency-require-sorted-named-imports"},

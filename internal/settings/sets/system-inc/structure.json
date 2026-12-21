@@ -218,6 +218,7 @@
         "nexus/consistency-require-kebab-case-folder-name": "error",
         "nexus/consistency-require-pascal-case-file-name": "error",
         "nexus/consistency-require-pascal-case-string-literal": "error",
+        "nexus/consistency-require-schema-field-by-reference": "error",
         "nexus/consistency-require-schema-name": "error",
         "nexus/import-require-path-alias": [
             "error",

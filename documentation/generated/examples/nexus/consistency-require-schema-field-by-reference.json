@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-schema-field-by-reference",
+    "firing": {
+        "file": "source/posts/PostApi.tsx",
+        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, noteFields, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input({ title: Schema.string() });\n",
+        "findings": [
+            {
+                "line": 8,
+                "column": 60,
+                "endLine": 8,
+                "endColumn": 75,
+                "messageId": "fieldBuiltInPlace",
+                "message": "Field `title` is built in place. A field is born once, in its entity (`PostEntitySchema.fields.title`) or a named home beside its module (`SignInFields.password`), and an input, output or form takes it by reference, narrowing it where it means to (`.lengthBetween(3, 32)`). Build this one where it's born, and reference it here. A list of a reference (`Schema.array(PostOutputSchema)`) and a one-value tag (`Schema.literal('Post')`) pass as they are."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/posts/PostApi.tsx",
+        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, noteFields, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input(PostFields);\n"
+    },
+    "assertedMessageIds": ["fieldBuiltInPlace", "fieldOneOfInPlace"]
+}

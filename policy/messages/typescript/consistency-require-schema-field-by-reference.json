@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-schema-field-by-reference"
+    },
+    "messages": {
+        "fieldBuiltInPlace": {
+            "text": "Field `{{field}}` is built in place. A field is born once, in its entity (`PostEntitySchema.fields.title`) or a named home beside its module (`SignInFields.password`), and an input, output or form takes it by reference, narrowing it where it means to (`.lengthBetween(3, 32)`). Build this one where it's born, and reference it here. A list of a reference (`Schema.array(PostOutputSchema)`) and a one-value tag (`Schema.literal('Post')`) pass as they are."
+        },
+        "fieldOneOfInPlace": {
+            "text": "Field `{{field}}` is built in place from a Kind with `Schema.oneOf(...)`. The Kind says the values once, but the field, its nullability and its description, is said again here. Give it a named home beside its module (`OrderFields.status`) or take it from its entity (`OrderEntitySchema.fields.status`), and reference it here."
+        }
+    }
+}

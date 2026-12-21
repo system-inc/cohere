@@ -440,6 +440,14 @@ var Offs = []Off{
 			"turns it on here once the library reads 0. The library keeps no settings file, so the debt is said " +
 			"here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
+	{
+		Rule:      "nexus/consistency-require-schema-field-by-reference",
+		Libraries: everyLibrarySet,
+		Reason: "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and " +
+			"forms to fields taken by reference from their entity or a named home. #m38k0rn turns it on here once " +
+			"the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it " +
+			"on and say their own debt in their Cohere.ts.",
+	},
 }
 
 // On is a rule some library sets turn on at error over the union, declared here because it holds the library's own

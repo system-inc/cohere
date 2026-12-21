@@ -5,6 +5,8 @@
 // byte encodings it sends a file to, nexus/import-no-node-builtin the File that says its nexus wraps Node,
 // nexus/correctness-require-literal-graphql the modules its gql comes from,
 // nexus/consistency-require-schema-name the schema types nexus exports,
+// nexus/consistency-require-schema-field-by-reference the schema builders nexus exports and the form entry points
+// Structure does,
 // nexus/consistency-require-api-function-export-name the `ApiFunction` class nexus exports,
 // structure/network-require-hook-variables-type the module a typed document's variables type is declared in,
 // structure/react-component-require-properties-type-suffix the `SchemaOutputType` nexus exports, and
