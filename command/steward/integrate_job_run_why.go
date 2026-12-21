@@ -280,6 +280,7 @@ func (job *integrateJobRun) sayWhy(parts []testPart, partsError error, packages 
 		if part.name != "" {
 			job.rerunCauses[testRunKey(rerun.Package, rerun.Run)] = rerun.Why()
 			job.say("why tests %s %s: %s", rerun.Package, part.name, rerun.Why())
+			job.sayReadContext(rerun.Package+" "+part.name, reads[rerun.Work][rerun.Package], rerun.Changed)
 			continue
 		}
 		// A work directory reads has no entry for is why every rerun of the part has no log, said once for the
@@ -291,6 +292,7 @@ func (job *integrateJobRun) sayWhy(parts []testPart, partsError error, packages 
 		}
 		job.rerunCauses[testRunKey(rerun.Package, rerun.Run)] = rerun.Cause
 		job.say("why tests %s: %s", rerun.Package, rerun.Cause)
+		job.sayReadContext(rerun.Package, reads[rerun.Work][rerun.Package], rerun.Changed)
 	}
 	encoded, encodeError := json.Marshal(report.Next)
 	if encodeError == nil {

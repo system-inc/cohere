@@ -152,6 +152,11 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	if said := whySaid(second.errors, "example.com/fixture/internal/driver"); said != want {
 		test.Errorf("the second job says the command ran because %q, want %q:\n%s", said, want, second.errors)
 	}
+	// The read the why-line names is said with its test log around it, found from the package's directory (#ed15d0h).
+	if context := "why tests example.com/fixture/internal/driver: its test log reads internal/driver/data.txt at " +
+		"line 2 of "; !strings.Contains(second.errors, context) {
+		test.Errorf("the second job doesn't say the read with its test log around it, %q:\n%s", context, second.errors)
+	}
 	if said := whySaid(second.errors, "example.com/fixture/alpha"); !strings.HasPrefix(said, "unexplained") {
 		test.Errorf("alpha's rerun read a log a job before left: %q", said)
 	}

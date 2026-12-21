@@ -138,6 +138,11 @@ func TestAShardThatRanOnAReadNamesIt(test *testing.T) {
 	if said, _ := partSaid(errors, partsCommand, "shard 2 of 2"); said != want {
 		test.Errorf("the second job says shard 2 ran because %q, want %q:\n%s", said, want, errors)
 	}
+	// The read the shard's line names is said with its test log around it (#ed15d0h).
+	if context := "why tests " + partsCommand + " shard 2 of 2: its test log reads internal/driver/data.txt at " +
+		"line 2 of "; !strings.Contains(errors, context) {
+		test.Errorf("the shard's read isn't said with its test log around it, %q:\n%s", context, errors)
+	}
 	if said, found := partSaid(errors, partsCommand, "shard 1 of 2"); found {
 		test.Errorf("shard 1, which replayed, is said to have run because %q", said)
 	}
