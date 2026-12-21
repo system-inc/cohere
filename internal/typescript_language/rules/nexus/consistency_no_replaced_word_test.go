@@ -38,8 +38,6 @@ export interface RequestModeInterface {
     mode?: string;
 }
 `,
-		"node_modules/drizzle-orm/index.d.ts": `export declare function sql(strings: TemplateStringsArray): string;
-`,
 		"node_modules/workers-stand-in/index.d.ts": `export interface ExportedHandler {
     fetch?(request: Request): Promise<Response>;
 }
@@ -141,13 +139,6 @@ func TestConsistencyNoReplacedWordReportsOurNames(test *testing.T) {
 		{"orm as a name's last word", `export function userOrm(): void {}`, []string{"userOrm"}},
 		// Its plural is an entry of its own, read whole as orm is.
 		{"orms as a name's last word", `export const userOrms = 1;`, []string{"userOrms"}},
-		// drizzle is read inside any word, as fetch is.
-		{"drizzle as a word", `export const drizzleClient = 1;`, []string{"drizzleClient"}},
-		{
-			"a Drizzle type",
-			`export interface DrizzleSchema { drizzled: boolean }`,
-			[]string{"DrizzleSchema", "drizzled"},
-		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -252,18 +243,6 @@ func TestConsistencyNoReplacedWordLeavesOthersNamesAlone(test *testing.T) {
 		{"forms", "subject.ts", `export const forms = 1;`},
 		{"platforms", "subject.ts", `export const platforms = 1;`},
 		{"orm in capitals", "subject.ts", `export const ORM_VERSION = '1';`},
-		// The package's own name is its specifier, which is no declaration, and its export is a reference.
-		{
-			"drizzle's package imported",
-			"subject.ts",
-			"import { sql } from 'drizzle-orm'; export const statement = sql`SELECT 1`;",
-		},
-		// A table name another system reads is a string value, which no position here judges.
-		{
-			"a legacy ledger's table name as a value",
-			"subject.ts",
-			`export const LegacyDurableMigrationsTableName = '__drizzle_migrations';`,
-		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -364,8 +343,7 @@ func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
 	})
 }
 
-// A file's name says orm only where orm is a whole word of it, and drizzle wherever its letters are in a word, and the
-// finding carries that word's own message.
+// A file's name says orm only where orm is a whole word of it, and the finding carries that word's own message.
 func TestConsistencyNoReplacedWordReadsOrmWholeInFileNames(test *testing.T) {
 	test.Parallel()
 	for _, reported := range []struct {
@@ -374,7 +352,6 @@ func TestConsistencyNoReplacedWordReadsOrmWholeInFileNames(test *testing.T) {
 	}{
 		{"/project/source/UserOrm.ts", "orm"},
 		{"/project/source/orm-tables.ts", "orm"},
-		{"/project/source/DrizzleSchema.ts", "drizzle"},
 	} {
 		test.Run(reported.fileName, func(test *testing.T) {
 			test.Parallel()
@@ -540,6 +517,40 @@ func TestConsistencyNoReplacedWordLeavesDoorAlone(test *testing.T) {
 			test,
 			ConsistencyNoReplacedWord,
 			"/project/source/DoorKeeper.ts",
+			"export const Value = 1;\n",
+			consistencyNoFileNameAtProject,
+		)
+		rule_testing.ExpectClean(test, result)
+	})
+}
+
+// drizzle is an ordinary word of ours, so no entry of policy/ReplacedWords.json holds it: a library we no longer run
+// is kept out of our code by not using it, never by a rule refusing its name (#k5aqqjd). A name holding it, a member,
+// a literal type and a file named on it each read clean.
+func TestConsistencyNoReplacedWordLeavesDrizzleAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name   string
+		source string
+	}{
+		{"a name opening on it", `export const drizzleClient = 1;`},
+		{"a type and its member", `export interface DrizzleSchema { drizzled: boolean }`},
+		{"a literal type", `export type FailureType = 'DrizzleError' | 'None';`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := replacedWordReports(test, "subject.ts", testCase.source); len(got) != 0 {
+				test.Errorf("reported %q, want nothing", got)
+			}
+		})
+	}
+	test.Run("a file named on it", func(test *testing.T) {
+		test.Parallel()
+		result := rule_testing.RunWithOptions(
+			test,
+			ConsistencyNoReplacedWord,
+			"/project/source/DrizzleSchema.ts",
 			"export const Value = 1;\n",
 			consistencyNoFileNameAtProject,
 		)

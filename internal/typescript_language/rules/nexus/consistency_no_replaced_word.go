@@ -22,14 +22,13 @@ var (
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
 // word we have replaced, policy/ReplacedWords.json's, read inside any word of the name, or only as a whole word for an
 // entry marked so, as orm is, whose letters sit inside `format` and `platform` (#rdj544w, #dgpahfj). Kirk's word: we
-// moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm and
-// drizzle left the projects once their data ran through Nexus.
+// moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends. orm left
+// the projects once their data ran through Nexus.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
 //	valid:   class Worker implements ExportedHandler { fetch = ... }
 //	valid:   const FETCH_HEAD = '...'                    (capitals spell another system's constant)
-//	valid:   import { sql } from 'drizzle-orm'           (a package's specifier, and its export referenced)
 //	valid:   const format = ...                          (orm is read only as a whole word)
 //	invalid: function fetchUser() {}
 //	invalid: const isRefetching = true
@@ -38,7 +37,6 @@ var (
 //	invalid: type StatusType = 'Ready' | 'FetchError'
 //	invalid: const ormAdapter = ...
 //	invalid: UserOrm.ts
-//	invalid: const drizzleClient = ...
 //
 // Whose a name is, it never decides itself: it asks the judgment nexus/consistency-no-abbreviated-identifier asks
 // (declared_name_ownership.go), so a reference, an import, a member of an External type, a key a library's parameter

@@ -17,11 +17,6 @@
             "message": "Say what it is: a database, its data or its storage, as WorkerDatabase, TableCheck and foundation/database do. We run no object-relational mapper, so the word names nothing of ours.",
             "reason": "The plural of orm, an entry of its own as a plural is in Abbreviations.json, since a whole word read alone never holds its plural: `userOrms` and `OrmsTable` would bring the word back. It is read only as a whole word, as orm is, since its letters sit inside forms, platforms and transforms.",
             "wholeWord": true
-        },
-        {
-            "word": "drizzle",
-            "message": "Data runs through Nexus: its entities, its statement adapters and statement tag, and its migration differ. drizzle is a library we no longer run, its name said only where another system spells it.",
-            "reason": "phi_api's ask (#dgpahfj, #m1c): drizzle-orm and drizzle-kit left api and Base. Raw SQL is written with Nexus's statement tag, the databases run on Nexus's statement adapters, and a migration is generated with Nexus's differ. It is read inside any word, as fetch is, so `drizzled` counts. The package's own name, `drizzle-orm` in an import or a lockfile, is never judged, since only a declaration is, and the legacy ledger name `__drizzle_migrations` is a string value another system reads, which no rule here judges."
         }
     ]
 }
