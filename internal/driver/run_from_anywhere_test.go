@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
@@ -37,7 +38,8 @@ const incrementalFixtureConfiguration = `{
 }`
 
 // typesBuildInfos is every incremental build info a run at root kept in its cache directory, and fails the test when
-// the config's own build-info path in the tree holds one: cohere keeps its build info in the cache alone.
+// the config's own build-info path in the tree holds one. The project's own program keeps none, since its warm runs
+// replay through the types section (program.FusedCheck), so a run of a project with no runtime keeps none at all.
 func typesBuildInfos(test *testing.T, root string) []string {
 	test.Helper()
 	if _, statError := os.Stat(filepath.Join(root, "tsconfig.tsbuildinfo")); !os.IsNotExist(statError) {
@@ -48,17 +50,6 @@ func typesBuildInfos(test *testing.T, root string) []string {
 		test.Fatal(globError)
 	}
 	return kept
-}
-
-// keptTypesBuildInformation is the one build info a writing run at root kept, failing the test when there is none or
-// more.
-func keptTypesBuildInformation(test *testing.T, root string) string {
-	test.Helper()
-	kept := typesBuildInfos(test, root)
-	if len(kept) != 1 {
-		test.Fatalf("a writing run kept %d build infos in its cache directory, want one: %v", len(kept), kept)
-	}
-	return kept[0]
 }
 
 // fixtureProject writes a small project: a tsconfig at the root, a lint config beside it, and a file
@@ -500,73 +491,22 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 			test.Errorf("the failure does not say what it looked for:\n%s", output)
 		}
 	})
-
-	// `--no-fix` promised not to write a byte, and the type phase rewrote the build info on every
-	// run. The source edit between the runs is what makes the comparison mean something: a writing
-	// run would record the new file's hash, so identical bytes prove the write was withheld rather
-	// than that it happened to produce the same content.
-	test.Run("--no-fix writes no build info", func(test *testing.T) {
-		test.Parallel()
-		root := fixtureProject(test)
-
-		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
-			test.Fatalf("exit %d:\n%s", code, output)
-		}
-		if kept := typesBuildInfos(test, root); len(kept) != 0 {
-			test.Fatalf("a --no-fix run created the build info %v", kept)
-		}
-
-		// The control: without --no-fix the same run writes it, so the absence above is the flag. The run above
-		// recorded the types section, which this one would replay without opening the build info at all, so
-		// the table goes first.
-		removeCacheTable(test, root)
-		if output, code := runCohereInProcess(test, root, "--types"); code != 0 {
-			test.Fatalf("exit %d:\n%s", code, output)
-		}
-		buildInformation := keptTypesBuildInformation(test, root)
-		before, readError := os.ReadFile(buildInformation)
-		if readError != nil {
-			test.Fatalf("a writing run left no build info, so this fixture cannot tell writing from not: %v", readError)
-		}
-		information, statError := os.Stat(buildInformation)
-		if statError != nil {
-			test.Fatal(statError)
-		}
-		modified := information.ModTime()
-
-		writeTree(
-			test,
-			root,
-			map[string]string{"index.ts": "export const value: number = 3;\nexport const more = 4;\n"},
-		)
-		// Past the filesystem's timestamp resolution, so a write would move the mtime visibly.
-		time.Sleep(20 * time.Millisecond)
-
-		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
-			test.Fatalf("exit %d:\n%s", code, output)
-		}
-		after, readError := os.ReadFile(buildInformation)
-		if readError != nil {
-			test.Fatal(readError)
-		}
-		if !bytes.Equal(before, after) {
-			test.Error("a --no-fix run rewrote the build info")
-		}
-		if information, statError := os.Stat(
-			buildInformation,
-		); statError != nil || !information.ModTime().Equal(modified) {
-			test.Errorf(
-				"a --no-fix run touched the build info: mtime %v, was %v (stat: %v)",
-				information.ModTime(),
-				modified,
-				statError,
-			)
-		}
-	})
 }
 
-// TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo holds collectTypeDiagnostics' own half of the
-// `--no-fix` promise, below the flag wiring the whole-command test covers.
+// checkTypes checks graph through store and returns the diagnostics of its project files, persisting the build info
+// only when persist is set.
+func checkTypes(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	store program.BuildInformationStore,
+	persist bool,
+) []*ast.Diagnostic {
+	check := startTypeCheck(invocation, context.Background(), graph, store, nil)
+	return finishTypeCheck(invocation, context.Background(), check, graph.ProjectFiles(), persist)
+}
+
+// TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo holds the type check's own half of the `--no-fix` promise, for
+// a program that keeps build info as a runtime's does, below the flag wiring the whole-command test covers.
 //
 // Both halves are asserted. Not writing is the fix; still reading is what keeps a `--no-fix` run warm,
 // and a version that skipped the session entirely would satisfy the first half while making every
@@ -604,13 +544,13 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	}
 
 	graph := build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, false)
+	checkTypes(ownInvocation, graph, store, false)
 	if kept := keptBuildInformation(); kept != "" {
 		test.Fatalf("persist=false wrote the build info %s", kept)
 	}
 
 	graph = build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, true)
+	checkTypes(ownInvocation, graph, store, true)
 	buildInformation := keptBuildInformation()
 	if _, statError := os.Stat(treeBuildInformation); !os.IsNotExist(statError) {
 		test.Fatalf("persist=true wrote the build info into the tree it judged (stat: %v)", statError)
@@ -622,14 +562,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 
 	writeTree(test, root, map[string]string{"index.ts": "export const value: number = \"planted\";\n"})
 	graph = build()
-	diagnostics := collectTypeDiagnostics(
-		ownInvocation,
-		context.Background(),
-		graph,
-		graph.ProjectFiles(),
-		store,
-		false,
-	)
+	diagnostics := checkTypes(ownInvocation, graph, store, false)
 	if len(diagnostics) == 0 {
 		test.Error("a planted type error was not found by a run that read a build info and did not write one")
 	}

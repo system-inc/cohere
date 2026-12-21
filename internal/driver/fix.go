@@ -140,7 +140,7 @@ func applyProposedFixes(
 		takePlan()
 	}
 
-	// The format pass starts now, beside the walk and the type check, rather than after them (#679s763).
+	// The format pass starts now, beside the walk and the type check the walk does, rather than after them (#679s763).
 	// Every format candidate is formatted as if no rule proposed anything for it; after the walk, a result
 	// is kept only for a file the walk proposed nothing for and whose bytes are the ones the walk read,
 	// and every other file takes the path it always took. See speculateFormat.

@@ -37,8 +37,6 @@ var invocationStateLeftOut = map[string]string{
 	// The run's onces fire once for testInvocation, the run the in-process tests share, as the package's onces fired
 	// once for the test process before they were the run's; a once cannot be put back, and none is restored.
 	"prepareCacheDirectoryOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
-	"releaseEarlyTypeCheckOnce": "a once, which testInvocation's in-process runs share as they shared the package's",
-	"earlyTypeCheckReleased":    "closed by releaseEarlyTypeCheckOnce, once, and a closed channel cannot be reopened",
 	"yield":                     "a once over the environment, which restore arms afresh with it (armOnces)",
 	"swiftVersionOutput":        "a once over the environment, which restore arms afresh with it (armOnces)",
 	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",

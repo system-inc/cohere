@@ -19,9 +19,8 @@ import (
 //
 // The table lands in `<root>/.cache/cohere/`, each root gets its own, and nothing is written to the user
 // cache. With the table inside the project, an unchanged tree still replays: the table's own writes must
-// not move anything the run records as an input. A `--no-cache` run, in every shape, leaves the table and
-// the tsconfig's build info byte for byte and second for second as they were, reports the same findings
-// as a cached run, and says it ran cold.
+// not move anything the run records as an input. A `--no-cache` run, in every shape, leaves the table byte
+// for byte and second for second as it was, reports the same findings as a cached run, and says it ran cold.
 func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	test.Parallel()
 	home := test.TempDir()
@@ -101,18 +100,12 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 		}
 	}
 
-	// Each shape of --no-cache leaves both caches exactly as they were. A writing types run makes the
-	// build info first, so there is one to leave alone. Without the table, since its types section would let
-	// that run replay every file and never open the build info; the run writes a new table too.
-	removeCacheTable(test, first)
-	run(first, "--types")
-	// Then a new file, so the build info is behind the tree: an incremental check would rewrite it, and
-	// only a run that does not use it leaves it alone.
+	// Each shape of --no-cache leaves the table exactly as it was. A new file first, so the table is behind the
+	// tree: a run that used it would rewrite it, and only a run that does not leaves it alone.
 	writeTree(test, first, map[string]string{"Extra.ts": "export const extra = 2;\n"})
-	buildInformation := keptTypesBuildInformation(test, first)
 	snapshot := func() map[string]string {
 		state := map[string]string{}
-		for _, path := range append(cacheTableFiles(test, first), buildInformation) {
+		for _, path := range cacheTableFiles(test, first) {
 			information, statError := os.Stat(path)
 			if statError != nil {
 				test.Fatalf("%s: %v", path, statError)

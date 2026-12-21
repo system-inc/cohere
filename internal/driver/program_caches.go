@@ -43,12 +43,6 @@ type programCaches struct {
 	types *program.TypeDiagnosticsReuse
 }
 
-// hasTypes reports whether this slot carries a types section, false for a nil slot, which a run with the cache off
-// has.
-func (caches *programCaches) hasTypes() bool {
-	return caches != nil && caches.types != nil
-}
-
 // recorded is the findings, with their key parts, and the types this program records, each nil when it has none to
 // write. Shapes are the caller's to add, since a recorded run writes them whenever it has them and one nothing
 // records only when it computed any.
