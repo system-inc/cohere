@@ -117,7 +117,8 @@ var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		// Every form the rule reports spells `JSON` somewhere in the file, so a file without the word has none, and
-		// most files are declined before the program is read.
+		// most files are declined before the program is read. This only saves time: without it the listeners find
+		// nothing in such a file either, so no finding changes.
 		if !strings.Contains(ruleContext.SourceFile.Text(), rawJsonGlobal) {
 			return nil
 		}

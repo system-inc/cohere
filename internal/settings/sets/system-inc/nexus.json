@@ -97,7 +97,7 @@
         "nexus/correctness-no-instant-operator": "off",
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-load-time-work": "off",
-        "nexus/correctness-no-raw-json": "error",
+        "nexus/correctness-no-raw-json": "off",
         "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
@@ -313,6 +313,7 @@
         "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
         "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
         "nexus/correctness-no-load-time-work": "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements that do work at its top level to 0: phi's Nexus holds one, in the test reporter node loads by `--test-reporter`, whose default export makes it no script, and the copies ahra vendors still hold work in modules. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
+        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
         "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
     },
     "overrides": [
