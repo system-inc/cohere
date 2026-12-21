@@ -9421,12 +9421,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": [
-                "replacedWordInComment",
-                "replacedWordInFileName",
-                "replacedWordInLiteral",
-                "replacedWordInName"
-            ],
+            "messageIds": ["replacedWordInFileName", "replacedWordInLiteral", "replacedWordInName"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
