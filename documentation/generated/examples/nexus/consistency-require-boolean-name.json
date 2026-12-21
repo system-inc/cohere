@@ -2,15 +2,15 @@
     "rule": "nexus/consistency-require-boolean-name",
     "firing": {
         "file": "subject.ts",
-        "source": "export const options = { recursive: true };\n",
+        "source": "export const flags = { verbose: true };\n",
         "findings": [
             {
                 "line": 1,
-                "column": 26,
+                "column": 24,
                 "endLine": 1,
-                "endColumn": 35,
+                "endColumn": 31,
                 "messageId": "stateQuestion",
-                "message": "Boolean \"recursive\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
+                "message": "Boolean \"verbose\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
             }
         ]
     },
