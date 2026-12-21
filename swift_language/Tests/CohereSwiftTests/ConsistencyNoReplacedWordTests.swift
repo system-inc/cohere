@@ -12,7 +12,10 @@ import Testing
  the three engines to one verdict.
  */
 struct ConsistencyNoReplacedWordTests {
-    static func findings(_ source: String, path: String = "/project/Sources/App/Subject.swift") throws -> [FindingRecord] {
+    static func findings(
+        _ source: String,
+        path: String = "/project/Sources/App/Subject.swift",
+    ) throws -> [FindingRecord] {
         let file = ParsedFile(
             url: URL(fileURLWithPath: path),
             targetName: "App",
@@ -122,7 +125,10 @@ struct ConsistencyNoReplacedWordTests {
             (#"{"replacedWords": [{"word": "door", "message": "Say."}]}"#, "no languages"),
             (#"{"replacedWords": [{"word": "door", "message": "Say.", "languages": ["swift"]}]}"#, "is none of"),
             (#"{"replacedWords": [{"word": "door", "message": "Say.", "languages": ["Go", "Go"]}]}"#, "appears twice"),
-            (#"{"replacedWords": [{"word": "door", "message": "Say.", "languages": ["Go"], "spelling": "x"}]}"#, "unknown field"),
+            (
+                #"{"replacedWords": [{"word": "door", "message": "Say.", "languages": ["Go"], "spelling": "x"}]}"#,
+                "unknown field",
+            ),
             (#"{"replacedWords": [{"word": "Door", "message": "Say.", "languages": ["Go"]}]}"#, "lowercase letters"),
         ] {
             do {
