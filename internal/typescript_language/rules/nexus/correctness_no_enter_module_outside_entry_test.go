@@ -178,6 +178,11 @@ func TestCorrectnessNoEnterModuleOutsideEntryLeavesAnEntry(test *testing.T) {
 		{name: "proxy in src", subject: "src/proxy.ts", source: worker + "export const proxy = 1;\n"},
 		{name: "instrumentation", subject: "instrumentation.ts", source: enterNodeImport +
 			"export function register(): void {}\n"},
+		{name: "a fixture in a tests folder", subject: "source/graphs/tests/fixtures/EntersTheWorld.ts",
+			source: "import '@nexus/source/environment/EnterBuildEnvironment';\nexport default 1;\n"},
+		{name: "the same fixture outside a tests folder", subject: "source/graphs/fixtures/EntersTheWorld.ts",
+			source:  "import '@nexus/source/environment/EnterBuildEnvironment';\nexport default 1;\n",
+			wantIds: []string{enterModuleOutsideEntryText.Id}},
 		{name: "a test file", subject: "source/orders/Orders.Test.ts", source: enterNodeImport + "export {};\n"},
 		{name: "Nexus's Test module", subject: noLoadTimeWorkTestModule,
 			source: "import '@nexus/source/environment/EnterTestEnvironment';\nexport const Test = {};\n"},

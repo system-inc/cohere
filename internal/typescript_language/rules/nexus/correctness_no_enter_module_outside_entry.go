@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -58,6 +59,9 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 //     Next's middleware, proxy, instrumentation and instrumentation-client, and a build configuration such as the
 //     LintConfiguration.ts ESLint loads by `--config`. module_roots spares those by name wherever they sit, which errs
 //     toward a file being an entry, so toward a missed finding;
+//   - test material (test_material.IsTestMaterial): a test, a scenes file, or any file in a `tests` folder,
+//     fixtures and helpers alike, which take a test's allowances (Kirk, Dec 18), as a fixture handed to a
+//     bundler by path stands in for an entry;
 //   - another Enter module, as Structure's EnterProject modules build on Nexus's environments.
 //
 // A program's main that is also imported for its functions, `if (Process.isEntryPoint(import.meta.url))` beside its
@@ -145,8 +149,8 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 	},
 }
 
-// enterModuleOutsideEntryMayEnter says whether the rule's file may import an Enter module: an entry, a file
-// module_roots knows is loaded by name, or an Enter module itself.
+// enterModuleOutsideEntryMayEnter says whether the rule's file may import an Enter module: an entry, test material,
+// a file module_roots knows is loaded by name, or an Enter module itself.
 func enterModuleOutsideEntryMayEnter(
 	ruleContext rule.Context,
 	options rule.Given[WorkersOptions],
@@ -154,6 +158,10 @@ func enterModuleOutsideEntryMayEnter(
 ) bool {
 	sourceFile := ruleContext.SourceFile
 	if noLoadTimeWorkEntriesFor(ruleContext.Program, options).isEntry(sourceFile) {
+		return true
+	}
+	if test_material.IsTestMaterial(sourceFile.FileName().AsString(), ruleContext.FilePathFromRoot(),
+		ruleContext.TestsRoutes()) {
 		return true
 	}
 	if root, _ := module_roots.Build(ruleContext.ProjectRoot(), nil).IsRoot(sourceFile.FileName().AsString()); root {
