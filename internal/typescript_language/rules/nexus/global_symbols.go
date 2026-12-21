@@ -7,7 +7,7 @@ import (
 
 // How a rule knows a name as the machine's global rather than something the program declares: by the name it is
 // spelled with first, which asks the checker nothing, then by the symbol the checker resolves it to. The capability
-// rules and nexus/correctness-require-json-decode share it.
+// rules and nexus/correctness-no-raw-json share it.
 
 // globalNameNode is the name an expression reads a global by, the expression itself or the property read off
 // `globalThis`, when it is spelled as the global's name, and nil otherwise. It asks the checker nothing.

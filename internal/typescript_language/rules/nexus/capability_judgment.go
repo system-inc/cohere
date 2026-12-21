@@ -18,8 +18,8 @@ import (
 // nexus/correctness-require-environment-variable and nexus/correctness-require-standard-streams each send their reaches
 // to one capability, and share this: which files are judged, whether the program's nexus has the capability, whether a
 // name is the global itself, and the fix that calls the capability with its import.
-// nexus/correctness-require-json-decode shares whether the program's nexus has its module and whether a name is the
-// global, for a platform call that reaches nothing of the world but answers `any`.
+// nexus/correctness-no-raw-json shares the read of what a module exports and whether a name is the
+// global, for platform calls that reach nothing of the world but are written in one module of nexus.
 // nexus/correctness-require-process-end shares all of it but the fix, since ending through Process makes the caller
 // wait on it.
 

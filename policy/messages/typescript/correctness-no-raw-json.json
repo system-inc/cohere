@@ -1,0 +1,24 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-raw-json"
+    },
+    "phrases": {
+        "parseInstead": {
+            "members": "Read the text through '{{module}}' instead: `Json.{{readOrThrow}}(text, context, Schema)` with the value's schema when the code reads fields, or `Json.{{read}}(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`.",
+            "functions": "Read the text through '{{module}}' instead: `{{readOrThrow}}(text, context, isValue)` with a guard from '@nexus/source/validation/Guard' when the code reads fields, or `{{read}}(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`.",
+            "module": "Read the text through '{{module}}' instead, the one place this program's JSON text is read."
+        },
+        "stringifyInstead": {
+            "members": "Write it with `Json.{{write}}(value)` from '{{module}}' instead.",
+            "module": "Write it through '{{module}}' instead."
+        }
+    },
+    "messages": {
+        "jsonParse": {
+            "text": "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, which is where most no-unsafe findings come from. <<parseInstead>> For a deep clone, use `structuredClone`. There is no fix, since each returns a checked or `unknown` value where `JSON.parse` returns `any`."
+        },
+        "jsonStringify": {
+            "text": "`JSON.stringify` writes JSON text outside '{{module}}', the one place this program's JSON is written and read, so how a value becomes JSON text is decided there once. <<stringifyInstead>>"
+        }
+    }
+}

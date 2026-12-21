@@ -92,7 +92,7 @@
         "nexus/correctness-no-enter-module-outside-entry": "error",
         "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-unitless-instant-number": "error",
-        "nexus/correctness-require-json-decode": "error",
+        "nexus/correctness-no-raw-json": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
@@ -345,7 +345,7 @@
         "structure/tailwind-no-physical-direction": "api has no Tailwind (#e4cn6wq Block 4).",
         "structure/react-element-no-anchor": "Structure's Link does not exist in Base, and emails need anchors (#e4cn6wq Block 4).",
         "structure/react-element-no-horizontal-rule": "Structure's Divider does not exist in Base (#e4cn6wq Block 4).",
-        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-no-raw-json, which reads the global by its symbol, reports `JSON.stringify` as well, names the members the program's nexus `Json` has, and declines nexus's Json module by its path, so the module needs no disable (#gkkm6sh, #h0tf8gd)."
     },
     "overrides": [
         {
