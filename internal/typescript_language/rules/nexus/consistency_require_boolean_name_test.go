@@ -531,6 +531,13 @@ export const flags: PanelFlagsInterface = { open: true, verbose: true };`,
 			want: []string{"stateQuestion open"},
 		},
 		{
+			// An assertion skips the excess-property check, so the cast compiles while no index signature applies to
+			// the key, and the key is the literal's own.
+			name:   "a key a cast's index signature doesn't apply to",
+			source: "export const options = { verbose: true } as { [key: `data-${string}`]: boolean };",
+			want:   []string{"stateQuestion verbose"},
+		},
+		{
 			name:   "a key of a literal with no contextual type",
 			source: `export const flags = { verbose: true };`,
 			want:   []string{"stateQuestion verbose"},
