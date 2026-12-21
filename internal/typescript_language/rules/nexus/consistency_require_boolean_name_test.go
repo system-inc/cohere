@@ -433,11 +433,6 @@ export const loads: MissingLoadsType = { role: true };`,
 			want: []string{},
 		},
 		{
-			name:   "a key an index signature gives is the literal's",
-			source: `export const flags: Record<string, boolean> = { verbose: true };`,
-			want:   []string{"stateQuestion verbose"},
-		},
-		{
 			name:   "an untyped bag is state",
 			source: `export const options = { recursive: true };`,
 			want:   []string{"stateQuestion recursive"},
@@ -490,6 +485,134 @@ send({ ok: true, inner: { done: false } });`,
 			name:   "a result envelope's flag is the outcome rule's",
 			source: `export interface LookupResultInterface { success: boolean; error: string }`,
 			want:   []string{},
+		},
+	})
+}
+
+// A key its literal's contextual type gives only through an index signature names an entry, a topic, a test case or a
+// GraphQL variable, not the boolean's meaning, so it is left alone (#pvndexe). A key nothing types, a key under any or
+// unknown, and a member a type declares beside its index signature are still judged, the member at its declaration.
+func TestConsistencyRequireBooleanNameLeavesRecordEntries(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a Record of booleans, its keys plain, quoted and shorthand",
+			source: `const verbose = true;
+export const flags: Record<string, boolean> = { verbose, 'dryRun': false, Marketing: false };`,
+			want: []string{},
+		},
+		{
+			name: "GraphQL variables typed as a Record of unknown, a nested input still judged",
+			source: `export function mutate(document: string, variables: Readonly<Record<string, unknown>>): void { void document; void variables; }
+mutate('mutation', { orderIdentifier: 'o', notifyUser: false, input: { rebillNow: true } });`,
+			want: []string{"stateQuestion rebillNow"},
+		},
+		{
+			name: "a test-case table typed by an index signature",
+			source: `interface VerdictTableInterface { [caseName: string]: boolean }
+export const verdicts: VerdictTableInterface = { empty: false, padded: true };
+export const outcomes: Record<string, Record<string, boolean>> = { 'the worker, shut down': { stopped: true } };`,
+			want: []string{},
+		},
+		{
+			name:   "a template index signature",
+			source: "export const toggles: { [key: `feature${string}`]: boolean } = { featureSearch: true };",
+			want:   []string{},
+		},
+		{
+			name:   "a Record that is one alternative of the contextual type",
+			source: `export const flags: Record<string, boolean> | undefined = { verbose: true };`,
+			want:   []string{},
+		},
+		{
+			name: "a member declared beside an index signature is judged at its declaration",
+			source: `interface PanelFlagsInterface { [name: string]: boolean; open: boolean }
+export const flags: PanelFlagsInterface = { open: true, verbose: true };`,
+			want: []string{"stateQuestion open"},
+		},
+		{
+			// An assertion skips the excess-property check, so the cast compiles while no index signature applies to
+			// the key, and the key is the literal's own.
+			name:   "a key a cast's index signature doesn't apply to",
+			source: "export const options = { verbose: true } as { [key: `data-${string}`]: boolean };",
+			want:   []string{"stateQuestion verbose"},
+		},
+		{
+			name:   "a key of a literal with no contextual type",
+			source: `export const flags = { verbose: true };`,
+			want:   []string{"stateQuestion verbose"},
+		},
+		{
+			name: "a key under unknown",
+			source: `export const payload: unknown = { verbose: true };
+export const metadata: Record<string, unknown> = { nested: { kept: true } };`,
+			want: []string{"stateQuestion verbose", "stateQuestion kept"},
+		},
+	})
+}
+
+// The word rules still judge a record key's spelling, since a spelling is ours wherever we write it: the key the
+// boolean rule leaves as a Record's entry is the abbreviation rule's finding. The boolean half is compared here rather
+// than through ExpectClean, so the documentation never shows `cfg` as a clean case.
+func TestConsistencyRequireBooleanNameLeavesARecordKeysSpellingToTheWordRules(test *testing.T) {
+	test.Parallel()
+	files := booleanNameFixture("subject.ts", `export const flags: Record<string, boolean> = { cfg: true };`)
+	quiet := rule_testing.RunTypedFiles(test, ConsistencyRequireBooleanName, files, "subject.ts")
+	if len(quiet.Diagnostics) != 0 {
+		test.Fatalf("expected the boolean rule to leave the Record's key alone, got %d", len(quiet.Diagnostics))
+	}
+	result := rule_testing.RunTypedFiles(test, ConsistencyNoAbbreviatedIdentifier, files, "subject.ts")
+	covered := []string{}
+	for _, diagnostic := range result.Diagnostics {
+		covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+	}
+	if !slices.Equal(covered, []string{"cfg"}) {
+		test.Fatalf("expected the abbreviation rule's finding at cfg, got %q", covered)
+	}
+}
+
+// A key whose contextual type is a type parameter follows the parameter's constraint where the constraint declares
+// the key, as a key follows any declared member, at a generic call and under `as T` in a generic body alike; the
+// member is judged where the constraint declares it. A key under an unconstrained type parameter, one constrained by
+// unknown, or a constraint without the key is the literal's own and judged.
+func TestConsistencyRequireBooleanNameFollowsATypeParametersConstraint(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a key the constraint declares, at a call and under as",
+			source: `interface ToggleInterface { enabled: boolean }
+export function configure<T extends ToggleInterface>(options: T): T { return options; }
+configure({ enabled: true });
+export function defaults<T extends ToggleInterface>(): T { return { enabled: true } as T; }`,
+			want: []string{"stateQuestion enabled"},
+		},
+		{
+			name: "an inline constraint, and one reached through another type parameter",
+			source: `export function configure<T extends { isEnabled: boolean }>(options: T): T { return options; }
+configure({ isEnabled: true });
+export function chained<A extends { isMuted: boolean }, B extends A>(): B { return { isMuted: true } as B; }`,
+			want: []string{},
+		},
+		{
+			name: "an unconstrained type parameter",
+			source: `export function wrap<T>(value: T): T { return value; }
+wrap({ open: true });
+export function empty<T>(): T { return { done: true } as T; }`,
+			want: []string{"stateQuestion open", "stateQuestion done"},
+		},
+		{
+			name: "a type parameter constrained by unknown",
+			source: `export function wrap<T extends unknown>(value: T): T { return value; }
+wrap({ ready: true });
+export function empty<T extends unknown>(): T { return { live: true } as T; }`,
+			want: []string{"stateQuestion ready", "stateQuestion live"},
+		},
+		{
+			name: "a constraint that doesn't declare the key",
+			source: `export function count<T extends { total: number }>(value: T): T { return value; }
+count({ total: 1, flagged: true });
+export function tally<T extends { total: number }>(): T { return { total: 1, marked: true } as T; }`,
+			want: []string{"stateQuestion flagged", "stateQuestion marked"},
 		},
 	})
 }
