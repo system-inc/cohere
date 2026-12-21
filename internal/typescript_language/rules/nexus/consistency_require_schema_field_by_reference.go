@@ -110,6 +110,14 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 //   - Any other call at the root, Nexus's or a helper's, `Schema.string()` or `filledText(256)`, builds the field in
 //     place and is reported, as is any other root.
 //
+// # External schemas
+//
+// A schema a const names `...ExternalSchema` writes down another system's fields, a partner's request or a provider's
+// response, so it is those fields' home, and every field inside it is left alone, a nested object's among them
+// (#m38k0rn). It is told the way every rule about names tells it, by rule.IsExternalContractMember: the climb from a
+// field through the expressions a schema is built from to a const whose name ends in `ExternalSchema`. A `let`, a
+// name with the word in its middle, and a schema a function builds are the project's own and judged.
+//
 // # Test material
 //
 // A test, a scenes file and any file in a `tests` folder (test_material.IsTestMaterial) build schemas on purpose and
