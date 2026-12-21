@@ -40,8 +40,24 @@ export interface BadgeThemeInterface {
 // class string three levels down holding deeper. Every other string in it is either a valid class or
 // a value no rule should read as one.
 func badgeTheme(declaration string, positive string, deeper string) string {
+	return badgeThemeHolding(declaration, "'"+positive+"'", deeper)
+}
+
+// templateTheme is a BadgeTheme whose Positive variant is a template over a shared constant, the shape
+// Structure's themes take (ButtonTheme's ToggleOn), with text after the hole. The constant is a
+// `...ClassNames` variable, judged where it is defined, so its own fault here is read by no theme.
+func templateTheme(text string) string {
+	return "const SharedClassNames = 'pxx-9';\n" + badgeThemeHolding(
+		"export const BadgeTheme: BadgeThemeInterface",
+		"`${SharedClassNames} "+text+"`",
+		"flex",
+	)
+}
+
+// badgeThemeHolding is badgeTheme with its Positive variant written as source, a string or a template.
+func badgeThemeHolding(declaration string, positive string, deeper string) string {
 	return themeInterfaces + declaration + ` = {
-    variants: { Positive: '` + positive + `', Negative: 'items-center' },
+    variants: { Positive: ` + positive + `, Negative: 'items-center' },
     compoundVariants: [{ kind: 'Filled', variant: 'Positive', className: 'flex' }],
     colors: { gridStroke: 'var(--color-border-0)', barCategoryGap: '20%' },
     configuration: {
@@ -151,6 +167,73 @@ func TestEveryRuleJudgesTheStringsInATheme(test *testing.T) {
 	}
 }
 
+// A template a theme holds, `${SharedClassNames} rounded-md px-3`, is judged in its text between the
+// holes by every rule, as Structure's themes write their recipes. The interpolated constant is not
+// read through the theme: its unknown class, `pxx-9`, would be a finding in every row here if it were.
+func TestEveryRuleJudgesTheTextOfATemplateInATheme(test *testing.T) {
+	test.Parallel()
+	themes := TailwindClassLiteralOptions{Themes: structureThemes}
+	testCases := []struct {
+		name    string
+		run     func(test *testing.T, source string) rule_testing.Result
+		fault   string
+		wantIds []string
+	}{
+		{
+			name: "an unknown utility",
+			run: func(test *testing.T, source string) rule_testing.Result {
+				options := NoUnknownClassesOptions{TailwindClassLiteralOptions: themes}
+				return runUnknownFixtureWithOptions(test, "Theme.ts", source, &options)
+			},
+			fault:   "rounded-md pxx-3",
+			wantIds: []string{"unknownClass"},
+		},
+		{
+			name: "a conflict",
+			run: func(test *testing.T, source string) rule_testing.Result {
+				options := NoConflictingClassesOptions{TailwindClassLiteralOptions: themes}
+				return runConflictFixtureWithOptions(test, "Theme.ts", source, &options)
+			},
+			fault:   "rounded-md p-2 p-4",
+			wantIds: []string{"conflictingClasses", "conflictingClasses"},
+		},
+		{
+			name: "a duplicate",
+			run: func(test *testing.T, source string) rule_testing.Result {
+				options := NoDuplicateClassesOptions{TailwindClassLiteralOptions: themes}
+				return rule_testing.RunTypedWithOptions(test, NoDuplicateClasses, "Theme.ts", source, options)
+			},
+			fault:   "rounded-md rounded-md",
+			wantIds: []string{"duplicateClass"},
+		},
+		{
+			name: "an order miss",
+			run: func(test *testing.T, source string) rule_testing.Result {
+				options := EnforceConsistentClassOrderOptions{TailwindClassLiteralOptions: themes}
+				return runClassOrderFixtureWithOptions(test, source, options)
+			},
+			fault:   "px-3 rounded-md",
+			wantIds: []string{"inconsistentClassOrder"},
+		},
+		{
+			name: "a deprecated class",
+			run: func(test *testing.T, source string) rule_testing.Result {
+				options := NoDeprecatedClassesOptions{TailwindClassLiteralOptions: themes}
+				return rule_testing.RunTypedWithOptions(test, NoDeprecatedClasses, "Theme.ts", source, options)
+			},
+			fault:   "rounded-md flex-grow",
+			wantIds: []string{"deprecatedClassReplaceable"},
+		},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, testCase.run(test, templateTheme("rounded-md px-3")))
+			rule_testing.ExpectFindings(test, testCase.run(test, templateTheme(testCase.fault)), testCase.wantIds...)
+		})
+	}
+}
+
 // A theme's variant names, a CSS value typed as a template literal and a value typed `string |
 // number` are not class strings, and each would be an unknown class if read as one. Only the strings
 // typed plain `string` are read, and here every one of them is a valid class.
@@ -211,6 +294,11 @@ func TestAThemeIsFoundByItsTypeAndOnlyThenByItsName(test *testing.T) {
 		{
 			name:    "a theme whose annotation does not resolve, found by its name",
 			source:  "export const BadgeTheme: MissingThemeShape = {\n    variants: { Positive: 'flex flex' },\n};\n",
+			wantIds: []string{"duplicateClass"},
+		},
+		{
+			name:    "a template with no holes",
+			source:  badgeThemeHolding("export const BadgeTheme: BadgeThemeInterface", "`flex flex`", "flex"),
 			wantIds: []string{"duplicateClass"},
 		},
 		{
