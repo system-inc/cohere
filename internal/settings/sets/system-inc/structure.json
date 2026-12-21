@@ -18,7 +18,8 @@
             "variables": [
                 [".*[Cc]lassName$", [{ "match": "strings" }]],
                 [".*[Cc]lassNames$", [{ "match": "strings" }]]
-            ]
+            ],
+            "themes": [{ "declaredType": ".*ThemeInterface$", "name": ".*Theme$" }]
         }
     },
     "departures": {

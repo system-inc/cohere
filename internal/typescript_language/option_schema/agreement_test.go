@@ -339,20 +339,77 @@ func TestEverySchemaAcceptsTheBareSeverity(test *testing.T) {
 func TestExtensionsAreExactlyTheDeclaredOnes(test *testing.T) {
 	test.Parallel()
 
-	if len(Extensions) != 3 {
-		test.Fatalf("there are %d extensions, and exactly 3 are declared", len(Extensions))
+	if len(Extensions) != 4 {
+		test.Fatalf("there are %d extensions, and exactly 4 are declared", len(Extensions))
 	}
 	for _, extension := range Extensions {
-		if extension.Reason == "" {
-			test.Errorf("%s's extension %q carries no reason", extension.Rule, extension.Key)
+		owner := extension.Rule
+		if owner == "" {
+			owner = extension.Plugin
 		}
-		_, found, optionSchemaForError := For(extension.Rule)
+		if extension.Reason == "" {
+			test.Errorf("%s's extension %q carries no reason", owner, extension.Key)
+		}
+		if (extension.Rule == "") == (extension.Plugin == "") {
+			test.Errorf("%s's extension %q names %q and %q, and it names a rule or a plugin",
+				owner, extension.Key, extension.Rule, extension.Plugin)
+		}
+		covered := 0
+		for _, ruleName := range RuleNames() {
+			if !extensionCovers(extension, ruleName) {
+				continue
+			}
+			_, found, optionSchemaForError := For(ruleName)
+			if optionSchemaForError != nil {
+				test.Fatalf("%s: %v", ruleName, optionSchemaForError)
+			}
+			if found {
+				covered++
+			}
+		}
+		if covered == 0 {
+			test.Errorf("%s has an extension and no schema", owner)
+		}
+	}
+}
+
+// better-tailwindcss' themes load through the plugin's extension on every one of its rules, are refused
+// without it, and the rest of the element is still checked.
+func TestTheTailwindThemesExtensionAcceptsThemesAndNothingElse(test *testing.T) {
+	test.Parallel()
+
+	withThemes := []json.RawMessage{json.RawMessage(
+		`{"themes":[{"declaredType":".*ThemeInterface$","name":".*Theme$"}],"callees":["cn"]}`,
+	)}
+	checked := 0
+	for _, ruleName := range RuleNames() {
+		if !strings.HasPrefix(ruleName, "better-tailwindcss/") {
+			continue
+		}
+		schema, found, optionSchemaForError := For(ruleName)
 		if optionSchemaForError != nil {
-			test.Fatalf("%s: %v", extension.Rule, optionSchemaForError)
+			test.Fatal(optionSchemaForError)
 		}
 		if !found {
-			test.Errorf("%s has an extension and no schema", extension.Rule)
+			continue
 		}
+		checked++
+		if checkError := Check(ruleName, withThemes); checkError != nil {
+			test.Errorf("%s refuses themes: %v", ruleName, checkError)
+		}
+		if validateError := schema.Validate(withThemes); validateError == nil {
+			test.Errorf("%s: upstream's schema accepts themes without the extension, so it is not needed", ruleName)
+		}
+		otherKey := []json.RawMessage{json.RawMessage(`{"themes":[],"notAnUpstreamKey":true}`)}
+		if checkError := Check(ruleName, otherKey); checkError == nil {
+			test.Errorf("%s accepts a key outside the extension", ruleName)
+		}
+	}
+	if checked != 12 {
+		test.Errorf("themes were checked on %d better-tailwindcss rules, want its 12", checked)
+	}
+	if checkError := Check("no-control-regex", withThemes); checkError == nil {
+		test.Errorf("a rule outside the plugin accepts themes")
 	}
 }
 

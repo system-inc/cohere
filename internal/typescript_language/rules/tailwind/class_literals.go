@@ -56,7 +56,8 @@ const (
 	ClassLiteralOriginCallee ClassLiteralOrigin = "Callee"
 	// ClassLiteralOriginVariable is a string assigned to a variable whose name says it holds
 	// classes, such as `const buttonClassName = '...'`, or written as `export default`, which
-	// upstream reads as the variable `default`.
+	// upstream reads as the variable `default`, or a string in a theme's object values, a variable
+	// the settings' `themes` name by its type.
 	ClassLiteralOriginVariable ClassLiteralOrigin = "Variable"
 	// ClassLiteralOriginTag is a tagged template, twc.div and its template, or a template after a
 	// comment that names it, `/* tw */` before the backtick.
@@ -79,6 +80,8 @@ func DefaultClassLiteralSettings() ClassLiteralSettings {
 type compiledSelector struct {
 	name *namePatterns
 	path *namePatterns
+	// declaredType is nil for every selector but a theme's, which names its variable by type.
+	declaredType *namePatterns
 	// matchers is nil for a selector with no matchers, which reads direct strings only.
 	matchers       []compiledMatcher
 	targetCall     *SelectorTarget
@@ -106,6 +109,10 @@ func newSelectorGroup(selectors []Selector, kind SelectorKind) *selectorGroup {
 		if selector.Path != "" {
 			compiled.path = newNamePatterns([]string{selector.Path}, false)
 			group.hasPaths = true
+		}
+		if selector.DeclaredType != "" {
+			compiled.declaredType = newNamePatterns([]string{selector.DeclaredType}, false)
+			group.hasDeclaredTypes = true
 		}
 		group.selectors = append(group.selectors, compiled)
 	}

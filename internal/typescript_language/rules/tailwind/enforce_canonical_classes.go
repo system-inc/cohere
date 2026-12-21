@@ -116,6 +116,10 @@ type EnforceCanonicalClassesOptions struct {
 // author to act on.
 var EnforceCanonicalClasses = rule.Rule[EnforceCanonicalClassesOptions]{
 	Name: "better-tailwindcss/enforce-canonical-classes",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// The design system: its stylesheets, read through the recording file system (DesignSystemFileSystem).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 	Run: func(ruleContext rule.Context, options rule.Given[EnforceCanonicalClassesOptions]) rule.Listeners {
@@ -158,7 +162,7 @@ var EnforceCanonicalClasses = rule.Rule[EnforceCanonicalClassesOptions]{
 			ignore = configured.Ignore
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 		ignored := compileIgnorePatterns(ignore)
 		// Every result that built carries its Canonicalizer, from loadedDesignSystemResult. One without it
 		// was put together by hand, and building one here would build a fresh memo for every file, the

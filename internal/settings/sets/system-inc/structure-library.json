@@ -42,6 +42,12 @@
             ],
             "detectComponentClasses": true,
             "entryPoint": "./source/theme/styles/global.css",
+            "themes": [
+                {
+                    "declaredType": ".*ThemeInterface$",
+                    "name": ".*Theme$"
+                }
+            ],
             "variables": [
                 [
                     ".*[Cc]lassName$",

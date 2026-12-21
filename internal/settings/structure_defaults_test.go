@@ -21,12 +21,14 @@ const structureBoundaryOptions = `{"libraryDirectory":"/libraries/structure/",` 
 	`"@project/source/theme/styles/theme.css","@project/app/_theme/styles/theme.css"]}`
 
 // structureTailwindSettings is the set's settings["better-tailwindcss"], compacted: the block every Structure
-// project wrote in its own file before the set carried it, with detectComponentClasses beside its entry point.
+// project wrote in its own file before the set carried it, with detectComponentClasses beside its entry point, and
+// the themes whose object values are class strings (#mxnq3ma).
 const structureTailwindSettings = `{"entryPoint":["./source/theme/styles/theme.css","./app/_theme/styles/theme.css"],` +
 	`"detectComponentClasses":true,` +
 	`"attributes":["class","className",["class",[{"match":"strings"}]],["className",[{"match":"strings"}]]],` +
 	`"callees":[["mergeClassNames",[{"match":"strings"}]],["createVariantClassNames",[{"match":"strings"}]]],` +
-	`"variables":[[".*[Cc]lassName$",[{"match":"strings"}]],[".*[Cc]lassNames$",[{"match":"strings"}]]]}`
+	`"variables":[[".*[Cc]lassName$",[{"match":"strings"}]],[".*[Cc]lassNames$",[{"match":"strings"}]]],` +
+	`"themes":[{"declaredType":".*ThemeInterface$","name":".*Theme$"}]}`
 
 // structureOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted:
 // @types/react's FunctionComponent.propTypes and displayName at the version Structure installs (#7eb8tyg).

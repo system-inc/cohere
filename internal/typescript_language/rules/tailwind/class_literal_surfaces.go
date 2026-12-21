@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -30,13 +31,23 @@ type ClassLiteralSurfaces struct {
 // the family's total is the honest number and one rule's row carries the shared reading.
 //
 // A nil cache yields a reader bound to nothing shared, which still memoizes within the one rule.
-func (surfaces *ClassLiteralSurfaces) ReaderFor(cache *rule.FileCache) *ClassLiteralReader {
-	return rule.Cached(cache, surfaces.cacheKey, surfaces.bind)
+//
+// The reader reads a theme's types with the rule's checker, which each rule hands it from its own
+// context. Every rule sharing the reader declares NeedsTypeChecker and reads the file under the same
+// lock, so whichever binds it hands the others the checker they would have been handed themselves.
+func (surfaces *ClassLiteralSurfaces) ReaderFor(
+	cache *rule.FileCache,
+	typeChecker *checker.Checker,
+) *ClassLiteralReader {
+	return rule.Cached(cache, surfaces.cacheKey, func() *ClassLiteralReader {
+		return surfaces.bind(typeChecker)
+	})
 }
 
-// bind is a copy of the compiled reader with a memo of its own, for one file.
-func (surfaces *ClassLiteralSurfaces) bind() *ClassLiteralReader {
+// bind is a copy of the compiled reader with a memo of its own and the checker, for one file.
+func (surfaces *ClassLiteralSurfaces) bind(typeChecker *checker.Checker) *ClassLiteralReader {
 	bound := *surfaces.compiled
 	bound.values = map[*ast.Node]classValues{}
+	bound.typeChecker = typeChecker
 	return &bound
 }

@@ -19,8 +19,24 @@ type selectorGroup struct {
 	hasPaths  bool
 	// hasNames is whether any selector names by name, which a bare template's comment can only match.
 	hasNames bool
-	byName   sync.Map
-	byPath   sync.Map
+	// hasDeclaredTypes is whether any selector names a declared type, which only a variable selector
+	// can, so the reader asks the checker about a variable only when one does.
+	hasDeclaredTypes bool
+	byName           sync.Map
+	byPath           sync.Map
+	byDeclaredType   sync.Map
+}
+
+// matchingDeclaredType is the selectors a declared type's name matches, by index.
+func (group *selectorGroup) matchingDeclaredType(typeName string) []int {
+	if !group.hasDeclaredTypes {
+		return nil
+	}
+	return group.answer(
+		&group.byDeclaredType,
+		typeName,
+		func(selector compiledSelector) *namePatterns { return selector.declaredType },
+	)
 }
 
 // matching is the selectors a name, or a path, matches, by index. path is asked only when a selector

@@ -598,24 +598,24 @@ var Rows = slices.Concat(
 // Settings keys of better-tailwindcss/enforce-canonical-classes.
 var enforceCanonicalClassesSettingsKeys = []string{
 	"attributes", "callees", "collapse", "cwd", "entryPoint", "ignore", "logical", "selectors", "tags",
-	"tailwindConfig", "tsconfig", "variables",
+	"tailwindConfig", "themes", "tsconfig", "variables",
 }
 
 // Settings keys of better-tailwindcss/enforce-consistent-class-order.
 var enforceConsistentClassOrderSettingsKeys = []string{
 	"attributes", "callees", "componentClassOrder", "componentClassPosition", "cwd", "entryPoint", "order", "selectors",
-	"tags", "tailwindConfig", "tsconfig", "unknownClassOrder", "unknownClassPosition", "variables",
+	"tags", "tailwindConfig", "themes", "tsconfig", "unknownClassOrder", "unknownClassPosition", "variables",
 }
 
 // Settings keys of better-tailwindcss/enforce-consistent-important-position.
 var enforceConsistentImportantPositionSettingsKeys = []string{
-	"attributes", "callees", "cwd", "entryPoint", "position", "selectors", "tags", "tailwindConfig", "tsconfig",
-	"variables",
+	"attributes", "callees", "cwd", "entryPoint", "position", "selectors", "tags", "tailwindConfig", "themes",
+	"tsconfig", "variables",
 }
 
 // Settings keys of better-tailwindcss/enforce-consistent-variable-syntax.
 var enforceConsistentVariableSyntaxSettingsKeys = []string{
-	"attributes", "callees", "cwd", "entryPoint", "selectors", "syntax", "tags", "tailwindConfig", "tsconfig",
+	"attributes", "callees", "cwd", "entryPoint", "selectors", "syntax", "tags", "tailwindConfig", "themes", "tsconfig",
 	"variables",
 }
 
@@ -624,19 +624,20 @@ var enforceConsistentVariableSyntaxSettingsKeys = []string{
 // better-tailwindcss/no-deprecated-classes, better-tailwindcss/no-duplicate-classes,
 // structure/tailwind-no-physical-direction.
 var enforceConsistentVariantOrderSettingsKeys = []string{
-	"attributes", "callees", "cwd", "entryPoint", "selectors", "tags", "tailwindConfig", "tsconfig", "variables",
+	"attributes", "callees", "cwd", "entryPoint", "selectors", "tags", "tailwindConfig", "themes", "tsconfig",
+	"variables",
 }
 
 // Settings keys of better-tailwindcss/no-unknown-classes.
 var noUnknownClassesSettingsKeys = []string{
 	"attributes", "callees", "cwd", "detectComponentClasses", "entryPoint", "ignore", "selectors", "tags",
-	"tailwindConfig", "tsconfig", "variables",
+	"tailwindConfig", "themes", "tsconfig", "variables",
 }
 
 // Settings keys of better-tailwindcss/no-unnecessary-whitespace.
 var noUnnecessaryWhitespaceSettingsKeys = []string{
-	"allowMultiline", "attributes", "callees", "cwd", "entryPoint", "selectors", "tags", "tailwindConfig", "tsconfig",
-	"variables",
+	"allowMultiline", "attributes", "callees", "cwd", "entryPoint", "selectors", "tags", "tailwindConfig", "themes",
+	"tsconfig", "variables",
 }
 
 // SettingsRows is one row per plugin whose settings the real rules read, in namespace order.

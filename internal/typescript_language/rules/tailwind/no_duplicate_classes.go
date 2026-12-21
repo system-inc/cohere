@@ -60,6 +60,10 @@ type NoDuplicateClassesOptions struct {
 // did, and only the coverage line's "listened to no files" note caught it.
 var NoDuplicateClasses = rule.Rule[NoDuplicateClassesOptions]{
 	Name: "better-tailwindcss/no-duplicate-classes",
+	// The checker reads the themes the settings name, their declared types and their strings' contextual
+	// types, both from declarations and never from a body (ThemeSelector).
+	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoDuplicateClassesOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -70,7 +74,7 @@ var NoDuplicateClasses = rule.Rule[NoDuplicateClassesOptions]{
 			surfaces = configured.ClassLiteralSurfaces()
 		}
 
-		reader := surfaces.ReaderFor(ruleContext.FileCache)
+		reader := surfaces.ReaderFor(ruleContext.FileCache, ruleContext.TypeChecker)
 
 		report := func(node *ast.Node) {
 			for _, literal := range reader.ClassLiteralsIn(node) {

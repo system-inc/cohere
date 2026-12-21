@@ -24,6 +24,10 @@ type Selector struct {
 	// dotted path, `twc.div`. Both must match the whole name, upstream's matchesName.
 	Name string `json:"name,omitempty"`
 	Path string `json:"path,omitempty"`
+	// DeclaredType is cohere's own, upstream has no field like it, and a config writes it only through
+	// `themes` (ThemeSelector), which upstream's schema leaves to cohere: on a variable selector, a
+	// pattern for the variable's declared type, matched as Name is. See variableValues.
+	DeclaredType string `json:"declaredType,omitempty"`
 	// Match is nil when the selector has no matchers, which reads direct strings only, and empty when
 	// it has an empty list, which reads nothing.
 	Match []SelectorMatcher `json:"match,omitempty"`
@@ -128,6 +132,9 @@ func checkSelectors(selectors []Selector) error {
 		if selector.Kind != SelectorKindCallee && selector.Kind != SelectorKindTag && selector.Path != "" {
 			return fmt.Errorf("selectors[%d]: only a callee or tag selector takes a path", index)
 		}
+		if selector.Kind != SelectorKindVariable && selector.DeclaredType != "" {
+			return fmt.Errorf("selectors[%d]: only a variable selector takes a declared type", index)
+		}
 		if checkMatchersError := checkMatchers(selector.Match, true); checkMatchersError != nil {
 			return fmt.Errorf("selectors[%d]: %w", index, checkMatchersError)
 		}
@@ -168,8 +175,14 @@ func checkMatchers(matchers []SelectorMatcher, isTopLevel bool) error {
 
 // mergeSelectors is upstream's createRule getOptions (utils/rule.js at 4.7.0): every legacy kind
 // written becomes flat selectors, and drops every flat selector of its kind, the defaults' included.
-// A kind not written keeps the flat selectors, the defaults when `selectors` is not written.
-func mergeSelectors(selectors *[]Selector, attributes, callees, tags, variables []LegacySelector) []Selector {
+// A kind not written keeps the flat selectors, the defaults when `selectors` is not written. Each of
+// cohere's own themes is a variable selector of its own after them, kept whatever is written of
+// upstream's.
+func mergeSelectors(
+	selectors *[]Selector,
+	attributes, callees, tags, variables []LegacySelector,
+	themes []ThemeSelector,
+) []Selector {
 	var merged []Selector
 	for _, legacy := range attributes {
 		merged = append(merged, legacy.selector(SelectorKindAttribute))
@@ -196,6 +209,9 @@ func mergeSelectors(selectors *[]Selector, attributes, callees, tags, variables 
 			continue
 		}
 		merged = append(merged, selector)
+	}
+	for _, theme := range themes {
+		merged = append(merged, theme.selector())
 	}
 	if merged == nil {
 		merged = []Selector{}
