@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-enter-module-outside-entry"
+    },
+    "messages": {
+        "enterOutsideEntry": {
+            "text": "'{{module}}' enters an environment as it loads, so only an entry imports it: a root layout or a route Next starts, a Worker's main, a program's main or a test's preload. Imported from a module, the world the program runs in would depend on which module happened to load first."
+        }
+    }
+}

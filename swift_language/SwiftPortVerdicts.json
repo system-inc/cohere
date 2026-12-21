@@ -414,6 +414,12 @@
         "reason": "swiftc warns that the result of a call such as `uppercased()` is unused (probed), and mutating methods have separate names."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-enter-module-outside-entry",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Enter modules are TypeScript modules that enter an environment as they load, and a Swift module has no import that runs code: a global initializes on its first read, and only an executable's main.swift runs statements."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-global-listener-target-assertion",
         "verdict": "NotApplicable",
         "swiftRule": null,
@@ -526,6 +532,12 @@
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-require-drained-child-output",
         "reason": null
+    },
+    {
+        "typeScriptRule": "nexus/correctness-require-environment-entered-first",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The entries it judges are the files Next.js and workerd start on their own, which import nexus's Enter modules, and a Swift program has neither: its one entry is its main, which calls what it needs."
     },
     {
         "typeScriptRule": "nexus/correctness-require-environment-variable",

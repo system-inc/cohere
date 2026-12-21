@@ -116,12 +116,48 @@ func IsProjectEntryName(fileBaseName string) bool {
 	return projectEntryBaseNames[fileBaseName] != NoProjectEntry
 }
 
+// requestEntryBaseNames are the project entries Next.js runs before a request reaches a route: `middleware` and
+// `proxy`, Next 16's name for it.
+var requestEntryBaseNames = map[string]bool{
+	"middleware": true,
+	"proxy":      true,
+}
+
+// IsRequestEntryName reports a base name of a project entry Next.js runs before a request reaches a route, middleware
+// or proxy. Where it sits is ProjectEntryAt's question.
+func IsRequestEntryName(fileBaseName string) bool {
+	return requestEntryBaseNames[fileBaseName]
+}
+
+// LayoutBaseName is the base name of a layout, which Next.js renders every route under its folder inside.
+const LayoutBaseName = "layout"
+
+// ownRouteBaseNames are the convention files Next.js builds into a route module of their own, which renders under no
+// layout: `route`, a route handler, `global-error`, which replaces the root layout when that fails, and the metadata
+// routes that are plain functions. The metadata images are metadataImageBaseNames.
+var ownRouteBaseNames = map[string]bool{
+	"route":        true,
+	"global-error": true,
+	"sitemap":      true,
+	"robots":       true,
+	"manifest":     true,
+}
+
+// IsOwnRouteModule reports a base name Next.js builds into a route module of its own, which renders under no layout:
+// a route handler, `global-error`, or a metadata route, an image's numbered spelling among them. A page, a nested
+// layout, a template and the rest render inside their root layout's route module, so they aren't.
+func IsOwnRouteModule(fileBaseName string) bool {
+	return ownRouteBaseNames[fileBaseName] || isMetadataImageName(fileBaseName)
+}
+
 // IsConventionFile reports a base name, the file's name without its folder or its extension, that Next.js reads by
 // name.
 func IsConventionFile(fileBaseName string) bool {
-	if conventionFileBaseNames[fileBaseName] {
-		return true
-	}
+	return conventionFileBaseNames[fileBaseName] || isMetadataImageName(fileBaseName)
+}
+
+// isMetadataImageName reports a base name of a generated-image convention, plain or with its one trailing digit.
+func isMetadataImageName(fileBaseName string) bool {
 	for _, imageBaseName := range metadataImageBaseNames {
 		if fileBaseName == imageBaseName {
 			return true

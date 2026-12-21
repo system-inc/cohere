@@ -721,6 +721,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-no-collection-misuse`
 - `nexus/correctness-no-date`
 - `nexus/correctness-no-discarded-pure-result`
+- `nexus/correctness-no-enter-module-outside-entry`
 - `nexus/correctness-no-global-listener-target-assertion`
 - `nexus/correctness-no-identical-branches`
 - `nexus/correctness-no-implicit-return`
@@ -740,6 +741,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-require-child-process-error-listener`
 - `nexus/correctness-require-clock`
 - `nexus/correctness-require-drained-child-output`
+- `nexus/correctness-require-environment-entered-first`
 - `nexus/correctness-require-environment-variable`
 - `nexus/correctness-require-instant`
 - `nexus/correctness-require-json-decode`

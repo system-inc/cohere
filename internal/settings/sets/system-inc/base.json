@@ -88,6 +88,8 @@
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
         "nexus/correctness-require-instant": "error",
+        "nexus/correctness-require-environment-entered-first": "error",
+        "nexus/correctness-no-enter-module-outside-entry": "error",
         "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-require-json-decode": "error",

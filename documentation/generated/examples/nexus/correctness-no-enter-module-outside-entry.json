@@ -1,0 +1,4 @@
+{
+    "rule": "nexus/correctness-no-enter-module-outside-entry",
+    "assertedMessageIds": ["enterOutsideEntry"]
+}

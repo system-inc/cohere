@@ -38,6 +38,62 @@ func TestProjectEntryAt(test *testing.T) {
 	}
 }
 
+// A route module of its own is a route handler, global-error or a metadata route, an image with its one digit among
+// them, and never a file Next renders inside a layout.
+func TestIsOwnRouteModule(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		baseName string
+		want     bool
+	}{
+		{"route", true},
+		{"global-error", true},
+		{"sitemap", true},
+		{"robots", true},
+		{"manifest", true},
+		{"icon", true},
+		{"icon1", true},
+		{"apple-icon", true},
+		{"opengraph-image", true},
+		{"twitter-image2", true},
+		{"icon12", false},
+		{"layout", false},
+		{"page", false},
+		{"template", false},
+		{"not-found", false},
+		{"error", false},
+		{"loading", false},
+		{"middleware", false},
+	}
+	for _, testCase := range cases {
+		if got := IsOwnRouteModule(testCase.baseName); got != testCase.want {
+			test.Errorf("IsOwnRouteModule(%q) = %v, want %v", testCase.baseName, got, testCase.want)
+		}
+	}
+}
+
+// Middleware and proxy run before a request reaches a route; instrumentation and the browser's entry don't.
+func TestIsRequestEntryName(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		baseName string
+		want     bool
+	}{
+		{"middleware", true},
+		{"proxy", true},
+		{"instrumentation", false},
+		{"instrumentation-client", false},
+		{"route", false},
+	}
+	for _, testCase := range cases {
+		if got := IsRequestEntryName(testCase.baseName); got != testCase.want {
+			test.Errorf("IsRequestEntryName(%q) = %v, want %v", testCase.baseName, got, testCase.want)
+		}
+	}
+}
+
 // The name alone tells a project entry for a reader that doesn't ask where it sits, and a name that is no entry's
 // stays no entry.
 func TestIsProjectEntryName(test *testing.T) {
