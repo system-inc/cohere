@@ -67,7 +67,7 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 
 	// The App Router's reserved names only mean anything inside an app directory. Checking the
 	// directory as well as the name keeps a utility genuinely called `error.ts` reportable.
-	if nextAppRouterFiles[stem] && withinRouteDirectory(fromRoot) {
+	if nextAppRouterFiles[stem] && WithinRouteDirectory(fromRoot) {
 		return true, ReasonNextAppRoute
 	}
 

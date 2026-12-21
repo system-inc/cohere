@@ -434,24 +434,36 @@ func insertionAbove(ruleContext rule.Context, headings []string, declaration *as
 // directive prologue, and above the first statement and the comments on the lines over it, below a blank line that
 // sets a comment above apart from it, the way a file's description sits apart from its code.
 func firstStatementInsertion(ruleContext rule.Context) int {
+	var first *ast.Node
+	for _, statement := range ruleContext.SourceFile.Statements.Nodes {
+		if !ast.IsPrologueDirective(statement) {
+			first = statement
+			break
+		}
+	}
+	return insertionAboveStatement(ruleContext, first)
+}
+
+// insertionAboveStatement is where a line written above one of the file's top-level statements goes: past a `#!` line
+// and every statement before it, the directive prologue among them, and above the statement and the comments on the
+// lines over it, below a blank line that sets a comment above apart from it, the way a file's description sits apart
+// from its code. A nil statement is the end of the file.
+func insertionAboveStatement(ruleContext rule.Context, statement *ast.Node) int {
 	sourceFile := ruleContext.SourceFile
 	sourceText := sourceFile.Text()
 	floor := 0
 	if strings.HasPrefix(sourceText, "#!") {
 		floor = lineEnd(sourceText, 0) + 1
 	}
-	var first *ast.Node
-	for _, statement := range sourceFile.Statements.Nodes {
-		if ast.IsPrologueDirective(statement) {
-			floor = max(floor, lineEnd(sourceText, statement.End())+1)
-			continue
+	for _, earlier := range sourceFile.Statements.Nodes {
+		if earlier == statement {
+			break
 		}
-		first = statement
-		break
+		floor = max(floor, lineEnd(sourceText, earlier.End())+1)
 	}
 	start := len(sourceText)
-	if first != nil {
-		start = rule.TokenRange(sourceFile, first).Pos()
+	if statement != nil {
+		start = rule.TokenRange(sourceFile, statement).Pos()
 	}
 	floor = min(floor, len(sourceText))
 	trivia := sourceText[floor:start]

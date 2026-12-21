@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-environment-entered-first"
+    },
+    "messages": {
+        "nextEntry": {
+            "text": "`{{file}}` is an entry Next starts on its own, so it enters the world it runs in first: import '{{module}}' before any other import."
+        },
+        "workerMain": {
+            "text": "`{{file}}` is a Worker's main module, which workerd starts on its own, so it enters the world it runs in first: import '{{module}}' before any other import."
+        }
+    }
+}

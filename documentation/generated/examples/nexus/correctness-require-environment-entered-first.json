@@ -1,0 +1,5 @@
+{
+    "rule": "nexus/correctness-require-environment-entered-first",
+    "assertedMessageIds": ["nextEntry", "workerMain"],
+    "assertsFix": true
+}
