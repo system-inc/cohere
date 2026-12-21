@@ -80,21 +80,17 @@ func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	}
 }
 
-// policy/ReplacedWords.json loads with fetch alone, not read whole, and its message never calls it an abbreviation.
+// policy/ReplacedWords.json loads with fetch alone, and its message never calls it an abbreviation.
 // door, drizzle, orm and orms are no entries, so names holding them are no findings (#k5aqqjd).
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
-	want := []struct {
-		word      string
-		wholeWord bool
-	}{{"fetch", false}}
+	want := []string{"fetch"}
 	if len(Policy.Entries) != len(want) {
 		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
 	for index, entry := range Policy.Entries {
-		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord {
-			test.Errorf("entry %d is %q, whole word %v, want %q, whole word %v", index, entry.Word, entry.WholeWord,
-				want[index].word, want[index].wholeWord)
+		if entry.Word != want[index] {
+			test.Errorf("entry %d is %q, want %q", index, entry.Word, want[index])
 		}
 		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
@@ -122,6 +118,12 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 		want string
 	}{
 		{"unknown key", `{"replacedWords": [{"word": "fetch", "message": "Send.", "spelling": "x"}]}`, "unknown field"},
+		// No entry is read only as a whole word, so the key is refused as any unknown one is.
+		{
+			"whole word",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "wholeWord": true}]}`,
+			"unknown field",
+		},
 		{"capital", `{"replacedWords": [{"word": "Fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"hyphen", `{"replacedWords": [{"word": "re-fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"empty word", `{"replacedWords": [{"word": "", "message": "Send."}]}`, "lowercase letters"},

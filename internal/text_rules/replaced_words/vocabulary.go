@@ -1,10 +1,7 @@
 package replaced_words
 
 import (
-	"strings"
-
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
-	"github.com/system-inc/cohere/internal/text_rules/folder_words"
 )
 
 // Vocabulary is the file's entries in its order. A name is reported for the first entry one of its words holds.
@@ -12,18 +9,11 @@ type Vocabulary struct {
 	Entries []*Entry
 }
 
-// Holds reports whether the name holds any replaced word's letters in any case, a whole-word entry's only where they
-// could be a word of their own, which every name Find reports does, since each of its words is a piece of it. It
-// allocates nothing, so a rule asks it of every name before cutting one into words, and `format` or `platform` costs
-// it no more than a name without the letters.
+// Holds reports whether the name holds any replaced word's letters in any case, which every name Find reports does,
+// since each of its words is a piece of it. It allocates nothing, so a rule asks it of every name before cutting one
+// into words.
 func (vocabulary *Vocabulary) Holds(name string) bool {
 	for _, entry := range vocabulary.Entries {
-		if entry.WholeWord {
-			if holdsWholeFold(name, entry.Word) {
-				return true
-			}
-			continue
-		}
 		if containsFold(name, entry.Word) {
 			return true
 		}
@@ -41,20 +31,13 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 }
 
 // FindInWords is Find for a name already cut into words, as a file's name is (file_name_words.Words). A word of two or
-// more capitals and nothing else is passed over (isCapitals). A whole-word entry is found only as a word itself, in
-// any case, so `Orm` and `orm` say orm and `format` does not; any other entry is found inside a word.
+// more capitals and nothing else is passed over (isCapitals), and each entry is found inside a word, in any case.
 func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
 	for _, word := range words {
 		if isCapitals(word) {
 			continue
 		}
 		for _, entry := range vocabulary.Entries {
-			if entry.WholeWord {
-				if strings.EqualFold(word, entry.Word) {
-					return Finding{Entry: entry, Word: word}, true
-				}
-				continue
-			}
 			if containsFold(word, entry.Word) {
 				return Finding{Entry: entry, Word: word}, true
 			}
@@ -87,26 +70,6 @@ func containsFold(text string, word string) bool {
 	return false
 }
 
-// holdsWholeFold reports whether text holds word, a lowercase ASCII word, in either case, where
-// file_name_words.WordsOf could cut it out as a word of its own: each end is the text's end, a character that is no
-// letter, or a turn of case (folder_words.IsCaseBoundary). `OrmAdapter`, `userOrm` and `orm_rows` hold orm whole, and
-// `format`, `platform` and `transformer` do not. A turn of case inside the letters is not asked, so the answer may be
-// yes where WordsOf would cut the letters apart, which only costs Find a look.
-func holdsWholeFold(text string, word string) bool {
-	for start := 0; start+len(word) <= len(text); start++ {
-		if !matchesFoldAt(text, start, word) {
-			continue
-		}
-		end := start + len(word)
-		opensWord := start == 0 || !isLetter(text[start-1]) || folder_words.IsCaseBoundary(text, start)
-		closesWord := end == len(text) || !isLetter(text[end]) || folder_words.IsCaseBoundary(text, end)
-		if opensWord && closesWord {
-			return true
-		}
-	}
-	return false
-}
-
 // matchesFoldAt reports whether text holds word, a lowercase ASCII word, at start, with each of text's letters in
 // either case.
 func matchesFoldAt(text string, start int, word string) bool {
@@ -120,9 +83,4 @@ func matchesFoldAt(text string, start int, word string) bool {
 		}
 	}
 	return true
-}
-
-// isLetter reports whether a character is an ASCII letter, the only character file_name_words.WordsOf keeps in a word.
-func isLetter(character byte) bool {
-	return ('a' <= character && character <= 'z') || ('A' <= character && character <= 'Z')
 }

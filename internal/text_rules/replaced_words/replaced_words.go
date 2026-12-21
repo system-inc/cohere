@@ -7,10 +7,6 @@
 // `fetcher` and `prefetch-helpers.ts` each hold `fetch`. Its finding says what we write instead, in the
 // entry's own message, and never calls the word an abbreviation.
 //
-// An entry marked whole-word is read as an abbreviation is, only as a whole word of the name, for a word whose
-// letters sit inside our ordinary words: `OrmAdapter`, `userOrm` and `UserOrm.ts` say orm, and `format`,
-// `platform`, `normalize` and `transformer` never do.
-//
 // A word of two or more capitals and nothing else is never read. It spells another system's constant, as
 // `GIT_NO_LAZY_FETCH` and `FETCH_HEAD` are git's, or an initialism, as file_name_words.Identifier keeps one whole.
 //
@@ -43,10 +39,6 @@ type Entry struct {
 	Message string `json:"message"`
 	// Reason is why the word is replaced, for the next reader of the file. No finding prints it.
 	Reason string `json:"reason"`
-	// WholeWord says the word is found only as a whole word of a name, never inside one, for a word whose letters
-	// sit inside ordinary words, as orm's do in `format` and `platform`. Absent, it is false, and the word is read
-	// inside any word, as fetch is.
-	WholeWord bool `json:"wholeWord"`
 }
 
 // Finding is a name's word holding a replaced word.
