@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -20,19 +21,18 @@ import (
  * It is made in two parts. The candidates are read from what is written, with no checker: every class declaration or
  * expression with an instance accessor in its own body (a `get`, a `set`, or an `accessor` field) or an `extends`
  * clause, through which it may inherit one. A class with neither has no accessor its instances could hold, so every
- * class that can matter is a candidate, and the fingerprint can name each one's file. The checker then reads each
- * candidate's instance type and keeps, under each accessor name the type holds, the classes holding it
- * (accessorClassesOf). A `#` accessor is no name a type can declare, and a static one is the constructor's.
+ * class that can matter is a candidate. The checker then reads each candidate's instance type and keeps, under each
+ * accessor name the type holds, the classes holding it (accessorClassesOf). A `#` accessor is no name a type can
+ * declare, and a static one is the constructor's. Which of them a copy's source admits is gated on flow
+ * (flow_admissions.go).
  */
 type accessorClassCandidates struct {
 	// classes is every candidate class declaration or expression, in the order the walk met them.
 	classes []*ast.Node
-	// files is every file holding a candidate, each once, in the order the walk met them.
-	files []*ast.SourceFile
 }
 
-// accessorCandidateIndexes holds the candidates for one program. Every file's walk and the fingerprint ask for them,
-// and they are read from every file the program holds, so they are made once per program.
+// accessorCandidateIndexes holds the candidates for one program. Every file's walk asks for them, and they are read
+// from every file the program holds, so they are made once per program.
 var accessorCandidateIndexes struct {
 	sync.Mutex
 	program    rule.ProgramIdentity
@@ -50,20 +50,15 @@ func accessorCandidatesOf(program rule.Program) accessorClassCandidates {
 	}
 	var candidates accessorClassCandidates
 	for _, sourceFile := range program.SourceFiles() {
-		holds := false
 		var visit func(node *ast.Node) bool
 		visit = func(node *ast.Node) bool {
 			if ast.IsClassLike(node) && mayHoldAccessor(node) {
 				candidates.classes = append(candidates.classes, node)
-				holds = true
 			}
 			node.ForEachChild(visit)
 			return false
 		}
 		sourceFile.AsNode().ForEachChild(visit)
-		if holds {
-			candidates.files = append(candidates.files, sourceFile)
-		}
 	}
 	cache.program, cache.candidates, cache.made = program.Identity(), candidates, true
 	return candidates
@@ -159,35 +154,43 @@ func classInstanceAtConstraints(typeChecker *checker.Checker, class *ast.Node) *
 
 /*
  * prototypeMemberCopyFingerprint is adamic/no-prototype-member-copy's program fingerprint, what a copy's verdict reads
- * beyond its file's import closure: which classes hold an accessor of a name, and whether their instances are
- * assignable to the copy's source type. Both are read from each candidate class's declaration and every type it names,
- * so the fingerprint holds each file holding a candidate with its import closure, every file declaring global types
- * (globalDeclarationFiles), and every module augmenting another, which can add members to a class a file never
- * imports, each by name and text. A class with an accessor added in a file no copy imports joins the candidates and
- * moves it; an edit to a file holding no class that may hold an accessor, and imported by none that does, leaves it.
- * The default library is in every findings key already. The rule takes no options, so none reach it.
+ * beyond its file's import closure. Which classes hold an accessor is read from every declaration file and source
+ * file; whether a value of one reaches a type, from every site in every source file of the program's own
+ * (flowAdmissionsOf); whether a function's parameter or a record is plain, from every reference to it, in any file
+ * (referencesTo); and whether a package can name a type, from the package.json of each installed package the program
+ * loads a file from (packageReach). So it holds every file but the default library's, each by name and text, and
+ * each installed package's manifest by its directory and text: any edit to a file, a site in a file no copy imports
+ * among them, moves it, and an unchanged program replays. The default library is in every findings key already. The
+ * rule takes no options, so none reach it.
  */
 func prototypeMemberCopyFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	candidates := accessorCandidatesOf(program)
-	closure := importClosure(program, candidates.files)
-	closure = append(closure, globalDeclarationFiles(program)...)
+	names := []string{}
+	texts := map[string]string{}
+	directories := map[string]bool{}
 	for _, file := range program.SourceFiles() {
-		if slices.ContainsFunc(file.Statements.Nodes, ast.IsExternalModuleAugmentation) {
-			closure = append(closure, file)
-		}
-	}
-	names := make([]string, 0, len(closure))
-	texts := make(map[string]string, len(closure))
-	for _, file := range closure {
 		if rule.IsSourceFileDefaultLibrary(program, file) {
 			continue
 		}
 		name := rule.FingerprintPath(program, file.FileName().AsString())
-		if _, seen := texts[name]; seen {
-			continue
+		if _, seen := texts[name]; !seen {
+			names = append(names, name)
+			texts[name] = file.Text()
 		}
-		names = append(names, name)
-		texts[name] = file.Text()
+		if _, directory, installed := rule.InstalledPackageOf(program, file); installed {
+			directories[directory] = true
+		}
+	}
+	for directory := range directories {
+		name := rule.FingerprintPath(program, tspath.CombinePaths(directory, "package.json"))
+		path, rooted := tspath.TryRootedFilePathFromAbsolute(tspath.CombinePaths(directory, "package.json"))
+		contents := ""
+		if rooted {
+			contents, _ = program.FileSystem().ReadFile(path)
+		}
+		if _, seen := texts[name]; !seen {
+			names = append(names, name)
+			texts[name] = contents
+		}
 	}
 	slices.Sort(names)
 	hash := sha256.New()
