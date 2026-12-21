@@ -86,7 +86,7 @@ type vocabularyFile struct {
 	About           string           `json:"about"`
 	Abbreviations   []Entry          `json:"abbreviations"`
 	AllowedNames    []allowedName    `json:"allowedNames"`
-	AllowedSegments []AllowedSegment `json:"allowedSegments"`
+	AllowedSegments []allowedSegment `json:"allowedSegments"`
 }
 
 // Entry is one abbreviated word and the forms it is judged in.
@@ -143,10 +143,7 @@ type allowedName struct {
 	Reason string `json:"reason"`
 }
 
-// AllowedSegment is a proper noun's spelling read whole inside a name, whose letters hold a word a vocabulary judges,
-// and why it is allowed. policy/Abbreviations.json declares them, and so does an entry of policy/ReplacedWords.json,
-// each read by HoldsAllowedSegment.
-type AllowedSegment struct {
+type allowedSegment struct {
 	Segment string `json:"segment"`
 	Reason  string `json:"reason"`
 }

@@ -132,95 +132,6 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 	}
 }
 
-// openingVocabulary is a vocabulary of one opening entry with allowed segments, a shape no entry of
-// policy/ReplacedWords.json takes, so the reading of each stays proved against a word whose letters ordinary words end
-// on: door, which ends `indoor` and `backdoor`, with DoorDash's spellings as its allowed segments.
-func openingVocabulary(test *testing.T) *Vocabulary {
-	test.Helper()
-	const file = `{"replacedWords": [{"word": "door", "message": "Say.", "reason": "r", "opensWord": true, ` +
-		`"allowedSegments": [{"segment": "DoorDash", "reason": "r"}, {"segment": "doorDash", "reason": "r"}, ` +
-		`{"segment": "doordash", "reason": "r"}], "languages": ["TypeScript"]}]}`
-	vocabulary, loadError := Load([]byte(file), abbreviation.Policy)
-	if loadError != nil {
-		test.Fatalf("the opening vocabulary is refused: %v", loadError)
-	}
-	return vocabulary
-}
-
-// An opening entry is found where it opens a word of the name, whole or as the start of a longer word, in any case;
-// never where ordinary words end on its letters, never in capitals, and never in a name holding one of its allowed
-// segments.
-func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
-	test.Parallel()
-	opening := openingVocabulary(test)
-	cases := []struct {
-		name string
-		word string
-	}{
-		{"door", "door"},
-		{"Door", "Door"},
-		{"doors", "doors"},
-		{"doorway", "doorway"},
-		{"Doorways", "Doorways"},
-		{"doorName", "door"},
-		{"DoorKeeper", "Door"},
-		{"stewardDoorAt", "Door"},
-		{"isDoorCall", "Door"},
-		{"missingDoor", "Door"},
-		{"door_rows", "door"},
-		{"front-door", "door"},
-		{"HTTPDoor", "Door"},
-		{"v2door", "door"},
-		{"DOOR_doorway", "doorway"},
-		// DoorDash's spellings hold here but close no word, so neither is DoorDash's name.
-		{"DoorDashboard", "Door"},
-		{"doordashboard", "doordashboard"},
-		{"doorDa", "door"},
-	}
-	for _, testCase := range cases {
-		finding, found := opening.Find(testCase.name)
-		if !found {
-			test.Errorf("Find(%q) found nothing, want the word %q for door", testCase.name, testCase.word)
-			continue
-		}
-		if finding.Word != testCase.word || finding.Entry.Word != "door" {
-			test.Errorf("Find(%q) = %q for %q, want %q for door", testCase.name, finding.Word, finding.Entry.Word,
-				testCase.word)
-		}
-	}
-
-	for _, name := range []string{
-		// Ordinary words ending on door's letters, or holding them inside.
-		"indoor",
-		"indoors",
-		"outdoor",
-		"isOutdoors",
-		"backdoor",
-		"trapdoor",
-		"Apeldoorn",
-		"tandoori",
-		// DoorDash's name, in each spelling its allowed segments list, read as one identifier.
-		"DoorDash",
-		"doordash",
-		"DoorDashApi",
-		"doorDashApi",
-		"doordashLink",
-		"FinanceDoorDashByRestaurant",
-		"DoordashCookies",
-		"door_dash_orders",
-		// Capitals spell another system's constant.
-		"DOOR",
-		"DOOR_SCAN",
-		// The letters only meet across a word boundary.
-		"badOor",
-		"",
-	} {
-		if finding, found := opening.Find(name); found {
-			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
-		}
-	}
-}
-
 // Holds admits every name Find reports, so a rule may ask it first and pass over the rest.
 func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	test.Parallel()
@@ -238,24 +149,10 @@ func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 			test.Errorf("Holds(%q) is true, though the name lacks the letters", name)
 		}
 	}
-	// An opening entry's letters ending a word are not its word, so the ordinary words ending on them cost a rule no
-	// more either.
-	opening := openingVocabulary(test)
-	for _, name := range []string{"door", "doorway", "doorName", "DoorKeeper", "HTTPDoor", "front-door", "DOOR"} {
-		if !opening.Holds(name) {
-			test.Errorf("Holds(%q) is false, though the name holds the letters opening a word", name)
-		}
-	}
-	for _, name := range []string{"indoor", "outdoors", "backdoor", "Apeldoorn"} {
-		if opening.Holds(name) {
-			test.Errorf("Holds(%q) is true, though no word of the name opens on the letters", name)
-		}
-	}
 }
 
-// policy/ReplacedWords.json loads with fetch, orm, orms and drizzle, orm and orms alone read whole, none read only
-// opening a word or listing an allowed segment, and no message calls its word an abbreviation. door is no entry, so
-// `doorName` is no finding (#k5aqqjd).
+// policy/ReplacedWords.json loads with fetch, orm, orms and drizzle, orm and orms alone read whole, and no message
+// calls its word an abbreviation. door is no entry, so `doorName` is no finding (#k5aqqjd).
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
 	want := []struct {
@@ -266,11 +163,9 @@ func TestThePolicyFileHoldsItsWords(test *testing.T) {
 		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
 	for index, entry := range Policy.Entries {
-		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord || entry.OpensWord ||
-			len(entry.AllowedSegments) > 0 {
-			test.Errorf("entry %d is %q, whole word %v, opening a word %v, %d allowed segments, want %q, whole word "+
-				"%v, opening no word and no allowed segment", index, entry.Word, entry.WholeWord, entry.OpensWord,
-				len(entry.AllowedSegments), want[index].word, want[index].wholeWord)
+		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord {
+			test.Errorf("entry %d is %q, whole word %v, want %q, whole word %v", index, entry.Word, entry.WholeWord,
+				want[index].word, want[index].wholeWord)
 		}
 		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
@@ -328,29 +223,6 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 		{"hyphen", `{"replacedWords": [{"word": "re-fetch", "message": "Send."}]}`, "lowercase letters"},
 		{"empty word", `{"replacedWords": [{"word": "", "message": "Send."}]}`, "lowercase letters"},
 		{"empty message", `{"replacedWords": [{"word": "fetch", "message": " "}]}`, "no message"},
-		{
-			"whole and opening",
-			`{"replacedWords": [{"word": "door", "message": "Say.", "wholeWord": true, "opensWord": true}]}`,
-			"two readings",
-		},
-		{
-			"an allowed segment not holding the word",
-			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
-				`"allowedSegments": [{"segment": "UberEats", "reason": "r"}]}]}`,
-			"letters holding the word",
-		},
-		{
-			"an allowed segment holding more than letters",
-			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
-				`"allowedSegments": [{"segment": "Door-Dash", "reason": "r"}]}]}`,
-			"letters holding the word",
-		},
-		{
-			"an allowed segment with no reason",
-			`{"replacedWords": [{"word": "door", "message": "Say.", ` +
-				`"allowedSegments": [{"segment": "DoorDash", "reason": " "}]}]}`,
-			"gives no reason",
-		},
 		{"no languages", `{"replacedWords": [{"word": "fetch", "message": "Send."}]}`, "no languages"},
 		{
 			"empty languages",

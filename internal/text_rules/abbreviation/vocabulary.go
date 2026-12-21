@@ -73,7 +73,7 @@ func endsWithCapitalized(name string, abbreviation string) bool {
 // across the two, google/docs, is read as the brand.
 func (vocabulary *Vocabulary) ContainsAllowedSegment(name string) bool {
 	for _, segment := range vocabulary.AllowedSegments {
-		if HoldsAllowedSegment(name, segment) {
+		if holdsAllowedSegment(name, segment) {
 			return true
 		}
 	}
@@ -85,40 +85,24 @@ func (vocabulary *Vocabulary) ContainsAllowedSegment(name string) bool {
 // JavaScript's `BigInt` (#hgf0d5c).
 func (vocabulary *Vocabulary) allowedSegmentHolds(name string, abbreviation string) bool {
 	for _, segment := range vocabulary.AllowedSegments {
-		if HoldsAllowedSegment(name, segment) && strings.Contains(strings.ToLower(segment), abbreviation) {
+		if holdsAllowedSegment(name, segment) && strings.Contains(strings.ToLower(segment), abbreviation) {
 			return true
 		}
 	}
 	return false
 }
 
-// HoldsAllowedSegment reports whether the name holds the allowed segment. One opening with a capital holds wherever
+// holdsAllowedSegment reports whether the name holds the allowed segment. One opening with a capital holds wherever
 // its letters stand, `InnoDb` in `readInnoDbName`. One opening lowercase is how a proper noun is spelled as a name's
 // first word, `oAuth` for OAuth and `googleDocs` for Google Docs, so it holds only where a word opens lowercase: at
 // the name's start, or after anything but a letter. Read anywhere, `oAuth` would hold in `noAuth`, whose `Auth` is
 // the abbreviation.
-func HoldsAllowedSegment(name string, segment string) bool {
-	return holdsAllowedSegment(name, segment, false)
-}
-
-// HoldsClosedAllowedSegment is HoldsAllowedSegment where the segment also closes a word: the name ends after it, or
-// what follows is no lowercase letter. internal/text_rules/replaced_words reads a replaced word's allowed segments
-// with it, so `DoorDash` holds in `DoorDashApi` and not in `DoorDashboard`, whose next word is no DoorDash's. The
-// abbreviation rules ask the segment open where it stands and nothing of where it ends, as `InnoDb` always has.
-func HoldsClosedAllowedSegment(name string, segment string) bool {
-	return holdsAllowedSegment(name, segment, true)
-}
-
-// holdsAllowedSegment is both readings: the segment opens where it stands, as HoldsAllowedSegment says, and, when
-// closing is asked, closes a word too.
-func holdsAllowedSegment(name string, segment string, closing bool) bool {
-	opensAnywhere := segment == "" || !isAsciiLowercase(segment[0])
+func holdsAllowedSegment(name string, segment string) bool {
+	if segment == "" || !isAsciiLowercase(segment[0]) {
+		return strings.Contains(name, segment)
+	}
 	for start := strings.Index(name, segment); start >= 0; {
-		end := start + len(segment)
-		opens := opensAnywhere || start == 0 ||
-			(!isAsciiLowercase(name[start-1]) && !isAsciiUppercase(name[start-1]))
-		closes := !closing || end == len(name) || !isAsciiLowercase(name[end])
-		if opens && closes {
+		if start == 0 || (!isAsciiLowercase(name[start-1]) && !isAsciiUppercase(name[start-1])) {
 			return true
 		}
 		next := strings.Index(name[start+1:], segment)

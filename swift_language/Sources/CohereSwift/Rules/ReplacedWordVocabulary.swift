@@ -8,13 +8,9 @@ import Foundation
  name TypeScript code alone.
 
  A name is cut into words as Go's `file_name_words.WordsOf` cuts it, `FileNameWords`' cut, and the first of its words
- holding an entry's word is the finding, in the file's order: a whole-word entry only as a word itself, an opening entry
- only at a word's start, so for an entry of door `Doorway` would say it and `indoor` would not, and any other entry
- inside a word. A word of two or more capitals and nothing else is passed over, another system's constant or an
- initialism. A name holding one of the entry's allowed segments, read against the name spelled as one identifier
- (`FileNameWords.identifier(of:)`) and closing a word (`AbbreviationVocabulary.holdsClosedAllowedSegment`), is not
- read for that entry, so with DoorDash listed under an entry of door, `DoorDashClient` would be DoorDash's and
- `DoorDashboard` would still say door.
+ holding an entry's word is the finding, in the file's order: a whole-word entry only as a word itself, and any other
+ entry inside a word. A word of two or more capitals and nothing else is passed over, another system's constant or an
+ initialism.
 
  The words are compiled in (`PolicyReplacedWords`, generated from the file), so a released cohere-swift carries them
  with no checkout. A test fails while the compiled-in copy and the file differ. A copy that would not load refuses the
@@ -28,8 +24,6 @@ public struct ReplacedWordVocabulary: Sendable {
         /* What a finding says after naming the word: what we write instead. */
         var message: String
         var wholeWord: Bool
-        var opensWord: Bool
-        var allowedSegments: [String]
     }
 
     /* A name's word holding a replaced word: the entry's word and message, and the name's own word, as it spells it. */
@@ -96,7 +90,7 @@ public struct ReplacedWordVocabulary: Sendable {
     private static func parseEntry(_ object: [String: Any], index: Int) throws -> Entry {
         try refuseUnknownKeys(
             in: object,
-            allowed: ["word", "message", "reason", "wholeWord", "opensWord", "allowedSegments", "languages"],
+            allowed: ["word", "message", "reason", "wholeWord", "languages"],
             context: "entry \(index)",
         )
         let word = object["word"] as? String ?? ""
@@ -112,30 +106,6 @@ public struct ReplacedWordVocabulary: Sendable {
             )
         }
         let wholeWord = object["wholeWord"] as? Bool ?? false
-        let opensWord = object["opensWord"] as? Bool ?? false
-        guard !(wholeWord && opensWord) else {
-            throw LoadFailure(
-                description: "entry \"\(word)\": whole word and opening a word are two readings, so it sets one"
-            )
-        }
-        var allowedSegments: [String] = []
-        for allowed in object["allowedSegments"] as? [[String: Any]] ?? [] {
-            try refuseUnknownKeys(
-                in: allowed,
-                allowed: ["segment", "reason"],
-                context: "entry \"\(word)\"'s allowed segment",
-            )
-            let segment = allowed["segment"] as? String ?? ""
-            guard segment.utf8.allSatisfy(AbbreviationVocabulary.isLetter), segment.lowercased().contains(word) else {
-                throw LoadFailure(
-                    description: "entry \"\(word)\": allowed segment \"\(segment)\" must be letters holding the word"
-                )
-            }
-            guard !(allowed["reason"] as? String ?? "").trimmingCharacters(in: .whitespaces).isEmpty else {
-                throw LoadFailure(description: "entry \"\(word)\": allowed segment \"\(segment)\" gives no reason")
-            }
-            allowedSegments.append(segment)
-        }
         let languages = object["languages"] as? [String] ?? []
         guard !languages.isEmpty else {
             throw LoadFailure(description: "entry \"\(word)\": no languages, so no rule would read it")
@@ -154,8 +124,6 @@ public struct ReplacedWordVocabulary: Sendable {
             word: word,
             message: message,
             wholeWord: wholeWord,
-            opensWord: opensWord,
-            allowedSegments: allowedSegments,
         )
     }
 
@@ -177,31 +145,9 @@ public struct ReplacedWordVocabulary: Sendable {
 
     /* `find` for a name already cut into words, as a file's name is (`FileNameWords.words(of:)`): Go's `FindInWords`. */
     func find(inWords words: [String]) -> Finding? {
-        /* The words spelled as one identifier, built only once an entry with allowed segments asks, since nearly every name holds none. */
-        var identifier: String?
         for nameWord in words where !Self.isCapitals(nameWord) {
             let lowered = nameWord.lowercased()
-            for entry in entries {
-                let holds: Bool
-                if entry.wholeWord {
-                    holds = lowered == entry.word
-                }
-                else if entry.opensWord {
-                    holds = lowered.hasPrefix(entry.word)
-                }
-                else {
-                    holds = lowered.contains(entry.word)
-                }
-                guard holds else { continue }
-                if !entry.allowedSegments.isEmpty {
-                    let spelled = identifier ?? FileNameWords.identifier(of: words)
-                    identifier = spelled
-                    if entry.allowedSegments.contains(where: {
-                        AbbreviationVocabulary.holdsClosedAllowedSegment(spelled, $0)
-                    }) {
-                        continue
-                    }
-                }
+            for entry in entries where entry.wholeWord ? lowered == entry.word : lowered.contains(entry.word) {
                 return Finding(word: entry.word, message: entry.message, nameWord: nameWord)
             }
         }

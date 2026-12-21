@@ -21,10 +21,9 @@ var (
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
 // word we have replaced, an entry of policy/ReplacedWords.json naming TypeScript, read inside any word of the name, or
-// only as a whole word for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only
-// opening a word for an entry marked so (#rdj544w, #dgpahfj). Kirk's word: we moved away from fetch terminology, since
-// code asks through Nexus's Http.request and an adapter sends. orm and drizzle left the projects once their data ran
-// through Nexus.
+// only as a whole word for an entry marked so, as orm is, whose letters sit inside `format` and `platform` (#rdj544w,
+// #dgpahfj). Kirk's word: we moved away from fetch terminology, since code asks through Nexus's Http.request and an
+// adapter sends. orm and drizzle left the projects once their data ran through Nexus.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)

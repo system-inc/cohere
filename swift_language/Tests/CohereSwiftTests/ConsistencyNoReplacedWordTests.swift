@@ -7,19 +7,14 @@ import Testing
 /*
  Both directions for `consistency-no-replaced-word`. No entry of `policy/ReplacedWords.json` names Swift, so with the
  compiled-in words door says nothing, in a declared name, a file's name or a comment, since door is an ordinary word of
- ours (#k5aqqjd). The reading itself is held on a fixture vocabulary of one opening entry, door with DoorDash's
- spellings: where it opens a word of a declared name or a file's name it reports, with the entry's message, and a word
- ending on its letters, DoorDash's spellings, capitals, an override's name, a reference and a word only TypeScript
- replaced stay quiet. The reading is Go's `replaced_words`, so its cases are Go's
- `TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord`, and the conformance family `replaced-word` holds the three engines
- to one verdict.
+ ours (#k5aqqjd). The reading itself is held on a fixture vocabulary of one entry, door read inside any word: a
+ declared name or a file's name holding it reports, with the entry's message, and capitals, an override's name, a
+ reference and a word only TypeScript replaced stay quiet.
  */
 struct ConsistencyNoReplacedWordTests {
-    /* One opening entry with allowed segments naming Swift, a shape no entry of the policy file takes. */
-    static let openingWords = #"""
-        {"replacedWords": [{"word": "door", "message": "Say what it is.", "reason": "r", "opensWord": true,
-        "allowedSegments": [{"segment": "DoorDash", "reason": "r"}, {"segment": "doorDash", "reason": "r"},
-        {"segment": "doordash", "reason": "r"}], "languages": ["Swift"]}]}
+    /* One entry naming Swift, read inside any word, since no entry of the policy file names Swift. */
+    static let fixtureWords = #"""
+        {"replacedWords": [{"word": "door", "message": "Say what it is.", "reason": "r", "languages": ["Swift"]}]}
         """#
 
     static func findings(
@@ -35,7 +30,7 @@ struct ConsistencyNoReplacedWordTests {
             tree: Parser.parse(source: source),
             nodeCount: 0,
         )
-        let words = try vocabulary ?? ReplacedWordVocabulary.load(data: Data(openingWords.utf8))
+        let words = try vocabulary ?? ReplacedWordVocabulary.load(data: Data(fixtureWords.utf8))
         return ConsistencyNoReplacedWord(vocabulary: words).findings(in: file)
     }
 
@@ -57,7 +52,7 @@ struct ConsistencyNoReplacedWordTests {
         #expect(try Self.findings("", path: "/project/Sources/App/DoorBell.swift", vocabulary: words).isEmpty)
     }
 
-    @Test func theWordOpeningADeclaredNameReports() throws {
+    @Test func theWordInADeclaredNameReports() throws {
         let source = """
             struct DoorOpener {
                 let doorCount: Int
@@ -80,25 +75,6 @@ struct ConsistencyNoReplacedWordTests {
         #expect(
             found.first?.message == #"Identifier "doorName" says "door", a word we have replaced. Say what it is."#
         )
-    }
-
-    @Test func aWordEndingOnTheLettersStaysQuiet() throws {
-        let source = """
-            let indoor = 1
-            let outdoors = 2
-            var backdoor = 3
-            struct Apeldoorn { let trapdoor: Int }
-            """
-        #expect(try Self.findings(source).isEmpty)
-    }
-
-    @Test func aBrandsSpellingsAreReadWhole() throws {
-        let source = """
-            struct DoorDashClient { let doorDashOrders: [String]; let doordashLink: String }
-            func financeDoorDashByRestaurant() {}
-            let doorDashboard = 1
-            """
-        #expect(try Self.positions(source) == ["3:5"])
     }
 
     @Test func capitalsAndOtherSystemsNamesStayQuiet() throws {
@@ -125,8 +101,6 @@ struct ConsistencyNoReplacedWordTests {
         #expect(found.map { "\($0.line):\($0.column)" } == ["1:1"])
         #expect(found.first?.messageId == "replacedWordInFileName")
         #expect(found.first?.message.hasPrefix(#"File name "DoorBell.swift" says "door""#) == true)
-        #expect(try Self.findings("", path: "/project/Sources/App/IndoorPlants.swift").isEmpty)
-        #expect(try Self.findings("", path: "/project/Sources/App/DoorDashClient.swift").isEmpty)
         #expect(try Self.findings("", path: "/project/Sources/App/DoorTable.generated.swift").isEmpty)
     }
 
