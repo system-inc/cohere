@@ -170,6 +170,9 @@ func TestACollectionKeyedByNoValueClassIsQuiet(test *testing.T) {
 			"export const count = (other: Map<Moment, number>): number => other.entries.length;\n" +
 			"type KeyedBy<Key> = Map<Key, number>;\n" +
 			"export const size = (other: KeyedBy<Moment>): number => other.entries.length;\n",
+		"an instantiation expression of a generic function": "export function Field<Name extends string>(\n" +
+			"\tname: Name,\n) {\n\treturn name;\n}\n" +
+			"export const form = { Field: Field<'name'>, Keyed: Field<'key'> };\n",
 		"a Map whose value is the value class": "export const at = new Map<string, Moment>();\n" +
 			"export const count = (seen: ReadonlyMap<number, Moment>): number => seen.size;\n",
 	} {

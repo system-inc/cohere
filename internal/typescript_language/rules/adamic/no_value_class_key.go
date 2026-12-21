@@ -49,7 +49,10 @@ var keyedCollectionNames = map[string]bool{
  *
  *   - a type reference, a heritage clause or an instantiation expression naming lib's collection,
  *     `Map<Instant, number>`, `class Seen extends Map<Instant, number>` or `const Seen = Map<Instant, number>`, whose
- *     first type argument holds a value class;
+ *     first type argument holds a value class. Each is read as the checker reads it: a type reference as a type, a
+ *     heritage clause as the type or the base it names, and an instantiation expression, which is a value, by the type
+ *     its construct signature makes. A value is never asked for as a type, since that lookup fails and records an
+ *     error in the file's diagnostics, which the type check reports whenever the walk reached the file first;
  *   - a reference to a generic type alias whose instantiation there is such a collection while the alias's own type is
  *     not, `KeyedBy<Instant>` for `type KeyedBy<Key> = Map<Key, number>`. A non-generic alias's key is written in its
  *     own body and reported there, so its uses are quiet;
@@ -179,11 +182,11 @@ func valueClassKeyListeners(ruleContext rule.Context, program rule.Program) rule
 		})})
 	}
 
-	// judgeTypeNode reports a type node or an expression with type arguments, written with name, whose type is a
-	// collection keyed by a value class, when the key is written here: name is lib's collection itself, or a type alias
-	// whose own type is keyed by no value class, so its type arguments here make the key.
-	judgeTypeNode := func(node *ast.Node, name *ast.Node) {
-		collection, valueClass, keyed := valueKeyed(checker.CheckerGetTypeFromTypeNode(typeChecker, node))
+	// judgeWritten reports node, written with name, when written, the type the checker reads it as, is a collection
+	// keyed by a value class and the key is written here: name is lib's collection itself, or a type alias whose own
+	// type is keyed by no value class, so its type arguments here make the key.
+	judgeWritten := func(node *ast.Node, name *ast.Node, written *checker.Type) {
+		collection, valueClass, keyed := valueKeyed(written)
 		if !keyed {
 			return
 		}
@@ -205,10 +208,28 @@ func valueClassKeyListeners(ruleContext rule.Context, program rule.Program) rule
 
 	return rule.Listeners{
 		ast.KindTypeReference: func(node *ast.Node) {
-			judgeTypeNode(node, node.AsTypeReferenceNode().TypeName)
+			judgeWritten(node, node.AsTypeReferenceNode().TypeName,
+				checker.CheckerGetTypeFromTypeNode(typeChecker, node))
 		},
+		// The checker's own reading of the node: the type an `implements` or an interface's `extends` names, the base
+		// instance type a class's `extends` makes, and anywhere else the value an instantiation expression is.
 		ast.KindExpressionWithTypeArguments: func(node *ast.Node) {
-			judgeTypeNode(node, node.Expression())
+			read := typeChecker.GetTypeAtLocation(node)
+			if read == nil {
+				return
+			}
+			if node.Parent != nil && ast.IsHeritageClause(node.Parent) {
+				judgeWritten(node, node.Expression(), read)
+				return
+			}
+			for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, read,
+				checker.SignatureKindConstruct) {
+				made := typeChecker.GetReturnTypeOfSignature(signature)
+				if _, _, keyed := valueKeyed(made); keyed {
+					judgeWritten(node, node.Expression(), made)
+					return
+				}
+			}
 		},
 		ast.KindNewExpression: func(node *ast.Node) {
 			collection, valueClass, keyed := valueKeyed(typeChecker.GetTypeAtLocation(node))
