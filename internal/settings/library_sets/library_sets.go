@@ -451,16 +451,17 @@ var Offs = []Off{
 		Rule:      "nexus/boundary-no-product-name",
 		Libraries: []string{"cohere:system-inc/nexus"},
 		Reason: "Off in the Nexus set until phi's wave (#1ddjmw7) takes Nexus's product names to 0: its examples and " +
-			"tests naming ahra and Loom, its `ahra-signal: own-child` marker and Shouting.ts's `ahra` command mask. " +
-			"#1ddjmw7 turns it on here once Nexus reads 0. The library keeps no settings file, so the debt is said " +
-			"here; Base says its own in its Cohere.ts.",
+			"tests naming ahra and Loom, and its `ahra-signal: own-child` marker, which ahra's hook already reads as " +
+			"`signal: own-child`. #1ddjmw7 turns it on here once Nexus reads 0. The library keeps no settings file, so " +
+			"the debt is said here; Base says its own in its Cohere.ts.",
 	},
 	{
 		Rule:      "nexus/boundary-no-product-name",
 		Libraries: []string{"cohere:system-inc/structure-library"},
-		Reason: "Off in Structure's set until Kirk rules on its support copy, 'Drafted by Ahra' in 37 languages, " +
-			"through phi (#1ddjmw7), and phi's wave takes Structure's other product names to 0. #1ddjmw7 turns it on " +
-			"here once Structure reads 0. The library keeps no settings file, so the debt is said here.",
+		Reason: "Off in Structure's set until phi writes the reasoned disables its last six findings take, each naming " +
+			"its ruling (#1ddjmw7): vi.ts's three Vietnamese currency names, where Phi is Africa, and Icons.ts's three " +
+			"PhiIcon sites, the brand mark Kirk allowed in the platform icons. #1ddjmw7 turns it on here once " +
+			"Structure reads 0. The library keeps no settings file, so the debt is said here.",
 	},
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
