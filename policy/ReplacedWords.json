@@ -5,18 +5,6 @@
             "word": "fetch",
             "message": "Code asks through Http.request and its typed members; an adapter sends. fetch is the platform's name, said only where we hand a library the function it demands.",
             "reason": "Kirk's word in a code review (#rdj544w): we moved away from fetch terminology. Nexus's Http capability asks with Http.request and its typed members, and an adapter's member is `send` (#m0k). The platform's own fetch keeps its name wherever it is called, since only a declaration is judged, and wherever a library's or the runtime's type names a key or member `fetch`, which the site declares by type, as `implements ExportedHandler` or `satisfies Fetcher` does."
-        },
-        {
-            "word": "orm",
-            "message": "Say what it is: a database, its data or its storage, as WorkerDatabase, TableCheck and foundation/database do. We run no object-relational mapper, so the word names nothing of ours.",
-            "reason": "phi_api's ask (#dgpahfj, #7gse3k7): orm left our code on Dec 19, in api ffb304a67, Base bb65b4f43 and Nexus b6df2cf70. Base's foundation/orm and steward/orm became foundation/database and steward/database, a worker's orm block its databases, a module's its data, and OrmSchemaCheck became TableCheck. It is read only as a whole word, since its letters sit inside form, format, normal, platform, transform and performance. Migration history that still says it is the project's to mark, never a path cohere passes.",
-            "wholeWord": true
-        },
-        {
-            "word": "orms",
-            "message": "Say what it is: a database, its data or its storage, as WorkerDatabase, TableCheck and foundation/database do. We run no object-relational mapper, so the word names nothing of ours.",
-            "reason": "The plural of orm, an entry of its own as a plural is in Abbreviations.json, since a whole word read alone never holds its plural: `userOrms` and `OrmsTable` would bring the word back. It is read only as a whole word, as orm is, since its letters sit inside forms, platforms and transforms.",
-            "wholeWord": true
         }
     ]
 }

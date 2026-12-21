@@ -133,12 +133,6 @@ func TestConsistencyNoReplacedWordReportsOurNames(test *testing.T) {
 				`export const options: Readonly<Record<ClientOption, number>> = { fetch: 1, refetchInterval: 2 };`,
 			[]string{"'fetch'", "'refetchInterval'", "fetch", "refetchInterval"},
 		},
-		// orm is read only as a whole word, in any case.
-		{"orm as a name's first word", `export const ormAdapter = 1;`, []string{"ormAdapter"}},
-		{"an Orm class", `export class Orm {}`, []string{"Orm"}},
-		{"orm as a name's last word", `export function userOrm(): void {}`, []string{"userOrm"}},
-		// Its plural is an entry of its own, read whole as orm is.
-		{"orms as a name's last word", `export const userOrms = 1;`, []string{"userOrms"}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -234,15 +228,6 @@ func TestConsistencyNoReplacedWordLeavesOthersNamesAlone(test *testing.T) {
 				`export const rules = { 'structure/network-no-direct-fetch': 'off', 'network-no-direct-fetch': 'off' };`,
 		},
 		{"no word of it", "subject.ts", `export const request = 1; export function send(): void {}`},
-		// orm and orms are read only as whole words, and these hold their letters inside one.
-		{"format", "subject.ts", `export const format = 1;`},
-		{"platform", "subject.ts", `export const platform = 1;`},
-		{"normalize", "subject.ts", `export function normalize(): void {}`},
-		{"transformer", "subject.ts", `export const transformer = 1;`},
-		{"performance", "subject.ts", `export const performance = 1;`},
-		{"forms", "subject.ts", `export const forms = 1;`},
-		{"platforms", "subject.ts", `export const platforms = 1;`},
-		{"orm in capitals", "subject.ts", `export const ORM_VERSION = '1';`},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -341,51 +326,6 @@ func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
 			"export const Value = 1;\n")
 		rule_testing.ExpectClean(test, result)
 	})
-}
-
-// A file's name says orm only where orm is a whole word of it, and the finding carries that word's own message.
-func TestConsistencyNoReplacedWordReadsOrmWholeInFileNames(test *testing.T) {
-	test.Parallel()
-	for _, reported := range []struct {
-		fileName string
-		word     string
-	}{
-		{"/project/source/UserOrm.ts", "orm"},
-		{"/project/source/orm-tables.ts", "orm"},
-	} {
-		test.Run(reported.fileName, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunWithOptions(
-				test,
-				ConsistencyNoReplacedWord,
-				reported.fileName,
-				"export const Value = 1;\n",
-				consistencyNoFileNameAtProject,
-			)
-			rule_testing.ExpectFindings(test, result, "replacedWordInFileName")
-			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, `says "`+reported.word+`"`) {
-				test.Errorf("message = %q, want it to name %q", got, reported.word)
-			}
-		})
-	}
-	for _, fileName := range []string{
-		"/project/source/Formatter.ts",
-		"/project/source/platform-transform.ts",
-		"/project/source/NormalizePerformance.ts",
-		"/project/source/ORM_VERSION.ts",
-	} {
-		test.Run(fileName, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunWithOptions(
-				test,
-				ConsistencyNoReplacedWord,
-				fileName,
-				"export const Value = 1;\n",
-				consistencyNoFileNameAtProject,
-			)
-			rule_testing.ExpectClean(test, result)
-		})
-	}
 }
 
 // A string literal type we declare holding fetch, at each position nexus/consistency-require-pascal-case-string-literal
@@ -524,18 +464,22 @@ func TestConsistencyNoReplacedWordLeavesDoorAlone(test *testing.T) {
 	})
 }
 
-// drizzle is an ordinary word of ours, so no entry of policy/ReplacedWords.json holds it: a library we no longer run
-// is kept out of our code by not using it, never by a rule refusing its name (#k5aqqjd). A name holding it, a member,
-// a literal type and a file named on it each read clean.
-func TestConsistencyNoReplacedWordLeavesDrizzleAlone(test *testing.T) {
+// drizzle, orm and orms are ordinary words of ours, so no entry of policy/ReplacedWords.json holds them: a library we
+// no longer run is kept out of our code by not using it, never by a rule refusing its name (#k5aqqjd). A name holding
+// each, a member, a literal type and a file named on each read clean, `Orm` whole and inside a word alike.
+func TestConsistencyNoReplacedWordLeavesDrizzleOrmAndOrmsAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name   string
 		source string
 	}{
-		{"a name opening on it", `export const drizzleClient = 1;`},
-		{"a type and its member", `export interface DrizzleSchema { drizzled: boolean }`},
-		{"a literal type", `export type FailureType = 'DrizzleError' | 'None';`},
+		{"a name opening on drizzle", `export const drizzleClient = 1;`},
+		{"a Drizzle type and its member", `export interface DrizzleSchema { drizzled: boolean }`},
+		{"orm as a name's first word", `export const ormAdapter = 1;`},
+		{"an Orm class", `export class Orm {}`},
+		{"orm as a name's last word", `export function userOrm(): void {}`},
+		{"orms as a name's last word", `export const userOrms = 1;`},
+		{"a literal type of each", `export type FailureType = 'DrizzleError' | 'OrmError' | 'OrmsMissing';`},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -545,15 +489,22 @@ func TestConsistencyNoReplacedWordLeavesDrizzleAlone(test *testing.T) {
 			}
 		})
 	}
-	test.Run("a file named on it", func(test *testing.T) {
-		test.Parallel()
-		result := rule_testing.RunWithOptions(
-			test,
-			ConsistencyNoReplacedWord,
-			"/project/source/DrizzleSchema.ts",
-			"export const Value = 1;\n",
-			consistencyNoFileNameAtProject,
-		)
-		rule_testing.ExpectClean(test, result)
-	})
+	for _, fileName := range []string{
+		"/project/source/DrizzleSchema.ts",
+		"/project/source/UserOrm.ts",
+		"/project/source/orm-tables.ts",
+		"/project/source/OrmsTable.ts",
+	} {
+		test.Run(fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyNoReplacedWord,
+				fileName,
+				"export const Value = 1;\n",
+				consistencyNoFileNameAtProject,
+			)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
 }
