@@ -429,6 +429,35 @@ func TestAnOffOfNoRuleOrTwiceFailsByName(test *testing.T) {
 	}
 }
 
+// A library that keeps its own settings file says its debt there, so an Offs row naming it fails the generator by the
+// rule's name and the file, and no row of Offs names such a library: Base's set holds every rule its consumers turn
+// on, and Base's own Cohere.ts says what Base can't meet yet (#c8hbhd2).
+func TestAnOffNamingALibraryThatKeepsItsOwnSettingsFileFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "nexus/correctness-no-date"
+	keeper := Library{SetFile: "system-inc/keeper.json", Name: "Keeper", OwnSettingsFile: "Cohere.ts"}
+	off := Off{Rule: rule, Libraries: []string{keeper.SetName()}, Reason: "a reason"}
+	_, offsError := declaredOffs(keeper, map[string]ruling{rule: {}}, []Off{off})
+	if offsError == nil || !strings.Contains(offsError.Error(), rule) ||
+		!strings.Contains(offsError.Error(), "Cohere.ts") {
+		test.Errorf("an off naming a library that keeps its own settings file fails with %v, want it named", offsError)
+	}
+	for _, library := range Libraries {
+		if library.OwnSettingsFile == "" {
+			continue
+		}
+		for _, declared := range Offs {
+			if slices.Contains(declared.Libraries, library.SetName()) {
+				test.Errorf("the Offs row for %s names %s, which keeps its own %s", declared.Rule, library.SetName(),
+					library.OwnSettingsFile)
+			}
+		}
+	}
+	if !slices.ContainsFunc(Libraries, func(library Library) bool { return library.OwnSettingsFile != "" }) {
+		test.Error("no library keeps its own settings file, so the check above read nothing")
+	}
+}
+
 // An on puts its rule in the named library's union at error and leaves every other library's alone, and an on of a
 // rule the union already turns on, or two rows turning one rule on in one set, fails the generator by the rule's name.
 func TestAnOnOfARuleAlreadyOnOrTwiceFailsByName(test *testing.T) {
