@@ -1,10 +1,14 @@
 package adamic
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -134,7 +138,58 @@ func TestACollectionKeyedByAValueClassIsReported(test *testing.T) {
 	}
 }
 
-// TestACollectionKeyedByNoValueClassIsQuiet: a key that is text, a class with no `equals`, one whose `equals` takes
+// instantiationExpressions hands two generic functions their type arguments as values, held in an object and passed to
+// a call, the shapes pinned on #hd4yar8: a function asked for as a type there fails and records TS2749.
+const instantiationExpressions = `export function Field<T>(props: { name: T }): T {
+	return props.name;
+}
+export const bound = { Field: Field<'a'> };
+declare function Row<Value>(props: { value: Value }): Value;
+declare const React: { memo<Component>(component: Component, same: () => boolean): Component };
+export const Memo = React.memo(Row<number>, () => true);
+`
+
+// TestAnInstantiationExpressionLeavesTheTypeVerdictClean: after the rule's listeners have walked a file holding
+// instantiation expressions, the program's semantic diagnostics for it hold no error, so the type check reads the same
+// verdict whether the walk reached the file before it or after (#5w2j78c, #hd4yar8). The walk comes first and runs on
+// the one checker the check then asks, the order the early-held check takes.
+func TestAnInstantiationExpressionLeavesTheTypeVerdictClean(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	writeAdamicSupport(test)(directory)
+	source := valueClassCase + instantiationExpressions
+	if writeError := os.WriteFile(filepath.Join(directory, "Case.ts"), []byte(source), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
+	})
+	if buildError != nil {
+		test.Fatalf("building: %v", buildError)
+	}
+	walked, walkError := graph.Walk(context.Background(), graph.ProjectFiles(),
+		[]rule.Entry{rule_testing.EntryOf(test, NoValueClassKey)})
+	if walkError != nil {
+		test.Fatalf("walking: %v", walkError)
+	}
+	if len(walked.Diagnostics) != 0 {
+		test.Fatalf("the rule reported %d findings on a file keying nothing by a value class", len(walked.Diagnostics))
+	}
+	for _, file := range graph.ProjectFiles() {
+		if !strings.HasSuffix(file.FileName().AsString(), "/Case.ts") {
+			continue
+		}
+		for _, diagnostic := range graph.Program.GetSemanticDiagnostics(context.Background(), file) {
+			test.Errorf("after the walk the file has TS%d: %s", diagnostic.Code(), diagnostic.String())
+		}
+		return
+	}
+	test.Fatal("Case.ts is not among the program's files, so nothing was checked")
+}
+
+// TestACollectionKeyedByNoValueClassIsQuiet:a key that is text, a class with no `equals`, one whose `equals` takes
 // another type or two arguments or is a property holding a function, an interface with `equals`, a class's
 // constructor, a key the checker can't judge, a program's own class named Map, and a Map holding the value class as its
 // value are all left alone.
@@ -170,9 +225,7 @@ func TestACollectionKeyedByNoValueClassIsQuiet(test *testing.T) {
 			"export const count = (other: Map<Moment, number>): number => other.entries.length;\n" +
 			"type KeyedBy<Key> = Map<Key, number>;\n" +
 			"export const size = (other: KeyedBy<Moment>): number => other.entries.length;\n",
-		"an instantiation expression of a generic function": "export function Field<Name extends string>(\n" +
-			"\tname: Name,\n) {\n\treturn name;\n}\n" +
-			"export const form = { Field: Field<'name'>, Keyed: Field<'key'> };\n",
+		"instantiation expressions of generic functions": instantiationExpressions,
 		"a Map whose value is the value class": "export const at = new Map<string, Moment>();\n" +
 			"export const count = (seen: ReadonlyMap<number, Moment>): number => seen.size;\n",
 	} {
