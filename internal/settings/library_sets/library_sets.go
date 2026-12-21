@@ -439,14 +439,6 @@ var Offs = []Off{
 			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
 	},
 	{
-		Rule:      "nexus/boundary-no-product-name",
-		Libraries: []string{"cohere:system-inc/structure-library"},
-		Reason: "Off in Structure's set until phi writes the reasoned disables its last six findings take, each " +
-			"naming its ruling (#1ddjmw7): vi.ts's three Vietnamese currency names, where Phi is Africa, and " +
-			"Icons.ts's three PhiIcon sites, the brand mark Kirk allowed in the platform icons. #1ddjmw7 turns it on " +
-			"here once Structure reads 0. The library keeps no settings file, so the debt is said here.",
-	},
-	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to " +
