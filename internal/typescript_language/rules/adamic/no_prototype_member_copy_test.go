@@ -99,7 +99,7 @@ func TestACopyOfAPrototypeMemberIsReported(test *testing.T) {
 				"\treadonly holder: { accept: (value: Value) => void } = { accept: () => undefined };\n" +
 				"\tconstructor(value: Value) {\n\t\tthis.#value = value;\n\t}\n" +
 				"\tget size(): Value {\n\t\treturn this.#value;\n\t}\n}\n" +
-				"declare const measured: Measured;\nexport const copy = { ...measured };\n",
+				"export const measured: Measured = new Box(1);\nexport const copy = { ...measured };\n",
 			spans: []string{"...measured"}, id: "prototypeAccessor", says: "'Box'",
 		},
 		"a literal setting its prototype with __proto__": {
@@ -143,14 +143,15 @@ func TestACopyOfAPrototypeMemberIsReported(test *testing.T) {
 	}
 }
 
-// TestAnAccessorADeclarationFileDeclaresIsSeen: a class a declaration file declares is a class the checker can see,
-// so its accessor holds a data member though no file imports it.
+// TestAnAccessorADeclarationFileDeclaresIsSeen: a class a declaration file of the program declares is a class the
+// checker can see, so its accessor holds a data member a site carries one of its values to, though no file imports it.
 func TestAnAccessorADeclarationFileDeclaresIsSeen(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
 		"Getters.d.ts": "declare class AmbientGetter {\n\tget label(): string;\n}\n",
-		"Case.ts": "export interface Named {\n\tlabel: string;\n}\ndeclare const named: Named;\n" +
-			"export const copy = { ...named };\n",
+		"Case.ts": "export interface Named {\n\tlabel: string;\n}\n" +
+			"export const carried: Named = new AmbientGetter();\n" +
+			"export function copied(named: Named): object {\n\treturn { ...named };\n}\n",
 	}
 	result := runAdamicIn(test, NoPrototypeMemberCopy, files, "Case.ts")
 	rule_testing.ExpectFindings(test, result, "prototypeAccessor")
@@ -222,8 +223,9 @@ func TestAStructuredCloneOriginIsPlain(test *testing.T) {
 }
 
 // TestTheFingerprintMovesWithEachAccessorClass: the findings cache keys the rule on its fingerprint beside the file's
-// import closure, and an accessor class in a file the copy never imports is in no closure, so the fingerprint is what
-// walks the copy again when one is added. An edit to a file holding no class that may hold an accessor leaves it.
+// import closure, and an accessor class, a site carrying one of its values, or a package's manifest in a file the copy
+// never imports is in no closure, so the fingerprint is what walks the copy again when one is added or changed. The
+// same program twice holds it, so an unchanged tree replays.
 func TestTheFingerprintMovesWithEachAccessorClass(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
@@ -242,13 +244,8 @@ func TestTheFingerprintMovesWithEachAccessorClass(test *testing.T) {
 	}
 	copying := "export interface Data {\n\tx: number;\n}\ndeclare const data: Data;\nexport const copy = { ...data };\n"
 	alone := fingerprintOf(map[string]string{"Case.ts": copying})
-	unrelated := fingerprintOf(map[string]string{
-		"Case.ts":  copying,
-		"Other.ts": "export class Plain {\n\treadonly label = 'plain';\n}\n",
-	})
-	if unrelated != alone {
-		test.Error("a file holding no class that may hold an accessor moved the fingerprint, so the cache walks " +
-			"copies that can't change")
+	if again := fingerprintOf(map[string]string{"Case.ts": copying}); again != alone {
+		test.Error("the same program twice moved the fingerprint, so an unchanged tree never replays")
 	}
 	added := fingerprintOf(map[string]string{
 		"Case.ts":   copying,
@@ -265,6 +262,27 @@ func TestTheFingerprintMovesWithEachAccessorClass(test *testing.T) {
 	})
 	if inherited == added {
 		test.Error("a class inheriting an accessor, added in another file, held the fingerprint")
+	}
+	carried := fingerprintOf(map[string]string{
+		"Case.ts":   copying,
+		"Getter.ts": "export class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\n",
+		"Site.ts": "import { Getter } from './Getter.ts';\nimport type { Data } from './Case.ts';\n" +
+			"export const carried: Data = new Getter();\n",
+	})
+	if carried == added {
+		test.Error("a site carrying a Getter to Data, added in a file the copy never imports, held the fingerprint")
+	}
+	held := "import type { Lazy } from 'lazy-lib';\nexport type Held = Lazy;\n"
+	manifest := map[string]string{
+		"Case.ts":                            copying + held,
+		"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts" }`,
+		"node_modules/lazy-lib/index.d.ts":   "export declare class Lazy {\n\tget x(): number;\n}\n",
+	}
+	before := fingerprintOf(manifest)
+	manifest["node_modules/lazy-lib/package.json"] = `{ "name": "lazy-lib", "types": "index.d.ts", ` +
+		`"dependencies": { "other": "1.0.0" } }`
+	if fingerprintOf(manifest) == before {
+		test.Error("a package's manifest naming a new dependency held the fingerprint")
 	}
 }
 
