@@ -2,21 +2,21 @@
     "rule": "adamic/no-prototype-member-copy",
     "firing": {
         "file": "Case.ts",
-        "source": "export interface MomentLikeInterface {\n\tnext(): number;\n}\nexport class Moment implements MomentLikeInterface {\n\t#at: number;\n\tconstructor(at: number) {\n\t\tthis.#at = at;\n\t}\n\tnext(): number {\n\t\treturn this.#at + 1;\n\t}\n}\nexport const seen: MomentLikeInterface = new Moment(1);\nexport interface Data {\n\tx: number;\n}\nexport class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\nexport const data: Data = new Getter();\nexport interface FunctionProperty {\n\tf: () => number;\n}\nexport class Method {\n\tf(): number {\n\t\treturn 3;\n\t}\n}\nexport const held: FunctionProperty = new Method();\nexport const copy = { ...data };\n",
+        "source": "export interface Style {\n\tcontent?: string;\n\tcolor?: string;\n}\nexport interface Painted {\n\tcontent?: string;\n\tsize?: number;\n}\nexport class Lazy {\n\tget content(): string {\n\t\treturn 'content';\n\t}\n\trun(): void {}\n}\nexport const styled: Style = new Lazy();\nexport const copy = { ...styled };\n",
         "findings": [
             {
-                "line": 32,
+                "line": 16,
                 "column": 23,
-                "endLine": 32,
-                "endColumn": 30,
+                "endLine": 16,
+                "endColumn": 32,
                 "messageId": "prototypeAccessor",
-                "message": "This spread copies only the value's own properties, and its type admits an instance of 'Getter', whose 'x' is an accessor on the class's prototype, so a copy of one has no 'x'. Build the copy from the members by name, or keep the instance."
+                "message": "This spread copies only the value's own properties, and its type admits an instance of 'Lazy', whose 'content' is an accessor on the class's prototype, so a copy of one has no 'content'. Build the copy from the members by name, or keep the instance."
             }
         ]
     },
     "clean": {
         "file": "Case.ts",
-        "source": "export interface MomentLikeInterface {\n\tnext(): number;\n}\nexport class Moment implements MomentLikeInterface {\n\t#at: number;\n\tconstructor(at: number) {\n\t\tthis.#at = at;\n\t}\n\tnext(): number {\n\t\treturn this.#at + 1;\n\t}\n}\nexport const seen: MomentLikeInterface = new Moment(1);\nexport interface Data {\n\tx: number;\n}\nexport class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\nexport const data: Data = new Getter();\nexport interface FunctionProperty {\n\tf: () => number;\n}\nexport class Method {\n\tf(): number {\n\t\treturn 3;\n\t}\n}\nexport const held: FunctionProperty = new Method();\nexport const target = Object.assign(seen, { label: 'seen' });\n"
+        "source": "export interface Style {\n\tcontent?: string;\n\tcolor?: string;\n}\nexport interface Painted {\n\tcontent?: string;\n\tsize?: number;\n}\nexport class Lazy {\n\tget content(): string {\n\t\treturn 'content';\n\t}\n\trun(): void {}\n}\nexport function copied(style: Style): object {\n\treturn { ...style };\n}\n"
     },
     "assertedMessageIds": ["prototypeAccessor", "prototypeMethod"]
 }
