@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -22,8 +23,8 @@ var noLoadTimeWorkRootReasons = []module_roots.Reason{
 }
 
 // noLoadTimeWorkEntries are the files of one program nexus/correctness-no-load-time-work leaves as entries: each told
-// by how it is started (CorrectnessNoLoadTimeWork's "Which files"), each script, and each module whose every importer
-// starts it from one, followed through such modules.
+// by how it is started (CorrectnessNoLoadTimeWork's "Which files"), each script, each scenes file no module imports
+// for a value, and each module whose every importer starts it from one, followed through such modules.
 type noLoadTimeWorkEntries struct {
 	// byPath holds each entry's path key.
 	byPath map[tspath.PathKey]bool
@@ -42,6 +43,8 @@ type noLoadTimeWorkImport struct {
 	// static is an import written in the importer's module syntax, which loads the file with the importer: a bare
 	// import, one naming bindings, a re-export, or `import x = require('./x')`.
 	static bool
+	// typeOnly is an import the compiler erases, so it never loads the file (noLoadTimeWorkErases).
+	typeOnly bool
 }
 
 // noLoadTimeWorkEntriesCache holds the entries of the run's program for the workers its options name, built the first
@@ -80,8 +83,9 @@ func noLoadTimeWorkEntriesFor(program rule.Program, options rule.Given[WorkersOp
 }
 
 // buildNoLoadTimeWorkEntries finds the program's entries: each project file started with no importer, each script,
-// then, until none is added, each project file whose importers all start it from an entry. A file nothing in the
-// project imports is no entry by that last reading, and neither is a ring of files that only start each other.
+// each scenes file no module imports for a value, then, until none is added, each project file whose importers all
+// start it from an entry. A file nothing in the project imports is no entry by that last reading, and neither is a
+// ring of files that only start each other.
 func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *noLoadTimeWorkEntries {
 	var projectFiles []*ast.SourceFile
 	var fileNames []string
@@ -120,7 +124,8 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 		if started[named(fileName)] || slices.Contains(noLoadTimeWorkRootReasons, reason) ||
 			slices.ContainsFunc(testModulePaths, func(modulePaths []string) bool {
 				return mapped_module.IsFile(modulePaths, caseSensitive, fileName)
-			}) || noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) {
+			}) || noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) ||
+			noLoadTimeWorkIsScenesPage(fileName, importsOf[file.PathKey()]) {
 			entries.byPath[file.PathKey()] = true
 		}
 	}
@@ -161,6 +166,7 @@ func noLoadTimeWorkImportsOf(
 		inProject[file.PathKey()] = true
 	}
 	importsOf := map[tspath.PathKey][]noLoadTimeWorkImport{}
+	verbatim := program.Options().VerbatimModuleSyntax.IsTrue()
 	for _, importer := range projectFiles {
 		for _, specifier := range importer.Imports() {
 			if specifier == nil || !ast.IsStringLiteralLike(specifier) {
@@ -175,15 +181,17 @@ func noLoadTimeWorkImportsOf(
 				continue
 			}
 			importsOf[target.PathKey()] = append(importsOf[target.PathKey()],
-				noLoadTimeWorkImportOf(importer, specifier.Parent))
+				noLoadTimeWorkImportOf(importer, specifier.Parent, verbatim))
 		}
 	}
 	return importsOf
 }
 
 // noLoadTimeWorkImportOf is how importer imports a file through the node holding its specifier: a statement, the
-// `require` of an `import x = require(...)`, or a call.
-func noLoadTimeWorkImportOf(importer *ast.SourceFile, holder *ast.Node) noLoadTimeWorkImport {
+// `require` of an `import x = require(...)`, a call, a type's `import('./x')` or a JSDoc `@import`, which the parser
+// reads as a declaration of its own kind, the last two erased always. verbatim is the program's
+// `verbatimModuleSyntax`.
+func noLoadTimeWorkImportOf(importer *ast.SourceFile, holder *ast.Node, verbatim bool) noLoadTimeWorkImport {
 	written := noLoadTimeWorkImport{importer: importer}
 	if holder == nil {
 		return written
@@ -192,12 +200,70 @@ func noLoadTimeWorkImportOf(importer *ast.SourceFile, holder *ast.Node) noLoadTi
 	case ast.KindImportDeclaration:
 		written.bare = noLoadTimeWorkIsBareImport(holder)
 		written.static = true
-	case ast.KindExportDeclaration, ast.KindExternalModuleReference:
+		written.typeOnly = noLoadTimeWorkErases(holder, verbatim)
+	case ast.KindExportDeclaration:
 		written.static = true
+		written.typeOnly = noLoadTimeWorkErases(holder, verbatim)
+	case ast.KindExternalModuleReference:
+		written.static = true
+		written.typeOnly = holder.Parent != nil && holder.Parent.IsTypeOnly()
 	case ast.KindCallExpression:
 		written.dynamic = holder.Expression().Kind == ast.KindImportKeyword
+	case ast.KindLiteralType:
+		written.typeOnly = holder.Parent != nil && holder.Parent.Kind == ast.KindImportType
+	case ast.KindJSImportDeclaration:
+		written.typeOnly = true
 	}
 	return written
+}
+
+// noLoadTimeWorkErases says whether the compiler erases an import or export declaration, as its type eraser does, so
+// it never loads the file it names: one marked `type` as a whole, or one naming bindings every one of which is marked
+// `type` with no default binding, unless the program sets verbatim (`verbatimModuleSyntax`), which keeps that one
+// as `import {} from` and so loads the file. A bare import, `import {} from`, a namespace import or `export *`, and a
+// binding not marked `type` load it.
+func noLoadTimeWorkErases(declaration *ast.Node, verbatim bool) bool {
+	var bindings *ast.Node
+	switch declaration.Kind {
+	case ast.KindImportDeclaration:
+		clause := declaration.AsImportDeclaration().ImportClause
+		if clause == nil {
+			return false
+		}
+		if clause.IsTypeOnly() {
+			return true
+		}
+		if clause.Name() != nil {
+			return false
+		}
+		bindings = clause.AsImportClause().NamedBindings
+	case ast.KindExportDeclaration:
+		if declaration.IsTypeOnly() {
+			return true
+		}
+		bindings = declaration.AsExportDeclaration().ExportClause
+	default:
+		return false
+	}
+	if verbatim || bindings == nil ||
+		(bindings.Kind != ast.KindNamedImports && bindings.Kind != ast.KindNamedExports) {
+		return false
+	}
+	elements := bindings.Elements()
+	return len(elements) > 0 && !slices.ContainsFunc(elements, func(element *ast.Node) bool {
+		return !element.IsTypeOnly()
+	})
+}
+
+// noLoadTimeWorkIsScenesPage says whether a file is a scenes file (test_material.IsScenesFile) that no module of the
+// program imports for a value, every import of it erased (noLoadTimeWorkErases) or none written. Structure's scene
+// harness compiles such a file by path into the page a browser test runs, so its top level is that page's start,
+// and test material is what product code may not import, so nothing outside the program loads it as a module either.
+// One import that loads it, by name, bare, a re-export or `import()`, makes it a module like any other.
+func noLoadTimeWorkIsScenesPage(fileName string, imports []noLoadTimeWorkImport) bool {
+	return test_material.IsScenesFile(fileName) && !slices.ContainsFunc(imports, func(each noLoadTimeWorkImport) bool {
+		return !each.typeOnly
+	})
 }
 
 // noLoadTimeWorkIsScript says whether file is a script by its structure: it exports nothing, and no module of the

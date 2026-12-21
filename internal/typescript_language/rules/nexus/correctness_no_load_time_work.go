@@ -59,7 +59,7 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 //     statement that runs, a bare block, a labeled statement, a `throw` (statement);
 //   - a top-level `await`, wherever it is written outside a function (await);
 //   - a class's static block, in a class declared at the top level or one a declaration's value defines
-//     (staticBlock);
+//     (staticBlock), but one that only binds functions, below;
 //   - a write anywhere a declaration evaluates when the module loads (write): a variable's initializer and its
 //     destructuring defaults, an enum member's value, a class's `extends`, decorators, computed names and static
 //     fields, and `export default`'s value. So `const x = (globalThis[key] ??= new Set())` is refused. A function the
@@ -72,6 +72,22 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 // Every declaration: an import naming bindings, an export, a function, a class with no static block, an interface, a
 // type, an enum, and a `const`, `let` or `var` with any initializer, a call included, so long as it writes nothing.
 // What a call does is its own module's to answer for. A directive, `'use client'`, and anything ambient run nothing.
+//
+// A static block that only binds functions is admitted: every statement in it, and it holds at least one, is
+// `name = function (...) {...}` or `name = (...) => ...`, parentheses allowed, where name resolves by symbol to a
+// module-scope `let` this file declares with no initializer and writes nowhere else. Running it calls nothing, and
+// it is the one place a module can reach a private constructor to hand out the maker that checks its fields:
+//
+//	let durationOf: (fields: Fields) => Duration;
+//	export class Duration {
+//	    private constructor(readonly fields: Fields) {}
+//	    static {
+//	        durationOf = (fields) => new Duration(fields);
+//	    }
+//	}
+//
+// A call in the block, a write to anything else, a `let` with an initializer or written a second time, a `const`'s
+// property, or a variable declared in a function is a static block like any other.
 //
 // One statement that runs is admitted, its block unjudged: `if (import.meta.main) { ... }` with no `else`, since node
 // runs the block only when the module is the process's entry, so a module imported for its declarations runs nothing
@@ -95,6 +111,12 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 //     exported declaration, and that no module imports statically, by name, bare, by a re-export or by `import x =
 //     require(...)`. Nothing loads it as a dependency, so it runs only because something starts it on purpose: a
 //     spawned main, a launcher, a preload whose `--import` is written in code, a generated script;
+//   - a scenes file (test_material.IsScenesFile) that no module imports for a value: Structure's scene harness
+//     compiles it by path into the page a browser test runs, so its top level is that page's start, and its test
+//     reads it with `import type`, which emits nothing. An `import type`, an `export type`, a type's `import('./x')`
+//     and an import or re-export whose every binding is marked `type` emit nothing, the last but under
+//     `verbatimModuleSyntax`, which keeps it as `import {} from`. Any other import of it, by name, bare, a re-export
+//     or an `import()`, loads it as a module, and it is judged;
 //   - a module every importer of which starts it from an entry, by a bare import or by `import(...)` of a literal
 //     specifier, awaited or not, followed through such modules: its top level is the work the entry starts it for, as
 //     Test.ts and StewardPreload start EnterTestEnvironment. One imported for a binding anywhere is a module like any
@@ -114,6 +136,11 @@ var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	// read through the program's file system. The fingerprint holds the entries that reading finds.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: noLoadTimeWorkFingerprint,
+
+	// A static block that only binds functions is admitted by the symbol each name it writes resolves to, and every
+	// other write in the file is counted by symbol too, so a namespace's `let` or a parameter of the same name is never
+	// taken for the module's.
+	NeedsTypeChecker: true,
 
 	// It judges the file's top-level statements in Run, and an entry or a declaration file has none it judges.
 	NoListener: rule.NoListenerAnswersInRun,

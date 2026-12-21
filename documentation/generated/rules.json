@@ -10865,7 +10865,7 @@
             "namespace": "nexus",
             "origin": "own",
             "category": "correctness",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one",
                 "anchorsPaths": true

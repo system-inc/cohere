@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/workerd"
@@ -183,6 +184,95 @@ func TestCorrectnessNoLoadTimeWorkAdmitsDeclarations(test *testing.T) {
 	})
 }
 
+// noLoadTimeWorkMaker is a private constructor's maker: a module `let` declared with no value, which the class's
+// static block binds.
+const noLoadTimeWorkMaker = "let orderOf: (id: string) => Order;\n"
+
+// noLoadTimeWorkOrder is a class whose static block runs body, beside noLoadTimeWorkMaker.
+func noLoadTimeWorkOrder(body string) string {
+	return noLoadTimeWorkMaker + "export class Order {\n    private constructor(readonly id: string) {}\n" +
+		"    static {\n" + body + "    }\n}\nexport const order = (id: string) => orderOf(id);\n"
+}
+
+// TestCorrectnessNoLoadTimeWorkAdmitsAStaticBlockThatOnlyBindsFunctions: a static block whose every statement binds
+// a function to a module `let` declared with no value, written nowhere else in the file, calls nothing as it runs.
+func TestCorrectnessNoLoadTimeWorkAdmitsAStaticBlockThatOnlyBindsFunctions(test *testing.T) {
+	test.Parallel()
+	runNoLoadTimeWorkCases(test, []noLoadTimeWorkCase{
+		{name: "a function expression bound to a module let",
+			source: noLoadTimeWorkOrder("        orderOf = function(id) {\n            return new Order(id);\n" +
+				"        };\n")},
+		{name: "an arrow bound to a module let",
+			source: noLoadTimeWorkOrder("        orderOf = (id) => new Order(id);\n")},
+		{name: "parenthesized forms", source: "let closeOf: () => void;\n" +
+			noLoadTimeWorkOrder("        (orderOf = ((id) => new Order(id)));\n"+
+				"        ((closeOf) = (function() {\n            counter = 0;\n        }));\n") +
+			"export const close = () => closeOf();\n"},
+		{name: "another binding of the same name written elsewhere",
+			source: noLoadTimeWorkOrder("        orderOf = (id) => new Order(id);\n") +
+				"export const reset = (orderOf: unknown) => {\n    orderOf = undefined;\n    return orderOf;\n};\n"},
+		{name: "a class a declaration's value defines", source: "let orderOf: (id: string) => object;\n" +
+			"export const Order = class {\n    static {\n        orderOf = (id) => new Order(id);\n    }\n" +
+			"    constructor(readonly id: string) {}\n};\nexport const order = (id: string) => orderOf(id);\n"},
+	})
+}
+
+// TestCorrectnessNoLoadTimeWorkJudgesEveryOtherStaticBlock: a static block that does anything more than bind a
+// function to a module `let` declared with no value and written nowhere else is a static block like any other.
+func TestCorrectnessNoLoadTimeWorkJudgesEveryOtherStaticBlock(test *testing.T) {
+	test.Parallel()
+	refused := []string{noLoadTimeWorkStaticBlock}
+	bind := "        orderOf = (id) => new Order(id);\n"
+	runNoLoadTimeWorkCases(test, []noLoadTimeWorkCase{
+		{name: "an empty block", source: noLoadTimeWorkOrder(""), wantIds: refused},
+		{name: "a call", source: noLoadTimeWorkOrder("        build();\n"), wantIds: refused},
+		{name: "a binding beside a call", source: noLoadTimeWorkOrder(bind + "        build();\n"), wantIds: refused},
+		{name: "a binding beside a declaration", source: noLoadTimeWorkOrder(bind + "        const made = 1;\n"),
+			wantIds: refused},
+		{name: "a function's call bound", source: noLoadTimeWorkOrder("        orderOf = ((id) => new Order(id))" +
+			".bind(undefined);\n"), wantIds: refused},
+		{name: "a value that is no function", source: "let made: string;\n" +
+			noLoadTimeWorkOrder("        made = build();\n"), wantIds: refused},
+		{name: "a compound assignment", source: noLoadTimeWorkOrder("        orderOf ??= (id) => new Order(id);\n"),
+			wantIds: refused},
+		{name: "a name nothing declares",
+			source: noLoadTimeWorkOrder("        // @ts-expect-error: nothing declares it\n" +
+				"        missing = () => {};\n"), wantIds: refused},
+		{name: "undefined", source: noLoadTimeWorkOrder("        // @ts-expect-error: undefined is no variable\n" +
+			"        undefined = () => {};\n"), wantIds: refused},
+		{name: "a let written through an assertion", source: noLoadTimeWorkOrder("        (orderOf as unknown) = " +
+			"(id: string) => new Order(id);\n"), wantIds: refused},
+		{name: "a const's property", source: "const makers: { orderOf?: (id: string) => Order } = {};\n" +
+			"export class Order {\n    private constructor(readonly id: string) {}\n    static {\n" +
+			"        makers.orderOf = (id) => new Order(id);\n    }\n}\nexport { makers };\n", wantIds: refused},
+		{name: "a let with an initializer", source: "let orderOf: (id: string) => Order = () => {\n" +
+			"    throw new Error('unbound');\n};\nexport class Order {\n" +
+			"    private constructor(readonly id: string) {}\n" +
+			"    static {\n" + bind + "    }\n}\n", wantIds: refused},
+		{name: "a let written again outside the block", source: noLoadTimeWorkOrder(bind) +
+			"export const unbind = () => {\n    orderOf = () => {\n        throw new Error('unbound');\n    };\n};\n",
+			wantIds: refused},
+		{name: "a let written again through an assertion", source: noLoadTimeWorkOrder(bind) +
+			"export const unbind = () => {\n    (orderOf as unknown) = undefined;\n};\n", wantIds: refused},
+		{name: "a let written again by a destructuring", source: noLoadTimeWorkOrder(bind) +
+			"export const swap = (made: { orderOf: (id: string) => Order }) => {\n    ({ orderOf } = made);\n};\n",
+			wantIds: refused},
+		{name: "a let bound twice in the block", source: noLoadTimeWorkOrder(bind + bind), wantIds: refused},
+		{name: "a var", source: "var made: () => void;\nexport class Order {\n    static {\n" +
+			"        made = () => {};\n    }\n}\nexport const run = () => made();\n", wantIds: refused},
+		{name: "a declared let", source: "declare let made: () => void;\nexport class Order {\n    static {\n" +
+			"        made = () => {};\n    }\n}\n", wantIds: refused},
+		{name: "a let a namespace declares", source: "export namespace Orders {\n    let made: () => void;\n" +
+			"    export class Order {\n        static {\n            made = () => {};\n        }\n    }\n" +
+			"    export const run = () => made();\n}\n", wantIds: refused},
+		{name: "a namespace's let shadowing a module let of its name", source: noLoadTimeWorkMaker +
+			"export const order = (id: string) => orderOf(id);\nexport namespace Orders {\n" +
+			"    let orderOf: () => void;\n    export class Order {\n        static {\n" +
+			"            orderOf = () => {};\n        }\n    }\n    export const run = () => orderOf();\n}\n",
+			wantIds: refused},
+	})
+}
+
 // TestCorrectnessNoLoadTimeWorkJudgesEveryOtherGuard: only `if (import.meta.main)` alone, with no `else`, runs
 // nothing when the module is imported; any other condition, or an `else`, is a branch like any other.
 func TestCorrectnessNoLoadTimeWorkJudgesEveryOtherGuard(test *testing.T) {
@@ -349,5 +439,85 @@ func TestCorrectnessNoLoadTimeWorkLeavesAScript(test *testing.T) {
 				"source/orders/Reader.ts": "import Spawned = require('../../scripts/Spawned');\n" +
 					"export const Read = Spawned;\n",
 			}, wantIds: refused},
+	})
+}
+
+// TestCorrectnessNoLoadTimeWorkLeavesAScenesFileNothingLoads: a scenes file no module imports for a value is the
+// start of the page a browser test runs, its harness compiling it by path, so it is left; an import the compiler
+// erases loads nothing, and any other import of it makes it a module that is judged. A file that is no scenes file is
+// judged however it is imported, since a consumer outside the program may load it.
+func TestCorrectnessNoLoadTimeWorkLeavesAScenesFileNothingLoads(test *testing.T) {
+	test.Parallel()
+	const scenes = "source/orders/tests/Orders.WebBrowser.Scenes.tsx"
+	const testFile = "source/orders/tests/Orders.WebBrowser.Test.tsx"
+	const reader = "source/orders/Reader.ts"
+	source := noLoadTimeWorkWork + "export const Opened = 'Opened';\nexport type OpenedType = typeof Opened;\n" +
+		"export default Opened;\n"
+	importedBy := func(importer string, text string) map[string]string {
+		return map[string]string{importer: text + "export const Read = 1;\n"}
+	}
+	verbatim := func(text string) map[string]string {
+		files := importedBy(testFile, text)
+		files["tsconfig.json"] = strings.Replace(noLoadTimeWorkTsconfig, `"strict": true,`,
+			`"strict": true,`+"\n\t\t"+`"verbatimModuleSyntax": true,`, 1)
+		return files
+	}
+	refused := []string{noLoadTimeWorkBranch}
+	runNoLoadTimeWorkCases(test, []noLoadTimeWorkCase{
+		{name: "a scenes file nothing imports", subject: scenes, source: source},
+		{name: "a scenes file its test imports with import type", subject: scenes, source: source,
+			files: importedBy(testFile, "import type * as OrdersScenes from './Orders.WebBrowser.Scenes';\n")},
+		{name: "a scenes file imported with import type by name", subject: scenes, source: source,
+			files: importedBy(reader, "import type { OpenedType } from './tests/Orders.WebBrowser.Scenes';\n")},
+		{name: "a scenes file imported with every binding marked type", subject: scenes, source: source,
+			files: importedBy(reader, "import { type OpenedType, type Opened } from "+
+				"'./tests/Orders.WebBrowser.Scenes';\n")},
+		{name: "a scenes file re-exported with export type", subject: scenes, source: source,
+			files: importedBy(reader, "export type { OpenedType } from './tests/Orders.WebBrowser.Scenes';\n"+
+				"export { type Opened } from './tests/Orders.WebBrowser.Scenes';\n")},
+		{name: "a scenes file a type imports", subject: scenes, source: source,
+			files: importedBy(reader, "export type Scenes = typeof import('./tests/Orders.WebBrowser.Scenes');\n")},
+		{name: "a scenes file imported with import type x = require", subject: scenes, source: source,
+			files: importedBy(testFile, "import type OrdersScenes = require('./Orders.WebBrowser.Scenes');\n")},
+		{name: "a scenes file a script's JSDoc imports", subject: scenes, source: source,
+			files: map[string]string{
+				"tsconfig.json": strings.NewReplacer(`"strict": true,`, `"strict": true, "allowJs": true,`,
+					`"include": [`, `"include": ["**/*.js", `).Replace(noLoadTimeWorkTsconfig),
+				"source/orders/tests/OrdersReader.js": "/** @import { OpenedType } from " +
+					"'./Orders.WebBrowser.Scenes' */\n/** @type {OpenedType} */\nexport const Read = 'Opened';\n",
+			}},
+		{name: "a scenes file imported with x = require", subject: scenes, source: source,
+			files: importedBy(testFile, "import OrdersScenes = require('./Orders.WebBrowser.Scenes');\n"+
+				"void OrdersScenes;\n"), wantIds: refused},
+		{name: "a scenes file its test imports by name", subject: scenes, source: source,
+			files:   importedBy(testFile, "import { Opened } from './Orders.WebBrowser.Scenes';\nvoid Opened;\n"),
+			wantIds: refused},
+		{name: "a scenes file imported as a namespace", subject: scenes, source: source,
+			files:   importedBy(testFile, "import * as OrdersScenes from './Orders.WebBrowser.Scenes';\n"),
+			wantIds: refused},
+		{name: "a scenes file imported by default beside a type", subject: scenes, source: source,
+			files: importedBy(testFile, "import Opened, { type OpenedType } from "+
+				"'./Orders.WebBrowser.Scenes';\n"), wantIds: refused},
+		{name: "a scenes file imported bare", subject: scenes, source: source,
+			files: importedBy(reader, "import './tests/Orders.WebBrowser.Scenes';\n"), wantIds: refused},
+		{name: "a scenes file imported and re-exported with empty braces", subject: scenes, source: source,
+			files: importedBy(reader, "import {} from './tests/Orders.WebBrowser.Scenes';\n"+
+				"export {} from './tests/Orders.WebBrowser.Scenes';\n"), wantIds: refused},
+		{name: "a scenes file re-exported", subject: scenes, source: source,
+			files:   importedBy(reader, "export { Opened } from './tests/Orders.WebBrowser.Scenes';\n"),
+			wantIds: refused},
+		{name: "a scenes file loaded with import()", subject: scenes, source: source,
+			files:   importedBy(reader, "export const load = () => import('./tests/Orders.WebBrowser.Scenes');\n"),
+			wantIds: refused},
+		{name: "a scenes file imported with every binding marked type under verbatimModuleSyntax",
+			subject: scenes, source: source,
+			files: verbatim("import { type OpenedType } from './Orders.WebBrowser.Scenes';\n"), wantIds: refused},
+		{name: "a scenes file imported with import type under verbatimModuleSyntax", subject: scenes,
+			source: source, files: verbatim("import type { OpenedType } from './Orders.WebBrowser.Scenes';\n")},
+		{name: "a file that is no scenes file imported with import type", subject: "source/orders/tests/Orders.ts",
+			source: source, files: importedBy(testFile, "import type * as Orders from './Orders';\n"),
+			wantIds: refused},
+		{name: "a file that is no scenes file nothing imports", subject: "source/orders/tests/OrdersScenes.tsx",
+			source: source, wantIds: refused},
 	})
 }

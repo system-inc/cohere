@@ -187,7 +187,9 @@ func (judgment noLoadTimeWorkJudgment) judgeClass(class *ast.Node) {
 	}
 	for _, member := range class.Members() {
 		if member.Kind == ast.KindClassStaticBlockDeclaration {
-			judgment.report(member, noLoadTimeWorkStaticBlock, nil)
+			if !judgment.onlyBindsFunctions(member) {
+				judgment.report(member, noLoadTimeWorkStaticBlock, nil)
+			}
 			continue
 		}
 		for _, decorator := range member.Decorators() {
@@ -198,6 +200,118 @@ func (judgment noLoadTimeWorkJudgment) judgeClass(class *ast.Node) {
 			judgment.judgeLoading(member.Initializer())
 		}
 	}
+}
+
+// onlyBindsFunctions says whether a class's static block only binds functions: it holds at least one statement, and
+// each is `name = function (...) {...}` or `name = (...) => ...`, parentheses allowed, where name resolves by symbol
+// to a module-scope `let` declared with no initializer in this file, a binding the file writes nowhere but here.
+// Running such a block calls nothing and makes nothing but the functions, so it is a declaration in all but syntax,
+// and a static block is the one place a module can reach a private constructor to hand its maker out (#kxbck69).
+func (judgment noLoadTimeWorkJudgment) onlyBindsFunctions(block *ast.Node) bool {
+	statements := block.AsClassStaticBlockDeclaration().Body.Statements()
+	if len(statements) == 0 || judgment.ruleContext.TypeChecker == nil {
+		return false
+	}
+	var bound []*ast.Symbol
+	for _, statement := range statements {
+		if statement.Kind != ast.KindExpressionStatement {
+			return false
+		}
+		expression := ast.SkipParentheses(statement.Expression())
+		if expression.Kind != ast.KindBinaryExpression ||
+			expression.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken {
+			return false
+		}
+		value := ast.SkipParentheses(expression.AsBinaryExpression().Right)
+		if value.Kind != ast.KindFunctionExpression && value.Kind != ast.KindArrowFunction {
+			return false
+		}
+		// A target that is no plain name, a property or an assertion, resolves to no `let` of this file's top level.
+		symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(
+			ast.SkipParentheses(expression.AsBinaryExpression().Left))
+		if !judgment.isUnsetModuleLet(symbol) {
+			return false
+		}
+		bound = append(bound, symbol)
+	}
+	writes := judgment.writesTo(bound)
+	return !slices.ContainsFunc(bound, func(symbol *ast.Symbol) bool {
+		return writes[symbol] != 1
+	})
+}
+
+// isUnsetModuleLet says whether symbol is one binding of a `let` statement at this file's top level, by a plain name,
+// with no initializer and no `declare`. A `let` can't be declared twice, so its one value declaration is the whole of
+// it.
+func (judgment noLoadTimeWorkJudgment) isUnsetModuleLet(symbol *ast.Symbol) bool {
+	if symbol == nil || symbol.ValueDeclaration() == nil {
+		return false
+	}
+	declaration := symbol.ValueDeclaration()
+	if declaration.Kind != ast.KindVariableDeclaration || declaration.Initializer() != nil ||
+		declaration.Name().Kind != ast.KindIdentifier {
+		return false
+	}
+	declarationList := declaration.Parent
+	if declarationList == nil || declarationList.Kind != ast.KindVariableDeclarationList ||
+		declarationList.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsLet {
+		return false
+	}
+	statement := declarationList.Parent
+	return statement != nil && statement.Kind == ast.KindVariableStatement &&
+		statement.Parent == judgment.ruleContext.SourceFile.AsNode() &&
+		!ast.HasSyntacticModifier(statement, ast.ModifierFlagsAmbient)
+}
+
+// writesTo counts, for each of symbols, the places this file writes it: an assignment or compound assignment to it,
+// a destructuring that assigns it, `++`, `--`, or a `for...in` or `for...of` that assigns it, inside a type
+// assertion or a non-null assertion as much as a bare name.
+func (judgment noLoadTimeWorkJudgment) writesTo(symbols []*ast.Symbol) map[*ast.Symbol]int {
+	names := map[string]bool{}
+	for _, symbol := range symbols {
+		names[symbol.Name()] = true
+	}
+	writes := map[*ast.Symbol]int{}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier && names[node.Text()] && noLoadTimeWorkIsWritten(node) {
+			symbol := judgment.symbolWritten(node)
+			if slices.Contains(symbols, symbol) {
+				writes[symbol]++
+			}
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	judgment.ruleContext.SourceFile.AsNode().ForEachChild(visit)
+	return writes
+}
+
+// symbolWritten is the binding a written name writes. A shorthand property, `({ name } = made)`, writes the variable
+// its name resolves to, where the checker's symbol at the name is the property's.
+func (judgment noLoadTimeWorkJudgment) symbolWritten(name *ast.Node) *ast.Symbol {
+	if name.Parent.Kind == ast.KindShorthandPropertyAssignment && name.Parent.Name() == name {
+		return judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(name.Parent)
+	}
+	return judgment.ruleContext.TypeChecker.GetSymbolAtLocation(name)
+}
+
+// noLoadTimeWorkAssertionKinds are the expressions a written name may stand inside and still be the write's target:
+// parentheses and the type and non-null assertions, `(name as Maker) = make` and `name! = make`.
+var noLoadTimeWorkAssertionKinds = []ast.Kind{
+	ast.KindParenthesizedExpression, ast.KindAsExpression, ast.KindSatisfiesExpression,
+	ast.KindTypeAssertionExpression, ast.KindNonNullExpression,
+}
+
+// noLoadTimeWorkIsWritten says whether a name in the file's tree, which always has a parent up to the file, is written
+// where it stands: an assignment target once the expressions of noLoadTimeWorkAssertionKinds around it are stepped
+// out of.
+func noLoadTimeWorkIsWritten(name *ast.Node) bool {
+	outermost := name
+	for slices.Contains(noLoadTimeWorkAssertionKinds, outermost.Parent.Kind) {
+		outermost = outermost.Parent
+	}
+	return ast.IsAssignmentTarget(outermost)
 }
 
 // judgeComputedName judges a computed name's expression, which runs when its object or class is made.

@@ -25,7 +25,7 @@
             "text": "A top-level `await` holds every module that imports this one until it settles, and runs its work at load. A Nexus or Structure module only declares: await inside the function that needs the value."
         },
         "staticBlock": {
-            "text": "A class's static block runs when the class is defined, which is when its module loads. A Nexus or Structure module only declares: make what the block makes in a static method on first use."
+            "text": "A class's static block runs when the class is defined, which is when its module loads. A Nexus or Structure module only declares: make what the block makes in a static method on first use. A block whose every statement binds a function to a module `let` declared with no value, and written nowhere else, is left alone."
         },
         "sideEffectImport": {
             "text": "An import with no bindings, `import '{{specifier}}'`, exists only to run the other module's work when this one loads. A Nexus or Structure module only declares: import what you use from it by name, and call what does the work where it is needed. A stylesheet import is left alone, and so is this one in an entry a package.json, a framework or a runner starts."
