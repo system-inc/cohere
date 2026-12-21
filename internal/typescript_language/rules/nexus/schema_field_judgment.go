@@ -234,6 +234,11 @@ func (judgment *schemaFieldJudgment) judgeFieldsOf(argument *ast.Node) {
 		if property.Kind != ast.KindPropertyAssignment {
 			continue
 		}
+		if rule.IsExternalContractMember(property) {
+			// An External schema is the home of the fields it declares, another system's spelling of them, at any
+			// depth (#m38k0rn).
+			continue
+		}
 		field := ast.GetPropertyNameForPropertyNameNode(property.Name())
 		if field == "" {
 			field = judgment.ruleContext.NodeText(property.Name())

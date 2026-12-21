@@ -383,6 +383,16 @@ func schemaFieldFiringCases() []schemaFieldCase {
 			source: "export const mutation = <GraphQlMutationForm document=\"PostCreate\"\n" +
 				"    schema={Schema.object({ 'input.title': PostFields.title, 'input.slug': Schema.string() })} />;\n",
 			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "the External input's field, in our own input",
+			source:   "export const ShopifyOrderInputSchema = Schema.input({ order_id: Schema.string() });\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a name holding ExternalSchema in its middle, which the External helper refuses",
+			source: "export const ShopifyExternalSchemaOrderInputSchema = Schema.input({\n" +
+				"    order: Schema.object({ order_id: Schema.string() }),\n});\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a let named as an External schema, which the External helper refuses",
+			source:   "export let ShopifyOrderInputExternalSchema = Schema.input({ order_id: Schema.string() });\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
 		{name: "each field built in place, in order",
 			source: "export const PostCreateInputSchema = Schema.input({\n" +
 				"    title: PostFields.title,\n    body: Schema.string(),\n" +
@@ -469,6 +479,15 @@ func schemaFieldQuietCases() []schemaFieldCase {
 		{name: "an object handed to Structure's Form, which takes no schema",
 			source: "export const form = <Form title=\"Post\" />;\n" +
 				"export const options = { schema: Schema.object({ note: Schema.string() }) };\n"},
+		{name: "fields an External input builds, at its top level",
+			source: "export const ShopifyOrderInputExternalSchema = Schema.input({\n" +
+				"    order_id: Schema.string(),\n    status: Schema.oneOf(PostStatusKind),\n" +
+				"    tags: Schema.array(Schema.string()).optional(),\n});\n"},
+		{name: "fields an External output builds, nested",
+			source: "const deploymentRecordExternalSchema = Schema.output({\n" +
+				"    versions: Schema.array(Schema.object({ version_id: Schema.string() })).optional(),\n" +
+				"    origin: Schema.object({ city: Schema.string() }).nullable(),\n});\n" +
+				"export const deployments = [deploymentRecordExternalSchema];\n"},
 	}
 }
 
