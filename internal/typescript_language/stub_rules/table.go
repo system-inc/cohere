@@ -33,6 +33,7 @@ var Rows = slices.Concat(
 		{Name: "adamic/no-mark-construction"},
 		{Name: "adamic/no-optional-widening", Arity: rule.OptionArityOne},
 		{Name: "adamic/no-private-state-clone"},
+		{Name: "adamic/no-prototype-member-copy"},
 		{Name: "adamic/no-type-predicate"},
 		{Name: "adamic/no-unchecked-cast", Arity: rule.OptionArityOne},
 		{Name: "adamic/no-value-class-key"},
