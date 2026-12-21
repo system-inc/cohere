@@ -119,19 +119,22 @@ var (
 // fence's newlines to spaces keeps character offsets right but destroys the line count, and every
 // line after the fence then reports against the wrong source line.
 func MaskCodeAndCommands(text string) string {
-	return maskParentheses(maskCodeQuotesAndCommands(text))
+	return maskParentheses(MaskCodeQuotesAndCommands(text))
 }
 
 // MaskAndFindDefinedAcronyms is MaskCodeAndCommands's text and FindDefinedAcronyms's acronyms from one masking pass,
 // what a rule reads a comment with: the shouted tokens of the masked text that the text does not spell out.
 func MaskAndFindDefinedAcronyms(text string) (string, map[string]bool) {
-	literalMasked := maskCodeQuotesAndCommands(text)
+	literalMasked := MaskCodeQuotesAndCommands(text)
 	return maskParentheses(literalMasked), definedAcronymsIn(literalMasked)
 }
 
-// maskCodeQuotesAndCommands is every mask but the parentheses, the copy definitions are read from, since a
-// definition's acronym sits inside a parenthesis and the code and quotes around it are not the writer's prose.
-func maskCodeQuotesAndCommands(text string) string {
+// MaskCodeQuotesAndCommands is every mask but the parentheses: fenced blocks, indented code blocks, backticks, quoted
+// strings, JSDoc examples and command lines. It is the copy definitions are read from, since a definition's acronym
+// sits inside a parenthesis and the code and quotes around it are not the writer's prose. It is also what every
+// language's consistency-no-replaced-word reads a comment's words through (#670pjdg): what it blanks is quoted grammar,
+// another system's spelling, while an aside in parentheses is still our own prose, so a word there is read.
+func MaskCodeQuotesAndCommands(text string) string {
 	masked := blankKeepingNewlines(fencedBlock, text)
 	masked = MaskIndentedCodeBlocks(masked)
 	masked = blankKeepingNewlines(inlineBackticks, masked)

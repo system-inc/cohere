@@ -18,5 +18,10 @@
         "file": "/project/source/FetchClient.ts",
         "source": "export const Value = 1;\n"
     },
-    "assertedMessageIds": ["replacedWordInFileName", "replacedWordInLiteral", "replacedWordInName"]
+    "assertedMessageIds": [
+        "replacedWordInComment",
+        "replacedWordInFileName",
+        "replacedWordInLiteral",
+        "replacedWordInName"
+    ]
 }

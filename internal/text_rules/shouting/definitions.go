@@ -29,7 +29,7 @@ var (
 // FindDefinedAcronyms is the acronyms text spells out, each of which passes everywhere in it. A definition inside code
 // or quotes counts for nothing, since what is masked there is not the writer's prose.
 func FindDefinedAcronyms(text string) map[string]bool {
-	return definedAcronymsIn(maskCodeQuotesAndCommands(text))
+	return definedAcronymsIn(MaskCodeQuotesAndCommands(text))
 }
 
 // definedAcronymsIn is the acronyms a text defines, read from a copy with its code, quotes and commands already

@@ -62,9 +62,9 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 // FindInWords is Find for a name already cut into words, as a file's name is (file_name_words.Words). A word of two or
 // more capitals and nothing else is passed over (isCapitals). A whole-word entry is found only as a word itself, in
 // any case, so `Orm` and `orm` say orm and `format` does not; an opening entry only at a word's start, so `Doorway`
-// says door and `indoor` does not; any other entry is found inside a word. A name holding one of the entry's
+// says `door` and `indoor` does not; any other entry is found inside a word. A name holding one of the entry's
 // AllowedSegments is not read for that entry (allowsSegment), as an abbreviation's allowed segment exempts a name, so
-// a door beside DoorDash's name in one name, `doorDashDoor`, goes unread too.
+// a `door` beside DoorDash's name in one name, `doorDashDoor`, goes unread too.
 func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
 	// The words spelled as one identifier, built on the first entry with allowed segments a word holds, since nearly
 	// every name holds none.
@@ -98,6 +98,63 @@ func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
 		}
 	}
 	return Finding{}, false
+}
+
+// InComments is the vocabulary's entries read in a comment's prose too (Entry.InComments), in their order, the
+// vocabulary a rule's comment arm reads.
+func (vocabulary *Vocabulary) InComments() *Vocabulary {
+	inComments := &Vocabulary{}
+	for _, entry := range vocabulary.Entries {
+		if entry.InComments {
+			inComments.Entries = append(inComments.Entries, entry)
+		}
+	}
+	return inComments
+}
+
+// ProseFinding is a replaced word in a comment's prose: the finding, and the prose token holding it, as the text spells
+// it and where it starts there, so a finding covers `doorName` whole as a name's finding covers the name.
+type ProseFinding struct {
+	Finding
+	Token  string
+	Offset int
+}
+
+// FindInProse is each replaced word in a comment's prose, text masked first so code and quotes are blanked, one
+// finding for each token holding one, in the text's order. A token is a run of ASCII letters, digits and underscores,
+// the shape a name takes in a sentence, so `front-door` is two tokens and `DoorDash's` reads as `DoorDash`. Each
+// token is read as Find reads a name: an opening entry only where it opens a word, an allowed segment against the
+// token's identifier spelling, and a word in capitals passed over, so `indoor`, `DoorDashClient` and `DOOR` say
+// nothing and `doors` and `Doorway` say `door`.
+func (vocabulary *Vocabulary) FindInProse(text string) []ProseFinding {
+	var findings []ProseFinding
+	start := -1
+	for index := 0; index <= len(text); index++ {
+		if index < len(text) && isTokenCharacter(text[index]) {
+			if start < 0 {
+				start = index
+			}
+			continue
+		}
+		if start < 0 {
+			continue
+		}
+		token := text[start:index]
+		tokenStart := start
+		start = -1
+		if !vocabulary.Holds(token) {
+			continue
+		}
+		if finding, found := vocabulary.FindInWords(file_name_words.WordsOf(token)); found {
+			findings = append(findings, ProseFinding{Finding: finding, Token: token, Offset: tokenStart})
+		}
+	}
+	return findings
+}
+
+// isTokenCharacter reports whether a character continues a prose token: an ASCII letter, a digit or an underscore.
+func isTokenCharacter(character byte) bool {
+	return isLetter(character) || ('0' <= character && character <= '9') || character == '_'
 }
 
 // allowsSegment reports whether a name, spelled as one identifier (file_name_words.Identifier), holds one of the
@@ -159,7 +216,7 @@ func holdsWholeFold(text string, word string) bool {
 
 // holdsOpeningFold reports whether text holds word, a lowercase ASCII word, in either case, where
 // file_name_words.WordsOf would open a word on it (opensWordAt), whatever follows. `doorName`, `Doorway`, `HTTPDoor`
-// and `door_rows` hold door opening a word, and `indoor`, `outdoor` and `backdoor` do not.
+// and `door_rows` hold `door` opening a word, and `indoor`, `outdoor` and `backdoor` do not.
 func holdsOpeningFold(text string, word string) bool {
 	for start := 0; start+len(word) <= len(text); start++ {
 		if matchesFoldAt(text, start, word) && opensWordAt(text, start) {
