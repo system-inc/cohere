@@ -293,7 +293,7 @@ func IsDeclaredByAContract(program Program, symbol *ast.Symbol) bool {
 }
 
 // IsDeclaredInPackage reports whether any declaration of symbol sits in a file of the installed package
-// named packageName, such as `@types/react` (installedPackageOf), so the whole name, and `@types/react-dom`
+// named packageName, such as `@types/react` (InstalledPackageOf), so the whole name, and `@types/react-dom`
 // is not `@types/react`. It answers about files and hands back no node, which the type-reach guard trusts.
 // The rule declares ReadsModuleResolution.
 func IsDeclaredInPackage(program Program, symbol *ast.Symbol, packageName string) bool {
@@ -308,17 +308,17 @@ func IsDeclaredInPackage(program Program, symbol *ast.Symbol, packageName string
 	return false
 }
 
-// IsFileOfPackage reports whether file is one of the installed package named packageName (installedPackageOf), such
+// IsFileOfPackage reports whether file is one of the installed package named packageName (InstalledPackageOf), such
 // as `@types/node`. The rule declares ReadsModuleResolution.
 func IsFileOfPackage(program Program, file *ast.SourceFile, packageName string) bool {
-	name, _, installed := installedPackageOf(program, file)
+	name, _, installed := InstalledPackageOf(program, file)
 	return installed && name == packageName
 }
 
 // nodeModulesFolder is the folder an installed package sits in, as the compiler searches for it.
 const nodeModulesFolder = "/node_modules/"
 
-// installedPackageOf is the installed package a file belongs to, its name and its directory, the one its
+// InstalledPackageOf is the installed package a file belongs to, its name and its directory, the one its
 // package.json sits in, and false for a file the compiler did not find by searching node_modules
 // (Program.IsSourceFileFromExternalLibrary), whatever its path: a program's own file is no package's, even in a
 // checkout under a folder named node_modules (#cqzwpnc).
@@ -329,7 +329,7 @@ const nodeModulesFolder = "/node_modules/"
 // folders above it are where the search began, and a pnpm store's
 // `node_modules/.pnpm/@types+react@19.3.0/node_modules/@types/react/index.d.ts` is `@types/react`. The compiler
 // keeps no other map from a file to its package (see checking.typeDeclaredInDeclarationFile).
-func installedPackageOf(program Program, file *ast.SourceFile) (string, string, bool) {
+func InstalledPackageOf(program Program, file *ast.SourceFile) (string, string, bool) {
 	if program == nil || file == nil || !program.IsSourceFileFromExternalLibrary(file) {
 		return "", "", false
 	}

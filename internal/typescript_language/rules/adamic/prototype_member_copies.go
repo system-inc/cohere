@@ -22,8 +22,9 @@ type prototypeMemberLoss struct {
 
 // prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its checker and program, each
 // accessor class's instance type at its constraints, each class and source type's assignability, each function's
-// plainness, all kept for the file, and the declarations and functions plainOrigin is judging further out. A
-// declaration is added while its value is judged and taken back out after, so only a true cycle ends as unproven.
+// plainness, each declaration's references, each function's rendering and each record's reads, all kept for the
+// file, and the declarations and functions plainOrigin is judging further out. A declaration is added while its value
+// is judged and taken back out after, so only a true cycle ends as unproven.
 type prototypeMemberCopies struct {
 	typeChecker *checker.Checker
 	program     rule.Program
@@ -31,19 +32,29 @@ type prototypeMemberCopies struct {
 	assignable  map[[2]any]bool
 	plain       map[*ast.Node]bool
 	judging     map[*ast.Node]bool
+	references  map[*ast.Node][]*ast.Node
+	rendered    map[*ast.Node]bool
+	recordsRead map[*ast.Node]bool
+	packages    *packageReach
 	byName      map[string][]*ast.Node
+	flow        *flowAdmissions
 }
 
 // newPrototypeMemberCopies is a file's judgment with nothing kept yet.
 func newPrototypeMemberCopies(typeChecker *checker.Checker, program rule.Program) *prototypeMemberCopies {
-	return &prototypeMemberCopies{
+	copies := &prototypeMemberCopies{
 		typeChecker: typeChecker,
 		program:     program,
 		instances:   map[*ast.Node]*checker.Type{},
 		assignable:  map[[2]any]bool{},
 		plain:       map[*ast.Node]bool{},
 		judging:     map[*ast.Node]bool{},
+		references:  map[*ast.Node][]*ast.Node{},
+		rendered:    map[*ast.Node]bool{},
+		recordsRead: map[*ast.Node]bool{},
 	}
+	copies.packages = &packageReach{copies: copies}
+	return copies
 }
 
 // judgeAssignedRest judges an object literal destructuring target written as an assignment's left side,
@@ -197,14 +208,32 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 	return false
 }
 
-// accessorClassAdmitted names the first class holding an accessor called name whose instance type, at its type
-// parameters' constraints, is assignable to part, and "" when no class is (step 2 of the ruling). A class the checker
-// gives no instance type can't be decided, and is taken as admitted, failing closed.
+// accessorClassAdmitted names the first class holding an accessor called name whose value can reach part and whose
+// instance type, at its type parameters' constraints, is assignable to it, and "" when no class is (step 2 of the
+// rulings). A program's class reaches part only by a road the program writes (flowAdmissions); a package's, or the
+// default library's, also when its package can name part (packageReach). A class the checker gives no instance
+// type can't be decided, and is taken as admitted, failing closed.
 func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, name string) string {
 	if copies.byName == nil {
 		copies.byName = accessorClassesOf(copies.program, copies.typeChecker)
 	}
+	if len(copies.byName[name]) == 0 {
+		return ""
+	}
+	if copies.flow == nil {
+		classes := map[*ast.Node]bool{}
+		for _, holding := range copies.byName {
+			for _, class := range holding {
+				classes[class] = true
+			}
+		}
+		copies.flow = flowAdmissionsOf(copies.program, copies.typeChecker, classes)
+	}
+	keys := flowTypeKeys(copies.typeChecker, copies.program, part)
 	for _, class := range copies.byName[name] {
+		if !copies.flow.admits(class, keys) && !copies.packages.namesType(class, part) {
+			continue
+		}
 		instance, known := copies.instances[class]
 		if !known {
 			instance = classInstanceAtConstraints(copies.typeChecker, class)
@@ -241,14 +270,20 @@ func accessorClassName(class *ast.Node) string {
 
 /*
  * plainOrigin is whether expression is proven to evaluate to an object whose every property is its own (step 3 of the
- * ruling): an object literal with no `__proto__: value` member, a conditional whose branches both are plain, a call
- * to lib's `Object.fromEntries` or a `structuredClone`, a const's initializer, a rest binding, and a call to a function
- * whose every return is plain. Past parentheses, `as`, `satisfies` and `!`, which leave the value as it is. A
- * function's answer is kept for the file, and one being judged further out answers no, so recursion proves nothing.
+ * rulings): an object literal with no `__proto__: value` member, a conditional whose branches both are plain, a call
+ * to one of lib's fresh-object functions (plainLibraryCall), a const's initializer, a rest binding, a call to a
+ * function whose every return is plain, a read of a record only read (plainRecordRead), and a parameter plain by its
+ * function's references (plainParameter). Past parentheses, `as`, `satisfies` and `!`, which leave the value as it
+ * is. A function's answer is kept for the file, and one being judged further out answers no, so recursion proves
+ * nothing.
+ * expression may be a parameter itself, the origin of a rest its binding pattern copies.
  */
 func (copies *prototypeMemberCopies) plainOrigin(expression *ast.Node, depth int) bool {
 	if expression == nil || depth > plainOriginDepth {
 		return false
+	}
+	if expression.Kind == ast.KindParameter {
+		return copies.plainParameter(expression, depth)
 	}
 	node := ast.SkipOuterExpressions(expression, ast.OEKAll)
 	switch node.Kind {
@@ -259,6 +294,8 @@ func (copies *prototypeMemberCopies) plainOrigin(expression *ast.Node, depth int
 		return copies.plainOrigin(conditional.WhenTrue, depth+1) && copies.plainOrigin(conditional.WhenFalse, depth+1)
 	case ast.KindCallExpression:
 		return copies.plainCall(node, depth)
+	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+		return plainReferences{copies}.plainRecordRead(node, depth)
 	case ast.KindIdentifier:
 		symbol := copies.typeChecker.GetSymbolAtLocation(node)
 		if symbol == nil {
@@ -287,13 +324,15 @@ func setsPrototype(literal *ast.Node) bool {
 	return false
 }
 
-// plainBinding is whether a declaration binds a plain value: a const of a plain name whose initializer is plain, or a
-// const's rest element, which binds a fresh copy.
+// plainBinding is whether a declaration binds a plain value: a const of a plain name whose initializer is plain, a
+// const's rest element, which binds a fresh copy, or a parameter of a plain name plain by its function's references.
 func (copies *prototypeMemberCopies) plainBinding(declaration *ast.Node, depth int) bool {
 	if declaration == nil || copies.judging[declaration] {
 		return false
 	}
 	switch declaration.Kind {
+	case ast.KindParameter:
+		return declaration.Name().Kind == ast.KindIdentifier && copies.plainParameter(declaration, depth)
 	case ast.KindVariableDeclaration:
 		variable := declaration.AsVariableDeclaration()
 		if !ast.IsVarConst(declaration) || variable.Name().Kind != ast.KindIdentifier || variable.Initializer == nil {
@@ -303,25 +342,77 @@ func (copies *prototypeMemberCopies) plainBinding(declaration *ast.Node, depth i
 		defer delete(copies.judging, declaration)
 		return copies.plainOrigin(variable.Initializer, depth+1)
 	case ast.KindBindingElement:
+		if declaration.AsBindingElement().DotDotDotToken == nil || declaration.Parent == nil ||
+			declaration.Parent.Kind != ast.KindObjectBindingPattern {
+			return false
+		}
 		root := ast.GetRootDeclaration(declaration)
-		return declaration.AsBindingElement().DotDotDotToken != nil && declaration.Parent != nil &&
-			declaration.Parent.Kind == ast.KindObjectBindingPattern &&
-			root.Kind == ast.KindVariableDeclaration && ast.IsVarConst(root)
+		if root.Kind == ast.KindVariableDeclaration && ast.IsVarConst(root) {
+			return true
+		}
+		// A parameter's rest binds a fresh copy too, and holds it while nothing writes the binding.
+		return root.Kind == ast.KindParameter &&
+			!slices.ContainsFunc(plainReferences{copies}.referencesTo(declaration), ast.IsWriteAccess)
 	}
 	return false
 }
 
-// plainCall is whether a call's result is plain: lib's `Object.fromEntries`, a `structuredClone` lib or an installed
-// package declares, or a function declaration, or an arrow or function expression a const binds, neither async nor a
-// generator, every return of which is plain. An answer reached while no other function is judged further out is
-// kept, since one reached inside another's judgment may have stopped at that function.
-func (copies *prototypeMemberCopies) plainCall(call *ast.Node, depth int) bool {
-	if libraryFunction(copies.typeChecker, copies.program, call.Expression(),
-		[]string{"fromEntries"}) == "ObjectConstructor.fromEntries" {
+// plainLibraryFunctions are lib's functions whose result is a fresh object of own properties alone, the closed list of
+// Adamic's second ruling on #bhn8acw (origin 3), matched by their default-library declaration (libraryFunction).
+// structuredClone is matched as a sink (privateStateSink), lib's and an installed package's global alike.
+var plainLibraryFunctions = []string{
+	"ObjectConstructor.getOwnPropertyDescriptor",
+	"ObjectConstructor.getOwnPropertyDescriptors",
+	"ObjectConstructor.fromEntries",
+	"ObjectConstructor.groupBy",
+}
+
+// plainLibraryFunctionNames are plainLibraryFunctions' own names, which libraryFunction gates on.
+var plainLibraryFunctionNames = []string{
+	"getOwnPropertyDescriptor",
+	"getOwnPropertyDescriptors",
+	"fromEntries",
+	"groupBy",
+}
+
+// plainLibraryCall is whether a call is to one of lib's fresh-object functions or to a `structuredClone`.
+func (copies *prototypeMemberCopies) plainLibraryCall(call *ast.Node) bool {
+	if slices.Contains(plainLibraryFunctions,
+		libraryFunction(copies.typeChecker, copies.program, call.Expression(), plainLibraryFunctionNames)) {
 		return true
 	}
-	if sink, kind, found := privateStateSink(copies.typeChecker, copies.program, call); found &&
-		kind == privateStateSinkFirst && (sink == "structuredClone" || strings.HasSuffix(sink, ".structuredClone")) {
+	sink, kind, found := privateStateSink(copies.typeChecker, copies.program, call)
+	return found && kind == privateStateSinkFirst &&
+		(sink == "structuredClone" || strings.HasSuffix(sink, ".structuredClone"))
+}
+
+// plainParameter is whether a parameter is plain by its function's references (origins 1 and 6 of Adamic's second
+// ruling): a first parameter of a function React alone renders (renderedOnly), its props, or a parameter of a function
+// the program alone calls with plain arguments there (calledArgumentsPlain). A parameter being judged further out
+// fails closed.
+func (copies *prototypeMemberCopies) plainParameter(parameter *ast.Node, depth int) bool {
+	function := parameter.Parent
+	if function == nil || copies.judging[parameter] || depth > plainOriginDepth {
+		return false
+	}
+	position := slices.Index(function.Parameters(), parameter)
+	if position < 0 {
+		return false
+	}
+	if position == 0 && (plainReferences{copies}).renderedOnly(function) {
+		return true
+	}
+	copies.judging[parameter] = true
+	defer delete(copies.judging, parameter)
+	return plainReferences{copies}.calledArgumentsPlain(parameter, position, depth)
+}
+
+// plainCall is whether a call's result is plain: one of lib's fresh-object functions (plainLibraryCall), or a function
+// declaration, or an arrow or function expression a const binds, neither async nor a generator, every return of which
+// is plain. An answer reached while no other function is judged further out is kept, since one reached inside
+// another's judgment may have stopped at that function.
+func (copies *prototypeMemberCopies) plainCall(call *ast.Node, depth int) bool {
+	if copies.plainLibraryCall(call) {
 		return true
 	}
 	signature := copies.typeChecker.GetResolvedSignature(call)
