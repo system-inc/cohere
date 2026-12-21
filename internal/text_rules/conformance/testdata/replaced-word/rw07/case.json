@@ -1,11 +1,6 @@
 {
-    "why": "rw07: door in a comment's prose is reported at the token holding it, once, in every language",
-    "expect": [
-        {
-            "covers": "door",
-            "occurrence": 1
-        }
-    ],
+    "why": "rw07: door in a comment's prose says nothing in any language",
+    "expect": [],
     "options": {},
     "path": null,
     "languages": [

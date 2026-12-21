@@ -1,11 +1,6 @@
 {
-    "why": "rw03: DoorDash is another system's name, read whole in each spelling the entry allows, so `DoorDashClient` and `doorDashOrders` pass, and `DoorDashboard`, whose word is no DoorDash's, says door",
-    "expect": [
-        {
-            "covers": "DoorDashboard",
-            "occurrence": 1
-        }
-    ],
+    "why": "rw03: DoorDash's name and a name opening on door, `DoorDashClient`, `doorDashOrders` and `DoorDashboard`, say nothing in any language",
+    "expect": [],
     "options": {},
     "path": null,
     "languages": [

@@ -12,11 +12,10 @@ var outdoors, backdoor, trapdoor = 2, 3, 4
 
 type Apeldoorn struct{}
 
-// DoorDash's name, in each spelling the entry allows, is another system's, read whole.
+// DoorDash's name, in each spelling, is another system's.
 type DoorDashClient struct {
 	doorDashOrders []string
 	doordashLink   string
-	ahraDoordash   string
 }
 
 func FinanceDoorDashByRestaurant(client DoorDashClient) int {

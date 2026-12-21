@@ -1,36 +1,30 @@
 package nexus
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words"
-	"github.com/system-inc/cohere/internal/text_rules/shouting"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's four messages, whose wording lives in `policy/messages/consistency-no-replaced-word.json`.
+// The rule's three messages, whose wording lives in `policy/messages/consistency-no-replaced-word.json`.
 // Each names the word and then says the entry's own message, what we write instead, so no message calls the
 // word an abbreviation.
 var (
 	replacedWordInNameText     = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInName")
 	replacedWordInFileNameText = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInFileName")
 	replacedWordInLiteralText  = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInLiteral")
-	replacedWordInCommentText  = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInComment")
 )
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
 // word we have replaced, an entry of policy/ReplacedWords.json naming TypeScript, read inside any word of the name, or
 // only as a whole word for an entry marked so, as orm is, whose letters sit inside `format` and `platform`, or only
-// opening a word for an entry marked so, as `door` is, which ends `indoor` and `backdoor` (#rdj544w, #dgpahfj,
-// #02havrw). Kirk's word: we moved away from fetch terminology, since code asks through Nexus's Http.request and an
-// adapter sends. orm and drizzle left the projects once their data ran through Nexus, and `door` once callers called a
-// capability and an adapter plugged in.
+// opening a word for an entry marked so (#rdj544w, #dgpahfj). Kirk's word: we moved away from fetch terminology, since
+// code asks through Nexus's Http.request and an adapter sends. orm and drizzle left the projects once their data ran
+// through Nexus.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
@@ -38,8 +32,6 @@ var (
 //	valid:   const FETCH_HEAD = '...'                    (capitals spell another system's constant)
 //	valid:   import { sql } from 'drizzle-orm'           (a package's specifier, and its export referenced)
 //	valid:   const format = ...                          (orm is read only as a whole word)
-//	valid:   const indoor = ...                          (door is read only opening a word)
-//	valid:   const scanCommand = 'loom-door-scan'        (a string value, Loom's grammar)
 //	invalid: function fetchUser() {}
 //	invalid: const isRefetching = true
 //	invalid: interface OptionsInterface { fetch: () => void }
@@ -48,8 +40,6 @@ var (
 //	invalid: const ormAdapter = ...
 //	invalid: UserOrm.ts
 //	invalid: const drizzleClient = ...
-//	invalid: const doorName = ...
-//	invalid: DoorKeeper.ts
 //
 // Whose a name is, it never decides itself: it asks the judgment nexus/consistency-no-abbreviated-identifier asks
 // (declared_name_ownership.go), so a reference, an import, a member of an External type, a key a library's parameter
@@ -138,8 +128,6 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 			})
 		}
 
-		listeners[ast.KindSourceFile] = func(*ast.Node) { reportReplacedWordsInComments(ruleContext) }
-
 		settings, configured := options.Read()
 		if !configured || ruleContext.SourceFile == nil {
 			// No root was handed in, so a folder of someone else's inside the project cannot be told from the
@@ -167,69 +155,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 					"message":  finding.Entry.Message,
 				}),
 			})
-			reportReplacedWordsInComments(ruleContext)
 		}
 		return listeners
 	},
-}
-
-// reportReplacedWordsInComments reports each replaced word read in comments (replaced_words.TypeScriptComments) where a
-// comment's prose says it, through the reading nexus/consistency-no-shouting reads a comment with: its comment runs, a
-// run of `//` lines one text and the generated-code marker left out, each comment's body without its delimiters, and
-// the masks of code, quotes and command lines (shouting.MaskCodeQuotesAndCommands) blanking what is quoted grammar, so
-// Loom's `loom-door-scan` in backticks or a string says nothing. A parenthesized aside is still our prose and is
-// read. Each finding covers the prose token holding the replaced word, `doorName` whole.
-func reportReplacedWordsInComments(ruleContext rule.Context) {
-	if ruleContext.SourceFile == nil || len(replaced_words.TypeScriptComments.Entries) == 0 {
-		return
-	}
-	for _, run := range commentRuns(ruleContext) {
-		if !anyCommentHoldsReplacedWord(run) {
-			continue
-		}
-		var joined strings.Builder
-		spans := make([]commentBodySpan, 0, len(run))
-		for index, comment := range run {
-			if index > 0 {
-				joined.WriteByte('\n')
-			}
-			body, bodyStart := commentBody(comment)
-			joinedStart := joined.Len()
-			joined.WriteString(body)
-			spans = append(spans, commentBodySpan{
-				comment:     comment,
-				joinedStart: joinedStart,
-				joinedEnd:   joined.Len(),
-				bodyStart:   bodyStart,
-			})
-		}
-		masked := shouting.MaskCodeQuotesAndCommands(joined.String())
-		for _, span := range spans {
-			for _, found := range replaced_words.TypeScriptComments.FindInProse(
-				masked[span.joinedStart:span.joinedEnd],
-			) {
-				start := span.comment.Range.Pos() + span.bodyStart + found.Offset
-				ruleContext.ReportRange(core.NewTextRange(start, start+len(found.Token)), rule.Message{
-					Id: replacedWordInCommentText.Id,
-					Description: replacedWordInCommentText.Render(map[string]string{
-						"word":    found.Entry.Word,
-						"name":    found.Token,
-						"message": found.Entry.Message,
-					}),
-				})
-			}
-		}
-	}
-}
-
-// anyCommentHoldsReplacedWord is the gate asked of each comment of a run before it is joined and masked: whether its
-// text holds a replaced word's letters where one could be found, which nearly no comment does. Joining keeps each
-// body whole and masking only blanks, so a word the run's text says is a word one comment's text holds.
-func anyCommentHoldsReplacedWord(run []comments.Comment) bool {
-	for _, comment := range run {
-		if replaced_words.TypeScriptComments.Holds(comment.Text) {
-			return true
-		}
-	}
-	return false
 }

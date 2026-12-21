@@ -5,16 +5,27 @@ import Testing
 @testable import CohereSwift
 
 /*
- Both directions for `consistency-no-replaced-word`: `door` where it opens a word of a declared name or a file's name
- reports, with the entry's message, and a word ending on `door`'s letters, DoorDash's spellings, capitals, an override's
- name, a reference and a word only TypeScript replaced stay quiet. The reading is Go's `replaced_words`, so its
- cases are Go's `TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord`, and the conformance family `replaced-word` holds
- the three engines to one verdict.
+ Both directions for `consistency-no-replaced-word`. No entry of `policy/ReplacedWords.json` names Swift, so with the
+ compiled-in words door says nothing, in a declared name, a file's name or a comment, since door is an ordinary word of
+ ours (#k5aqqjd). The reading itself is held on a fixture vocabulary of one opening entry, door with DoorDash's
+ spellings: where it opens a word of a declared name or a file's name it reports, with the entry's message, and a word
+ ending on its letters, DoorDash's spellings, capitals, an override's name, a reference and a word only TypeScript
+ replaced stay quiet. The reading is Go's `replaced_words`, so its cases are Go's
+ `TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord`, and the conformance family `replaced-word` holds the three engines
+ to one verdict.
  */
 struct ConsistencyNoReplacedWordTests {
+    /* One opening entry with allowed segments naming Swift, a shape no entry of the policy file takes. */
+    static let openingWords = #"""
+        {"replacedWords": [{"word": "door", "message": "Say what it is.", "reason": "r", "opensWord": true,
+        "allowedSegments": [{"segment": "DoorDash", "reason": "r"}, {"segment": "doorDash", "reason": "r"},
+        {"segment": "doordash", "reason": "r"}], "languages": ["Swift"]}]}
+        """#
+
     static func findings(
         _ source: String,
         path: String = "/project/Sources/App/Subject.swift",
+        vocabulary: ReplacedWordVocabulary? = nil,
     ) throws -> [FindingRecord] {
         let file = ParsedFile(
             url: URL(fileURLWithPath: path),
@@ -24,11 +35,26 @@ struct ConsistencyNoReplacedWordTests {
             tree: Parser.parse(source: source),
             nodeCount: 0,
         )
-        return ConsistencyNoReplacedWord(vocabulary: try ReplacedWordVocabulary.compiledIn()).findings(in: file)
+        let words = try vocabulary ?? ReplacedWordVocabulary.load(data: Data(openingWords.utf8))
+        return ConsistencyNoReplacedWord(vocabulary: words).findings(in: file)
     }
 
     static func positions(_ source: String) throws -> [String] {
         try findings(source).map { "\($0.line):\($0.column)" }
+    }
+
+    @Test func doorSaysNothingWithTheCompiledInWords() throws {
+        let words = try ReplacedWordVocabulary.compiledIn()
+        let source = """
+            // Opens the door adapter, then the doors.
+            struct DoorOpener {
+                /* Walks through doorName. */
+                let doorName: String
+            }
+            protocol Doorway {}
+            """
+        #expect(try Self.findings(source, vocabulary: words).isEmpty)
+        #expect(try Self.findings("", path: "/project/Sources/App/DoorBell.swift", vocabulary: words).isEmpty)
     }
 
     @Test func theWordOpeningADeclaredNameReports() throws {
@@ -52,8 +78,7 @@ struct ConsistencyNoReplacedWordTests {
         #expect(found.first?.rule == "cohere-swift/consistency-no-replaced-word")
         #expect(found.first?.messageId == "replacedWordInName")
         #expect(
-            found.first?.message
-                == #"Identifier "doorName" says "door", a word we have replaced. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. door is a metaphor we retired."#
+            found.first?.message == #"Identifier "doorName" says "door", a word we have replaced. Say what it is."#
         )
     }
 
@@ -88,11 +113,11 @@ struct ConsistencyNoReplacedWordTests {
         #expect(try Self.findings(source).isEmpty)
     }
 
-    /* fetch, orm and drizzle are TypeScript's replaced words alone, so Swift reads `door` and nothing else. */
+    /* fetch, orm and drizzle are TypeScript's replaced words alone, so Swift reads no word of the file. */
     @Test func onlyTheEntriesNamingSwiftAreRead() throws {
-        #expect(try Self.findings("func fetchRemote(ormRows: Int, drizzled: Bool) {}").isEmpty)
         let vocabulary = try ReplacedWordVocabulary.compiledIn()
-        #expect(vocabulary.entries.map(\.word) == ["door"])
+        #expect(try Self.findings("func fetchRemote(ormRows: Int, drizzled: Bool) {}", vocabulary: vocabulary).isEmpty)
+        #expect(vocabulary.entries.map(\.word) == [])
     }
 
     @Test func aFileNamedOnTheWordReportsAtItsStart() throws {
@@ -103,39 +128,6 @@ struct ConsistencyNoReplacedWordTests {
         #expect(try Self.findings("", path: "/project/Sources/App/IndoorPlants.swift").isEmpty)
         #expect(try Self.findings("", path: "/project/Sources/App/DoorDashClient.swift").isEmpty)
         #expect(try Self.findings("", path: "/project/Sources/App/DoorTable.generated.swift").isEmpty)
-    }
-
-    /* `door` in a comment's prose is reported at the token holding it, through the comment reading the shouting rule reads. */
-    @Test func theWordInACommentsProseReports() throws {
-        let source = """
-            // Opens the door adapter, then tries both doors,
-            // front-door first, and a Doorway.
-            /* Walks through doorName (the door stays shut). */
-            let value = 1
-            """
-        #expect(try Self.positions(source) == ["1:14", "1:44", "2:10", "2:28", "3:18", "3:32"])
-        let found = try Self.findings("// Opens the door.\nlet value = 1")
-        #expect(found.first?.messageId == "replacedWordInComment")
-        #expect(found.first?.message.hasPrefix(#"The comment's "door" says "door", a word we have replaced."#) == true)
-    }
-
-    /* Quoted grammar, code, notation and words only holding the letters stay quiet, and fetch is read in names alone. */
-    @Test func quotedGrammarAndOrdinaryWordsInACommentStayQuiet() throws {
-        let source = """
-            // Runs Loom's `loom-door-scan` and reads "door-scan 1 text" with the 'door' key.
-            // Indoor, outdoors, a backdoor, DoorDash's orders, the DoorDashClient, @ahra_doordash and DOOR_SCAN.
-            // git commit -m door
-            // Fetch the file, then the orm and drizzle docs.
-            /*
-             ```
-             open(door)
-             ```
-             */
-            let value = 1
-            """
-        #expect(try Self.findings(source).isEmpty)
-        /* The generated-code marker is the convention's line, never prose. */
-        #expect(try Self.findings("// Code generated by the doorkeeper tool. DO NOT EDIT.\nlet value = 1").isEmpty)
     }
 
     /*

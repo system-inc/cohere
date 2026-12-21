@@ -4,10 +4,9 @@
 // the reading the TypeScript rule calls too, so the three engines judge one name alike (#qxtp574, the text rules
 // family `replaced-word`).
 //
-// `door` is the word Go reads (#02havrw). It is read where it opens a word of the name, whole or as the start of a
-// longer one, so `doorName`, `DoorOpener`, `doorway` and `door_count.go` say `door`, and `indoor`, `outdoor` and
-// `backdoor` never do. DoorDash is another system's name, read whole through the entry's allowed segments, so
-// `DoorDashClient` says nothing. The finding says what we write instead, a capability or an adapter.
+// No entry names Go: fetch, orm and drizzle name TypeScript code alone, where fetch in Go is git's verb, and door is
+// an ordinary word of ours (#k5aqqjd). So the rule reads an empty vocabulary and reports nothing until an entry names
+// Go, read then as the TypeScript rule reads it, with the finding saying the entry's own message.
 //
 // Only names this package declares are judged, as cohere-go/consistency-no-uppercase-initialism judges them, through
 // the reading of whose a name is the two rules share (internal/go_language/rules/declared_ownership): a use, an
@@ -24,7 +23,6 @@ package consistency_no_replaced_word
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
 	"path/filepath"
 	"strings"
@@ -33,14 +31,12 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
-	"github.com/system-inc/cohere/internal/go_language/rules/comment_text"
 	"github.com/system-inc/cohere/internal/go_language/rules/declared_ownership"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words"
-	"github.com/system-inc/cohere/internal/text_rules/shouting"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -58,12 +54,11 @@ var listener = rule.Listener{
 // Analyzer runs the rule over one package, reporting what the shared syntax dispatcher's walk found for it.
 var Analyzer = dispatch.RuleAnalyzer(Name, "consistency_no_replaced_word", "Flags a name this package declares, the "+
 	"package's own name and a file's name that say a word we have replaced, the entries of "+
-	"policy/ReplacedWords.json naming Go, door among them, read where it opens a word, so doorName and door_count.go "+
-	"say door, indoor and backdoor never do, and DoorDash is read whole as another system's name. Uses, import "+
-	"names, embedded fields, methods an interface of another package fixes, //go:linkname and cgo //export names, "+
-	"Example functions, and a package-level re-export of another package's object of the same name are left, since "+
-	"those names are someone else's. A generated file's name and one under a vendor, third_party or testdata folder "+
-	"are not judged. No fix: the message says what we write instead.", &listener)
+	"policy/ReplacedWords.json naming Go, of which there are none, so it reports nothing until one names Go. Uses, "+
+	"import names, embedded fields, methods an interface of another package fixes, //go:linkname and cgo //export "+
+	"names, Example functions, and a package-level re-export of another package's object of the same name are left, "+
+	"since those names are someone else's. A generated file's name and one under a vendor, third_party or testdata "+
+	"folder are not judged. No fix: the message says what we write instead.", &listener)
 
 // Rule is this rule's entry in cohere-go's registry. It reads the types to tell a method an interface fixes.
 var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyzer: Analyzer, Listener: &listener}
@@ -73,7 +68,6 @@ var Rule = rule.Rule{Name: Name, Origin: rule.OriginOwn, TypeAware: true, Analyz
 var (
 	replacedWordInNameMessage     = policy.MessageOf(Name, "replacedWordInName")
 	replacedWordInFileNameMessage = policy.MessageOf(Name, "replacedWordInFileName")
-	replacedWordInCommentMessage  = policy.MessageOf(Name, "replacedWordInComment")
 )
 
 // registeredRuleNames are every language's rule names, from internal/rule_names, read once, the names a file's name
@@ -116,63 +110,6 @@ func enterFile(context *rule.Context, file *ast.File) {
 	if !state.foreignFolder && !ast.IsGenerated(file) {
 		judgeFileName(context, file, filepath.Base(fileName))
 	}
-	judgeComments(context, file)
-}
-
-// judgeComments reports each replaced word read in comments (replaced_words.GoComments) where a comment's prose says
-// it, through the reading cohere-go/consistency-no-shouting reads a comment with: comment_text's group text, with the
-// masks of code, quotes and command lines (shouting.MaskCodeQuotesAndCommands) blanking what is quoted grammar, so
-// Loom's `loom-door-scan` in backticks says nothing. A parenthesized aside is still our prose and is read. Each finding
-// covers the prose token holding the replaced word, `doorName` whole.
-func judgeComments(context *rule.Context, file *ast.File) {
-	if len(file.Comments) == 0 || len(replaced_words.GoComments.Entries) == 0 {
-		return
-	}
-	var outputs map[*ast.CommentGroup]bool
-	marker := comment_text.GeneratedMarker(file)
-	for _, group := range file.Comments {
-		if !anyReadCommentHolds(group, marker) {
-			continue
-		}
-		// An example's output is whatever the example prints, read only once a group could say a word, since nearly
-		// none do.
-		if outputs == nil {
-			outputs = comment_text.ExampleOutputGroups(context.FileSet, file)
-		}
-		if outputs[group] {
-			continue
-		}
-		joined := comment_text.Join(group, marker)
-		masked := shouting.MaskCodeQuotesAndCommands(joined.Text)
-		for _, span := range joined.Spans {
-			for _, found := range replaced_words.GoComments.FindInProse(masked[span.Start:span.End]) {
-				start := span.Position(found.Offset)
-				context.Report(analysis.Diagnostic{
-					Pos:      start,
-					End:      start + token.Pos(len(found.Token)),
-					Category: replacedWordInCommentMessage.Id,
-					Message: replacedWordInCommentMessage.Render(map[string]string{
-						"word":    found.Entry.Word,
-						"name":    found.Token,
-						"message": found.Entry.Message,
-					}),
-				})
-			}
-		}
-	}
-}
-
-// anyReadCommentHolds is the gate asked of each read comment's own text before a group is joined and masked: whether
-// it holds a replaced word's letters where one could be found (replaced_words.Vocabulary.Holds), which nearly no
-// comment does. Joining keeps each comment's body whole, and masking only blanks, so a word the group's text says is a
-// word one comment's text holds.
-func anyReadCommentHolds(group *ast.CommentGroup, marker *ast.Comment) bool {
-	for _, comment := range group.List {
-		if comment_text.IsRead(comment, marker) && replaced_words.GoComments.Holds(comment.Text) {
-			return true
-		}
-	}
-	return false
 }
 
 // lookupIn is the rule's own question of a package's scope, which declared_ownership asks through it: of the judged

@@ -10,8 +10,7 @@
 // An entry marked whole-word is read as an abbreviation is, only as a whole word of the name, for a word whose
 // letters sit inside our ordinary words: `OrmAdapter`, `userOrm` and `UserOrm.ts` say orm, and `format`,
 // `platform`, `normalize` and `transformer` never do. An entry marked opening a word is found only where it opens one,
-// for a word our ordinary words end on: `door`, `doorway`, `doorName` and `DoorKeeper` say `door`, and `indoor`,
-// `outdoor` and `backdoor` never do.
+// for a word our ordinary words end on, as `indoor` and `backdoor` end on door's letters; no entry is marked so.
 //
 // A word of two or more capitals and nothing else is never read. It spells another system's constant, as
 // `GIT_NO_LAZY_FETCH` and `FETCH_HEAD` are git's, or an initialism, as file_name_words.Identifier keeps one whole.
@@ -57,21 +56,17 @@ type Entry struct {
 	// inside any word, as fetch is.
 	WholeWord bool `json:"wholeWord"`
 	// OpensWord says the word is found only where it opens a word of a name, as the whole word or the start of a longer
-	// one, for a word ordinary words end on, as `door` is in `indoor` and `backdoor`. Absent, it is false. An entry
-	// sets it or WholeWord, never both.
+	// one, for a word ordinary words end on, as `indoor` and `backdoor` end on door's letters. Absent, it is false, as
+	// it is in every entry the file holds. An entry sets it or WholeWord, never both.
 	OpensWord bool `json:"opensWord"`
 	// AllowedSegments are proper nouns holding the word, in policy/Abbreviations.json's shape and read as its are, and
 	// closing a word too (abbreviation.HoldsClosedAllowedSegment), against the name spelled as one identifier
-	// (file_name_words.Identifier): a name holding one is not read for this entry. `DoorDash` and `doorDash` keep
-	// `DoorDashApi`, `doorDashApi` and `DoorDashClient.ts` from saying `door`, and `DoorDashboard` still says it, since
-	// neither closes a word there.
+	// (file_name_words.Identifier): a name holding one is not read for this entry. For an entry of door, `DoorDash`
+	// and `doorDash` would keep `DoorDashApi`, `doorDashApi` and `DoorDashClient.ts` from saying it, and
+	// `DoorDashboard` would still say it, since neither closes a word there. No entry the file holds lists one.
 	AllowedSegments []abbreviation.AllowedSegment `json:"allowedSegments"`
 	// Languages are the languages whose rule reads the entry, at least one, each once.
 	Languages []Language `json:"languages"`
-	// InComments says each of those rules reads the word in a comment's prose too, not only in a name, for a word that
-	// names nothing but the retired idea in any sentence of ours, as `door` does. Absent, it is false: fetch in "fetch
-	// the file" is ordinary English, so a comment saying it says nothing.
-	InComments bool `json:"inComments"`
 }
 
 // Language is a language whose rule reads an entry, spelled as the file spells it.
@@ -107,13 +102,6 @@ var (
 	TypeScript = Policy.InLanguage(LanguageTypeScript)
 	Go         = Policy.InLanguage(LanguageGo)
 	Swift      = Policy.InLanguage(LanguageSwift)
-)
-
-// TypeScriptComments and GoComments are the entries each language's comment arm reads, those of its vocabulary read in
-// a comment's prose too (Entry.InComments).
-var (
-	TypeScriptComments = TypeScript.InComments()
-	GoComments         = Go.InComments()
 )
 
 func mustLoad(data []byte, abbreviations *abbreviation.Vocabulary) *Vocabulary {

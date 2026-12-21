@@ -1,17 +1,15 @@
 {
-    "why": "rw00: the control, a declared name opening on door, `doorName`, is reported once at its declaration in every language",
+    "why": "rw00: the control, a declared name holding fetch, `fetchName`, is reported once at its declaration in TypeScript, the one language an entry of policy/ReplacedWords.json names",
     "control": true,
     "expect": [
         {
-            "covers": "doorName",
+            "covers": "fetchName",
             "occurrence": 1
         }
     ],
     "options": {},
     "path": null,
     "languages": [
-        "typescript",
-        "go",
-        "swift"
+        "typescript"
     ]
 }

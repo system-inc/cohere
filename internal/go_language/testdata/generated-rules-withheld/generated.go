@@ -26,8 +26,6 @@ var cfg = "settings"
 
 var q = 2
 
-var doorName = "front"
-
 var banner = "a generated line that runs on past the standard limit of one hundred and twenty columns, as generators write" + cfg
 
 // NEVER edit this by hand.

@@ -132,11 +132,27 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 	}
 }
 
-// `door`, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
-// case; never where ordinary words end on its letters, never in capitals, and never in a name holding one of
-// DoorDash's spellings, its allowed segments.
+// openingVocabulary is a vocabulary of one opening entry with allowed segments, a shape no entry of
+// policy/ReplacedWords.json takes, so the reading of each stays proved against a word whose letters ordinary words end
+// on: door, which ends `indoor` and `backdoor`, with DoorDash's spellings as its allowed segments.
+func openingVocabulary(test *testing.T) *Vocabulary {
+	test.Helper()
+	const file = `{"replacedWords": [{"word": "door", "message": "Say.", "reason": "r", "opensWord": true, ` +
+		`"allowedSegments": [{"segment": "DoorDash", "reason": "r"}, {"segment": "doorDash", "reason": "r"}, ` +
+		`{"segment": "doordash", "reason": "r"}], "languages": ["TypeScript"]}]}`
+	vocabulary, loadError := Load([]byte(file), abbreviation.Policy)
+	if loadError != nil {
+		test.Fatalf("the opening vocabulary is refused: %v", loadError)
+	}
+	return vocabulary
+}
+
+// An opening entry is found where it opens a word of the name, whole or as the start of a longer word, in any case;
+// never where ordinary words end on its letters, never in capitals, and never in a name holding one of its allowed
+// segments.
 func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 	test.Parallel()
+	opening := openingVocabulary(test)
 	cases := []struct {
 		name string
 		word string
@@ -160,12 +176,9 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 		{"DoorDashboard", "Door"},
 		{"doordashboard", "doordashboard"},
 		{"doorDa", "door"},
-		// Doordash's spelling holds here but closes no word, so the name is no DoorDash's.
-		{"Doordashboard", "Doordashboard"},
-		{"ahraDoordashboard", "Doordashboard"},
 	}
 	for _, testCase := range cases {
-		finding, found := Policy.Find(testCase.name)
+		finding, found := opening.Find(testCase.name)
 		if !found {
 			test.Errorf("Find(%q) found nothing, want the word %q for door", testCase.name, testCase.word)
 			continue
@@ -177,7 +190,7 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 	}
 
 	for _, name := range []string{
-		// Ordinary words ending on `door`'s letters, or holding them inside.
+		// Ordinary words ending on door's letters, or holding them inside.
 		"indoor",
 		"indoors",
 		"outdoor",
@@ -195,10 +208,6 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 		"FinanceDoorDashByRestaurant",
 		"DoordashCookies",
 		"door_dash_orders",
-		// DoorDash with its first letter alone capitalized, as joining an account handle's words spells it.
-		"ahraDoordash",
-		"ahra_doordash",
-		"listDoordashOrders",
 		// Capitals spell another system's constant.
 		"DOOR",
 		"DOOR_SCAN",
@@ -206,7 +215,7 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 		"badOor",
 		"",
 	} {
-		if finding, found := Policy.Find(name); found {
+		if finding, found := opening.Find(name); found {
 			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
 		}
 	}
@@ -216,65 +225,66 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED", "orm",
-		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "userOrms", "isDrizzled", "door",
-		"doorway", "doorName", "DoorKeeper", "HTTPDoor", "front-door", "DOOR"} {
+		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "userOrms", "isDrizzled"} {
 		if !Policy.Holds(name) {
 			test.Errorf("Holds(%q) is false, though the name holds the letters", name)
 		}
 	}
-	// orm's letters inside a word are not orm, and `door`'s ending a word are not `door`, so the ordinary words holding
-	// them cost a rule no more than a name without them.
+	// orm's letters inside a word are not orm, so the ordinary words holding them cost a rule no more than a name
+	// without them.
 	for _, name := range []string{"request", "fetc", "etch", "", "format", "platform", "normalize", "transformer",
-		"performance", "forms", "platforms", "indoor", "outdoors", "backdoor", "Apeldoorn"} {
+		"performance", "forms", "platforms"} {
 		if Policy.Holds(name) {
 			test.Errorf("Holds(%q) is true, though the name lacks the letters", name)
 		}
 	}
+	// An opening entry's letters ending a word are not its word, so the ordinary words ending on them cost a rule no
+	// more either.
+	opening := openingVocabulary(test)
+	for _, name := range []string{"door", "doorway", "doorName", "DoorKeeper", "HTTPDoor", "front-door", "DOOR"} {
+		if !opening.Holds(name) {
+			test.Errorf("Holds(%q) is false, though the name holds the letters opening a word", name)
+		}
+	}
+	for _, name := range []string{"indoor", "outdoors", "backdoor", "Apeldoorn"} {
+		if opening.Holds(name) {
+			test.Errorf("Holds(%q) is true, though no word of the name opens on the letters", name)
+		}
+	}
 }
 
-// policy/ReplacedWords.json loads with fetch, orm, orms, drizzle and `door`, orm and orms alone read whole and `door`
-// alone opening a word, and no message calls its word an abbreviation.
+// policy/ReplacedWords.json loads with fetch, orm, orms and drizzle, orm and orms alone read whole, none read only
+// opening a word or listing an allowed segment, and no message calls its word an abbreviation. door is no entry, so
+// `doorName` is no finding (#k5aqqjd).
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
 	want := []struct {
 		word      string
 		wholeWord bool
-		opensWord bool
-	}{{"fetch", false, false}, {"orm", true, false}, {"orms", true, false}, {"drizzle", false, false},
-		{"door", false, true}}
+	}{{"fetch", false}, {"orm", true}, {"orms", true}, {"drizzle", false}}
 	if len(Policy.Entries) != len(want) {
 		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
 	for index, entry := range Policy.Entries {
-		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord ||
-			entry.OpensWord != want[index].opensWord {
-			test.Errorf("entry %d is %q, whole word %v, opening a word %v, want %q, whole word %v, opening a word %v",
-				index, entry.Word, entry.WholeWord, entry.OpensWord, want[index].word, want[index].wholeWord,
-				want[index].opensWord)
+		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord || entry.OpensWord ||
+			len(entry.AllowedSegments) > 0 {
+			test.Errorf("entry %d is %q, whole word %v, opening a word %v, %d allowed segments, want %q, whole word "+
+				"%v, opening no word and no allowed segment", index, entry.Word, entry.WholeWord, entry.OpensWord,
+				len(entry.AllowedSegments), want[index].word, want[index].wholeWord)
 		}
 		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
 		}
 	}
-	// `door` alone lists allowed segments, DoorDash's spellings.
-	for _, entry := range Policy.Entries {
-		want := []string(nil)
-		if entry.Word == "door" {
-			want = []string{"DoorDash", "doorDash", "Doordash", "doordash"}
-		}
-		var got []string
-		for _, allowed := range entry.AllowedSegments {
-			got = append(got, allowed.Segment)
-		}
-		if !slices.Equal(got, want) {
-			test.Errorf("%s's allowed segments are %q, want %q", entry.Word, got, want)
+	for _, name := range []string{"door", "doorName", "DoorKeeper", "doorway"} {
+		if finding, found := Policy.Find(name); found {
+			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
 		}
 	}
 }
 
 // Each language's vocabulary is the entries naming it, in the file's order: TypeScript reads every word, and Go and
-// Swift read `door` alone, since fetch, orm and drizzle name TypeScript code, so `fetchRemote` is no Go finding and
-// `doorName` is one in all three.
+// Swift read none, since fetch, orm and drizzle name TypeScript code, so `fetchRemote` is no Go finding.
 func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
 	test.Parallel()
 	for _, language := range []struct {
@@ -282,9 +292,9 @@ func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
 		vocabulary *Vocabulary
 		want       []string
 	}{
-		{"TypeScript", TypeScript, []string{"fetch", "orm", "orms", "drizzle", "door"}},
-		{"Go", Go, []string{"door"}},
-		{"Swift", Swift, []string{"door"}},
+		{"TypeScript", TypeScript, []string{"fetch", "orm", "orms", "drizzle"}},
+		{"Go", Go, nil},
+		{"Swift", Swift, nil},
 	} {
 		var got []string
 		for _, entry := range language.vocabulary.Entries {
@@ -293,64 +303,10 @@ func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
 		if !slices.Equal(got, language.want) {
 			test.Errorf("%s reads %q, want %q", language.name, got, language.want)
 		}
-		if _, found := language.vocabulary.Find("doorName"); !found {
-			test.Errorf("%s finds no door in doorName", language.name)
-		}
 		_, found := language.vocabulary.Find("fetchRemote")
 		if found != (language.name == "TypeScript") {
 			test.Errorf("%s finding fetch in fetchRemote is %v, want it only in TypeScript", language.name, found)
 		}
-	}
-}
-
-// `door` alone is read in comments, in every language that reads it, since fetch in a sentence is ordinary English and
-// orm and drizzle are libraries prose about migrations names.
-func TestOnlyTheOpeningEntryIsReadInComments(test *testing.T) {
-	test.Parallel()
-	for _, entry := range Policy.Entries {
-		if entry.InComments != (entry.Word == "door") {
-			test.Errorf("%s is read in comments: %v", entry.Word, entry.InComments)
-		}
-	}
-	for name, vocabulary := range map[string]*Vocabulary{"TypeScript": TypeScriptComments, "Go": GoComments} {
-		if len(vocabulary.Entries) != 1 || vocabulary.Entries[0].Word != "door" {
-			test.Errorf("%s's comment vocabulary holds %d entries, want door alone", name, len(vocabulary.Entries))
-		}
-	}
-}
-
-// A comment's prose is cut into tokens of letters, digits and underscores, each read as a name is, and each token
-// holding `door` is one finding, at its start and spelled as the text spells it. Words only holding `door`'s letters,
-// DoorDash's spellings, capitals and a word a hyphen joins to `door`'s letters stay quiet; a hyphen cuts tokens, so
-// `front-door` says `door` at `door`.
-func TestFindInProseReadsEachTokenAsAName(test *testing.T) {
-	test.Parallel()
-	const text = "Open the door, then doors and a Doorway; front-door, doorName and door_count too. " +
-		"Not indoor, outdoors, backdoor, DoorDash, DoorDash's, doorDashOrders, @ahra_doordash, DOOR_SCAN, DOOR " +
-		"or tandoori."
-	want := []struct {
-		token string
-		word  string
-	}{{"door", "door"}, {"doors", "doors"}, {"Doorway", "Doorway"}, {"door", "door"}, {"doorName", "door"},
-		{"door_count", "door"}}
-	found := GoComments.FindInProse(text)
-	if len(found) != len(want) {
-		test.Fatalf("FindInProse found %d tokens, want %d: %+v", len(found), len(want), found)
-	}
-	for index, each := range found {
-		if each.Token != want[index].token || each.Word != want[index].word || each.Entry.Word != "door" {
-			test.Errorf("finding %d is %q holding %q for %q, want %q holding %q", index, each.Token, each.Word,
-				each.Entry.Word, want[index].token, want[index].word)
-		}
-		if !strings.HasPrefix(text[each.Offset:], each.Token) {
-			test.Errorf("finding %d sits at %d, where the text reads %q", index, each.Offset,
-				text[each.Offset:min(len(text), each.Offset+len(each.Token))])
-		}
-	}
-	// fetch is read in names alone, so TypeScript's comment vocabulary says nothing of it.
-	const sentence = "fetch the file, refetch it, and the orm and drizzle docs"
-	if found := TypeScriptComments.FindInProse(sentence); len(found) != 0 {
-		test.Errorf("TypeScript's comment vocabulary found %+v in a sentence of fetch, orm and drizzle", found)
 	}
 }
 

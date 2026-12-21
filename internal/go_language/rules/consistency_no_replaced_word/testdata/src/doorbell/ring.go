@@ -1,4 +1,4 @@
-// The package's name, repeated in a second file, is judged at the first file's clause alone.
+// The package's name, repeated in a second file, says nothing here either.
 package doorbell
 
 const Rings = 2

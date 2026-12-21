@@ -4,16 +4,17 @@ import Foundation
  The words we have replaced, cohere's `policy/ReplacedWords.json`, the file the Go rules
  `nexus/consistency-no-replaced-word` and `cohere-go/consistency-no-replaced-word` embed, read through a port of
  `internal/text_rules/replaced_words` so the three engines judge one name alike (#qxtp574, the text rules family
- `replaced-word`). Only the entries naming Swift in their `languages` are kept: `door` is, and fetch, orm and drizzle
+ `replaced-word`). Only the entries naming Swift in their `languages` are kept, and none does: fetch, orm and drizzle
  name TypeScript code alone.
 
  A name is cut into words as Go's `file_name_words.WordsOf` cuts it, `FileNameWords`' cut, and the first of its words
  holding an entry's word is the finding, in the file's order: a whole-word entry only as a word itself, an opening entry
- only at a word's start, so `Doorway` says `door` and `indoor` does not, and any other entry inside a word. A word of two
- or more capitals and nothing else is passed over, another system's constant or an initialism. A name holding one of
- the entry's allowed segments, read against the name spelled as one identifier (`FileNameWords.identifier(of:)`) and
- closing a word (`AbbreviationVocabulary.holdsClosedAllowedSegment`), is not read for that entry, so `DoorDashClient`
- is DoorDash's and `DoorDashboard` still says `door`.
+ only at a word's start, so for an entry of door `Doorway` would say it and `indoor` would not, and any other entry
+ inside a word. A word of two or more capitals and nothing else is passed over, another system's constant or an
+ initialism. A name holding one of the entry's allowed segments, read against the name spelled as one identifier
+ (`FileNameWords.identifier(of:)`) and closing a word (`AbbreviationVocabulary.holdsClosedAllowedSegment`), is not
+ read for that entry, so with DoorDash listed under an entry of door, `DoorDashClient` would be DoorDash's and
+ `DoorDashboard` would still say door.
 
  The words are compiled in (`PolicyReplacedWords`, generated from the file), so a released cohere-swift carries them
  with no checkout. A test fails while the compiled-in copy and the file differ. A copy that would not load refuses the
@@ -29,8 +30,6 @@ public struct ReplacedWordVocabulary: Sendable {
         var wholeWord: Bool
         var opensWord: Bool
         var allowedSegments: [String]
-        /* Whether the word is read in a comment's prose too, Go's `InComments`. */
-        var inComments: Bool
     }
 
     /* A name's word holding a replaced word: the entry's word and message, and the name's own word, as it spells it. */
@@ -97,9 +96,7 @@ public struct ReplacedWordVocabulary: Sendable {
     private static func parseEntry(_ object: [String: Any], index: Int) throws -> Entry {
         try refuseUnknownKeys(
             in: object,
-            allowed: [
-                "word", "message", "reason", "wholeWord", "opensWord", "allowedSegments", "languages", "inComments",
-            ],
+            allowed: ["word", "message", "reason", "wholeWord", "opensWord", "allowedSegments", "languages"],
             context: "entry \(index)",
         )
         let word = object["word"] as? String ?? ""
@@ -159,7 +156,6 @@ public struct ReplacedWordVocabulary: Sendable {
             wholeWord: wholeWord,
             opensWord: opensWord,
             allowedSegments: allowedSegments,
-            inComments: object["inComments"] as? Bool ?? false,
         )
     }
 
@@ -210,55 +206,6 @@ public struct ReplacedWordVocabulary: Sendable {
             }
         }
         return nil
-    }
-
-    /* The entries read in a comment's prose too, in their order, the vocabulary the rule's comment arm reads: Go's `InComments`. */
-    var inComments: ReplacedWordVocabulary {
-        var vocabulary = ReplacedWordVocabulary()
-        vocabulary.entries = entries.filter(\.inComments)
-        return vocabulary
-    }
-
-    /*
-     Each replaced word in a comment's prose, its text masked first so code and quotes are blanked, one finding for each
-     token holding one, with where the token starts and its length: Go's `FindInProse`. A token is a run of ASCII
-     letters, digits and underscores, so `front-door` is two tokens and `DoorDash's` reads as `DoorDash`, and each
-     is read as a name is.
-     */
-    func findInProse(_ masked: [UInt8]) -> [(finding: Finding, offset: Int, length: Int)] {
-        var findings: [(finding: Finding, offset: Int, length: Int)] = []
-        var start: Int?
-        for index in 0...masked.count {
-            if index < masked.count, Self.isTokenCharacter(masked[index]) {
-                start = start ?? index
-                continue
-            }
-            guard let tokenStart = start else { continue }
-            start = nil
-            let token = Array(masked[tokenStart..<index])
-            guard mayHold(token) else { continue }
-            let parts = ConsistencyRequireSeparatedFolderWords.parts(of: token)
-            if let found = find(inWords: parts.map { String(decoding: token[$0], as: UTF8.self) }) {
-                findings.append((found, tokenStart, token.count))
-            }
-        }
-        return findings
-    }
-
-    /* Whether bytes hold any entry's word in either case, the cheap question asked before a token or a text is cut into words. */
-    func mayHold(_ bytes: [UInt8]) -> Bool {
-        guard !entries.isEmpty, bytes.count >= 2 else { return false }
-        let lowered = bytes.map { AbbreviationVocabulary.isUppercase($0) ? $0 + 32 : $0 }
-        return entries.contains { entry in
-            let word = Array(entry.word.utf8)
-            return lowered.count >= word.count
-                && (0...(lowered.count - word.count)).contains { lowered[$0..<($0 + word.count)].elementsEqual(word) }
-        }
-    }
-
-    /* Whether a byte continues a prose token: an ASCII letter, a digit or an underscore. */
-    static func isTokenCharacter(_ byte: UInt8) -> Bool {
-        AbbreviationVocabulary.isLetter(byte) || AbbreviationVocabulary.isDigit(byte) || byte == UInt8(ascii: "_")
     }
 
     /* Whether a word is two or more ASCII capitals and nothing else, the spelling of another system's constant or of an initialism. */

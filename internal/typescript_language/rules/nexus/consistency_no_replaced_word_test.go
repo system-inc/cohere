@@ -510,57 +510,23 @@ func TestConsistencyNoReplacedWordLiteralMessageSaysWhatToWrite(test *testing.T)
 	}
 }
 
-// `door` is read only where it opens a word: a name, a literal type we declare and a file's name holding `door` whole
-// or opening a longer word are reported, with `door`'s own message naming capability and adapter, and the ordinary
-// words ending on its letters, a word in capitals, DoorDash's name and Loom's own grammar in a string are left alone.
-func TestConsistencyNoReplacedWordReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
+// door is an ordinary word of ours, in a name and in a comment alike, so no entry of policy/ReplacedWords.json holds
+// it: overusing a word is the writing skill's to teach, never a rule's to refuse (#k5aqqjd). A name opening on it, a
+// literal type, a file named on it and a comment saying it each read clean.
+func TestConsistencyNoReplacedWordLeavesDoorAlone(test *testing.T) {
 	test.Parallel()
-	reportedCases := []struct {
-		name   string
-		source string
-		want   []string
-	}{
-		{"door whole", `export const door = 1;`, []string{"door"}},
-		{"its plural", `export const doors = 1;`, []string{"doors"}},
-		{"a word it opens", `export const doorway = 1;`, []string{"doorway"}},
-		{"a name's first word", `export function doorName(): void {}`, []string{"doorName"}},
-		{"a type's first word", `export interface DoorKeeper { open: boolean }`, []string{"DoorKeeper"}},
-		{"a middle word", `export function stewardDoorAt(): void {}`, []string{"stewardDoorAt"}},
-		{"a class", `export class Door {}`, []string{"Door"}},
-		{"a literal type", `export type OutcomeType = 'Door' | 'None';`, []string{"'Door'"}},
-		// DoorDash's spelling holds there, but closes no word, so the name is no DoorDash's.
-		{"DoorDashboard", `export const DoorDashboard = 1;`, []string{"DoorDashboard"}},
-		{"Doordashboard", `export const ahraDoordashboard = 1;`, []string{"ahraDoordashboard"}},
-	}
-	for _, testCase := range reportedCases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			if got := replacedWordReports(test, "subject.ts", testCase.source); !slices.Equal(got, testCase.want) {
-				test.Errorf("reported %q, want %q", got, testCase.want)
-			}
-		})
-	}
-
-	cleanCases := []struct {
+	cases := []struct {
 		name   string
 		source string
 	}{
-		{"indoor", `export const indoor = 1;`},
-		{"outdoor", `export const outdoorSeats = 1;`},
-		{"backdoor", `export const backdoor = 1;`},
-		{"a constant in capitals", `export const DOOR_SCAN = 1;`},
-		// DoorDash is another system's name, read whole in each spelling `door`'s allowed segments list.
-		{"DoorDash's name", `export interface DoorDashOrderInterface { doordashLink: string }`},
-		{"DoorDash's name opening a name", `export const doorDashApi = 1; export class DoorDashApi {}`},
-		{"DoorDash's name capitalized once", `export const ahraDoordash = 1; export const ahra_doordash = 2;`},
-		{"DoorDash's name as a literal type", `export type KeyType = 'DoordashCookies' | 'DoorDashByRestaurant';`},
-		// Loom's own grammar, until Loom renames it, is a string value or a quoted key no identifier could spell.
-		{"Loom's scan command as a value", `export const scanCommand = 'loom-door-scan';`},
-		{"Loom's scan line as a value", `export const scanLinePrefix = 'door-scan 1 text - - ';`},
-		{"Loom's scan command as a quoted key", `export const scans = { 'loom-door-scan': 1 };`},
-		{"Loom's scan line as text a person reads", `export type ScanLineType = 'door-scan 1 text';`},
+		{"a name opening on it", `export function doorName(): void {}`},
+		{"a class", `export class Door {}`},
+		{"a type opening on it", `export interface DoorKeeper { open: boolean }`},
+		{"a literal type", `export type OutcomeType = 'Door' | 'None';`},
+		{"a line comment", "// Opens the door adapter.\nexport const value = 1;"},
+		{"a block comment", "/** Walks through doorName, then the doors. */\nexport const value = 1;"},
 	}
-	for _, testCase := range cleanCases {
+	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			if got := replacedWordReports(test, "subject.ts", testCase.source); len(got) != 0 {
@@ -568,134 +534,15 @@ func TestConsistencyNoReplacedWordReadsAnOpeningEntryOnlyWhereItOpensAWord(test 
 			}
 		})
 	}
-
-	test.Run("the message", func(test *testing.T) {
+	test.Run("a file named on it", func(test *testing.T) {
 		test.Parallel()
-		result := rule_testing.RunTypedFiles(
+		result := rule_testing.RunWithOptions(
 			test,
 			ConsistencyNoReplacedWord,
-			replacedWordFixture("subject.ts", `export const doorName = 1;`),
-			"subject.ts",
+			"/project/source/DoorKeeper.ts",
+			"export const Value = 1;\n",
+			consistencyNoFileNameAtProject,
 		)
-		rule_testing.ExpectFindings(test, result, "replacedWordInName")
-		want := `Identifier "doorName" says "door", a word we have replaced. Say what it is: what callers call ` +
-			`is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. ` +
-			`door is a metaphor we retired.`
-		if got := result.Diagnostics[0].Message.Description; got != want {
-			test.Errorf("message = %q, want %q", got, want)
-		}
-	})
-
-	for _, fileName := range []string{
-		"/project/source/DoorKeeper.ts",
-		"/project/source/door-scan.ts",
-		"/project/source/Doorways.ts",
-		"/project/source/StewardDoor.test.ts",
-		"/project/source/DoorDashboard.ts",
-	} {
-		test.Run(fileName, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunWithOptions(
-				test,
-				ConsistencyNoReplacedWord,
-				fileName,
-				"export const Value = 1;\n",
-				consistencyNoFileNameAtProject,
-			)
-			rule_testing.ExpectFindings(test, result, "replacedWordInFileName")
-			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, `says "door"`) {
-				test.Errorf("message = %q, want it to name door", got)
-			}
-		})
-	}
-	for _, fileName := range []string{
-		"/project/source/IndoorMap.ts",
-		"/project/source/outdoor-seats.ts",
-		"/project/source/BackdoorCheck.ts",
-		"/project/source/DOOR_SCAN.ts",
-		"/project/source/DoorDashClient.ts",
-	} {
-		test.Run(fileName, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunWithOptions(
-				test,
-				ConsistencyNoReplacedWord,
-				fileName,
-				"export const Value = 1;\n",
-				consistencyNoFileNameAtProject,
-			)
-			rule_testing.ExpectClean(test, result)
-		})
-	}
-}
-
-// `door` is read in a comment's prose too, through the comment reading nexus/consistency-no-shouting reads: a `//` run
-// and a block comment are each one text, each token holding `door` is reported where it stands, and a parenthesized
-// aside is still prose. Backticks, quotes, a fenced block and a command line are quoted grammar, and a word only
-// holding `door`'s letters, DoorDash's name and capitals stay quiet. fetch, orm and drizzle are read in names alone.
-func TestConsistencyNoReplacedWordReadsCommentProse(test *testing.T) {
-	test.Parallel()
-	reportedCases := []struct {
-		name   string
-		source string
-		want   []string
-	}{
-		{"a line comment", "// Opens the door adapter.\nexport const value = 1;", []string{"door"}},
-		{
-			"a run of line comments",
-			"// Tries both doors, front-door first,\n// then a Doorway.\nexport const value = 1;",
-			[]string{"doors", "door", "Doorway"},
-		},
-		{"a block comment", "/** Walks through doorName. */\nexport const value = 1;", []string{"doorName"}},
-		{"an aside", "// Keeps the aside (the door stays shut).\nexport const value = 1;", []string{"door"}},
-		{"a trailing comment", "export const value = 1; // the door\n", []string{"door"}},
-	}
-	for _, testCase := range reportedCases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			if got := replacedWordReports(test, "subject.ts", testCase.source); !slices.Equal(got, testCase.want) {
-				test.Errorf("reported %q, want %q", got, testCase.want)
-			}
-		})
-	}
-
-	cleanCases := []struct {
-		name   string
-		source string
-	}{
-		{"backticks", "// Runs Loom's `loom-door-scan` and `door`.\nexport const value = 1;"},
-		{"double quotes", "// Reads \"door-scan 1 text\" lines.\nexport const value = 1;"},
-		{"single quotes", "// Matches the 'door' key.\nexport const value = 1;"},
-		{"a fenced block", "/**\n * ```\n * open(door)\n * ```\n */\nexport const value = 1;"},
-		{"a command line", "// git commit -m door\nexport const value = 1;"},
-		{"ordinary words", "// Indoor, outdoors and a backdoor.\nexport const value = 1;"},
-		{"a brand", "// DoorDash's orders, the DoorDashClient and @ahra_doordash.\nexport const value = 1;"},
-		{"capitals", "// The DOOR_SCAN key.\nexport const value = 1;"},
-		{"fetch in a sentence", "// Fetch the file, then the orm and drizzle docs.\nexport const value = 1;"},
-	}
-	for _, testCase := range cleanCases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			if got := replacedWordReports(test, "subject.ts", testCase.source); len(got) != 0 {
-				test.Errorf("reported %q, want nothing", got)
-			}
-		})
-	}
-
-	test.Run("the message", func(test *testing.T) {
-		test.Parallel()
-		result := rule_testing.RunTypedFiles(
-			test,
-			ConsistencyNoReplacedWord,
-			replacedWordFixture("subject.ts", "// Opens the door.\nexport const value = 1;"),
-			"subject.ts",
-		)
-		rule_testing.ExpectFindings(test, result, "replacedWordInComment")
-		want := `The comment's "door" says "door", a word we have replaced. Say what it is: what callers call ` +
-			`is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter ` +
-			`is. door is a metaphor we retired. Another system's own spelling goes in backticks.`
-		if got := result.Diagnostics[0].Message.Description; got != want {
-			test.Errorf("message = %q, want %q", got, want)
-		}
+		rule_testing.ExpectClean(test, result)
 	})
 }

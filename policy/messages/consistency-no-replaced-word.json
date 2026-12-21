@@ -11,9 +11,6 @@
         "replacedWordInFileName": {
             "text": "File name \"{{fileName}}\" says \"{{word}}\", a word we have replaced. {{message}}"
         },
-        "replacedWordInComment": {
-            "text": "The comment's \"{{name}}\" says \"{{word}}\", a word we have replaced. {{message}} Another system's own spelling goes in backticks."
-        },
         "replacedWordInLiteral": {
             "text": "The string literal type `'{{value}}'` says \"{{word}}\", a word we have replaced. {{message}}",
             "languages": ["TypeScript"]

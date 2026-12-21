@@ -1,1 +1,1 @@
-export const doorName = 'front'
+export const fetchName = 'front'

@@ -100,63 +100,6 @@ func (vocabulary *Vocabulary) FindInWords(words []string) (Finding, bool) {
 	return Finding{}, false
 }
 
-// InComments is the vocabulary's entries read in a comment's prose too (Entry.InComments), in their order, the
-// vocabulary a rule's comment arm reads.
-func (vocabulary *Vocabulary) InComments() *Vocabulary {
-	inComments := &Vocabulary{}
-	for _, entry := range vocabulary.Entries {
-		if entry.InComments {
-			inComments.Entries = append(inComments.Entries, entry)
-		}
-	}
-	return inComments
-}
-
-// ProseFinding is a replaced word in a comment's prose: the finding, and the prose token holding it, as the text spells
-// it and where it starts there, so a finding covers `doorName` whole as a name's finding covers the name.
-type ProseFinding struct {
-	Finding
-	Token  string
-	Offset int
-}
-
-// FindInProse is each replaced word in a comment's prose, text masked first so code and quotes are blanked, one
-// finding for each token holding one, in the text's order. A token is a run of ASCII letters, digits and underscores,
-// the shape a name takes in a sentence, so `front-door` is two tokens and `DoorDash's` reads as `DoorDash`. Each
-// token is read as Find reads a name: an opening entry only where it opens a word, an allowed segment against the
-// token's identifier spelling, and a word in capitals passed over, so `indoor`, `DoorDashClient` and `DOOR` say
-// nothing and `doors` and `Doorway` say `door`.
-func (vocabulary *Vocabulary) FindInProse(text string) []ProseFinding {
-	var findings []ProseFinding
-	start := -1
-	for index := 0; index <= len(text); index++ {
-		if index < len(text) && isTokenCharacter(text[index]) {
-			if start < 0 {
-				start = index
-			}
-			continue
-		}
-		if start < 0 {
-			continue
-		}
-		token := text[start:index]
-		tokenStart := start
-		start = -1
-		if !vocabulary.Holds(token) {
-			continue
-		}
-		if finding, found := vocabulary.FindInWords(file_name_words.WordsOf(token)); found {
-			findings = append(findings, ProseFinding{Finding: finding, Token: token, Offset: tokenStart})
-		}
-	}
-	return findings
-}
-
-// isTokenCharacter reports whether a character continues a prose token: an ASCII letter, a digit or an underscore.
-func isTokenCharacter(character byte) bool {
-	return isLetter(character) || ('0' <= character && character <= '9') || character == '_'
-}
-
 // allowsSegment reports whether a name, spelled as one identifier (file_name_words.Identifier), holds one of the
 // entry's allowed segments, read as policy/Abbreviations.json's are and closing a word too
 // (abbreviation.HoldsClosedAllowedSegment), so `DoorDashboard` holds none. The identifier spelling is the one the

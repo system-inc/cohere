@@ -1,4 +1,4 @@
-// A package's own name is judged once, at the clause of its first file.
-package doorbell // want `^Identifier "doorbell" says "door", a word we have replaced\.`
+// A package named on door says nothing, at the clause of its first file or any other.
+package doorbell
 
 const Chimes = 1

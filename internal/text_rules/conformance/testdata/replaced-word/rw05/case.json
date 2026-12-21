@@ -1,10 +1,6 @@
 {
-    "why": "rw05: a file named on door, `DoorBell`, says door, reported once at the file's start in every language",
-    "expect": [
-        {
-            "fileStart": true
-        }
-    ],
+    "why": "rw05: a file named on door, `DoorBell`, says nothing in any language",
+    "expect": [],
     "options": {},
     "path": "DoorBell",
     "languages": [

@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "8d3ee4dabe4046992697e0af2bf692d87d5aa996985d637bd1fe407540383bd5"
+    static let sourceDigest = "37a7f2909b3294c81e093b52b29e958d7ad4893f69f29dcac75173607ac03cf2"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -37,7 +37,6 @@ enum RuleMessages {
         "ConsistencyNoLabel.label",
         "ConsistencyNoPrint.consistencyNoConsole",
         "ConsistencyNoPropertyAlias.noPropertyAlias",
-        "ConsistencyNoReplacedWord.replacedWordInComment",
         "ConsistencyNoReplacedWord.replacedWordInFileName",
         "ConsistencyNoReplacedWord.replacedWordInName",
         "ConsistencyNoShouting.shoutingInComment",
@@ -334,14 +333,6 @@ enum RuleMessages {
 
     /* cohere-swift/consistency-no-replaced-word */
     enum ConsistencyNoReplacedWord {
-        static func replacedWordInComment(name: String, word: String, message: String) -> Message {
-            Message(
-                id: "replacedWordInComment",
-                text:
-                    #"The comment's "\#(name)" says "\#(word)", a word we have replaced. \#(message) Another system's own spelling goes in backticks."#,
-            )
-        }
-
         static func replacedWordInFileName(fileName: String, word: String, message: String) -> Message {
             Message(
                 id: "replacedWordInFileName",

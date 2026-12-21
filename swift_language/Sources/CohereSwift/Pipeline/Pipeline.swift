@@ -212,7 +212,7 @@ public struct Pipeline {
                 )
             }
         }
-        /* The replaced-word rule's words, by the same reasoning: with none, a `doorName` would read as clean. */
+        /* The replaced-word rule's words, by the same reasoning: with none, a name holding a replaced word would read as clean. */
         var replacedWords = ReplacedWordVocabulary()
         if configuration.severity(of: ConsistencyNoReplacedWord.ruleName) != .off
             && (options.proposeFixes || options.runLint)
