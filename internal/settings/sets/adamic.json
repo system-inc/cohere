@@ -30,6 +30,7 @@
         "adamic/no-mark-construction": "error",
         "adamic/no-optional-widening": "error",
         "adamic/no-private-state-clone": "error",
+        "adamic/no-prototype-member-copy": "error",
         "adamic/no-type-predicate": "error",
         "adamic/no-unchecked-cast": "error",
         "adamic/no-value-class-key": "error",
