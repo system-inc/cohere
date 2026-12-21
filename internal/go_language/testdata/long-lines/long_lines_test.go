@@ -2,7 +2,7 @@ package longlines
 
 import "fmt"
 
-// ExampleDescribe prints one delivery, as a courier reads it out at the door.
+// ExampleDescribe prints one delivery, as a courier reads it out at the gate.
 func ExampleDescribe() {
 	description := Describe("Ada Lovelace", "Grace Hopper", "the cottage at the end of Long Meadow Lane", "Little Wittering", "Tuesday")
 	// Ignored: an Example writes to the output go test compares with its Output comment, and nowhere else.

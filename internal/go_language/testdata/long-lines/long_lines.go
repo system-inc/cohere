@@ -20,7 +20,7 @@ func Greeting(name string, city string) string {
 	return "good morning, " + name + ", and welcome to the depot's " + "own courier service in " + city + ", have a nice day"
 }
 
-// Notices are what a courier reads out at the door.
+// Notices are what a courier reads out at the gate.
 var Notices = []string{
 	"the parcel is fragile, so carry it upright and set it down gently on a flat surface", // read this one out first, please
 }

@@ -5,7 +5,7 @@ import (
 	_ "unsafe"
 )
 
-// door's letters end these words, or sit inside them, so none says door.
+// `door`'s letters end these words, or sit inside them, so none says `door`.
 const indoor = 1
 
 var outdoors, backdoor, trapdoor = 2, 3, 4
@@ -16,6 +16,7 @@ type Apeldoorn struct{}
 type DoorDashClient struct {
 	doorDashOrders []string
 	doordashLink   string
+	ahraDoordash   string
 }
 
 func FinanceDoorDashByRestaurant(client DoorDashClient) int {

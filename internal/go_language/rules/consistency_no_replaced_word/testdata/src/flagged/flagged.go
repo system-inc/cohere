@@ -1,6 +1,6 @@
 package flagged
 
-// door opens each word below, whole or as the start of a longer word, so each says door.
+// `door` opens each word below, whole or as the start of a longer word, so each says `door`.
 
 const DoorLimit = 2 // want `^Identifier "DoorLimit" says "door", a word we have replaced\. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is\. door is a metaphor we retired\.$`
 
