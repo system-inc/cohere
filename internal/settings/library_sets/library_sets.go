@@ -82,6 +82,9 @@ var Libraries = []Library{
 		SetFile:            "system-inc/base-library.json",
 		Name:               "Base",
 		RepresentativeFile: "source/foundation/module/BaseModule.ts",
+		// api-phi-health's libraries/base/Cohere.ts, which says Base's departures and the folders the time redo has
+		// cleared (#c8hbhd2).
+		OwnSettingsFile: "Cohere.ts",
 		Consumers: []Consumer{
 			{Chain: baseChain, Mappings: []Mapping{
 				// "@base/*": ["../../libraries/base/*"]
@@ -377,40 +380,44 @@ type Off struct {
 	Reason    string
 }
 
-// everyLibrarySet is every library set by `extends` name, for an Off every library holds.
-var everyLibrarySet = librarySetNames(Libraries)
+// librariesWithoutSettingsFile is every library set by `extends` name whose library keeps no settings file of its own,
+// for an Off every such library holds. A library that keeps one says the same debt in it (Library.OwnSettingsFile).
+var librariesWithoutSettingsFile = librarySetNamesWithoutSettingsFile(Libraries)
 
-// librarySetNames are the libraries' sets by `extends` name, in order.
-func librarySetNames(libraries []Library) []string {
+// librarySetNamesWithoutSettingsFile are the sets, by `extends` name and in order, of the libraries that keep no
+// settings file of their own.
+func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
 	names := make([]string, 0, len(libraries))
 	for _, library := range libraries {
-		names = append(names, library.SetName())
+		if library.OwnSettingsFile == "" {
+			names = append(names, library.SetName())
+		}
 	}
 	return names
 }
 
 // libraryDebt closes the reason of each Off the time redo lifts.
 const libraryDebt = " #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the " +
-	"debt is said here; consumers have it on and say their own debt in their Cohere.ts."
+	"debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
 
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
 	{
 		Rule:      "nexus/correctness-no-date",
-		Libraries: everyLibrarySet,
+		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind " +
 			"Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae)." +
 			libraryDebt,
 	},
 	{
 		Rule:      "nexus/correctness-no-instant-operator",
-		Libraries: everyLibrarySet,
+		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two " +
 			"instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 	{
 		Rule:      "nexus/correctness-no-unitless-instant-number",
-		Libraries: everyLibrarySet,
+		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto " +
 			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
@@ -434,7 +441,7 @@ var Offs = []Off{
 	},
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
-		Libraries: everyLibrarySet,
+		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to " +
 			"questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy " +
 			"turns it on here once the library reads 0. The library keeps no settings file, so the debt is said " +
@@ -442,7 +449,7 @@ var Offs = []Off{
 	},
 	{
 		Rule:      "nexus/consistency-require-schema-field-by-reference",
-		Libraries: everyLibrarySet,
+		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and " +
 			"forms to fields taken by reference from their entity or a named home. #m38k0rn turns it on here once " +
 			"the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it " +

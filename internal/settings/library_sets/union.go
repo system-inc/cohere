@@ -592,12 +592,18 @@ func declaredOns(library Library, union map[string]ruling, ons []On) ([]string, 
 }
 
 // declaredOffs is the reason for each rule an Offs row turns off in library's set. An off of a rule the union does
-// not turn on would decide nothing, so it fails the generator by name.
+// not turn on would decide nothing, and an off in the set of a library that keeps its own settings file would turn a
+// rule off that the file says its debt for, so either fails the generator by name.
 func declaredOffs(library Library, union map[string]ruling, offs []Off) (map[string]string, error) {
 	reasons := map[string]string{}
 	for _, off := range offs {
 		if !slices.Contains(off.Libraries, library.SetName()) {
 			continue
+		}
+		if library.OwnSettingsFile != "" {
+			return nil, fmt.Errorf("library_sets: %s: the off of %s names %s, which keeps its own %s: it says its "+
+				"debt there, so its set holds every rule of the union", library.SetFile, off.Rule, library.Name,
+				library.OwnSettingsFile)
 		}
 		if _, on := union[off.Rule]; !on {
 			return nil, fmt.Errorf("library_sets: %s: the off of %s names a rule the set does not turn on",

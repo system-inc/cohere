@@ -13,6 +13,10 @@ type Library struct {
 	Name               string
 	RepresentativeFile string
 	Consumers          []Consumer
+	// OwnSettingsFile is the settings file the library's own root keeps, `Cohere.ts`, or empty when it keeps none. A
+	// library that keeps one says its own debt there, as a consumer does, so its set holds every rule of the union and
+	// no Offs row may name it: an off copied into its set would turn the rule off where its own file holds it on.
+	OwnSettingsFile string
 }
 
 // SetName is the library set's name as `extends` names it: `cohere:system-inc/nexus`.
