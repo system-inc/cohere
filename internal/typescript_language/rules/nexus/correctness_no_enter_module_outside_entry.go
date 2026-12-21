@@ -40,8 +40,12 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 // `enterEnvironment` from `@nexus/source/environment/Environment`, known by the symbol the checker resolves the call
 // to, anywhere the module's load runs it, inside a top-level `if` among them, and not in a function it defines. That
 // covers Nexus's own, EnterNodeEnvironment, EnterCloudflareWorkerEnvironment, EnterWebBrowserEnvironment and
-// EnterTestEnvironment, and Structure's EnterProject modules alike. EnterBuildEnvironment enters nothing until a build
-// aliases it, so it is no Enter module here.
+// EnterTestEnvironment, and Structure's EnterProject modules alike.
+//
+// One more is an Enter module by its mapped identity: `@nexus/source/environment/EnterBuildEnvironment`, the module
+// nexus/correctness-require-environment-entered-first has every Next entry import, found by the name the program's
+// `paths` map as that rule's gate finds it. It enters nothing on its own, and every bundle aliases it to an Enter
+// module for the bundle's world, so a module importing it enters that world as it loads.
 //
 // # Who may import one
 //
@@ -58,6 +62,12 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 //
 // A program's main that is also imported for its functions, `if (Process.isEntryPoint(import.meta.url))` beside its
 // exports, is no entry by any of these, and is reported: whatever imports it for a function enters an environment.
+//
+// # A known gap
+//
+// module_roots spares `middleware.ts`, `proxy.ts` and the other project entries by name wherever they sit, so a module
+// deep in the tree named like one may import an Enter module unreported. Telling them by where they sit, as
+// next_js.ProjectEntryAt does, would close it, at the cost of a second reading of which files module_roots knows.
 //
 // An import that binds a name, a re-export and `import()` are not judged: an Enter module exports nothing, so a side
 // effect is the only reason to import one.
@@ -115,7 +125,8 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 				continue
 			}
 			target := program.GetSourceFileForResolvedModule(resolved.ResolvedFileName)
-			if target != nil && target != sourceFile && enters(ruleContext.TypeChecker, entering, target) {
+			if target != nil && target != sourceFile &&
+				(enters(ruleContext.TypeChecker, entering, target) || isBuildEnterModule(program, target)) {
 				entered = append(entered, statement)
 			}
 		}
@@ -148,7 +159,15 @@ func enterModuleOutsideEntryMayEnter(
 	if root, _ := module_roots.Build(ruleContext.ProjectRoot(), nil).IsRoot(sourceFile.FileName().AsString()); root {
 		return true
 	}
-	return enters(ruleContext.TypeChecker, entering, sourceFile)
+	return enters(ruleContext.TypeChecker, entering, sourceFile) || isBuildEnterModule(ruleContext.Program, sourceFile)
+}
+
+// isBuildEnterModule says whether a file is one the program's `paths` map EnterBuildEnvironment's name to, the module
+// every bundle aliases to an Enter module, told by the same identity
+// nexus/correctness-require-environment-entered-first gates on.
+func isBuildEnterModule(program rule.Program, file *ast.SourceFile) bool {
+	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), enterBuildEnvironmentModule)
+	return mapped_module.IsFile(modulePaths, program.UseCaseSensitiveFileNames(), file.FileName().AsString())
 }
 
 // enters says whether a module's load calls the entering function: a call at its top level, in any statement or

@@ -77,7 +77,10 @@ var environmentEnteredFirstTexts = map[string]policy.MessageHandle{
 //
 // The file's first statement that loads a module, an import declaration, a re-export from a module or an
 // `import x = require(...)`, after any directive prologue and comments, is a side-effect import, one that binds
-// nothing, of the entry's Enter module:
+// nothing, of the entry's Enter module. A declaration the compiler erases loads nothing, so it is never the first:
+// `import type`, `export type ... from`, and one naming only bindings marked `type`, unless the program sets
+// `verbatimModuleSyntax`, which keeps that last one as a load, read as nexus/correctness-no-load-time-work reads
+// them (noLoadTimeWorkErases). The entry's Enter module is:
 //
 //   - a Next entry imports `@nexus/source/environment/EnterBuildEnvironment`. `instrumentation-client` may import
 //     `@nexus/source/environment/EnterWebBrowserEnvironment` instead, the world its bundle always runs in. Middleware
@@ -87,9 +90,9 @@ var environmentEnteredFirstTexts = map[string]policy.MessageHandle{
 //   - a Worker's main imports `@nexus/source/environment/EnterCloudflareWorkerEnvironment`.
 //
 // The import is told by the name it's written with, not by the file it resolves to, since the build aliases
-// EnterBuildEnvironment by that name, and a relative path to the same file is never aliased. A type-only import counts
-// as a statement before it: first is the one position that needs no argument and stays right as the file grows, which
-// is what EnterNodeEnvironment.ts's header tells a Node entry.
+// EnterBuildEnvironment by that name, and a relative path to the same file is never aliased. First, rather than
+// anywhere, is the one position that needs no argument and stays right as the file grows, which is what
+// EnterNodeEnvironment.ts's header tells a Node entry.
 //
 // # The fix
 //
@@ -140,7 +143,7 @@ func judgeEnvironmentEnteredFirst(
 	entry environmentEnteredFirstEntry,
 ) {
 	sourceFile := ruleContext.SourceFile
-	first := firstModuleLoad(sourceFile)
+	first := firstModuleLoad(sourceFile, ruleContext.Program.Options().VerbatimModuleSyntax.IsTrue())
 	if first != nil && slices.Contains(entry.accepted, bareImportModule(first)) {
 		return
 	}
@@ -186,19 +189,23 @@ func entryEnterFix(ruleContext rule.Context, first *ast.Node, module string) (ru
 }
 
 // firstModuleLoad is the file's first top-level statement that loads a module, in the order a module's requests are
-// evaluated: an import declaration, type-only among them, a re-export from a module, or an
-// `import x = require(...)`. Nil for a file that loads none.
-func firstModuleLoad(sourceFile *ast.SourceFile) *ast.Node {
+// evaluated: an import declaration, a re-export from a module, or an `import x = require(...)`, each but one the
+// compiler erases (noLoadTimeWorkErases), verbatim being the program's `verbatimModuleSyntax`. Nil for a file that
+// loads none.
+func firstModuleLoad(sourceFile *ast.SourceFile, verbatim bool) *ast.Node {
 	for _, statement := range sourceFile.Statements.Nodes {
 		switch statement.Kind {
 		case ast.KindImportDeclaration:
-			return statement
+			if !noLoadTimeWorkErases(statement, verbatim) {
+				return statement
+			}
 		case ast.KindExportDeclaration:
-			if statement.AsExportDeclaration().ModuleSpecifier != nil {
+			if statement.AsExportDeclaration().ModuleSpecifier != nil && !noLoadTimeWorkErases(statement, verbatim) {
 				return statement
 			}
 		case ast.KindImportEqualsDeclaration:
-			if statement.AsImportEqualsDeclaration().ModuleReference.Kind == ast.KindExternalModuleReference {
+			if statement.AsImportEqualsDeclaration().ModuleReference.Kind == ast.KindExternalModuleReference &&
+				!statement.IsTypeOnly() {
 				return statement
 			}
 		}

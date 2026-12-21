@@ -3,6 +3,7 @@ package nexus
 import (
 	"crypto/sha256"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/javascript"
@@ -41,6 +42,12 @@ const environmentEnteredFirstTsconfig = `{
 	"include": ["**/*.ts", "**/*.tsx"]
 }`
 
+// environmentEnteredFirstVerbatimTsconfig is the same project under `verbatimModuleSyntax`, which keeps an import
+// naming only bindings marked `type` as a load.
+var environmentEnteredFirstVerbatimTsconfig = strings.Replace(environmentEnteredFirstTsconfig, `"strict": true,`,
+	`"strict": true,
+		"verbatimModuleSyntax": true,`, 1)
+
 // The lines a case's source is written from: each Enter module's import as an entry writes it, and an import of
 // Structure's.
 const (
@@ -49,6 +56,8 @@ const (
 	entryEnterWebBrowser       = "import '@nexus/source/environment/EnterWebBrowserEnvironment';\n"
 	entryStructureImport       = "import { RootLayout } from '@structure/source/layouts/RootLayout';\n"
 	entryBody                  = "export const Entry = RootLayout;\n"
+	entryTypeOnlyImport        = "import type { RootLayoutType } from '@structure/source/layouts/RootLayout';\n"
+	entryTypeSpecifierImport   = "import { type RootLayoutType } from '@structure/source/layouts/RootLayout';\n"
 )
 
 // environmentEnteredFirstFiles are the program's files every case holds beside its own: Nexus's three Enter modules
@@ -206,10 +215,10 @@ func TestCorrectnessRequireEnvironmentEnteredFirstReadsTheFirstStatementThatLoad
 		{name: "an import of the Enter module with empty braces", subject: layout,
 			source: "import {} from '@nexus/source/environment/EnterBuildEnvironment';\n" + entryStructureImport +
 				entryBody, wantIds: next},
-		{name: "a type-only import before it", subject: layout,
-			source: "import type { RootLayoutType } from '@structure/source/layouts/RootLayout';\n" +
-				entryEnterBuild + entryStructureImport + entryBody + "export type Read = RootLayoutType;\n",
-			wantIds: next},
+		{name: "an import of type-only bindings before it under verbatimModuleSyntax", subject: layout,
+			source: entryTypeSpecifierImport + entryEnterBuild + entryStructureImport + entryBody +
+				"export type Read = RootLayoutType;\n",
+			files: map[string]string{"tsconfig.json": environmentEnteredFirstVerbatimTsconfig}, wantIds: next},
 		{name: "a re-export before it", subject: layout,
 			source:  "export { RootLayout } from '@structure/source/layouts/RootLayout';\n" + entryEnterBuild,
 			wantIds: next},
@@ -231,6 +240,12 @@ func TestCorrectnessRequireEnvironmentEnteredFirstReadsTheFirstStatementThatLoad
 				"\n// Dependencies - Structure\n" + entryStructureImport + "\n" + entryBody},
 		{name: "global-error entering first below its directive", subject: "app/global-error.tsx",
 			source: "'use client';\n" + entryEnterBuild + entryStructureImport + entryBody},
+		{name: "a type-only import before it", subject: layout, source: entryTypeOnlyImport + entryEnterBuild +
+			entryStructureImport + entryBody + "export type Read = RootLayoutType;\n"},
+		{name: "an import of type-only bindings before it", subject: layout, source: entryTypeSpecifierImport +
+			entryEnterBuild + entryStructureImport + entryBody + "export type Read = RootLayoutType;\n"},
+		{name: "a type-only re-export before it", subject: layout,
+			source: "export type { RootLayoutType } from '@structure/source/layouts/RootLayout';\n" + entryEnterBuild},
 		{name: "a declaration before the first import", subject: route,
 			source: "export const dynamic = 'force-dynamic';\n" + entryEnterBuild + entryStructureImport + entryBody},
 		{name: "a route entering first", subject: route, source: entryEnterBuild + entryStructureImport + entryBody},

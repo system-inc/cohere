@@ -114,6 +114,9 @@ func TestCorrectnessNoEnterModuleOutsideEntryRefusesAnEnterModuleImportedFromAMo
 		{name: "an Enter module by a relative path", source: "import " +
 			"'../../libraries/nexus/source/environment/EnterNodeEnvironment';\nexport const Orders = 1;\n",
 			wantIds: refused},
+		{name: "EnterBuildEnvironment, by the identity the paths give it",
+			source:  "import '@nexus/source/environment/EnterBuildEnvironment';\nexport const Orders = 1;\n",
+			wantIds: refused},
 		{name: "two Enter modules", source: enterNodeImport + enterProjectNodeImport + "export const Orders = 1;\n",
 			wantIds: []string{enterModuleOutsideEntryText.Id, enterModuleOutsideEntryText.Id}},
 		{name: "a module entering through a namespace import", source: customImport + "export const Orders = 1;\n",
@@ -133,8 +136,9 @@ func TestCorrectnessNoEnterModuleOutsideEntryLeavesAModuleThatEntersNothing(test
 	const custom = "source/environment/EnterOrders.ts"
 	const customImport = "import '../environment/EnterOrders';\n"
 	runEnterModuleOutsideEntryCases(test, []enterModuleOutsideEntryCase{
-		{name: "EnterBuildEnvironment, which enters nothing unaliased",
-			source: "import '@nexus/source/environment/EnterBuildEnvironment';\nexport const Orders = 1;\n"},
+		{name: "a module named like EnterBuildEnvironment that the paths don't map",
+			source: "import '../environment/EnterBuildEnvironment';\nexport const Orders = 1;\n",
+			files:  map[string]string{"source/environment/EnterBuildEnvironment.ts": "export {};\n"}},
 		{name: "a module calling a function of its own by the same name", source: customImport +
 			"export const Orders = 1;\n", files: map[string]string{custom: "function enterEnvironment(): void {}\n" +
 			"enterEnvironment();\nexport {};\n"}},
@@ -167,6 +171,8 @@ func TestCorrectnessNoEnterModuleOutsideEntryLeavesAnEntry(test *testing.T) {
 	runEnterModuleOutsideEntryCases(test, []enterModuleOutsideEntryCase{
 		{name: "a Worker's main", subject: entryWorkerMainFile, source: worker + "export default {};\n"},
 		{name: "a root layout", subject: "app/layout.tsx", source: enterProjectNodeImport + "export default 1;\n"},
+		{name: "a root layout importing EnterBuildEnvironment", subject: "app/layout.tsx",
+			source: "import '@nexus/source/environment/EnterBuildEnvironment';\nexport default 1;\n"},
 		{name: "a route", subject: "app/api/orders/route.ts", source: enterNodeImport + "export const GET = 1;\n"},
 		{name: "middleware", subject: "middleware.ts", source: worker + "export const middleware = 1;\n"},
 		{name: "proxy in src", subject: "src/proxy.ts", source: worker + "export const proxy = 1;\n"},
