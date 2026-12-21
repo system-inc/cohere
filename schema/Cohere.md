@@ -735,6 +735,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-no-node-global-on-workerd`
 - `nexus/correctness-no-nullish-stripping-assertion`
 - `nexus/correctness-no-process-exit-after-output`
+- `nexus/correctness-no-raw-json`
 - `nexus/correctness-no-test-on-global-regex`
 - `nexus/correctness-no-uncleared-race-timeout`
 - `nexus/correctness-no-unitless-instant-number`
@@ -745,7 +746,6 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-require-environment-entered-first`
 - `nexus/correctness-require-environment-variable`
 - `nexus/correctness-require-instant`
-- `nexus/correctness-require-json-decode`
 - `nexus/correctness-require-literal-graphql`
 - `nexus/correctness-require-narrow-catch`
 - `nexus/correctness-require-process-end`

@@ -498,6 +498,12 @@
         "reason": "Swift output is synchronous and `exit()` flushes C stdio, so there is no in-flight pipe write to truncate."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-raw-json",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "JSON.parse answers TypeScript's any, which reads unchecked, and both it and JSON.stringify are sent to nexus's Json, a TypeScript module Swift code has no copy of. Swift has neither need: JSONDecoder decodes into a Decodable type it checks, JSONSerialization answers Any, which every read must cast, and JSONEncoder writes an Encodable value through its own coding keys, so no JSON crossing lets an unchecked value flow on."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-test-on-global-regex",
         "verdict": "NotApplicable",
         "swiftRule": null,
@@ -556,12 +562,6 @@
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's Instant is a TypeScript module that makes every Date from a value, and Swift code has no nexus to call it from, so Foundation's Date initializers and formatters have no Instant to make dates in their place."
-    },
-    {
-        "typeScriptRule": "nexus/correctness-require-json-decode",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "JSON.parse answers TypeScript's any, which reads unchecked. Swift has no such value: JSONDecoder decodes into a Decodable type it checks, and JSONSerialization answers Any, which every read must cast, so no parse lets an unchecked value flow on."
     },
     {
         "typeScriptRule": "nexus/correctness-require-literal-graphql",

@@ -236,6 +236,7 @@
         "nexus/correctness-no-instant-operator": "off",
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-load-time-work": "off",
+        "nexus/correctness-no-raw-json": "error",
         "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
@@ -247,7 +248,6 @@
             }
         ],
         "nexus/correctness-require-instant": "error",
-        "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
