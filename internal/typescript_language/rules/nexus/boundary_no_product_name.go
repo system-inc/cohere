@@ -49,13 +49,20 @@ var (
 // import specifiers included, since a library importing a product's package names it. A file's name is read as the
 // file-name rules read it, where the run hands the project root.
 //
-// No file is skipped by its name, translations included. Copy a ruling still has to settle carries a declared off or
-// a reasoned disable naming its task, never a carve-out in the rule. No fix: a neutral name is the author's to choose.
+// A JSON file a program holds is data and is not read, told by its script kind. No file is skipped by its name,
+// translations included. Copy a ruling still has to settle carries a declared off or a reasoned disable naming its
+// task, never a carve-out in the rule. No fix: a neutral name is the author's to choose.
 var BoundaryNoProductName = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/boundary-no-product-name",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+		// A JSON file the program holds, imported under `resolveJsonModule`, is data, never the library's own
+		// TypeScript source, so none of its keys or values is read: Nexus's HTML character references hold
+		// `"Phi": "Φ"`, the entity's own name. It is told by its script kind, never by its name.
+		if ruleContext.SourceFile != nil && ast.IsJsonSourceFile(ruleContext.SourceFile) {
+			return nil
+		}
 		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
 		judgeName := func(node *ast.Node) {
 			// A quoted key is a string, read once by the string listener.

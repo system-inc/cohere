@@ -146,3 +146,24 @@ func TestBoundaryNoProductNameLeavesWhatNamesNoProduct(test *testing.T) {
 		rule_testing.ExpectClean(test, result)
 	})
 }
+
+// A JSON file a program imports is data, never the library's own TypeScript source, so its keys and values are not
+// read: Nexus's HTML character references hold `"Phi": "Φ"`, the entity's own name. The importing file stays quiet,
+// and so does the JSON file the program holds as a source file once `resolveJsonModule` is on.
+func TestBoundaryNoProductNameLeavesAnImportedJsonFileAlone(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"module": "ESNext", "moduleResolution": "bundler", "resolveJsonModule": true, "types": [] }, ` +
+			`"include": ["**/*.ts", "**/*.json"] }`,
+		"references.json": `{ "Phi": "\u03a6", "phi": "\u03c6" }`,
+		"subject.ts":      "import references from './references.json';\nexport const capital = references.Phi;\n",
+	}
+	for _, subject := range []string{"subject.ts", "references.json"} {
+		test.Run(subject, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, BoundaryNoProductName, files, subject)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
