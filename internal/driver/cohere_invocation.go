@@ -169,10 +169,6 @@ type cohereInvocation struct {
 	// discovered it (cache_directory.OutsideTreeVariable): every cache it keeps lives under that folder, none in the
 	// tree.
 	cacheOutsideTree bool
-	// earlyTypeCheckReleased is closed once the fix phase and any rebuild are over, for COHERE_TEST_HOLD_EARLY_CHECK,
-	// and releaseEarlyTypeCheckOnce closes it once (releaseEarlyTypeCheck).
-	earlyTypeCheckReleased    chan struct{}
-	releaseEarlyTypeCheckOnce sync.Once
 	// yield is what this run yields, read once from the file its parent named, and empty for any run that is not one
 	// project of several (readProjectYield).
 	yield func() (projectYield, error)
@@ -196,13 +192,12 @@ func newCohereInvocation(
 	started time.Time,
 ) *cohereInvocation {
 	invocation := &cohereInvocation{
-		streams:                standardStreams,
-		verdictFile:            verdictFile,
-		output:                 outputSettings{Mode: outputHuman},
-		started:                started,
-		environment:            slices.Clone(environment),
-		earlyTypeCheckReleased: make(chan struct{}),
-		progress:               dispatch.NewProgressOver(standardStreams.errorsFile, false),
+		streams:     standardStreams,
+		verdictFile: verdictFile,
+		output:      outputSettings{Mode: outputHuman},
+		started:     started,
+		environment: slices.Clone(environment),
+		progress:    dispatch.NewProgressOver(standardStreams.errorsFile, false),
 	}
 	invocation.armOnces()
 	return invocation
