@@ -132,7 +132,7 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 	}
 }
 
-// door, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
+// `door`, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
 // case; never where ordinary words end on its letters, never in capitals, and never in a name holding one of
 // DoorDash's spellings, its allowed segments.
 func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
@@ -160,6 +160,9 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 		{"DoorDashboard", "Door"},
 		{"doordashboard", "doordashboard"},
 		{"doorDa", "door"},
+		// Doordash's spelling holds here but closes no word, so the name is no DoorDash's.
+		{"Doordashboard", "Doordashboard"},
+		{"ahraDoordashboard", "Doordashboard"},
 	}
 	for _, testCase := range cases {
 		finding, found := Policy.Find(testCase.name)
@@ -174,7 +177,7 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 	}
 
 	for _, name := range []string{
-		// Ordinary words ending on door's letters, or holding them inside.
+		// Ordinary words ending on `door`'s letters, or holding them inside.
 		"indoor",
 		"indoors",
 		"outdoor",
@@ -192,6 +195,10 @@ func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 		"FinanceDoorDashByRestaurant",
 		"DoordashCookies",
 		"door_dash_orders",
+		// DoorDash with its first letter alone capitalized, as joining an account handle's words spells it.
+		"ahraDoordash",
+		"ahra_doordash",
+		"listDoordashOrders",
 		// Capitals spell another system's constant.
 		"DOOR",
 		"DOOR_SCAN",
@@ -215,7 +222,7 @@ func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 			test.Errorf("Holds(%q) is false, though the name holds the letters", name)
 		}
 	}
-	// orm's letters inside a word are not orm, and door's ending a word are not door, so the ordinary words holding
+	// orm's letters inside a word are not orm, and `door`'s ending a word are not `door`, so the ordinary words holding
 	// them cost a rule no more than a name without them.
 	for _, name := range []string{"request", "fetc", "etch", "", "format", "platform", "normalize", "transformer",
 		"performance", "forms", "platforms", "indoor", "outdoors", "backdoor", "Apeldoorn"} {
@@ -225,7 +232,7 @@ func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	}
 }
 
-// policy/ReplacedWords.json loads with fetch, orm, orms, drizzle and door, orm and orms alone read whole and door
+// policy/ReplacedWords.json loads with fetch, orm, orms, drizzle and `door`, orm and orms alone read whole and `door`
 // alone opening a word, and no message calls its word an abbreviation.
 func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
@@ -249,11 +256,11 @@ func TestThePolicyFileHoldsItsWords(test *testing.T) {
 			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
 		}
 	}
-	// door alone lists allowed segments, DoorDash's spellings.
+	// `door` alone lists allowed segments, DoorDash's spellings.
 	for _, entry := range Policy.Entries {
 		want := []string(nil)
 		if entry.Word == "door" {
-			want = []string{"DoorDash", "doorDash", "doordash"}
+			want = []string{"DoorDash", "doorDash", "Doordash", "doordash"}
 		}
 		var got []string
 		for _, allowed := range entry.AllowedSegments {
@@ -266,7 +273,7 @@ func TestThePolicyFileHoldsItsWords(test *testing.T) {
 }
 
 // Each language's vocabulary is the entries naming it, in the file's order: TypeScript reads every word, and Go and
-// Swift read door alone, since fetch, orm and drizzle name TypeScript code, so `fetchRemote` is no Go finding and
+// Swift read `door` alone, since fetch, orm and drizzle name TypeScript code, so `fetchRemote` is no Go finding and
 // `doorName` is one in all three.
 func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
 	test.Parallel()
@@ -293,6 +300,57 @@ func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
 		if found != (language.name == "TypeScript") {
 			test.Errorf("%s finding fetch in fetchRemote is %v, want it only in TypeScript", language.name, found)
 		}
+	}
+}
+
+// `door` alone is read in comments, in every language that reads it, since fetch in a sentence is ordinary English and
+// orm and drizzle are libraries prose about migrations names.
+func TestOnlyTheOpeningEntryIsReadInComments(test *testing.T) {
+	test.Parallel()
+	for _, entry := range Policy.Entries {
+		if entry.InComments != (entry.Word == "door") {
+			test.Errorf("%s is read in comments: %v", entry.Word, entry.InComments)
+		}
+	}
+	for name, vocabulary := range map[string]*Vocabulary{"TypeScript": TypeScriptComments, "Go": GoComments} {
+		if len(vocabulary.Entries) != 1 || vocabulary.Entries[0].Word != "door" {
+			test.Errorf("%s's comment vocabulary holds %d entries, want door alone", name, len(vocabulary.Entries))
+		}
+	}
+}
+
+// A comment's prose is cut into tokens of letters, digits and underscores, each read as a name is, and each token
+// holding `door` is one finding, at its start and spelled as the text spells it. Words only holding `door`'s letters,
+// DoorDash's spellings, capitals and a word a hyphen joins to `door`'s letters stay quiet; a hyphen cuts tokens, so
+// `front-door` says `door` at `door`.
+func TestFindInProseReadsEachTokenAsAName(test *testing.T) {
+	test.Parallel()
+	const text = "Open the door, then doors and a Doorway; front-door, doorName and door_count too. " +
+		"Not indoor, outdoors, backdoor, DoorDash, DoorDash's, doorDashOrders, @ahra_doordash, DOOR_SCAN, DOOR " +
+		"or tandoori."
+	want := []struct {
+		token string
+		word  string
+	}{{"door", "door"}, {"doors", "doors"}, {"Doorway", "Doorway"}, {"door", "door"}, {"doorName", "door"},
+		{"door_count", "door"}}
+	found := GoComments.FindInProse(text)
+	if len(found) != len(want) {
+		test.Fatalf("FindInProse found %d tokens, want %d: %+v", len(found), len(want), found)
+	}
+	for index, each := range found {
+		if each.Token != want[index].token || each.Word != want[index].word || each.Entry.Word != "door" {
+			test.Errorf("finding %d is %q holding %q for %q, want %q holding %q", index, each.Token, each.Word,
+				each.Entry.Word, want[index].token, want[index].word)
+		}
+		if !strings.HasPrefix(text[each.Offset:], each.Token) {
+			test.Errorf("finding %d sits at %d, where the text reads %q", index, each.Offset,
+				text[each.Offset:min(len(text), each.Offset+len(each.Token))])
+		}
+	}
+	// fetch is read in names alone, so TypeScript's comment vocabulary says nothing of it.
+	const sentence = "fetch the file, refetch it, and the orm and drizzle docs"
+	if found := TypeScriptComments.FindInProse(sentence); len(found) != 0 {
+		test.Errorf("TypeScript's comment vocabulary found %+v in a sentence of fetch, orm and drizzle", found)
 	}
 }
 

@@ -67,8 +67,8 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 // ConsistencyRequireSchemaFieldByReference reports a field an input, an output or a form builds in place rather than
 // takes by reference from where it is born (#cyzk0c9, Kirk's design through #m38k0rn). A field is born once, in its
 // entity or a named home beside its module, and every schema that carries it names it there, narrowing it where it
-// means to, so a field's type, its limits and its description are said once and can't drift between the doors that
-// take it.
+// means to, so a field's type, its limits and its description are said once and can't drift between the inputs,
+// outputs and forms that take it.
 //
 //	invalid: Schema.input({ title: Schema.string().lengthBetween(3, 32) })
 //	invalid: Schema.output({ total: filledNumber() })             (a helper builds it in place one step removed)
@@ -93,7 +93,7 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 //
 // A field is read from the start of its method chain. A call on a schema that answers a schema, `.optional()`,
 // `.nullable()`, `.lengthBetween(3, 32)`, `.description(...)` and any other, is told by the checker's types and
-// stripped, so a door that narrows a field it took still starts from where it took it. Parentheses, `as`,
+// stripped, so a schema that narrows a field it took still starts from where it took it. Parentheses, `as`,
 // `satisfies` and `!` are stripped too.
 //
 //   - A root that is a name or a property, `PostEntitySchema.fields.title`, `SignInFields.password`,

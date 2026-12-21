@@ -1,0 +1,11 @@
+{
+    "why": "rw09: Loom's grammar in backticks or quotes is quoted grammar, and indoor, outdoors, DoorDash and DOOR_SCAN only hold door's letters or are someone else's, so a comment saying them says nothing",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

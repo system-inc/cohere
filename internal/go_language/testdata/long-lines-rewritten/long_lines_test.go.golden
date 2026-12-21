@@ -2,7 +2,7 @@ package longlines
 
 import "fmt"
 
-// ExampleDescribe prints one delivery, as a courier reads it out at the door.
+// ExampleDescribe prints one delivery, as a courier reads it out at the gate.
 func ExampleDescribe() {
 	description := Describe(
 		"Ada Lovelace",

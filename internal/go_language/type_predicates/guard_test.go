@@ -42,6 +42,10 @@ type fieldWalker struct {
 // fieldWalkers are every fieldWalker.
 var fieldWalkers = []fieldWalker{
 	{
+		file: "comment_text/comment_text.go",
+		why:  "counts a function's parameters, an ast.FieldList",
+	},
+	{
 		file: "concurrency_no_buffered_wait_delay/analyzer.go",
 		why:  "finds which field of os/exec.Cmd a selector names, by identity",
 	},
@@ -53,10 +57,6 @@ var fieldWalkers = []fieldWalker{
 	{
 		file: "consistency_no_boolean_outcome/analyzer.go",
 		why:  "reads the package's own struct declarations",
-	},
-	{
-		file: "consistency_no_shouting/analyzer.go",
-		why:  "counts a function's parameters, an ast.FieldList",
 	},
 	{
 		file: "correctness_no_identical_branches/comparison.go",

@@ -21,14 +21,16 @@ func TestRuleIsAWellFormedOwnRule(test *testing.T) {
 	}
 }
 
-// The flagged fixtures carry a // want on every kind of declaration that says door where it opens a word: a
-// constant, a variable, a type and its field, an interface's method and a method of ours, a function, its parameter
-// and its result, a type parameter, a local and a type switch's binding, the file door_count.go at its start, and
-// doorbell's package name, once, at its first file's clause. analysistest fails on a finding no want expects as much
-// as on a want nothing found, so the allowed fixture proves the rule stays quiet on words ending on door's letters,
-// on DoorDash's spellings, on capitals, on a string value, on an import's name, a use, an embedded field, a method an
-// interface of another package fixes, a re-export, a //go:linkname name and an example; and the generated and
-// third_party fixtures, on file names that are not the project's.
+// The flagged fixtures carry a // want on every kind of declaration that says `door` where it opens a word: a constant,
+// a variable, a type and its field, an interface's method and a method of ours, a function, its parameter and its
+// result, a type parameter, a local and a type switch's binding, the file `door_count.go` at its start, and
+// `doorbell`'s package name, once, at its first file's clause. The comments fixture holds `door` in a comment's prose,
+// a // line, a block comment and a parenthesized aside, each reported at the token, and quoted grammar, a code block, a
+// directive, an example's output, a generated file's marker and words only holding `door`'s letters, which are not.
+// analysistest fails on a finding no want expects as much as on a want nothing found, so the allowed fixture proves the
+// rule stays quiet on words ending on `door`'s letters, on DoorDash's spellings, on capitals, on a string value, on an
+// import's name, a use, an embedded field, a method an interface of another package fixes, a re-export, a //go:linkname
+// name and an example; and the generated and third_party fixtures, on file names that are not the project's.
 func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
@@ -37,6 +39,8 @@ func TestAnalyzer(test *testing.T) {
 		consistency_no_replaced_word.Analyzer,
 		"flagged",
 		"doorbell",
+		"comments",
+		"marked",
 		"allowed",
 		"generated",
 		"third_party/library",
