@@ -42,7 +42,7 @@ func hasOwnKindCheck(declaration string) string {
 		"    return Object.hasOwn(Kinds, kind);\n}\n"
 }
 
-// TestNoTypePredicateProvesHasOwnOnAnExactConst: Adamic.md#narrowing.has-own-key. With both guards on everywhere,
+// TestNoTypePredicateProvesHasOwnOnAnExactConst: Adamic.md#narrowing.has-own-key. With its guards on everywhere,
 // `Object.hasOwn` on an exact const whose every key is present, an identifier or a string literal, proves the key is
 // one of the record's declared keys, both ways.
 func TestNoTypePredicateProvesHasOwnOnAnExactConst(test *testing.T) {
@@ -90,7 +90,7 @@ func TestNoTypePredicateProvesHasOwnOnAnExactConst(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runPredicateGuarded(test, files, bothGuardsOn))
+			rule_testing.ExpectClean(test, runPredicateGuarded(test, files, exactConstGuardsOn))
 		})
 	}
 }
@@ -167,15 +167,15 @@ func TestNoTypePredicateRefusesHasOwnOutsideTheRuling(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runPredicateGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
+			result := runPredicateGuarded(test, map[string]string{"Case.ts": source}, exactConstGuardsOn)
 			rule_testing.ExpectFindings(test, result, "unprovenPredicate")
 		})
 	}
 }
 
-// TestNoTypePredicateTrustsHasOwnOnlyWithBothGuardsOnEverywhere: the trust is #m9vy9pw's, the whole program's, so
-// Structure's Button variants shape is reported with either guard off in another file or here, and with no settings.
-func TestNoTypePredicateTrustsHasOwnOnlyWithBothGuardsOnEverywhere(test *testing.T) {
+// TestNoTypePredicateTrustsHasOwnOnlyWithItsGuardsOnEverywhere: the trust is #m9vy9pw's, the whole program's, so
+// Structure's Button variants shape is reported with any guard off in another file or here, and with no settings.
+func TestNoTypePredicateTrustsHasOwnOnlyWithItsGuardsOnEverywhere(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{"Case.ts": hasOwnButtonVariants}
 	for name, guards := range map[string]rule_testing.Guards{
@@ -190,6 +190,12 @@ func TestNoTypePredicateTrustsHasOwnOnlyWithBothGuardsOnEverywhere(test *testing
 		"no-optional-widening off here": {
 			NoOptionalWidening.Name: rule_testing.GuardOffHere,
 			NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+		},
+		// Adamic's ruling on #wj299b1: invariant-mutable keeps an exact const exact too.
+		"invariant-mutable off in another file": {
+			NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
+			NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+			InvariantMutable.Name:   rule_testing.GuardOnHereOffElsewhere,
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

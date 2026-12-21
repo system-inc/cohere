@@ -215,7 +215,7 @@ func TestNoTypePredicateProvesAnObjectShapeFieldByField(test *testing.T) {
 	}
 	guardsOf := func(fixture row) rule_testing.Guards {
 		if fixture.guards == nil {
-			return bothGuardsOn
+			return exactConstGuardsOn
 		}
 		return fixture.guards
 	}

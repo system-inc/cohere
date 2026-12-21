@@ -11,12 +11,18 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
+// noOptionalWideningName is the rule's name for what its own value can't name: exactConstGuards, which
+// NoOptionalWidening's Guards holds, so reading NoOptionalWidening.Name there would be an initialization cycle. The
+// registry reads the Name field as written, so it stays a literal, and TestNoOptionalWideningNameIsOneName holds the
+// two equal.
+const noOptionalWideningName = "adamic/no-optional-widening"
+
 // The rule's messages, whose wording lives in `policy/messages/typescript/no-optional-widening.json`: a hidden key
 // read through the view, and, for an exact source, a key written through it.
 var (
-	noOptionalWideningText = policy.MessageOf("adamic/no-optional-widening", "optionalWidening")
-	exactWideningText      = policy.MessageOf("adamic/no-optional-widening", "exactWidening")
-	exactIndexWideningText = policy.MessageOf("adamic/no-optional-widening", "exactIndexWidening")
+	noOptionalWideningText = policy.MessageOf(noOptionalWideningName, "optionalWidening")
+	exactWideningText      = policy.MessageOf(noOptionalWideningName, "exactWidening")
+	exactIndexWideningText = policy.MessageOf(noOptionalWideningName, "exactIndexWidening")
 )
 
 // NoOptionalWideningOptions are the dependency members the rule leaves unjudged when they are missing.
@@ -103,8 +109,29 @@ func noOptionalWideningFingerprint(
  * So an exact source may widen to a target whose every optional key it lacks is `readonly`, and is
  * reported when one is writable (exactWidening). A writable index signature in the target is a writable
  * optional key it lacks too, which closes `Record<string, unknown>` (exactIndexWidening). A parameter is
- * a relation position like any other. The amendment holds at the site's top, the value exactConst
- * judged; what it holds is judged as any other source's parts.
+ * a relation position like any other.
+ *
+ * A part of an exact source is exact where the member path naming it would be (Adamic's ruling on #wj299b1,
+ * exactPartOf): every member on the way a readonly one, from `as const` or a readonly type, holding an object
+ * literal written in place, past `satisfies` and `as const` and never a cast, or an exact value it names. Such a part
+ * widens as the top does, only to readonly optional keys. A writable member on the way can be swapped, `First.inner
+ * = hidden`, with no widening at the write, for a value hiding a key a readonly view then reads, so what it holds is
+ * judged as any other source's parts. A source that is readonly itself admits nothing more: `as const` is a type, and
+ * a write through a writable optional key of the view still lands on the value.
+ *
+ * A readonly member holds only while nothing views it as writable, which adamic/invariant-mutable refuses
+ * (readonlyMadeWritable): `const view: { inner: Inner } = First; view.inner = hidden` swaps it as surely as a writable
+ * member would. So a part, and a member path or a binding of one at the site's top (exactThroughMember), is trusted
+ * only under the exact-const trust (trustsExactConsts), with this rule, adamic/no-hidden-key-write and
+ * adamic/invariant-mutable on for every file the program lints, and a repository that turns one off anywhere has each
+ * judged as any other source. A const named directly keeps its amendment either way, since no member holds it.
+ *
+ * A listed library function's readonly view, below, counts at an exact part as at the top. No entry's parameter is
+ * reached through a member's step today, so no row pins that choice.
+ *
+ * An element of a readonly tuple, and a value a container holds, are not trusted yet: an array literal and a `new
+ * Map` are no exact value, so the walk's element and type-argument steps never follow a part exactPartOf holds exact,
+ * and any part past them is judged as any other source's. It is a gap, for Adamic only if someone needs it.
  *
  * A parameter of a default-library function that only reads it, Object.values among them, counts as a
  * readonly view for those two reports (amended ruling (a)): the consumer can't make lib's parameter readonly,
@@ -158,6 +185,8 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noOptionalWideningFingerprint,
+	// A part of an exact source is trusted only while the exact-const trust's guards are on everywhere.
+	Guards: exactConstGuards,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoOptionalWideningOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -178,11 +207,25 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		// closure per site (#m6tyg79).
 		var exactAtTop bool
 		var readonlyView bool
+		// exactSource is the site's source type, which an exact source's parts are read from (exactPartOf), and
+		// exactMissing whether the part missing a key was exact.
+		var exactSource *checker.Type
+		var exactMissing bool
 		var missing *ast.Symbol
 		var writableIndex *checker.IndexInfo
 		// indexTyped is whether the site's walk passed over a key only because the source's index signature typed it,
 		// which a site left clean notes (SourceIndexNote).
 		var indexTyped bool
+		// partsTrusted is the exact-const trust, asked once and only when a walk first reaches a part exactPartOf
+		// holds exact, so a file with none asks nothing of the guards.
+		var partsTrust *exactConstTrust
+		partsTrusted := func() bool {
+			if partsTrust == nil {
+				asked := trustsExactConsts(ruleContext)
+				partsTrust = &asked
+			}
+			return partsTrust.held
+		}
 		judge := func(pair flow.Pair) (bool, bool) {
 			if flow.IsClassInstance(pair.Target) {
 				return false, false
@@ -201,7 +244,10 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			if apparent == nil || apparent.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 				return false, true
 			}
-			exact := exactAtTop && len(pair.Path) == 0
+			// A part of an exact source is exact where its member path would be, through readonly members alone, and
+			// while the exact-const trust holds (#wj299b1).
+			exact := exactAtTop && (len(pair.Path) == 0 ||
+				exactPartOf(typeChecker, exactSource, pair.Path) && partsTrusted())
 			for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, pair.Target) {
 				if property.Flags()&ast.SymbolFlagsOptional == 0 ||
 					checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name()) != nil {
@@ -226,7 +272,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 					indexTyped = true
 					continue
 				}
-				missing = property
+				missing, exactMissing = property, exact
 				return true, false
 			}
 			if exact && !readonlyView {
@@ -247,7 +293,11 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			if site.Fresh {
 				return
 			}
-			exactAtTop, missing, writableIndex = exactConst(typeChecker, site.Node), nil, nil
+			// A member path, or a binding of one, is exact only while its readonly members are kept so.
+			exactAtTop = exactConst(typeChecker, site.Node) &&
+				(!exactThroughMember(typeChecker, site.Node) || partsTrusted())
+			missing, writableIndex = nil, nil
+			exactSource, exactMissing = site.Source, false
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			indexTyped = false
 			found, wrong := walker.Walk(site, judge)
@@ -273,7 +323,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				return
 			}
 			property := type_checking.StablePropertyName(missing.Name())
-			if exactAtTop && len(found.Path) == 0 {
+			if exactMissing {
 				ruleContext.ReportNode(site.Node, rule.Message{
 					Id: "exactWidening",
 					Description: exactWideningText.Render(map[string]string{

@@ -15,11 +15,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
 )
 
-// adamic/single-spread trusts a spread of an exact const only while adamic/no-optional-widening and
-// adamic/no-hidden-key-write are on for every linted file (Adamic.md#shapes.exact-const-spread), and judges the
-// const on its initializer in the file that declares it. So a cached verdict on the spread's file has to move when
-// either of those changes with that file's bytes unchanged: an edit to the const's file, which its content-keyed
-// reach carries, and a guard turned off in some other file, which the findings cache's key carries.
+// adamic/single-spread trusts a spread of an exact const only while adamic/no-optional-widening,
+// adamic/no-hidden-key-write and adamic/invariant-mutable are on for every linted file
+// (Adamic.md#shapes.exact-const-spread), and judges the const on its initializer in the file that declares it. So a
+// cached verdict on the spread's file has to move when either of those changes with that file's bytes unchanged: an
+// edit to the const's file, which its content-keyed reach carries, and a guard turned off in some other file, which
+// the findings cache's key carries.
 
 // spreadProject is consumer.ts spreading lib.ts's exact const after another value, and other.ts, where an override
 // can turn a guard off.
@@ -35,8 +36,8 @@ func spreadProject(test *testing.T) string {
 	})
 }
 
-// spreadConfiguration turns single-spread and both guards on, and no-hidden-key-write off for other.ts when
-// otherOff is set.
+// spreadConfiguration turns single-spread and its exact-const guards on, and no-hidden-key-write off for other.ts
+// when otherOff is set.
 func spreadConfiguration(root string, otherOff bool) *settings.Configuration {
 	on := settings.RuleSetting{Severity: settings.SeverityError}
 	configuration := &settings.Configuration{
@@ -45,6 +46,7 @@ func spreadConfiguration(root string, otherOff bool) *settings.Configuration {
 			adamic.SingleSpread.Name:       on,
 			adamic.NoOptionalWidening.Name: on,
 			adamic.NoHiddenKeyWrite.Name:   on,
+			adamic.InvariantMutable.Name:   on,
 		},
 	}
 	if otherOff {
@@ -120,7 +122,7 @@ func reportsTheSpread(result program.Result) bool {
 }
 
 // TestAnImportedConstsEditReachesASpreadsVerdict: lib.ts's Second is exact until its key is computed from a name
-// typed `string`, with both guards on everywhere throughout. The warm run, keyed on the run before, must report
+// typed `string`, with every guard on everywhere throughout. The warm run, keyed on the run before, must report
 // exactly what a cold run reports: the spread's finding appears, and the rule runs on consumer.ts again.
 func TestAnImportedConstsEditReachesASpreadsVerdict(test *testing.T) {
 	test.Parallel()
@@ -157,7 +159,7 @@ func TestAnImportedConstsEditReachesASpreadsVerdict(test *testing.T) {
 	}
 }
 
-// TestAGuardTurnedOffElsewhereReRunsSingleSpread: both guards are on everywhere in the recorded run, and an
+// TestAGuardTurnedOffElsewhereReRunsSingleSpread: every guard is on everywhere in the recorded run, and an
 // override then turns no-hidden-key-write off for other.ts, a file consumer.ts never imports. Under the recorded
 // key consumer.ts replays its clean verdict, the control: nothing in its own entry says the guard moved. Under a key
 // that moved with the settings, as findingsCacheKey's does, the warm walk runs the rule on consumer.ts again and
@@ -172,7 +174,7 @@ func TestAGuardTurnedOffElsewhereReRunsSingleSpread(test *testing.T) {
 
 	before, recorded, shapes := spreadWalk(test, root, rules, spreadConfiguration(root, false), recordedKey, nil, nil)
 	if reportsTheSpread(before) {
-		test.Fatalf("the exact const's spread reported with both guards on, so its finding after proves nothing: %v",
+		test.Fatalf("the exact const's spread reported with every guard on, so its finding after proves nothing: %v",
 			diagnosticKeys(before.Diagnostics))
 	}
 

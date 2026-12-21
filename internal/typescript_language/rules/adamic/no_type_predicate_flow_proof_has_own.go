@@ -23,9 +23,10 @@ import (
  * which rules out every declared key only when each is present. So the record must be:
  *
  *   - exact, by exactConst (Adamic.md#shapes.exact-const-spread), and trusted as #m9vy9pw's spread trust is, only
- *     while adamic/no-optional-widening and adamic/no-hidden-key-write are on for every file the program lints
- *     (trustsExactConsts). Neither a proof within the file nor `as const` holds: an exported const can be aliased
- *     anywhere it is imported, and readonly stops a write to a value, never a key added through an alias;
+ *     while adamic/no-optional-widening, adamic/no-hidden-key-write and adamic/invariant-mutable are on for every
+ *     file the program lints (trustsExactConsts). Neither a proof within the file nor `as const` holds: an
+ *     exported const can be aliased anywhere it is imported, and readonly stops a write to a value, never a key
+ *     added through an alias;
  *   - free of optional members, spread sources included, so every declared key is present. A required member
  *     can't be deleted under strict (TS2790);
  *   - keyed only by identifiers and string literals. A numeric key's `keyof` is a number, `0`, while hasOwn answers

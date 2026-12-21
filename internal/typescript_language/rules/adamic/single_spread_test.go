@@ -278,11 +278,12 @@ const merged = { margin: '0', ...style };`,
 	}
 }
 
-// bothGuardsOn is the configuration that trusts an exact const: adamic/no-optional-widening and
-// adamic/no-hidden-key-write on for every file the program lints.
-var bothGuardsOn = rule_testing.Guards{
+// exactConstGuardsOn is the configuration that trusts an exact const: every exactConstGuards rule on for every file
+// the program lints.
+var exactConstGuardsOn = rule_testing.Guards{
 	NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
 	NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+	InvariantMutable.Name:   rule_testing.GuardOnEverywhere,
 }
 
 // runGuarded runs the rule over files, Case.ts the subject, under Adamic's options and told guards about the
@@ -303,7 +304,7 @@ func runGuarded(test *testing.T, files map[string]string, guards rule_testing.Gu
 // spreadBase is the value a fixture spreads first, whose hidden keys later spreads could overwrite.
 const spreadBase = "declare const base: { z: number };\n"
 
-// TestSingleSpreadAcceptsSpreadsOfExactConsts: Adamic.md#shapes.exact-const-spread. With both guards on
+// TestSingleSpreadAcceptsSpreadsOfExactConsts: Adamic.md#shapes.exact-const-spread. With its guards on
 // everywhere, an exact const carries exactly the keys its type names, so every spread after the first may be one,
 // whatever the first is.
 func TestSingleSpreadAcceptsSpreadsOfExactConsts(test *testing.T) {
@@ -337,7 +338,7 @@ export const Both = { ...base, ...Second };`,
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, runGuarded(test, map[string]string{"Case.ts": spreadBase + source},
-				bothGuardsOn))
+				exactConstGuardsOn))
 		})
 	}
 }
@@ -372,15 +373,15 @@ func TestSingleSpreadAcceptsAnExactConstThroughAnImport(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runGuarded(test, files, bothGuardsOn))
+			rule_testing.ExpectClean(test, runGuarded(test, files, exactConstGuardsOn))
 		})
 	}
 }
 
-// TestSingleSpreadTrustsAnExactConstOnlyWithBothGuardsOnEverywhere: the trust is the whole program's, since a
-// hidden key can be added in any file. Either guard off for some other file, or off here, and the exact const's
+// TestSingleSpreadTrustsAnExactConstOnlyWithItsGuardsOnEverywhere: the trust is the whole program's, since a
+// hidden key can be added in any file. Any guard off for some other file, or off here, and the exact const's
 // spread is reported as any value's. A context with no settings reads every rule off, so it trusts nothing either.
-func TestSingleSpreadTrustsAnExactConstOnlyWithBothGuardsOnEverywhere(test *testing.T) {
+func TestSingleSpreadTrustsAnExactConstOnlyWithItsGuardsOnEverywhere(test *testing.T) {
 	test.Parallel()
 	const source = spreadBase + `const Second = { b: 2 } as const; export const Both = { ...base, ...Second };`
 	files := map[string]string{"Case.ts": source}
@@ -400,6 +401,12 @@ func TestSingleSpreadTrustsAnExactConstOnlyWithBothGuardsOnEverywhere(test *test
 		"no-hidden-key-write off here": {
 			NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
 			NoHiddenKeyWrite.Name:   rule_testing.GuardOffHere,
+		},
+		// Adamic's ruling on #wj299b1: a writable view over a readonly member swaps a member path's value.
+		"invariant-mutable off in another file": {
+			NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
+			NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+			InvariantMutable.Name:   rule_testing.GuardOnHereOffElsewhere,
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -474,7 +481,8 @@ func TestSingleSpreadSaysWhenItsTrustIsWithdrawn(test *testing.T) {
 			`export const Both = { ...base, ...other };`, wideningOff, []string{laterSpreadText("another spread")},
 		},
 		"a spread the trust wouldn't spare, the trust held": {
-			`export const Both = { ...base, ...other };`, bothGuardsOn, []string{laterSpreadText("another spread")},
+			`export const Both = { ...base, ...other };`, exactConstGuardsOn,
+			[]string{laterSpreadText("another spread")},
 		},
 		// Only ...other is reported with the trust held, and it reads the same either way.
 		"an exact const before a spread the trust wouldn't spare": {
@@ -500,7 +508,7 @@ func TestSingleSpreadSaysWhenItsTrustIsWithdrawn(test *testing.T) {
 	}
 }
 
-// TestSingleSpreadReportsASpreadOfAnInexactConst: with both guards on, each way a const falls short of exact, a
+// TestSingleSpreadReportsASpreadOfAnInexactConst: with its guards on, each way a const falls short of exact, a
 // writable member path, and an exact const after an inexact spread, which leaves the inexact one reported.
 func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 	test.Parallel()
@@ -554,7 +562,7 @@ func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			source := spreadBase + fixture.source
-			result := runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
+			result := runGuarded(test, map[string]string{"Case.ts": source}, exactConstGuardsOn)
 			rule_testing.ExpectFindings(test, result, repeated("laterSpread", len(fixture.spans))...)
 			expectSpans(test, source, result, fixture.spans...)
 		})
@@ -571,12 +579,12 @@ func TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst(test *testing.T) 
 	test.Run("an exact const", func(test *testing.T) {
 		test.Parallel()
 		source := value + `const First = { b: 2 }; export const All = { a: 1, ...value, ...First };`
-		rule_testing.ExpectClean(test, runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn))
+		rule_testing.ExpectClean(test, runGuarded(test, map[string]string{"Case.ts": source}, exactConstGuardsOn))
 	})
 	test.Run("a const that isn't exact", func(test *testing.T) {
 		test.Parallel()
 		source := value + `const First: { b: number } = { b: 2 }; export const All = { a: 1, ...value, ...First };`
-		result := runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
+		result := runGuarded(test, map[string]string{"Case.ts": source}, exactConstGuardsOn)
 		rule_testing.ExpectFindings(test, result, "laterSpread")
 		expectSpans(test, source, result, "...First")
 	})
@@ -595,7 +603,7 @@ export const Both = { ...base, ...Left };`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
+			result := runGuarded(test, map[string]string{"Case.ts": source}, exactConstGuardsOn)
 			rule_testing.ExpectFindings(test, result, "laterSpread")
 			expectSpans(test, source, result, "...Left")
 		})

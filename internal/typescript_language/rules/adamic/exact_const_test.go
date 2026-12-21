@@ -73,6 +73,13 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 		"a spread of a member path": {
 			`const X = { types: { a: 1 } } as const; const First = { ...X.types, b: 2 }; probe(First);`, "exact",
 		},
+		// Adamic's ruling on #wj299b1: a binding of a member path is the same object.
+		"a binding of a member path": {
+			`const X = { types: { a: 1 } } as const; const parts = X.types; probe(parts);`, "exact",
+		},
+		"a binding of a member path in parentheses": {
+			`const X = { types: { a: 1 } } as const; const parts = (X.types); probe(parts);`, "exact",
+		},
 
 		"an annotation":       {`const First: { a: number } = { a: 1 }; probe(First);`, "inexact"},
 		"a let":               {`let First = { a: 1 }; probe(First);`, "inexact"},
@@ -100,6 +107,19 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 		},
 		"a member holding an inexact literal": {
 			`declare const key: string; const X = { types: { [key]: 1 } } as const; probe(X.types);`, "inexact",
+		},
+		"a binding of a writable member": {
+			`const X = { types: { a: 1 } }; const parts = X.types; probe(parts);`, "inexact",
+		},
+		"an annotated binding of a member path": {
+			`const X = { types: { a: 1 } } as const; const parts: { readonly a: number } = X.types; probe(parts);`,
+			"inexact",
+		},
+		"a let binding of a member path": {
+			`const X = { types: { a: 1 } } as const; let parts = X.types; probe(parts);`, "inexact",
+		},
+		"a member holding a cast literal": {
+			`const X = { types: { a: 1 } as { a: number } } as const; probe(X.types);`, "inexact",
 		},
 		"an element access":        {`const X = { types: { a: 1 } } as const; probe(X['types']);`, "inexact"},
 		"a const spreading itself": {`const Left = { ...Left, a: 1 }; probe(Left);`, "inexact"},

@@ -4,14 +4,16 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 
 // exactConstGuards are the rules that keep an exact const exact, in the order a withdrawn trust names them: each
 // rule that trusts one declares them as its rule.Traits.Guards.
-var exactConstGuards = []string{NoOptionalWidening.Name, NoHiddenKeyWrite.Name}
+var exactConstGuards = []string{noOptionalWideningName, NoHiddenKeyWrite.Name, InvariantMutable.Name}
 
 // exactConstTrust is whether a rule may trust an exact const to carry exactly the keys its type names: the checker
-// is there to judge one, and both rules that keep it exact, adamic/no-optional-widening and
-// adamic/no-hidden-key-write, are on for every file the program lints. Any file that reaches the const can give it a
-// key its type hides, so the trust is the whole program's, and a repository that turns either rule off anywhere gets
-// none until that override goes. adamic/single-spread trusts a spread of one with it, and adamic/no-type-predicate an
-// `Object.hasOwn` on one.
+// is there to judge one, and the three rules that keep it exact are on for every file the program lints.
+// adamic/no-optional-widening and adamic/no-hidden-key-write refuse a key added to it, and adamic/invariant-mutable a
+// writable view over one of its readonly members (readonlyMadeWritable), through which `view.inner = wide` would swap
+// in a value hiding keys under a member path the trust holds exact (Adamic's ruling on #wj299b1). Any file that
+// reaches the const can give it a key its type hides, so the trust is the whole program's, and a repository that
+// turns any of them off anywhere gets none until that override goes. adamic/single-spread trusts a spread of one with
+// it, adamic/no-type-predicate an `Object.hasOwn` on one, and adamic/no-optional-widening a nested part of one.
 //
 // When a guard withdraws the trust, guard names the first of exactConstGuards some linted file turns off, and off
 // where, so a finding the trust would have spared can say why it wasn't (#pcdwwnr). Both are empty when the trust
@@ -22,15 +24,15 @@ type exactConstTrust struct {
 	off   rule.RuleOff
 }
 
-// exactHeldGuards are the rules that keep a value an ExactType contract holds exact (exact_parameter.go): the two
-// that keep any exact value so, nominal-class, without which a plain object typed as a class carries any value in a
-// field the class holds exact, invariant-mutable, which refuses a writable view of a readonly field held exact or a
-// property marked ExactType (exact_property.go), through which any value could be written after the contract checked
-// it, and adamic/single-spread itself, which checks every call that reaches a marked parameter. A file it is off for
-// can pass anything. In the order a withdrawn trust names them, the exact-const guards first, so a guard that
-// withdraws both trusts is named the same by either.
+// exactHeldGuards are the rules that keep a value an ExactType contract holds exact (exact_parameter.go): the three
+// that keep any exact value so, invariant-mutable among them, which also refuses a writable view of a readonly field
+// held exact or a property marked ExactType (exact_property.go), through which any value could be written after the
+// contract checked it, nominal-class, without which a plain object typed as a class carries any value in a field the
+// class holds exact, and adamic/single-spread itself, which checks every call that reaches a marked parameter. A file
+// it is off for can pass anything. In the order a withdrawn trust names them, the exact-const guards first, so a guard
+// that withdraws both trusts is named the same by either.
 var exactHeldGuards = []string{
-	NoOptionalWidening.Name, NoHiddenKeyWrite.Name, NominalClass.Name, InvariantMutable.Name, singleSpreadName,
+	noOptionalWideningName, NoHiddenKeyWrite.Name, InvariantMutable.Name, NominalClass.Name, singleSpreadName,
 }
 
 // trustsExactConsts is the exact-const trust for the file ruleContext is on.

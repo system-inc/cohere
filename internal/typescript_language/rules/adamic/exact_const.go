@@ -3,6 +3,7 @@ package adamic
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
 /*
@@ -33,7 +34,9 @@ import (
  * `X.types` and `X.query.fields`, where X is exact, every step is a `readonly` property (from `as const`, or
  * declared readonly), and the step's own value is exact: an object literal by the same definition, or an
  * exact value it names. Readonly is what holds it: without it `X.types = wide` swaps in a value with hidden
- * keys. Only property access counts; `X['types']` and a shorthand member are not followed.
+ * keys. Only property access counts; `X['types']` and a shorthand member are not followed. An unannotated const
+ * whose initializer is such a path, `const parts = X.types`, is the same object, and is exact as the path is
+ * (Adamic's ruling on #wj299b1). A cast (`as T`, `<T>`) anywhere on the way holds nothing exact.
  *
  * # Type reach
  *
@@ -56,6 +59,47 @@ func exactConst(typeChecker *checker.Checker, expression *ast.Node) bool {
 // unannotated const whose initializer is any of these.
 func exactHeld(typeChecker *checker.Checker, nominalClasses func() bool, expression *ast.Node) bool {
 	return newExactReading(typeChecker, true, nominalClasses).value(expression)
+}
+
+// exactPartOf is whether the part of an exact value that a path of steps reaches is exact too, as the member path
+// naming it would be (Adamic's ruling on #wj299b1): each step a property of the type before it, read from valueType,
+// the exact value's own type, that readonlyMember holds exact. Any other step, an element or a type argument, reaches
+// nothing a member path names. The caller has judged the value itself exact.
+func exactPartOf(typeChecker *checker.Checker, valueType *checker.Type, path []flow.Step) bool {
+	reading := newExactReading(typeChecker, false, nil)
+	current := valueType
+	for _, step := range path {
+		if step.Kind != flow.StepProperty || current == nil {
+			return false
+		}
+		property := checker.CheckerGetPropertyOfType(typeChecker, current, step.Name)
+		if !reading.readonlyMember(property) {
+			return false
+		}
+		current = checker.CheckerGetTypeOfSymbol(typeChecker, property)
+	}
+	return true
+}
+
+// exactThroughMember is whether an expression exactConst judges is reached through a member of an exact value, so its
+// exactness rests on that member staying readonly: a member path, `X.types`, or a const bound to one, `const parts =
+// X.types`. `NS.First` through a namespace import names a binding, no member.
+func exactThroughMember(typeChecker *checker.Checker, expression *ast.Node) bool {
+	node := ast.SkipParentheses(expression)
+	if node.Kind == ast.KindIdentifier {
+		symbol := typeChecker.GetSymbolAtLocation(node)
+		if symbol == nil {
+			return false
+		}
+		declaration := checker.SkipAlias(symbol, typeChecker).ValueDeclaration()
+		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration ||
+			declaration.AsVariableDeclaration().Initializer == nil {
+			return false
+		}
+		node = ast.SkipParentheses(declaration.AsVariableDeclaration().Initializer)
+	}
+	return node.Kind == ast.KindPropertyAccessExpression &&
+		!isNamespaceImport(typeChecker, node.AsPropertyAccessExpression().Expression)
 }
 
 // namesOneKey is whether a member's key is one known key, so the key it writes is the one its type names: an
