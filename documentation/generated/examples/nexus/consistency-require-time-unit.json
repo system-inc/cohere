@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-time-unit",
+    "firing": {
+        "file": "subject.ts",
+        "source": "export const payload: unknown = { timeout: 5 };\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 35,
+                "endLine": 1,
+                "endColumn": 42,
+                "messageId": "duration",
+                "message": "Number \"timeout\" is a span of time with no unit, so it is a Duration, read at the schema that takes it in. A number that must stay, where another system or storage holds it, names its unit, as `maximumAgeInMilliseconds` does."
+            }
+        ]
+    },
+    "clean": {
+        "file": "subject.ts",
+        "source": "export const entry: Partial<PerformanceEntry> = { startTime: 0, duration: 5 };\n"
+    },
+    "assertedMessageIds": ["duration", "instant", "position", "unitOrDuration"]
+}

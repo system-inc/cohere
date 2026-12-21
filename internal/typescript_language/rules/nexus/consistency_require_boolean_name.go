@@ -156,8 +156,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			if !declared || !isBooleanName(ruleContext, node) {
 				return
 			}
-			if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) ||
-				!ownership.confirms(node, property) {
+			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, node) ||
+				namesRecordEntry(ruleContext, node) || !ownership.confirms(node, property) {
 				return
 			}
 			// Each message takes the values its text names and no others.
@@ -358,143 +358,20 @@ func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
 	return holdsBoolean && !holdsOther
 }
 
-// repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
-// result envelope's flag, which nexus/consistency-no-boolean-outcome judges; a setter beside its getter; a member
-// redeclaring one its class or interface inherits; and a key its literal's contextual type gives, a mapped type's
-// among them.
-func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
+// isBooleanOutcomeFlag reports a result envelope's flag, `success` beside `error`, which
+// nexus/consistency-no-boolean-outcome judges, since its repair is a named outcome rather than a better name.
+func isBooleanOutcomeFlag(node *ast.Node) bool {
 	member := node.Parent
 	if member.Kind == ast.KindComputedPropertyName {
 		member = member.Parent
 	}
-	switch member.Kind {
-	case ast.KindPropertySignature:
-		owner := member.Parent
-		if owner.Kind == ast.KindTypeLiteral && owner.Parent.Kind == ast.KindTypeAliasDeclaration {
-			owner = owner.Parent
-		}
-		if flag, _, _ := booleanOutcomeFlagOf(owner); flag == member {
-			return true
-		}
-		return redeclaresInheritedMember(ruleContext, member.Parent, node, false)
-	case ast.KindSetAccessor:
-		if symbol := member.Symbol(); symbol != nil {
-			for _, declaration := range symbol.Declarations() {
-				if declaration.Kind == ast.KindGetAccessor {
-					return true
-				}
-			}
-		}
-		return redeclaresInheritedMember(ruleContext, member.Parent, node, ast.IsStatic(member))
-	case ast.KindPropertyDeclaration, ast.KindGetAccessor:
-		return redeclaresInheritedMember(ruleContext, member.Parent, node, ast.IsStatic(member))
-	case ast.KindParameter:
-		if ast.IsParameterPropertyDeclaration(member, member.Parent) {
-			return redeclaresInheritedMember(ruleContext, member.Parent.Parent, node, false)
-		}
-	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
-		return keyFollowsContextualType(ruleContext, member, node)
-	}
-	return false
-}
-
-// keyFollowsContextualType reports a key, member's name, whose literal's contextual type has a property of that name,
-// so the type fixes the name and the literal only fills it. The ownership judgment already leaves a key a named
-// declaration gives; this reaches a mapped type's keys too, which have none: an entity's columns in a `where`, the
-// relations a load names, a selection over a schema's fields, each spelled where the schema is. Inferences from the
-// literal itself are left out, so a generic call's own argument is typed by its parameter's constraint, never by
-// itself. A key a contextual type gives only through an index signature is no repeat of a declaration, and is
-// namesRecordEntry's.
-func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *ast.Node) bool {
-	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
-	return booleanContextHasProperty(ruleContext, contextual, declaredNameText(name))
-}
-
-// namesRecordEntry reports a key, node, of an object literal whose contextual type, or an alternative of it, gives it
-// only through a string or template index signature: `Record<string, boolean>`, GraphQL variables typed
-// `Record<string, unknown>`, a table of topics or of test cases. Such a key names an entry, so `{ Account: false }`
-// isn't asked to read `isAccount` (#pvndexe). It is asked after repeatsJudgedDeclaration, so a key any alternative
-// declares as a member has already gone to that declaration, and only a key nothing declares reaches here. The
-// judgment is this rule's alone and is no part of the shared ownership: the word rules still judge a record key's
-// spelling, since a spelling is ours wherever we write it.
-func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
-	member := node.Parent
-	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
+	if member.Kind != ast.KindPropertySignature {
 		return false
 	}
-	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
-	return booleanContextIndexGives(ruleContext, contextual, declaredNameText(node))
-}
-
-// booleanContextIndexGives reports whether contextualType, or any alternative of it, has an index signature that
-// applies to a key named name, as the checker decides it (getApplicableIndexInfo). A type parameter is read as its
-// constraint, as the checker reads it, and any and unknown give no key.
-func booleanContextIndexGives(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
-	if contextualType == nil {
-		return false
+	owner := member.Parent
+	if owner.Kind == ast.KindTypeLiteral && owner.Parent.Kind == ast.KindTypeAliasDeclaration {
+		owner = owner.Parent
 	}
-	if contextualType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
-		for _, part := range contextualType.Types() {
-			if booleanContextIndexGives(ruleContext, part, name) {
-				return true
-			}
-		}
-		return false
-	}
-	return checker.CheckerGetApplicableIndexInfo(
-		ruleContext.TypeChecker,
-		contextualType,
-		ruleContext.TypeChecker.GetStringLiteralType(name),
-	) != nil
-}
-
-// booleanContextHasProperty reports whether contextualType, or any alternative of it, has a property named name.
-// A type parameter is read as its constraint (the checker's getPropertyOfType reads its apparent type), so a key
-// follows a member the constraint declares. A contextual type the checker couldn't resolve never reaches here: the
-// ownership judgment already leaves its keys, since its declaration may give the name once it exists
-// (abbreviatedContextDeclaresProperty).
-func booleanContextHasProperty(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
-	if contextualType == nil {
-		return false
-	}
-	if contextualType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
-		for _, part := range contextualType.Types() {
-			if booleanContextHasProperty(ruleContext, part, name) {
-				return true
-			}
-		}
-		return false
-	}
-	return ruleContext.TypeChecker.GetPropertyOfType(contextualType, name) != nil
-}
-
-// redeclaresInheritedMember reports whether owner, a class or an interface, inherits a member of name's spelling from
-// a type it extends or implements, so the name was chosen there. A static member is asked of the base class's
-// constructor, which an implemented interface doesn't describe. A private name is no inherited member's.
-func redeclaresInheritedMember(ruleContext rule.Context, owner *ast.Node, name *ast.Node, static bool) bool {
-	if name.Kind == ast.KindPrivateIdentifier {
-		return false
-	}
-	heritage := abbreviatedHeritage(owner)
-	if heritage == nil {
-		return false
-	}
-	for _, clause := range heritage.Nodes {
-		if static && clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
-			continue
-		}
-		for _, base := range clause.AsHeritageClause().Types.Nodes {
-			baseType := ruleContext.TypeChecker.GetTypeAtLocation(base)
-			if static {
-				baseType = ruleContext.TypeChecker.GetTypeAtLocation(base.Expression())
-			}
-			if baseType == nil || rule.IsUnresolvedType(baseType) {
-				continue
-			}
-			if ruleContext.TypeChecker.GetPropertyOfType(baseType, declaredNameText(name)) != nil {
-				return true
-			}
-		}
-	}
-	return false
+	flag, _, _ := booleanOutcomeFlagOf(owner)
+	return flag == member
 }

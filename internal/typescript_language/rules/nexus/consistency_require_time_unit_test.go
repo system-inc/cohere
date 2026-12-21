@@ -1,0 +1,401 @@
+package nexus
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// timeUnitFixture is the program every row runs in: lib, a library whose options and contract declare times of their
+// own spelling, and a time module declaring an Instant and a Duration as the design's classes, and a number brand as
+// Nexus's NumberIntegerType is.
+func timeUnitFixture(subjectFileName string, source string) map[string]string {
+	return map[string]string{
+		subjectFileName: source,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], ` +
+			`"types": [] }, "include": ["**/*.ts"] }`,
+		"node_modules/request-kit/index.d.ts": `export interface RequestOptionsInterface {
+    url: string;
+    timeout?: number;
+    retryDelay?: number;
+}
+export declare function get(url: string, options?: RequestOptionsInterface): void;
+export interface PollerInterface {
+    interval: number;
+    startedAt: number;
+}
+`,
+		"time.ts": `export class Instant {
+    #nanoseconds: bigint;
+    private constructor(nanoseconds: bigint) { this.#nanoseconds = nanoseconds; }
+    equals(other: Instant): boolean { return this.#nanoseconds === other.#nanoseconds; }
+}
+export class Duration {
+    #nanoseconds: bigint;
+    private constructor(nanoseconds: bigint) { this.#nanoseconds = nanoseconds; }
+    equals(other: Duration): boolean { return this.#nanoseconds === other.#nanoseconds; }
+}
+export type NumberIntegerType = number & { readonly NumberInteger: undefined };
+`,
+	}
+}
+
+// expectTimeUnitReports runs the rule on one file of the fixture and asserts its findings, each as its message id and
+// the text of its range, through ExpectFindings or ExpectClean so every row is a case the documentation can show.
+func expectTimeUnitReports(test *testing.T, source string, want []string) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyRequireTimeUnit,
+		timeUnitFixture("subject.ts", source),
+		"subject.ts",
+	)
+	reported := []string{}
+	for _, diagnostic := range result.Diagnostics {
+		reported = append(reported, diagnostic.Message.Id+" "+
+			strings.TrimSpace(result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]))
+	}
+	if !slices.Equal(reported, want) {
+		test.Fatalf("got %q, want %q", reported, want)
+	}
+	if len(want) == 0 {
+		rule_testing.ExpectClean(test, result)
+		return
+	}
+	wantIds := []string{}
+	for _, finding := range want {
+		wantIds = append(wantIds, strings.Fields(finding)[0])
+	}
+	rule_testing.ExpectFindings(test, result, wantIds...)
+}
+
+// timeUnitCase is one row: its source and the findings it gives.
+type timeUnitCase struct {
+	name   string
+	source string
+	want   []string
+}
+
+// runTimeUnitCases runs each row as its own parallel subtest.
+func runTimeUnitCases(test *testing.T, cases []timeUnitCase) {
+	test.Helper()
+	for _, row := range cases {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			expectTimeUnitReports(test, row.source, row.want)
+		})
+	}
+}
+
+// A number whose name says it is a time, and names no unit, is asked to be a Duration for a span and an Instant for a
+// moment, wherever it is declared.
+func TestConsistencyRequireTimeUnitReportsATimeHeldAsABareNumber(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name:   "a span and a moment as members",
+			source: `export interface RetryInterface { timeout: number; createdAt: number }`,
+			want:   []string{"duration timeout", "instant createdAt"},
+		},
+		{
+			name:   "a name opening with expires",
+			source: `export interface TokenInterface { expiresAfter: number }`,
+			want:   []string{"instant expiresAfter"},
+		},
+		{
+			name:   "optional, or a union with undefined or null",
+			source: `export interface RetryInterface { retryDelay: number | undefined; maximumAge?: number; startTime: number | null }`,
+			want:   []string{"duration retryDelay", "unitOrDuration maximumAge", "instant startTime"},
+		},
+		{
+			name: "a number brand",
+			source: `import type { NumberIntegerType } from './time';
+export interface CacheInterface { cacheTtl: NumberIntegerType }`,
+			want: []string{"duration cacheTtl"},
+		},
+		{
+			name:   "a parameter",
+			source: `export function poll(interval: number, pollDuration = 5): number { return interval + pollDuration; }`,
+			want:   []string{"duration interval", "duration pollDuration"},
+		},
+		{
+			name: "a variable, inferred, at the top or local, and a renaming or array binding",
+			source: `export const elapsed = 5;
+export function wait(row: { span: number }, pair: [number]): number {
+    let lastSeenAt = 0;
+    const { span: startTime } = row;
+    const [backoffInterval] = pair;
+    return lastSeenAt + startTime + backoffInterval;
+}`,
+			want: []string{
+				"duration elapsed",
+				"instant lastSeenAt",
+				"instant startTime",
+				"duration backoffInterval",
+			},
+		},
+		{
+			name: "a class's property, private field, getter and parameter property",
+			source: `export class Session {
+    idleTimeout = 30;
+    #renewedAt = 0;
+    get sessionAge(): number { return this.#renewedAt; }
+    constructor(private readonly lockDuration: number) {}
+}`,
+			want: []string{
+				"duration idleTimeout",
+				"instant #renewedAt",
+				"unitOrDuration sessionAge",
+				"duration lockDuration",
+			},
+		},
+		{
+			name:   "a key of an untyped literal, quoted or not",
+			source: `export const cache = { staleTtl: 60, 'flushInterval': 10, label: 'x' };`,
+			want:   []string{"duration staleTtl", "duration 'flushInterval'"},
+		},
+		{
+			name:   "a quoted key no identifier could spell names something outside the language",
+			source: `export const directives = { 'max-age': 60, 'retry-delay': 5, 'idleTimeout': 1 };`,
+			want:   []string{"duration 'idleTimeout'"},
+		},
+		{
+			name:   "an opening word decides before an ending word",
+			source: `export interface RunInterface { elapsedTime: number; expiresAt: number; jobElapsed: number }`,
+			want:   []string{"duration elapsedTime", "instant expiresAt", "duration jobElapsed"},
+		},
+		{
+			name:   "a name in capitals, its words split at underscores",
+			source: `export const DEFAULT_TIMEOUT = 5000; export const CACHE_TTL = 60;`,
+			want:   []string{"duration DEFAULT_TIMEOUT", "duration CACHE_TTL"},
+		},
+		{
+			name:   "a unit without In names none",
+			source: `export interface RetryInterface { delayMilliseconds: number; secondsTimeout: number }`,
+			want:   []string{"duration secondsTimeout"},
+		},
+		{
+			name:   "an age offers its unit beside the Duration",
+			source: `export interface PersonInterface { age: number; cacheAge?: number; ageInYears: number }`,
+			want:   []string{"unitOrDuration age", "unitOrDuration cacheAge"},
+		},
+		{
+			name: "a position read off the default library under a time's name",
+			source: `export function locate(text: string, items: string[]): number {
+    const insertAt = text.indexOf('x');
+    const at = items.findIndex((item) => item === 'x');
+    const lastAt = items.length;
+    const startTime = (text.search(/x/));
+    const [firstAt = text.lastIndexOf('x')] = [] as number[];
+    return insertAt + at + lastAt + startTime + firstAt;
+}`,
+			want: []string{
+				"position insertAt",
+				"position at",
+				"position lastAt",
+				"position startTime",
+				"position firstAt",
+			},
+		},
+		{
+			name: "a position of our own, or one a loop counts, is a time's name only",
+			source: `class Ledger { indexOf(entry: string): number { return entry.length; } length = 0; }
+export function locate(ledger: Ledger, text: string): number {
+    const foundAt = ledger.indexOf('x');
+    const endAt = ledger.length;
+    let total = 0;
+    for (let at = 0; at < text.length; at += 1) { total += at; }
+    const shiftedAt = text.indexOf('x') + 1;
+    const stampedAt = Date.now();
+    const sizedAt = new Set<number>().size;
+    return foundAt + endAt + total + shiftedAt + stampedAt + sizedAt;
+}`,
+			want: []string{
+				"instant foundAt",
+				"instant endAt",
+				"instant at",
+				"instant shiftedAt",
+				"instant stampedAt",
+				"instant sizedAt",
+			},
+		},
+		{
+			name:   "In before a word that is no unit names none",
+			source: `export interface VisitInterface { checkInTime: number; signInAt: number }`,
+			want:   []string{"instant checkInTime", "instant signInAt"},
+		},
+		{
+			name:   "a key of an untyped literal in an array",
+			source: `export const cases = [{ input: 'a', timeout: 5 }];`,
+			want:   []string{"duration timeout"},
+		},
+	})
+}
+
+// A name that names its unit, a time that is a Duration, an Instant or text, a name with no time word, and a function,
+// give nothing.
+func TestConsistencyRequireTimeUnitLeavesUnitsTimeValuesAndOtherNames(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "In and a unit, anywhere in the name",
+			source: `export interface RetryInterface {
+    timeoutInMilliseconds: number;
+    expiresInSeconds: number;
+    elapsedInNanoseconds: number;
+    retryDelayInMicroseconds: number;
+    lockInMinutesTimeout: number;
+    windowInHours: number;
+    ageInDays: number;
+    cycleInWeeks: number;
+    ageInYears: number;
+    tenureInMonths: number;
+    CACHE_TTL_IN_SECONDS: number;
+}`,
+			want: []string{},
+		},
+		{
+			name: "an Instant, a Duration and text",
+			source: `import type { Duration, Instant } from './time';
+export interface RowInterface { createdAt: Instant; updatedAt: string; delay: Duration; expiresAt?: Instant | null }`,
+			want: []string{},
+		},
+		{
+			name:   "no time word, by whole words",
+			source: `export interface PulseInterface { heartbeat: number; format: number; page: number; runtime: number; status: number }`,
+			want:   []string{},
+		},
+		{
+			name:   "functions and methods are named by their verbs",
+			source: `export function formatTime(): string { return ''; } export function startedAt(): number { return 0; } export class Clock { elapsed(): number { return 0; } }`,
+			want:   []string{},
+		},
+		{
+			name: "a type, an enum's member and an import are no values of ours",
+			source: `import { type NumberIntegerType as RetryDelay } from './time';
+export type CreatedAt = number;
+export type CacheTtl = RetryDelay;
+export enum Defaults { timeout = 5, createdAt = 0 }`,
+			want: []string{},
+		},
+		{
+			name: "types other than a number",
+			source: `export enum RetryDelay { Short = 1, Long = 2 }
+export const enum Cadence { Slow = 1 }
+export interface RunInterface {
+    retryDelay: RetryDelay;
+    cadenceInterval: Cadence.Slow;
+    createdAt: bigint;
+    timeout: number | string;
+    expiresAt: Date;
+    onTimeout: () => number;
+    startTime: any;
+    endTime: unknown;
+    pauseDuration: undefined | null;
+    holdInterval: { seconds: 1 } & { exact: true };
+}
+export function wait<Span>(delay: Span & number): void { void delay; }`,
+			want: []string{},
+		},
+		{
+			name:   "a destructured member takes the member's name",
+			source: `export function read(row: { timeout: number }): number { const { timeout } = row; return timeout; }`,
+			want:   []string{"duration timeout"},
+		},
+	})
+}
+
+// A name a library, lib or an External type declares, or one repeating a declaration of ours judged elsewhere, gives
+// nothing; a name of ours beside it still does.
+func TestConsistencyRequireTimeUnitLeavesNamesDeclaredElsewhere(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "a library's options passed, and its members implemented",
+			source: `import { get, type PollerInterface } from 'request-kit';
+get('https://example.com', { url: 'x', timeout: 5, retryDelay: 1 });
+export class Poller implements PollerInterface { interval = 5; startedAt = 0; }`,
+			want: []string{},
+		},
+		{
+			name:   "lib's members",
+			source: `export const entry: Partial<PerformanceEntry> = { startTime: 0, duration: 5 };`,
+			want:   []string{},
+		},
+		{
+			name: "an External type's members, and its keys",
+			source: `export interface TokenResponseExternalInterface { expires_in: number; expiresAt: number }
+export type CookieExternalType = { maxAge: number };
+export const token: TokenResponseExternalInterface = { expires_in: 3600, expiresAt: 0 };`,
+			want: []string{},
+		},
+		{
+			name: "a member added to a library's interface",
+			source: `declare module 'request-kit' { interface PollerInterface { stoppedAt: number } }
+export {};`,
+			want: []string{},
+		},
+		{
+			name: "a member our own base declares is judged at the base",
+			source: `export interface RetryInterface { timeout: number }
+export class Retry implements RetryInterface { timeout = 5; }
+export interface WideRetryInterface extends RetryInterface { timeout: number }`,
+			want: []string{"duration timeout"},
+		},
+		{
+			name: "a key a declared member of ours types follows the member",
+			source: `export interface RetryInterface { timeoutInMilliseconds: number; delay: number }
+export const retry: RetryInterface = { timeoutInMilliseconds: 5, delay: 1 };`,
+			want: []string{"duration delay"},
+		},
+		{
+			name:   "a setter beside its getter",
+			source: `export class Lease { #span = 0; get leaseDuration(): number { return this.#span; } set leaseDuration(value: number) { this.#span = value; } }`,
+			want:   []string{"duration leaseDuration"},
+		},
+		{
+			name:   "a Record's entries name entries",
+			source: `export const timeouts: Record<string, number> = { connectTimeout: 5, 'readTimeout': 10 };`,
+			want:   []string{},
+		},
+		{
+			name:   "a key of a literal under unknown is the literal's",
+			source: `export const payload: unknown = { timeout: 5 };`,
+			want:   []string{"duration timeout"},
+		},
+	})
+}
+
+// Each message names the name and what it should be, and says a number that stays names its unit.
+func TestConsistencyRequireTimeUnitNamesWhatTheTimeShouldBe(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyRequireTimeUnit,
+		timeUnitFixture("subject.ts", `export interface RetryInterface {
+    timeout: number;
+    createdAt: number;
+    age: number;
+}
+export const insertAt = 'text'.indexOf('x');`),
+		"subject.ts",
+	)
+	if len(result.Diagnostics) != 4 {
+		test.Fatalf("expected 4 findings, got %d", len(result.Diagnostics))
+	}
+	for index, expected := range []struct{ name, kind, example string }{
+		{"timeout", "a Duration", "`maximumAgeInMilliseconds`"},
+		{"createdAt", "an Instant", "`lastRefillInMilliseconds`"},
+		{"age", "a Duration", "`ageInYears`"},
+		{"insertAt", "a position, read off `indexOf`", "`index` or `position`"},
+	} {
+		description := result.Diagnostics[index].Message.Description
+		for _, part := range []string{`"` + expected.name + `"`, expected.kind, expected.example} {
+			if !strings.Contains(description, part) {
+				test.Errorf("the message for %s doesn't say %s: %s", expected.name, part, description)
+			}
+		}
+	}
+}

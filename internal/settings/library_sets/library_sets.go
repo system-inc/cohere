@@ -447,6 +447,14 @@ var Offs = []Off{
 			"here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 	{
+		Rule:      "nexus/consistency-require-time-unit",
+		Libraries: librariesWithoutSettingsFile,
+		Reason: "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as " +
+			"a time to Durations and Instants, or to names that say their unit, and its positions named At to index " +
+			"or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so " +
+			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+	},
+	{
 		Rule:      "nexus/consistency-require-schema-field-by-reference",
 		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and " +

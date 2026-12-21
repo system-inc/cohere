@@ -372,6 +372,12 @@
         "reason": "SwiftPM keeps a test target's fixtures in that target as its declared resources, so they already sit in one place under the tests, and Kirk's ruling (#8ky1g33) covers TypeScript and Adamic."
     },
     {
+        "typeScriptRule": "nexus/consistency-require-time-unit",
+        "verdict": "Port",
+        "swiftRule": null,
+        "reason": "Swift has a moment and a span of its own, Date and Duration, so Kirk's ruling on numbers of time (#fq6sjh9) holds there too; the twin waits for a census of the house's Swift, where Foundation's TimeInterval is a Double of seconds that its own APIs name without a unit."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-type-suffix",
         "verdict": "NotApplicable",
         "swiftRule": null,
