@@ -12,9 +12,9 @@ import (
 // each scalar's representation. The checker finds the mapped type and its key type: a written-out mapped type, a
 // Record under `Readonly`, a union of External aliases and an External kind's alias each spare their keys, while a
 // value under such a key is the project's and its own keys are judged. A key type of the project's own, `string`, a
-// look-alike name, a union that mixes in a literal of the project's, `keyof` an External interface, which no External
-// alias names, a key the key type doesn't hold, and keys an `as` clause respells are judged as before. Each row names
-// the text every finding covers, in order.
+// look-alike name, a union that mixes in a literal of the project's, `keyof` an interface of the project's, a key the
+// key type doesn't hold, and keys an `as` clause respells are judged as before, while `keyof` an External interface or
+// alias spares its member names. Each row names the text every finding covers, in order.
 func TestConsistencyNoAbbreviatedIdentifierLeavesAnExternalMappedTypesKeysAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -97,10 +97,40 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesAnExternalMappedTypesKeysAlone(
 			[]string{"cfg", "msg", "ctx"},
 		},
 		{
-			"still judged, a Record over the keys of an External interface, which no External alias names",
-			"interface ConfigExternalInterface { cfg: number; msg: number }\n" +
+			"a Record over the keys of an External interface",
+			"interface ConfigExternalInterface { readonly cfg: number; readonly msg: number }\n" +
 				"export const table: Record<keyof ConfigExternalInterface, number> = { cfg: 1, msg: 2 };\n",
-			[]string{"cfg", "msg"},
+			nil,
+		},
+		{
+			"a Record over the keys of an External alias of a type literal",
+			"type ConfigExternalType = { readonly cfg: number; readonly msg: number };\n" +
+				"export const table: Record<keyof ConfigExternalType, number> = { cfg: 1, msg: 2 };\n",
+			nil,
+		},
+		{
+			"control, a Record over the keys of the project's own interface, judged at its members",
+			"interface ConfigInterface { readonly cfg: number; readonly msg: number }\n" +
+				"export const table: Record<keyof ConfigInterface, number> = { cfg: 1, msg: 2 };\n",
+			[]string{"cfg", "msg", "cfg", "msg"},
+		},
+		{
+			"control, a Record over the keys of the project's own alias of a type literal, judged at its members",
+			"type ConfigType = { readonly cfg: number; readonly msg: number };\n" +
+				"export const table: Record<keyof ConfigType, number> = { cfg: 1, msg: 2 };\n",
+			[]string{"cfg", "msg", "cfg", "msg"},
+		},
+		{
+			"control, a Record over the keys of a class, which no name makes External",
+			"class ConfigExternalInterface { readonly cfg = 1; readonly msg = 2 }\n" +
+				"export const table: Record<keyof ConfigExternalInterface, number> = { cfg: 1, msg: 2 };\n",
+			[]string{"cfg", "msg", "cfg", "msg"},
+		},
+		{
+			"control, a Record over the keys of an interface whose name holds External elsewhere",
+			"interface ExternalConfigShape { readonly cfg: number; readonly msg: number }\n" +
+				"export const table: Record<keyof ExternalConfigShape, number> = { cfg: 1, msg: 2 };\n",
+			[]string{"cfg", "msg", "cfg", "msg"},
 		},
 		{
 			"control, keys an `as` clause respells from an External alias",
