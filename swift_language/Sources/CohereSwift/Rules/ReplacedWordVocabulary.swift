@@ -100,23 +100,35 @@ public struct ReplacedWordVocabulary: Sendable {
         )
         let word = object["word"] as? String ?? ""
         guard !word.isEmpty, word.utf8.allSatisfy(AbbreviationVocabulary.isLowercase) else {
-            throw LoadFailure(description: "entry \(index) (\"\(word)\"): the word must be present and lowercase letters, a to z")
+            throw LoadFailure(
+                description: "entry \(index) (\"\(word)\"): the word must be present and lowercase letters, a to z"
+            )
         }
         let message = object["message"] as? String ?? ""
         guard !message.trimmingCharacters(in: .whitespaces).isEmpty else {
-            throw LoadFailure(description: "entry \"\(word)\": no message, so its finding would say nothing of what to write")
+            throw LoadFailure(
+                description: "entry \"\(word)\": no message, so its finding would say nothing of what to write"
+            )
         }
         let wholeWord = object["wholeWord"] as? Bool ?? false
         let opensWord = object["opensWord"] as? Bool ?? false
         guard !(wholeWord && opensWord) else {
-            throw LoadFailure(description: "entry \"\(word)\": whole word and opening a word are two readings, so it sets one")
+            throw LoadFailure(
+                description: "entry \"\(word)\": whole word and opening a word are two readings, so it sets one"
+            )
         }
         var allowedSegments: [String] = []
         for allowed in object["allowedSegments"] as? [[String: Any]] ?? [] {
-            try refuseUnknownKeys(in: allowed, allowed: ["segment", "reason"], context: "entry \"\(word)\"'s allowed segment")
+            try refuseUnknownKeys(
+                in: allowed,
+                allowed: ["segment", "reason"],
+                context: "entry \"\(word)\"'s allowed segment",
+            )
             let segment = allowed["segment"] as? String ?? ""
             guard segment.utf8.allSatisfy(AbbreviationVocabulary.isLetter), segment.lowercased().contains(word) else {
-                throw LoadFailure(description: "entry \"\(word)\": allowed segment \"\(segment)\" must be letters holding the word")
+                throw LoadFailure(
+                    description: "entry \"\(word)\": allowed segment \"\(segment)\" must be letters holding the word"
+                )
             }
             guard !(allowed["reason"] as? String ?? "").trimmingCharacters(in: .whitespaces).isEmpty else {
                 throw LoadFailure(description: "entry \"\(word)\": allowed segment \"\(segment)\" gives no reason")
@@ -129,7 +141,9 @@ public struct ReplacedWordVocabulary: Sendable {
         }
         for (position, named) in languages.enumerated() {
             guard Self.languages.contains(named) else {
-                throw LoadFailure(description: "entry \"\(word)\": language \"\(named)\" is none of \(Self.languages.sorted())")
+                throw LoadFailure(
+                    description: "entry \"\(word)\": language \"\(named)\" is none of \(Self.languages.sorted())"
+                )
             }
             guard !languages[..<position].contains(named) else {
                 throw LoadFailure(description: "entry \"\(word)\": language \"\(named)\" appears twice")
@@ -153,9 +167,11 @@ public struct ReplacedWordVocabulary: Sendable {
     /* The first of a name's words holding a replaced word, the name cut as Go's `file_name_words.WordsOf` cuts it. */
     func find(_ name: String) -> Finding? {
         let bytes = Array(name.utf8)
-        return find(inWords: ConsistencyRequireSeparatedFolderWords.parts(of: bytes).map {
-            String(decoding: bytes[$0], as: UTF8.self)
-        })
+        return find(
+            inWords: ConsistencyRequireSeparatedFolderWords.parts(of: bytes).map {
+                String(decoding: bytes[$0], as: UTF8.self)
+            }
+        )
     }
 
     /* `find` for a name already cut into words, as a file's name is (`FileNameWords.words(of:)`): Go's `FindInWords`. */
