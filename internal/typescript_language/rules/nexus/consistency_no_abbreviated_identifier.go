@@ -91,7 +91,8 @@ var (
 // `const isEntry: GuardType<EntryInterface> = entrySchema.check`, since the name was chosen and is judged at that
 // declaration (#502an5t, abbreviated_guard_mirror.go). A key of an object literal typed by an
 // External alias of a Record, or given by an index signature an External type declares, is the contract's too
-// (#8q4bfg9). Ownership comes from the
+// (#8q4bfg9), and so is a key a Record or another mapped type makes from an External key type (#9qsswva). Ownership
+// comes from the
 // checker and from where a member is declared, never from a property-name list. An interface that
 // merges into a library's declaration of the same name, lib's or an installed package's, takes its name
 // from that library, so its own name is not judged either (rule.MergesWithLibrary).
@@ -670,12 +671,41 @@ func abbreviatedExternalContextKey(ruleContext rule.Context, contextual *checker
 		}
 		return false
 	}
+	if abbreviatedExternalMappedKey(ruleContext, contextual, name) {
+		return true
+	}
 	index := checker.CheckerGetApplicableIndexInfo(
 		ruleContext.TypeChecker,
 		contextual,
 		ruleContext.TypeChecker.GetStringLiteralType(name),
 	)
 	return index != nil && rule.IsInExternalContractType(index.Declaration())
+}
+
+// A key a mapped type makes from its key type, as `Record<GraphQlTypeNameExternalType, ScalarInterface>` makes one
+// per literal, has no member of its own to sit in an External type's shape either, and the literal it spells is the
+// External alias's (#9qsswva). So a literal's key is the contract's when contextual, a mapped type, makes it from a
+// key type rule.IsExternalContractKeyType accepts, spelled as the key type spells it. A homomorphic mapped type over
+// such a Record, as `Readonly<...>` is, maps over the Record's keys, which the checker reads as the Record's key type.
+// A key the mapped type doesn't make, which the checker refuses as an excess key anyway, a key type of the project's
+// own or `string`, and keys an `as` clause respells are judged. The caller has split unions and intersections off.
+func abbreviatedExternalMappedKey(ruleContext rule.Context, contextual *checker.Type, name string) bool {
+	if contextual.ObjectFlags()&checker.ObjectFlagsMapped == 0 {
+		return false
+	}
+	// Asking for the property resolves the mapped type's members, which reads its key type and its `as` clause.
+	if ruleContext.TypeChecker.GetPropertyOfType(contextual, name) == nil {
+		return false
+	}
+	// The `as` clause is read off the mapped type an instantiation, such as a Record's, was made from.
+	declared := contextual
+	if contextual.Target() != nil {
+		declared = contextual.Target()
+	}
+	if declared.AsMappedType().NameType() != nil {
+		return false
+	}
+	return rule.IsExternalContractKeyType(contextual.AsMappedType().ConstraintType())
 }
 
 func abbreviatedHeritage(owner *ast.Node) *ast.NodeList {

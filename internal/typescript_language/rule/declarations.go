@@ -194,6 +194,53 @@ func IsInExternalContractType(node *ast.Node) bool {
 	return false
 }
 
+// IsExternalContractKeyType reports whether keyType, the keys a mapped type such as `Record<K, V>` makes, is another
+// system's spelling: a type an alias names whose name IsExternalContractName accepts, as
+// `type GraphQlTypeNameExternalType = 'Int' | 'Float'` is, or a union written of such aliases alone, as
+// `GraphQlTypeNameExternalType | GraphQlDirectiveNameExternalType` is, whose aliases the checker keeps in the
+// union's origin, or `keyof` an External type, `keyof SearchExternalInterface`, whose keys are its members' names,
+// which the checker keeps in the union's origin as the index type it was read from. A union that mixes in a literal
+// or an alias of the project's own is the project's, and so is a single string literal, since the checker shares one
+// type per literal and hangs neither an alias nor an origin on it.
+func IsExternalContractKeyType(keyType *checker.Type) bool {
+	if keyType == nil {
+		return false
+	}
+	if alias := keyType.Alias(); alias != nil && alias.Symbol() != nil &&
+		IsExternalContractName(alias.Symbol().Name()) {
+		return true
+	}
+	if keyType.Flags()&checker.TypeFlagsUnion == 0 {
+		return false
+	}
+	origin := keyType.AsUnionType().Origin()
+	if origin != nil && origin.Flags()&checker.TypeFlagsIndex != 0 {
+		return isExternalContractObjectType(origin.AsIndexType().Target())
+	}
+	if origin == nil || origin.Flags()&checker.TypeFlagsUnion == 0 {
+		return false
+	}
+	for _, constituent := range origin.Types() {
+		if !IsExternalContractKeyType(constituent) {
+			return false
+		}
+	}
+	return true
+}
+
+// isExternalContractObjectType reports whether objectType, the type a `keyof` reads, is an External type's: an
+// interface or a type an alias names, whose name IsExternalContractName accepts.
+func isExternalContractObjectType(objectType *checker.Type) bool {
+	if objectType == nil {
+		return false
+	}
+	if alias := objectType.Alias(); alias != nil && alias.Symbol() != nil {
+		return IsExternalContractName(alias.Symbol().Name())
+	}
+	return objectType.ObjectFlags()&checker.ObjectFlagsInterface != 0 && objectType.Symbol() != nil &&
+		IsExternalContractName(objectType.Symbol().Name())
+}
+
 // isExternalValueMember climbs from member, a member of an object literal, through the expressions a
 // schema or a kind is built from to the const whose initializer holds them, and reports whether its name is
 // an External schema's or an External kind's. See IsExternalContractMember.
