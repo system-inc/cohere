@@ -87,6 +87,10 @@
                     "definition": "No value holding an instance of a class with ECMAScript private fields reaches a structured clone, which loses the fields with no error (#vyyq335)."
                 },
                 {
+                    "name": "no-prototype-member-copy",
+                    "definition": "No spread, `Object.assign` or rest copy of a value whose type claims a member a class's prototype could supply, unless its origin proves it plain (#bhn8acw)."
+                },
+                {
                     "name": "no-type-predicate",
                     "definition": "No written type predicate, which the checker trusts and never verifies."
                 },
