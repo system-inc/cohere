@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/boundary-no-product-name",
+    "firing": {
+        "file": "subject.ts",
+        "source": "export class PhiApi {}\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 14,
+                "endLine": 1,
+                "endColumn": 20,
+                "messageId": "productNameInName",
+                "message": "Identifier \"PhiApi\" names Phi, a product. Nexus, Base and Structure are shared by every product's projects, so none names a product: an example takes a neutral name, as ExampleApi and example.com do, and what a product owns lives in its own project."
+            }
+        ]
+    },
+    "clean": {
+        "file": "references.json",
+        "source": "{ \"Phi\": \"\\u03a6\", \"phi\": \"\\u03c6\" }\n"
+    },
+    "assertedMessageIds": ["productNameInFileName", "productNameInName"]
+}

@@ -73,6 +73,7 @@
         "better-tailwindcss/no-unknown-classes": "error",
         "better-tailwindcss/no-unnecessary-whitespace": "error",
         "nexus/boundary-no-nexus-outside-import": "error",
+        "nexus/boundary-no-product-name": "off",
         "nexus/boundary-no-project-import": "error",
         "nexus/consistency-no-abbreviated-file-name": "error",
         "nexus/consistency-no-abbreviated-identifier": "error",
@@ -303,6 +304,7 @@
         "structure/tailwind-no-physical-direction": "error"
     },
     "reasons": {
+        "nexus/boundary-no-product-name": "Off in the Nexus set until phi's wave (#1ddjmw7) takes Nexus's product names to 0: its examples and tests naming ahra and Loom, and its `ahra-signal: own-child` marker, which ahra's hook already reads as `signal: own-child`. #1ddjmw7 turns it on here once Nexus reads 0. The library keeps no settings file, so the debt is said here; Base says its own in its Cohere.ts.",
         "nexus/consistency-no-replaced-word": "Off in the Nexus set until phi_api's rename wave (#6mjsbse) renames the names Nexus still spells with door, which joined the replaced words (#02havrw): `doorName` in its time folder and the steward launcher's door types and their tests among them. The off holds fetch, orm and drizzle too, which Nexus's own tree reads none of; the wave turns the rule on here once Nexus reads 0, in the change renaming the last.",
         "nexus/consistency-require-boolean-name": "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-schema-field-by-reference": "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and forms to fields taken by reference from their entity or a named home. #m38k0rn turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",

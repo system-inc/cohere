@@ -2182,13 +2182,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 449,
+        "rulesOn": 450,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 150,
+            "written": 151,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2251,7 +2251,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 203,
+            "written": 204,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -3164,7 +3164,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 188,
+            "written": 189,
             "consumers": [
                 {
                     "chain": "the Structure chain",
