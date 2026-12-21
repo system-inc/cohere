@@ -1,9 +1,11 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -470,6 +472,85 @@ func TestCorrectnessNoRawJsonReadsTheProgramsModule(test *testing.T) {
 					test.Fatalf("finding %d reads:\n%s\nwant:\n%s", index, description,
 						programCase.wantMessages[index])
 				}
+			}
+		})
+	}
+}
+
+// rawJsonFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that runs the rule's own
+// ProgramFingerprint with the view the walk hands it.
+func rawJsonFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {
+	test.Helper()
+	var fingerprint [sha256.Size]byte
+	probe := CorrectnessNoRawJson
+	probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		fingerprint = CorrectnessNoRawJson.ProgramFingerprint(ruleContext.Program, options)
+		return nil
+	}
+	rule_testing.RunTypedFiles(test, probe, files, rawJsonSubject)
+	if fingerprint == ([sha256.Size]byte{}) {
+		test.Fatal("the probe never ran, so no fingerprint was read")
+	}
+	return fingerprint
+}
+
+// The calls a module has change a finding's message with the subject's own bytes unchanged, so each module's file is
+// the cache's input. On a program mapping only one of the modules, an edit to that module's text that changes the
+// message moves the fingerprint, so a cached verdict naming the calls it no longer has never replays, and an edit to a
+// file the rule never reads holds it, so the cache doesn't walk files whose verdict can't change.
+func TestCorrectnessNoRawJsonFingerprintsEachModulesText(test *testing.T) {
+	test.Parallel()
+	roundTrip := "export function roundTrip(value: unknown): unknown {\n" +
+		"    return JSON.parse(JSON.stringify(value));\n}\n"
+	cases := []struct {
+		name       string
+		moduleFile string
+		module     string
+		edited     string
+		other      string
+		before     string
+		after      string
+	}{
+		{"the newer module", rawJsonModuleFile, rawJsonEncodeModule,
+			strings.Replace(rawJsonEncodeModule, "    decodeOrThrow,\n", "", 1), rawJsonOlderModuleFile,
+			rawJsonParseEncodeMessage, rawJsonParseModuleMessage},
+		{"the older module", rawJsonOlderModuleFile, rawJsonOlderModule,
+			strings.Replace(rawJsonOlderModule, "export function parseJsonOrThrow", "function parseJsonOrThrow", 1),
+			rawJsonModuleFile, rawJsonParseOlderMessage, rawJsonParseOlderModuleMessage},
+	}
+	for _, fingerprintCase := range cases {
+		test.Run(fingerprintCase.name, func(test *testing.T) {
+			test.Parallel()
+			program := func(module string, world string) map[string]string {
+				files := rawJsonFiles(rawJsonSubject, roundTrip)
+				delete(files, fingerprintCase.other)
+				files[fingerprintCase.moduleFile] = module
+				files["source/world/World.ts"] = world
+				return files
+			}
+			base := program(fingerprintCase.module, rawJsonWorld)
+			edited := program(fingerprintCase.edited, rawJsonWorld)
+			// The edit is one that matters: the parse's message before it and after it differ.
+			verdicts := []struct {
+				files map[string]string
+				want  string
+			}{{base, fingerprintCase.before}, {edited, fingerprintCase.after}}
+			for _, verdict := range verdicts {
+				result := rule_testing.RunTypedFiles(test, CorrectnessNoRawJson, verdict.files, rawJsonSubject)
+				rule_testing.ExpectFindings(test, result, "jsonParse", "jsonStringify")
+				if description := result.Diagnostics[0].Message.Description; description != verdict.want {
+					test.Fatalf("the parse reads:\n%s\nwant:\n%s", description, verdict.want)
+				}
+			}
+			baseFingerprint := rawJsonFingerprintOf(test, base)
+			if rawJsonFingerprintOf(test, edited) == baseFingerprint {
+				test.Error("an edit to the module's text that changes the message left the fingerprint unchanged, " +
+					"so a cached verdict would replay the old message")
+			}
+			unrelated := program(fingerprintCase.module, rawJsonWorld+"export const world = 1;\n")
+			if rawJsonFingerprintOf(test, unrelated) != baseFingerprint {
+				test.Error("an edit to a file the rule never reads moved the fingerprint, so the cache walks files " +
+					"whose verdict can't change")
 			}
 		})
 	}
