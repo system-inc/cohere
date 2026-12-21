@@ -311,6 +311,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-require-sorted-named-imports"},
 		{Name: "nexus/consistency-require-test-beside-subject", Arity: rule.OptionArityAt},
 		{Name: "nexus/consistency-require-test-material-in-tests-folder", Arity: rule.OptionArityAt},
+		{Name: "nexus/consistency-require-time-unit"},
 		{Name: "nexus/consistency-require-type-suffix"},
 		{Name: "nexus/correctness-no-call-through-current-capability"},
 		{Name: "nexus/correctness-no-callback-in-parse-try"},

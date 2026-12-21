@@ -1,0 +1,269 @@
+package nexus
+
+import (
+	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+// The rule's four messages, whose wording lives in `policy/messages/typescript/consistency-require-time-unit.json`:
+// one per kind of time a name says, one for a span often held as a count, which offers its unit beside the Duration,
+// and one for a position read off the default library under a time's name.
+var (
+	timeUnitDurationText       = policy.MessageOf("nexus/consistency-require-time-unit", "duration")
+	timeUnitInstantText        = policy.MessageOf("nexus/consistency-require-time-unit", "instant")
+	timeUnitUnitOrDurationText = policy.MessageOf("nexus/consistency-require-time-unit", "unitOrDuration")
+	timeUnitPositionText       = policy.MessageOf("nexus/consistency-require-time-unit", "position")
+)
+
+// ConsistencyRequireTimeUnit holds Kirk's ruling on numbers of time (Dec 20, #fq6sjh9): a time is a Duration or an
+// Instant, and a bare number of time stays only where another system or storage holds it, named with its unit.
+//
+//	valid:   interface RetryInterface { timeoutInMilliseconds: number }
+//	valid:   interface RowInterface { createdAt: Instant; updatedAt: string }
+//	valid:   interface PulseInterface { heartbeat: number }   (beat is no time word)
+//	valid:   function formatTime(): string                    (a function is named by its verb)
+//	valid:   interface TokenExternalInterface { expires_in: number }
+//	valid:   get('https://example.com', { timeout: 5 })       (the library's option)
+//	invalid: interface RetryInterface { timeout: number }
+//	invalid: interface RowInterface { createdAt: number }
+//	invalid: interface CacheInterface { cacheTtl: NumberIntegerType }
+//	invalid: function poll(interval: number): void
+//	invalid: const elapsed = 5
+//
+// A name is a time by its words, read by the house's word split (file_name_words.WordsOf), so `format` and
+// `heartbeat` are none and `createdAt` is one. The words are policy/TimeWords.json's: a name whose last word is at,
+// time, timeout, delay, ttl, age, interval, duration or elapsed, or whose first word is expires or elapsed. Its first
+// word decides before its last, so `elapsedTime` is a span. A span, a timeout, delay, ttl, age, interval, duration or
+// elapsed, is asked to be a Duration, and a moment, at, time or expires, an Instant. A name that says In and then a
+// unit, nanoseconds through years, names its unit and is left alone, as `expiresInSeconds` and `ageInYears` are. A
+// unit said without In, `millisecondsElapsed`, names none, since the house spells it `elapsedInMilliseconds`. An age
+// is often a count a schema reads, a person's in years, so its finding offers `ageInYears` beside the Duration (the
+// word's unitExample). A name whose initializer reads a position off the default library, `const insertAt =
+// text.indexOf(marker)` or `let at = pieces.length`, is told it holds a position under a time's name, to be named
+// `index` or `position`, since an At name reads as a moment.
+//
+// What is judged is a declaration of our own whose type the checker reads as a number: a property, a private field, a
+// getter, a member of a type, a constructor's parameter property, a key of an object literal, a parameter, and a
+// `const` or `let` binding, a renaming or array binding among them. A number is `number`, a number literal, or a brand
+// over one, a primitive number intersected with members only the compiler sees, as NumberIntegerType is, alone or
+// with undefined or null. A bigint, an enum and a union with any other type are not. A function or a method is named
+// by its verb and is not judged, nor is a destructured `{ timeout }`, whose name is the member's.
+//
+// Whose a name is, it never decides itself: it asks the judgment the boolean and word rules ask
+// (declared_name_ownership.go), so a member a library or lib declares, one an External type or schema declares, a key
+// of an External mapped type, one implementing, overriding or intersected with such a member, and a key a declared
+// member types are each left to their declaration, as a library option `{ timeout: 5 }` is. A name that only repeats
+// one of ours declared elsewhere, a member its base declares or a key its literal's contextual type gives, is judged
+// there, once (declared_name_repeats.go). A key only an index signature gives, `Record<string, number>`, names an
+// entry rather than a time, and is left alone.
+//
+// What it can't judge: a name whose type is any or unknown, since nothing says it is a number, and a `let` with no
+// annotation and no initializer, whose type the checker reads off each later assignment rather than at its
+// declaration.
+//
+// No fix. A Duration or an Instant changes every read and write of the value, across files the rule doesn't see,
+// which a codemod does.
+var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
+	Name:             "nexus/consistency-require-time-unit",
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+		// Whether a name is a number is the checker's to say, so a run without one judges nothing.
+		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
+			return nil
+		}
+		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
+		judge := func(node *ast.Node) {
+			// Cheapest first: where the name is declared, then whether its words say a time. Nearly every name stops
+			// at one of the two, so most declarations cost the checker nothing.
+			if !isTimeUnitDeclaration(node) {
+				return
+			}
+			name := declaredNameText(node)
+			// A quoted key no identifier could spell, `'max-age'`, names something outside the language.
+			if node.Kind == ast.KindStringLiteral && !scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
+				return
+			}
+			word, found := timeWordOfName(name)
+			if !found {
+				return
+			}
+			property, declared := ownership.declares(node, name)
+			if !declared || !isTimeNumberType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
+				return
+			}
+			if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) ||
+				!ownership.confirms(node, property) {
+				return
+			}
+			// Each message takes the values its text names and no others.
+			values := map[string]string{"name": name}
+			text := timeUnitInstantText
+			if source := timePositionSource(ruleContext, node); source != "" {
+				text = timeUnitPositionText
+				values["source"] = source
+			} else if word.UnitExample != "" {
+				text = timeUnitUnitOrDurationText
+				values["example"] = word.UnitExample
+			} else if word.Kind == policy.TimeKindDuration {
+				text = timeUnitDurationText
+			}
+			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
+				Id:          text.Id,
+				Description: text.Render(values),
+			})
+		}
+		return declaredNameListeners(judge)
+	},
+}
+
+// isTimeUnitDeclaration reports whether node is the name of a declaration the rule judges: a binding's or a member's,
+// and false for a read, a function, a method, a type, or a destructured `{ timeout }`, whose name is the member's.
+func isTimeUnitDeclaration(node *ast.Node) bool {
+	key := node
+	parent := node.Parent
+	if parent != nil && parent.Kind == ast.KindComputedPropertyName && node.Kind == ast.KindStringLiteral {
+		key = parent
+		parent = parent.Parent
+	}
+	if parent == nil || parent.Name() != key {
+		return false
+	}
+	switch parent.Kind {
+	case ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertySignature, ast.KindPropertyDeclaration,
+		ast.KindGetAccessor, ast.KindSetAccessor:
+		return true
+	case ast.KindBindingElement:
+		// `{ timeout }` takes the member's name, judged where the member is declared. `{ timeout: waitTime }` and an
+		// array's element choose a name of their own.
+		return parent.AsBindingElement().PropertyName != nil || parent.Parent.Kind != ast.KindObjectBindingPattern
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
+		return parent.Parent.Kind == ast.KindObjectLiteralExpression
+	}
+	return false
+}
+
+// timeWordOfName is the word of policy/TimeWords.json that says name is a time, read by its words, and false for a
+// name that says no time or names its unit: In followed by a unit, anywhere in it.
+func timeWordOfName(name string) (policy.TimeWord, bool) {
+	words := file_name_words.WordsOf(name)
+	if len(words) == 0 {
+		return policy.TimeWord{}, false
+	}
+	lowered := make([]string, len(words))
+	for index, word := range words {
+		lowered[index] = strings.ToLower(word)
+	}
+	for index := 0; index+1 < len(lowered); index++ {
+		if lowered[index] == "in" && policy.TimeWords.IsUnit(lowered[index+1]) {
+			return policy.TimeWord{}, false
+		}
+	}
+	if entry, found := policy.TimeWords.Opening(lowered[0]); found {
+		return entry, true
+	}
+	return policy.TimeWords.Ending(lowered[len(lowered)-1])
+}
+
+// timePositionMethods and timePositionProperties are the default library's members that answer a position or a count
+// rather than a time: a string's or an array's indexOf and its kin, and a length. They are what the rule judges a
+// value read off them by, so they are its own.
+var (
+	timePositionMethods = map[string]bool{
+		"indexOf": true, "lastIndexOf": true, "findIndex": true, "findLastIndex": true, "search": true,
+	}
+	timePositionProperties = map[string]bool{"length": true}
+)
+
+// timePositionSource is the default library's member a declaration's initializer reads a position off, `indexOf` in
+// `const insertAt = text.indexOf(marker)` or `length` in `let at = pieces.length`, and "" for any other initializer.
+// Only the initializer is read, so a loop's `at += 1` and a later assignment are not, and the member is the default
+// library's by its declaration, so a method of ours named indexOf answers "".
+func timePositionSource(ruleContext rule.Context, name *ast.Node) string {
+	declaration := name.Parent
+	// The kinds that hold an initializer, of those the rule judges; a getter, a setter and a shorthand key hold none.
+	switch declaration.Kind {
+	case ast.KindVariableDeclaration, ast.KindPropertyDeclaration, ast.KindParameter, ast.KindPropertyAssignment,
+		ast.KindBindingElement:
+	default:
+		return ""
+	}
+	initializer := declaration.Initializer()
+	if initializer == nil {
+		return ""
+	}
+	initializer = ast.SkipParentheses(initializer)
+	var member *ast.Node
+	switch initializer.Kind {
+	case ast.KindCallExpression:
+		if callee := ast.SkipParentheses(initializer.Expression()); callee.Kind == ast.KindPropertyAccessExpression &&
+			timePositionMethods[callee.Name().Text()] {
+			member = callee.Name()
+		}
+	case ast.KindPropertyAccessExpression:
+		if timePositionProperties[initializer.Name().Text()] {
+			member = initializer.Name()
+		}
+	}
+	if member == nil || member.Kind != ast.KindIdentifier ||
+		!rule.IsSymbolFromDefaultLibrary(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(member)) {
+		return ""
+	}
+	return member.Text()
+}
+
+// isTimeNumberType reports a type the rule judges a name of: a number (isPlainTimeNumberType), alone or in a union
+// with undefined or null, as an optional member's is. A union enum is the union of its members, each of which is none.
+func isTimeNumberType(valueType *checker.Type) bool {
+	if valueType == nil {
+		return false
+	}
+	if valueType.Flags()&checker.TypeFlagsUnion == 0 {
+		return isPlainTimeNumberType(valueType)
+	}
+	holdsNumber := false
+	for _, part := range valueType.Types() {
+		switch {
+		case isPlainTimeNumberType(part):
+			holdsNumber = true
+		case part.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0:
+		default:
+			return false
+		}
+	}
+	return holdsNumber
+}
+
+// isPlainTimeNumberType reports `number`, a number literal, or a brand over one: an intersection of a number with
+// object types only, the members a brand adds that only the compiler sees, as NumberIntegerType's mark is. An enum's
+// member is a number literal the enum names, and is none.
+func isPlainTimeNumberType(valueType *checker.Type) bool {
+	isNumber := func(part *checker.Type) bool {
+		return part.Flags()&checker.TypeFlagsEnumLike == 0 &&
+			part.Flags()&(checker.TypeFlagsNumber|checker.TypeFlagsNumberLiteral) != 0
+	}
+	if isNumber(valueType) {
+		return true
+	}
+	if valueType.Flags()&checker.TypeFlagsIntersection == 0 {
+		return false
+	}
+	holdsNumber := false
+	for _, part := range valueType.Types() {
+		switch {
+		case isNumber(part):
+			holdsNumber = true
+		case part.Flags()&checker.TypeFlagsObject != 0:
+		default:
+			return false
+		}
+	}
+	return holdsNumber
+}

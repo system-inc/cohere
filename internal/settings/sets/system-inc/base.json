@@ -215,6 +215,7 @@
         "nexus/consistency-require-pascal-case-string-literal": "error",
         "nexus/consistency-require-schema-field-by-reference": "error",
         "nexus/consistency-require-schema-name": "error",
+        "nexus/consistency-require-time-unit": "error",
         "nexus/import-require-path-alias": [
             "error",
             {

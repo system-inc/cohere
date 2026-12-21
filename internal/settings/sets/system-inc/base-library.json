@@ -81,6 +81,7 @@
         "nexus/consistency-require-pascal-case-string-literal": "error",
         "nexus/consistency-require-schema-field-by-reference": "error",
         "nexus/consistency-require-schema-name": "error",
+        "nexus/consistency-require-time-unit": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-no-date": "error",
         "nexus/correctness-no-enter-module-outside-entry": "error",

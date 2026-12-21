@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-time-unit"
+    },
+    "messages": {
+        "duration": {
+            "text": "Number \"{{name}}\" is a span of time with no unit, so it is a Duration, read at the schema that takes it in. A number that must stay, where another system or storage holds it, names its unit, as `maximumAgeInMilliseconds` does."
+        },
+        "instant": {
+            "text": "Number \"{{name}}\" is a moment with no unit, so it is an Instant, read at the schema that takes it in. A number that must stay, where another system or storage holds it, names its unit, as `lastRefillInMilliseconds` does."
+        },
+        "unitOrDuration": {
+            "text": "Number \"{{name}}\" is a span of time with no unit: name its unit, as `{{example}}` does, where it is a count a schema reads, or make it a Duration, read at the schema that takes it in."
+        },
+        "position": {
+            "text": "Number \"{{name}}\" holds a position, read off `{{source}}`, while its name says a time: name it for what it holds, as `index` or `position` do."
+        }
+    }
+}
