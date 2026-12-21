@@ -86,9 +86,11 @@ var nextAppRouterFiles = map[string]bool{
 	"apple-icon":      true,
 }
 
-// buildConfigFiles are files a build tool loads by name from a project root.
+// buildConfigFiles are files a build tool loads by name from a project root. Next.js's project entries, middleware,
+// proxy, instrumentation and instrumentation-client, are next_js's list (next_js.IsProjectEntryName), which IsRoot
+// reads beside this one, so the files Next loads by name are told one way here and in the file-name rules.
 //
-// The Next.js and OpenNext entries are the framework's. The capitalized ones are Structure's own
+// The Next.js and OpenNext configuration files are the framework's. The capitalized ones are Structure's own
 // convention: a Structure project keeps Project.tsx and Tailwind.ts at its root, where Structure's
 // tooling and the Tailwind build read them by name rather than application code importing them. They
 // are here because measuring the consumer trees found them, not because a framework document lists
@@ -98,9 +100,6 @@ var nextAppRouterFiles = map[string]bool{
 var buildConfigFiles = map[string]bool{
 	"next.config":             true,
 	"open-next.config":        true,
-	"middleware":              true,
-	"instrumentation":         true,
-	"instrumentation-client":  true,
 	"Project":                 true,
 	"Tailwind":                true,
 	"LintConfiguration":       true,

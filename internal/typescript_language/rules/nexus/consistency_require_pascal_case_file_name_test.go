@@ -62,6 +62,8 @@ func TestConsistencyRequirePascalCaseFileNameFires(test *testing.T) {
 		{"/project/modules/apple/imessage/iMessage_bridge.ts", "iMessage_bridge.ts", "iMessageBridge.ts"},
 		// A name Next.js reads at the project's root is the project's own anywhere else.
 		{"/project/source/server/middleware.ts", "middleware.ts", "Middleware.ts"},
+		{"/project/source/network/proxy.ts", "proxy.ts", "Proxy.ts"},
+		{"/project/src/client/instrumentation-client.ts", "instrumentation-client.ts", "InstrumentationClient.ts"},
 		// A locale's tag outside a translations folder is the project's own name.
 		{"/project/source/en.ts", "en.ts", "En.ts"},
 		// The configuration marker is a tool's only as the last part before the extension.
@@ -158,8 +160,12 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/next-env.d.ts",
 		// Next.js project entries at the root or in src.
 		"/project/middleware.ts",
+		"/project/proxy.ts",
 		"/project/instrumentation.ts",
+		"/project/instrumentation-client.ts",
 		"/project/src/middleware.ts",
+		"/project/src/proxy.ts",
+		"/project/src/instrumentation-client.ts",
 		// A tool's configuration files.
 		"/project/next.config.ts",
 		"/project/open-next.config.ts",

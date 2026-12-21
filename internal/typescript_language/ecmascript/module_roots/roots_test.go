@@ -25,6 +25,10 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"open next config", "/repo/open-next.config.ts", ReasonBuildConfiguration},
 		{"instrumentation", "/repo/instrumentation.ts", ReasonBuildConfiguration},
 		{"middleware", "/repo/middleware.ts", ReasonBuildConfiguration},
+		{"proxy", "/repo/proxy.ts", ReasonBuildConfiguration},
+		{"proxy in src", "/repo/src/proxy.ts", ReasonBuildConfiguration},
+		{"instrumentation-client", "/repo/instrumentation-client.ts", ReasonBuildConfiguration},
+		{"nested project proxy", "/repo/projects/www-ahra-ai/proxy.ts", ReasonBuildConfiguration},
 		{"project", "/repo/Project.tsx", ReasonBuildConfiguration},
 		{"tailwind", "/repo/Tailwind.ts", ReasonBuildConfiguration},
 		{"lint configuration loaded by eslint", "/repo/LintConfiguration.ts", ReasonBuildConfiguration},
@@ -75,6 +79,10 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		"/repo/TailwindConfiguration.ts",
 		// Nothing loads ProjectRoot.ts by its name: the product imports it, or only tests do.
 		"/repo/ProjectRoot.ts",
+		// Next reads its entries by their exact names, so a name beside one is the project's own.
+		"/repo/Proxy.ts",
+		"/repo/proxy-server.ts",
+		"/repo/instrumentation-server.ts",
 		// Structure's own theme module keeps the old name, and the root Tailwind.ts imports it, so it
 		// is judged by its importers like any other module.
 		"/repo/libraries/structure/source/theme/TailwindConfiguration.ts",

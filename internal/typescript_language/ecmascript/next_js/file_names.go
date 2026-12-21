@@ -61,29 +61,59 @@ var writtenFileNames = map[string]bool{
 	"next-env.d.ts": true,
 }
 
+// ProjectEntry is which of Next.js's compilations a project entry starts: the server's or the browser's.
+type ProjectEntry int
+
+const (
+	// NoProjectEntry is a file Next.js doesn't read as a project entry.
+	NoProjectEntry ProjectEntry = iota
+
+	// ServerEntry is a project entry Next.js runs on the server, before a request reaches a route or as the
+	// server starts.
+	ServerEntry
+
+	// BrowserEntry is a project entry Next.js bundles for the browser, which runs it before the page hydrates.
+	BrowserEntry
+)
+
 // projectEntryBaseNames are the files Next.js reads by name at the project's root, or in its `src` folder, rather than
-// in a route: `middleware.ts`, run before a request reaches a route, and `instrumentation.ts`, whose `register` Next
-// calls once as the server starts. Each is our trees' own, measured by the folder and file casing census on
-// 2026-12-06 (#c3rekvk): middleware in two apps, instrumentation in two.
+// in a route, each with the compilation it starts: `middleware.ts` and `proxy.ts`, run before a request reaches a
+// route (`proxy` is Next 16's name for middleware, and Next reads either), `instrumentation.ts`, whose `register` Next
+// calls once as the server starts, and `instrumentation-client.ts`, which Next bundles for the browser and runs before
+// the page hydrates. The names are Next 16.5.1's own, read from the installed build: `MIDDLEWARE_FILENAME`,
+// `PROXY_FILENAME` and `INSTRUMENTATION_HOOK_FILENAME` in `next/dist/lib/constants`, and the
+// `private-next-instrumentation-client-user` alias in `next/dist/build/create-compiler-aliases`, each resolved at the
+// root or in `src`. The folder and file casing census on 2026-12-06 (#c3rekvk) found middleware in two apps and
+// instrumentation in two, and www-phi-health keeps an `instrumentation-client.ts` (#kpfs3f6).
 //
 // They are not conventionFileBaseNames, which every rule reading IsConventionFile takes for a route file wherever it
 // sits, and a `middleware.ts` deep in a module is no route and no entry, so it is the project's own name.
-var projectEntryBaseNames = map[string]bool{
-	"middleware":      true,
-	"instrumentation": true,
+var projectEntryBaseNames = map[string]ProjectEntry{
+	"middleware":             ServerEntry,
+	"proxy":                  ServerEntry,
+	"instrumentation":        ServerEntry,
+	"instrumentation-client": BrowserEntry,
 }
 
 // sourceFolder is the one folder Next.js looks in for its project entries besides the project root.
 const sourceFolder = "src"
 
-// IsProjectEntryFile reports a base name, the file's name without its folder or its extension, that Next.js reads by
-// name where it sits: at the project root, folders empty, or in the root's `src` folder, folders holding `src` alone.
-// The folders are the ones between the project root and the file, outermost first.
-func IsProjectEntryFile(fileBaseName string, folders []string) bool {
-	if !projectEntryBaseNames[fileBaseName] {
-		return false
+// ProjectEntryAt is the compilation a file starts when Next.js reads it by name where it sits, and NoProjectEntry for
+// any other file. The file is told by its base name, its name without its folder or its extension, and by its
+// folders, the ones between the project root and the file, outermost first: an entry sits at the project root,
+// folders empty, or in the root's `src` folder, folders holding `src` alone.
+func ProjectEntryAt(fileBaseName string, folders []string) ProjectEntry {
+	if len(folders) == 0 || (len(folders) == 1 && folders[0] == sourceFolder) {
+		return projectEntryBaseNames[fileBaseName]
 	}
-	return len(folders) == 0 || (len(folders) == 1 && folders[0] == sourceFolder)
+	return NoProjectEntry
+}
+
+// IsProjectEntryName reports a base name Next.js reads as a project entry, wherever the file sits. A reader that
+// can't tell where the project's root is, or that errs toward a file being alive, asks this rather than
+// ProjectEntryAt.
+func IsProjectEntryName(fileBaseName string) bool {
+	return projectEntryBaseNames[fileBaseName] != NoProjectEntry
 }
 
 // IsConventionFile reports a base name, the file's name without its folder or its extension, that Next.js reads by

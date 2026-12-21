@@ -77,8 +77,8 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 //
 //   - A Next.js special file, which Next reads by its name: a route or convention file, `page.tsx`, `route.ts`,
 //     `layout.tsx`, `not-found.tsx`, `error.tsx` or `global-error.tsx` (next_js.IsConventionFile), and a project
-//     entry, `middleware.ts` or `instrumentation.ts`, at the project root or in its `src` folder
-//     (next_js.IsProjectEntryFile). The census found 740.
+//     entry, `middleware.ts`, `proxy.ts`, `instrumentation.ts` or `instrumentation-client.ts`, at the project root
+//     or in its `src` folder (next_js.ProjectEntryAt). The census found 740.
 //   - A declaration file Next.js writes, `next-env.d.ts` (next_js.IsWrittenByNext), which the next build rewrites
 //     under that name. The census found 5.
 //   - A tool's configuration file, whose last dotted part before the extension is `config`: the tool finds
@@ -235,7 +235,7 @@ func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool
 	if len(dotted) >= 3 && dotted[len(dotted)-2] == toolConfigurationMarker {
 		return "", false, false
 	}
-	if next_js.IsProjectEntryFile(stem, folders) ||
+	if next_js.ProjectEntryAt(stem, folders) != next_js.NoProjectEntry ||
 		isLocaleTable(path.Dir(rule.PathFromRoot(projectRoot, filePath)), stem) {
 		return "", false, false
 	}
