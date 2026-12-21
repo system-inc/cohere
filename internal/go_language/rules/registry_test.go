@@ -808,9 +808,9 @@ func TestNoCheckDuplicatesAVetPass(test *testing.T) {
 // package-wide rule reads along one edge, which standing_facts asks it of (#xeafx79), link_names reads the local names
 // of a package's //go:linkname directives for the naming rules that leave them alone, re_export tells a
 // package-level name that re-exports another package's object under its own name for the naming rules that judge it
-// where that object is declared, declared_ownership reads whose a declared name is for the initialism and
-// replaced-word rules, through each rule's own scope question, and comment_text reads which comments are prose and the
-// text a comment group makes, for the rules that judge a comment's words.
+// where that object is declared, declared_ownership reads whose a declared name is for the word rules, the
+// initialism rule first, through each rule's own scope question, and comment_text reads which comments are prose and
+// the text a comment group makes, for the rules that judge a comment's words.
 // One name a line, in a slice rather than a map, since gofmt aligns a map's values to its longest key and would rewrite
 // every line when a branch adds a longer one; a line of a slice is never rewritten for another's sake.
 var sharedReaders = []string{

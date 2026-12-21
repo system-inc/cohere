@@ -71,11 +71,6 @@ var listedCrossPackageReads = map[string]listedRead{
 		class:  readRecorded,
 		reason: "matchesForeignMethod records each answer read off the index",
 	},
-	"consistency_no_replaced_word/analyzer.go:lookupIn": {
-		class: readRecorded,
-		reason: "declared_ownership asks it of the judged package for a //go:linkname name, and of the closure " +
-			"for ForeignInterfaces, whose Fixes records each answer",
-	},
 	"consistency_no_screaming_snake_case/analyzer.go:isMemberOf": {
 		class:  readDirectImports,
 		reason: "and the tested package found among them is looked into through LookupIn",

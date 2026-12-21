@@ -19,8 +19,7 @@ import (
 // subject, so each rule's own fixtures pin that a method of another shape never fixes a name, red if its match loosens
 // to the name alone: abbreviated's flagged.go, commanding's Cmd and wideStack's Len; no_any's flagged.go, memoryCache's
 // Save; initialism's flagged.go, record's MarshalJSON. A rule joining this list brings such a fixture.
-// declared_ownership is the reading initialism and consistency-no-replaced-word share, so initialism's fixtures pin it,
-// here and below.
+// declared_ownership is initialism's reading, lifted out to be shared, so initialism's fixtures pin it, here and below.
 //
 // Neither side of the judgment counts a concrete type when the subject is a function or a concrete type's method
 // (check's countedCandidates), so a rule joining this list must show it never lets a concrete foreign method fix such a

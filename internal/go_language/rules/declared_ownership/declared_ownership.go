@@ -1,7 +1,7 @@
-// Package declared_ownership is the reading of whose a name the package declares is, which cohere-go's word rules
-// share: consistency-no-uppercase-initialism, which asks how an initialism in it is spelled, and
-// consistency-no-replaced-word, which asks whether it says a word we replaced. Each rule asks its own question
-// of the name's letters, and both skip the same names, so a name one leaves as someone else's the other leaves too.
+// Package declared_ownership is the reading of whose a name the package declares is, for cohere-go's word rules:
+// consistency-no-uppercase-initialism asks it before it asks how an initialism in a name is spelled. A rule that reads
+// it asks its own question of the name's letters and skips the same names, so a name one word rule leaves as someone
+// else's every other leaves too.
 //
 // No scope is asked here. Each rule hands in its own question, a Lookup in its own package (Lookup), so the guard that
 // files every scope question under the rule asking it (rules' scope_questions_test.go) files each under its rule, as

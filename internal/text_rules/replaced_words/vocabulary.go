@@ -1,7 +1,6 @@
 package replaced_words
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
@@ -11,17 +10,6 @@ import (
 // Vocabulary is the file's entries in its order. A name is reported for the first entry one of its words holds.
 type Vocabulary struct {
 	Entries []*Entry
-}
-
-// InLanguage is the vocabulary's entries naming language, in their order, the vocabulary that language's rule reads.
-func (vocabulary *Vocabulary) InLanguage(language Language) *Vocabulary {
-	inLanguage := &Vocabulary{}
-	for _, entry := range vocabulary.Entries {
-		if slices.Contains(entry.Languages, language) {
-			inLanguage.Entries = append(inLanguage.Entries, entry)
-		}
-	}
-	return inLanguage
 }
 
 // Holds reports whether the name holds any replaced word's letters in any case, a whole-word entry's only where they

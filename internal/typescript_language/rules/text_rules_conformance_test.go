@@ -29,14 +29,12 @@ var textRulesSetNames = []string{settings.TypeScriptSetName, settings_file.SetPr
 // `cohere:system-inc/structure`, and `base/consistency-no-console` in `cohere:system-inc/base` alone. The
 // adapter turns them on the same way, with a bare severity. The two file-name rules are off in
 // `cohere:style` until their census is routed (#2xt6v5r), and run here as they will once turned on.
-// `nexus/consistency-no-replaced-word` lives in the system-inc sets alone, as the abbreviation rule does.
 var textRulesProbeRules = map[string]string{
 	"nexus/consistency-no-abbreviated-identifier": "error",
 	"nexus/consistency-require-identifier-casing": "error",
 	"base/consistency-no-console":                 "error",
 	"nexus/consistency-no-utils-file-name":        "error",
 	"nexus/consistency-no-abbreviated-file-name":  "error",
-	"nexus/consistency-no-replaced-word":          "error",
 }
 
 // textRulesConfiguration is the carried sets' configuration loaded once per test, which each case's own file resolves

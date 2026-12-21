@@ -1,1 +1,0 @@
-let rings = 1

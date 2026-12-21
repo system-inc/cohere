@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "37a7f2909b3294c81e093b52b29e958d7ad4893f69f29dcac75173607ac03cf2"
+    static let sourceDigest = "485437ba3cbb6a077c5f4a005c248b6dc6f61e563e20c117a2f49b240213c2c3"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -37,8 +37,6 @@ enum RuleMessages {
         "ConsistencyNoLabel.label",
         "ConsistencyNoPrint.consistencyNoConsole",
         "ConsistencyNoPropertyAlias.noPropertyAlias",
-        "ConsistencyNoReplacedWord.replacedWordInFileName",
-        "ConsistencyNoReplacedWord.replacedWordInName",
         "ConsistencyNoShouting.shoutingInComment",
         "ConsistencyNoStutteringName.stutteringName",
         "ConsistencyNoUtilsFileName.utilsFileName",
@@ -327,25 +325,6 @@ enum RuleMessages {
                 id: "noPropertyAlias",
                 text:
                     #"`\#(name)` is a pure alias for `\#(reach)`. It is read once, and nothing runs between its declaration and that read. Write `\#(reach)` where `\#(name)` is read and delete the declaration, so the value keeps the object it came from and a naked local still means this scope made it."#,
-            )
-        }
-    }
-
-    /* cohere-swift/consistency-no-replaced-word */
-    enum ConsistencyNoReplacedWord {
-        static func replacedWordInFileName(fileName: String, word: String, message: String) -> Message {
-            Message(
-                id: "replacedWordInFileName",
-                text:
-                    #"File name "\#(fileName)" says "\#(word)", a word we have replaced. \#(message)"#,
-            )
-        }
-
-        static func replacedWordInName(name: String, word: String, message: String) -> Message {
-            Message(
-                id: "replacedWordInName",
-                text:
-                    #"Identifier "\#(name)" says "\#(word)", a word we have replaced. \#(message)"#,
             )
         }
     }

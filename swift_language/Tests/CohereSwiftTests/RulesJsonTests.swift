@@ -36,7 +36,6 @@ struct RulesJsonTests {
         let fileRows = RuleRegistry.fileRules(
             vocabulary: AbbreviationVocabulary(),
             nameWords: AbbreviationVocabulary(),
-            replacedWords: ReplacedWordVocabulary(),
             shoutingVocabulary: ShoutingVocabulary(),
             brandVocabulary: BrandVocabulary(),
             words: WordList(),

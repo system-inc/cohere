@@ -227,7 +227,6 @@ cohere-go/consistency-no-long-line FileSyntax
 cohere-go/consistency-no-parameter-reassignment PerUnit
 cohere-go/consistency-no-property-alias PerUnit Scope=(uses)
 cohere-go/consistency-no-redundant-import-alias PerUnit
-cohere-go/consistency-no-replaced-word Composes FullKind Scope=(package)
 cohere-go/consistency-no-screaming-snake-case Composes
 cohere-go/consistency-no-shouting FileSyntax
 cohere-go/consistency-no-stuttering-name PerUnit
