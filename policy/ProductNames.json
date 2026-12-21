@@ -1,0 +1,29 @@
+{
+    "about": "The products whose projects run our shared libraries, Nexus, Base and Structure, and the spellings of each product's name, read by nexus/boundary-no-product-name through internal/text_rules/product_names (#4de1x11, Kirk's ruling on #1ddjmw7). A shared library names no product: each product's own projects name it freely, and a library naming one carries that product's example, behavior or brand into every other project. The rule is on in the library sets alone, so a product's own code is never judged. A word is read case-sensitively and whole, as a word of a name cut as file_name_words.WordsOf cuts it, and in a comment or a string only where no letter of any script touches it, so `PhiApi`, `isPhi` and `AHRA_ROOT` say a product and `phi`, `heirloom`, `nahrávání` and Vietnamese `Phiên` never do; spelling can't tell an ordinary word from a product, so only the spellings that are unambiguous are listed. A domain is read in a comment's or a string's text wherever no letter or digit stands on either side of it, so `www.phi.health` says Phi and `phi.healthy` does not.",
+    "products": [
+        {
+            "product": "Phi",
+            "words": ["Phi"],
+            "domains": ["phi.health", "phi.land", "phi.here"],
+            "reason": "Phi's name, capitalized, the way Phi writes it. Lowercase phi is the golden ratio, φ, as `--phi` and `gap-phi` spell it in CSS, so it is never read and needs no exception."
+        },
+        {
+            "product": "ahra",
+            "words": ["ahra", "Ahra", "AHRA"],
+            "domains": ["ahra.ai"],
+            "reason": "ahra's name in each of its spellings. `AhraOS` is read through `Ahra`, since a name's words cut it into `Ahra` and `OS`."
+        },
+        {
+            "product": "Loom",
+            "words": ["Loom", "loom"],
+            "domains": [],
+            "reason": "Loom's name, capitalized and in lowercase as its commands spell it, `loom-door-scan`. An English loom in a library would read as Loom too; the census found none, and one found later comes to system_cohere rather than an exemption."
+        },
+        {
+            "product": "Connected",
+            "words": [],
+            "domains": ["connected.app", "connected.cool", "connected.here"],
+            "reason": "Connected's name is the ordinary English word, which `isConnected` and `connectedClients` cut out whole, so spelling can't tell the product from the word and the bare word is never read. Only its domains, which nothing else spells, say Connected."
+        }
+    ]
+}
