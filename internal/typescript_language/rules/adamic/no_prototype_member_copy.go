@@ -15,68 +15,88 @@ var (
 
 /*
  * NoPrototypeMemberCopy reports a copy of a value's own properties whose source isn't proven plain while its type
- * claims a member a class's prototype could supply (Adamic's ruling on #bhn8acw, under the time classes' cohere rules,
+ * claims a member a class's prototype could supply (Adamic's rulings on #bhn8acw, under the time classes' cohere rules,
  * #dd4we7t).
  *
  *     invalid: const seen: MomentLikeInterface = new Moment(1); { ...seen }     next is Moment's prototype method
  *     invalid: const data: Data = new Getter(); { ...data }                    Getter's `get x()` holds x
  *     invalid: Object.assign({}, seen)
  *     invalid: const { ...rest } = seen
+ *     invalid: <div {...seen} />
  *     valid:   const data: Data = { x: 1 }; { ...data }                         a literal's members are its own
  *     valid:   { ...moment }                                                    a class's own type: no-misused-spread's
  *
  * # Why it exists
  *
- * A spread, `Object.assign` and a rest copy take exactly a value's own enumerable properties. A class's methods and
- * accessors live on its prototype, so a copy of an instance has none of them, and a copy of a Moment seen through an
- * interface declaring `next()` throws at `copy.next()`, though tsc accepts both lines. tsc types a copy of a class's
- * own instance type truthfully, dropping the class's methods and accessors from it, so the hole is a type that admits
- * an instance while declaring a member the instance holds on its prototype.
+ * A spread, `Object.assign`, a rest copy and a JSX spread take exactly a value's own enumerable properties. A class's
+ * methods and accessors live on its prototype, so a copy of an instance has none of them, and a copy of a Moment seen
+ * through an interface declaring `next()` throws at `copy.next()`, though tsc accepts both lines. tsc types a copy of
+ * a class's own instance type truthfully, dropping the class's methods and accessors from it, so the hole is a type
+ * that admits an instance while declaring a member the instance holds on its prototype.
  *
  * # What it reports
  *
- * Three copies: an object literal's spread of a value, a call to lib's `Object.assign` (resolved by its default-library
- * declaration) for each source after the target, and a rest element of an object binding pattern, `const { a, ...rest }
- * = v`, or an object literal destructuring target written as an assignment's left side, `({ ...rest } = v)`. A rest
- * copies every member but those named before it, so those are not judged. The source type is read in each member of a
- * union, `null` and `undefined` passed over, and a type parameter at its base constraint. A member is judged when tsc
- * keeps it in a copy's type: a method or accessor a class declares is dropped by tsc already, so it is not.
+ * Four copies: an object literal's spread of a value, a call to lib's `Object.assign` (resolved by its
+ * default-library declaration) for each source after the target, a rest element of an object binding pattern,
+ * `const { a, ...rest } = v`, or of an object literal destructuring target written as an assignment's left side,
+ * `({ ...rest } = v)`, and a JSX spread attribute, `<C {...v} />`, since React's runtime builds props from the value's
+ * own enumerable keys. A rest copies every member but those named before it, so those are not judged. The source type
+ * is read in each member of a union, `null` and `undefined` passed over, and a type parameter at its base constraint.
+ * A member is judged when tsc keeps it in a copy's type: a method or accessor a class declares is dropped by tsc
+ * already, so it is not.
  *
  *  1. A callable member, a method signature or a property whose type, in any union member, has a call signature, is
  *     reported from the type alone (`prototypeMethod`): any class can supply one from its prototype, an installed
  *     package's included.
  *  2. A data member is reported (`prototypeAccessor`) when some class the checker can see holds an accessor of its
- *     name, in its own body or up its base chain, and that class's instance type, at its type parameters' constraints,
- *     is assignable to the source type. The classes are every class of the program, declaration files and installed
- *     packages included (accessor_class_index.go), read once per program.
+ *     name, in its own body or up its base chain, a value of it can reach the source type, and its instance type, at
+ *     its type parameters' constraints, is assignable to the source type. The classes are every class of the program,
+ *     declaration files and installed packages included (accessor_class_index.go). A program's class reaches the type
+ *     only by a road a site of the program writes, a narrowing from `unknown`, `object` or `{}` reaching it for every
+ *     class (flow_admissions.go); a package's also when its package or one it depends on declares the type, or its
+ *     manifest can't be read (package_reach.go).
  *
  * One finding per copy, naming the first member in the source type's order that would be lost, and the class whose
  * accessor would lose it.
  *
  * # A plain origin
  *
- * A source proven plain is not reported, whatever its type (plainOrigin, prototype_member_copies.go): an object
- * literal with no `__proto__: value` member, whose methods and getters are its own enumerable properties, a spread or
- * rest copy, which is such a literal or binds one, and a call to lib's `Object.fromEntries` or a `structuredClone`
- * (lib's, or an installed package's global), whose result has only own data properties. The origin is followed past
- * parentheses, `as`, `satisfies` and `!`, through a `const` binding to its initializer, annotated or not, across an
- * import too, through a conditional both of whose branches are plain, and through a call to a function declaration,
- * or an arrow or function expression a `const` binds, whose every return is plain. A method is not followed, since a
- * subclass can override it, nor an async function or a generator, which return no such object.
+ * A source proven plain is not reported, whatever its type (plainOrigin, prototype_member_copies.go):
+ *
+ *   - an object literal with no `__proto__: value` member, whose methods and getters are its own enumerable properties;
+ *   - a spread or rest copy, which is such a literal or binds one: a const's rest, or a parameter's rest nothing
+ *     writes;
+ *   - a call to lib's `Object.getOwnPropertyDescriptor`, `getOwnPropertyDescriptors`, `fromEntries` or `groupBy`, or a
+ *     `structuredClone` (lib's, or an installed package's global), whose result has only own properties;
+ *   - a function's first parameter, its props, when every reference renders it: a JSX tag name, an argument to React's
+ *     `memo`, `forwardRef` or `lazy` whose result is used the same way, an import, an export or a type's `typeof`, at
+ *     least one of them rendering it and none calling it (plain_references.go). Never a field of the props;
+ *   - an element or field read of a const no other module sees, initialized by an object or array literal and only ever
+ *     read, never written or passed: an element read when every element's initializer is plain, a field read when that
+ *     field's is;
+ *   - a parameter of a function that isn't exported, every reference to which is a direct call passing a plain
+ *     argument there, or leaving it to a plain default, with a cycle back to it failing closed.
+ *
+ * The origin is followed past parentheses, `as`, `satisfies` and `!`, through a `const` binding to its initializer,
+ * annotated or not, across an import too, through a conditional both of whose branches are plain, and through a call
+ * to a function declaration, or an arrow or function expression a `const` binds, whose every return is plain. A method
+ * is not followed, since a subclass can override it, nor an async function or a generator, which return no such
+ * object. No installed package's function is trusted: one is admitted only by a named allowance, of which there are
+ * none yet.
  *
  * # Not this rule's
  *
  * A source whose type is a class's own instance type: tsc drops the class's methods and accessors from the copy's type,
  * so the copy is typed truthfully, and @typescript-eslint/no-misused-spread reports the spread. A source typed `any` or
- * `unknown`, which declares nothing: upstream's rules report those. JSX spread attributes, which are no part of Adamic
- * 0.1, as adamic/single-spread leaves them.
+ * `unknown`, which declares nothing: upstream's rules report those.
  *
  * # What it can't judge
  *
  * A member an index signature types, which no name declares. A class's accessor a declaration file writes as a plain
  * property, as TypeScript before 3.6 emitted getters, and a lib value declared as an interface and a `declare var` with
  * its accessors as properties, as lib declares Map's `size`. A spread argument of `Object.assign`, whose sources the
- * rule does not place, and a destructuring assignment nested inside another pattern.
+ * rule does not place, and a destructuring assignment nested inside another pattern. A road through a property of a
+ * value a site carries whole, `{ inner: Lazy }` into `{ inner: Style }`, which only a literal field's own site names.
  *
  * # No fix
  *
@@ -137,12 +157,24 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 					named = nil
 				}
 				sourceType := copies.typeChecker.GetTypeAtLocation(node)
+				// The value a top-level pattern copies is its declaration's: a variable's initializer, or the
+				// parameter itself, whose origin is its function's references.
 				var origin *ast.Node
 				if node.Parent != nil && node.Parent.Kind == ast.KindVariableDeclaration {
 					origin = node.Parent.AsVariableDeclaration().Initializer
 				}
+				if node.Parent != nil && node.Parent.Kind == ast.KindParameter {
+					origin = node.Parent
+				}
 				if lost, found := copies.lostFromType(sourceType, origin, named); found {
 					report(rest, "rest copy", lost)
+				}
+			},
+			// React's runtime builds a component's props from the spread value's own enumerable keys, so a JSX spread
+			// is a copy as an object literal's is.
+			ast.KindJsxSpreadAttribute: func(node *ast.Node) {
+				if lost, found := copies.lostFrom(node.Expression(), nil); found {
+					report(node, "JSX spread", lost)
 				}
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
