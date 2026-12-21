@@ -331,15 +331,18 @@ var SettingOverrides = []SettingOverride{
 	},
 }
 
-// Exception is a rule setting every library set gives a group of its files over the union, declared here because it
-// is narrower than anything a consumer chain gives, so no ranking could reach it. The set writes it as an override
-// at error with Options as the one option element, after every override the chains share, so it is the last word
-// for those files.
+// Exception is a rule setting library sets give a group of their files over the union, declared here because it is
+// narrower than anything a consumer chain gives, so no ranking could reach it. The set writes it as an override at
+// error with Options as the one option element, after every override the chains share, so it is the last word for
+// those files.
 type Exception struct {
 	Rule    string
 	Files   []string
 	Options string
 	Reason  string
+	// Libraries are the library sets, by `extends` name, that write the exception, or none for every library set: an
+	// idiom of one library's own, ruled for it, is that library's alone.
+	Libraries []string
 }
 
 // testFilePatterns are every test file by test_material.IsTestFile's notion, a `.Test` name before each script
@@ -357,7 +360,7 @@ var testFilePatterns = []string{
 	"**/tests/**",
 }
 
-// Exceptions are the declared exceptions every library set writes, in order.
+// Exceptions are the declared exceptions the library sets write, in order.
 var Exceptions = []Exception{
 	{
 		Rule:    "@typescript-eslint/ban-ts-comment",
@@ -366,6 +369,16 @@ var Exceptions = []Exception{
 		Reason: "A test may write `@ts-expect-error` with a description: a test that a call does not compile has no " +
 			"other spelling, and the description says what must not compile. `@ts-ignore` and `@ts-nocheck` stay " +
 			"refused here too, as does `@ts-check`, as everywhere in the library (" + ticket + ").",
+	},
+	{
+		Rule:      "@typescript-eslint/no-extraneous-class",
+		Files:     testFilePatterns,
+		Options:   `{"allowWithDecorator": true}`,
+		Libraries: []string{"cohere:system-inc/base-library"},
+		Reason: "A Base test may hold an empty class its decorator registers, a fixture standing for a service or a " +
+			"token: a decorated class is a registration, not a namespace, Base's own idiom as cohere:system-inc/base " +
+			"rules it (@system_cohere in 17199, api b9d02dbc). Base's source reads none, so it stays strict there " +
+			"(#hg6gdkz).",
 	},
 }
 

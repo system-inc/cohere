@@ -318,6 +318,27 @@
                 ]
             },
             "reason": "A test may write `@ts-expect-error` with a description: a test that a call does not compile has no other spelling, and the description says what must not compile. `@ts-ignore` and `@ts-nocheck` stay refused here too, as does `@ts-check`, as everywhere in the library (#c8hbhd2)."
+        },
+        {
+            "files": [
+                "**/*.Test.ts",
+                "**/*.Test.tsx",
+                "**/*.Test.js",
+                "**/*.Test.jsx",
+                "**/*.Test.mts",
+                "**/*.Test.cts",
+                "**/*.Test.a",
+                "**/tests/**"
+            ],
+            "rules": {
+                "@typescript-eslint/no-extraneous-class": [
+                    "error",
+                    {
+                        "allowWithDecorator": true
+                    }
+                ]
+            },
+            "reason": "A Base test may hold an empty class its decorator registers, a fixture standing for a service or a token: a decorated class is a registration, not a namespace, Base's own idiom as cohere:system-inc/base rules it (@system_cohere in 17199, api b9d02dbc). Base's source reads none, so it stays strict there (#hg6gdkz)."
         }
     ]
 }

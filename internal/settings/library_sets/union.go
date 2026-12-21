@@ -1013,11 +1013,22 @@ func inEvery(signatureSets []map[string]bool, signature string) bool {
 }
 
 // declaredExceptions is each exception, Exceptions for a set, as the override the set writes after the ones the
-// chains share. An exception for a rule the set does not turn on would turn it on for those files alone, and one whose
-// files reach every file would be the rule's setting rather than an exception, so each fails the generator by name.
+// chains share, those naming other library sets left out. An exception for a rule the set does not turn on would turn
+// it on for those files alone, one whose files reach every file would be the rule's setting rather than an exception,
+// and one naming a set no library writes would leave the library it meant without it, so each fails the generator by
+// name.
 func declaredExceptions(library Library, union map[string]ruling, exceptions []Exception) ([]overrideFile, error) {
 	overrides := make([]overrideFile, 0, len(exceptions))
 	for _, exception := range exceptions {
+		for _, name := range exception.Libraries {
+			if !slices.ContainsFunc(Libraries, func(written Library) bool { return written.SetName() == name }) {
+				return nil, fmt.Errorf("library_sets: the exception for %s names %s, a set no library in Libraries "+
+					"writes", exception.Rule, name)
+			}
+		}
+		if len(exception.Libraries) > 0 && !slices.Contains(exception.Libraries, library.SetName()) {
+			continue
+		}
 		if _, on := union[exception.Rule]; !on {
 			return nil, fmt.Errorf("library_sets: %s: the exception for %s names a rule the set does not turn on",
 				library.SetFile, exception.Rule)

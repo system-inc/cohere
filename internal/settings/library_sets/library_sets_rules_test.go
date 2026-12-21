@@ -85,6 +85,54 @@ func TestBanTsCommentAllowsADescribedExpectErrorOnlyInTests(test *testing.T) {
 	}
 }
 
+// base-library lets a Base test hold an empty class its decorator registers, Base's own idiom by a standing ruling
+// (#hg6gdkz), and every other library set, and Base's own source, keeps no-extraneous-class strict: the same decorated
+// empty class reports there. An undecorated empty class reports in a Base test too. Read from the sets cohere carries.
+func TestOnlyBaseLetsATestHoldADecoratedEmptyClass(test *testing.T) {
+	test.Parallel()
+	const decorated = "function Service(target: unknown): void {}\n@Service\nexport class Registered {}\n"
+	const undecorated = "export class Registered {}\n"
+	for _, library := range Libraries {
+		test.Run(library.Name, func(test *testing.T) {
+			test.Parallel()
+			set := loadSet(test, library)
+			isBase := library.SetName() == "cohere:system-inc/base-library"
+			for _, row := range []struct {
+				file   string
+				source string
+				quiet  bool
+			}{
+				{"source/capabilities/Thing.Test.ts", decorated, isBase},
+				{"source/capabilities/tests/Fixture.ts", decorated, isBase},
+				{"source/capabilities/Thing.ts", decorated, false},
+				{"source/capabilities/Thing.Test.ts", undecorated, false},
+			} {
+				// A set writing the rule as a bare severity gives no element, which the rule reads as its defaults.
+				raw := []byte("{}")
+				elements := set.configuration.Resolve(filepath.Join(set.directory, filepath.FromSlash(row.file))).
+					RawOptionsFor(typescript.NoExtraneousClass.Name)
+				if len(elements) == 1 {
+					raw = elements[0]
+				}
+				options, decodeError := typescript.DecodeNoExtraneousClassOptions(raw)
+				if decodeError != nil {
+					test.Fatalf("the set's options on %s do not decode as the rule reads them: %v", row.file,
+						decodeError)
+				}
+				result := rule_testing.RunWithOptions(test, typescript.NoExtraneousClass, "/repository/"+row.file,
+					row.source, options)
+				if row.quiet {
+					rule_testing.ExpectClean(test, result)
+					continue
+				}
+				if len(result.Diagnostics) == 0 {
+					test.Errorf("%s: an empty class on %s is quiet, want it reported", library.SetName(), row.file)
+				}
+			}
+		})
+	}
+}
+
 // The Base set carries the Base chain's test override of no-use-before-define to test material (Kirk, Dec 18): a test
 // and a fixture in a `tests` folder take `classes: false`, so a class a function names before it is declared is
 // quiet there, and the same fixture beside the product reads the rule's own options and reports. Read from the set
