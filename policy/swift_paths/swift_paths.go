@@ -16,6 +16,7 @@ func Owned() []string {
 		Directory + "PolicyBrands.generated.swift",
 		Directory + "PolicyKeywordTerms.generated.swift",
 		Directory + "PolicyNameWords.generated.swift",
+		Directory + "PolicyReplacedWords.generated.swift",
 		Directory + "PolicyShouting.generated.swift",
 		Directory + "PolicyWords.generated.swift",
 		Directory + "RuleMessages.generated.swift",

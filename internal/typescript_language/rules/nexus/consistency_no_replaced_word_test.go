@@ -513,7 +513,7 @@ func TestConsistencyNoReplacedWordLiteralMessageSaysWhatToWrite(test *testing.T)
 // door is read only where it opens a word: a name, a literal type we declare and a file's name holding door whole or
 // opening a longer word are reported, with door's own message naming capability and adapter, and the ordinary words
 // ending on its letters, a word in capitals, DoorDash's name and Loom's own grammar in a string are left alone.
-func TestConsistencyNoReplacedWordReadsDoorOpeningAWord(test *testing.T) {
+func TestConsistencyNoReplacedWordReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 	test.Parallel()
 	reportedCases := []struct {
 		name   string

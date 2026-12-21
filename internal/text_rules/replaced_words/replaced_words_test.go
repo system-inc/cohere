@@ -135,7 +135,7 @@ func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
 // door, an opening entry, is found where it opens a word of the name, whole or as the start of a longer word, in any
 // case; never where ordinary words end on its letters, never in capitals, and never in a name holding one of
 // DoorDash's spellings, its allowed segments.
-func TestFindReadsDoorOnlyOpeningAWord(test *testing.T) {
+func TestFindReadsAnOpeningEntryOnlyWhereItOpensAWord(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
 		name string
@@ -265,10 +265,42 @@ func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	}
 }
 
+// Each language's vocabulary is the entries naming it, in the file's order: TypeScript reads every word, and Go and
+// Swift read door alone, since fetch, orm and drizzle name TypeScript code, so `fetchRemote` is no Go finding and
+// `doorName` is one in all three.
+func TestEachLanguageReadsTheEntriesNamingIt(test *testing.T) {
+	test.Parallel()
+	for _, language := range []struct {
+		name       string
+		vocabulary *Vocabulary
+		want       []string
+	}{
+		{"TypeScript", TypeScript, []string{"fetch", "orm", "orms", "drizzle", "door"}},
+		{"Go", Go, []string{"door"}},
+		{"Swift", Swift, []string{"door"}},
+	} {
+		var got []string
+		for _, entry := range language.vocabulary.Entries {
+			got = append(got, entry.Word)
+		}
+		if !slices.Equal(got, language.want) {
+			test.Errorf("%s reads %q, want %q", language.name, got, language.want)
+		}
+		if _, found := language.vocabulary.Find("doorName"); !found {
+			test.Errorf("%s finds no door in doorName", language.name)
+		}
+		_, found := language.vocabulary.Find("fetchRemote")
+		if found != (language.name == "TypeScript") {
+			test.Errorf("%s finding fetch in fetchRemote is %v, want it only in TypeScript", language.name, found)
+		}
+	}
+}
+
 // Each one-place change that would read the file as something other than meant is refused, with its reason.
 func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	test.Parallel()
-	const minimal = `{"about": "a", "replacedWords": [{"word": "fetch", "message": "Send.", "reason": "r"}]}`
+	const minimal = `{"about": "a", "replacedWords": [{"word": "fetch", "message": "Send.", "reason": "r", ` +
+		`"languages": ["TypeScript"]}]}`
 	if _, loadError := Load([]byte(minimal), abbreviation.Policy); loadError != nil {
 		test.Fatalf("the minimal file is refused (%v), so no refusal below would mean anything", loadError)
 	}
@@ -305,12 +337,33 @@ func TestLoadRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 				`"allowedSegments": [{"segment": "DoorDash", "reason": " "}]}]}`,
 			"gives no reason",
 		},
+		{"no languages", `{"replacedWords": [{"word": "fetch", "message": "Send."}]}`, "no languages"},
+		{
+			"empty languages",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "languages": []}]}`,
+			"no languages",
+		},
+		{
+			"an unknown language",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "languages": ["go"]}]}`,
+			"is none of",
+		},
+		{
+			"a language twice",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "languages": ["Go", "Swift", "Go"]}]}`,
+			"language \"Go\" appears twice",
+		},
 		{
 			"twice",
-			`{"replacedWords": [{"word": "fetch", "message": "Send."}, {"word": "fetch", "message": "Send."}]}`,
-			"appears twice",
+			`{"replacedWords": [{"word": "fetch", "message": "Send.", "languages": ["Go"]}, ` +
+				`{"word": "fetch", "message": "Send.", "languages": ["Go"]}]}`,
+			"entry \"fetch\" appears twice",
 		},
-		{"an abbreviation", `{"replacedWords": [{"word": "cfg", "message": "Send."}]}`, "also an abbreviation"},
+		{
+			"an abbreviation",
+			`{"replacedWords": [{"word": "cfg", "message": "Send.", "languages": ["Go"]}]}`,
+			"also an abbreviation",
+		},
 	} {
 		_, loadError := Load([]byte(refused.file), abbreviation.Policy)
 		if loadError == nil || !strings.Contains(loadError.Error(), refused.want) {

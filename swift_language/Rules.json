@@ -71,6 +71,11 @@
         "typeAware": false
     },
     {
+        "name": "cohere-swift/consistency-no-replaced-word",
+        "origin": "own",
+        "typeAware": false
+    },
+    {
         "name": "cohere-swift/consistency-no-shouting",
         "origin": "own",
         "typeAware": false

@@ -212,6 +212,21 @@ public struct Pipeline {
                 )
             }
         }
+        /* The replaced-word rule's words, by the same reasoning: with none, a `doorName` would read as clean. */
+        var replacedWords = ReplacedWordVocabulary()
+        if configuration.severity(of: ConsistencyNoReplacedWord.ruleName) != .off
+            && (options.proposeFixes || options.runLint)
+        {
+            do {
+                replacedWords = try ReplacedWordVocabulary.compiledIn()
+            }
+            catch {
+                throw RunFailure(
+                    description:
+                        "the replaced-word rule's compiled-in words (policy/ReplacedWords.json) could not be loaded, so nothing was checked: \(error)"
+                )
+            }
+        }
         /* The shouting rule's words, by the same reasoning: with none, every acronym with a vowel would read as shouting. */
         var shoutingVocabulary = ShoutingVocabulary()
         if configuration.severity(of: ConsistencyNoShouting.ruleName) != .off
@@ -264,6 +279,7 @@ public struct Pipeline {
         let fileRules = RuleRegistry.fileRules(
             vocabulary: vocabulary,
             nameWords: nameWords,
+            replacedWords: replacedWords,
             shoutingVocabulary: shoutingVocabulary,
             brandVocabulary: brandVocabulary,
             words: words,

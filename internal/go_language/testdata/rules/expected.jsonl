@@ -169,6 +169,7 @@
 {"kind":"rule","name":"cohere-go/consistency-no-parameter-reassignment","severity":"error"}
 {"kind":"rule","name":"cohere-go/consistency-no-property-alias","severity":"error"}
 {"kind":"rule","name":"cohere-go/consistency-no-redundant-import-alias","severity":"error"}
+{"kind":"rule","name":"cohere-go/consistency-no-replaced-word","severity":"error"}
 {"kind":"rule","name":"cohere-go/consistency-no-screaming-snake-case","severity":"error"}
 {"kind":"rule","name":"cohere-go/consistency-no-shouting","severity":"error"}
 {"kind":"rule","name":"cohere-go/consistency-no-stuttering-name","severity":"error"}

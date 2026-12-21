@@ -1,6 +1,8 @@
 {
     "rules": {
-        "TypeScript": "nexus/consistency-no-replaced-word"
+        "TypeScript": "nexus/consistency-no-replaced-word",
+        "Swift": "cohere-swift/consistency-no-replaced-word",
+        "Go": "cohere-go/consistency-no-replaced-word"
     },
     "messages": {
         "replacedWordInName": {
@@ -10,7 +12,8 @@
             "text": "File name \"{{fileName}}\" says \"{{word}}\", a word we have replaced. {{message}}"
         },
         "replacedWordInLiteral": {
-            "text": "The string literal type `'{{value}}'` says \"{{word}}\", a word we have replaced. {{message}}"
+            "text": "The string literal type `'{{value}}'` says \"{{word}}\", a word we have replaced. {{message}}",
+            "languages": ["TypeScript"]
         }
     }
 }
