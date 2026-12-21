@@ -330,6 +330,12 @@
         "reason": "Swift has no string literal types: a closed set of values is an enum, whose cases Swift's own grammar names."
     },
     {
+        "typeScriptRule": "nexus/consistency-require-schema-field-by-reference",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The inputs, outputs and forms it reads are built with nexus's Schema and Structure's forms, which are TypeScript; Swift code has no nexus schema whose fields it could take."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-schema-name",
         "verdict": "NotApplicable",
         "swiftRule": null,

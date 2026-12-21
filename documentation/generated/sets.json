@@ -1441,7 +1441,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 358,
+        "rulesOn": 359,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1626,6 +1626,7 @@
                 "nexus/consistency-require-matching-return-type",
                 "nexus/consistency-require-pascal-case-file-name",
                 "nexus/consistency-require-pascal-case-string-literal",
+                "nexus/consistency-require-schema-field-by-reference",
                 "nexus/consistency-require-schema-name",
                 "nexus/consistency-require-separated-folder-words",
                 "nexus/consistency-require-sorted-named-imports",
@@ -2187,7 +2188,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 148,
+            "written": 149,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2250,7 +2251,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 202,
+            "written": 203,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2356,7 +2357,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 202,
+            "written": 203,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2453,7 +2454,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 361,
+        "rulesOn": 362,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2624,6 +2625,7 @@
                 "nexus/consistency-require-matching-return-type",
                 "nexus/consistency-require-pascal-case-file-name",
                 "nexus/consistency-require-pascal-case-string-literal",
+                "nexus/consistency-require-schema-field-by-reference",
                 "nexus/consistency-require-schema-name",
                 "nexus/consistency-require-separated-folder-words",
                 "nexus/consistency-require-sorted-named-imports",
@@ -3162,7 +3164,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 187,
+            "written": 188,
             "consumers": [
                 {
                     "chain": "the Structure chain",
