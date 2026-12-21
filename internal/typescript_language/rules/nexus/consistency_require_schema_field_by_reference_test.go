@@ -224,7 +224,8 @@ export function GraphQlMutationForm<Document extends string>(properties: {
 `
 
 // schemaFieldHomes is a module of the product where fields are born: a named home, an entity holding its fields, an
-// output, an input, a Kind, a helper that builds a field, and a form's schema another file takes.
+// output, an input, a Kind, a helper that builds a field, a helper that builds an object's fields, and a form's schema
+// another file takes.
 const schemaFieldHomes = `
 import * as Schema from '@nexus/source/schema/Schema';
 export const PostFields = {
@@ -238,6 +239,9 @@ export const PostInputSchema = Schema.input({ title: PostFields.title });
 export const PostStatusKind = { Draft: 'Draft', Live: 'Live' } as const;
 export function filledText(maximum: number) {
     return Schema.string().lengthBetween(1, maximum);
+}
+export function noteFields() {
+    return { note: Schema.string() };
 }
 export const sharedFormSchema = Schema.object({ title: Schema.string() });
 `
@@ -261,7 +265,7 @@ const schemaFieldImports = "import * as Schema from '@nexus/source/schema/Schema
 	"import { Form } from '@structure/source/components/forms/Form';\n" +
 	"import { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\n" +
 	"import { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, " +
-	"sharedFormSchema } from './PostHomes';\n\n"
+	"noteFields, sharedFormSchema } from './PostHomes';\n\n"
 
 // schemaFieldFiles is the fixture's program with source, below the imports, at the subject.
 func schemaFieldFiles(subject string, source string) map[string]string {
@@ -316,6 +320,9 @@ func schemaFieldFiringCases() []schemaFieldCase {
 			source: "export const PostPairOutputSchema = Schema.output({\n" +
 				"    pair: Schema.object({ title: PostFields.title, score: Schema.number() }),\n});\n",
 			reported: []string{"Schema.number()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a nested object handed fields a helper builds",
+			source:   "export const PostNoteOutputSchema = Schema.output({ note: Schema.object(noteFields()) });\n",
+			reported: []string{"noteFields()"}, ids: []string{schemaFieldInPlaceId}},
 		{name: "a list of a nested object's field built in place",
 			source: "export const PostListOutputSchema = Schema.output({\n" +
 				"    items: Schema.array(Schema.object({ title: PostFields.title, rank: Schema.number() })),\n});\n",

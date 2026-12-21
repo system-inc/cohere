@@ -2,7 +2,7 @@
     "rule": "nexus/consistency-require-schema-field-by-reference",
     "firing": {
         "file": "source/posts/PostApi.tsx",
-        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input({ title: Schema.string() });\n",
+        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, noteFields, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input({ title: Schema.string() });\n",
         "findings": [
             {
                 "line": 8,
@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "source/posts/PostApi.tsx",
-        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input(PostFields);\n"
+        "source": "import * as Schema from '@nexus/source/schema/Schema';\nimport { useForm } from '@structure/source/components/forms/hooks/useForm';\nimport { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\nimport { Form } from '@structure/source/components/forms/Form';\nimport { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\nimport { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, noteFields, sharedFormSchema } from './PostHomes';\n\nexport const PostCreateInputSchema = Schema.input(PostFields);\n"
     },
     "assertedMessageIds": ["fieldBuiltInPlace", "fieldOneOfInPlace"]
 }
