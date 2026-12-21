@@ -34,11 +34,6 @@
         "go": "cohere-go/consistency-no-long-file",
         "swift": "cohere-swift/file-length"
     },
-    "replaced-word": {
-        "typescript": "nexus/consistency-no-replaced-word",
-        "go": "cohere-go/consistency-no-replaced-word",
-        "swift": "cohere-swift/consistency-no-replaced-word"
-    },
     "separated-folder-words": {
         "typescript": "nexus/consistency-require-separated-folder-words",
         "go": "cohere-go/consistency-require-separated-folder-words",

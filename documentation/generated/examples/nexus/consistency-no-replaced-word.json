@@ -2,15 +2,15 @@
     "rule": "nexus/consistency-no-replaced-word",
     "firing": {
         "file": "subject.ts",
-        "source": "export const doorName = 1;\n",
+        "source": "export const isRefetching = true;\n",
         "findings": [
             {
                 "line": 1,
                 "column": 14,
                 "endLine": 1,
-                "endColumn": 22,
+                "endColumn": 26,
                 "messageId": "replacedWordInName",
-                "message": "Identifier \"doorName\" says \"door\", a word we have replaced. Say what it is: what callers call is a capability, as Clock or Http is, and what plugs into one is an adapter, as ClockNativeAdapter is. door is a metaphor we retired."
+                "message": "Identifier \"isRefetching\" says \"fetch\", a word we have replaced. Code asks through Http.request and its typed members; an adapter sends. fetch is the platform's name, said only where we hand a library the function it demands."
             }
         ]
     },
@@ -18,10 +18,5 @@
         "file": "/project/source/FetchClient.ts",
         "source": "export const Value = 1;\n"
     },
-    "assertedMessageIds": [
-        "replacedWordInComment",
-        "replacedWordInFileName",
-        "replacedWordInLiteral",
-        "replacedWordInName"
-    ]
+    "assertedMessageIds": ["replacedWordInFileName", "replacedWordInLiteral", "replacedWordInName"]
 }

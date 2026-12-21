@@ -355,7 +355,6 @@ struct TextRulesConformanceTests {
             let registered = RuleRegistry.fileRules(
                 vocabulary: try AbbreviationVocabulary.compiledIn(),
                 nameWords: try AbbreviationVocabulary.nameWordsCompiledIn(),
-                replacedWords: try ReplacedWordVocabulary.compiledIn(),
                 shoutingVocabulary: try ShoutingVocabulary.compiledIn(),
                 brandVocabulary: try BrandVocabulary.compiledIn(),
                 words: try WordList.compiledIn(),

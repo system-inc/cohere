@@ -4,15 +4,14 @@
  */
 public enum RuleRegistry {
     /*
-     Every file rule, built from what a run loads: the abbreviation, name-word, replaced-word, shouting and brand
-     vocabularies and the word list, which the pipeline reads before anything is checked, so a vocabulary that is missing refuses the run
+     Every file rule, built from what a run loads: the abbreviation, name-word, shouting and brand vocabularies and the
+     word list, which the pipeline reads before anything is checked, so a vocabulary that is missing refuses the run
      instead of leaving its rule judging wrongly; and the options the project's settings give the rules that read one
      (`RuleConfiguration.optionsRead`).
      */
     public static func fileRules(
         vocabulary: AbbreviationVocabulary,
         nameWords: AbbreviationVocabulary,
-        replacedWords: ReplacedWordVocabulary,
         shoutingVocabulary: ShoutingVocabulary,
         brandVocabulary: BrandVocabulary,
         words: WordList,
@@ -33,7 +32,6 @@ public enum RuleRegistry {
             ConsistencyNoShouting(vocabulary: shoutingVocabulary),
             ConsistencyNoAbbreviatedIdentifier(vocabulary: vocabulary),
             ConsistencyNoAbbreviatedFileName(vocabulary: vocabulary, nameWords: nameWords),
-            ConsistencyNoReplacedWord(vocabulary: replacedWords),
             UnownedVariableCapture(),
             PrivateOverFileprivate(),
             DuplicateImports(),
@@ -96,7 +94,6 @@ public enum RuleRegistry {
         (fileRules(
             vocabulary: AbbreviationVocabulary(),
             nameWords: AbbreviationVocabulary(),
-            replacedWords: ReplacedWordVocabulary(),
             shoutingVocabulary: ShoutingVocabulary(),
             brandVocabulary: BrandVocabulary(),
             words: WordList(),

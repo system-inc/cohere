@@ -9,28 +9,19 @@
 //
 // An entry marked whole-word is read as an abbreviation is, only as a whole word of the name, for a word whose
 // letters sit inside our ordinary words: `OrmAdapter`, `userOrm` and `UserOrm.ts` say orm, and `format`,
-// `platform`, `normalize` and `transformer` never do. An entry marked opening a word is found only where it opens one,
-// for a word our ordinary words end on: `door`, `doorway`, `doorName` and `DoorKeeper` say `door`, and `indoor`,
-// `outdoor` and `backdoor` never do.
+// `platform`, `normalize` and `transformer` never do.
 //
 // A word of two or more capitals and nothing else is never read. It spells another system's constant, as
 // `GIT_NO_LAZY_FETCH` and `FETCH_HEAD` are git's, or an initialism, as file_name_words.Identifier keeps one whole.
 //
-// Each entry names the languages it is read in, since a word we replaced in one language's code can be an
-// ordinary word in another's: fetch is the platform's function in TypeScript and git's verb in Go. Each language's
-// rule reads its own vocabulary, TypeScript, Go or Swift, the entries naming that language, so one name is judged
-// alike wherever the three read the same entry.
-//
-// nexus/consistency-no-replaced-word and cohere-go/consistency-no-replaced-word read it, for a declared name and for
-// a file's name, and cohere-swift/consistency-no-replaced-word reads a port of it over the same file compiled in.
-// Where a name sits, and whose it is, is each rule's to decide; this package reads only letters.
+// nexus/consistency-no-replaced-word reads it, for a declared name and for a file's name. Where a name sits, and whose
+// it is, is that rule's to decide; this package reads only letters.
 package replaced_words
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
@@ -56,38 +47,7 @@ type Entry struct {
 	// sit inside ordinary words, as orm's do in `format` and `platform`. Absent, it is false, and the word is read
 	// inside any word, as fetch is.
 	WholeWord bool `json:"wholeWord"`
-	// OpensWord says the word is found only where it opens a word of a name, as the whole word or the start of a longer
-	// one, for a word ordinary words end on, as `door` is in `indoor` and `backdoor`. Absent, it is false. An entry
-	// sets it or WholeWord, never both.
-	OpensWord bool `json:"opensWord"`
-	// AllowedSegments are proper nouns holding the word, in policy/Abbreviations.json's shape and read as its are, and
-	// closing a word too (abbreviation.HoldsClosedAllowedSegment), against the name spelled as one identifier
-	// (file_name_words.Identifier): a name holding one is not read for this entry. `DoorDash` and `doorDash` keep
-	// `DoorDashApi`, `doorDashApi` and `DoorDashClient.ts` from saying `door`, and `DoorDashboard` still says it, since
-	// neither closes a word there.
-	AllowedSegments []abbreviation.AllowedSegment `json:"allowedSegments"`
-	// Languages are the languages whose rule reads the entry, at least one, each once.
-	Languages []Language `json:"languages"`
-	// InComments says each of those rules reads the word in a comment's prose too, not only in a name, for a word that
-	// names nothing but the retired idea in any sentence of ours, as `door` does. Absent, it is false: fetch in "fetch
-	// the file" is ordinary English, so a comment saying it says nothing.
-	InComments bool `json:"inComments"`
 }
-
-// Language is a language whose rule reads an entry, spelled as the file spells it.
-type Language string
-
-const (
-	// LanguageTypeScript is read by nexus/consistency-no-replaced-word.
-	LanguageTypeScript Language = "TypeScript"
-	// LanguageGo is read by cohere-go/consistency-no-replaced-word.
-	LanguageGo Language = "Go"
-	// LanguageSwift is read by cohere-swift/consistency-no-replaced-word, through its port of this package.
-	LanguageSwift Language = "Swift"
-)
-
-// languages are the languages an entry may name.
-var languages = []Language{LanguageTypeScript, LanguageGo, LanguageSwift}
 
 // Finding is a name's word holding a replaced word.
 type Finding struct {
@@ -101,21 +61,6 @@ type Finding struct {
 // wrongly would quietly judge less than it appears to.
 var Policy = mustLoad(policy.ReplacedWordsFile(), abbreviation.Policy)
 
-// TypeScript, Go and Swift are Policy's entries each language's rule reads, in the file's order. Swift's is read here
-// only to hold the port to it.
-var (
-	TypeScript = Policy.InLanguage(LanguageTypeScript)
-	Go         = Policy.InLanguage(LanguageGo)
-	Swift      = Policy.InLanguage(LanguageSwift)
-)
-
-// TypeScriptComments and GoComments are the entries each language's comment arm reads, those of its vocabulary read in
-// a comment's prose too (Entry.InComments).
-var (
-	TypeScriptComments = TypeScript.InComments()
-	GoComments         = Go.InComments()
-)
-
 func mustLoad(data []byte, abbreviations *abbreviation.Vocabulary) *Vocabulary {
 	loaded, loadError := Load(data, abbreviations)
 	if loadError != nil {
@@ -127,9 +72,7 @@ func mustLoad(data []byte, abbreviations *abbreviation.Vocabulary) *Vocabulary {
 }
 
 // Load reads a replaced-words file, refusing an unknown key and any entry the rule would read as something other than
-// meant: a word that is not lowercase letters, an entry with no message, an entry read both whole and opening a word,
-// an allowed segment that is not letters holding the word, which could never be read where the word is found, or that
-// gives no reason, an entry naming no language, one it does not know or one twice, a word listed twice, and a word the
+// meant: a word that is not lowercase letters, an entry with no message, a word listed twice, and a word the
 // abbreviation vocabulary holds, since one name would then be told two things about one word.
 func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -150,33 +93,6 @@ func Load(data []byte, abbreviations *abbreviation.Vocabulary) (*Vocabulary, err
 		if strings.TrimSpace(entry.Message) == "" {
 			return nil, fmt.Errorf("entry %q: no message, so its finding would say nothing of what to write",
 				entry.Word)
-		}
-		if entry.WholeWord && entry.OpensWord {
-			return nil, fmt.Errorf("entry %q: whole word and opening a word are two readings, so it sets one",
-				entry.Word)
-		}
-		for _, allowed := range entry.AllowedSegments {
-			// Letters alone, since the name it is read against is spelled as an identifier, letters and nothing else.
-			if strings.TrimLeft(allowed.Segment, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" ||
-				!strings.Contains(strings.ToLower(allowed.Segment), entry.Word) {
-				return nil, fmt.Errorf("entry %q: allowed segment %q must be letters holding the word", entry.Word,
-					allowed.Segment)
-			}
-			if strings.TrimSpace(allowed.Reason) == "" {
-				return nil, fmt.Errorf("entry %q: allowed segment %q gives no reason", entry.Word, allowed.Segment)
-			}
-		}
-		// A language is named, since an entry no rule reads would look like vocabulary and judge nothing.
-		if len(entry.Languages) == 0 {
-			return nil, fmt.Errorf("entry %q: no languages, so no rule would read it", entry.Word)
-		}
-		for position, language := range entry.Languages {
-			if !slices.Contains(languages, language) {
-				return nil, fmt.Errorf("entry %q: language %q is none of %q", entry.Word, language, languages)
-			}
-			if slices.Contains(entry.Languages[:position], language) {
-				return nil, fmt.Errorf("entry %q: language %q appears twice", entry.Word, language)
-			}
 		}
 		if seen[entry.Word] {
 			return nil, fmt.Errorf("entry %q appears twice", entry.Word)

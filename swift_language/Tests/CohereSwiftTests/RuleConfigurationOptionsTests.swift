@@ -30,7 +30,6 @@ struct RuleConfigurationOptionsTests {
         let rules = RuleRegistry.fileRules(
             vocabulary: AbbreviationVocabulary(),
             nameWords: AbbreviationVocabulary(),
-            replacedWords: ReplacedWordVocabulary(),
             shoutingVocabulary: ShoutingVocabulary(),
             brandVocabulary: BrandVocabulary(),
             words: WordList(),
