@@ -421,6 +421,10 @@ export const run = <Run operation={operation} onSuccess={function(result) {
 // TestTheFlowIndexLeavesTheTypeVerdictClean: building the flow index reads every slot of every file of the program,
 // another file's inferred callbacks among them, and after the walk that file's semantic diagnostics hold no error, so
 // the type check reads the same verdict whether this rule's index was built first or not.
+//
+// This row has never gone red. The flicker it stands for was seen only in a house's census, a no-unsafe-argument
+// "error typed" in 1 to 3 of every 6 runs, while the index asked contextual types; this fixture stays clean with that
+// mutant planted again, on one checker and on two over twenty runs. It guards the shape, and the census is the proof.
 func TestTheFlowIndexLeavesTheTypeVerdictClean(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
