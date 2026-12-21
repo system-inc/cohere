@@ -2188,7 +2188,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 149,
+            "written": 150,
             "consumers": [
                 {
                     "chain": "the Base chain",

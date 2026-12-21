@@ -481,3 +481,28 @@ var Ons = []On{
 			"libraries' own code, and no consumer chain is asked to hold its own yet.",
 	},
 }
+
+// LibraryOption is a rule's options one library set gives every file of its library over the union, declared here
+// because they are the library's own idiom by a standing ruling, not a consumer's looseness, so the ranking that takes
+// the stricter side against cohere:typescript must not reach them. The set writes the rule at error with Options as
+// its one option element, and says Reason as the departure.
+type LibraryOption struct {
+	// Library is the library set, by `extends` name.
+	Library string
+	Rule    string
+	Options string
+	Reason  string
+}
+
+// LibraryOptions are the options library sets give their rules over the union, in order.
+var LibraryOptions = []LibraryOption{
+	{
+		Library: "cohere:system-inc/base-library",
+		Rule:    "@typescript-eslint/no-extraneous-class",
+		Options: `{"allowWithDecorator": true}`,
+		Reason: "A decorated class is a registration, not a namespace: a DI token, an RPC or GraphQL service, or a " +
+			"test's fixture standing for one is empty by design, which is Base's own idiom as " +
+			"cohere:system-inc/base rules it (@system_cohere in 17199, api b9d02dbc). It holds in Base's source as " +
+			"in its tests, and an empty class with no decorator still reports (#hg6gdkz).",
+	},
+}

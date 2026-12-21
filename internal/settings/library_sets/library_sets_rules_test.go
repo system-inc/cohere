@@ -85,6 +85,95 @@ func TestBanTsCommentAllowsADescribedExpectErrorOnlyInTests(test *testing.T) {
 	}
 }
 
+// base-library lets a decorated class stand empty in every Base file, source and tests alike, Base's own idiom by a
+// standing ruling (#hg6gdkz), and every other library set keeps no-extraneous-class strict: the same decorated empty
+// class reports there. An empty class with no decorator reports in Base too. Read from the sets cohere carries.
+func TestOnlyBaseLetsADecoratedClassStandEmpty(test *testing.T) {
+	test.Parallel()
+	const decorated = "function Service(target: unknown): void {}\n@Service\nexport class Registered {}\n"
+	const undecorated = "export class Registered {}\n"
+	for _, library := range Libraries {
+		test.Run(library.Name, func(test *testing.T) {
+			test.Parallel()
+			set := loadSet(test, library)
+			isBase := library.SetName() == "cohere:system-inc/base-library"
+			for _, row := range []struct {
+				file   string
+				source string
+				quiet  bool
+			}{
+				{"source/capabilities/Thing.ts", decorated, isBase},
+				{"source/capabilities/Thing.Test.ts", decorated, isBase},
+				{"source/capabilities/tests/Fixture.ts", decorated, isBase},
+				{"source/capabilities/Thing.ts", undecorated, false},
+			} {
+				// A set writing the rule as a bare severity gives no element, which the rule reads as its defaults.
+				raw := []byte("{}")
+				elements := set.configuration.Resolve(filepath.Join(set.directory, filepath.FromSlash(row.file))).
+					RawOptionsFor(typescript.NoExtraneousClass.Name)
+				if len(elements) == 1 {
+					raw = elements[0]
+				}
+				options, decodeError := typescript.DecodeNoExtraneousClassOptions(raw)
+				if decodeError != nil {
+					test.Fatalf("the set's options on %s do not decode as the rule reads them: %v", row.file,
+						decodeError)
+				}
+				result := rule_testing.RunWithOptions(test, typescript.NoExtraneousClass, "/repository/"+row.file,
+					row.source, options)
+				if row.quiet {
+					rule_testing.ExpectClean(test, result)
+					continue
+				}
+				if len(result.Diagnostics) == 0 {
+					test.Errorf("%s: an empty class on %s is quiet, want it reported", library.SetName(), row.file)
+				}
+			}
+		})
+	}
+}
+
+// A LibraryOptions row naming a set no library writes, a rule the set does not turn on, options that are not JSON, no
+// reason, or a rule another row already gives options fails the generator by the rule's name, and a row for another
+// library leaves this one's union alone.
+func TestALibraryOptionsRowItCannotApplyFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "@typescript-eslint/no-extraneous-class"
+	library := Libraries[0]
+	good := LibraryOption{Library: library.SetName(), Rule: rule, Options: `{"allowWithDecorator": true}`,
+		Reason: "a reason"}
+	union := map[string]ruling{rule: {}}
+	if optionsError := declaredLibraryOptions(library, union, []LibraryOption{good}); optionsError != nil ||
+		union[rule].declaredReason != "a reason" || len(union[rule].setting.Options) != 1 {
+		test.Errorf("a row the set can apply gives %+v and %v", union[rule], optionsError)
+	}
+	other := map[string]ruling{rule: {}}
+	if optionsError := declaredLibraryOptions(Libraries[1], other, []LibraryOption{good}); optionsError != nil ||
+		other[rule].declaredReason != "" {
+		test.Errorf("a row naming another library gives %+v and %v here", other[rule], optionsError)
+	}
+	for _, check := range []struct {
+		rows  []LibraryOption
+		union map[string]ruling
+		want  string
+	}{
+		{[]LibraryOption{{Library: "cohere:system-inc/nobody", Rule: rule, Options: "{}", Reason: "r"}},
+			map[string]ruling{rule: {}}, "no library"},
+		{[]LibraryOption{good}, map[string]ruling{}, "does not turn on"},
+		{[]LibraryOption{{Library: good.Library, Rule: rule, Options: "{", Reason: "r"}},
+			map[string]ruling{rule: {}}, "not JSON"},
+		{[]LibraryOption{{Library: good.Library, Rule: rule, Options: "{}", Reason: " "}},
+			map[string]ruling{rule: {}}, "no reason"},
+		{[]LibraryOption{good, good}, map[string]ruling{rule: {}}, "two options rows"},
+	} {
+		optionsError := declaredLibraryOptions(library, check.union, check.rows)
+		if optionsError == nil || !strings.Contains(optionsError.Error(), rule) ||
+			!strings.Contains(optionsError.Error(), check.want) {
+			test.Errorf("the rows %+v fail with %v, want them named with %q", check.rows, optionsError, check.want)
+		}
+	}
+}
+
 // The Base set carries the Base chain's test override of no-use-before-define to test material (Kirk, Dec 18): a test
 // and a fixture in a `tests` folder take `classes: false`, so a class a function names before it is declared is
 // quiet there, and the same fixture beside the product reads the rule's own options and reports. Read from the set

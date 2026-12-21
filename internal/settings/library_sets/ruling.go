@@ -16,12 +16,17 @@ type ruling struct {
 	decidedBy RankingKind
 	// agreementReason is the row's Reason where decidedBy is RankingChainsAgreement, which the departure says.
 	agreementReason string
+	// declaredReason is a LibraryOptions row's Reason where one gives the rule its options, which the departure says.
+	declaredReason string
 }
 
 // reason is the departure a library set gives for a rule it sets differently from cohere:typescript.
 func (ruling ruling) reason(library Library, chainNames []string) string {
 	from := generatedFrom(library, chainNames)
 	switch {
+	case ruling.declaredReason != "":
+		return from + "a LibraryOptions row gives it these options over that reading, at error: " +
+			ruling.declaredReason
 	case len(ruling.enabledBy) == 0:
 		return from + librarySetBase + " turns it on and " + joinWords(ruling.offIn) + " " +
 			verbFor(ruling.offIn, "turns", "turn") + " it off, and off is looser, so it is on, at error."

@@ -108,6 +108,9 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 		if _, onsError := declaredOns(library, union, Ons); onsError != nil {
 			test.Fatal(onsError)
 		}
+		if optionsError := declaredLibraryOptions(library, union, LibraryOptions); optionsError != nil {
+			test.Fatal(optionsError)
+		}
 		setName := library.SetName()
 		set, loadError := loadChain(scratch, ConsumerChain{Name: setName, Extends: []string{setName}}, names)
 		if loadError != nil {
