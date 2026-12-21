@@ -50,10 +50,10 @@ func TestFindReadsAProductsWordsWholeAndCaseSensitively(test *testing.T) {
 // letter or digit beside it; each finding sits where its token or domain starts.
 func TestFindInTextReadsTokensAndDomains(test *testing.T) {
 	test.Parallel()
-	const text = "Built for Phi and Ahra; see https://www.phi.health/x, ahra.ai and connected.app. " +
+	const text = "Built for Phi and Ahra; see https://www.phi.health/x, ahra.ai, connected.app and ahra-signal. " +
 		"Not phi, the golden ratio, nor isConnected, connected peers, phi.healthy, myahra.ai, nahrávání, Phiên or " +
 		"Phiếu giảm giá."
-	want := []string{"Phi", "Ahra", "phi.health", "ahra.ai", "connected.app"}
+	want := []string{"Phi", "Ahra", "phi.health", "ahra.ai", "connected.app", "ahra"}
 	var got []string
 	for _, found := range Policy.FindInText(text) {
 		got = append(got, found.Text)
