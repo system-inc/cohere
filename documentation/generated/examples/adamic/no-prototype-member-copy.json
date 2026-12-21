@@ -1,0 +1,22 @@
+{
+    "rule": "adamic/no-prototype-member-copy",
+    "firing": {
+        "file": "Case.ts",
+        "source": "export interface MomentLikeInterface {\n\tnext(): number;\n}\nexport class Moment implements MomentLikeInterface {\n\t#at: number;\n\tconstructor(at: number) {\n\t\tthis.#at = at;\n\t}\n\tnext(): number {\n\t\treturn this.#at + 1;\n\t}\n}\nexport const seen: MomentLikeInterface = new Moment(1);\nexport interface Data {\n\tx: number;\n}\nexport class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\nexport const data: Data = new Getter();\nexport interface FunctionProperty {\n\tf: () => number;\n}\nexport class Method {\n\tf(): number {\n\t\treturn 3;\n\t}\n}\nexport const held: FunctionProperty = new Method();\nexport const copy = { ...data };\n",
+        "findings": [
+            {
+                "line": 32,
+                "column": 23,
+                "endLine": 32,
+                "endColumn": 30,
+                "messageId": "prototypeAccessor",
+                "message": "This spread copies only the value's own properties, and its type admits an instance of 'Getter', whose 'x' is an accessor on the class's prototype, so a copy of one has no 'x'. Build the copy from the members by name, or keep the instance."
+            }
+        ]
+    },
+    "clean": {
+        "file": "Case.ts",
+        "source": "export interface MomentLikeInterface {\n\tnext(): number;\n}\nexport class Moment implements MomentLikeInterface {\n\t#at: number;\n\tconstructor(at: number) {\n\t\tthis.#at = at;\n\t}\n\tnext(): number {\n\t\treturn this.#at + 1;\n\t}\n}\nexport const seen: MomentLikeInterface = new Moment(1);\nexport interface Data {\n\tx: number;\n}\nexport class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\nexport const data: Data = new Getter();\nexport interface FunctionProperty {\n\tf: () => number;\n}\nexport class Method {\n\tf(): number {\n\t\treturn 3;\n\t}\n}\nexport const held: FunctionProperty = new Method();\nexport const target = Object.assign(seen, { label: 'seen' });\n"
+    },
+    "assertedMessageIds": ["prototypeAccessor", "prototypeMethod"]
+}
