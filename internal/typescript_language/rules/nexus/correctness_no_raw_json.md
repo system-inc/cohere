@@ -19,17 +19,20 @@ once, through `Json.serialize`. The doc comment on `CorrectnessNoRawJson` holds 
 
 ## Which programs
 
-A program is judged when its `paths` map `@nexus/source/serialization/Json` to a file in the program, so a project
-with no nexus is never told to call what it doesn't have. The message names the members that module's `Json` has:
+A program is judged when its `paths` map one of nexus's JSON modules to a file in the program, so a project with no
+nexus is never told to call what it doesn't have. Where a program has both, the serialization module is the
+program's. The message names the calls that module has:
 
-| `Json` has                                         | A parse is sent to                    | A stringify is sent to |
-| -------------------------------------------------- | ------------------------------------- | ---------------------- |
-| `serialize`, `deserialize`, `deserializeOrThrow`   | `deserializeOrThrow`, `deserialize`   | `serialize`            |
-| `encode`, `decode`, `decodeOrThrow` (older nexus)  | `decodeOrThrow`, `decode`             | `encode`               |
-| neither                                            | the module                            | the module             |
+| The program's module has                                           | A parse is sent to                  | A stringify is sent to |
+| ------------------------------------------------------------------ | ----------------------------------- | ---------------------- |
+| `Json` with `serialize`, `deserialize`, `deserializeOrThrow`       | `deserializeOrThrow`, `deserialize` | `Json.serialize`       |
+| `Json` with `encode`, `decode`, `decodeOrThrow` (today's nexus)    | `decodeOrThrow`, `decode`           | `Json.encode`          |
+| `parseJson`, `parseJsonOrThrow` (the older structured-text module) | `parseJsonOrThrow`, `parseJson`     | the module             |
+| none of these whole                                                | the module                          | the module             |
 
-Where a `Json` has both spellings, the newer is named. What `Json` has decides only the message, never whether a file
-is judged.
+The older module, `@nexus/source/structured-text/json/Json`, has no plain write, so a stringify there names the module
+alone: a raw write is still raw. Where a `Json` has both spellings, the newer is named. What the module has decides
+only the message, never whether a file is judged.
 
 ## Why there is no fix
 
@@ -41,9 +44,10 @@ file may not have, and whether the value has a schema to encode it first is the 
 
 ## Which files
 
-Every file is judged, tests and nexus's adapters among them, except the module's own file, the one place JSON text is
-written and read through `JSON`. That file is known by the name the program's `paths` give it, never by a folder's
-name, so a project's own `serialization/Json.ts`, or a copy of nexus the `paths` don't map, is judged like any other.
+Every file is judged, tests and nexus's adapters among them, except the file of the program's module, the one place
+JSON text is written and read through `JSON`. That file is known by the name the program's `paths` give it, never by
+a folder's name, so a project's own `serialization/Json.ts`, or a copy of nexus the `paths` don't map, is judged like
+any other. Where a program has both modules, the older module's file is judged too.
 
 ## In place of `no-restricted-properties`
 

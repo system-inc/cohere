@@ -10,26 +10,36 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// rawJsonModule is nexus's JSON module, as every file imports it, and rawJsonDoorName the object it exports its calls
-// on.
-const (
-	rawJsonModule   = "@nexus/source/serialization/Json"
-	rawJsonDoorName = "Json"
-)
-
-// rawJsonMembers are the members of nexus's `Json` a message names: the one that writes JSON text, the one that reads
-// it into an outcome, and the one that reads it or throws naming the input.
+// rawJsonMembers are the calls of nexus's JSON module a message names: the one that writes JSON text, empty for a
+// module with no plain write, the one that reads it into an outcome, and the one that reads it or throws naming the
+// input.
 type rawJsonMembers struct {
 	write       string
 	read        string
 	readOrThrow string
 }
 
-// rawJsonMemberSets are the spellings nexus's `Json` has had, newest first, so a `Json` with both is named by the
-// newer: serialize and deserialize, and the encode and decode an older nexus keeps.
-var rawJsonMemberSets = []rawJsonMembers{
-	{write: "serialize", read: "deserialize", readOrThrow: "deserializeOrThrow"},
-	{write: "encode", read: "decode", readOrThrow: "decodeOrThrow"},
+// rawJsonModule is one of nexus's JSON modules: its name, as every file imports it, door, the object it exports its
+// calls on, empty for a module that exports them as functions, and memberSets, the spellings those calls have had,
+// newest first, so a module with both is named by the newer.
+type rawJsonModule struct {
+	name       string
+	door       string
+	memberSets []rawJsonMembers
+}
+
+// rawJsonModules are nexus's JSON modules, newest first, so a program that has both is judged by the newer: the
+// serialization module, whose `Json` has spelled its calls serialize and deserialize and, on today's nexus, encode and
+// decode, and the structured-text module an older nexus keeps, whose parse calls are functions of their own and which
+// has no plain write.
+var rawJsonModules = []rawJsonModule{
+	{name: "@nexus/source/serialization/Json", door: "Json", memberSets: []rawJsonMembers{
+		{write: "serialize", read: "deserialize", readOrThrow: "deserializeOrThrow"},
+		{write: "encode", read: "decode", readOrThrow: "decodeOrThrow"},
+	}},
+	{name: "@nexus/source/structured-text/json/Json", memberSets: []rawJsonMembers{
+		{read: "parseJson", readOrThrow: "parseJsonOrThrow"},
+	}},
 }
 
 // rawJsonGlobal, rawJsonParse and rawJsonStringify spell the platform calls the rule reports, `JSON.parse` and
@@ -41,10 +51,12 @@ const (
 )
 
 // The rule's two messages, whose wording lives in `policy/messages/typescript/correctness-no-raw-json.json`. Each has
-// a phrase that names `Json`'s members where the program's `Json` has them, and the module alone where it doesn't.
+// a phrase that names the calls the program's module has, `Json`'s members or the older module's functions, and the
+// module alone where it has none, or, for a write, no plain write.
 var (
 	rawJsonParseText               = policy.MessageOf("nexus/correctness-no-raw-json", "jsonParse")
 	rawJsonParseThroughMembers     = rawJsonParseText.Option("parseInstead", "members")
+	rawJsonParseThroughFunctions   = rawJsonParseText.Option("parseInstead", "functions")
 	rawJsonParseThroughModule      = rawJsonParseText.Option("parseInstead", "module")
 	rawJsonStringifyText           = policy.MessageOf("nexus/correctness-no-raw-json", "jsonStringify")
 	rawJsonStringifyThroughMembers = rawJsonStringifyText.Option("stringifyInstead", "members")
@@ -86,26 +98,33 @@ var (
 //
 // # Which programs
 //
-// Only one whose nexus has the module: its `paths` map the module's name to a file in the program, so a project with
-// no nexus is never told to call what it doesn't have. That is the rule's one gate. The message names the members the
-// module's `Json` has, read through the checker by name where the message is built: serialize, deserialize and
-// deserializeOrThrow where it has them, the encode, decode and decodeOrThrow of an older nexus where it has those, and
-// the module alone where its `Json` has neither. The module's files, each by its path and its text, are the rule's
-// program fingerprint.
+// Only one whose nexus has one of its JSON modules: its `paths` map the module's name to a file in the program, so a
+// project with no nexus is never told to call what it doesn't have. That is the rule's one gate, and where a program
+// has both, the serialization module is the program's. The message names the calls the program's module has, read
+// through the checker by name where the message is built:
+//
+//   - `@nexus/source/serialization/Json`: `Json`'s serialize, deserialize and deserializeOrThrow where it has them, the
+//     encode, decode and decodeOrThrow of today's nexus where it has those, and the module alone where it has neither.
+//   - `@nexus/source/structured-text/json/Json`, which an older nexus keeps: parseJson and parseJsonOrThrow for a
+//     parse, exported as functions of their own, and the module alone for a stringify, since it has no plain write and
+//     a raw write is still raw.
+//
+// Both modules' files, each by its path and its text, are the rule's program fingerprint.
 //
 // # Which files
 //
 // Every file, tests and nexus's adapters among them, since `JSON` reaches nothing of the world that an adapter stands
-// in for. Only the module's own file is declined, by the name the program's `paths` give it, never by a folder's
-// name, so a project's own `serialization/Json.ts` is judged.
+// in for. Only the file of the program's module is declined, by the name the program's `paths` give it, never by a
+// folder's name, so a project's own `serialization/Json.ts` is judged. Where a program has both modules, the older
+// module's file is judged like any other.
 var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-raw-json",
 
-	// `JSON` is known by the symbol its name resolves to, and the program's `Json` by what its module exports.
+	// `JSON` is known by the symbol its name resolves to, and the calls a message names by what the module exports.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and the members its `Json`
-	// has are a read of that other file, so its text is the program fingerprint.
+	// Each module's file is where the program's `paths` map its name, a compiler option, and the calls it has are a
+	// read of that other file, so their text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: rawJsonFingerprint,
 
@@ -135,7 +154,11 @@ var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// rawJsonFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
+// rawJsonFingerprint is the rule's program fingerprint: the path and text of each file either module's name maps to.
 func rawJsonFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, []string{rawJsonModule})
+	moduleNames := make([]string, 0, len(rawJsonModules))
+	for _, module := range rawJsonModules {
+		moduleNames = append(moduleNames, module.name)
+	}
+	return mapped_module.FilesContentFingerprint(program, moduleNames)
 }
