@@ -12,54 +12,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// collectTypeDiagnostics gathers the compiler's own findings for our files.
-//
-// The program is checked as a whole and then filtered down, rather than asked file by file. That
-// ordering is load-bearing for speed and not at all for correctness: see Graph.AllDiagnostics. It
-// does mean the compiler also checks the 6,500 third-party declarations, which is unavoidable (they
-// have to be checked for our files to mean anything), and their findings are dropped here because
-// nobody working in this repo can act on them.
-//
-// When the tsconfig is incremental, the check runs warm: files whose contents have not changed
-// since the last run are not re-checked. Measured on the ahra tree, 1149ms cold against 380ms
-// warm, with the finding set identical in both directions. A tsconfig without `incremental`
-// falls back to the full pass, which is also what happens on the first run, after a toolchain
-// version change, and any time the build info cannot be read.
-//
-// The build info is written even when this run reports findings, and that is deliberate: it
-// records which files were checked, not whether they passed. A file that type-checked and
-// produced a diagnostic was still checked. Discarding that on failure would make the slow path
-// the one a person hits while iterating on an error, which is exactly the loop where the pause
-// costs most.
-//
-// buildInformation is where the build info is kept, the run's cache directory for the project, and the zero store under
-// `--no-cache`, when the build info is neither read nor written: the whole program is checked, as it is for a
-// tsconfig that is not incremental. It is never the config's own build-info path, which is in the tree being
-// judged (see program.Graph.NewIncrementalSession). typesBuildInformationStore names it.
-//
-// persist is false under `--no-fix`. The build info is still read, so the run is as warm as the last
-// writing run left it, and only the write is withheld. A `--no-fix` run is therefore warm against a
-// slightly older snapshot rather than cold, which costs it the files changed since then and nothing
-// else; reading costs nothing the promise forbids, and refusing to read would make every CI run cold
-// for no reason.
-func collectTypeDiagnostics(
-	invocation *cohereInvocation,
-	callerContext context.Context,
-	graph *program.Graph,
-	files []*ast.SourceFile,
-	buildInformation program.BuildInformationStore,
-	persist bool,
-) []*ast.Diagnostic {
-	return finishTypeCheck(
-		invocation,
-		callerContext,
-		startTypeCheck(invocation, callerContext, graph, buildInformation, invocation.baseCaches()),
-		files,
-		persist,
-	)
-}
-
 // typeCheck is TypeScript's own checking of a graph, under way or done.
+//
+// The program is checked as a whole and then filtered down, rather than asked file by file. That ordering is
+// load-bearing for speed and not at all for correctness: see Graph.AllDiagnostics. It does mean the compiler also
+// checks the 6,500 third-party declarations, which is unavoidable (they have to be checked for our files to mean
+// anything), and their findings are dropped here because nobody working in this repo can act on them.
 type typeCheck struct {
 	graph   *program.Graph
 	session *program.IncrementalSession
@@ -72,21 +30,28 @@ type typeCheck struct {
 	replayed int
 
 	// elapsed is how long the checking itself took, and finished when it ended, both set as it finishes. The
-	// phase reports these rather than its wait, which is nothing when the check ran alongside the walk.
+	// phase reports these rather than its wait.
 	elapsed  time.Duration
 	finished time.Time
 }
 
-// startTypeCheck begins checking every file, and returns at once.
+// startTypeCheck begins checking graph, and returns at once. finishTypeCheck waits for it.
 //
-// It runs alongside the fix phase's walk rather than after it. Both use the same checkers, each file under
-// its own checker's lock, so on one checker the two take turns while different checkers go on in parallel:
-// the run ends when the slowest checker has done its walk and its check, rather than after the slowest
-// walk and then the whole check. Traced on ahra (#zqsdzbq), the check was a separate 0.1 to 0.2s after a
-// walk whose slowest checker set its end.
+// A graph whose walk did its checking (program.FusedCheck, the project's own program in a run that fixes) is only
+// assembled here, from what each walk worker checked and captured before any rule of its ran, and through the types
+// section where the check replayed: a rule's question can write a diagnostic into a checker, so nothing here reads
+// a checker the walk's rules have asked (#hd4yar8). Any other graph is checked here, with nothing walking it: a
+// rebuilt graph, a run that does not fix, a runtime's program.
 //
-// Only the per-file checking starts early. What reads every checker at once, the global and config
-// diagnostics, waits for finishTypeCheck, when the walk has let go of them.
+// buildInformation is where a runtime's program keeps its incremental build info, its slot's own directory (see
+// runtimeBuildInformationStore), and the zero store for the project's own program, whose warm runs replay through
+// the types section. With a store, files whose contents have not changed since the last run are not re-checked:
+// measured on the ahra tree, 1149ms cold against 380ms warm, with the finding set identical in both directions. A
+// tsconfig without `incremental` falls back to the full pass, as does the first run, a toolchain version change, and
+// any time the build info cannot be read. finishTypeCheck writes it, even when the run reports findings: it records
+// which files were checked, not whether they passed, and discarding it on failure would make the slow path the one a
+// person hits while iterating on an error. It is never the config's own build-info path, which is in the tree being
+// judged (see program.Graph.NewIncrementalSession).
 //
 // Nothing ever cancels it. The compiler's whole-program check is not cancellable part way: a checker that
 // sees its context end marks itself cancelled and the compiler hands it the next file anyway, where it
@@ -109,16 +74,20 @@ func startTypeCheck(
 	// files were checked, and emitting from a second one writes a build info that skips nothing
 	// while looking correct. See program.IncrementalSession.
 	go func() {
-		// A test instrument: hold the check until the fix phase and any rebuild are over, so a test can put
-		// the rebuild ahead of the check every time rather than by luck. See releaseEarlyTypeCheck.
-		if invocation.environmentValue("COHERE_TEST_HOLD_EARLY_CHECK") != "" {
-			<-invocation.earlyTypeCheckReleased
-		}
 		start := time.Now()
 		defer close(check.done)
 		defer func() { check.elapsed, check.finished = time.Since(start), time.Now() }()
-		// Begun here rather than before, since reading the build info and snapshotting the program is work
-		// too, and it overlaps the walk as well as the check does.
+		if graph.FusedCheck != nil {
+			parts := graph.FusedCheck.DiagnosticParts(checkContext, graph)
+			check.checked = parts.All()
+			switch {
+			case graph.FusedCheck.Reused():
+				check.replayed = check.reuse.Replayed()
+			case check.reuse != nil:
+				graph.RecordFull(checkContext, check.reuse, parts)
+			}
+			return
+		}
 		// Files whose shape fingerprint has not moved replay their semantic diagnostics, and only the rest are
 		// checked. See program.TypeDiagnosticsReuse.
 		if check.reuse != nil {
@@ -127,15 +96,12 @@ func startTypeCheck(
 				return
 			}
 		}
+		// Begun here rather than before, since reading the build info and snapshotting the program is work too.
 		check.session = graph.NewIncrementalSession(buildInformation)
 		var parts program.TypeDiagnosticParts
-		switch {
-		case graph.FusedCheck != nil && check.session == nil:
-			// The walk checked the files it visited, and this checks the rest.
-			parts = graph.FusedCheck.DiagnosticParts(checkContext, graph)
-		case check.session != nil:
+		if check.session != nil {
 			parts = check.session.DiagnosticParts(checkContext)
-		default:
+		} else {
 			parts = graph.AllDiagnosticParts(checkContext)
 		}
 		check.checked = parts.All()
@@ -151,9 +117,9 @@ func (check *typeCheck) wait() {
 	<-check.done
 }
 
-// typesBuildInformationStore is where the type check keeps the incremental build info for the project at root: the
-// run's cache directory for it, under this binary's identity, or none under `--no-cache`, which reads and writes no
-// cache.
+// typesBuildInformationStore is where a runtime's program keeps its incremental build info for the project at root:
+// the run's cache directory for it, under this binary's identity, or none under `--no-cache`, which reads and writes
+// no cache. runtimeBuildInformationStore names each runtime's slot below it.
 //
 // The identity is the run cache's binary part, its resolved path, size and modification time, and the build a run in
 // process runs as (Request.Provenance), as beginRunCacheSession keys a run: a build info another cohere wrote holds
@@ -174,14 +140,9 @@ func typesBuildInformationStore(invocation *cohereInvocation, root string) progr
 	}
 }
 
-// releaseEarlyTypeCheck lets a held check start. Called when the fix phase is over, whether or not anything
-// was held.
-func releaseEarlyTypeCheck(invocation *cohereInvocation) {
-	invocation.releaseEarlyTypeCheckOnce.Do(func() { close(invocation.earlyTypeCheckReleased) })
-}
-
 // finishTypeCheck waits for the check, writes the build info if asked, and returns the diagnostics that
-// belong to files, plus the program's own.
+// belong to files, plus the program's own. persist is false under `--no-fix`, which promises not to write a byte: the
+// build info is still read, so the run is as warm as the last writing run left it, and only the write is withheld.
 func finishTypeCheck(
 	invocation *cohereInvocation,
 	callerContext context.Context,

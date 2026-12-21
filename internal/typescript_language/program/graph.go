@@ -169,12 +169,12 @@ type Graph struct {
 
 // Retire marks a graph replaced: the fix phase rewrote files and a new graph was built from the new bytes.
 //
-// A check still running on this graph is left to finish rather than cancelled, and what it finds is never
-// recorded into the run cache's types section, since it describes bytes that no longer exist. It is not
-// cancelled because the compiler's whole-program check cannot be: a checker that sees its context end
-// marks itself cancelled, the compiler then hands it the next file in its group, and GetGlobalDiagnostics
-// panics on a compiler goroutine nothing here can recover. The gate itself died that way, a bare `cohere`
-// in 5 of 6 runs once its fix phase rewrote a file before the early check finished (#sm79kfv).
+// What a check of this graph found is never recorded into the run cache's types section, since it describes bytes
+// that no longer exist. A check still running on it is left to finish rather than cancelled, because the compiler's
+// whole-program check cannot be: a checker that sees its context end marks itself cancelled, the compiler then hands
+// it the next file in its group, and GetGlobalDiagnostics panics on a compiler goroutine nothing here can recover.
+// The gate itself died that way, a bare `cohere` in 5 of 6 runs, when a check ran beside the fix phase's walk and
+// the walk's fixes rewrote a file before it finished (#sm79kfv).
 func (graph *Graph) Retire() {
 	graph.retired.Store(true)
 }
@@ -511,43 +511,89 @@ func (graph *Graph) CheckReusing(
 	if len(syntactic) > 0 {
 		return TypeDiagnosticParts{Syntactic: syntactic}, true
 	}
-
-	fingerprints := graph.SignatureFingerprints(graph.Shapes)
-	projectFiles := graph.ProjectFiles()
-	var replayed []*ast.Diagnostic
-	var toCheck []*ast.SourceFile
-	entries := make(map[string]TypesEntry, len(projectFiles))
-	replayedFiles := map[string]struct{}{}
-	for _, sourceFile := range projectFiles {
-		entry, found := stored.Entries[sourceFile.FileName().AsString()]
-		if found && entry.Fingerprint == fingerprints[sourceFile.PathKey()] {
-			for _, diagnostic := range entry.Diagnostics {
-				replayed = append(replayed, diagnostic.diagnostic(sourceFile))
-			}
-			entries[sourceFile.FileName().AsString()] = entry
-			replayedFiles[sourceFile.FileName().AsString()] = struct{}{}
-			continue
-		}
-		toCheck = append(toCheck, sourceFile)
-	}
-	if len(toCheck) > len(projectFiles)/2 {
+	plan, planned := graph.planTypesReuse(reuse)
+	if !planned {
 		return TypeDiagnosticParts{}, false
 	}
+	checked := graph.semanticDiagnosticsOf(callerContext, plan.toCheck)
+	return graph.finishTypesReuse(callerContext, reuse, plan, checked), true
+}
 
+// typesPlan is what types reuse decides before anything is checked: the project files whose shape fingerprint
+// moved, to check, and the replayed diagnostics and entries of the rest.
+type typesPlan struct {
+	fingerprints  map[tspath.PathKey][sha256.Size]byte
+	toCheck       []*ast.SourceFile
+	replayed      []*ast.Diagnostic
+	entries       map[string]TypesEntry
+	replayedFiles map[string]struct{}
+}
+
+// planTypesReuse decides which project files a reusing check checks, and reports false where it cannot reuse: no
+// section, a section under other compiler options or from a run that saw global diagnostics, no shapes this run, or so
+// much changed that the full check, which spreads every checker over every file, is the faster way. It checks
+// nothing, so the walk can check the planned files itself before its rules ask a checker anything. See FusedCheck.
+func (graph *Graph) planTypesReuse(reuse *TypeDiagnosticsReuse) (*typesPlan, bool) {
+	stored := reuse.stored
+	if stored == nil ||
+		stored.Version != typesSectionVersion ||
+		stored.Key != reuse.key ||
+		!stored.GlobalsClean ||
+		graph.Shapes == nil {
+		return nil, false
+	}
+	projectFiles := graph.ProjectFiles()
+	plan := &typesPlan{
+		fingerprints:  graph.SignatureFingerprints(graph.Shapes),
+		entries:       make(map[string]TypesEntry, len(projectFiles)),
+		replayedFiles: map[string]struct{}{},
+	}
+	for _, sourceFile := range projectFiles {
+		entry, found := stored.Entries[sourceFile.FileName().AsString()]
+		if found && entry.Fingerprint == plan.fingerprints[sourceFile.PathKey()] {
+			for _, diagnostic := range entry.Diagnostics {
+				plan.replayed = append(plan.replayed, diagnostic.diagnostic(sourceFile))
+			}
+			plan.entries[sourceFile.FileName().AsString()] = entry
+			plan.replayedFiles[sourceFile.FileName().AsString()] = struct{}{}
+			continue
+		}
+		plan.toCheck = append(plan.toCheck, sourceFile)
+	}
+	if len(plan.toCheck) > len(projectFiles)/2 {
+		return nil, false
+	}
+	return plan, true
+}
+
+// finishTypesReuse assembles a reusing check's parts from its plan and the planned files' semantic diagnostics,
+// checked[index] being plan.toCheck[index]'s, and records the section for the next run.
+//
+// Mutates: reuse records what was replayed and the section to save for the next run, unless the graph was retired
+func (graph *Graph) finishTypesReuse(
+	callerContext context.Context,
+	reuse *TypeDiagnosticsReuse,
+	plan *typesPlan,
+	checked [][]*ast.Diagnostic,
+) TypeDiagnosticParts {
 	bind := graph.Program.GetBindDiagnostics(callerContext, nil)
-	checked := graph.semanticDiagnosticsOf(callerContext, toCheck)
-	semantic := replayed
-	for index, sourceFile := range toCheck {
+	entries := make(map[string]TypesEntry, len(plan.entries)+len(plan.toCheck))
+	for name, entry := range plan.entries {
+		entries[name] = entry
+	}
+	semantic := slices.Clone(plan.replayed)
+	for index, sourceFile := range plan.toCheck {
 		semantic = append(semantic, checked[index]...)
 		if entry, keepable := typesEntryFor(
 			sourceFile,
-			fingerprints[sourceFile.PathKey()],
+			plan.fingerprints[sourceFile.PathKey()],
 			checked[index],
 			graph.Anchor,
 		); keepable {
 			entries[sourceFile.FileName().AsString()] = entry
 		}
 	}
+	replayedFiles := plan.replayedFiles
 
 	// A check cancelled part way can hand back a partial list, which recorded as a file's whole verdict would
 	// replay a file as clean. Whatever finished before the cancel is still exactly the list for its key. A
@@ -565,7 +611,7 @@ func (graph *Graph) CheckReusing(
 		reuse.recorded = &TypesSection{Version: typesSectionVersion, Key: reuse.key, Entries: entries}
 	}
 	reuse.mutex.Unlock()
-	return TypeDiagnosticParts{Bind: bind, Semantic: compiler.SortAndDeduplicateDiagnostics(semantic)}, true
+	return TypeDiagnosticParts{Bind: bind, Semantic: compiler.SortAndDeduplicateDiagnostics(semantic)}
 }
 
 // RecordFull records a full check's semantic diagnostics per project file, for the next run to replay.
@@ -715,6 +761,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			homeFiles[worker] = files[indices[0]]
 		}
 	}
+	var firstPasses [][]checkPass
+	if graph.FusedCheck != nil {
+		firstPasses = graph.FusedCheck.firstPasses(callerContext, graph, files, assignments, queues, homeFiles)
+	}
 	// The process's CPU when the walk began, so the timing table can say what the rest of the process
 	// spent while the workers walked. Read only under --timing.
 	var processStart time.Duration
@@ -777,12 +827,6 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 					localForeign++
 				}
 				sourceFile := files[index]
-
-				// The type check first, on the checker the file is walked on, before this worker takes a checker
-				// for the rules: the check takes that lock itself. See FusedCheck.
-				if graph.FusedCheck != nil {
-					graph.FusedCheck.checkFile(callerContext, graph, sourceFile, checkerFile)
-				}
 
 				// Configuration is consulted before a checker is acquired, because an ignored file
 				// should cost nothing at all rather than cost a checker and then be discarded.
@@ -1095,6 +1139,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 					); eligible {
 						reuse.keep(entry)
 					}
+				}
+			}
+
+			// The type check before any rule of this worker's runs, so no rule's question can reach what the check
+			// reports: every file this worker's checkers will report is checked and captured first. See FusedCheck.
+			if firstPasses != nil {
+				for _, pass := range firstPasses[worker] {
+					graph.FusedCheck.checkFile(callerContext, graph, pass.sourceFile, pass.checkerFile)
 				}
 			}
 

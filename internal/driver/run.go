@@ -1062,22 +1062,17 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		report.contentKeyedShapes = graph.ContentKeyedShapes
 	}
 
-	// The types phase's checking starts here, alongside the fix phase's walk, rather than after it. See
-	// startTypeCheck. Its result is used only if the walk leaves this graph in place.
-	//
-	// A run with nothing to replay and no build info to read checks the whole program, and that check is done
-	// inside the fix phase's walk instead, file by file just before each file's rules (#679s763): beside the
-	// walk, the two fought over every checker. See program.FusedCheck.
-	var earlyTypeCheck *typeCheck
-	switch {
-	case runTypes && runFix && invocation.cacheOff && !invocation.baseCaches().hasTypes() && !*formatOnly &&
-		len(projectFiles) > 0:
-		graph.FusedCheck = program.NewFusedCheck()
-	case runTypes && runFix:
-		earlyTypeCheck = startTypeCheck(
-			invocation, backgroundContext, graph, typesBuildInformationStore(invocation, location.Root),
-			invocation.baseCaches(),
-		)
+	// The types phase's checking is done inside the fix phase's walk: each worker checks every file its checkers
+	// report before any rule of its runs, so what a rule asks a checker can never reach the verdict (#hd4yar8), and
+	// the check and the walk never fight over a checker (#679s763). With the types section, only the files whose
+	// shape moved are checked there, and the rest replay. Its result is used only if the walk leaves this graph in
+	// place. See program.FusedCheck.
+	if runTypes && runFix && !*formatOnly && len(projectFiles) > 0 {
+		var reuse *program.TypeDiagnosticsReuse
+		if caches := invocation.baseCaches(); caches != nil {
+			reuse = caches.types
+		}
+		graph.FusedCheck = program.NewFusedCheckReusing(graph, reuse)
 	}
 
 	switch {
@@ -1468,14 +1463,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				writeRunEnd(invocation, report, invocation.streams.output)
 				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
-			// The early check was of the bytes the fixer just replaced. It is retired and left to finish
-			// rather than cancelled: the compiler's whole-program check panics when its context ends part
-			// way, which killed the gate itself (#sm79kfv). Its graph records nothing, and its result is
-			// dropped with the reference.
+			// The walk's check was of the bytes the fixer just replaced. Its graph is retired, so it records
+			// nothing, and the rebuilt graph is checked in the types phase below, before any rule asks it
+			// anything.
 			graph.Retire()
 			carryCaches(invocation.baseCaches(), graph, rebuiltGraph)
 			graph = rebuiltGraph
-			earlyTypeCheck = nil
 			// The scope survives the rebuild. Taking every project file here turned a run scoped to
 			// one named path, or to what changed, into a whole-tree run the moment a fixer landed:
 			// the graph line said `1 in scope` and the types and lint lines then reported every file
@@ -1527,8 +1520,6 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 	}
 
-	releaseEarlyTypeCheck(invocation)
-
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}
 
@@ -1542,15 +1533,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		report.record(phaseTypes, outcomeSkipped, 0, "not requested")
 	} else {
 		typesStart := time.Now()
-		// `--no-fix` promises not to write a byte, and the incremental build info in the cache directory is a
-		// byte, so such a run reads it and never writes it (finishScopedTypeCheck's persist).
-		check := earlyTypeCheck
-		if check == nil {
-			check = startTypeCheck(
-				invocation, backgroundContext, graph, typesBuildInformationStore(invocation, location.Root),
-				invocation.baseCaches(),
-			)
-		}
+		// The project's own program keeps no build info: its warm runs replay through the types section, and its
+		// check was done in the fix phase's walk, which the check here assembles. See program.FusedCheck.
+		check := startTypeCheck(invocation, backgroundContext, graph, program.BuildInformationStore{},
+			invocation.baseCaches())
 		typesSettings, typesSettingsError := typesPhaseSettings(graph, location, lintConfiguration)
 		if typesSettingsError != nil {
 			return runEnd{}, typesSettingsError
@@ -1566,8 +1552,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		runtimeChecks = checkedRuntimes
 		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
 			typesSettings, projectFiles, runtimeChecks.held, !*noFix)
-		// The check's own time plus what finishing it took, rather than the wait here, which is nothing when the
-		// check ran alongside the walk. The phase line can then add up to more than the run, and says by how much.
+		// The check's own time plus what finishing it took, rather than the wait here. The checking the fix phase's
+		// walk did is the walk's (program.FusedCheck), so the phase line can add up to more than the run, and says by
+		// how much.
 		finishing := check.finished
 		if typesStart.After(finishing) {
 			finishing = typesStart

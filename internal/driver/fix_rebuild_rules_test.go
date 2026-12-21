@@ -12,19 +12,16 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// A fix that rewrites a file while the early type check is still running never crashes the run (#sm79kfv).
+// A fix that rewrites a file rebuilds the graph, and the run reports the rebuilt graph's types without crashing
+// (#sm79kfv).
 //
-// The early check starts beside the fix phase's walk. When the fixer rewrites a file the graph is rebuilt,
-// and that check used to be cancelled. The compiler's whole-program check cannot be cancelled part way: a
-// checker that sees its context end marks itself cancelled, the compiler hands it the next file of its
-// group anyway, and GetGlobalDiagnostics panics on a compiler goroutine nothing can recover. A bare
-// `cohere`, the gate itself, died that way in 5 of 6 runs on a project whose check outlasted the fix walk.
-//
-// Here the race is not left to luck. COHERE_TEST_HOLD_EARLY_CHECK holds the early check until the fix phase
-// and its rebuild are over, so it always runs after the point where the cancel used to happen, and
-// `--single-threaded` puts every file in one checker's group, so a cancelled checker always has a next file
-// to panic on. Cancelling the early check at the rebuild again fails this every time.
-func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testing.T) {
+// The type check of the graph the fixer replaced is the fix walk's own (program.FusedCheck), so nothing checks that
+// graph once the walk is done, and the rebuilt graph is checked in the types phase. It once ran beside the walk, and
+// was cancelled at the rebuild: the compiler's whole-program check cannot be cancelled part way, so a cancelled
+// checker was handed the next file of its group, and GetGlobalDiagnostics panicked on a compiler goroutine nothing
+// could recover. A bare `cohere`, the gate itself, died that way in 5 of 6 runs. `--single-threaded` puts every file
+// in one checker's group, so a cancelled checker would always have a next file to panic on.
+func TestAFixThatRewritesAFileRebuildsAndChecksTheRebuiltGraph(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	write := func(name string, contents string) {
@@ -55,10 +52,7 @@ func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testin
 		)
 	}
 
-	output, exitCode := runCohereInProcessWithEnvironment(test, root,
-		[]string{"COHERE_TEST_HOLD_EARLY_CHECK=1"},
-		"--single-threaded",
-	)
+	output, exitCode := runCohereInProcess(test, root, "--single-threaded")
 
 	if strings.Contains(output, "panic") {
 		test.Fatalf("the run panicked after its fix phase rebuilt the graph:\n%s", output)
@@ -68,7 +62,7 @@ func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testin
 	}
 	// Each of these proves the run reached the shape that used to crash, rather than passing by skipping it.
 	if !strings.Contains(output, "graph rebuilt in") {
-		test.Fatalf("the fix phase did not rebuild the graph, so the early check was never retired:\n%s", output)
+		test.Fatalf("the fix phase did not rebuild the graph, so the replaced graph was never retired:\n%s", output)
 	}
 	if !strings.Contains(output, "types: 0 diagnostics over 5 files") {
 		test.Fatalf("the types phase did not report over the rebuilt graph's five files:\n%s", output)

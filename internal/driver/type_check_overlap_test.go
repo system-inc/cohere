@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// The types phase's checking starts alongside the fix phase's walk (startTypeCheck), and its result is used
-// only if the walk leaves the graph in place. A type error is reported exactly once either way: taken from
-// the early check when nothing was rewritten, and from a check of the rebuilt graph when the fixer rewrote
-// a file, whose early result described bytes that are gone (#zqsdzbq).
-func TestATypeErrorFoundAlongsideTheWalkIsReportedOnce(test *testing.T) {
+// The types phase's checking is done by the fix phase's walk (program.FusedCheck), and its result is used only if the
+// walk leaves the graph in place. A type error is reported exactly once either way: taken from the walk's check when
+// nothing was rewritten, and from a check of the rebuilt graph when the fixer rewrote a file, whose walk's result
+// described bytes that are gone (#zqsdzbq).
+func TestATypeErrorFoundByTheWalkIsReportedOnce(test *testing.T) {
 	test.Parallel()
 	for _, arguments := range [][]string{{"--no-fix"}, {"--no-fix", "--no-cache"}, {}} {
 		name := strings.Join(arguments, " ")
@@ -29,7 +29,7 @@ func TestATypeErrorFoundAlongsideTheWalkIsReportedOnce(test *testing.T) {
 			}
 			if len(arguments) == 0 && !strings.Contains(output, "graph rebuilt") {
 				test.Fatalf(
-					"the writing run rewrote nothing, so the early check was never thrown away and this proves nothing:\n%s",
+					"the writing run rewrote nothing, so the walk's check was never thrown away and this proves nothing:\n%s",
 					output,
 				)
 			}

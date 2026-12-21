@@ -11,14 +11,15 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// An instantiation expression in a value position is read as a value by adamic/no-value-class-key, so the type check
-// that runs after the walk reports no error for correct code (#5w2j78c, #hd4yar8).
+// An instantiation expression in a value position is read as a value by adamic/no-value-class-key, and the run reports
+// no type error for correct code (#5w2j78c, #hd4yar8).
 //
 // `Field<FieldNameType>` and `memo(Row<RowType>)` hand a generic function its type arguments. Asked for as a type, the
-// checker resolves `Field` as a type, fails, and records TS2749 in the file's diagnostics, which the type check then
-// reports whenever the walk reached the file first. COHERE_TEST_HOLD_EARLY_CHECK holds the early check until the walk
-// is over, so that order is taken every time, and `--single-threaded` puts every file on the one checker the rule
-// asked. Judging the expression as a type again fails this every time.
+// checker resolves `Field` as a type, fails, and records TS2749 in the file's diagnostics, which the type check
+// reported whenever the walk reached the file first. Each walk worker now checks and captures every file before any
+// rule of its runs (program.FusedCheck), so no rule's question reaches the verdict whatever it asks, and this holds the
+// run end to end: both files type-checked, walked with the rule, and reported clean. `--single-threaded` puts every
+// file on the one checker the rule asks.
 func TestAnInstantiationExpressionTheRuleReadsRaisesNoTypeError(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -49,10 +50,7 @@ func TestAnInstantiationExpressionTheRuleReadsRaisesNoTypeError(test *testing.T)
 		"export const MemoRow = memo(Row<RowType>);\n")
 
 	// The exit is not asked: the fixture's files are not formatted, which says nothing about the types.
-	output, _ := runCohereInProcessWithEnvironment(test, root,
-		[]string{"COHERE_TEST_HOLD_EARLY_CHECK=1"},
-		"--no-fix", "--single-threaded",
-	)
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--single-threaded")
 
 	if strings.Contains(output, "TS2749") {
 		test.Fatalf("the rule's read of an instantiation expression raised TS2749 on correct code:\n%s", output)
