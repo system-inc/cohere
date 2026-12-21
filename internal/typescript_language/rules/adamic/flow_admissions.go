@@ -3,6 +3,7 @@ package adamic
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -43,11 +44,19 @@ const flowTypeDepth = 4
  * named by its declaration alone, its instantiations sharing the name, which joins more roads than the program has and
  * fails closed, since a value of `Schema<Instant>` holds no Instant. A type with no declaration is named by its text.
  *
- * Every site is read once, by the checker that builds the index, walking each file from the top as the checker's own
- * check does: each call's and each JSX element's signature is asked before its arguments, and a function or class
- * written in place is never asked, so no context-sensitive argument is typed before inference. No contextual type is
- * asked at all (flowSlotType), and a query reads only the index, never a checker. Each class's reach is walked when
- * first asked about, and kept.
+ * The index is made the first time a copy's source type has a data member an accessor class names, so a program with
+ * no accessor class, or no such copy, never makes it. Every worker that asks then reads files no other worker has
+ * taken, each through its own checker, until all are read (flowAdmissionBuild), so the reading is spread across the
+ * workers rather than done by one while the rest wait. Each file is walked from the top as the checker's own check
+ * does: each call's and each JSX element's signature is asked before its arguments, and a function or class written
+ * in place is never asked, so no context-sensitive argument is typed before inference. A site whose slot names no type
+ * carries no road, so its value is asked about only where a narrowing may show. No contextual type is asked at all
+ * (flowSlotType), and a query reads only the index, never a checker. Each class's reach is walked when first asked
+ * about, and kept.
+ *
+ * It is read through checkers, not from declarations alone, because what a site carries is its value's type, which
+ * a call's result, an unannotated binding's inferred type or a narrowing gives, and no declaration says; an index of
+ * declarations would miss those roads and admit fewer classes than the program carries.
  *
  * A class is in a source type when the type, a member, a constraint or a container's type argument is its instance
  * type or a subclass's (flowClassesIn), since a subclass's value is a value of each class it extends.
@@ -127,9 +136,28 @@ func (admissions *flowAdmissions) reach(start []*flowSite, from []flowKey) map[f
 // types, which every checker of the program reads alike.
 var flowAdmissionIndexes struct {
 	sync.Mutex
-	program    rule.ProgramIdentity
+	program rule.ProgramIdentity
+	build   *flowAdmissionBuild
+}
+
+// flowAdmissionBuild is the index being made for one program, shared by every worker that asks: each takes the next
+// file no one has taken, reads its sites through its own checker and adds them, so the files are read across the
+// workers rather than by one while the others wait. Each waits until every file is read, then reads the whole index.
+type flowAdmissionBuild struct {
+	files      []*ast.SourceFile
+	classes    map[*ast.Node]bool
+	next       atomic.Int64
+	read       sync.WaitGroup
+	adding     sync.Mutex
 	admissions *flowAdmissions
-	made       bool
+}
+
+// flowFileSites is what one file adds to the index: each site under the types its value may hold, each accessor
+// class's sites, and the types narrowings from `unknown`, `object` or `{}` give a value.
+type flowFileSites struct {
+	bySource             map[flowKey][]*flowSite
+	seeds                map[*ast.Node][]*flowSite
+	narrowedFromAnything []flowKey
 }
 
 // flowSite is one site: the types of the slot its value goes into.
@@ -145,62 +173,101 @@ func flowAdmissionsOf(
 ) *flowAdmissions {
 	cache := &flowAdmissionIndexes
 	cache.Lock()
-	defer cache.Unlock()
-	if cache.made && cache.program == program.Identity() {
-		return cache.admissions
-	}
-	admissions := &flowAdmissions{
-		bySource: map[flowKey][]*flowSite{},
-		seeds:    map[*ast.Node][]*flowSite{},
-		reached:  map[*ast.Node]map[flowKey]bool{},
-	}
-	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile.IsDeclarationFile || rule.IsSourceFileDefaultLibrary(program, sourceFile) ||
-			program.IsSourceFileFromExternalLibrary(sourceFile) {
-			continue
-		}
-		var visit func(node *ast.Node) bool
-		visit = func(node *ast.Node) bool {
-			// A call's or a JSX element's signature is resolved before any of its arguments is asked about, as the
-			// checker's own check does: asking for a context-sensitive argument's type first fixes its parameters
-			// before inference, and every later reader of them then reads an error type.
-			switch node.Kind {
-			case ast.KindCallExpression, ast.KindNewExpression, ast.KindJsxOpeningElement,
-				ast.KindJsxSelfClosingElement, ast.KindTaggedTemplateExpression, ast.KindDecorator:
-				typeChecker.GetResolvedSignature(node)
+	if cache.build == nil || cache.program != program.Identity() {
+		build := &flowAdmissionBuild{classes: classes, admissions: &flowAdmissions{
+			bySource: map[flowKey][]*flowSite{},
+			seeds:    map[*ast.Node][]*flowSite{},
+			reached:  map[*ast.Node]map[flowKey]bool{},
+		}}
+		for _, sourceFile := range program.SourceFiles() {
+			if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
+				!program.IsSourceFileFromExternalLibrary(sourceFile) {
+				build.files = append(build.files, sourceFile)
 			}
-			if flowSlot(node) {
+		}
+		build.read.Add(len(build.files))
+		cache.program, cache.build = program.Identity(), build
+	}
+	build := cache.build
+	cache.Unlock()
+	for {
+		index := int(build.next.Add(1)) - 1
+		if index >= len(build.files) {
+			break
+		}
+		sites := flowSitesOf(typeChecker, program, build.files[index], build.classes)
+		build.adding.Lock()
+		for key, each := range sites.bySource {
+			build.admissions.bySource[key] = append(build.admissions.bySource[key], each...)
+		}
+		for class, each := range sites.seeds {
+			build.admissions.seeds[class] = append(build.admissions.seeds[class], each...)
+		}
+		build.admissions.narrowedFromAnything = append(build.admissions.narrowedFromAnything,
+			sites.narrowedFromAnything...)
+		build.adding.Unlock()
+		build.read.Done()
+	}
+	build.read.Wait()
+	return build.admissions
+}
+
+/*
+ * flowSitesOf is every site one file holds, read through typeChecker. A site whose slot names no type is no road, so
+ * its value is never asked about, unless it reads a name or a property, where a narrowing may show. A call's or a JSX
+ * element's signature is resolved before any of its arguments is asked about, as the checker's own check does: asking
+ * for a context-sensitive argument's type first fixes its parameters before inference, and every later reader of
+ * them then reads an error type.
+ */
+func flowSitesOf(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	sourceFile *ast.SourceFile,
+	classes map[*ast.Node]bool,
+) flowFileSites {
+	sites := flowFileSites{bySource: map[flowKey][]*flowSite{}, seeds: map[*ast.Node][]*flowSite{}}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		switch node.Kind {
+		case ast.KindCallExpression, ast.KindNewExpression, ast.KindJsxOpeningElement,
+			ast.KindJsxSelfClosingElement, ast.KindTaggedTemplateExpression, ast.KindDecorator:
+			typeChecker.GetResolvedSignature(node)
+		}
+		if flowSlot(node) {
+			site := &flowSite{}
+			if slot := flowSlotType(typeChecker, node, 0); slot != nil {
+				site.targets = flowTypeKeys(typeChecker, program, slot)
+			}
+			readsName := node.Kind == ast.KindIdentifier || node.Kind == ast.KindPropertyAccessExpression
+			if len(site.targets) != 0 || readsName {
 				valueType := typeChecker.GetTypeAtLocation(node)
-				site := &flowSite{}
-				if slot := flowSlotType(typeChecker, node, 0); slot != nil {
-					site.targets = flowTypeKeys(typeChecker, program, slot)
-				}
 				sources := flowTypeKeys(typeChecker, program, valueType)
-				for _, key := range sources {
-					admissions.bySource[key] = append(admissions.bySource[key], site)
-				}
-				for _, class := range flowClassesIn(typeChecker, program, valueType, classes) {
-					admissions.seeds[class] = append(admissions.seeds[class], site)
+				if len(site.targets) != 0 {
+					for _, key := range sources {
+						sites.bySource[key] = append(sites.bySource[key], site)
+					}
+					for _, class := range flowClassesIn(typeChecker, program, valueType, classes) {
+						sites.seeds[class] = append(sites.seeds[class], site)
+					}
 				}
 				if declared := flowDeclaredType(typeChecker, node); declared != nil && declared != valueType {
 					if receivesEveryClass(typeChecker, declared) {
-						admissions.narrowedFromAnything = append(admissions.narrowedFromAnything, sources...)
+						sites.narrowedFromAnything = append(sites.narrowedFromAnything, sources...)
 					} else {
 						// The value the declared type held now holds the narrowed one: a road between the two.
 						narrowing := &flowSite{targets: sources}
 						for _, key := range flowTypeKeys(typeChecker, program, declared) {
-							admissions.bySource[key] = append(admissions.bySource[key], narrowing)
+							sites.bySource[key] = append(sites.bySource[key], narrowing)
 						}
 					}
 				}
 			}
-			node.ForEachChild(visit)
-			return false
 		}
-		sourceFile.AsNode().ForEachChild(visit)
+		node.ForEachChild(visit)
+		return false
 	}
-	cache.program, cache.admissions, cache.made = program.Identity(), admissions, true
-	return admissions
+	sourceFile.AsNode().ForEachChild(visit)
+	return sites
 }
 
 // flowSlot is whether node is an expression written where a value goes into a slot with a type: an argument, a
@@ -248,7 +315,8 @@ func flowSlot(node *ast.Node) bool {
 /*
  * flowSlotType is the type of the slot a slot's value goes into, read from what declares it, never from the checker's
  * contextual type: asked of an argument or a JSX attribute out of the checker's own order, a contextual type fixed
- * types that other rules then read differently, run to run. So the slot is read where it is declared: an argument's
+ * types that other rules then read differently, run to run, as a house's census showed and no fixture has yet
+ * reproduced (TestTheFlowIndexLeavesTheTypeVerdictClean). So the slot is read where it is declared: an argument's
  * parameter in the call's resolved signature, a JSX attribute's prop in the element's, an annotated variable's,
  * parameter's or field's type, an annotated function's return type, an assignment target's type, `satisfies`'s type,
  * and an object or array literal's member through the slot the literal itself goes into, to flowTypeDepth. Any other
