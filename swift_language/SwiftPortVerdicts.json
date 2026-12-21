@@ -96,6 +96,12 @@
         "reason": "A SwiftPM target can import only the targets it declares and the package graph refuses cycles, so an upward import fails the build."
     },
     {
+        "typeScriptRule": "nexus/boundary-no-product-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "It holds the shared libraries, Nexus, Base and Structure, which are TypeScript and judged by the library sets alone; no Swift library carries a library set, so a Swift twin waits for one."
+    },
+    {
         "typeScriptRule": "nexus/boundary-no-project-import",
         "verdict": "Compiler",
         "swiftRule": null,

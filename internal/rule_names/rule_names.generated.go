@@ -499,6 +499,7 @@ var names = []string{
 	"max-nested-callbacks",
 	"nexus/boundary-no-internal-import",
 	"nexus/boundary-no-nexus-outside-import",
+	"nexus/boundary-no-product-name",
 	"nexus/boundary-no-project-import",
 	"nexus/boundary-no-worker-translations-import",
 	"nexus/concurrency-no-check-then-write",
