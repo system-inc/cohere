@@ -46,8 +46,12 @@ type fileDispatcher struct {
 	listeners [][]listenerCall
 	used      []ast.Kind
 
+	// reads is this worker's part in the reads rules ask of every file, nil for a dispatcher with no walk around it.
+	reads *readingWorker
+
 	// The file being dispatched, all nil between files.
 	sourceFile *ast.SourceFile
+	checker    *checker.Checker
 	directives *suppression.Index
 	notes      RuleNotes
 	report     func(rule.Diagnostic)
@@ -163,6 +167,12 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 			dispatcher.notes[ruleName] = map[string]int{}
 		}
 		dispatcher.notes[ruleName][key]++
+	}
+	if dispatcher.reads != nil {
+		slot.readFiles = func(reads *rule.FileReads) {
+			dispatcher.requireFile(ruleName, "ReadEachFile")
+			dispatcher.reads.await(reads, ruleName, dispatcher.checker)
+		}
 	}
 	dispatcher.slots[ruleName] = slot
 	return slot
@@ -290,6 +300,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	}
 
 	dispatcher.sourceFile, dispatcher.directives, dispatcher.report = sourceFile, directives, report
+	dispatcher.checker = fileChecker
 	dispatcher.readiness = newFileReadiness(dispatcher.graph.Readiness, rules, measureOnly)
 	readiness = dispatcher.readiness
 	// However the dispatch ends, a panic included, so the next file starts from an empty table and no slot
@@ -325,6 +336,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			Report:       slot.report,
 			RecordNote:   slot.recordNote,
 			RuleSettings: ruleSettings,
+			ReadFiles:    slot.readFiles,
 		}
 
 		// Counted before Run rather than after, because the question this answers is whether anything
@@ -444,7 +456,7 @@ func (dispatcher *fileDispatcher) endFile(slots []*ruleSlot) {
 	}
 	dispatcher.used = dispatcher.used[:0]
 	dispatcher.sourceFile, dispatcher.directives, dispatcher.notes = nil, nil, nil
-	dispatcher.report, dispatcher.readiness = nil, nil
+	dispatcher.report, dispatcher.readiness, dispatcher.checker = nil, nil, nil
 	dispatcher.withheld, dispatcher.replayed = nil, nil
 }
 

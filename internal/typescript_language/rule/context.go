@@ -53,6 +53,10 @@ type Context struct {
 	// hand needs none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only
 	// during Run and the listeners Run returns, as Report is: it answers for this file.
 	RuleSettings RuleSettings
+
+	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
+	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
+	ReadFiles func(reads *FileReads)
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it,

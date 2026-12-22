@@ -16,6 +16,7 @@ type ruleSlot struct {
 
 	report     func(rule.Diagnostic)
 	recordNote func(key string)
+	readFiles  func(reads *rule.FileReads)
 
 	// programView is the rule's view of the program, pointed at each file this worker dispatches and
 	// released when the file ends.

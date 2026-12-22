@@ -117,6 +117,20 @@ func (meter *workerMeter) call(timing *RuleTiming, listener func(node *ast.Node)
 	listener(node)
 }
 
+// reads runs a rule's read of files other workers may be waiting on as a frame billed to that rule's listeners, on
+// whichever worker reads them, so what an index costs is on its rule's line.
+//
+// Mutates: timing gains the CPU the read took
+func (meter *workerMeter) reads(timing *RuleTiming, read func()) {
+	if meter == nil {
+		read()
+		return
+	}
+	opened := meter.open()
+	defer func() { timing.ListenerCpu += meter.close(opened) }()
+	read()
+}
+
 // aroundFill runs one cache fill as a frame billed to its derivation's family: the key up to its first
 // colon, so `hir.Function:175:1001` counts toward `hir.Function`. The rule that asked is billed its
 // call less the fill, because the fill is a frame nested in its call.
