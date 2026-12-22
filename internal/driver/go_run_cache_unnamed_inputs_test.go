@@ -25,8 +25,10 @@ type unnamedInput struct {
 	// change makes the one edit, in place, so no directory's time moves with it.
 	change func(fixture *goReplayFixture)
 
-	// finding is what a cold run says after the change and not before it.
-	finding string
+	// finding is what a cold run says after the change and not before it, and stopsShort whether it is an error that
+	// ends the run before it checked everything, which no run records.
+	finding    string
+	stopsShort bool
 }
 
 // unnamedInputs are one edit to each such input.
@@ -45,7 +47,8 @@ var unnamedInputs = []unnamedInput{
 		change: func(fixture *goReplayFixture) {
 			fixture.write("helper.c", "int helper(void) { return 1; }\n")
 		},
-		finding: "C source files not allowed",
+		finding:    "C source files not allowed",
+		stopsShort: true,
 	},
 }
 
@@ -64,20 +67,24 @@ func TestAnInputOutsideWhatTheRunListedIsNoticed(test *testing.T) {
 				environment: append([]string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")},
 					scenario.environment...)}
 			writeTree(test, fixture.root, scenario.files)
-			requireStaleInputNoticed(fixture, func(fixture *goReplayFixture) {
-				arguments := []string{"--no-fix", "--verbose", "--host-build-only"}
-				before := fixture.run(false, arguments...)
+			change := func(fixture *goReplayFixture) {
+				before := fixture.run(false, staleInputArguments...)
 				if before.exitCode != 0 || strings.Contains(before.stdout, scenario.finding) {
 					test.Fatalf("want a clean cold run before the change, got exit %d:\n%s%s", before.exitCode,
 						before.stdout, before.stderr)
 				}
 				scenario.change(fixture)
-				after := fixture.run(false, arguments...)
+				after := fixture.run(false, staleInputArguments...)
 				if after.exitCode == 0 || !strings.Contains(after.stdout, scenario.finding) {
 					test.Fatalf("the edit proves nothing: want %q in a cold run after it, got exit %d:\n%s%s",
 						scenario.finding, after.exitCode, after.stdout, after.stderr)
 				}
-			})
+			}
+			if scenario.stopsShort {
+				requireStaleInputSaid(fixture, change)
+				return
+			}
+			requireStaleInputNoticed(fixture, change)
 		})
 	}
 }
