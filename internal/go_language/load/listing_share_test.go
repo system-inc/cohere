@@ -638,7 +638,8 @@ func TestAnUnreadableRewritableModuleFileIsADoubt(test *testing.T) {
 		}
 	}
 	listed := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
-	if kept, keepable := keepListing(directory, "", "", listed, nil, NewFingerprints()); keepable {
+	if kept, keepable := keepListing(&GoEnvironment{workspace: directory}, listed, nil,
+		NewFingerprints()); keepable {
 		test.Errorf("a listing naming an unreadable go.work.sum was kept, over module files %v", kept.ModuleFiles)
 	}
 }

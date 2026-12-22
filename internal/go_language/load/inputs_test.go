@@ -255,6 +255,65 @@ func TestInputsOfAnUnchangedTreeAreTheSameEveryLoad(test *testing.T) {
 	}
 }
 
+// The inputs name the files go chose versions by whether or not a package of their module is listed: a replaced
+// module's go.mod, and the go.mod a relative `-modfile` names, absolute from the workspace as every input is.
+func TestInputsNameTheFilesThatChooseVersions(test *testing.T) {
+	test.Parallel()
+
+	for _, each := range []struct {
+		name        string
+		files       map[string]string
+		environment []string
+		want        string
+	}{
+		{name: "a replaced module with no listed package", files: listingMiddleWorkspace("v1.2.0"),
+			want: "middle/go.mod"},
+		{name: "a relative -modfile", files: map[string]string{"project/other.mod": listingFiles["project/go.mod"]},
+			environment: []string{"GOWORK=off", "GOFLAGS=-modfile=other.mod"}, want: "project/other.mod"},
+	} {
+		test.Run(each.name, func(test *testing.T) {
+			test.Parallel()
+
+			root, resolveError := filepath.EvalSymlinks(test.TempDir())
+			if resolveError != nil {
+				test.Fatalf("resolving the temporary directory: %v", resolveError)
+			}
+			writeListingFiles(test, root, listingFiles)
+			writeListingFiles(test, root, each.files)
+			loaded, loadError := Packages(filepath.Join(root, "project"), []string{"./..."}, each.environment, nil)
+			if loadError != nil {
+				test.Fatal(loadError)
+			}
+			inputs := loaded.Inputs()
+			if want := filepath.Join(root, filepath.FromSlash(each.want)); !slices.Contains(inputs.Files, want) {
+				test.Errorf("the files do not name %s", want)
+			}
+			for _, path := range slices.Concat(inputs.Files, inputs.Directories, inputs.Absent) {
+				if !filepath.IsAbs(path) {
+					test.Errorf("%s is not absolute", path)
+				}
+			}
+		})
+	}
+}
+
+// The go.work go found is a file of the inputs even when it has gone by the time they are collected, so the driver
+// counts it as moved: named absent, a tree still without it would replay a verdict that was made with it.
+func TestInputsNameAGoWorkThatHasGoneAsAFile(test *testing.T) {
+	test.Parallel()
+
+	workspace := test.TempDir()
+	gone := filepath.Join(workspace, "go.work")
+	inputs := collectInputs(workspace, reportedEnvironment{workspaceFile: gone}, nil, nil, nil)
+	if !slices.Contains(inputs.Files, gone) || slices.Contains(inputs.Absent, gone) {
+		test.Errorf("want %s among the files and not the absent, got files %q and absent %q", gone, inputs.Files,
+			inputs.Absent)
+	}
+	if sums := gone + ".sum"; !slices.Contains(inputs.Absent, sums) {
+		test.Errorf("want %s absent, got %q", sums, inputs.Absent)
+	}
+}
+
 // The toolchain named is the one that ran, from the root go env reported in the load's environment: with `GOTOOLCHAIN`
 // switching to one a go.mod asks for, that is a toolchain in the module cache, not `PATH`'s go, so its go, `VERSION`
 // and go.env are named whatever `PATH` holds, and the build cache's files never are.
