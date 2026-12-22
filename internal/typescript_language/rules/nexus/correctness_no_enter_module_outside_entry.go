@@ -225,8 +225,8 @@ func enters(typeChecker *checker.Checker, entering *ast.Symbol, file *ast.Source
 }
 
 // enterModuleOutsideEntryFingerprint is the rule's program fingerprint: the program's entries, as
-// nexus/correctness-no-load-time-work's fingerprint holds them, and the path and text of each file the Environment
-// module's name maps to, whose exports say whether the program is judged.
+// nexus/correctness-no-load-time-work's fingerprint holds them, and each file the Environment module's name maps to,
+// and everything those files import, whose exports say whether the program is judged.
 func enterModuleOutsideEntryFingerprint(program rule.Program, options rule.Given[WorkersOptions]) [sha256.Size]byte {
 	hash := sha256.New()
 	entries := noLoadTimeWorkFingerprint(program, options)

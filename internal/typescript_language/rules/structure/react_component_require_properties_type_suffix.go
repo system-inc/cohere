@@ -118,8 +118,8 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name:             "structure/react-component-require-properties-type-suffix",
 	NeedsTypeChecker: true,
 
-	// Whether a properties type is a schema's value type reads what nexus's SchemaInterface module exports: the
-	// `paths` that map it, a compiler option, and the file they map it to, so its text is the program fingerprint.
+	// Whether a properties type is a schema's value type reads what nexus's SchemaInterface module exports: the `paths`
+	// that map it, a compiler option, and the file they map it to, so its import closure is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: schemaOutputFingerprint,
 
@@ -371,8 +371,8 @@ func isSchemaOutputAlias(ruleContext rule.Context, typeNode *ast.Node, outputTyp
 	return false
 }
 
-// schemaOutputFingerprint is the rule's program fingerprint: the path and text of each file nexus's SchemaInterface
-// module maps to, since what it exports decides which properties types are a schema's value type.
+// schemaOutputFingerprint is the rule's program fingerprint: each file nexus's SchemaInterface module maps to, and
+// everything those files import, since what it exports decides which properties types are a schema's value type.
 func schemaOutputFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{schemaOutputModule})
 }

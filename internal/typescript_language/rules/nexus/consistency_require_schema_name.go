@@ -116,13 +116,12 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //
 // # Which programs
 //
-// Only one whose nexus has the types: its `paths` map `@nexus/source/schema/SchemaInterface` to a file that exports
-// the interface `SchemaInterface` and the type alias `SchemaOutputType`, and `@nexus/source/schema/EntitySchema` to
-// one that exports the class `EntitySchema` and the interface `EntitySchemaInterface`, each read through the checker
-// by name and kind. Each part is judged only where its own type is exported: a const by `SchemaInterface`, an entity
-// by `EntitySchema` or `EntitySchemaInterface`, a type alias by `SchemaOutputType`, so a project on a nexus without
-// one of them is never told to name for it. Those files, each by its path and its text, are the rule's program
-// fingerprint.
+// Only one whose nexus has the types: its `paths` map `@nexus/source/schema/SchemaInterface` to a file that exports the
+// interface `SchemaInterface` and the type alias `SchemaOutputType`, and `@nexus/source/schema/EntitySchema` to one
+// that exports the class `EntitySchema` and the interface `EntitySchemaInterface`, each read through the checker by
+// name and kind. Each part is judged only where its own type is exported: a const by `SchemaInterface`, an entity by
+// `EntitySchema` or `EntitySchemaInterface`, a type alias by `SchemaOutputType`, so a project on a nexus without one of
+// them is never told to name for it. Those files, and everything they import, are the rule's program fingerprint.
 //
 // # No fix
 //
@@ -134,10 +133,10 @@ var ConsistencyRequireSchemaName = rule.Rule[rule.NoOptions]{
 	// A const is judged by its type, and a type alias by the declaration its target resolves to.
 	NeedsTypeChecker: true,
 
-	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is
-	// a read of those other files, so their text is the program fingerprint. A const's type can come from a helper's
-	// body in a file it imports, so its findings stay keyed on the import closure's contents.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
+	// read of those other files, so their import closure is the program fingerprint. A const's type can come from a
+	// helper's body in a file it imports, so its findings stay keyed on the import closure's contents.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: schemaNameFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -152,7 +151,8 @@ var ConsistencyRequireSchemaName = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// schemaNameFingerprint is the rule's program fingerprint: the path and text of each file the modules' names map to.
+// schemaNameFingerprint is the rule's program fingerprint: each file the modules' names map to, and everything those
+// files import.
 func schemaNameFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{schemaInterfaceModule, schemaEntityModule})
 }

@@ -90,9 +90,9 @@ var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 
 	// Whether NetworkService is there is what the module's file exports, asked of the checker.
 	NeedsTypeChecker: true,
-	// The `paths` that map the module are a compiler option, and the file they map it to is another
-	// file, whose text decides what it exports, so its text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// The `paths` that map the module are a compiler option, and the file they map it to is another file, whose text
+	// decides what it exports, so its import closure is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: networkServiceFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NetworkNoDirectFetchOptions]) rule.Listeners {
@@ -140,9 +140,9 @@ var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 	},
 }
 
-// networkServiceFingerprint is the rule's program fingerprint: the path and text of each file the
-// settings' NetworkService module maps to, since what it exports decides whether a file is judged.
-// Settings that name no module read no file.
+// networkServiceFingerprint is the rule's program fingerprint: each file the settings' NetworkService module maps to,
+// and everything those files import, since what it exports decides whether a file is judged. Settings that name no
+// module read no file.
 func networkServiceFingerprint(
 	program rule.Program,
 	options rule.Given[NetworkNoDirectFetchOptions],

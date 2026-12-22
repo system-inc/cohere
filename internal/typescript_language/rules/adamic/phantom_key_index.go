@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 /*
@@ -131,16 +132,17 @@ func writtenPhantomKey(declaration *ast.Node, key string) bool {
 
 // noUncheckedCastFingerprint is the rule's program fingerprint: every phantom key the program writes, each with the
 // files that write it, named relative to the current directory, and every file holding a phantom-shaped mapped alias
-// with its import closure, each file's name and text. A mint's verdict reads, beyond its own file and its imports,
-// which files declare its keys, so a second declaration anywhere, in a file the mint never imports, a global
-// declaration file among them, moves it, and an edit that declares no key leaves it. The keys a mapped alias admits
-// are read from its constraint, which any file its module imports may declare, or any file declaring global types, a
-// script or a module's `declare global` block, with no import imported, so every such file's name and text is in it
-// too (globalDeclarationFiles), and an edit to either moves it. Which module owns a mapped brand's key is read from
-// every alias that may own one (brandOwnerCandidates), which no mint imports, so each file holding one is in it with
-// its import closure, name and text: the checker reads the alias's keys, and the mapped alias its reference names,
-// through those imports, a barrel re-exporting it among them, and a file that newly holds one, or newly reaches a
-// mapped alias, joins the hash and moves it. The options choose no data, so none reach it.
+// with its import closure, each file's name and text and what its imports resolved to (import_closure.Fingerprint). A
+// mint's verdict reads, beyond its own file and its imports, which files declare its keys, so a second declaration
+// anywhere, in a file the mint never imports, a global declaration file among them, moves it, and an edit that declares
+// no key leaves it. The keys a mapped alias admits are read from its constraint, which any file its module imports may
+// declare, or any file declaring global types, a script or a module's `declare global` block, with no import imported,
+// so every such file is in it too with its own import closure (globalDeclarationFiles), and an edit to any of them
+// moves it. Which module owns a mapped brand's key is read from every alias that may own one (brandOwnerCandidates),
+// which no mint imports, so each file holding one is in it with its import closure, name and text: the checker reads
+// the alias's keys, and the mapped alias its reference names, through those imports, a barrel re-exporting it among
+// them, and a file that newly holds one, or newly reaches a mapped alias, joins the hash and moves it. The options
+// choose no data, so none reach it.
 func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCastOptions]) [sha256.Size]byte {
 	index := phantomKeysOf(program)
 	keys := make([]string, 0, len(index.written))
@@ -168,66 +170,12 @@ func noUncheckedCastFingerprint(program rule.Program, _ rule.Given[NoUncheckedCa
 	for _, alias := range index.owners {
 		roots = append(roots, ast.GetSourceFileOfNode(alias))
 	}
-	closure := importClosure(program, roots)
-	closure = append(closure, globalDeclarationFiles(program)...)
-	names := make([]string, 0, len(closure))
-	texts := make(map[string]string, len(closure))
-	for _, file := range closure {
-		name := rule.FingerprintPath(program, file.FileName().AsString())
-		if _, seen := texts[name]; seen {
-			continue
-		}
-		names = append(names, name)
-		texts[name] = file.Text()
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		hash.Write([]byte(name))
-		hash.Write([]byte{0})
-		hash.Write([]byte(texts[name]))
-		hash.Write([]byte{1})
-	}
+	roots = append(roots, globalDeclarationFiles(program)...)
+	closure := import_closure.Fingerprint(program, roots)
+	hash.Write(closure[:])
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
-}
-
-// importClosure is every file of roots, whether or not any file imports it, so a global declaration file's mapped
-// alias counts, and every file those import, transitively: for a file holding a phantom-shaped mapped alias, the
-// files its admitted keys can be read from, and for one holding an alias that may own a key, the files its keys and
-// its reference's target are. An import written for types alone counts, since a key constraint is a type.
-func importClosure(program rule.Program, roots []*ast.SourceFile) []*ast.SourceFile {
-	reached := map[string]*ast.SourceFile{}
-	var queue []*ast.SourceFile
-	for _, file := range roots {
-		if _, seen := reached[file.FileName().AsString()]; !seen {
-			reached[file.FileName().AsString()] = file
-			queue = append(queue, file)
-		}
-	}
-	for len(queue) > 0 {
-		file := queue[0]
-		queue = queue[1:]
-		for _, specifier := range file.Imports() {
-			resolved := program.ResolveModule(file, specifier)
-			if !resolved.IsResolved() {
-				continue
-			}
-			target := program.GetSourceFileForResolvedModule(resolved.ResolvedFileName)
-			if target == nil {
-				continue
-			}
-			if _, seen := reached[target.FileName().AsString()]; !seen {
-				reached[target.FileName().AsString()] = target
-				queue = append(queue, target)
-			}
-		}
-	}
-	files := make([]*ast.SourceFile, 0, len(reached))
-	for _, file := range reached {
-		files = append(files, file)
-	}
-	return files
 }
 
 // globalDeclarationFiles is every file of the program that declares global types, but the default library's: a script,

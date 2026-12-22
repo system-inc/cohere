@@ -105,8 +105,8 @@ var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standar
 //
 // Only one whose nexus has the log: its `paths` map `@nexus/source/log/Log` to a file in the program that exports
 // `Log`, a value whose type has `error`, `warning`, `information` and `debug`, read through the checker by name, so a
-// project on an older nexus is never told to call what its nexus doesn't have. Those files, each by its path and its
-// text, are the rule's program fingerprint.
+// project on an older nexus is never told to call what its nexus doesn't have. Those files, and everything they import,
+// are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -122,8 +122,8 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// capability is a read of that other file, so its import closure is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: standardStreamsCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
@@ -151,8 +151,8 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// standardStreamsCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's
-// name maps to.
+// standardStreamsCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and
+// everything those files import.
 func standardStreamsCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{standardStreamsLogModule})
 }

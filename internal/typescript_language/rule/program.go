@@ -53,6 +53,9 @@ type Program interface {
 
 	// ReadsModuleResolution for the file the rule was handed, ReadsOtherFiles for any other.
 	ResolveModule(file ast.HasFileName, specifier *ast.StringLiteralLike) ResolvedModule
+	// JsxRuntimeSpecifier is the import of its JSX runtime the compiler gives a file that writes none, for
+	// ResolveModule to resolve, or nil for a file that has none.
+	JsxRuntimeSpecifier(file *ast.SourceFile) *ast.StringLiteralLike
 
 	// ReadsModuleResolution: whether the compiler found file by searching node_modules, an installed
 	// package's rather than one the program names or reaches by path.

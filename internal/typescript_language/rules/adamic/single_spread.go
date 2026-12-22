@@ -181,8 +181,10 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// The default library answers whether a member of a marked function is lib's `call`, `apply` or `bind`, and every
 	// file whether the program holds an ExactType marker at all (programHoldsExactContract), which the fingerprint
-	// carries.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	// carries. The fingerprint also follows the imports of each file that may declare a holder, the file the rule was
+	// handed among them (exactHolderFingerprint).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
+		rule.ReadsOtherFiles,
 	ProgramFingerprint: exactContractFingerprint,
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
 	// that declares it, and exactHeld a field's writes in its class's constructor: an edit there alone can turn a

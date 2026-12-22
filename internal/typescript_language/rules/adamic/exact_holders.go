@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -130,42 +131,19 @@ func exactHolderNames(typeChecker *checker.Checker, holder *ast.Node) []string {
 	return names
 }
 
-/*
- * exactHolderFingerprint is the part of adamic/single-spread's ProgramFingerprint the holder set reads beyond a file's
- * import closure: in every file that may declare a property exact (exactHolderFileMayHold), whose holders
- * exactHolderNameSets reads, in the program's order, the text of each declaration a holder can be or depend on, its
- * imports and exports, interfaces, type aliases and type literals, docs among them. A body's edit names no holder, so
- * it leaves the key, and with it every file's replay, where it was. A path names no holder either, so the key holds on
- * another machine and in another checkout. A supertype a holder extends from another file is read through the holder,
- * and an edit to it alone is no part of this key.
- */
+// exactHolderFingerprint is the part of adamic/single-spread's ProgramFingerprint the holder set reads beyond a file's
+// import closure: every file that may declare a property exact (exactHolderFileMayHold), whose holders
+// exactHolderNameSets reads, with everything those files import, transitively (import_closure.Fingerprint). A holder's
+// names are its interface's inherited ones too, so a supertype it extends from another file, or an alias between the
+// two, decides them as much as its own file does.
 func exactHolderFingerprint(program rule.Program) [sha256.Size]byte {
-	hash := sha256.New()
+	var holding []*ast.SourceFile
 	for _, sourceFile := range program.SourceFiles() {
-		text := sourceFile.Text()
-		if sourceFile.IsDeclarationFile || !exactHolderFileMayHold(text) {
-			continue
+		if !sourceFile.IsDeclarationFile && exactHolderFileMayHold(sourceFile.Text()) {
+			holding = append(holding, sourceFile)
 		}
-		var visit ast.Visitor
-		visit = func(node *ast.Node) bool {
-			switch node.Kind {
-			case ast.KindImportDeclaration, ast.KindExportDeclaration, ast.KindInterfaceDeclaration,
-				ast.KindTypeAliasDeclaration, ast.KindTypeLiteral:
-				hash.Write([]byte(text[node.Pos():node.End()]))
-				hash.Write([]byte{0})
-				return false
-			}
-			node.ForEachChild(visit)
-			return false
-		}
-		for _, statement := range sourceFile.Statements.Nodes {
-			visit(statement)
-		}
-		hash.Write([]byte{1})
 	}
-	var sum [sha256.Size]byte
-	copy(sum[:], hash.Sum(nil))
-	return sum
+	return import_closure.Fingerprint(program, holding)
 }
 
 // exactHolderAnswers keeps each checker's answers to holds for one program, so every file a checker walks reads a type

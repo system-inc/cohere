@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 /*
@@ -107,20 +108,6 @@ func brandKeyOwnersOf(program rule.Program, typeChecker *checker.Checker) brandK
 		}
 	}
 	ownership := brandKeyOwners{owners: map[*ast.Node]map[string][]*ast.Node{}}
-	// importsReach is whether from is to, or imports it, transitively, by the compiler's module resolution, never by
-	// path text, each file's import closure walked once.
-	closures := map[string]map[string]bool{}
-	importsReach := func(from *ast.SourceFile, to *ast.SourceFile) bool {
-		closure, walked := closures[from.FileName().AsString()]
-		if !walked {
-			closure = map[string]bool{}
-			for _, file := range importClosure(program, []*ast.SourceFile{from}) {
-				closure[file.FileName().AsString()] = true
-			}
-			closures[from.FileName().AsString()] = closure
-		}
-		return closure[to.FileName().AsString()]
-	}
 	for mapped, aliases := range naming {
 		owned := map[string][]*ast.Node{}
 		for _, candidate := range aliases {
@@ -134,7 +121,8 @@ func brandKeyOwnersOf(program rule.Program, typeChecker *checker.Checker) brandK
 						!slices.ContainsFunc(other.keys, func(otherKey string) bool {
 							return !slices.Contains(candidate.keys, otherKey)
 						}) &&
-						importsReach(ast.GetSourceFileOfNode(candidate.alias), ast.GetSourceFileOfNode(other.alias))
+						import_closure.Reaches(program, ast.GetSourceFileOfNode(candidate.alias),
+							ast.GetSourceFileOfNode(other.alias))
 				})
 				if !smaller {
 					owned[key] = append(owned[key], candidate.alias)

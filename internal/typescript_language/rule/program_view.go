@@ -98,6 +98,17 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 	}
 }
 
+func (view *programView) JsxRuntimeSpecifier(file *ast.SourceFile) *ast.StringLiteralLike {
+	// Which files import which is a read of the file asked about, as ResolveModule's is.
+	if view.sourceFile == nil || file.FileName() != view.sourceFile.FileName() {
+		view.require(ReadsOtherFiles, "JsxRuntimeSpecifier on another file")
+	} else {
+		view.require(ReadsModuleResolution, "JsxRuntimeSpecifier")
+	}
+	_, specifier := view.program.GetJSXRuntimeImportSpecifier(file.PathKey())
+	return specifier
+}
+
 func (view *programView) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {
 	// Any file, not only this one. A file the tsconfig names is a root and always answers false, and every
 	// other file is in the type fingerprint's global component with its answer folded in

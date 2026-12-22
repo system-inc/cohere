@@ -109,7 +109,7 @@ var (
 //     parse, exported as functions of their own, and the module alone for a stringify, since it has no plain write and
 //     a raw write is still raw.
 //
-// Both modules' files, each by its path and its text, are the rule's program fingerprint.
+// Both modules' files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -124,8 +124,8 @@ var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// Each module's file is where the program's `paths` map its name, a compiler option, and the calls it has are a
-	// read of that other file, so their text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// read of that other file, so their import closure is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: rawJsonFingerprint,
 
 	// The module's own file is declined by its path, and so is a file that never writes `JSON`.
@@ -154,7 +154,8 @@ var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// rawJsonFingerprint is the rule's program fingerprint: the path and text of each file either module's name maps to.
+// rawJsonFingerprint is the rule's program fingerprint: each file either module's name maps to, and everything those
+// files import.
 func rawJsonFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	moduleNames := make([]string, 0, len(rawJsonModules))
 	for _, module := range rawJsonModules {

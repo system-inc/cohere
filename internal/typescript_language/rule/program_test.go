@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
@@ -69,6 +70,11 @@ func TestAProgramViewAdmitsExactlyTheDeclaredReads(test *testing.T) {
 			methodName(Program.GetSourceFileForResolvedModule),
 			ReadsOtherFiles,
 			func(view Program) { view.GetSourceFileForResolvedModule("other.ts") },
+		},
+		{
+			methodName(Program.JsxRuntimeSpecifier),
+			ReadsOtherFiles,
+			func(view Program) { view.JsxRuntimeSpecifier(new(ast.SourceFile)) },
 		},
 		{methodName(Program.SourceFiles), ReadsOtherFiles, func(view Program) { view.SourceFiles() }},
 		{methodName(Program.GetSourceFile), ReadsOtherFiles, func(view Program) { view.GetSourceFile("other.ts") }},
@@ -188,6 +194,10 @@ func TestASlotViewKeptPastItsFileFailsOnEveryRead(test *testing.T) {
 		{
 			methodName(Program.GetSourceFileForResolvedModule),
 			func(view Program) { view.GetSourceFileForResolvedModule("other.ts") },
+		},
+		{
+			methodName(Program.JsxRuntimeSpecifier),
+			func(view Program) { view.JsxRuntimeSpecifier(new(ast.SourceFile)) },
 		},
 		{methodName(Program.SourceFiles), func(view Program) { view.SourceFiles() }},
 		{methodName(Program.GetSourceFile), func(view Program) { view.GetSourceFile("other.ts") }},
