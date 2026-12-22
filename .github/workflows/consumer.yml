@@ -222,7 +222,14 @@ jobs:
     # and passed on a rerun never stands on the release (#s0vc0je). An install GitHub gave no Mac failed nothing, so it
     # is a note saying what isn't checked yet, never a warning (#tzzyj3b). install-warning.sh writes and clears both.
     verdict:
-        needs: [registry-serves, installed-from-npm, installed-on-apple-silicon, cached-runs-hold, verified-as-the-readme-says]
+        needs:
+            [
+                registry-serves,
+                installed-from-npm,
+                installed-on-apple-silicon,
+                cached-runs-hold,
+                verified-as-the-readme-says,
+            ]
         if: ${{ always() }}
         runs-on: ubuntu-latest
         timeout-minutes: 5
