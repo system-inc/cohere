@@ -54,7 +54,9 @@ var (
  *     declaration files and installed packages included (accessor_class_index.go). A program's class reaches the type
  *     only by a road a site of the program writes, a narrowing from `unknown`, `object` or `{}` reaching it for every
  *     class (flow_admissions.go); a package's also when its package or one it depends on declares the type, or its
- *     manifest can't be read (package_reach.go).
+ *     manifest can't be read (package_reach.go). The default library is no package's dependency: a package's class
+ *     reaches one of its types by a site, or where the program takes a value of that type from the package, or from
+ *     one depending on it, `defaults(): ResponseInit` returning a class of its own (package_handover.go).
  *
  * One finding per copy, naming the first member in the source type's order that would be lost, and the class whose
  * accessor would lose it.
@@ -96,7 +98,10 @@ var (
  * property, as TypeScript before 3.6 emitted getters, and a lib value declared as an interface and a `declare var` with
  * its accessors as properties, as lib declares Map's `size`. A spread argument of `Object.assign`, whose sources the
  * rule does not place, and a destructuring assignment nested inside another pattern. A road through a property of a
- * value a site carries whole, `{ inner: Lazy }` into `{ inner: Style }`, which only a literal field's own site names.
+ * value a site carries whole, `{ inner: Lazy }` into `{ inner: Style }`, which only a literal field's own site names. A
+ * road through a tuple's element, `[Lazy]` into `[Style]`, and a narrowed name read inside a conditional rather than
+ * written where the value goes. A package's class seen through a type its package declares and carried on to a type of
+ * the program's own, or handed to a method a program's class implements for the package.
  *
  * # No fix
  *
