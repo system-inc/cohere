@@ -123,7 +123,8 @@ func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
 
 // takeCallbackSlot adds what a callback written in an object literal's member, a JSX attribute or an assignment to a
 // property is passed, when a package declares the property it is given to. A call's own parameters are read with the
-// call (packageHandover.read).
+// call (packageHandover.read). A function written over a global, `globalThis.fetch = stub`, is given to no package: who
+// calls it afterwards is a site of the program's own.
 func (reading *flowReading) takeCallbackSlot(node *ast.Node) {
 	typeChecker := reading.typeChecker
 	switch node.Kind {
@@ -146,10 +147,29 @@ func (reading *flowReading) takeCallbackSlot(node *ast.Node) {
 		binary := node.AsBinaryExpression()
 		if binary.OperatorToken.Kind == ast.KindEqualsToken &&
 			binary.Left.Kind == ast.KindPropertyAccessExpression {
-			reading.handover.takeCallbackOf(
-				typeChecker.GetSymbolAtLocation(binary.Left.AsPropertyAccessExpression().Name()))
+			target := binary.Left.AsPropertyAccessExpression()
+			if !holdsGlobalObject(typeChecker, target.Expression) {
+				reading.handover.takeCallbackOf(typeChecker.GetSymbolAtLocation(target.Name()))
+			}
 		}
 	}
+}
+
+// holdsGlobalObject is whether expression, past parentheses and type assertions, is typed as the global object, by the
+// symbol of its type rather than by any name: `typeof globalThis` itself, as `globalThis`, `@types/node`'s `global` and
+// a binding of either are, or an intersection holding it, as lib.dom's `window` is.
+func holdsGlobalObject(typeChecker *checker.Checker, expression *ast.Node) bool {
+	global := checker.GlobalsOfChecker(typeChecker).Get("globalThis")
+	held := typeChecker.GetTypeAtLocation(
+		ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions))
+	if global == nil || held == nil {
+		return false
+	}
+	members := []*checker.Type{held}
+	if held.Flags()&checker.TypeFlagsIntersection != 0 {
+		members = held.Types()
+	}
+	return slices.ContainsFunc(members, func(member *checker.Type) bool { return member.Symbol() == global })
 }
 
 // eachProperty adds what a callback given to holder's property key is passed, in each member of a union, since a
