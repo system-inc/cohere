@@ -3,14 +3,18 @@ package go_language
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
+
 	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -307,5 +311,54 @@ func TestARuleThatSkipsGeneratedFilesJudgesACgoFile(test *testing.T) {
 		if strings.HasPrefix(each, "native.go:13:") && strings.HasSuffix(each, "U1000") {
 			test.Errorf("the run calls a function C calls unused: %q", each)
 		}
+	}
+}
+
+// callNamed is a rule of vet's that reports nativeSource's two calls in Release, the cgo tool's of C's free, by the name
+// it gave it, and the author's of Errorf, and suggests an edit of each.
+var callNamed = rule.Rule{
+	Name:         "cohere-go/planted-call",
+	Origin:       rule.OriginVet,
+	UpstreamName: "plantedcall",
+	Analyzer: &analysis.Analyzer{
+		Name: "plantedcall",
+		Doc:  "Flags each call the test names.",
+		Run: func(pass *analysis.Pass) (any, error) {
+			for _, file := range pass.Files {
+				ast.Inspect(file, func(node ast.Node) bool {
+					name, isName := node.(*ast.Ident)
+					if isName && (name.Name == "_Cfunc_free" || name.Name == "Errorf") {
+						deleted := analysis.TextEdit{Pos: name.Pos(), End: name.End()}
+						pass.Report(analysis.Diagnostic{Pos: name.Pos(), End: name.End(), Message: "planted",
+							SuggestedFixes: []analysis.SuggestedFix{
+								{Message: "Delete it", TextEdits: []analysis.TextEdit{deleted}}}})
+					}
+					return true
+				})
+			}
+			return nil, nil
+		},
+	},
+}
+
+// What any rule finds in the text the cgo tool put in its translation is counted as withheld in generated code, a vet
+// rule's too, so nothing found is dropped in silence, while the same rule's finding in the author's text beside it is
+// reported, with none of the edits it suggests, whose offsets are the translation's. In the file the tool generates
+// beside its translations a vet rule's finding is out of scope, as any file's of nobody's is.
+func TestAFindingInTheCgoToolsTextIsCounted(test *testing.T) {
+	test.Parallel()
+	root := cgoModule(test, nativeSource, nil)
+	_, stream, _ := runOverRegistered(test, root, exitFindings, []rule.Rule{callNamed}, nil, "--no-fix", "--no-cache",
+		"--host-build-only")
+	if found := cgoFindings(test, stream); !slices.Equal(found, []string{"native.go:28:13 cohere-go/planted-call"}) {
+		test.Errorf("the run found %q, want the call of Errorf alone", found)
+	}
+	for _, finding := range findingRecords(test, stream) {
+		if len(finding.Suggestions) != 0 {
+			test.Errorf("the run offers an edit into the translation: %+v", finding.Suggestions)
+		}
+	}
+	if withheld := lintRecordOf(test, stream).WithheldAsGenerated["cohere-go/planted-call"]; withheld != 1 {
+		test.Errorf("the run counts %d withheld as generated, want the tool's one call of free", withheld)
 	}
 }

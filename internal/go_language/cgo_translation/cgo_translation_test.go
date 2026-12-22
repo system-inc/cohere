@@ -331,3 +331,38 @@ func TestThePreambleIsTheCommentAboveTheImportOfC(test *testing.T) {
 		test.Errorf("the preambles are %q, want %q", found, want)
 	}
 }
+
+// A bracket of the tool's may fall where the author wrote one like it, and is still the tool's, since what stands
+// before it is not what the author wrote before theirs.
+func TestABracketOfTheToolsIsNotTheAuthorsBesideIt(test *testing.T) {
+	test.Parallel()
+	const authored = "package native\n\nfunc f() {\n\tif C.matches(pointer) {\n\t}\n}\n"
+	const made = "\n\n//line " + writtenPath + ":1:1\npackage native\n\nfunc f() {\n\tif func() _Ctype__Bool{ " +
+		"_cgo0 := /*line :4:15*/pointer; return /*line :4:22*/_Cfunc_matches(_cgo0); }() {\n\t}\n}\n"
+	fileSet := token.NewFileSet()
+	file, parseError := parser.ParseFile(fileSet, translationPath, made, parser.ParseComments)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	tokenFile := fileSet.File(file.FileStart)
+	placing := NewPlacing(func(filename string) ([]byte, error) {
+		if filename == writtenPath {
+			return []byte(authored), nil
+		}
+		return []byte(made), nil
+	})
+	tools := strings.Index(made, "{ _cgo0")
+	claimed := tokenFile.PositionFor(tokenFile.Pos(tools), true)
+	if line := strings.Split(authored, "\n")[claimed.Line-1]; line[claimed.Column-1] != '{' {
+		test.Fatalf("the tool's bracket falls at %v, where the author wrote %q", claimed, line[claimed.Column-1:])
+	}
+	if position, _, isPlaced, placeError := placing.Place(fileSet, tokenFile.Pos(tools),
+		token.NoPos); isPlaced || placeError != nil {
+		test.Errorf("the tool's bracket is placed at %v, with error %v", position, placeError)
+	}
+	authors := strings.Index(made, "{\n\t}")
+	position, _, isPlaced, placeError := placing.Place(fileSet, tokenFile.Pos(authors), token.NoPos)
+	if placeError != nil || !isPlaced || placeText(position) != "4:24" {
+		test.Errorf("the author's bracket is placed at %v, %v, with error %v", position, isPlaced, placeError)
+	}
+}
