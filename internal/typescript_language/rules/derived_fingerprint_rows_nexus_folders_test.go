@@ -42,6 +42,17 @@ var nexusFolderFingerprintRows = []fingerprintRow{
 		edit:   removing("app/products.csv/route.ts"),
 	},
 	{
+		rule: "nexus/consistency-require-kebab-case-folder-name",
+		data: "a route handler the tsconfig leaves out",
+		files: map[string]string{
+			"tsconfig.json":             withoutFiles("**/route.ts"),
+			"app/products.csv/route.ts": "export const GET = 1;\n",
+		},
+		judged: "app/products.csv/data.ts",
+		source: fingerprintRowValue,
+		edit:   removing("app/products.csv/route.ts"),
+	},
+	{
 		rule:   "nexus/consistency-require-separated-folder-words",
 		data:   "a Go file making the folder a package",
 		files:  map[string]string{"go.mod": fingerprintRowGoModule, "formatoptions/options.go": "package options\n"},

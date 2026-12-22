@@ -2,67 +2,188 @@ package rules
 
 import (
 	"maps"
+	"slices"
 	"strings"
 )
 
-// The files the capability rules' rows share: Node's globals, declared as `@types/node` does, and nexus's Instant
-// module, which exports what the rules read through a barrel.
-const (
-	fingerprintRowNodeGlobals = "declare const process: { cwd(): string; exit(code?: number): never;\n" +
-		"  env: Record<string, string | undefined> };\ndeclare const console: { log(text: string): void };\n"
+// fingerprintRowNodeGlobals are Node's globals, declared as `@types/node` declares them.
+const fingerprintRowNodeGlobals = "declare const process: { cwd(): string; exit(code?: number): never;\n" +
+	"  env: Record<string, string | undefined> };\ndeclare const console: { log(text: string): void };\n"
 
-	fingerprintRowInstant        = "libraries/nexus/source/time/Instant.ts"
-	fingerprintRowInstantExports = "libraries/nexus/source/time/InstantExports.ts"
-	fingerprintRowExportsInstant = "export { Instant } from './InstantValue';\n"
-	fingerprintRowExportsBoth    = "export { Instant, type InstantType } from './InstantValue';\n"
+// The files the raw JSON and narrow catch rows share: nexus's modules, the bug check one of them declares, and a file
+// each rule reports.
+const (
+	fingerprintRowJson       = "libraries/nexus/source/serialization/Json.ts"
+	fingerprintRowParsesJson = "export const order: unknown = JSON.parse('{}');\n"
+	fingerprintRowBug        = "libraries/nexus/source/errors/Bug.ts"
+	fingerprintRowChecksBugs = "export function rethrowIfBug(error: unknown): void {\n    void error;\n}\n"
+	fingerprintRowCatchesAll = "export function read(load: () => string): string {\n" +
+		"    try {\n        return load();\n    } catch {\n        return '';\n    }\n}\n"
 )
 
-// capabilityFingerprintRow is the row of a rule that judges only a program whose nexus module exports a capability
-// with every one of members: the capability's type is declared in a file the module imports, and the edit gives that
-// type its last member.
-func capabilityFingerprintRow(
-	ruleName string,
-	module string,
-	capability string,
-	source string,
-	members ...string,
-) fingerprintRow {
-	path := "libraries/nexus/source/" + module
-	typeFile := path + "Interface.ts"
-	declaring := func(declared []string) string {
-		return "export interface " + capability + "Interface { " + strings.Join(declared, "(): void; ") + "(): void }\n"
-	}
-	return fingerprintRow{
-		rule: ruleName,
-		data: "the interface " + capability + " is typed with, in another file",
-		files: map[string]string{
-			"types/globals.d.ts": fingerprintRowNodeGlobals,
-			path + ".ts": "import type { " + capability + "Interface } from './" + capability + "Interface';\n" +
-				"export declare const " + capability + ": " + capability + "Interface;\n",
-			typeFile: declaring(members[:len(members)-1]),
+// fingerprintRowCapability is a rule that judges only a program whose nexus module exports a capability with every one
+// of members, and a reach into the platform it reports there.
+type fingerprintRowCapability struct {
+	rule    string
+	module  string
+	name    string
+	members []string
+	reach   string
+	// globals declares the global globalReach reads, which the configuration's library doesn't.
+	globals     string
+	globalReach string
+}
+
+// fingerprintRowCapabilities are the rules whose module exports a capability, each with rows for one kind of data
+// after another (fingerprintRowCapability.rows).
+var fingerprintRowCapabilities = []fingerprintRowCapability{
+	{
+		rule: "nexus/correctness-require-clock", module: "time/Clock", name: "Clock",
+		members: []string{
+			"nowInMilliseconds", "elapsedInMilliseconds", "nowAsDate", "schedule", "scheduleRepeating",
 		},
-		judged: "source/orders/Orders.ts",
-		source: source,
-		edit:   writing(typeFile, declaring(members)),
+		reach:       "Date.now()",
+		globals:     "declare const performance: { now(): number };\n",
+		globalReach: "performance.now()",
+	},
+	{
+		rule: "nexus/correctness-require-environment-variable", module: "environment/EnvironmentVariables",
+		name: "EnvironmentVariables", members: []string{"get", "all", "set"},
+		reach: "process.env.HOME", globals: fingerprintRowNodeGlobals, globalReach: "process.env.HOME",
+	},
+	{
+		rule: "nexus/correctness-require-process-end", module: "system/Process", name: "Process",
+		members: []string{"end", "exitWithError"},
+		reach:   "process.exit(1)", globals: fingerprintRowNodeGlobals, globalReach: "process.exit(1)",
+	},
+	{
+		rule: "nexus/correctness-require-random", module: "security/Random", name: "Random",
+		members: []string{"fraction", "uuid"},
+		reach:   "Math.random()",
+		globals: "declare const crypto: { randomUUID(): string };\n", globalReach: "crypto.randomUUID()",
+	},
+	{
+		rule: "nexus/correctness-require-standard-streams", module: "log/Log", name: "Log",
+		members: []string{"error", "warning", "information", "debug"},
+		reach:   "console.log('started')", globals: fingerprintRowNodeGlobals, globalReach: "console.log('started')",
+	},
+	{
+		rule: "nexus/correctness-require-working-directory", module: "system/Process", name: "Process",
+		members: []string{"workingDirectory", "changeWorkingDirectory"},
+		reach:   "process.cwd()", globals: fingerprintRowNodeGlobals, globalReach: "process.cwd()",
+	},
+}
+
+// fingerprintRowReaching is a judged file that reaches the platform by expression.
+func fingerprintRowReaching(expression string) string {
+	return "export const reach = () => " + expression + ";\n"
+}
+
+// fingerprintRowPorts are the files that make a port nexus's: the function that defines a capability, under the name
+// given, and the port defining its capability with it, whose adapters are what fills interfaceName.
+func fingerprintRowPorts(definer string, interfaceName string, capability string) map[string]string {
+	return map[string]string{
+		"libraries/nexus/source/ports/Capability.ts": fingerprintRowDefiner(definer),
+		"libraries/nexus/source/ports/Port.ts": "import { defineCapability } from './Capability';\n" +
+			"export interface " + interfaceName + " { read(): unknown }\n" +
+			"const ports = defineCapability<" + interfaceName + ">('" + capability + "');\n" +
+			"export const Ports = { ports };\n",
 	}
 }
 
-// instantFingerprintRow is the row of a rule that judges only a program whose Instant module exports what after
-// exports and before doesn't, through a barrel.
-func instantFingerprintRow(ruleName string, source string, before string, after string) fingerprintRow {
-	return fingerprintRow{
-		rule: ruleName,
-		data: "a barrel between Instant.ts and what it exports",
-		files: map[string]string{
-			fingerprintRowInstant:        "export * from './InstantExports';\n",
-			fingerprintRowInstantExports: before,
-			"libraries/nexus/source/time/InstantValue.ts": "export interface InstantType { readonly instant: true }\n" +
-				"export declare const Instant: { fromDate(date: Date): InstantType };\n",
-		},
-		judged: "source/orders/Orders.ts",
-		source: source,
-		edit:   writing(fingerprintRowInstantExports, after),
+// fingerprintRowDefiner is Capability.ts exporting its one function as name.
+func fingerprintRowDefiner(name string) string {
+	return "export function " + name + "<Adapter>(capability: string): Adapter | undefined {\n" +
+		"    void capability;\n    return undefined;\n}\n"
+}
+
+// fingerprintRowAdapter is a class filling interfaceName whose method answers expression.
+func fingerprintRowAdapter(interfaceName string, expression string) string {
+	return "import type { " + interfaceName + " } from './Port';\n" +
+		"export class NativeAdapter implements " + interfaceName + " {\n" +
+		"    read(): unknown {\n        return " + expression + ";\n    }\n}\n"
+}
+
+// rows are capability's rows: its module through a type another file declares, through a barrel, and coming to exist,
+// then the two kinds of data the judged file's own types hold, the global it reads and whether it is an adapter.
+func (capability fingerprintRowCapability) rows() []fingerprintRow {
+	path := "libraries/nexus/source/" + capability.module
+	module := path + ".ts"
+	typeFile := path + "Interface.ts"
+	exports := path + "Exports.ts"
+	typed := func(members []string) string {
+		return "export interface " + capability.name + "Interface { " + strings.Join(members, "(): void; ") +
+			"(): void }\n"
 	}
+	whole := "export declare const " + capability.name + ": { " + strings.Join(capability.members, "(): void; ") +
+		"(): void };\n"
+	judged := "source/orders/Orders.ts"
+	source := fingerprintRowReaching(capability.reach)
+	adapting := map[string]string{module: whole, "types/globals.d.ts": capability.globals}
+	maps.Copy(adapting, fingerprintRowPorts("defineCapability", "PortAdapterInterface", "Port"))
+	return []fingerprintRow{
+		{
+			rule: capability.rule,
+			data: "the interface " + capability.name + " is typed with, in another file",
+			files: map[string]string{
+				"types/globals.d.ts": capability.globals,
+				module: "import type { " + capability.name + "Interface } from './" + capability.name +
+					"Interface';\nexport declare const " + capability.name + ": " + capability.name + "Interface;\n",
+				typeFile: typed(capability.members[:len(capability.members)-1]),
+			},
+			judged: judged,
+			source: source,
+			edit:   writing(typeFile, typed(capability.members)),
+		},
+		{
+			rule: capability.rule,
+			data: "a barrel between the module and " + capability.name,
+			files: map[string]string{
+				"types/globals.d.ts": capability.globals,
+				module:               "export * from './" + capability.name + "Exports';\n",
+				exports:              "export {};\n",
+			},
+			judged: judged,
+			source: source,
+			edit:   writing(exports, whole),
+		},
+		{
+			rule:   capability.rule,
+			data:   "the file the module's name maps to",
+			files:  map[string]string{"types/globals.d.ts": capability.globals},
+			judged: judged,
+			source: source,
+			edit:   writing(module, whole),
+		},
+		{
+			rule:       capability.rule,
+			data:       "the global the file reads",
+			files:      map[string]string{module: whole},
+			judged:     judged,
+			source:     fingerprintRowReaching(capability.globalReach),
+			edit:       writing("types/globals.d.ts", capability.globals),
+			movesTypes: true,
+		},
+		{
+			rule:   capability.rule,
+			data:   "whether nexus defines the capability the file adapts",
+			files:  adapting,
+			judged: "libraries/nexus/source/ports/Native.ts",
+			source: fingerprintRowAdapter("PortAdapterInterface", capability.reach),
+			edit: writing("libraries/nexus/source/ports/Capability.ts",
+				fingerprintRowDefiner("describeCapability")),
+			movesTypes: true,
+		},
+	}
+}
+
+// fingerprintRowsOfCapabilities are every capability's rows.
+func fingerprintRowsOfCapabilities() []fingerprintRow {
+	var rows []fingerprintRow
+	for _, capability := range fingerprintRowCapabilities {
+		rows = append(rows, capability.rows()...)
+	}
+	return rows
 }
 
 // withCapability is files with the globals and a module of nexus's whose export has every one of members.
@@ -78,32 +199,7 @@ func withCapability(module string, capability string, members []string, files ma
 
 // nexusCapabilityFingerprintRows are the rows of nexus's derived rules that send a reach into the platform through one
 // of nexus's modules, where the program's nexus has it.
-var nexusCapabilityFingerprintRows = []fingerprintRow{
-	capabilityFingerprintRow("nexus/correctness-require-clock", "time/Clock", "Clock",
-		"export const started = Date.now();\n", "nowInMilliseconds", "elapsedInMilliseconds",
-		"nowAsDate", "schedule", "scheduleRepeating"),
-	capabilityFingerprintRow("nexus/correctness-require-environment-variable", "environment/EnvironmentVariables",
-		"EnvironmentVariables", "export const home = process.env.HOME;\n", "get", "all", "set"),
-	capabilityFingerprintRow("nexus/correctness-require-process-end", "system/Process", "Process",
-		"export const stop = (): never => process.exit(1);\n", "end", "exitWithError"),
-	capabilityFingerprintRow("nexus/correctness-require-random", "security/Random", "Random",
-		"export const drawn = Math.random();\n", "fraction", "uuid"),
-	capabilityFingerprintRow("nexus/correctness-require-standard-streams", "log/Log", "Log",
-		"console.log('started');\nexport {};\n", "error", "warning", "information", "debug"),
-	capabilityFingerprintRow("nexus/correctness-require-working-directory", "system/Process", "Process",
-		"export const directory = process.cwd();\n", "workingDirectory", "changeWorkingDirectory"),
-	{
-		rule: "nexus/correctness-require-random",
-		data: "the file Random is re-exported from",
-		files: map[string]string{
-			"libraries/nexus/source/security/Random.ts":       "export { Random } from './RandomSource';\n",
-			"libraries/nexus/source/security/RandomSource.ts": "export declare const Random: { fraction(): void };\n",
-		},
-		judged: "source/orders/Orders.ts",
-		source: "export const drawn = Math.random();\n",
-		edit: writing("libraries/nexus/source/security/RandomSource.ts",
-			"export declare const Random: { fraction(): void; uuid(): void };\n"),
-	},
+var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities(), []fingerprintRow{
 	{
 		rule: "nexus/correctness-require-random",
 		data: "a type the module reaches through a file the tsconfig doesn't name",
@@ -152,30 +248,85 @@ var nexusCapabilityFingerprintRows = []fingerprintRow{
 		source: "export const directory = process.cwd();\n",
 		edit:   writing("source/Loaded.ts", "export {};\n"),
 	},
-	instantFingerprintRow("nexus/correctness-no-date", "export const created = new Date();\n",
-		fingerprintRowExportsInstant, fingerprintRowExportsBoth),
-	instantFingerprintRow("nexus/correctness-no-instant-operator",
-		"export const later = (left: Date, right: Date): boolean => left > right;\n",
-		fingerprintRowExportsInstant, fingerprintRowExportsBoth),
-	instantFingerprintRow("nexus/correctness-no-unitless-instant-number",
-		"export const read = (date: Date): number => date.getTime();\n",
-		fingerprintRowExportsInstant, fingerprintRowExportsBoth),
-	instantFingerprintRow("nexus/correctness-require-instant",
-		"export const at = (milliseconds: number): Date => new Date(milliseconds);\n",
-		"export {};\n", fingerprintRowExportsBoth),
 	{
 		// Every use of JSON.parse is reported in a program with the module, and the message names the calls it has.
 		rule: "nexus/correctness-no-raw-json",
 		data: "the interface Json is typed with, in another file",
 		files: map[string]string{
-			"libraries/nexus/source/serialization/Json.ts": "import type { JsonInterface } from './JsonInterface';\n" +
+			fingerprintRowJson: "import type { JsonInterface } from './JsonInterface';\n" +
 				"export declare const Json: JsonInterface;\n",
 			"libraries/nexus/source/serialization/JsonInterface.ts": "export interface JsonInterface {}\n",
 		},
 		judged: "source/orders/Orders.ts",
-		source: "export const order: unknown = JSON.parse('{}');\n",
+		source: fingerprintRowParsesJson,
 		edit: writing("libraries/nexus/source/serialization/JsonInterface.ts",
 			"export interface JsonInterface { serialize(): void; deserialize(): void; deserializeOrThrow(): void }\n"),
+	},
+	{
+		rule: "nexus/correctness-no-raw-json",
+		data: "a barrel between Json.ts and Json",
+		files: map[string]string{
+			fingerprintRowJson: "export * from './JsonExports';\n",
+			"libraries/nexus/source/serialization/JsonExports.ts": "export {};\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowParsesJson,
+		edit: writing("libraries/nexus/source/serialization/JsonExports.ts",
+			"export declare const Json: { serialize(): void; deserialize(): void; deserializeOrThrow(): void };\n"),
+	},
+	{
+		rule:   "nexus/correctness-no-raw-json",
+		data:   "the file Json's name maps to",
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowParsesJson,
+		edit:   writing(fingerprintRowJson, "export declare const Json: object;\n"),
+	},
+	{
+		rule: "nexus/correctness-no-raw-json",
+		data: "a declaration that makes the global JSON the program's own",
+		files: map[string]string{
+			fingerprintRowJson:  "export declare const Json: object;\n",
+			"source/Globals.ts": "export {};\ndeclare global { interface JSON { readonly shadow: string } }\n",
+		},
+		judged:     "source/orders/Orders.ts",
+		source:     fingerprintRowParsesJson,
+		edit:       writing("source/Globals.ts", "export {};\n"),
+		movesTypes: true,
+	},
+	{
+		rule:   "nexus/correctness-require-narrow-catch",
+		data:   "the file the bug check's name maps to",
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowCatchesAll,
+		edit:   writing(fingerprintRowBug, fingerprintRowChecksBugs),
+	},
+	{
+		rule: "nexus/correctness-require-narrow-catch",
+		data: "a global interface the catch narrows by",
+		files: map[string]string{
+			fingerprintRowBug:   fingerprintRowChecksBugs,
+			"source/Globals.ts": "export {};\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "export function read(load: () => string): string {\n    try {\n        return load();\n" +
+			"    } catch(error) {\n        if('code' in error) return '';\n        throw error;\n    }\n}\n",
+		edit: writing("source/Globals.ts",
+			"export {};\ndeclare global { interface Error { code: string } }\n"),
+		movesTypes: true,
+	},
+	{
+		rule: "nexus/correctness-require-narrow-catch",
+		data: "what an imported test function answers",
+		files: map[string]string{
+			fingerprintRowBug:  fingerprintRowChecksBugs,
+			"source/Errors.ts": "export declare function isMissing(error: unknown): boolean;\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "import { isMissing } from '../Errors';\nexport function read(load: () => string): string {\n" +
+			"    try {\n        return load();\n    } catch(error) {\n        if(isMissing(error)) return '';\n" +
+			"        throw error;\n    }\n}\n",
+		edit:       writing("source/Errors.ts", "export declare function isMissing(error: unknown): string;\n"),
+		movesTypes: true,
 	},
 	{
 		rule: "nexus/correctness-require-narrow-catch",
@@ -183,15 +334,31 @@ var nexusCapabilityFingerprintRows = []fingerprintRow{
 		// name the rule doesn't read, and the barrel gives it the one it does.
 		data: "a barrel between Bug.ts and the bug check",
 		files: map[string]string{
-			"libraries/nexus/source/errors/Bug.ts":        "export * from './BugExports';\n",
+			fingerprintRowBug: "export * from './BugExports';\n",
 			"libraries/nexus/source/errors/BugExports.ts": "export {};\n",
 			"libraries/nexus/source/errors/BugReport.ts": "declare function rethrowIfBug(error: unknown): void;\n" +
 				"export { rethrowIfBug as rethrowBug };\n",
 		},
 		judged: "source/orders/Orders.ts",
-		source: "export function read(load: () => string): string {\n" +
-			"    try {\n        return load();\n    } catch {\n        return '';\n    }\n}\n",
+		source: fingerprintRowCatchesAll,
 		edit: writing("libraries/nexus/source/errors/BugExports.ts",
 			"export { rethrowBug as rethrowIfBug } from './BugReport';\n"),
 	},
-}
+	{
+		// A test of an adapter is left alone, as the adapter is.
+		rule: "nexus/correctness-require-clock",
+		data: "whether the file the judged test imports is an adapter",
+		files: func() map[string]string {
+			files := fingerprintRowPorts("defineCapability", "PortAdapterInterface", "Port")
+			files["libraries/nexus/source/time/Clock.ts"] = "export declare const Clock: { " +
+				"nowInMilliseconds(): void; elapsedInMilliseconds(): void; nowAsDate(): void; schedule(): void; scheduleRepeating(): void };\n"
+			files["libraries/nexus/source/ports/Native.ts"] = fingerprintRowAdapter("PortAdapterInterface", "1")
+			return files
+		}(),
+		judged: "libraries/nexus/source/ports/Native.Test.ts",
+		source: "import { NativeAdapter } from './Native';\nexport const near = [NativeAdapter, Date.now()];\n",
+		edit: writing("libraries/nexus/source/ports/Native.ts",
+			"export class NativeAdapter {\n    read(): unknown {\n        return 1;\n    }\n}\n"),
+		movesTypes: true,
+	},
+})

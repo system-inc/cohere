@@ -14,7 +14,10 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -59,9 +62,29 @@ type fingerprintRow struct {
 	source string
 	// option is the rule's one option element as JSON, empty for a bare severity.
 	option string
+	// alsoOn names the rules the settings turn on beside the row's, which a rule can ask after
+	// (rule.Context.RuleOnEverywhere). None of them runs.
+	alsoOn []string
+	// nested is a folder holding a repository of its own, whose settings write the rule's option as the root's do and
+	// resolve it against that folder, and whose project is a library. Empty for a project of one repository.
+	nested string
+	// movesTypes says the edit is to data the judged file's own type fingerprint holds: a file it imports, directly or
+	// through others, where one of its imports resolves, or a global declaration. That fingerprint moving is what runs
+	// the rule again, so the row holds the rule to being keyed on types and says nothing of its program fingerprint.
+	movesTypes bool
+	// foldsCase builds the project as on a disk that tells no two file names apart by case, macOS's and Windows's, so a
+	// row for what only such a disk does runs on every host (foldingFileSystem).
+	foldsCase bool
 	// edit changes the project at root and returns the project's root afterward, which only a move changes.
 	edit func(test *testing.T, root string) string
 }
+
+// foldingFileSystem is the real disk, answering that it ignores the case of a file's name, as macOS's does and Linux's
+// doesn't. The compiler keys every file by its name lowercased under that answer, and finds one by any spelling of it.
+// It serves files by the names on disk alone, so a project built over it spells each path as it is written.
+type foldingFileSystem struct{ vfs.FS }
+
+func (foldingFileSystem) CaseSensitivity() tspath.CaseSensitivity { return tspath.CaseInsensitive }
 
 // writing is an edit that writes text to the project's file name.
 func writing(name string, text string) func(test *testing.T, root string) string {
@@ -119,15 +142,34 @@ func withShared(files map[string]string) map[string]string {
 	return shared
 }
 
+// withPaths is fingerprintRowConfiguration mapping one more name, paths' first entry as JSON writes it.
+func withPaths(paths string) string {
+	return strings.Replace(fingerprintRowConfiguration, `"paths": { `, `"paths": { `+paths+`, `, 1)
+}
+
+// withoutFiles is fingerprintRowConfiguration leaving out the files pattern matches, so they are on disk and in no
+// program.
+func withoutFiles(pattern string) string {
+	return strings.Replace(fingerprintRowConfiguration, `"exclude": [`, `"exclude": ["`+pattern+`", `, 1)
+}
+
 // fingerprintRows are every row, each plugin's in a file of its own. A file whose finding carries a fix is never
 // cached, so where the rule offers one its rows go from no finding to one.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
+	adamicWideningFingerprintRows,
+	baseFingerprintRows,
 	nextFingerprintRows,
 	nexusCapabilityFingerprintRows,
 	nexusEntryFingerprintRows,
 	nexusFolderFingerprintRows,
+	nexusImportFingerprintRows,
+	nexusInstantFingerprintRows,
+	nexusLocalizationFingerprintRows,
 	nexusSchemaFingerprintRows,
+	nexusTestMaterialFingerprintRows,
+	nexusWorkerFingerprintRows,
+	reactCompilerFingerprintRows,
 	structureFingerprintRows,
 )
 
@@ -164,9 +206,11 @@ func TestAFingerprintedRuleRunsAgainWhenItsDataMoves(test *testing.T) {
 // none, requiring the judged file's findings to move and the two walks to agree.
 //
 // Three more things have to hold for that to say anything of the fingerprint. A walk over the cache before the edit
-// replays the rule everywhere, since a fingerprint that panics leaves its rule walked on every run, which agrees with
-// an uncached walk whatever the fingerprint leaves out. The judged file's bytes stay put, and so does its type
-// fingerprint, where the rule reads types: either moving runs the rule again with the program fingerprint unasked.
+// replays the rule everywhere, the judged file among them: a fingerprint that panics leaves its rule walked on every
+// run, and a file whose finding carries a fix is never recorded, and either agrees with an uncached walk whatever the
+// fingerprint leaves out. The judged file's bytes stay put. And its type fingerprint, where the rule reads types, does
+// as the row says: it stays put too, since its moving runs the rule again with the program fingerprint unasked, or, in
+// a row that says it moves, it moves.
 func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 	test.Helper()
 	root := filepath.Join(test.TempDir(), filepath.FromSlash(row.folder))
@@ -188,6 +232,10 @@ func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 			"replayed, so the fingerprint fails or differs between two walks of one tree",
 			unedited.result.FilesReplayed, unedited.result.DerivedRerun)
 	}
+	if !unedited.judgedReplayed {
+		test.Fatalf("with nothing edited, the judged file was walked again, so it holds no recorded finding for the "+
+			"edit to leave stale; its findings before are %v", judgedFindings(recorded.keys, row.judged))
+	}
 
 	moved := row.edit(test, root)
 	unmoved, readAgainError := os.ReadFile(filepath.Join(moved, judgedPath))
@@ -198,9 +246,17 @@ func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 	warm := walkFingerprintRow(test, entry, row, moved, true, carryFindings(test, recorded.cache, root, moved))
 	cold := walkFingerprintRow(test, entry, row, moved, false, nil)
 	readsTypes := entry.NeedsTypeChecker || entry.ProgramReads&rule.ReadsModuleResolution != 0
-	if readsTypes && recorded.judgedTypes != cold.judgedTypes {
+	typesMoved := recorded.judgedTypes != cold.judgedTypes
+	switch {
+	case row.movesTypes && !readsTypes:
+		test.Fatal("the row says the type fingerprint carries its edit, and the rule reads no types, so its key " +
+			"holds none")
+	case row.movesTypes && !typesMoved:
+		test.Fatal("the row says the edit moves the judged file's type fingerprint, and it held still")
+	case !row.movesTypes && readsTypes && typesMoved:
 		test.Fatal("the edit moved the judged file's type fingerprint, which runs the rule again whatever its " +
-			"program fingerprint holds; edit a file the judged one doesn't import, and declare nothing global in it")
+			"program fingerprint holds; edit a file the judged one doesn't import, and declare nothing global in it, " +
+			"or say the row movesTypes where the data is always in the judged file's own imports")
 	}
 
 	before, after := judgedFindings(recorded.keys, row.judged), judgedFindings(cold.keys, row.judged)
@@ -222,19 +278,22 @@ var fingerprintRowIdentity = program.CacheTableIdentity{
 	Platform:       "test/test",
 }
 
-// fingerprintRowWalk is one walk of a row's project: its findings, keyed by path from the root, its result, the judged
-// file's type fingerprint, and the cache it recorded, nil for a walk with none.
+// fingerprintRowWalk is one walk of a row's project: its findings and notes, keyed by path from the root, its result,
+// the judged file's type fingerprint and whether the cache answered for it, and the cache the walk recorded, nil for a
+// walk with none.
 type fingerprintRowWalk struct {
-	keys        []string
-	result      program.Result
-	judgedTypes [sha256.Size]byte
-	cache       *program.LintCache
+	keys           []string
+	result         program.Result
+	judgedTypes    [sha256.Size]byte
+	judgedReplayed bool
+	cache          *program.LintCache
 }
 
 // walkFingerprintRow walks the project at root with the row's rule alone, bound to its option as a config at root
-// writing it would bind it, and the workers the project's wrangler configs name, as a run hands them. When cached it
-// reads previous and returns what it recorded. The findings are keyed by their path from root, so a walk of a moved
-// project compares with one where it was.
+// writing it would bind it, and the workers the project's wrangler configs name and the folders its package.json gives
+// Base, as a run hands them. When cached it reads previous and returns what it recorded. The findings are keyed by
+// their path from root, so a walk of a moved project compares with one where it was, and each by its message and how
+// many fixes it carries, since an edit can move either alone. A rule's notes on a file are keyed beside them.
 func walkFingerprintRow(
 	test *testing.T,
 	entry rule.Entry,
@@ -244,9 +303,15 @@ func walkFingerprintRow(
 	previous *program.LintCache,
 ) fingerprintRowWalk {
 	test.Helper()
-	graph, buildError := program.Build(
-		program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root},
-	)
+	options := program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root}
+	// One checker walks the files in order, so whichever repository's file comes first asks for its fingerprint first.
+	if row.nested != "" {
+		options.Checkers = 1
+	}
+	if row.foldsCase {
+		options.FileSystem = foldingFileSystem{osvfs.FS()}
+	}
+	graph, buildError := program.Build(options)
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
@@ -259,16 +324,36 @@ func walkFingerprintRow(
 	if findWorkersError != nil {
 		test.Fatal(findWorkersError)
 	}
-	graph.RuleOptions = registry.OptionsAt(
-		rule.OptionsBase{ConfigurationDirectory: root, ProjectRoot: root, Workers: workers.Entries},
-	)
+	baseFolders := settings_file.ReadBaseFolders(root, graph.Program.Host().FS())
+	base := rule.OptionsBase{
+		ConfigurationDirectory: root,
+		ProjectRoot:            root,
+		Workers:                workers.Entries,
+		BaseModulesFolder:      baseFolders.Modules,
+		BaseWorkersFolder:      baseFolders.Workers,
+	}
+	graph.RuleOptions = registry.OptionsAt(base)
 	setting := settings.RuleSetting{Severity: settings.SeverityError}
 	if row.option != "" {
 		setting.Options = []json.RawMessage{json.RawMessage(row.option)}
 	}
-	graph.LintConfiguration = &settings.Configuration{Root: root, Rules: map[string]settings.RuleSetting{
-		entry.Name: setting,
-	}}
+	ruleSettings := map[string]settings.RuleSetting{entry.Name: setting}
+	for _, name := range row.alsoOn {
+		ruleSettings[name] = settings.RuleSetting{Severity: settings.SeverityError}
+	}
+	configuration := &settings.Configuration{Root: root, Rules: ruleSettings}
+	if row.nested != "" {
+		directory := filepath.Join(root, filepath.FromSlash(row.nested))
+		settingsFile := filepath.Join(directory, "Cohere.ts")
+		configuration.AttachNested([]settings.NestedRepository{{
+			Directory:     directory,
+			SettingsFile:  settingsFile,
+			Configuration: &settings.Configuration{Root: directory, Rules: ruleSettings},
+		}})
+		base.ConfigurationDirectory, base.ProjectKind = directory, project_kind.Library
+		graph.NestedRuleOptions = map[string]settings.OptionsRegistry{settingsFile: registry.OptionsAt(base)}
+	}
+	graph.LintConfiguration = configuration
 	var reuse *program.FindingsReuse
 	if cached {
 		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous,
@@ -282,20 +367,28 @@ func walkFingerprintRow(
 	keys := make([]string, 0, len(result.Diagnostics))
 	prefix := filepath.ToSlash(root) + "/"
 	for _, diagnostic := range result.Diagnostics {
-		keys = append(keys, fmt.Sprintf("%s|%s|%d-%d|%s|%s",
+		keys = append(keys, fmt.Sprintf("%s|%s|%d-%d|%s|%s|%d fixes",
 			strings.TrimPrefix(diagnostic.SourceFile.FileName().AsString(), prefix),
 			diagnostic.RuleName,
 			diagnostic.Range.Pos(),
 			diagnostic.Range.End(),
 			diagnostic.Message.Id,
 			diagnostic.Message.Description,
+			len(diagnostic.Fixes),
 		))
+	}
+	for _, fileName := range slices.Sorted(maps.Keys(result.Notes)) {
+		for _, note := range slices.Sorted(maps.Keys(result.Notes[fileName][entry.Name])) {
+			keys = append(keys, fmt.Sprintf("%s|%s|noted %s|%d", strings.TrimPrefix(fileName, prefix), entry.Name,
+				note, result.Notes[fileName][entry.Name][note]))
+		}
 	}
 	walked := fingerprintRowWalk{keys: keys, result: result}
 	types := graph.TypeFingerprints()
 	for _, sourceFile := range graph.ProjectFiles() {
 		if strings.TrimPrefix(sourceFile.FileName().AsString(), prefix) == row.judged {
 			walked.judgedTypes = types[sourceFile.PathKey()]
+			walked.judgedReplayed = result.ReplayedFiles[sourceFile.FileName().AsString()]
 		}
 	}
 	if cached {
@@ -323,7 +416,7 @@ func carryFindings(test *testing.T, cache *program.LintCache, from string, to st
 	return read.Findings
 }
 
-// judgedFindings are the findings among keys on the judged file.
+// judgedFindings are the findings and notes among keys on the judged file.
 func judgedFindings(keys []string, judged string) []string {
 	var found []string
 	for _, key := range keys {
