@@ -157,6 +157,7 @@ func withoutFiles(pattern string) string {
 // fingerprintRows are every row, each plugin's in a file of its own.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
+	adamicCopyFingerprintRows,
 	adamicWideningFingerprintRows,
 	baseFingerprintRows,
 	nextFingerprintRows,
