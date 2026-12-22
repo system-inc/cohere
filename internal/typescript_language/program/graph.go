@@ -690,6 +690,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	var mutex sync.Mutex
 	diagnostics := []rule.Diagnostic{}
 	filesReplayed, typeAwareRerun, shapeKeyedRerun, designSystemRerun, derivedRerun := 0, 0, 0, 0, 0
+	derivedRules := RuleReplays{}
 	filesOnForeignCheckers := 0
 	replayedFiles := map[string]bool{}
 
@@ -780,6 +781,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			localShapeKeyedRerun := 0
 			localDesignSystemRerun := 0
 			localDerivedRerun := 0
+			localDerivedRules := RuleReplays{}
 			localListening := make(map[string]int, len(rules))
 			localReporting := make(map[string]int, len(rules))
 			localOffered := make(map[string]int, len(rules))
@@ -942,6 +944,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						if !hits.derived && len(keys.derived) > 0 {
 							localDerivedRerun++
 						}
+						localDerivedRules = localDerivedRules.Plus(RuleReplays{
+							Replayed: len(hits.derivedReplays),
+							RanAgain: len(keys.derived) - len(hits.derivedReplays),
+						})
 						replayedNotes = replayEntry(
 							entry,
 							hits,
@@ -1222,6 +1228,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			shapeKeyedRerun += localShapeKeyedRerun
 			designSystemRerun += localDesignSystemRerun
 			derivedRerun += localDerivedRerun
+			derivedRules = derivedRules.Plus(localDerivedRules)
 			filesOnForeignCheckers += localForeign
 			for name, count := range dispatcher.unrunRuleReferences {
 				unrunRuleReferences[name] += count
@@ -1256,6 +1263,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		ShapeKeyedRerun:   shapeKeyedRerun,
 		DesignSystemRerun: designSystemRerun,
 		DerivedRerun:      derivedRerun,
+		DerivedRules:      derivedRules,
 
 		FilesOnForeignCheckers: filesOnForeignCheckers,
 		Notes:                  notes,

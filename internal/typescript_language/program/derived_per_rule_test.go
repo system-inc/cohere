@@ -81,6 +81,10 @@ func TestADerivedRuleWhoseDataMovedRunsAgainAlone(test *testing.T) {
 		test.Fatalf("nothing changed, and the rules ran on %d and %d files, want none", runsOf(redRuns),
 			runsOf(blueRuns))
 	}
+	if want := (program.RuleReplays{Replayed: 8}); warm.DerivedRules != want {
+		test.Errorf("nothing changed, and the walk counted %+v, want both rules replayed on all four files",
+			warm.DerivedRules)
+	}
 	requireAgrees("unchanged", warm)
 
 	edit("red.ts", "export {}; // red two\n")
@@ -96,6 +100,11 @@ func TestADerivedRuleWhoseDataMovedRunsAgainAlone(test *testing.T) {
 	if warm.DerivedRerun != 3 {
 		test.Errorf("the walk counted %d files running a derived rule again, want a.ts, b.ts and blue.ts",
 			warm.DerivedRerun)
+	}
+	// red.ts itself was walked, so neither of its rules is a replay or a second run of one.
+	if want := (program.RuleReplays{Replayed: 3, RanAgain: 3}); warm.DerivedRules != want {
+		test.Errorf("the walk counted %+v, want the blue rule replayed and the red one run again on three files each",
+			warm.DerivedRules)
 	}
 	requireAgrees("red.ts edited", warm)
 

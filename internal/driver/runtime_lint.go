@@ -359,6 +359,7 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 			baseShare.result.Coverage.FilesCrashed...)
 		merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed,
 			baseShare.result.Coverage.RulesCrashed...)
+		merged.result.DerivedRules = merged.result.DerivedRules.Plus(baseShare.result.DerivedRules)
 	}
 	// Copies, filled below, so the base walk's own maps are never written. Adamic stays nil when no walk measured
 	// readiness, which readinessOf reads as nothing measured.
@@ -415,6 +416,7 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 			walked.result.Coverage.FilesCrashed...)
 		merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed,
 			walked.result.Coverage.RulesCrashed...)
+		merged.result.DerivedRules = merged.result.DerivedRules.Plus(walked.result.DerivedRules)
 		for fileName := range walked.files {
 			lintedBy[fileName]++
 			walkedBy[fileName]++

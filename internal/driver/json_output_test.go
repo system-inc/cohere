@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 func TestJsonSummary(test *testing.T) {
@@ -99,11 +100,15 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*schema.Defs["finding"].Properties["suggestions"].Items.Properties["edits"].Items,
 			contract.Edit{},
 		},
-		"changedFile":            {schema.Defs["changedFile"], changedFileJson{}},
-		"programBuild":           {schema.Defs["programBuild"], programBuildJson{}},
-		"summary":                {summary, summaryJson{}},
-		"summary.phase":          {*summary.Properties["phases"].Items, phaseJson{}},
-		"summary.cache":          {summary.Properties["cache"], cacheUse{}},
+		"changedFile":   {schema.Defs["changedFile"], changedFileJson{}},
+		"programBuild":  {schema.Defs["programBuild"], programBuildJson{}},
+		"summary":       {summary, summaryJson{}},
+		"summary.phase": {*summary.Properties["phases"].Items, phaseJson{}},
+		"summary.cache": {summary.Properties["cache"], cacheUse{}},
+		"summary.cache.projectWideRules": {
+			summary.Properties["cache"].Properties["projectWideRules"],
+			program.RuleReplays{},
+		},
 		"summary.packageCache":   {summary.Properties["packageCache"], packageCacheUse{}},
 		"summary.placedPackages": {summary.Properties["placedPackages"], placedPackagesUse{}},
 		"summary.builds":         {*summary.Properties["builds"].Items, checkedBuild{}},

@@ -728,6 +728,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	// The --json summary's cache.filesReplayed said 0 on every run, since nothing set it, and read as a full
 	// check on runs that replayed 3,891 files (#547dhjz).
 	invocation.summary.Cache.FilesReplayed = report.Result.FilesReplayed
+	invocation.summary.Cache.ProjectWideRules = report.Result.DerivedRules
 	// An ignored file was handed to the walk and walked by no rule, so it is not checked: a plain ignore's is in
 	// no count, and one an entry keeping the type check matched is counted as types-only (#cxeq6jw).
 	invocation.summary.FilesChecked = coverage.FilesWalked - coverage.FilesIgnored - report.Result.FilesReplayed
