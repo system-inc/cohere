@@ -21,6 +21,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 )
@@ -51,8 +52,10 @@ import (
 // of, so a restored file of our own generator's would read as a third party's (#fbvjw2m). At 19, the project's store
 // keeps each executable identity's entries in a directory of its own, and export data and listings in directories
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
-// written before it a clean miss, whose files the store's sweep removes.
-const CacheFormatVersion = "go-language-cache-19"
+// written before it a clean miss, whose files the store's sweep removes. At 20, an analysis holds how many findings its
+// run made in each file beside the findings (storedAnalysis.Made, #p34jyy2), which an entry of 19 has none of, so every
+// finding restored from one would read as counted out and never in.
+const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.
@@ -171,11 +174,34 @@ type storedFile struct {
 // storedAnalysis is one analyzer on one package: its findings, as newFinding makes them before the dedupe and the
 // withholding, and the facts the package itself exported that an importer inherits. For a report analyzer (see
 // Options.Report), Report is its result, gob-encoded, where the others hold nothing.
+//
+// Made is how many findings the analysis made in each file, as its rule reported them rather than as Findings holds
+// them, sorted by file, so a finding lost before the entry was written, or while it was written, read or decoded, is
+// named by every run that restores it (madeFindings).
 type storedAnalysis struct {
 	Findings     []Finding
+	Made         []storedMade
 	ObjectFacts  []storedObjectFact
 	PackageFacts []storedFact
 	Report       []byte
+}
+
+// storedMade is how many findings one analysis made in one file. An entry holds them as a list, never a map, for
+// cacheEntry.Analyzers' reason.
+type storedMade struct {
+	File  string
+	Count int
+}
+
+// storedMadeOf is what tally counts, as an entry holds it: the findings an extra build took from the host's run counted
+// with those the rule made, since a run that restores the entry has them all from it. A package some body of which
+// stands is never stored (CacheSession.markStood), so none was replaced.
+func storedMadeOf(tally findings_account.Tally) []storedMade {
+	var made []storedMade
+	for _, file := range tally.Files() {
+		made = append(made, storedMade{File: file, Count: tally.Made[file] + tally.Taken[file]})
+	}
+	return made
 }
 
 // storedSlotAnalysis is one analyzer's analysis as an entry holds it, under the analyzer's slot.
@@ -287,6 +313,7 @@ type encodedEntry struct {
 // restoredAnalysis is a storedAnalysis decoded.
 type restoredAnalysis struct {
 	findings     []Finding
+	made         []storedMade
 	objectFacts  []pathFact
 	packageFacts []analysis.Fact
 
@@ -364,6 +391,9 @@ func encodeEntry(
 					stored.Findings = append(stored.Findings, newFinding(actionRule, action.Package.Fset, diagnostic))
 				}
 			}
+		}
+		if _, isRule := ruleOf[action.Analyzer]; isRule {
+			stored.Made = storedMadeOf(action.Tally())
 		}
 		if known.reports[action.Analyzer] {
 			var report bytes.Buffer
@@ -726,7 +756,7 @@ func decodeAnalysis(
 	analyzer *analysis.Analyzer,
 	stored storedAnalysis,
 ) (restoredAnalysis, error) {
-	restored := restoredAnalysis{findings: stored.Findings}
+	restored := restoredAnalysis{findings: stored.Findings, made: stored.Made}
 	if known.reports[analyzer] {
 		report, reportError := decodeReport(analyzer, stored.Report)
 		if reportError != nil {

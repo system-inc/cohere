@@ -219,10 +219,10 @@ func StandingFiles(
 // of a file the rule is confined on (StandingFiles), doc comment included, which the host's findings there replace
 // (ReportStanding). A rule confined on a file still hears each standing declaration's header, and its FileExit and
 // PackageExit may report anywhere, so what it finds from there inside a span would otherwise be reported twice, once
-// as its own and once as the host's. A rule confined on no file keeps every finding, at the cost of reading confined's
-// length.
+// as its own and once as the host's. Each one dropped is counted as replaced (findings_account.ReplacedByHost). A rule
+// confined on no file keeps every finding, at the cost of reading confined's length.
 func OutsideStanding(
-	fileSet *token.FileSet,
+	pass *analysis.Pass,
 	confined map[*token.File][]StandingSpan,
 	diagnostics []analysis.Diagnostic,
 ) []analysis.Diagnostic {
@@ -232,8 +232,9 @@ func OutsideStanding(
 	outside := make([]analysis.Diagnostic, 0, len(diagnostics))
 	for _, diagnostic := range diagnostics {
 		// A finding with no position is in no file, and no span.
-		if tokenFile := fileSet.File(diagnostic.Pos); tokenFile != nil &&
+		if tokenFile := pass.Fset.File(diagnostic.Pos); tokenFile != nil &&
 			inStandingSpan(confined[tokenFile], diagnostic.Pos) {
+			reportingOf(pass).Tallies.Replaced(pass.Analyzer, tokenFile.Name())
 			continue
 		}
 		outside = append(outside, diagnostic)
@@ -256,7 +257,7 @@ func ReportStanding(
 	}
 	reported := make(map[*token.File]int, len(confined))
 	for _, diagnostic := range diagnostics {
-		pass.Report(diagnostic)
+		replayTaken(pass, diagnostic)
 		reported[pass.Fset.File(diagnostic.Pos)]++
 	}
 	standing, stands := pass.ResultOf[Standing].(StandingBodies)

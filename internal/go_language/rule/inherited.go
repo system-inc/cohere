@@ -147,7 +147,7 @@ func ReportInherited(
 ) {
 	reported := make(map[*token.File]int, len(inherited))
 	for _, diagnostic := range diagnostics {
-		pass.Report(diagnostic)
+		replayTaken(pass, diagnostic)
 		reported[pass.Fset.File(diagnostic.Pos)]++
 	}
 	inheritance, inherits := pass.ResultOf[Inherited].(Inheritance)
