@@ -50,11 +50,12 @@ type reportedEnvironment struct {
 }
 
 // collectInputs is what a load read: every file of every package in the graph, the standard library's and the module
-// cache's included; the census, which the load reads for build constraints; every module's go.mod and each module
-// root's go.sum and vendor/modules.txt; the go.work in use and its go.work.sum, or, with none in use, a go.work above
-// each module root as absent; `PATH`'s go executable, and the go, `VERSION` and go.env of the toolchain that ran; the
-// go env file; a go.mod or overlay `GOFLAGS` names; and the directories Inputs.Directories says. A path that could not
-// be read about is still named, so the driver, which cannot read it either, counts it as moved.
+// cache's included; the census, which the load reads for build constraints; every listed module's go.mod and each
+// module root's go.sum and vendor/modules.txt; the files go chose the modules' versions by, whether or not a package of
+// theirs is listed, the go.work in use and a go.mod `GOFLAGS` names among them (readModuleGraph), or, with no go.work
+// in use, one above each module root as absent; `PATH`'s go executable, and the go, `VERSION` and go.env of the
+// toolchain that ran; the go env file; an overlay `GOFLAGS` names; and the directories Inputs.Directories says. A path
+// that could not be read about is still named, so the driver, which cannot read it either, counts it as moved.
 //
 // A file in the build cache is never named: go writes it during the run (a translated cgo file), so its time is
 // always past the driver's clock, and its bytes follow from the source files and settings named already. Each
@@ -87,7 +88,7 @@ func collectInputs(
 				}
 			}
 		}
-		set.addModule(visited.Module, moduleRoots, localReplacements)
+		set.addModule(workspace, visited.Module, moduleRoots, localReplacements)
 	})
 	for _, file := range census {
 		set.files[filepath.Clean(file)] = true
@@ -110,8 +111,11 @@ func collectInputs(
 	if reported.moduleFile != "" && reported.moduleFile != os.DevNull {
 		moduleRoots[filepath.Dir(filepath.Clean(reported.moduleFile))] = true
 	}
-	set.addWorkspaceFile(workspace, reported.workspaceFile, moduleRoots)
-	set.addGoFlagFiles(workspace, reported.goFlags)
+	set.addModuleGraph(workspace, reported, moduleRoots)
+	set.addAbsentWorkspaceFiles(workspace, reported.workspaceFile, moduleRoots)
+	if overlay := goFlagFile(workspace, reported.goFlags, "overlay"); overlay != "" {
+		set.addFileOrAbsent(overlay)
+	}
 
 	for _, root := range slices.Sorted(maps.Keys(moduleRoots)) {
 		set.files[filepath.Join(root, "go.mod")] = true

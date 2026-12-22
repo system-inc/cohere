@@ -1,7 +1,9 @@
 package load
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/gob"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -69,7 +71,8 @@ func writeListing(root string, files map[string]string) error {
 }
 
 // loadSummary is what a load of directory under environment says of its packages and diagnostics, one line each,
-// sorted, so two loads compare.
+// sorted, so two loads compare. Each import is said with the directory it was read from, which a replace or another
+// version of its module moves while its name stays.
 func loadSummary(test *testing.T, directory string, environment []string, listings ListingStore) ([]string, bool) {
 	test.Helper()
 	loaded, loadError := PackagesCached(directory, []string{"./..."}, environment, nil, Caching{Listings: listings})
@@ -80,7 +83,7 @@ func loadSummary(test *testing.T, directory string, environment []string, listin
 	for _, loadedPackage := range loaded.Packages {
 		imports := make([]string, 0, len(loadedPackage.Imports))
 		for path, imported := range loadedPackage.Imports {
-			imports = append(imports, path+"="+imported.ID)
+			imports = append(imports, path+"="+imported.ID+" in "+imported.Dir)
 		}
 		slices.Sort(imports)
 		summary = append(summary, fmt.Sprintf("%s files %v others %v embeds %v ignored %v imports %v", loadedPackage.ID,
@@ -110,7 +113,7 @@ type listingEdit struct {
 	name string
 
 	// before are files written over listingFiles before the first load, for an edit to a file the project does not have
-	// otherwise, and links are symbolic links made then, each by its path to the path it leads to.
+	// otherwise, go.work among them, and links are symbolic links made then, each by its path to the path it leads to.
 	before map[string]string
 	links  map[string]string
 
@@ -121,6 +124,10 @@ type listingEdit struct {
 
 	// workspace has the project load through a go.work that uses it, rather than with `GOWORK=off`.
 	workspace bool
+
+	// everyLoad is added to every load's environment, the edited one's too, so it never moves: `{root}` in it is the
+	// directory holding the project.
+	everyLoad []string
 
 	// environment is added to the edited load's, as another target.
 	environment []string
@@ -236,13 +243,96 @@ var listingEdits = []listingEdit{
 		links:  map[string]string{"project/user/more.go": "shared/more.go"},
 		files:  map[string]string{"shared/more.go": "package user\n"},
 	},
+	// Go builds a workspace against the highest version any of its modules requires, so a module `./...` lists no
+	// package of, as a tools module whose one file is behind a tag, still decides which directory dep is read from.
+	{
+		name:      "the version a workspace module with no listed package requires",
+		workspace: true,
+		before:    listingToolsWorkspace("v1.2.0"),
+		files: map[string]string{
+			"project/tools/go.mod": listingToolsWorkspace("v1.3.0")["project/tools/go.mod"],
+		},
+	},
+	// The same choice made by a module that is no part of the workspace: `project` requires `middle`, no listed package
+	// imports it, and what its go.mod requires of dep still counts.
+	{
+		name:      "the version a replaced module with no listed package requires",
+		workspace: true,
+		before:    listingMiddleWorkspace("v1.2.0"),
+		files:     map[string]string{"middle/go.mod": listingMiddleWorkspace("v1.3.0")["middle/go.mod"]},
+	},
+	// `-modfile` and `GOWORK` each name a file go reads in place of the workspace's own. The name is in the listing's
+	// key and never moves here, so only the file's bytes say the answer did.
+	{
+		name:      "a replace changed in the file -modfile names",
+		everyLoad: []string{"GOFLAGS=" + listingFlags + " -modfile=other.mod"},
+		before: map[string]string{
+			"project/other.mod": listingFiles["project/go.mod"],
+			"moved/go.mod":      listingFiles["outside/go.mod"],
+			"moved/lib/lib.go":  listingFiles["outside/lib/lib.go"],
+		},
+		files: map[string]string{
+			"project/other.mod": strings.Replace(listingFiles["project/go.mod"], "../outside", "../moved", 1),
+		},
+	},
+	{
+		name:      "a replace changed in the go.work GOWORK names elsewhere",
+		everyLoad: []string{"GOWORK={root}/elsewhere/go.work"},
+		before: map[string]string{
+			"elsewhere/go.work": "go 1.24\n\nuse ../project\n",
+			"moved/go.mod":      listingFiles["outside/go.mod"],
+			"moved/lib/lib.go":  listingFiles["outside/lib/lib.go"],
+		},
+		files: map[string]string{
+			"elsewhere/go.work": "go 1.24\n\nuse ../project\n\nreplace example.com/outside => ../moved\n",
+		},
+	},
+}
+
+// listingVersions replace dep's two versions by a directory each, so which one go chose shows in the listing as the
+// directory dep's file is in, and nothing is asked of a network.
+const listingVersions = "\nreplace (\n\texample.com/dep v1.2.0 => ../dep12\n\texample.com/dep v1.3.0 => ../dep13\n)\n"
+
+// listingDependencies are dep's two versions, and the project requiring the older with a package that calls it.
+func listingDependencies(goWork string, projectRequires string) map[string]string {
+	return map[string]string{
+		"dep12/go.mod": "module example.com/dep\n\ngo 1.24\n",
+		"dep12/dep.go": "package dep\n\n// Old is one.\nfunc Old() int { return 1 }\n",
+		"dep13/go.mod": "module example.com/dep\n\ngo 1.24\n",
+		"dep13/dep.go": "package dep\n\n// Old is one.\nfunc Old() int { return 1 }\n",
+		"project/go.mod": listingFiles["project/go.mod"] + "\nrequire example.com/dep v1.2.0\n" +
+			projectRequires,
+		"project/go.work": goWork + listingVersions,
+		"project/caller/caller.go": "package caller\n\nimport \"example.com/dep\"\n\n// Call calls Old.\n" +
+			"func Call() int { return dep.Old() }\n",
+	}
+}
+
+// listingToolsWorkspace is a workspace of the project and a tools module that requires dep at version and holds one
+// file, behind a build tag no load sets.
+func listingToolsWorkspace(version string) map[string]string {
+	files := listingDependencies("go 1.24\n\nuse (\n\t.\n\t./tools\n)\n", "")
+	files["project/tools/go.mod"] = "module example.com/tools\n\ngo 1.24\n\nrequire example.com/dep " + version + "\n"
+	files["project/tools/tools.go"] = "//go:build tools\n\npackage tools\n\nimport _ \"example.com/dep\"\n"
+	return files
+}
+
+// listingMiddleWorkspace is a workspace of the project alone, which requires middle, a module beside it that requires
+// dep at version and holds a package nothing imports.
+func listingMiddleWorkspace(version string) map[string]string {
+	files := listingDependencies("go 1.24\n\nuse .\n",
+		"\nrequire example.com/middle v0.0.0\n\nreplace example.com/middle => ../middle\n")
+	files["middle/go.mod"] = "module example.com/middle\n\ngo 1.24\n\nrequire example.com/dep " + version + "\n"
+	files["middle/middle.go"] = "package middle\n\nimport _ \"example.com/dep\"\n"
+	return files
 }
 
 // go list's answer is kept until something it reads moves. An edit below a file's imports keeps it; each kind of
 // edit go list reads asks it again: an import, a build constraint, a Go or assembly file added or removed, a package
 // added or renamed, a new file an embed matches, a replace changed or a file added in the module it names outside the
-// project, the module's go version, a go.work use, another target, or the build line of an assembly file or of a file a
-// link leads to. Either way the load is the one a load without a kept answer gives, and an edit that must ask again is
+// project, the module's go version, a go.work use, another target, the build line of an assembly file or of a file a
+// link leads to, a version required by a module no listed package is in, or an edit to the file `-modfile` or `GOWORK`
+// names. Either way the load is the one a load without a kept answer gives, and an edit that must ask again is
 // one that moves that load.
 func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 	test.Parallel()
@@ -263,6 +353,9 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 				environment = []string{"GOFLAGS=" + listingFlags}
 			}
 			writeListingFiles(test, root, edit.before)
+			for _, variable := range edit.everyLoad {
+				environment = append(environment, strings.ReplaceAll(variable, "{root}", root))
+			}
 			for link, target := range edit.links {
 				temporary_links.Make(test, filepath.Join(root, filepath.FromSlash(target)),
 					filepath.Join(root, filepath.FromSlash(link)))
@@ -301,6 +394,63 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 					strings.Join(fresh, "\n"))
 			}
 		})
+	}
+}
+
+// A listing an earlier cohere kept, naming the module files of listed packages alone, is never read: it is checked
+// against the files it names, so the version a tools module requires could move under it and it would still answer.
+func TestAListingKeptNamingFewerModuleFilesIsNeverRead(test *testing.T) {
+	test.Parallel()
+
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatalf("resolving the temporary directory: %v", resolveError)
+	}
+	writeListingFiles(test, root, listingFiles)
+	writeListingFiles(test, root, listingToolsWorkspace("v1.2.0"))
+	project := filepath.Join(root, "project")
+	environment := []string{"GOFLAGS=" + listingFlags}
+	listings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
+	loadSummary(test, project, environment, listings)
+
+	goEnvironment := goEnvironmentOf(test, project, environment)
+	key := listingKey(goEnvironment, []string{"./..."})
+	contents, stored := listings.KeptListing(key)
+	if !stored {
+		test.Fatal("the load kept no listing under the key this test makes")
+	}
+	var kept keptListing
+	if decodeError := gob.NewDecoder(bytes.NewReader(contents)).Decode(&kept); decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	tools := filepath.Join(project, "tools", "go.mod")
+	if !slices.Contains(kept.ModuleFiles, tools) {
+		test.Fatalf("the listing names no %s among %q, so leaving it out proves nothing", tools, kept.ModuleFiles)
+	}
+	kept.ModuleFiles = slices.DeleteFunc(kept.ModuleFiles, func(file string) bool { return file == tools })
+	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, nil, nil)
+	if !certain {
+		test.Fatal("the shorter listing's fingerprint is a doubt")
+	}
+	kept.Fingerprint = fingerprint
+	var encoded bytes.Buffer
+	if encodeError := gob.NewEncoder(&encoded).Encode(kept); encodeError != nil {
+		test.Fatal(encodeError)
+	}
+	earlier := &listingMap{listings: map[[sha256.Size]byte][]byte{
+		listingKeyUnder("go-language-listing-2", goEnvironment, []string{"./..."}): encoded.Bytes(),
+	}}
+
+	writeListingFiles(test, root, map[string]string{
+		"project/tools/go.mod": listingToolsWorkspace("v1.3.0")["project/tools/go.mod"],
+	})
+	edited, wasKept := loadSummary(test, project, environment, earlier)
+	if wasKept {
+		test.Error("a listing naming no tools/go.mod answered after that file moved")
+	}
+	if fresh, _ := loadSummary(test, project, environment, nil); !slices.Equal(edited, fresh) {
+		test.Errorf("after the edit\n%s\nwithout a kept answer\n%s", strings.Join(edited, "\n"),
+			strings.Join(fresh, "\n"))
 	}
 }
 
@@ -417,8 +567,9 @@ func TestOnlyWhatCannotMoveIsLeftOutOfTheListing(test *testing.T) {
 		{ImportPath: "moduled", Directory: filepath.Join(toolchainRoot, "moduled"),
 			Module: &packages.Module{Path: "moduled"}},
 	}
-	kept, keepable := keepListing(filepath.Join(root, "workspace"), moduleCache, toolchainRoot, listed, nil,
-		nil)
+	goEnvironment := &GoEnvironment{workspace: filepath.Join(root, "workspace"),
+		answer: map[string]string{"GOMODCACHE": moduleCache, "GOROOT": toolchainRoot}}
+	kept, keepable := keepListing(goEnvironment, listed, nil, nil)
 	if !keepable {
 		test.Fatalf("want a listing without errors kept")
 	}
@@ -427,14 +578,7 @@ func TestOnlyWhatCannotMoveIsLeftOutOfTheListing(test *testing.T) {
 		test.Fatalf("want only what can move read, %q, got %q", want, kept.Directories)
 	}
 	listed.packages[0].Error = &listedError{Message: "cannot find module"}
-	if _, keepable := keepListing(
-		filepath.Join(root, "workspace"),
-		moduleCache,
-		toolchainRoot,
-		listed,
-		nil,
-		nil,
-	); keepable {
+	if _, keepable := keepListing(goEnvironment, listed, nil, nil); keepable {
 		test.Fatalf("want a listing with an error never kept")
 	}
 }
