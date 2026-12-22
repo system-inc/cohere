@@ -56,6 +56,8 @@ func readingGraph(test *testing.T) *program.Graph {
 
 // readingRule asks for reads from every file asks names, and records in record any answer that came before the read
 // was whole. observe is called for each file read.
+//
+// Mutates: record gains every read and every answer, as the walk makes them
 func readingRule(
 	graph *program.Graph,
 	record *readingRecord,
