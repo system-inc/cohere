@@ -22,12 +22,13 @@ type prototypeMemberLoss struct {
 
 // prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its checker and program, each
 // accessor class's instance type at its constraints, each class and source type's assignability, each function's
-// plainness, each declaration's references, each function's rendering and each record's reads, all kept for the
-// file, and the declarations and functions plainOrigin is judging further out. A declaration is added while its value
-// is judged and taken back out after, so only a true cycle ends as unproven.
+// plainness, each declaration's references, each function's rendering, each record's reads and each type's name, all
+// kept for the file, and the declarations and functions plainOrigin is judging further out. A declaration is added
+// while its value is judged and taken back out after, so only a true cycle ends as unproven.
 type prototypeMemberCopies struct {
 	typeChecker *checker.Checker
 	program     rule.Program
+	names       *flowTypeNames
 	instances   map[*ast.Node]*checker.Type
 	assignable  map[[2]any]bool
 	plain       map[*ast.Node]bool
@@ -45,6 +46,7 @@ func newPrototypeMemberCopies(typeChecker *checker.Checker, program rule.Program
 	copies := &prototypeMemberCopies{
 		typeChecker: typeChecker,
 		program:     program,
+		names:       newFlowTypeNames(typeChecker, program),
 		instances:   map[*ast.Node]*checker.Type{},
 		assignable:  map[[2]any]bool{},
 		plain:       map[*ast.Node]bool{},
@@ -211,8 +213,10 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 // accessorClassAdmitted names the first class holding an accessor called name whose value can reach part and whose
 // instance type, at its type parameters' constraints, is assignable to it, and "" when no class is (step 2 of the
 // rulings). A program's class reaches part only by a road the program writes (flowAdmissions); a package's, or the
-// default library's, also when its package can name part (packageReach). A class the checker gives no instance
-// type can't be decided, and is taken as admitted, failing closed.
+// default library's, also when its package can name part (packageReach). A free type parameter in part stands for
+// whatever a caller fills it with, so it is judged as `any`: a `Box<V>` admits a class a Box<number> does. A class the
+// checker gives no instance type, and a part still generic past that, can't be decided, and is taken as admitted,
+// failing closed.
 func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, name string) string {
 	if copies.byName == nil {
 		copies.byName = accessorClassesOf(copies.program, copies.typeChecker)
@@ -229,9 +233,9 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 		}
 		copies.flow = flowAdmissionsOf(copies.program, copies.typeChecker, classes)
 	}
-	keys := flowTypeKeys(copies.typeChecker, copies.program, part)
+	keys := copies.names.keysOf(part)
 	for _, class := range copies.byName[name] {
-		if !copies.flow.admits(class, keys) && !copies.packages.namesType(class, part) {
+		if !copies.flow.admits(class, keys, copies.packages) && !copies.packages.namesType(class, part) {
 			continue
 		}
 		instance, known := copies.instances[class]
@@ -245,7 +249,8 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 		key := [2]any{class, part}
 		assignable, asked := copies.assignable[key]
 		if !asked {
-			assignable = copies.typeChecker.IsTypeAssignableTo(instance, part)
+			filled, settled := copies.names.filledIn(part)
+			assignable = !settled || copies.typeChecker.IsTypeAssignableTo(instance, filled)
 			copies.assignable[key] = assignable
 		}
 		if assignable {
