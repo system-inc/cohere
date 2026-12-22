@@ -107,3 +107,23 @@ func memberReturnTypes(typeChecker *checker.Checker, owner *checker.Type, member
 	}
 	return returnTypes
 }
+
+// chainedReturnTypes are the types a call of next may return on what a call of owner's member returns, as
+// `Clock.instant().toDate()` is written, and none where any of member's signatures returns a type with no next that can
+// be called.
+func chainedReturnTypes(
+	typeChecker *checker.Checker,
+	owner *checker.Type,
+	member string,
+	next string,
+) []*checker.Type {
+	chainedTypes := []*checker.Type{}
+	for _, returnType := range memberReturnTypes(typeChecker, owner, member) {
+		nextTypes := memberReturnTypes(typeChecker, returnType, next)
+		if len(nextTypes) == 0 {
+			return nil
+		}
+		chainedTypes = append(chainedTypes, nextTypes...)
+	}
+	return chainedTypes
+}

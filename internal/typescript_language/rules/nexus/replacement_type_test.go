@@ -115,36 +115,52 @@ func TestCorrectnessRequireInstantSuggestsWhatChangesTheType(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireInstantFixesANumberForANumber: `Date.parse` answers a number, and so does the member its
-// rewrite calls where Instant has one, so the rewrite is a fix in a test as in source, though the makers beside it
-// return an instant. The class has no such member of its own, so there the finding stands alone.
+// TestCorrectnessRequireInstantFixesANumberForANumber: `Date.parse` returns a number, and so does the member its
+// rewrite calls, on Instant where it is an object of functions and on the instant itself where it is a class, so the
+// rewrite is a fix in a test as in source, though the makers beside it return an instant.
 func TestCorrectnessRequireInstantFixesANumberForANumber(test *testing.T) {
 	test.Parallel()
 	source := "export const madeAt = Date.parse('2026-01-16T09:00:00Z');\n"
-	want := instantImport + "export const madeAt = " +
-		"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'));\n"
-	for _, subject := range []string{instantSubject, instantTestSubject} {
-		files := instantProgram(instantFunctionsReturning("InstantType", "number"), subject, source)
-		result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, subject)
-		rule_testing.ExpectFindings(test, result, "instant")
-		rule_testing.ExpectFixedSource(test, result, want)
-		if len(result.Diagnostics[0].Suggestions) != 0 {
-			test.Fatalf("a fix is suggested too: %+v", result.Diagnostics[0].Suggestions)
+	for _, shape := range []struct {
+		instant string
+		call    string
+	}{
+		{instantFunctionsReturning("InstantType", "number"),
+			"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'))"},
+		{instantStaticMakersFixture,
+			"Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z').toMillisecondsSinceUnixEpoch()"},
+	} {
+		want := instantImport + "export const madeAt = " + shape.call + ";\n"
+		for _, subject := range []string{instantSubject, instantTestSubject} {
+			files := instantProgram(shape.instant, subject, source)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, subject)
+			rule_testing.ExpectFindings(test, result, "instant")
+			rule_testing.ExpectFixedSource(test, result, want)
+			if len(result.Diagnostics[0].Suggestions) != 0 {
+				test.Fatalf("a fix is suggested too: %+v", result.Diagnostics[0].Suggestions)
+			}
+			if fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, subject); fixed != want {
+				test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
+			}
+			expectFixedProgramTypeChecks(test, files, subject, want)
 		}
-		if fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, subject); fixed != want {
-			test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
-		}
-		expectFixedProgramTypeChecks(test, files, subject, want)
+	}
+}
 
-		onTheClass := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant,
-			instantProgram(instantStaticMakersFixture, subject, source), subject)
-		rule_testing.ExpectFindings(test, onTheClass, "instant")
-		if found := onTheClass.Diagnostics[0]; len(found.Fixes) != 0 || len(found.Suggestions) != 0 {
-			test.Fatalf("a call the class doesn't have is written: %+v", found)
-		}
-		if onTheClass.Notes["no fix: Instant has no toMillisecondsSinceUnixEpoch"] != 1 {
-			test.Fatalf("want the note naming the missing member, got %v", onTheClass.Notes)
-		}
+// TestCorrectnessRequireInstantSuggestsAChainOfAnotherType: a `Date.parse` rewritten through the class is judged by
+// what the whole chain returns, never by the maker's own type, so an instant whose milliseconds aren't a plain number
+// has a suggestion that names the chain and both types.
+func TestCorrectnessRequireInstantSuggestsAChainOfAnotherType(test *testing.T) {
+	test.Parallel()
+	for _, milliseconds := range []string{"bigint", "any", "number | undefined"} {
+		instant := strings.Replace(instantStaticMakersFixture, "toMillisecondsSinceUnixEpoch(): number",
+			"toMillisecondsSinceUnixEpoch(): "+milliseconds, 1)
+		suggestion, _ := expectSuggestedAlone(test, instantProgram(instant, instantSubject,
+			"export const madeAt = Date.parse('2026-01-16T09:00:00Z');\n"), instantSubject)
+		expectMessage(test, suggestion.Message.Description, []string{
+			"Write `Instant.fromRfc3339DateTime(...).toMillisecondsSinceUnixEpoch` here.",
+			"The value becomes `" + milliseconds + "` where it was `number`",
+		}, nil)
 	}
 }
 

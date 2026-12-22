@@ -3,7 +3,7 @@
         "TypeScript": "nexus/correctness-no-unitless-instant-number"
     },
     "phrases": {
-        "units": "A number leaves an instant through a member that names its unit: `Instant.toMillisecondsSinceUnixEpoch(instant)` or `Instant.toSecondsSinceUnixEpoch(instant)` from '{{module}}'."
+        "units": "A number leaves an instant through a member that names its unit: {{members}} from '{{module}}'."
     },
     "messages": {
         "unitlessNumber": {
@@ -11,6 +11,9 @@
         },
         "instantArithmetic": {
             "text": "`{{operator}}` takes an `InstantType` as the raw number it holds, nanoseconds only Instant reads, so what it answers is in a unit nothing at this line names. <<units>>"
+        },
+        "instantNotANumber": {
+            "text": "{{read}} takes an `Instant` as a number, and it turns into NaN, since an `Instant` holds its moment privately and names no number of its own. <<units>>"
         }
     }
 }
