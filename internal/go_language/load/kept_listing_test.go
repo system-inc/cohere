@@ -144,6 +144,9 @@ type listingEdit struct {
 // names some never keeps an answer across.
 const listingFlags = "-buildvcs=false -trimpath"
 
+// listingLeveled is a Go file only a build for power10 holds.
+const listingLeveled = "//go:build ppc64le.power10\n\npackage user\n"
+
 // listingFrame is an assembly file of one function.
 const listingFrame = "TEXT ·Frame(SB), 0, $0\n\tRET\n"
 
@@ -215,6 +218,23 @@ var listingEdits = []listingEdit{
 	{
 		name:        "another build tag",
 		environment: []string{"GOFLAGS=" + listingFlags + " -tags=probe"},
+	},
+	// An architecture's level is a build tag, which go reads from the process alone: go env answers the go env file's
+	// level whether the process sets it or not, and only the process's own builds the file.
+	{
+		name:        "another architecture level",
+		everyLoad:   []string{"GOOS=linux", "GOARCH=ppc64le"},
+		before:      map[string]string{"project/user/ten.go": listingLeveled},
+		environment: []string{"GOPPC64=power10"},
+	},
+	{
+		name:      "an architecture level the go env file names too",
+		everyLoad: []string{"GOOS=linux", "GOARCH=ppc64le", "GOENV={root}/env"},
+		before: map[string]string{
+			"env":                 "GOPPC64=power10\n",
+			"project/user/ten.go": listingLeveled,
+		},
+		environment: []string{"GOPPC64=power10"},
 	},
 	// go/build reads the build line of an assembly file as it reads a Go file's, and it alone decides whether the file
 	// is among the package's other files or its ignored ones. Nothing below the file's leading comments moves the
@@ -330,10 +350,10 @@ func listingMiddleWorkspace(version string) map[string]string {
 // go list's answer is kept until something it reads moves. An edit below a file's imports keeps it; each kind of
 // edit go list reads asks it again: an import, a build constraint, a Go or assembly file added or removed, a package
 // added or renamed, a new file an embed matches, a replace changed or a file added in the module it names outside the
-// project, the module's go version, a go.work use, another target, the build line of an assembly file or of a file a
-// link leads to, a version required by a module no listed package is in, or an edit to the file `-modfile` or `GOWORK`
-// names. Either way the load is the one a load without a kept answer gives, and an edit that must ask again is
-// one that moves that load.
+// project, the module's go version, a go.work use, another target or architecture level, the build line of an assembly
+// file or of a file a link leads to, a version required by a module no listed package is in, or an edit to the file
+// `-modfile` or `GOWORK` names. Either way the load is the one a load without a kept answer gives, and an edit that
+// must ask again is one that moves that load.
 func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 	test.Parallel()
 
