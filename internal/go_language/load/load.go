@@ -34,6 +34,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/timeline"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 )
@@ -154,6 +155,11 @@ type Loaded struct {
 	// Rewritten is the bytes the load parsed each cgo output from whose `//line` directives it rewrote, which a
 	// reader of a file's source reads in place of the disk's (see Rewritten).
 	Rewritten *Rewritten
+
+	// Translations are the files that import "C" whose translations by the cgo tool the packages' syntax is, at the
+	// positions of the files as written, with where the tool's edits are and which files kept the tool's positions
+	// (see parseTranslation).
+	Translations *cgo_translation.Translations
 
 	// FolderPackages is whether the package each external test package tests has files in this build, by the external
 	// test package's ID, read from the listing (see FolderPackages).
@@ -710,6 +716,7 @@ func fromSource(
 			Bodiless:       typeChecker.bodiless,
 			WalkSlots:      &WalkSlots{slots: typeChecker.slots},
 			Rewritten:      typeChecker.rewritten,
+			Translations:   typeChecker.translations,
 			FolderPackages: built.folderPackages,
 			nodes:          nodes,
 			ended:          ended,
@@ -773,6 +780,7 @@ func fromSource(
 		ReadsRecorded:                     len(typeChecker.reads),
 		WalkSlots:                         &WalkSlots{slots: typeChecker.slots},
 		Rewritten:                         typeChecker.rewritten,
+		Translations:                      typeChecker.translations,
 		FolderPackages:                    built.folderPackages,
 		testFunctions:                     typeChecker.testFunctions,
 	}, nil

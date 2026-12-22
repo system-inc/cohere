@@ -322,7 +322,7 @@ func (pipeline *pipeline) lint(loaded *load.Loaded) lintPass {
 	return pipeline.lintPackages(analyzed, loaded.Rewritten,
 		func(each *packages.Package) []string { return loaded.Withheld[each].Declarations },
 		check.Options{Withheld: loaded.Withheld, Bodiless: loaded.Bodiless, Reads: loaded.Reads,
-			WalkSlots: loaded.WalkSlots, FolderPackages: loaded.FolderPackages})
+			WalkSlots: loaded.WalkSlots, FolderPackages: loaded.FolderPackages, Translations: loaded.Translations})
 }
 
 // lintPackages is lint over the packages to analyze, with what the load gives the run in options: its Withheld once
@@ -345,6 +345,7 @@ func (pipeline *pipeline) lintPackages(
 	options.Cache = session
 	// A generated file our own generator writes is judged, and one another party's tool writes withheld (#fbvjw2m).
 	options.Root = pipeline.described.workspace.Root
+	options.DiskReads = pipeline.described.diskReads
 	// The host's run keeps its packages' entries for the extra builds to restore from, only when there are any.
 	options.KeepForBuilds = session != nil && options.Reads != nil && pipeline.keepsForBuilds()
 	options.Pool = pipeline.workPool()

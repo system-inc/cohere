@@ -259,6 +259,9 @@ type contractInputsRecord struct {
 	Files       []string `json:"files"`
 	Directories []string `json:"directories"`
 	Absent      []string `json:"absent"`
+	// Probed is each directory the child only asked about, held to being the same directory still, whatever is in it.
+	// Absent from a record of a child that names none, Swift's among them.
+	Probed []string `json:"probed"`
 	// TrackedIgnored is each git index among Files the child read only for what it decides of a walk, which the run
 	// cache keys on that rather than on the index's bytes (#m1daxxk). Absent from a record of a child before it.
 	TrackedIgnored []contractTrackedIgnored `json:"trackedIgnored"`
@@ -1471,7 +1474,7 @@ func (run *contractRun) acceptInputs(record *contractInputsRecord) error {
 	if len(record.Files) == 0 {
 		return fmt.Errorf("an inputs record naming no file, and a check run reads at least its project's definition")
 	}
-	for _, paths := range [][]string{record.Files, record.Directories, record.Absent} {
+	for _, paths := range [][]string{record.Files, record.Directories, record.Probed, record.Absent} {
 		for _, path := range paths {
 			if !filepath.IsAbs(path) {
 				return fmt.Errorf("an inputs record naming %q, which is not an absolute path", path)

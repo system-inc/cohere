@@ -85,6 +85,9 @@ func TestContractRunKeepsTheGoInputsRecord(test *testing.T) {
 		{"a relative directory", contractModeCheck,
 			goStreamWith(test, `{"kind":"inputs","files":["/m/a.go"],"directories":["m"],"absent":[]}`),
 			`naming "m", which is not an absolute path`},
+		{"a relative probed directory", contractModeCheck,
+			goStreamWith(test, `{"kind":"inputs","files":["/m/a.go"],"directories":[],"probed":[".git"],"absent":[]}`),
+			`naming ".git", which is not an absolute path`},
 		{"a relative absent path", contractModeCheck,
 			goStreamWith(test, `{"kind":"inputs","files":["/m/a.go"],"directories":[],"absent":["go.work"]}`),
 			`naming "go.work", which is not an absolute path`},
@@ -324,6 +327,7 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheDrivers(test *testing.T) 
 			inputs: &contractInputsRecord{
 				Files:       []string{filepath.Join(root, "a.go")},
 				Directories: []string{root},
+				Probed:      []string{filepath.Join(root, ".git")},
 				Absent:      []string{filepath.Join(filepath.Dir(root), "go.work")},
 			},
 		}
@@ -344,6 +348,7 @@ func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheDrivers(test *testing.T) 
 			wantAbsent = append(wantAbsent, absent)
 		}
 		if !slices.Equal(session.extraFiles, wantFiles) || !slices.Equal(session.extraDirectories, []string{root}) ||
+			!slices.Equal(session.extraProbed, []string{filepath.Join(root, ".git")}) ||
 			!slices.Equal(session.extraAbsent, wantAbsent) {
 			test.Errorf("with %s declared files %q, directories %q, absent %q; want %q, [%s], %q",
 				filepath.Base(settingsFile), session.extraFiles, session.extraDirectories, session.extraAbsent,
@@ -410,6 +415,12 @@ func TestGoInputsUnreplayableRefusesWhatWouldNeverReplay(test *testing.T) {
 		{"the cache directory listed, under the resolved root", contractInputsRecord{
 			Files: []string{"/work/module/a.go"}, Directories: []string{"/private/work/module/.cache/cohere"},
 		}, "inside the cache directory"},
+		{"a directory in the cache probed", contractInputsRecord{
+			Files: []string{"/work/module/a.go"}, Probed: []string{"/work/module/.cache/cohere"},
+		}, "inside the cache directory"},
+		{"a repository above the root probed", contractInputsRecord{
+			Files: []string{"/work/module/a.go"}, Probed: []string{"/work/.git"},
+		}, ""},
 		{"an absent path in the cache", contractInputsRecord{
 			Files: []string{"/work/module/a.go"}, Absent: []string{"/work/module/.cache/cohere/run"},
 		}, "inside the cache directory"},

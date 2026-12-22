@@ -98,6 +98,41 @@ func TestAssemblyIsCheckedOnlyWhereAGoFileBesideItIsCompiled(test *testing.T) {
 	}
 }
 
+// Go compiles a Go file git ignores as any other, so one beside our assembly is what has a build assemble it: on the
+// host's build, where the assembly is in scope and judged, and on windows, a platform a file of ours names and compiles
+// alike on the host, so that pane.s beside its ignored Go file is all that asks for a windows build.
+func TestAssemblyBesideAGoFileGitIgnoresIsChecked(test *testing.T) {
+	test.Parallel()
+	otherArchitecture(test)
+	declares := func(name string) string {
+		return "// Package " + name + " is written by a tool.\npackage " + name +
+			"\n\n// Helper is implemented in assembly.\nfunc Helper(value int64)\n"
+	}
+	const helper = "#include \"textflag.h\"\n\nTEXT ·Helper(SB), NOSPLIT, $0-16\n\tRET\n"
+	root := assemblyModule(test, map[string]string{
+		".gitignore":       "/hidden/hidden.go\n/pane/pane_windows.go\n",
+		"hidden/hidden.go": declares("hidden"), "hidden/hidden.s": helper,
+		"pane/pane_windows.go": declares("pane"), "pane/pane.s": helper,
+		"named/named.go": "//go:build windows || " + runtime.GOOS +
+			"\n\n// Package named is built for both.\npackage named\n",
+	})
+	pipeline, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache")
+	found := assemblyFindings(test, stream)
+	for _, file := range []string{"hidden.s", "pane.s"} {
+		want := file + ":3 cohere-go/asmdecl [" + runtime.GOARCH + "] Helper: wrong argument size 16; expected $...-8"
+		if !slices.Contains(found, want) {
+			test.Errorf("the run found %q in assembly, want %q among them", found, want)
+		}
+	}
+	if reason := excludedReason(test, stream, "hidden.s"); reason != "" {
+		test.Errorf("the run says hidden.s is %q, want it in the host's scope", reason)
+	}
+	want := "checked by the windows/" + runtime.GOARCH + " build"
+	if reason := excludedReason(test, stream, "pane.s"); reason != want || len(pipeline.buildRuns) != 3 {
+		test.Errorf("the run says pane.s is %q over %d builds, want %q and 3", reason, len(pipeline.buildRuns), want)
+	}
+}
+
 // The inputs record names every assembly file the description read to choose the run's builds, one no build loads
 // included, and the Go files beside it, one the project leaves out too, so an edit to any of them misses the replay.
 func TestTheInputsRecordNamesAssemblyNoBuildLoads(test *testing.T) {

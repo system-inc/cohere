@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
@@ -65,6 +66,10 @@ type describedProject struct {
 
 	// record is the project record.
 	record contract.ProjectRecord
+
+	// diskReads is what reading the workspace, taking its census and looking for a generated file's generator asked the
+	// disk through, which the inputs record names. Nil, as a test's hand-made project has it, names nothing.
+	diskReads *disk_reads.Reads
 
 	// ignoreReads are the settings files read to decide which files the ignorePatterns leave out, and each one looked
 	// for and not found, which the inputs record names (project.IgnoresFor).
@@ -209,14 +214,12 @@ func (described *describedProject) hasFileInScope(analyzed *packages.Package) bo
 		slices.ContainsFunc(analyzed.OtherFiles, described.inAnyBuildsScope)
 }
 
-// countedAsWalked reports whether the lint record counts a file the rules were given as walked: one in scope, or one
-// that is not the project's at all, as a cgo file's translation in the build cache, which stands for the file it was
-// translated from. A package with a file in scope can hold files of the project out of it, one git ignores or one
-// outside the paths, which the rules still read as the package's and which the run did not check.
+// countedAsWalked reports whether the lint record counts a file the rules were given as walked: one in scope. A package
+// with a file in scope can hold others: one git ignores or one outside the paths, which the rules still read as the
+// package's and which the run did not check, and the file the cgo tool generates for the package in the build cache,
+// which is nobody's to check.
 func (described *describedProject) countedAsWalked(file string) bool {
-	// The census's files are sorted (project.TakeCensus). Assembly the run leaves out is the project's too.
-	_, ofProject := slices.BinarySearch(described.census.Files, file)
-	return described.inHostScope(file) || !ofProject && !described.census.Assembly.Holds(file)
+	return described.inHostScope(file)
 }
 
 // container is what the root is called in the run's words: a workspace when it holds a go.work, and otherwise a

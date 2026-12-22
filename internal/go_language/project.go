@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
@@ -43,9 +44,10 @@ func describeProject(request invocation) (described *describedProject, describeE
 	if !information.IsDir() {
 		return nil, fmt.Errorf("the root %s is not a directory", root)
 	}
+	diskReads := disk_reads.New()
 	manifest := ""
 	for _, name := range []string{"go.work", "go.mod"} {
-		if _, manifestError := os.Stat(filepath.Join(root, name)); manifestError == nil {
+		if _, manifestError := diskReads.Stat(filepath.Join(root, name)); manifestError == nil {
 			manifest = filepath.Join(root, name)
 			break
 		}
@@ -67,7 +69,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		}
 	}
 
-	workspace, workspaceError := project.ReadWorkspace(root)
+	workspace, workspaceError := project.ReadWorkspaceThrough(diskReads, root)
 	if workspaceError != nil {
 		return nil, fmt.Errorf("reading the workspace at %s: %w", root, workspaceError)
 	}
@@ -179,6 +181,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 	described = &describedProject{
 		workspace:           workspace,
 		census:              census,
+		diskReads:           diskReads,
 		ignoreReads:         ignoreReads,
 		ignores:             ignores,
 		manifest:            manifest,

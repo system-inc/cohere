@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/analysis/lint"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // directivesAnalyzer is every //lint: directive in a package, the port's own copy of staticcheck's directives
@@ -38,7 +40,7 @@ func parseDirectives(files []*ast.File, fileSet *token.FileSet) []lint.Directive
 		if !hasDirectiveComment(file) {
 			continue
 		}
-		commentMap := ast.NewCommentMap(fileSet, file, file.Comments)
+		commentMap := cgo_translation.NewCommentMap(fileSet, file)
 		for node, groups := range commentMap {
 			for _, group := range groups {
 				for _, comment := range group.List {

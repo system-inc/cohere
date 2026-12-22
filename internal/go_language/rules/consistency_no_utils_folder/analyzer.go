@@ -69,8 +69,8 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 // bannedFolder is the first folder of the package's path below its module root whose name is banned. The folders are
-// read from the import path rather than from a file's path, which for a cgo package is a translation in the build
-// cache and which a //line directive can rename. The module's own path is trimmed first, since a module named utils
+// read from the import path rather than from a file's path, which for a cgo package may be the tool's own, in the build
+// cache, and which a //line directive can rename. The module's own path is trimmed first, since a module named utils
 // is nobody's to rename from inside it. Where the pass has no module path, as in analysistest's `GOPATH` layout, the
 // import path is already relative to its root, so all of it is judged.
 func bannedFolder(pass *analysis.Pass) (string, bool) {

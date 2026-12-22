@@ -220,6 +220,7 @@ var childStarters = []childStarter{
 	{name: projectPackagePath + ".ListPorts"},
 	{name: projectPackagePath + ".ReadPorts"},
 	{name: projectPackagePath + ".ReadWorkspace"},
+	{name: projectPackagePath + ".ReadWorkspaceThrough", argument: 1},
 	{name: projectPackagePath + ".WhollyIgnored"},
 	{name: projectPackagePath + ".gitOutput"},
 	{name: projectPackagePath + ".gitlinks"},

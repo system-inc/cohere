@@ -163,10 +163,9 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, fmt.Errorf("reading the line table: positions gave %T", pass.ResultOf[positions.Analyzer])
 	}
 	walker := &walker{
-		pass:  pass,
-		table: table,
-		// The file's own name, not one a //line directive gives it, since the walk runs from where the file sits.
-		directory:   filepath.Dir(pass.Fset.PositionFor(pass.Files[0].Package, false).Filename),
+		pass:        pass,
+		table:       table,
+		directory:   directoryOf(pass),
 		functions:   map[*types.Func]*function{},
 		assignments: map[*types.Var][]assigned{},
 		variables:   map[*types.Var]origins{},
@@ -232,4 +231,18 @@ func readsLines(table *positions.Table, file *ast.File) (declared map[int]bool, 
 		}
 	}
 	return declared, globless
+}
+
+// directoryOf is the package's directory, where a walk of its own tests starts: that of its first Go file by the file's
+// own name, not one a //line directive gives it. The file the cgo tool generates for a package that imports "C" comes
+// before the package's own where they all do, and sits in the build cache under a name that is no Go file's.
+func directoryOf(pass *analysis.Pass) string {
+	name := ""
+	for _, file := range pass.Files {
+		name = pass.Fset.PositionFor(file.Package, false).Filename
+		if filepath.Ext(name) == ".go" {
+			break
+		}
+	}
+	return filepath.Dir(name)
 }

@@ -126,7 +126,7 @@ func encodeAnalyzed(
 	actions []*checker.Action,
 ) encodedEntry {
 	test.Helper()
-	encoded, encodeError := encodeEntry(known, ruleOf, saved, actions, load.PackageWithheld{}, entryDemand{},
+	encoded, encodeError := encodeEntry(known, ruleOf, nil, saved, actions, load.PackageWithheld{}, entryDemand{},
 		storedFiles(saved), nil, nil, false)
 	if encodeError != nil {
 		test.Fatal(encodeError)
@@ -259,7 +259,7 @@ func TestAnEntryRestoresEachAnalysisByItsSlot(test *testing.T) {
 			test.Errorf("the entry restored nothing of %s", action.Analyzer.Name)
 			continue
 		}
-		if found := actionFindings(ruleOf[action.Analyzer], action); len(found) != entryBytesFunctions ||
+		if found := actionFindings(ruleOf[action.Analyzer], action, nil); len(found) != entryBytesFunctions ||
 			!reflect.DeepEqual(held.findings, found) {
 			test.Errorf("%s restored findings\n%+v\nwant its action's\n%+v", action.Analyzer.Name, held.findings, found)
 		}

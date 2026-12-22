@@ -20,9 +20,10 @@ import (
 //
 // A run whose child wrote no inputs record is never declared, so never recorded, the way a TypeScript run that never
 // built its graph is not: with no inputs there is nothing to prove a later tree unchanged against. What is declared is
-// the child's files, the directories it listed as extra directories, its absent paths as absent, and the settings
-// file this driver handed it, present or absent. Where a file's holding directory is recorded is the caller's to
-// say (runCacheSession.recordedWithin), since the children name their listings differently.
+// the child's files, the directories it listed as extra directories, those it only asked about as probed, its absent
+// paths as absent, and the settings file this driver handed it, present or absent. Where a file's holding directory is
+// recorded is the caller's to say (runCacheSession.recordedWithin), since the children name their listings
+// differently.
 //
 // unnameable is why the child's run read what its record cannot name, empty when it did not: a Go load that
 // translated cgo. Such a run is declined, and said, since it would otherwise never replay with nothing to say why.
@@ -63,6 +64,7 @@ func declareContractRunCacheInputs(
 	}
 	declareRunCacheInputs(invocation, run.inputs.Files...)
 	session.extraDirectories = append(session.extraDirectories, run.inputs.Directories...)
+	session.extraProbed = append(session.extraProbed, run.inputs.Probed...)
 	session.extraAbsent = append(session.extraAbsent, run.inputs.Absent...)
 	for _, named := range run.inputs.TrackedIgnored {
 		session.trackedIgnored = append(session.trackedIgnored,
@@ -101,7 +103,7 @@ func contractInputsUnreplayable(
 	cacheDirectories []string,
 	scratch string,
 ) string {
-	for _, paths := range [][]string{inputs.Files, inputs.Directories, inputs.Absent} {
+	for _, paths := range [][]string{inputs.Files, inputs.Directories, inputs.Probed, inputs.Absent} {
 		for _, path := range paths {
 			for _, directory := range cacheDirectories {
 				named := scratch != "" && !slices.Contains(inputs.Directories, path) &&
@@ -116,8 +118,9 @@ func contractInputsUnreplayable(
 	for _, directory := range inputs.Directories {
 		for _, root := range roots {
 			if directory != root && pathWithin(root, directory) {
-				return fmt.Sprintf("%s listed %s, a directory above the root %s whose listing moves "+
-					"with everything beside the project, so no later run could replay it", program, directory, root)
+				return fmt.Sprintf("the project reaches above its root, as a go.work that uses `..` does: the run "+
+					"listed %s, a directory above the root %s whose listing moves with everything beside the project, "+
+					"so no later run could replay it", directory, root)
 			}
 		}
 	}

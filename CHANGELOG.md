@@ -55,6 +55,13 @@ match (#hc8kmzc). A run of one project given the flag replays an unchanged tree 
 without it does, where before the flag kept it off the record and a warm run checked everything again, and a run the
 run cache never records says under `--verbose` and in `--json` which argument keeps it off (#1rckjwz).
 
+A recorded Go run is replayed only while everything it read is unmoved, wherever it sits (#954wsqn). Three inputs went
+unnamed, so an edit to one could replay a clean result that was no longer true, and each now misses: under a go.work
+over several clones, the `.gitignore` files, `info/exclude` and index of any repository but the root's; a generator in
+a module nested below the root, whose package decides whether the file it writes is judged; and a package added to a
+module a go.work uses through a symbolic link, which the kept go list answer missed too. The workspace, its census and
+the generator look now name each path as they ask the disk for it, so what they read and what is named are one list.
+
 A run keeps every project's cache in one folder, its root's `.cache/cohere`: the root's own there, and each
 project below it under `projects/<its path>`, cohere-swift's build scratch included, so no project of a mixed
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.

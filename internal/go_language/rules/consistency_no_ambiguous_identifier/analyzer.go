@@ -18,6 +18,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/policy"
@@ -173,7 +174,7 @@ func suggestionFor(
 		// name, and a call of a literal, which has none, falls through. So does an error constructor, whose name says
 		// only that an error was made, never what failed.
 		if callee := typeutil.Callee(context.TypeInformation, call); callee != nil && !isErrorConstructor(callee) {
-			return asCode(lowerCamel(callee.Name()) + "Error"), errorContext
+			return asCode(lowerCamel(cgo_translation.AuthorsName(callee.Name())) + "Error"), errorContext
 		}
 	}
 	for index := len(stack) - 1; index >= 0; index-- {

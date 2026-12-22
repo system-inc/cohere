@@ -6,7 +6,8 @@
 //
 // The words are matched as written, in capitals, and only as whole words, so a sentence about `TODOS` or a lowercase
 // todo is prose. Go's directives are instructions to a tool and are not read, and neither is anything in backticks,
-// which is how a comment mentions the word without deferring anything, as this package's own comments do.
+// which is how a comment mentions the word without deferring anything, as this package's own comments do. The C above
+// an import of "C" is a comment to Go alone, and its own comments are C's.
 //
 // Nor is a code block, the lines of a doc comment indented by a tab or further spaces after the slashes, which go/doc
 // shows verbatim as code: a `TODO` there is an example of a comment, and backticks would render literally inside it.
@@ -29,6 +30,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/positions"
 	"github.com/system-inc/cohere/internal/text_rules/warning_comment"
@@ -65,7 +67,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	for _, file := range pass.Files {
 		tokenFile := pass.Fset.File(file.Pos())
-		for _, group := range file.Comments {
+		for _, group := range cgo_translation.CommentsInGo(file) {
 			judgeGroup(pass, table, tokenFile, group)
 		}
 	}

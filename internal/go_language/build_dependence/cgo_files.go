@@ -8,12 +8,13 @@ import (
 )
 
 // A package with cgo files is loaded one of two ways. Translated, its syntax is its plain Go files and the cgo tool's
-// outputs in the build cache: each cgo file's translation, whose units a reader sees in the cgo file as written through
-// the `//line` directive the translation opens with, and the file the tool generates, the C types, constants and
-// functions the cgo files name. The tool writes that file's declarations with no directive, so a reader sees them in
-// the cache, but inside the wrapper of an exported function whose result may hold a pointer it writes a `//line`
-// naming the cgo file as written (cmd/cgo's writeExports), and a reader sees every unit after one in the cgo file, at
-// the generated file's offsets. Or checked as written, with package "C" faked, where every name of C has no type.
+// outputs in the build cache: each cgo file's translation, whose syntax the load gives the positions of the cgo file as
+// written (load's parseTranslation), so a reader sees its units there, and the file the tool generates, the C types,
+// constants and functions the cgo files name. The tool writes that file's declarations with no directive, so a reader
+// sees them in the cache, but inside the wrapper of an exported function whose result may hold a pointer it writes a
+// `//line` naming the cgo file as written (cmd/cgo's writeExports), and a reader sees every unit after one in the cgo
+// file, at the generated file's offsets. Or checked as written, with package "C" faked, where every name of C has no
+// type.
 //
 // Either way a unit in none of the package's plain Go files hangs on the C side, which a build's tags and flags can
 // move with every Go file byte for byte shared: `#cgo sometag CFLAGS: -DWIDE` gives a macro another value or a struct
@@ -76,10 +77,12 @@ func KeepsCgo(hostCgoFiles []string, built *packages.Package) bool {
 }
 
 // fromCgo reports whether the file of loaded's syntax whose parsed file is named name hangs on the C side: it is an
-// output of the cgo tool, which is none of the files as written of a package the tool translated (cgoFiles, loaded's
-// CgoFiles), or any file of a package checked as written that has a cgo file (fakesCgo, loaded's).
+// output of the cgo tool of a package the tool translated, a translation, which goes by the name of the file it
+// translates (cgoFiles, loaded's CgoFiles), or the file the tool generated, which is none of the package's as written;
+// or any file of a package checked as written that has a cgo file (fakesCgo, loaded's).
 func fromCgo(loaded *packages.Package, cgoFiles []string, fakesCgo bool, name string) bool {
-	return fakesCgo || len(cgoFiles) > 0 && !slices.Contains(loaded.GoFiles, name)
+	return fakesCgo || len(cgoFiles) > 0 &&
+		(slices.Contains(cgoFiles, name) || !slices.Contains(loaded.GoFiles, name))
 }
 
 // fakesCgo reports whether loaded has a cgo file checked as written among its syntax, one that imports "C", which the

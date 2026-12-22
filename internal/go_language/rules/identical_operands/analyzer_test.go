@@ -19,7 +19,9 @@ import (
 // go1.22 into testdata/src under directories of the same names, each holding a package of one name, so the version
 // folder is the first element of each import path. The versions set the language of staticcheck's runs, which SA4000
 // never reads beyond what the files need, generics and math/rand/v2, which the toolchain's own version allows. The
-// go1.0 package imports "C", so loading it runs cgo, whose generated `0 == 0` the original spares.
+// go1.0 package's cgo.go is in a package of its own, cgo, since what it expects no longer holds: the original leaves
+// every `0 == 0` of a file that imports "C" alone, not telling its author's from the one the cgo tool writes, and here
+// both report the author's, the tool's having been taken out before either reads the file (cgo_translation).
 var upstreamPackages = []string{
 	"go1.0/CheckLhsRhsIdentical", "go1.18/CheckLhsRhsIdentical", "go1.22/CheckLhsRhsIdentical",
 }
@@ -36,7 +38,7 @@ func TestPortMatchesUpstreamWants(test *testing.T) {
 func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 	test.Parallel()
 	parity.RequireIdentical(test, sa4000.Analyzer, Analyzer, analysistest.TestData(),
-		slices.Concat(upstreamPackages, []string{"parity"})...)
+		slices.Concat(upstreamPackages, []string{"parity", "cgo"})...)
 }
 
 // The differences fixture holds the expressions where the two could most plausibly part: a comment inside an operand,

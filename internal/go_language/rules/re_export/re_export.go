@@ -16,14 +16,15 @@ import (
 	"go/types"
 	"sort"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 )
 
-// Declares is whether identifier declares a package-level re-export: a type alias, a constant or a variable whose
-// whole right side is a qualified identifier, `pkg.Name`, naming an object of another package spelled exactly as the
-// declared name, a type for an alias, a constant for a constant, and a variable or a function for a variable, since
-// `var Parse = upstream.Parse` hands the function on as a value. A generic alias re-exports when it hands its own type
-// parameters straight through, `type Arena[T any] = core.Arena[T]` (passedThrough).
+// Declares is whether identifier declares a package-level re-export: a type alias, a constant or a variable whose whole
+// right side is a qualified identifier, `pkg.Name`, naming an object of another package, or one of C's, spelled exactly
+// as the declared name, a type for an alias, a constant for a constant, and a variable or a function for a variable,
+// since `var Parse = upstream.Parse` hands the function on as a value. A generic alias re-exports when it hands its own
+// type parameters straight through, `type Arena[T any] = core.Arena[T]` (passedThrough).
 //
 // The right side is read as written, so parentheses, a conversion, a call, any other index or a longer selector chain
 // make no re-export: each computes a value or a type of its own, which the package names. A constant or variable with
@@ -39,6 +40,12 @@ func Declares(context *rule.Context, identifier *ast.Ident) bool {
 	right, wanted := rightSideOf(context, identifier)
 	if right == nil {
 		return false
+	}
+	// The cgo tool declares C's names in this package, each under a name of its own, so one is told by what it stands
+	// for and compared as its author spells it, `const SQLITE_OK = C.SQLITE_OK`.
+	if named := cgo_translation.NamedOfC(right); named != nil {
+		selected := context.TypeInformation.Uses[named]
+		return selected != nil && cgo_translation.AuthorsName(selected.Name()) == identifier.Name && wanted(selected)
 	}
 	selector, isSelector := right.(*ast.SelectorExpr)
 	if !isSelector {

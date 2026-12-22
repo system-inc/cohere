@@ -603,10 +603,9 @@ func TestOnlyWhatCannotMoveIsLeftOutOfTheListing(test *testing.T) {
 	}
 }
 
-// A module a go.work uses through a symbolic link, as every worktree's go.work reaches libraries/typescript_go/tsc, is
-// still read: the walk names the link and does not follow it, as go does not, but each listed package's directory is
-// read through it. So a header edit inside the linked module asks go list again, and the load is the one without a
-// kept answer.
+// A module a go.work uses through a symbolic link is read: the walk follows a link that is the module's root, as go
+// does (TestALinkedModuleRootIsWalkedWhereItLeads), and each listed package's directory is read through it. So a header
+// edit inside the linked module asks go list again, and the load is the one without a kept answer.
 func TestAModuleAGoWorkUsesThroughASymbolicLinkIsRead(test *testing.T) {
 	test.Parallel()
 

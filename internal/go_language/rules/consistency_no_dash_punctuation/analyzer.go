@@ -2,7 +2,8 @@
 //
 // Readers clock the em-dash (U+2014) and the en-dash (U+2013) as generated text and tune out of the words around
 // them, so a comment or a string a person will read uses a comma, a period, or a restructured sentence instead. The
-// rule reads every comment and every string literal's source, and reports each dash written as itself, at the dash.
+// rule reads every comment but the C above an import of "C", and every string literal's source, and reports each dash
+// written as itself, at the dash.
 //
 // A dash a string spells with an escape is data, not prose: a test of how em-dashes are handled needs one, and the
 // escape is how its writer says the dash is meant. So an escaped dash is never reported, and a dash written as itself
@@ -22,6 +23,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/internal/go_language/rules/positions"
@@ -112,7 +114,7 @@ func enterFile(context *rule.Context, file *ast.File) {
 		state.table = table
 	}
 	state.tokenFile = context.FileSet.File(file.FileStart)
-	for _, group := range file.Comments {
+	for _, group := range cgo_translation.CommentsInGo(file) {
 		for _, comment := range group.List {
 			// comment.Text is the comment's source from its first slash, so it starts at comment.Pos().
 			reportDashes(context, state.table, state.tokenFile, comment.Pos(), comment.Text, commentText)

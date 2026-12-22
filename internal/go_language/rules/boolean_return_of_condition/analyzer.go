@@ -24,6 +24,7 @@ import (
 	"go/token"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/internal/go_language/rules/staticcheck_code"
@@ -112,7 +113,7 @@ func Check(context *rule.Context, block *ast.BlockStmt) {
 		// Invariant: the inspector walks the package's files, so every block it hands over is in one of them.
 		panic("boolean_return_of_condition: a block in none of the package's files")
 	}
-	commentMap := ast.NewCommentMap(context.FileSet, file, file.Comments)
+	commentMap := cgo_translation.NewCommentMap(context.FileSet, file)
 	if isCommented(commentMap, first) || isCommented(commentMap, last) {
 		return
 	}

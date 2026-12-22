@@ -11,18 +11,43 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
+// describedAt is the project at root as describing one reads it for the inputs record: its workspace read and its
+// census taken through one set of reads.
+func describedAt(test *testing.T, root string) *describedProject {
+	test.Helper()
+	reads := disk_reads.New()
+	workspace, workspaceError := project.ReadWorkspaceThrough(reads, root)
+	if workspaceError != nil {
+		test.Fatal(workspaceError)
+	}
+	census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
+	if censusError != nil {
+		test.Fatal(censusError)
+	}
+	return &describedProject{workspace: workspace, census: census, diskReads: reads}
+}
+
+// watchesForAbsent reports whether record misses a replay once path appears: it names path absent, or lists the
+// directory path would appear in.
+func watchesForAbsent(record contract.InputsRecord, path string) bool {
+	return slices.Contains(record.Absent, path) || slices.Contains(record.Directories, filepath.Dir(path))
+}
+
 // The inputs record adds what describing the project read to the load's: the ignore files of the nearest repository
-// above the root, there or absent from the repository down to the root, and there in a directory the load names; no
-// `.git` between the root and the repository; the repository's info/exclude, and its index, which the census reads at
-// any root since a tracked path is never ignored; the settings file; a file of ours nobody could read; and a
-// staticcheck.conf in an analyzed package's directory and every one above it. Nothing is said of the ignore files above
-// the repository, which git never reads.
+// above the root, there or absent from the repository down to the root, and in each directory of a module; no `.git`
+// between the root and the repository, whose own is only probed; the repository's info/exclude, and its index, which
+// the census reads at any root since a tracked path is never ignored; the settings file; a file of ours nobody could
+// read; and a staticcheck.conf in an analyzed package's directory and every one above it. A path absent from a
+// directory whose listing is named needs no entry of its own, and one absent anywhere else has one. Nothing is said of
+// the ignore files above the repository, which git never reads.
 func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 	test.Parallel()
 
@@ -31,39 +56,28 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 		test.Fatal(resolveError)
 	}
 	repository := filepath.Join(base, "repository")
-	root := filepath.Join(repository, "project")
-	for _, directory := range []string{filepath.Join(repository, ".git"), filepath.Join(root, "sub")} {
-		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+	root := filepath.Join(repository, "between", "project")
+	for file, contents := range map[string]string{
+		filepath.Join(repository, ".gitignore"):       "x\n",
+		filepath.Join(root, "go.mod"):                 "module example.com/project\n",
+		filepath.Join(root, "sub", ".gitignore"):      "x\n",
+		filepath.Join(repository, ".git", "index"):    "x\n",
+		filepath.Join(repository, "staticcheck.conf"): "x\n",
+	} {
+		if makeError := os.MkdirAll(filepath.Dir(file), 0o755); makeError != nil {
 			test.Fatal(makeError)
 		}
-	}
-	for _, file := range []string{
-		filepath.Join(repository, ".gitignore"),
-		filepath.Join(root, "go.work"),
-		filepath.Join(root, "sub", ".gitignore"),
-		filepath.Join(repository, ".git", "index"),
-		filepath.Join(repository, "staticcheck.conf"),
-	} {
-		if writeError := os.WriteFile(file, []byte("x\n"), 0o644); writeError != nil {
+		if writeError := os.WriteFile(file, []byte(contents), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
 	}
 	unreadable := filepath.Join(root, "sub", "unreadable.go")
-	pipeline := &pipeline{
-		request: invocation{root: root},
-		described: &describedProject{
-			workspace:  project.Workspace{Root: root},
-			unreadable: []contract.UnreadableRecord{{File: unreadable, Error: "permission denied"}},
-		},
-	}
+	described := describedAt(test, root)
+	described.unreadable = []contract.UnreadableRecord{{File: unreadable, Error: "permission denied"}}
+	pipeline := &pipeline{request: invocation{root: root}, described: described}
 	loaded := &load.Loaded{
 		Packages: []*packages.Package{{Dir: filepath.Join(root, "sub")}},
-		Inputs: func() load.Inputs {
-			return load.Inputs{
-				Files:       []string{filepath.Join(root, "go.work")},
-				Directories: []string{root, filepath.Join(root, "sub")},
-			}
-		},
+		Inputs:   func() load.Inputs { return load.Inputs{} },
 	}
 
 	record := pipeline.inputsRecord(loaded)
@@ -71,7 +85,7 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 	for _, want := range []string{
 		filepath.Join(repository, ".gitignore"),
 		filepath.Join(root, "sub", ".gitignore"),
-		filepath.Join(root, "go.work"),
+		filepath.Join(root, "go.mod"),
 		filepath.Join(repository, ".git", "index"),
 		filepath.Join(repository, "staticcheck.conf"),
 		unreadable,
@@ -80,14 +94,12 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 			test.Errorf("the files do not name %s: %q", want, record.Files)
 		}
 	}
+	between := filepath.Join(repository, "between")
 	for _, want := range []string{
-		filepath.Join(root, ".gitignore"),
-		filepath.Join(root, ".git"),
-		filepath.Join(root, "go.mod"),
-		filepath.Join(root, "Cohere.ts"),
+		filepath.Join(between, ".gitignore"),
+		filepath.Join(between, ".git"),
 		filepath.Join(repository, ".git", "info", "exclude"),
-		filepath.Join(root, "sub", "staticcheck.conf"),
-		filepath.Join(root, "staticcheck.conf"),
+		filepath.Join(between, "staticcheck.conf"),
 		filepath.Join(base, "staticcheck.conf"),
 		string(filepath.Separator) + "staticcheck.conf",
 	} {
@@ -95,8 +107,18 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 			test.Errorf("the absent paths do not name %s: %q", want, record.Absent)
 		}
 	}
-	for _, unwanted := range []string{filepath.Join(repository, ".git"), filepath.Join(base, ".git"),
-		filepath.Join(base, ".gitignore")} {
+	if want := []string{root, filepath.Join(root, "sub")}; !slices.Equal(record.Directories, want) {
+		test.Errorf("the directories are %q, want the module's own, %q", record.Directories, want)
+	}
+	for _, absent := range record.Absent {
+		if slices.Contains(record.Directories, filepath.Dir(absent)) {
+			test.Errorf("%s is named absent beside its directory's listing, which says so already", absent)
+		}
+	}
+	if !slices.Contains(record.Probed, filepath.Join(repository, ".git")) {
+		test.Errorf("the probed directories do not name the repository's .git: %q", record.Probed)
+	}
+	for _, unwanted := range []string{filepath.Join(base, ".git"), filepath.Join(base, ".gitignore")} {
 		if slices.Contains(record.Absent, unwanted) || slices.Contains(record.Files, unwanted) {
 			test.Errorf("the record names %s, which the census never reads", unwanted)
 		}
@@ -107,16 +129,18 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 	// The index is named again with what the census read it for, the walk of the root below its repository, so the
 	// driver keys it on that rather than on its bytes (#m1daxxk).
 	wantTracked := []contract.TrackedIgnoredScope{
-		{Index: filepath.Join(repository, ".git", "index"), Root: repository, Scope: "project"},
+		{Index: filepath.Join(repository, ".git", "index"), Root: repository, Scope: "between/project"},
 	}
 	if !slices.Equal(record.TrackedIgnored, wantTracked) {
 		test.Errorf("the record's trackedIgnored is %+v, want %+v", record.TrackedIgnored, wantTracked)
 	}
 }
 
-// TestTheInputsRecordNamesNoTrackedIgnoredIndexThatIsNotThere: a repository with no index yet has nothing to key, so
-// its index is named absent and never under trackedIgnored.
-func TestTheInputsRecordNamesNoTrackedIgnoredIndexThatIsNotThere(test *testing.T) {
+// A path that is absent from a directory the run only probed keeps its own entry, though the directory is named:
+// nothing there watches a listing. A repository with no index and no exclude file is where both hold: git writes
+// either into a `.git` whose identity never moves. An index that is not there has nothing to key, so it is never named
+// under trackedIgnored.
+func TestAPathAbsentFromAProbedDirectoryKeepsItsEntry(test *testing.T) {
 	test.Parallel()
 	root, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
@@ -125,13 +149,19 @@ func TestTheInputsRecordNamesNoTrackedIgnoredIndexThatIsNotThere(test *testing.T
 	if makeError := os.MkdirAll(filepath.Join(root, ".git"), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	pipeline := &pipeline{
-		request:   invocation{root: root},
-		described: &describedProject{workspace: project.Workspace{Root: root}},
+	if writeError := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/m\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
 	}
+	pipeline := &pipeline{request: invocation{root: root}, described: describedAt(test, root)}
 	record := pipeline.inputsRecord(&load.Loaded{Inputs: func() load.Inputs { return load.Inputs{} }})
-	if !slices.Contains(record.Absent, filepath.Join(root, ".git", "index")) {
-		test.Errorf("the absent paths do not name the missing index: %q", record.Absent)
+	if git := filepath.Join(root, ".git"); !slices.Equal(record.Probed, []string{git}) ||
+		slices.Contains(record.Directories, git) {
+		test.Fatalf("want %s probed and never listed, got probed %q, listed %q", git, record.Probed,
+			record.Directories)
+	}
+	if index := filepath.Join(root, ".git", "index"); !slices.Contains(record.Absent, index) {
+		test.Errorf("the absent paths do not name %s, below a directory only probed: %q", index, record.Absent)
 	}
 	if len(record.TrackedIgnored) != 0 {
 		test.Errorf("a repository with no index names one to key on: %+v", record.TrackedIgnored)
@@ -161,10 +191,11 @@ func TestTheInputsRecordNamesAWorktreesSharedExclude(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	pipeline := &pipeline{
-		request:   invocation{root: root},
-		described: &describedProject{workspace: project.Workspace{Root: root}},
+	if writeError := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/tree\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
 	}
+	pipeline := &pipeline{request: invocation{root: root}, described: describedAt(test, root)}
 	record := pipeline.inputsRecord(&load.Loaded{Inputs: func() load.Inputs { return load.Inputs{} }})
 	shared := filepath.Join(main, ".git", "info", "exclude")
 	if !slices.Contains(record.Absent, shared) {
@@ -184,6 +215,16 @@ func TestTheInputsRecordNamesAWorktreesSharedExclude(test *testing.T) {
 func TestTheInputsRecordOfAPlacedRunNamesWhatItsLoadRead(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
+	// Made a generated file, so the placed package's check looks for its generator, which no other check does.
+	generatedOracle := filepath.Join(root, "oracles", "rules", "alpha", "oracle.go")
+	oracle, readError := os.ReadFile(generatedOracle)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if writeError := os.WriteFile(generatedOracle, append([]byte("// Code generated by make_oracle. DO NOT EDIT.\n\n"),
+		oracle...), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
 	ran, _ := runNoting(test, root, standardLibrarySource{}, rules.All(), nil)
 	var record contract.InputsRecord
 	for line := range strings.Lines(ran.stream) {
@@ -209,7 +250,7 @@ func TestTheInputsRecordOfAPlacedRunNamesWhatItsLoadRead(test *testing.T) {
 		}
 	}
 	if sum := filepath.Join(module, "go.sum"); !slices.Contains(record.Files, sum) &&
-		!slices.Contains(record.Absent, sum) {
+		!watchesForAbsent(record, sum) {
 		test.Errorf("the record names %s neither as a file nor as absent", sum)
 	}
 	for _, want := range []string{
@@ -223,8 +264,14 @@ func TestTheInputsRecordOfAPlacedRunNamesWhatItsLoadRead(test *testing.T) {
 			test.Errorf("the directories do not name %s: %q", want, record.Directories)
 		}
 	}
-	if !slices.Contains(record.Absent, placedDirectory) {
-		test.Errorf("the absent paths do not name the package's directory %s: %q", placedDirectory, record.Absent)
+	if generator := filepath.Join(oracles, "rules", "alpha", "tools", "make_oracle"); !slices.Contains(record.Absent,
+		generator) {
+		test.Errorf("the absent paths do not name %s, where the placed package's check looked for a generator: %q",
+			generator, record.Absent)
+	}
+	if !watchesForAbsent(record, placedDirectory) {
+		test.Errorf("the record would replay once the package's directory %s appears: absent %q, listed %q",
+			placedDirectory, record.Absent, record.Directories)
 	}
 	virtualName := regexp.MustCompile(`^placed\d+_.*_placed\.go$`)
 	for _, paths := range [][]string{record.Files, record.Directories, record.Absent} {

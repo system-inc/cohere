@@ -2,10 +2,11 @@ package gitignore
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/disk_reads"
 )
 
 // Matcher is one directory's view of a repository's ignore rules: those of every ignore file from the
@@ -30,6 +31,10 @@ type Matcher struct {
 	index         *trackedIndex
 	indexFile     string
 	indexFallback error
+
+	// reads is what the matcher, and every matcher Enter makes, asks the disk through, nil for one whose reads nobody
+	// names (NewThrough).
+	reads *disk_reads.Reads
 
 	// listing, when set, answers Enter's questions about a `.git` or a `.gitignore` a directory does not
 	// hold, from a listing already read. See WithListing.
@@ -88,7 +93,8 @@ func (matcher *Matcher) ReadsIndex(index string) bool {
 
 // realPath is path with every link resolved, cleaned, or path cleaned when it cannot be resolved.
 func realPath(path string) string {
-	if resolved, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
+	// Named nowhere: two spellings of one path are compared, and which directory either leads to is no input of a run.
+	if resolved, resolveError := unnamedReads.EvalSymlinks(path); resolveError == nil {
 		return resolved
 	}
 	return filepath.Clean(path)
@@ -137,7 +143,7 @@ func (matcher *Matcher) Enter(relativeDirectory string) (*Matcher, error) {
 		childDirectory := filepath.Join(matcher.root, filepath.FromSlash(child))
 		if matcher.listedAbsent(childDirectory, ".git") {
 			// Not there, as the lstat would have found.
-		} else if _, statError := os.Lstat(filepath.Join(childDirectory, ".git")); statError == nil {
+		} else if _, statError := matcher.reads.Lstat(filepath.Join(childDirectory, ".git")); statError == nil {
 			return nil, fmt.Errorf("gitignore: %s %w", childDirectory, ErrorNestedRepository)
 		}
 		if stepError := entered.step(child); stepError != nil {
@@ -170,7 +176,7 @@ func (matcher *Matcher) step(child string) error {
 		matcher.files = append(matcher.files, nil)
 		return nil
 	}
-	rules, readTreeFileError := readTreeFile(matcher.root, child)
+	rules, readTreeFileError := readTreeFile(matcher.reads, matcher.root, child)
 	if readTreeFileError != nil {
 		return readTreeFileError
 	}

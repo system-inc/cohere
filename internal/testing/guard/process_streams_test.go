@@ -128,7 +128,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/format/format_options/resolver.go: Resolve: filepath.Abs(directory)": beneath,
 
-	"internal/gitignore/gitignore.go: New: filepath.Abs(repositoryRoot)": beneath,
+	"internal/gitignore/gitignore.go: NewThrough: filepath.Abs(repositoryRoot)": beneath,
 
 	"internal/go_language/project/gitlink.go: gitOutput: exec.Command(\"git\")'s PATH lookup": bareNames,
 
@@ -136,7 +136,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/go_language/project/port.go: ListPorts: os.Environ()": portsAreTheChilds,
 
-	"internal/go_language/project/workspace.go: ReadWorkspace: filepath.Abs(root)": beneath,
+	"internal/go_language/project/workspace.go: ReadWorkspaceThrough: filepath.Abs(root)": beneath,
 
 	"internal/settings/detected_sets.go: loadDetectedSets: filepath.Abs(filepath.Dir(path))": beneath,
 

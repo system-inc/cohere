@@ -202,7 +202,7 @@ func shortRange(node ast.Node) (position token.Pos, end token.Pos) {
 }
 
 // DisplayPosition is where position is shown: the position a line directive moves it to when the directive names a Go
-// file, as cgo's do, and otherwise where it is in the file it was parsed from, so a finding in a file goyacc generated
+// file, and otherwise where it is in the file it was parsed from, so a finding in a file goyacc generated
 // points into that file and never into the grammar.
 func DisplayPosition(fileSet *token.FileSet, position token.Pos) token.Position {
 	if position == token.NoPos {
