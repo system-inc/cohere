@@ -1,7 +1,9 @@
 package load
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/gob"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -392,6 +394,63 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 					strings.Join(fresh, "\n"))
 			}
 		})
+	}
+}
+
+// A listing an earlier cohere kept, naming the module files of listed packages alone, is never read: it is checked
+// against the files it names, so the version a tools module requires could move under it and it would still answer.
+func TestAListingKeptNamingFewerModuleFilesIsNeverRead(test *testing.T) {
+	test.Parallel()
+
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatalf("resolving the temporary directory: %v", resolveError)
+	}
+	writeListingFiles(test, root, listingFiles)
+	writeListingFiles(test, root, listingToolsWorkspace("v1.2.0"))
+	project := filepath.Join(root, "project")
+	environment := []string{"GOFLAGS=" + listingFlags}
+	listings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
+	loadSummary(test, project, environment, listings)
+
+	goEnvironment := goEnvironmentOf(test, project, environment)
+	key := listingKey(goEnvironment, []string{"./..."})
+	contents, stored := listings.KeptListing(key)
+	if !stored {
+		test.Fatal("the load kept no listing under the key this test makes")
+	}
+	var kept keptListing
+	if decodeError := gob.NewDecoder(bytes.NewReader(contents)).Decode(&kept); decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	tools := filepath.Join(project, "tools", "go.mod")
+	if !slices.Contains(kept.ModuleFiles, tools) {
+		test.Fatalf("the listing names no %s among %q, so leaving it out proves nothing", tools, kept.ModuleFiles)
+	}
+	kept.ModuleFiles = slices.DeleteFunc(kept.ModuleFiles, func(file string) bool { return file == tools })
+	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, nil, nil)
+	if !certain {
+		test.Fatal("the shorter listing's fingerprint is a doubt")
+	}
+	kept.Fingerprint = fingerprint
+	var encoded bytes.Buffer
+	if encodeError := gob.NewEncoder(&encoded).Encode(kept); encodeError != nil {
+		test.Fatal(encodeError)
+	}
+	earlier := &listingMap{listings: map[[sha256.Size]byte][]byte{
+		listingKeyUnder("go-language-listing-2", goEnvironment, []string{"./..."}): encoded.Bytes(),
+	}}
+
+	writeListingFiles(test, root, map[string]string{
+		"project/tools/go.mod": listingToolsWorkspace("v1.3.0")["project/tools/go.mod"],
+	})
+	edited, wasKept := loadSummary(test, project, environment, earlier)
+	if wasKept {
+		test.Error("a listing naming no tools/go.mod answered after that file moved")
+	}
+	if fresh, _ := loadSummary(test, project, environment, nil); !slices.Equal(edited, fresh) {
+		test.Errorf("after the edit\n%s\nwithout a kept answer\n%s", strings.Join(edited, "\n"),
+			strings.Join(fresh, "\n"))
 	}
 }
 
