@@ -53,12 +53,13 @@ var nexusSchemaFingerprintRows = []fingerprintRow{
 		edit:   writing(fingerprintRowSchemaTypes, "export interface DecodingInterface {}\n"),
 	},
 	{
-		// SchemaInterface.ts imports both declaration files either way, so no file's name or text moves with `types`.
+		// SchemaInterface.ts imports both declaration files either way, and before `kit`, so no file's name, text or
+		// place in the load order moves with `types`.
 		rule: "nexus/consistency-require-schema-name",
 		data: "where the module's import resolves, among files it already reaches",
 		files: map[string]string{
-			fingerprintRowSchemaInterface: "export type { SchemaInterface } from 'kit';\n" +
-				"export type { LooseMarker } from 'kit/loose';\nexport type { StrictMarker } from 'kit/strict';\n",
+			fingerprintRowSchemaInterface: "export type { LooseMarker } from 'kit/loose';\n" +
+				"export type { StrictMarker } from 'kit/strict';\nexport type { SchemaInterface } from 'kit';\n",
 			"node_modules/kit/package.json": `{ "name": "kit", "types": "strict.d.ts" }`,
 			"node_modules/kit/loose.d.ts": "export interface SchemaInterface<T> { readonly id: string; of?: T }\n" +
 				"export interface LooseMarker {}\n",
