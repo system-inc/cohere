@@ -1,0 +1,20 @@
+# A rehearsal of consumer-install.yml's Mac proofs on a branch alone and never merged (#rgqvfkz). It proves the released
+# x64 package on GitHub's Intel Mac, which comes at once, with the same steps the Apple silicon job runs. Read-only, no
+# secret, nothing published.
+name: rehearse-installed-proofs
+
+on:
+    push:
+        branches: [rehearse/installed-proofs-rgqvfkz]
+
+permissions:
+    contents: read
+
+jobs:
+    intel:
+        uses: ./.github/workflows/consumer-install.yml
+        with:
+            version: 0.2.1483
+            runner: macos-26-intel
+            manager: npm
+            mac-platform: darwin-x64
