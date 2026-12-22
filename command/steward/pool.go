@@ -745,6 +745,7 @@ func status() int {
 		fmt.Fprintf(streams.Output, "  token %d: %s\n", token, holder)
 	}
 	fmt.Fprintln(streams.Output, cacheStatus(directory))
+	fmt.Fprintln(streams.Output, goWorkStatus(directory))
 	fmt.Fprintln(streams.Output, freeSpaceStatus(directory))
 	fmt.Fprintln(streams.Output, quietStatus(directory, time.Now()))
 	waiting := waiters(directory)

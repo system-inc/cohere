@@ -247,6 +247,15 @@ used entries to three quarters of the cap, sparing any used in the last two hour
 `steward status` shows the last look. Go alone keeps entries for five days, and our machines refilled 200 GB in two and
 a half hours.
 
+A go command that is killed or passes a deadline leaves its work folder, `go-build` and digits, in the temporary
+folder, and 80 of them held 13.6 GB on 2026-12-22. So the same background process first sweeps the dead ones
+(`command/steward/go_work_sweep.go`, #7gxem33). A folder goes when every running `go` started after it was made, or
+when nothing in its top two levels was touched for six hours, and never while a process runs from it or stands in it.
+Whatever can't be read leaves the folder standing. A quiet window holds the sweep off, and a Loom job never sweeps.
+Each sweep adds a line to `go-work-sweep.log` beside the pool's tokens, and `steward status` prints the last one: how
+many folders went, how many gigabytes, and how many were left and why. Don't set `GOTMPDIR` for a run instead: Go keys
+a test's cached result on it, so a new path each run reruns nearly every test.
+
 While the disk has less than 50 GB free, or what `COHERE_DEV_FREE_FLOOR_GB` names, the pool runs one job at a time and
 says so, and the trim waits for no token (#7gxem33). Start steward as plain `go run ./command/steward`: a `GOFLAGS` set
 in front of it replaces the machine's `-trimpath`, and the checkout then keeps a 0.9 GB copy of its own in the cache.
