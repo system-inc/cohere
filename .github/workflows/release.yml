@@ -272,9 +272,11 @@ jobs:
                   echo "built with go$go"
 
     # Each Mac package on a Mac of its own, in parallel (#4arwt2s): its Go binary, its cohere-swift, the signing and
-    # Apple's notarization, so the two notarizations overlap rather than queue. darwin-x64 is built on Apple silicon
-    # as before, so its bytes are what shipped, and its Swift contract is checked under Rosetta. The proofs that read
-    # the tree cohere-swift was built in, or a signed Mac binary, run here, beside the build they check.
+    # Apple's notarization, so the two notarizations overlap rather than queue. darwin-x64 is built on an Intel Mac,
+    # where its binaries run without translation, and because GitHub's Apple silicon Macs run short while its Intel
+    # ones haven't: from Dec 1 to 22, 148 of the release's Mac jobs never got a runner, none of them an Intel one
+    # (#rgqvfkz). The proofs that read the tree cohere-swift was built in, or a signed Mac binary, run here, beside
+    # the build they check.
     build-mac:
         needs: plan
         strategy:
@@ -283,15 +285,15 @@ jobs:
                 include:
                     - platform: darwin-arm64
                       target: darwin/arm64
-                      defer-swift-contract: ''
+                      runner: macos-26
                     - platform: darwin-x64
                       target: darwin/amd64
-                      defer-swift-contract: --defer-swift-contract
-        # macos-26 for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
+                      runner: macos-26-intel
+        # macOS 26 on both, for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
-        runs-on: macos-26
-        # One cold cohere-swift build (16 or 13 minutes on an M-series desk machine, and a runner is slower), the Go
-        # binary, signing and notarization.
+        runs-on: ${{ matrix.runner }}
+        # One cold cohere-swift build, the Go binary, signing and notarization. Staging both cold took 19 minutes on the
+        # Intel runner's four cores (rehearsal 51120910189).
         timeout-minutes: 60
         permissions:
             contents: read
@@ -484,7 +486,6 @@ jobs:
                       --output dist \
                       --only ${{ matrix.target }} \
                       --swift-scratch "$HOME/cohere-swift-scratch" \
-                      ${{ matrix.defer-swift-contract }} \
                       "${signing[@]}" \
                       --report "$RUNNER_TEMP/steward-release.json"
 
