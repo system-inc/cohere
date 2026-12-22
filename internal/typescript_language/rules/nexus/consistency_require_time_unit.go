@@ -83,7 +83,7 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		judge := func(node *ast.Node) {
 			// Cheapest first: where the name is declared, then whether its words say a time. Nearly every name stops
 			// at one of the two, so most declarations cost the checker nothing.
-			if !isTimeUnitDeclaration(node) {
+			if !declaresHeldValue(node) {
 				return
 			}
 			name := declaredNameText(node)
@@ -122,32 +122,6 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		}
 		return declaredNameListeners(judge)
 	},
-}
-
-// isTimeUnitDeclaration reports whether node is the name of a declaration the rule judges: a binding's or a member's,
-// and false for a read, a function, a method, a type, or a destructured `{ timeout }`, whose name is the member's.
-func isTimeUnitDeclaration(node *ast.Node) bool {
-	key := node
-	parent := node.Parent
-	if parent != nil && parent.Kind == ast.KindComputedPropertyName && node.Kind == ast.KindStringLiteral {
-		key = parent
-		parent = parent.Parent
-	}
-	if parent == nil || parent.Name() != key {
-		return false
-	}
-	switch parent.Kind {
-	case ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertySignature, ast.KindPropertyDeclaration,
-		ast.KindGetAccessor, ast.KindSetAccessor:
-		return true
-	case ast.KindBindingElement:
-		// `{ timeout }` takes the member's name, judged where the member is declared. `{ timeout: waitTime }` and an
-		// array's element choose a name of their own.
-		return parent.AsBindingElement().PropertyName != nil || parent.Parent.Kind != ast.KindObjectBindingPattern
-	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
-		return parent.Parent.Kind == ast.KindObjectLiteralExpression
-	}
-	return false
 }
 
 // timeWordOfName is the word of policy/TimeWords.json that says name is a time, read by its words, and false for a

@@ -7,10 +7,37 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// The rules that judge a name by what its declaration holds, nexus/consistency-require-boolean-name and
-// nexus/consistency-require-time-unit, judge a name once, where it was chosen. These are the questions both ask after
-// declaredNameOwnership has said the name is this file's: whether it only repeats a declaration judged elsewhere, and
+// The rules that judge a name by what its declaration holds, nexus/consistency-require-boolean-name,
+// nexus/consistency-require-time-unit and nexus/consistency-no-answer-in-outcome-name, judge a name once, where it was
+// chosen. These are the questions they share: whether a declaration holds a value at all, and, once
+// declaredNameOwnership has said the name is this file's, whether it only repeats a declaration judged elsewhere, and
 // whether it names a record's entry rather than what its value means.
+
+// declaresHeldValue reports whether node is the name of a declaration that holds a value, a binding's or a member's,
+// and false for a read, a function, a method, a type, or a destructured `{ timeout }`, whose name is the member's.
+func declaresHeldValue(node *ast.Node) bool {
+	key := node
+	parent := node.Parent
+	if parent != nil && parent.Kind == ast.KindComputedPropertyName && node.Kind == ast.KindStringLiteral {
+		key = parent
+		parent = parent.Parent
+	}
+	if parent == nil || parent.Name() != key {
+		return false
+	}
+	switch parent.Kind {
+	case ast.KindVariableDeclaration, ast.KindParameter, ast.KindPropertySignature, ast.KindPropertyDeclaration,
+		ast.KindGetAccessor, ast.KindSetAccessor:
+		return true
+	case ast.KindBindingElement:
+		// `{ timeout }` takes the member's name, judged where the member is declared. `{ timeout: waitTime }` and an
+		// array's element choose a name of their own.
+		return parent.AsBindingElement().PropertyName != nil || parent.Parent.Kind != ast.KindObjectBindingPattern
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
+		return parent.Parent.Kind == ast.KindObjectLiteralExpression
+	}
+	return false
+}
 
 // repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
 // setter beside its getter, a member redeclaring one its class or interface inherits, and a key its literal's
@@ -21,8 +48,13 @@ func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
 		member = member.Parent
 	}
 	switch member.Kind {
-	case ast.KindPropertySignature:
+	case ast.KindPropertySignature, ast.KindMethodSignature:
 		return redeclaresInheritedMember(ruleContext, member.Parent, node, false)
+	case ast.KindMethodDeclaration:
+		if member.Parent.Kind == ast.KindObjectLiteralExpression {
+			return keyFollowsContextualType(ruleContext, member, node)
+		}
+		return redeclaresInheritedMember(ruleContext, member.Parent, node, ast.IsStatic(member))
 	case ast.KindSetAccessor:
 		if symbol := member.Symbol(); symbol != nil {
 			for _, declaration := range symbol.Declarations() {
@@ -69,7 +101,8 @@ func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *
 // spelling, since a spelling is ours wherever we write it.
 func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
 	member := node.Parent
-	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
+	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment &&
+		(member.Kind != ast.KindMethodDeclaration || member.Parent.Kind != ast.KindObjectLiteralExpression) {
 		return false
 	}
 	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
