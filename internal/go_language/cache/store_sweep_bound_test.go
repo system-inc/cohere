@@ -95,7 +95,9 @@ func TestAStoreBehindALinkedCacheDirectoryIsSwept(test *testing.T) {
 func TestASweepStopsAtItsBoundAndLaterOnesGoOn(test *testing.T) {
 	test.Parallel()
 
-	const deadSets, entries, filesOfASet = 10, 3, 6
+	const deadSets = 10
+	const entries = 3
+	const filesOfASet = 6
 	for name, bounded := range map[string]struct {
 		// ownFiles is how many files the run's own set holds.
 		ownFiles   int
@@ -267,8 +269,8 @@ func TestAFlatLayoutIsRemovedOverSeveralSweeps(test *testing.T) {
 
 // The file macOS's Finder leaves, .DS_Store, is nothing the sweep reports (#6vbh4x0): in `go` and `go/identities`,
 // which stay, it is left, and in every directory being removed, an identity's own, its shards', packs' and markers',
-// and a flat shard, it goes, so the directory can. A link or a directory by that name is no file of the Finder's, and is
-// reported and kept as any stray is, wherever the sweep meets it.
+// and a flat shard, it goes, so the directory can. A link or a directory by that name is no file of the Finder's, and
+// is reported and kept as any stray is, wherever the sweep meets it.
 func TestASweepTakesTheFindersFilesWithTheDirectoriesItRemoves(test *testing.T) {
 	test.Parallel()
 

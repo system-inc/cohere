@@ -316,6 +316,15 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   `⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process`,
   `--verbose` says it in the account, and `--json`'s summary carries `goVersionsDiffer`. It is not a gap and fails
   nothing: every finding stands, and the exit is unchanged.
+- A Go run removes older cohere executables' entries from its project's findings cache a bounded amount at a time,
+  after its findings are written (#6vbh4x0). Each executable, a release or a rebuild, keeps a set of its own there, and
+  a run keeps its own and the two used most recently. It removes at most twice as many files as its own set holds, or
+  10,000 if that is more, so a cache that holds many sets comes down over several runs, and it does so through a
+  `.cache/cohere` that is a link to a directory too, which no run cleared before. `--verbose` says what it removed, as
+  in `store sweep: removed 26,800 files of other executables in 1.4s, 12 sets left`, `--json`'s summary carries
+  `storeSweep`, and the footer notes any path there that no store writes, which it leaves, as in
+  `⚠ the findings cache holds 1 path no store writes`. It is neither a gap nor a failure: every finding stands, and the
+  exit is unchanged.
 
 ### Changed
 
