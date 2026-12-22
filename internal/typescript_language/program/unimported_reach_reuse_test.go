@@ -14,8 +14,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// reachRow is one way a type reaches consumer.ts from a file it doesn't import. `TYPE` in edited's text is the type, and
-// every other file stays as it is when it changes.
+// reachRow is one way a type reaches consumer.ts from a file it doesn't import. `TYPE` in edited's text is the type,
+// and every other file stays as it is when it changes.
 type reachRow struct {
 	files  map[string]string
 	edited string
