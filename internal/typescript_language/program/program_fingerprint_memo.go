@@ -23,8 +23,9 @@ func (memo *programFingerprintMemo) fingerprint(
 	graph *Graph,
 	subject rule.Bound,
 	optionsKey string,
+	optionsRegistry string,
 ) ([sha256.Size]byte, bool) {
-	key := programFingerprintKey{rule: subject.Name, options: optionsKey}
+	key := programFingerprintKey{rule: subject.Name, options: optionsKey, registry: optionsRegistry}
 	memo.mutex.Lock()
 	entry, found := memo.entries[key]
 	if !found {
