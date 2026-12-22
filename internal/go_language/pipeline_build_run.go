@@ -24,8 +24,9 @@ type buildRun struct {
 	// analyzed is the load IDs the build analyzed: every package its load holds, none for an extra build whose load
 	// found a type error.
 	analyzed map[string]bool
-	// said is every file of ours the build compiled into a package it analyzed, by path: the files it has a say on,
-	// which the merge reads, made where the load is known.
+	// said is every file of ours the build compiled into a package it analyzed, and every one of another language
+	// beside one, whose build lines it judged (saidOf), by path: the files it has a say on, which the merge reads, made
+	// where the load is known.
 	said map[string]bool
 	// untouchedFiles are an extra build's alone: every file of ours its walk left untouched, compiled into a package
 	// restored from the host's run unjudged and never analyzed (load.Loaded.Untouched), on which the build has no say,

@@ -111,7 +111,7 @@ func (pipeline *pipeline) otherBuilds(loaded *load.Loaded, pass *lintPass) []bui
 		build:      host,
 		compiled:   compiledFiles(loaded.Roots, ours),
 		analyzed:   analyzed,
-		said:       compiledFiles(loaded.Packages, ours),
+		said:       pipeline.saidOf(loaded.Packages, ours),
 		result:     pass.result,
 		typeErrors: loaded.Diagnostics,
 		inputs:     loaded.Inputs,
@@ -933,7 +933,7 @@ func (pipeline *pipeline) extraBuildRun(
 	for _, each := range loaded.Packages {
 		run.analyzed[each.ID] = true
 	}
-	run.said = compiledFiles(loaded.Packages, ours)
+	run.said = pipeline.saidOf(loaded.Packages, ours)
 	run.untouchedFiles = compiledFiles(loaded.Untouched, ours)
 	run.result = result
 	pipeline.systemCache.failedAt(session)
@@ -1039,6 +1039,16 @@ func compiledFiles(compiled []*packages.Package, ours map[string]bool) map[strin
 		}
 	}
 	return files
+}
+
+// saidOf is every file a build that analyzed the packages has a say on: those of ours they compile (compiledFiles), and
+// the other languages' files beside them, whose build lines every build judges (foreignJudgedIn).
+func (pipeline *pipeline) saidOf(analyzed []*packages.Package, ours map[string]bool) map[string]bool {
+	said := compiledFiles(analyzed, ours)
+	for _, file := range pipeline.described.foreignJudgedIn(analyzed) {
+		said[file] = true
+	}
+	return said
 }
 
 // mergeBuildRuns is where every build's run meets, the host's first (#72n9mq0): each build's findings in scope after

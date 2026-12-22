@@ -186,6 +186,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		constrainedInScope:  map[string]bool{},
 		assemblyInScope:     map[string]bool{},
 		assemblyConstrained: map[string]bool{},
+		foreignInScope:      map[string]bool{},
 		placedInScope:       map[string]bool{},
 		contents:            map[string][]byte{},
 		children:            children,
@@ -400,6 +401,13 @@ func describeProject(request invocation) (described *describedProject, describeE
 			described.inScope = append(described.inScope, file)
 			described.contents[file] = contents[file]
 		}
+	}
+	// Read for their //cohere:ignore comments. One that cannot be read is said by the rule that fails to read it.
+	foreign, foreignContents, _ := readOurs(slices.DeleteFunc(slices.Clone(census.Foreign.Ours),
+		func(file string) bool { return !inScope(file) }), nil, request.read, request.switches["single-threaded"])
+	for _, file := range foreign {
+		described.foreignInScope[file] = true
+		described.contents[file] = foreignContents[file]
 	}
 	slices.Sort(described.inScope)
 	for _, file := range described.inScope {

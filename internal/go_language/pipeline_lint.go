@@ -415,7 +415,7 @@ func (pipeline *pipeline) lintPackages(
 				pipeline.hostSuppressed()
 			}
 			return pipeline.suppress(ran, pipeline.inScope(result.Findings),
-				pipeline.described.readableWithAssembly())
+				append(pipeline.described.readableWithAssembly(), pipeline.described.foreignJudgedIn(analyzed)...))
 		}),
 		elapsed:      time.Since(started),
 		declarations: declarations,
@@ -468,11 +468,13 @@ func platformOf(goEnvironment *load.GoEnvironment) rule.Platform {
 }
 
 // inScope are the findings in a file in scope that the host's build compiles, Go or assembly, in order, and those in
-// assembly in scope its constraints leave out, which vet's buildtag and directive judge from the host's build too.
+// assembly in scope its constraints leave out and in another language's file, both of which vet's buildtag and
+// directive judge from the host's build too.
 func (pipeline *pipeline) inScope(found []check.Finding) []check.Finding {
 	inScope := make([]check.Finding, 0, len(found))
 	for _, each := range found {
-		if pipeline.described.inHostScope(each.File) || pipeline.described.assemblyConstrained[each.File] {
+		if pipeline.described.inHostScope(each.File) || pipeline.described.assemblyConstrained[each.File] ||
+			pipeline.described.foreignInScope[each.File] {
 			inScope = append(inScope, each)
 		}
 	}

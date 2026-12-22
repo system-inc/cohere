@@ -77,6 +77,23 @@ func ReadsAssembly(name string) bool {
 	return strings.HasSuffix(name, ".s") && isRead(name)
 }
 
+// foreignExtensions are the extensions of the files beside a package's Go that go hands to another compiler, as
+// go/build's fileListForExt lists them: C, C++, Objective-C, their headers, Fortran, `SWIG`, and the assembly the C
+// compiler preprocesses. A `.s` file is Go assembly (ReadsAssembly), and a `.syso` file is an object, with no lines.
+var foreignExtensions = map[string]bool{
+	".c": true, ".cc": true, ".cpp": true, ".cxx": true, ".m": true,
+	".h": true, ".hh": true, ".hpp": true, ".hxx": true,
+	".f": true, ".F": true, ".for": true, ".f90": true,
+	".S": true, ".sx": true,
+	".swig": true, ".swigcxx": true,
+}
+
+// ReadsForeign reports whether go lists a file of a package's directory for another language's compiler
+// (foreignExtensions), reading of it only the comments that open it, for its build lines.
+func ReadsForeign(name string) bool {
+	return foreignExtensions[path.Ext(name)] && isRead(name)
+}
+
 // isRead is whether go reads a file of name at all, whatever it holds.
 func isRead(name string) bool {
 	return !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".")

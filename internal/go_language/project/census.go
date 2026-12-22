@@ -80,7 +80,11 @@ type Census struct {
 
 	// Assembly are the `.s` files beside them, judged by the same ignore rules and kept apart, since gofmt, the parser
 	// and the type checker read a Go file and never one of these.
-	Assembly AssemblyCensus
+	Assembly BesideCensus
+
+	// Foreign are the C files, headers and other languages' sources beside them (go_directories.ReadsForeign), judged
+	// by the same ignore rules. Go reads their build lines alone, so they are no part of what is checked.
+	Foreign BesideCensus
 }
 
 // OursWithAssembly are the Go files and the assembly that are ours, in order.
@@ -135,7 +139,7 @@ type Exclusion struct {
 // as the TypeScript run excludes it, by settings_file.IgnoreScope, the question the format walk asks too
 // (#en9z6vh).
 // Generated files are counted as ours here: the format and lint phases decide about those. Each `.s` file beside them
-// is judged alike, into Assembly.
+// is judged alike, into Assembly, and each file of another language, into Foreign.
 func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census, error) {
 	census := Census{Root: workspace.Root}
 	for _, module := range workspace.Modules {
@@ -219,6 +223,8 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 			switch {
 			case go_directories.ReadsAssembly(entry.Name()):
 				files, ours, excluded = &census.Assembly.Files, &census.Assembly.Ours, &census.Assembly.Excluded
+			case go_directories.ReadsForeign(entry.Name()):
+				files, ours, excluded = &census.Foreign.Files, &census.Foreign.Ours, &census.Foreign.Excluded
 			case !go_directories.ReadsSource(entry.Name()):
 				return nil
 			}
@@ -262,10 +268,12 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 	slices.Sort(census.Ours)
 	byFile := func(left Exclusion, right Exclusion) int { return cmp.Compare(left.File, right.File) }
 	slices.SortFunc(census.Excluded, byFile)
-	census.Assembly = census.Assembly.inPackagesOf(census.Files)
-	slices.Sort(census.Assembly.Files)
-	slices.Sort(census.Assembly.Ours)
-	slices.SortFunc(census.Assembly.Excluded, byFile)
+	for _, beside := range []*BesideCensus{&census.Assembly, &census.Foreign} {
+		*beside = beside.inPackagesOf(census.Files)
+		slices.Sort(beside.Files)
+		slices.Sort(beside.Ours)
+		slices.SortFunc(beside.Excluded, byFile)
+	}
 	return census, nil
 }
 

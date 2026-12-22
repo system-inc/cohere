@@ -15,7 +15,8 @@ import (
 // are suppressed alone, with only the files it has a say on indexed, before any build's are merged with another's, as
 // staticcheck's runner filters each build's problems by its ignores before it merges them.
 type buildOutcome struct {
-	// said is the files the build has a say on: compiled into a package it analyzed (see buildRun).
+	// said is the files the build has a say on: compiled into a package it analyzed, or another language's beside one
+	// (see buildRun).
 	said map[string]bool
 	// kept are its findings in scope that no directive withheld, and withheld those a directive did.
 	kept     []check.Finding
@@ -26,11 +27,11 @@ type buildOutcome struct {
 	typeErrors        []load.Diagnostic
 }
 
-// outcomeOf is run's findings in scope (inAnyBuildsScope) after its own //cohere:ignore comments, with only the
+// outcomeOf is run's findings in scope (writesFindingsIn) after its own //cohere:ignore comments, with only the
 // readable files run has a say on indexed, so a directive is judged only by the builds that compiled and analyzed its
 // file. ran are the analyzer rules that ran, the same for every build.
 func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
-	inScope := pipeline.described.inAnyBuildsScope
+	inScope := pipeline.described.writesFindingsIn
 	var files []string
 	for file := range run.said {
 		if _, read := pipeline.described.contents[file]; read && inScope(file) {
