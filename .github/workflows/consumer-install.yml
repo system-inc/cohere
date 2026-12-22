@@ -1,0 +1,157 @@
+# One consumer's install of a published cohere, on one runner: what consumer.yml runs on every platform, and again by
+# itself on Apple silicon. It is called rather than copied, so every install runs the same steps.
+#
+# Nothing it runs comes from this repository. It has no checkout, its runner's Go is replaced by one that fails loudly,
+# and @system-inc/cohere arrives from npm the way it reaches anyone else. consumer.yml's header says what the install
+# proves.
+name: consumer-install
+
+on:
+    workflow_call:
+        inputs:
+            version:
+                description: The published version of @system-inc/cohere to install, like 0.1.0
+                required: true
+                type: string
+            runner:
+                description: The GitHub runner to install it on, like ubuntu-latest
+                required: true
+                type: string
+            manager:
+                description: The package manager that installs it, npm or pnpm
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+jobs:
+    install:
+        runs-on: ${{ inputs.runner }}
+        timeout-minutes: 20
+        defaults:
+            run:
+                shell: bash
+
+        steps:
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Replace Go with one that fails loudly
+              # The runner images ship Go. If cohere ever ran it, a consumer without Go would see that
+              # failure, so this one fails the gate naming it instead of passing on a toolchain no consumer
+              # was asked to have.
+              run: |
+                  nogo="$RUNNER_TEMP/no-go"
+                  mkdir -p "$nogo"
+                  printf '#!/bin/sh\necho "cohere ran go ($*), which a consumer'"'"'s machine need not have" >&2\nexit 97\n' > "$nogo/go"
+                  cp "$nogo/go" "$nogo/go.exe" 2> /dev/null || true
+                  chmod 755 "$nogo/go"
+                  echo "$nogo" >> "$GITHUB_PATH"
+
+            - name: Check this runner sees every tarball
+              # The registry job saw every tarball served; this runner's view of the registry can lag it briefly.
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  for _ in $(seq 1 12); do
+                      waiting=""
+                      if packages=$(npm view "@system-inc/cohere@$VERSION" optionalDependencies --json 2> /dev/null) &&
+                          names=$(printf '%s' "$packages" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.keys(JSON.parse(s)).join(" ")))') &&
+                          [ -n "$names" ]; then
+                          for name in @system-inc/cohere $names; do
+                              tarball=$(npm view "$name@$VERSION" dist.tarball 2> /dev/null || true)
+                              if [ -z "$tarball" ] || ! curl --fail --silent --location --output /dev/null "$tarball"; then
+                                  waiting="$waiting $name"
+                              fi
+                          done
+                      else
+                          waiting=" @system-inc/cohere"
+                      fi
+                      if [ -z "$waiting" ]; then
+                          echo "the registry serves every tarball of @system-inc/cohere@$VERSION"
+                          exit 0
+                      fi
+                      echo "waiting on$waiting"
+                      sleep 10
+                  done
+                  echo "@system-inc/cohere@$VERSION's tarballs are not all served on this runner after two minutes:$waiting"
+                  exit 1
+
+            - name: Install cohere the way a consumer does, and gate a project with it
+              env:
+                  MANAGER: ${{ inputs.manager }}
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  if go version 2> /dev/null; then
+                      echo "a working go is still first on PATH, so this would not prove cohere needs none"
+                      exit 1
+                  fi
+
+                  project="$RUNNER_TEMP/consumer"
+                  mkdir -p "$project/source"
+                  cd "$project"
+                  printf '{ "name": "consumer", "private": true }\n' > package.json
+                  printf '{ "compilerOptions": { "strict": true, "noEmit": true, "target": "ES2022", "module": "esnext", "moduleResolution": "bundler" }, "include": ["source"] }\n' > tsconfig.json
+                  printf 'node_modules\n.cache/\n' > .gitignore
+                  printf 'export function total(values: number[]): number {\n    return values.reduce((sum, value) => sum + value, 0);\n}\n' > source/Total.ts
+
+                  if [ "$MANAGER" = "pnpm" ]; then
+                      npm install --global pnpm@10 > /dev/null
+                      pnpm add --save-dev "@system-inc/cohere@$VERSION"
+                      cohere() { pnpm exec cohere "$@"; }
+                  else
+                      npm install --save-dev --no-audit --no-fund "@system-inc/cohere@$VERSION"
+                      cohere() { npx --no-install cohere "$@"; }
+                  fi
+
+                  failures=0
+                  fail() {
+                      echo "FAIL $1"
+                      failures=$((failures + 1))
+                  }
+
+                  cohere --version | tee version.log
+                  if ! grep -Fq "$VERSION" version.log; then
+                      fail "--version does not name $VERSION"
+                  fi
+
+                  # Settled once, as a consumer's committed tree is, then gated.
+                  cohere > settle.log 2>&1 || true
+                  if cohere --no-fix > gate.log 2>&1; then
+                      echo "ok   a settled project passes the gate"
+                  else
+                      fail "a settled project failed the gate"
+                      cat gate.log
+                  fi
+
+                  # A type error fails the gate and names its file.
+                  cp -R "$project" "$RUNNER_TEMP/typed"
+                  printf 'export const broken: number = "text";\n' > "$RUNNER_TEMP/typed/source/Broken.ts"
+                  if (cd "$RUNNER_TEMP/typed" && cohere --no-fix) > typed.log 2>&1; then
+                      fail "the gate passed a type error"
+                  elif grep -Fq "Broken.ts" typed.log; then
+                      echo "ok   a type error fails the gate, by name"
+                  else
+                      fail "the gate failed without naming Broken.ts"
+                      cat typed.log
+                  fi
+
+                  # An unformatted file fails the gate and names its file.
+                  cp -R "$project" "$RUNNER_TEMP/unformatted"
+                  printf 'export const ugly   =   1\n' > "$RUNNER_TEMP/unformatted/source/Ugly.ts"
+                  if (cd "$RUNNER_TEMP/unformatted" && cohere --no-fix) > unformatted.log 2>&1; then
+                      fail "the gate passed an unformatted file"
+                  elif grep -Fq "Ugly.ts" unformatted.log; then
+                      echo "ok   an unformatted file fails the gate, by name"
+                  else
+                      fail "the gate failed without naming Ugly.ts"
+                      cat unformatted.log
+                  fi
+
+                  if [ "$failures" -gt 0 ]; then
+                      echo "$failures checks failed with $MANAGER on ${{ inputs.runner }}"
+                      exit 1
+                  fi
+                  echo "every check passed with $MANAGER on ${{ inputs.runner }}"
