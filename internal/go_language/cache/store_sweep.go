@@ -39,6 +39,13 @@ type storeSweep struct {
 	unrecognized []string
 }
 
+// allow lets the sweep remove up to most files, and least of them however long that takes. Until it is asked the sweep
+// is spent, and it is asked once, before any worker starts.
+func (sweep *storeSweep) allow(least int, most int) {
+	sweep.leastFiles = int64(least)
+	sweep.remaining.Store(int64(most))
+}
+
 // spent reports whether the sweep has reached its bound or run out of time. Asked while workers remove, it may read a
 // file being removed as removed, and asked once they are joined it is exact.
 func (sweep *storeSweep) spent() bool {
