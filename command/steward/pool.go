@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +66,22 @@ import (
 // trimpathFlag is in every go command steward runs (budgetEnvironment), so a compile is keyed on its
 // source and never on the directory it sits in.
 const trimpathFlag = "-trimpath"
+
+// untrimmedStewardSaid says that this steward was built without -trimpath, from its build information, or nothing. go
+// run builds steward for each checkout before any of its code runs, so budgetEnvironment can't hand that build the
+// flag: it comes from the machine's go env, which a `GOFLAGS` in the caller's shell replaces. Without it the packages
+// steward is built from are keyed on their checkout, and on 2026-12-22 seven checkouts each held their own 35 of them
+// in the Go cache, 0.87 GB apiece, the pinned compiler's syntax tree among them (#7gxem33).
+func untrimmedStewardSaid(built *debug.BuildInfo) string {
+	if built == nil || slices.ContainsFunc(built.Settings, func(setting debug.BuildSetting) bool {
+		return setting.Key == trimpathFlag && setting.Value == "true"
+	}) {
+		return ""
+	}
+	return "this steward was built without " + trimpathFlag + ", so this checkout keeps its own 0.9 GB copy of what " +
+		"steward is built from in the Go cache; start it as plain `go run ./command/steward`, or with " +
+		"-buildvcs=false after `go run` where git status fails, since a `GOFLAGS` in the shell replaces the machine's"
+}
 
 // tokensVariable sets how many tokens the machine has.
 const tokensVariable = "COHERE_DEV_TOKENS"
@@ -290,8 +307,13 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 		return nil, 1
 	}
 
+	// Ignored: a binary that holds no build information says nothing of how it was built.
+	built, _ := debug.ReadBuildInfo()
+	if untrimmed := untrimmedStewardSaid(built); untrimmed != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", untrimmed)
+	}
 	started := time.Now()
-	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
+	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, false, func() {
 		fmt.Fprintf(
 			streams.Errors,
 			"steward: waiting for a token; the machine runs %d heavy Go runs at once, each %d packages "+
@@ -445,18 +467,25 @@ const (
 // waitInLine takes one of a directory's slots in arrival order, waiting its turn, and returns it held, ahead of every
 // run but the commit gates for a commit gate (queueTicket). The slots are the pool's tokens. noun names a slot in what
 // a waiting run prints, and explain opens what it prints when it first finds every slot held, before the holders'
-// lines. A run a gate goes ahead of says so, naming the gate, so a person reading why it waited sees.
+// lines. A run a gate goes ahead of says so, naming the gate, so a person reading why it waited sees. While the disk
+// is nearly full it takes one only when no run holds any, and says that, or, for a caller that leavesNearlyFull, leaves
+// the line with errorDiskNearlyFull (pool_free_space.go).
 func waitInLine(
 	directory string,
 	slots int,
 	what string,
 	noun string,
 	commitGate bool,
+	leavesNearlyFull bool,
 	explain func(),
 ) (*heldSlot, error) {
 	look, waitSettingError := waitSetting(lineLookVariable, os.Getenv(lineLookVariable), lineLookDefault)
 	if waitSettingError != nil {
 		return nil, waitSettingError
+	}
+	floor, floorError := freeFloorBytes()
+	if floorError != nil {
+		return nil, floorError
 	}
 	// In line, in arrival order, where a lock holds; see queueTicket.
 	var ticket *queueTicket
@@ -483,6 +512,7 @@ func waitInLine(
 	lastHolders := ""
 	// The commit gates already said to have gone ahead of this run, by ticket, so each is said once.
 	passedBy := map[string]bool{}
+	saidHold := false
 	for {
 		ahead, waiting := 0, 0
 		var place linePlace
@@ -493,8 +523,20 @@ func waitInLine(
 			}
 			ahead, waiting = place.ahead, place.waiting
 		}
-		// Only the first in line, as many as there are slots, may take one, so no one later in line passes them.
-		if ahead < slots {
+		// Only the first in line, as many as there are slots, may take one, so no one later in line passes them. On a
+		// nearly full disk that is the very first alone, and only once every slot is free (pool_free_space.go).
+		hold, holdError := freeSpaceHold(directory, floor)
+		if holdError != nil {
+			return nil, holdError
+		}
+		if hold != "" && leavesNearlyFull {
+			return nil, errorDiskNearlyFull
+		}
+		if hold != "" && !saidHold {
+			fmt.Fprintf(streams.Errors, "steward: %s\n", hold)
+			saidHold = true
+		}
+		if hold == "" && ahead < slots || hold != "" && ahead == 0 && !anyHeld(directory, slots) {
 			held, takeSlotError := takeSlot(directory, slots, what)
 			if takeSlotError != nil {
 				return nil, fmt.Errorf("taking a %s: %w", noun, takeSlotError)
@@ -703,6 +745,7 @@ func status() int {
 		fmt.Fprintf(streams.Output, "  token %d: %s\n", token, holder)
 	}
 	fmt.Fprintln(streams.Output, cacheStatus(directory))
+	fmt.Fprintln(streams.Output, freeSpaceStatus(directory))
 	fmt.Fprintln(streams.Output, quietStatus(directory, time.Now()))
 	waiting := waiters(directory)
 	fmt.Fprintf(streams.Output, "line: %d waiting\n", len(waiting))
