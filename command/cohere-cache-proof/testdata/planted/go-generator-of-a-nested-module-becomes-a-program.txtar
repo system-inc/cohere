@@ -4,6 +4,11 @@ language: Go
 open: #954wsqn on installed
 open: #954wsqn on dispatched
 open: #954wsqn on bare
+shows: exit code: cached 0, cold 1
+shows: cold only: finding cohere-go/consistency-require-default-last table_generated.go:8
+shows: summary "." findings
+shows: summary "." verdict
+shows: summary "." withheld
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

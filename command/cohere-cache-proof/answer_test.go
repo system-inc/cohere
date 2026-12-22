@@ -57,6 +57,32 @@ func TestEveryFieldIsComparedButTheAccount(test *testing.T) {
 	}
 }
 
+// TestWhatARunDecidedIsNeverLeftOut: each of these fields is one a reader acts on, so none may join the account, and a
+// line of any kind is compared, a crash and one on stderr among them.
+func TestWhatARunDecidedIsNeverLeftOut(test *testing.T) {
+	test.Parallel()
+	cold := answerOf(test, "")
+	decided := []string{"verdict", "error", "rules", "typeErrors", "findings", "filesFixed", "filesFormatted",
+		"wouldChange", "nestedWouldChange", "repairsHeld", "filesInScope", "excludedByIgnorePatterns", "gaps",
+		"withheld", "ignorePatterns", "goModulesIgnored", "nestedOffs", "typesOnly", "phases", "language",
+		"a field of tomorrow"}
+	for _, field := range decided {
+		if len(differences(answerOf(test, `,"`+field+`":7`), cold)) != 1 {
+			test.Errorf("a cached run that alone holds %s wasn't said to differ", field)
+		}
+	}
+	for _, kind := range []string{"crash", "programBuild", "duplicate", "a kind of tomorrow"} {
+		if len(differences(answerOf(test, "", `{"kind":"`+kind+`"}`), cold)) != 1 {
+			test.Errorf("a cached run that alone prints a %s wasn't said to differ", kind)
+		}
+	}
+	noting := answerOf(test, "")
+	noting.errorLines = []string{"note"}
+	if len(differences(noting, cold)) != 1 {
+		test.Error("a cached run that alone says a line on stderr wasn't said to differ")
+	}
+}
+
 // TestLinesAreComparedAsOftenAsTheyArePrinted: a finding printed twice isn't one printed once, and the same lines in
 // another order are said to be.
 func TestLinesAreComparedAsOftenAsTheyArePrinted(test *testing.T) {

@@ -13,9 +13,54 @@ func TestLintIsReachedOnlyWhereASummarySaysSo(test *testing.T) {
 		`,"phases":"another shape"`:    false,
 		`,"cache":{"replayed":true}`:   true,
 		`,"cache":{"filesReplayed":3}`: false,
+		`,"phases":[]`:                 false,
+		`,"phases":[{"name":"lint","outcome":"skipped"}]`:                               false,
+		`,"language":"TypeScript","phases":[]`:                                          false,
+		`,"language":"TypeScript","cache":{"replayed":true}`:                            true,
+		`,"cache":{"replayed":true},"phases":[{"name":"lint","outcome":"not reached"}]`: false,
 	} {
 		if got := answerOf(test, summary).account.LintReached; got != want {
 			test.Errorf("a summary holding %q reached lint: %t, want %t", summary, got, want)
+		}
+	}
+}
+
+// TestEachProjectOfARunReachesLint: in a run of several projects one that couldn't be loaded reached no lint, whatever
+// the others did, and one with no lint to reach, a check of folders' names or of format alone, takes nothing away.
+func TestEachProjectOfARunReachesLint(test *testing.T) {
+	test.Parallel()
+	const linted = `{"kind":"summary","language":"TypeScript","phases":[{"name":"lint","outcome":"reused"}]}`
+	for other, want := range map[string]bool{
+		`{"kind":"summary","label":". (folders)","findings":2}`:                            true,
+		`{"kind":"summary","language":"Format","phases":[{"name":"fix","outcome":"ran"}]}`: true,
+		`{"kind":"summary","error":"it can't be loaded"}`:                                  false,
+		`{"kind":"summary","language":"Go"}`:                                               false,
+	} {
+		read, readError := readAnswer(".", 0, []byte(linted+"\n"+other), nil)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if read.account.LintReached != want {
+			test.Errorf("beside %s lint was reached: %t, want %t", other, read.account.LintReached, want)
+		}
+	}
+}
+
+// TestARunAnswersForAsManyFiles: a cached run shares its files out between checked and cached otherwise than a cold
+// one, and answers for as many. Fewer is said, though filesInScope is the same.
+func TestARunAnswersForAsManyFiles(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		cached, cold string
+		want         int
+	}{
+		{`,"checked":2,"cached":8,"filesInScope":10`, `,"checked":10,"cached":0,"filesInScope":10`, 0},
+		{`,"checked":2,"cached":3,"filesInScope":10`, `,"checked":10,"cached":0,"filesInScope":10`, 1},
+		{`,"placedPackages":{"checked":0,"cached":2}`, `,"placedPackages":{"checked":2,"cached":0}`, 0},
+		{`,"placedPackages":{"checked":0,"cached":1}`, `,"placedPackages":{"checked":2,"cached":0}`, 1},
+	} {
+		if found := differences(answerOf(test, row.cached), answerOf(test, row.cold)); len(found) != row.want {
+			test.Errorf("%s against %s: %q, want %d", row.cached, row.cold, found, row.want)
 		}
 	}
 }

@@ -41,10 +41,10 @@ func (held jsonObject) count(name string) int {
 }
 
 // encoded is a value read out of an object as it goes back in.
-func encoded[Value jsonObject | []jsonObject | []string](value Value) json.RawMessage {
+func encoded[Value int | jsonObject | []jsonObject | []string](value Value) json.RawMessage {
 	written, marshalError := json.Marshal(value)
 	if marshalError != nil {
-		// Invariant: every part of value was decoded from JSON, or is a string, so it encodes again.
+		// Invariant: every part of value was decoded from JSON, or is a number or a string, so it encodes.
 		panic(marshalError)
 	}
 	return written

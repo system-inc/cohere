@@ -24,8 +24,7 @@
 //	--bare                   adds the road of a bare run, which fixes and formats, held to a cold bare run, each file
 //	                         it rewrites compared by what it holds
 //	--repository <path>      a checkout holding the commits and its submodules' commits, read and never written
-//	--commits <n>            how many of its commits to walk, 20 by default, merges left out, and those that change no
-//	                         file cohere reads (readFiles)
+//	--commits <n>            how many of its commits to walk, 20 by default, merges left out
 //	--until <commit>         the last commit walked, HEAD by default
 //	--after <commit>         walk from the commit after this one, the oldest --commits of them, and say how many are
 //	                         left: a run that goes on where the last one ended
@@ -41,7 +40,8 @@
 //	--work <folder>          new or empty; the tree, the caches, steps.jsonl and each difference go here
 //
 // It exits 0 when every step agrees or is explained, 1 on a difference, and 2 when it proved nothing: a run that
-// couldn't be made or read, or a walk by some road whose cached runs never reached lint with a file replayed.
+// couldn't be made or read, or a road whose cached runs never replayed anything, or never reached lint with it
+// (conclude).
 package main
 
 import (
@@ -49,11 +49,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // options are the command line's.
@@ -100,13 +98,13 @@ func run(arguments []string, output io.Writer, errorOutput io.Writer) int {
 	if given.planted {
 		walkAll = walkPlantedCases
 	}
-	steps, walkError := walkAll(given, output)
+	ended, walkError := walkAll(given, output)
 	if walkError != nil {
 		// Ignored: as above.
 		_, _ = fmt.Fprintf(errorOutput, "cohere-cache-proof: %v\n", walkError)
 		return 2
 	}
-	return conclude(steps, given.planted, output)
+	return ended.conclude(output)
 }
 
 // parseOptions reads and checks the command line.
@@ -165,28 +163,28 @@ func parseOptions(arguments []string, errorOutput io.Writer) (options, error) {
 }
 
 // walkRepository lays the commits in turn and compares a cached run with a cold one at each.
-func walkRepository(given options, output io.Writer) ([]step, error) {
+func walkRepository(given options, output io.Writer) (walkEnd, error) {
 	if workError := makeEmptyFolder(given.work); workError != nil {
-		return nil, workError
+		return walkEnd{}, workError
 	}
 	tree, treeError := newLaidTree(given.repository, filepath.Join(given.work, "tree"), given.brought)
 	if treeError != nil {
-		return nil, treeError
+		return walkEnd{}, treeError
 	}
 	tree.prepare = given.prepare
 	commits, commitsError := commitsToWalk(tree.source, given, output)
 	if commitsError != nil {
-		return nil, commitsError
+		return walkEnd{}, commitsError
 	}
 	record, createError := os.Create(filepath.Join(given.work, "steps.jsonl"))
 	if createError != nil {
-		return nil, createError
+		return walkEnd{}, createError
 	}
 	caches := filepath.Join(given.work, "caches")
 	kept := filepath.Join(given.work, "differences")
 	for _, folder := range []string{caches, kept} {
 		if makeError := os.Mkdir(folder, 0o755); makeError != nil {
-			return nil, errors.Join(makeError, record.Close())
+			return walkEnd{}, errors.Join(makeError, record.Close())
 		}
 	}
 	taken := &walk{root: tree.root, roads: roads(given, caches), kept: kept, record: record, shown: output,
@@ -195,33 +193,33 @@ func walkRepository(given options, output io.Writer) ([]step, error) {
 			return append(folders, caches), folderError
 		}}
 	walkError := taken.overCommits(tree, commits)
-	return taken.steps, errors.Join(walkError, record.Close())
+	return walkEnd{steps: taken.steps, notLaid: taken.notLaid}, errors.Join(walkError, record.Close())
 }
 
 // walkPlantedCases runs the planted cases the flags name, every one when they name none.
-func walkPlantedCases(given options, output io.Writer) ([]step, error) {
+func walkPlantedCases(given options, output io.Writer) (walkEnd, error) {
 	if workError := makeEmptyFolder(given.work); workError != nil {
-		return nil, workError
+		return walkEnd{}, workError
 	}
 	cases, readError := readPlantedCases()
 	if readError != nil {
-		return nil, readError
+		return walkEnd{}, readError
 	}
 	if len(given.cases) > 0 {
 		named := slices.DeleteFunc(slices.Clone(cases), func(each plantedCase) bool {
 			return !slices.Contains(given.cases, each.name)
 		})
 		if len(named) != len(given.cases) {
-			return nil, fmt.Errorf("--case names %v, and %d of them are planted cases", given.cases, len(named))
+			return walkEnd{}, fmt.Errorf("--case names %v, and %d of them are planted cases", given.cases, len(named))
 		}
 		cases = named
 	}
 	record, createError := os.Create(filepath.Join(given.work, "steps.jsonl"))
 	if createError != nil {
-		return nil, createError
+		return walkEnd{}, createError
 	}
 	steps, walkError := walkPlanted(given, cases, record, output)
-	return steps, errors.Join(walkError, record.Close())
+	return walkEnd{steps: steps, planted: true}, errors.Join(walkError, record.Close())
 }
 
 // overCommits lays the first commit to fill the caches, then compares at each one after it. A commit whose submodule
@@ -236,6 +234,7 @@ func (taken *walk) overCommits(tree laidTree, commits []string) error {
 				layError); writeError != nil {
 				return writeError
 			}
+			taken.notLaid++
 			continue
 		}
 		if layError != nil {
@@ -257,61 +256,6 @@ func (taken *walk) overCommits(tree laidTree, commits []string) error {
 		}
 	}
 	return nil
-}
-
-// conclude says what the steps came to and returns the exit code. Over real commits, a road none of whose cached runs
-// reached lint with something replayed proved nothing, however often it agreed: a tree with type errors stops every run
-// before lint, and nothing is kept of it. A planted case answers for itself, by an edit that must move the cold answer
-// (judge), and most of them end in a type error, so there one replay anywhere is enough.
-func conclude(steps []step, planted bool, output io.Writer) int {
-	proving := map[string]int{}
-	differing, explained, open, replaying, linting, moved := 0, 0, 0, 0, 0, 0
-	for _, each := range steps {
-		switch each.Outcome {
-		case outcomeDiffers:
-			differing++
-		case outcomeExplained:
-			explained++
-		case outcomeOpen:
-			open++
-		}
-		proved := 0
-		if each.Account.FilesReplayed > 0 || each.Account.TypesReused {
-			replaying++
-			if each.Account.LintReached {
-				proved = 1
-			}
-		}
-		proving[each.Road] += proved
-		if each.Account.LintReached {
-			linting++
-		}
-		if each.ColdMoved {
-			moved++
-		}
-	}
-	idle := []string{}
-	for _, road := range slices.Sorted(maps.Keys(proving)) {
-		if proving[road] == 0 {
-			idle = append(idle, road)
-		}
-	}
-	verdict, exitCode := "every cached run agrees with its cold run", 0
-	switch {
-	case differing > 0:
-		verdict, exitCode = fmt.Sprintf("%d cached runs differ from their cold runs", differing), 1
-	case replaying == 0:
-		verdict, exitCode = "no cached run replayed anything, so nothing was proved", 2
-	case !planted && len(idle) > 0:
-		verdict, exitCode = fmt.Sprintf("no cached run of the road %s reached lint with anything replayed, so nothing "+
-			"was proved of it", strings.Join(idle, ", nor of ")), 2
-	}
-	if _, writeError := fmt.Fprintf(output, "%d steps: %s; %d replayed something, %d reached lint, %d moved the cold "+
-		"answer, %d explained, %d open holes\n", len(steps), verdict, replaying, linting, moved, explained,
-		open); writeError != nil {
-		return 2
-	}
-	return exitCode
 }
 
 // makeEmptyFolder makes folder, refusing one that already holds something, since the command removes and replaces what

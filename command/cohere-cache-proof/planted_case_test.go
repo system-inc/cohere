@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,12 +37,14 @@ func TestEveryPlantedCaseReads(test *testing.T) {
 func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
-		"About it.\nstil: a control\n-- after/A.ts --\n": `the setting "stil"`,
-		"About it.\nopen: #a\n-- after/A.ts --\n":        "needs the road it shows on",
-		"About it.\n-- before/A.ts --\n":                 "plants no edit",
-		"-- after/A.ts --\n":                             "says nothing",
-		"About it.\n-- later/A.ts --\n":                  "no before/, after/ or removed/",
-		"About it.\n-- after/../A.ts --\n":               "no before/, after/ or removed/",
+		"About it.\nstil: a control\n-- after/A.ts --\n":  `the setting "stil"`,
+		"About it.\nopen: #a on bare\n-- after/A.ts --\n": "needs open and shows together",
+		"About it.\nshows: exit code\n-- after/A.ts --\n": "needs open and shows together",
+		"About it.\nopen: #a\n-- after/A.ts --\n":         "needs the road it shows on",
+		"About it.\n-- before/A.ts --\n":                  "plants no edit",
+		"-- after/A.ts --\n":                              "says nothing",
+		"About it.\n-- later/A.ts --\n":                   "no before/, after/ or removed/",
+		"About it.\n-- after/../A.ts --\n":                "no before/, after/ or removed/",
 	} {
 		_, readError := readPlantedCase("case", []byte(contents))
 		if readError == nil || !strings.Contains(readError.Error(), want) {
@@ -54,6 +57,10 @@ func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 // a control's must move none, and a hole marked open fails once it closes.
 func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 	test.Parallel()
+	const known = `cold only: {"kind":"finding","rule":"SA1019","path":"/work/a.go","line":7}`
+	shows := []string{"exit code: cached 0, cold 1", "cold only: finding SA1019 a.go:7", `summary "" verdict`}
+	shown := []string{"exit code: cached 0, cold 1", secondRun + known,
+		`summary "" verdict: cached "pass", cold "fail"`}
 	for _, row := range []struct {
 		name string
 		held plantedCase
@@ -66,8 +73,13 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 		{"a control", plantedCase{still: "a comment"}, step{Outcome: outcomeAgrees}, outcomeAgrees},
 		{"a control that moves the answer", plantedCase{still: "a comment"},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
-		{"an open hole that shows", plantedCase{open: map[string]string{roadBare: "#a"}},
-			step{Outcome: outcomeDiffers, ColdMoved: true}, outcomeOpen},
+		{"an open hole that shows", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows},
+			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeOpen},
+		{"another finding behind an open hole", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows},
+			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: append(slices.Clone(shown),
+				`cold only: {"kind":"finding","rule":"SA1019","path":"/work/b.go","line":7}`)}, outcomeDiffers},
+		{"an exit code behind an open hole", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows[1:]},
+			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeDiffers},
 		{"an open hole that closed", plantedCase{open: map[string]string{roadBare: "#a"}},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
 		{"a hole open on another road, agreed on here", plantedCase{open: map[string]string{roadInstalled: "#a"}},

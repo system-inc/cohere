@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +42,9 @@ type plantedCase struct {
 	// <road>`, one line a road, since a hole can show on one road alone. Its difference is said and doesn't fail, and
 	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
 	open map[string]string
+	// shows is what the open hole's difference is made of, `shows`, one part a line (differencePart). Any other part is
+	// a hole of its own behind the known one, and fails.
+	shows []string
 	// language is the language of a case that is no TypeScript project, `language`: it gets none of the files a
 	// TypeScript case is given beside its own.
 	language string
@@ -94,14 +98,20 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 					"<road>`, one of %s", name, value, strings.Join(roadNames, ", "))
 			}
 			read.open[on] = task
+		case "shows":
+			read.shows = append(read.shows, value)
 		case "language":
 			read.language = value
 		case "environment":
 			read.environment = append(read.environment, value)
 		default:
-			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, language and environment "+
-				"are the ones there are", name, setting)
+			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, language and "+
+				"environment are the ones there are", name, setting)
 		}
+	}
+	if (len(read.open) > 0) != (len(read.shows) > 0) {
+		return plantedCase{}, fmt.Errorf("%s needs open and shows together: a mark that doesn't say what it excuses "+
+			"would excuse anything", name)
 	}
 	edits := 0
 	for _, file := range archive.Files {
@@ -338,5 +348,42 @@ func (planted plantedCase) judge(made *step, by road) {
 		made.Differences = []string{"the hole of " + open + " no longer shows: take the case's open mark off"}
 		return
 	}
+	beyond := []string{}
+	for _, line := range made.Differences {
+		if part := differencePart(line); !slices.Contains(planted.shows, part) {
+			beyond = append(beyond, "beyond the hole of "+open+", which the case doesn't say it shows: "+part)
+		}
+	}
+	if len(beyond) > 0 {
+		made.Outcome = outcomeDiffers
+		made.Differences = append(made.Differences, beyond...)
+		return
+	}
 	made.Outcome, made.Explanation = outcomeOpen, "a hole known and not closed yet, "+open
+}
+
+// differencePart is what difference, a line of a step's, is about, in words that hold from machine to machine and
+// release to release: the exit codes, a printed line by its side, kind, rule and place, or a summary's field by name.
+func differencePart(difference string) string {
+	line := strings.TrimPrefix(difference, secondRun)
+	for _, side := range []string{"cached only: ", "cold only: "} {
+		printed, isPrinted := strings.CutPrefix(line, side)
+		if !isPrinted {
+			continue
+		}
+		var record struct {
+			Kind, Rule, Path string
+			Line             int
+		}
+		// A rewritten file's line goes on past its object, so the first value alone is read.
+		if decodeError := json.NewDecoder(strings.NewReader(printed)).Decode(&record); decodeError != nil {
+			return line
+		}
+		return fmt.Sprintf("%s%s %s %s:%d", side, record.Kind, record.Rule, path.Base(record.Path), record.Line)
+	}
+	if rest, isSummary := strings.CutPrefix(line, "summary "); isSummary {
+		field, _, _ := strings.Cut(rest, ": cached ")
+		return "summary " + field
+	}
+	return line
 }

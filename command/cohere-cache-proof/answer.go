@@ -72,6 +72,7 @@ func readAnswer(root string, exitCode int, output []byte, errorOutput []byte) (a
 		}
 		if record.text("kind") == "summary" {
 			replayed := read.account.add(record)
+			addUp(record)
 			for field := range accountFields {
 				delete(record, field)
 			}
@@ -98,6 +99,7 @@ func readAnswer(root string, exitCode int, output []byte, errorOutput []byte) (a
 		return answer{}, fmt.Errorf("the run ended with exit code %d and no summary line, so it answered nothing: %s",
 			exitCode, said)
 	}
+	read.account.LintReached = read.account.LintReached && read.account.linted > 0
 	for line := range strings.Lines(string(errorOutput)) {
 		read.errorLines = append(read.errorLines, strings.TrimRight(line, "\r\n"))
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -58,6 +59,8 @@ type walk struct {
 	// judge, when set, has the last word on a step before it is recorded.
 	judge func(made *step, by road)
 	steps []step
+	// notLaid is how many commits were passed over, whose trees couldn't be laid or prepared.
+	notLaid int
 }
 
 // settle fills each road's cache as a person's is filled: a bare run, which fixes, formats and keeps what only a
@@ -120,24 +123,11 @@ func (taken *walk) compare(tree string) error {
 		made := step{Tree: tree, Road: each.name, Outcome: outcomeAgrees, Account: warm.answer.account,
 			WarmSeconds: warm.seconds, ColdSeconds: cold.seconds,
 			ColdMoved: len(differences(taken.lastCold[each.name], cold.answer)) > 0}
-		// cached is the answer that is judged: the first cached run's, or the second's when only it differs.
-		cached := warm.answer
-		made.Differences = differences(warm.answer, cold.answer)
-		if len(made.Differences) == 0 {
-			cached = again.answer
-			for _, line := range differences(again.answer, cold.answer) {
-				made.Differences = append(made.Differences, "on the second cached run, "+line)
-			}
+		cached, judgeError := taken.judgeCached(&made, each, []answer{warm.answer, again.answer}, cold.answer)
+		if judgeError != nil {
+			return judgeError
 		}
-		if len(made.Differences) > 0 {
-			explanation, explainError := taken.explain(each, cached, cold.answer)
-			if explainError != nil {
-				return explainError
-			}
-			made.Outcome, made.Explanation = outcomeDiffers, explanation
-			if explanation != "" && cached.exitCode == cold.answer.exitCode {
-				made.Outcome = outcomeExplained
-			}
+		if made.Outcome != outcomeAgrees {
 			if keepError := taken.keep(made, before, cached, cold.answer); keepError != nil {
 				return keepError
 			}
@@ -154,6 +144,43 @@ func (taken *walk) compare(tree string) error {
 		}
 	}
 	return nil
+}
+
+// secondRun opens each difference of a step's second cached run.
+const secondRun = "on the second cached run, "
+
+// judgeCached holds each cached answer of a step to its cold one, the first cached run's and then the second's, and
+// returns the one whose evidence is kept. A step is explained only when every cached run that differs is, each by a
+// cold run that says the same as it, exit code included. A second run that says what the first did was judged with it.
+//
+// Mutates: made its outcome, differences and explanation become what the answers come to
+func (taken *walk) judgeCached(made *step, by road, cached []answer, cold answer) (answer, error) {
+	kept := cached[0]
+	for index, each := range cached {
+		found := differences(each, cold)
+		if len(found) == 0 || index > 0 && len(differences(each, cached[0])) == 0 {
+			continue
+		}
+		explanation, explainError := taken.explain(by, each)
+		if explainError != nil {
+			return answer{}, explainError
+		}
+		isExplained := explanation != "" && each.exitCode == cold.exitCode
+		if made.Outcome == outcomeAgrees || made.Outcome == outcomeExplained && !isExplained {
+			kept = each
+			made.Outcome, made.Explanation = outcomeDiffers, explanation
+			if isExplained {
+				made.Outcome = outcomeExplained
+			}
+		}
+		for _, line := range found {
+			if index > 0 {
+				line = secondRun + line
+			}
+			made.Differences = append(made.Differences, line)
+		}
+	}
+	return kept, nil
 }
 
 // recordStep keeps made, writes it as a JSON line and shows it.
@@ -200,8 +227,9 @@ var checkerCounts = []string{"1", "2", "8"}
 // can't: a cold run of the same tree by the same road, or one with another number of checkers, that gives the cached
 // answer to the letter.
 // The compiler orders some unnamed types by when a checker made them (#q58hggf), so which files a run checks, and on
-// how many checkers, can move a union's words. A stale answer is no cold run's, whatever the checkers.
-func (taken *walk) explain(each road, cached answer, cold answer) (string, error) {
+// how many checkers, can move a union's words. A stale answer that a cold run on some number of checkers happens to
+// give too is excused with it, so each excuse is counted and said, and one that moves the exit code is never taken.
+func (taken *walk) explain(each road, cached answer) (string, error) {
 	repeated, repeatError := taken.runAndRestore(each, modeCold)
 	if repeatError != nil {
 		return "", repeatError
@@ -215,8 +243,10 @@ func (taken *walk) explain(each road, cached answer, cold answer) (string, error
 		if countedError != nil {
 			return "", countedError
 		}
-		// Under the variable cohere says its count on stderr, which no other run does.
-		counted.answer.errorLines = cached.errorLines
+		// Under the variable cohere says its count on stderr, which no other run does. Every other line is held.
+		counted.answer.errorLines = slices.DeleteFunc(counted.answer.errorLines, func(line string) bool {
+			return line == "checkers: "+count+", under "+checkersVariable
+		})
 		if len(differences(counted.answer, cached)) == 0 {
 			return "a cold run on " + count + " checkers gives the cached answer too, so the order types were made " +
 				"in decides it and not the cache (#q58hggf)", nil

@@ -78,9 +78,12 @@ func roads(options options, caches string) []road {
 	return found
 }
 
+// checkersVariable is cohere's own instrument for how many checkers a run has.
+const checkersVariable = "COHERE_TEST_CHECKERS"
+
 // on is the road on count checkers, by cohere's own instrument for it.
 func (taken road) on(count string) road {
-	taken.environment = append(slices.Clone(taken.environment), "COHERE_TEST_CHECKERS="+count)
+	taken.environment = append(slices.Clone(taken.environment), checkersVariable+"="+count)
 	return taken
 }
 
@@ -170,10 +173,10 @@ func (taken road) openVerdictPipe(command *exec.Cmd, cold bool) (func(), error) 
 }
 
 // runEnvironment is this process's environment without cohere's own variables, which steer a run in ways a road names
-// for itself, with `PWD` at root, where the run starts.
+// for itself, nor git's (withoutGitVariables), with `PWD` at root, where the run starts.
 func runEnvironment(root string) []string {
 	kept := []string{"PWD=" + root}
-	for _, variable := range os.Environ() {
+	for _, variable := range withoutGitVariables(os.Environ()) {
 		if !strings.HasPrefix(variable, "COHERE_") && !strings.HasPrefix(variable, "PWD=") {
 			kept = append(kept, variable)
 		}

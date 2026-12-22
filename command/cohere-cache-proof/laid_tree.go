@@ -40,6 +40,9 @@ func newLaidTree(source string, root string, brought []string) (laidTree, error)
 		if !filepath.IsLocal(path) || !filepath.IsLocal(place) {
 			return laidTree{}, fmt.Errorf("--bring %s: a path inside the repository is needed", each)
 		}
+		if linkError := errors.Join(refuseLink(source, path, false), refuseLink(root, place, true)); linkError != nil {
+			return laidTree{}, fmt.Errorf("--bring %s: %w", each, linkError)
+		}
 		destination := filepath.Join(root, place)
 		if makeError := os.MkdirAll(filepath.Dir(destination), 0o755); makeError != nil {
 			return laidTree{}, makeError
@@ -49,6 +52,26 @@ func newLaidTree(source string, root string, brought []string) (laidTree, error)
 		}
 	}
 	return tree, nil
+}
+
+// refuseLink refuses path under root when it is a symbolic link, or, with throughout, when any folder on the way to it
+// is one: writing there would write wherever the link leads, the source repository included. Whatever isn't there yet
+// is no link.
+func refuseLink(root string, path string, throughout bool) error {
+	for place := filepath.Clean(path); place != "."; place = filepath.Dir(place) {
+		information, statError := os.Lstat(filepath.Join(root, place))
+		if statError != nil && !errors.Is(statError, fs.ErrNotExist) {
+			return statError
+		}
+		if statError == nil && information.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link, and what is brought is never written through one",
+				filepath.Join(root, place))
+		}
+		if !throughout {
+			return nil
+		}
+	}
+	return nil
 }
 
 // borrowRepository makes destination a repository of its own that reads source's objects where they are, so a copy of a

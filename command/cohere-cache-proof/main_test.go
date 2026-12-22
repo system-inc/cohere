@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,6 +48,12 @@ func TestAWalkEndsAsItsCachedRunsDo(test *testing.T) {
 			[]string{"Differs", "a cold run on 2 checkers gives the cached answer too", "0 explained"}},
 		{standInSecond, []string{"clean", "broken"}, 1,
 			[]string{"on the second cached run, cached only: ", "1 cached runs differ", "0 explained"}},
+		{standInNoting, []string{"clean", "broken"}, 1,
+			[]string{"stderr cached only: note: something was not checked here", "0 explained"}},
+		{standInOrderedSecond, []string{"clean", "broken"}, 1,
+			[]string{"on the second cached run, cached only: ", "1 cached runs differ", "0 explained"}},
+		{standInCounting, []string{"clean", "broken"}, 1, []string{`summary "" gaps: cached 1, cold 0`, "0 explained"}},
+		{standInFailing, []string{"clean", "clean", "broken"}, 2, []string{"no summary line"}},
 		{standInSilent, []string{"clean", "broken"}, 2, []string{"no summary line", "the stand-in answers nothing"}},
 		{standInHonest, []string{"clean"}, 2, []string{"a walk needs two"}},
 	} {
@@ -69,7 +77,7 @@ func TestAWalkEndsAsItsCachedRunsDo(test *testing.T) {
 func TestADifferenceIsSaidWhateverWasReplayed(test *testing.T) {
 	test.Parallel()
 	var said bytes.Buffer
-	if exitCode := conclude([]step{{Outcome: outcomeDiffers}}, false, &said); exitCode != 1 {
+	if exitCode := (walkEnd{steps: []step{{Outcome: outcomeDiffers}}}).conclude(&said); exitCode != 1 {
 		test.Errorf("exit code %d, want 1:\n%s", exitCode, said.String())
 	}
 }
@@ -126,10 +134,14 @@ func TestABareRunIsHeldToTheBytesItWrites(test *testing.T) {
 	}
 }
 
-// TestTheSourceRepositoryIsLeftAsItWas: a walk checks out and caches in its own copy.
+// TestTheSourceRepositoryIsLeftAsItWas: a walk checks out and caches in its own copy, under git's own variables too,
+// which a hook's process holds and which name the repository the hook is for.
+//
+// Not parallel: it sets variables of the process.
 func TestTheSourceRepositoryIsLeftAsItWas(test *testing.T) {
-	test.Parallel()
 	repository := repositoryOf(test, "clean", "broken", "clean")
+	test.Setenv("GIT_DIR", filepath.Join(repository, ".git"))
+	test.Setenv("GIT_WORK_TREE", repository)
 	before, beforeError := gitOutput(repository, "log", "-g", "--format=%H %gs")
 	if beforeError != nil {
 		test.Fatal(beforeError)
@@ -166,7 +178,7 @@ func TestAWalkGoesOnFromWhereTheLastEnded(test *testing.T) {
 		test.Errorf("exit code %d, want 0:\n%s", exitCode, said)
 	}
 	exitCode, said, _ = proved(test, standInHonest, repository, "--after", commits[4])
-	if exitCode != 2 || !strings.Contains(said, "changes a file cohere reads") {
+	if exitCode != 2 || !strings.Contains(said, "no commit of") {
 		test.Errorf("a walk with nothing left: exit code %d, want 2:\n%s", exitCode, said)
 	}
 }
@@ -191,6 +203,71 @@ func TestABroughtPathIsLaidWhereItIsNamed(test *testing.T) {
 	}
 }
 
+// TestNothingIsBroughtThroughALink: a path brought to a place a link leads to is refused before anything is written, as
+// is a link itself, since what it leads to is the source's own.
+func TestNothingIsBroughtThroughALink(test *testing.T) {
+	test.Parallel()
+	repository := repositoryOf(test, "clean", "broken")
+	held := filepath.Join(repository, "held")
+	if makeError := os.MkdirAll(filepath.Join(held, "deep"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(repository, "made.txt"), []byte("made"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	for name, target := range map[string]string{"linked": held, "folder/linked": held} {
+		place := filepath.Join(repository, name)
+		makeError := os.MkdirAll(filepath.Dir(place), 0o755)
+		if linkError := errors.Join(makeError, os.Symlink(target, place)); linkError != nil {
+			test.Fatal(linkError)
+		}
+	}
+	for _, brought := range [][]string{
+		{"--bring", "linked"},
+		{"--bring", "folder", "--bring", "made.txt=folder/linked/made.txt"},
+		{"--bring", "folder", "--bring", "made.txt=folder/linked/deep/made.txt"},
+	} {
+		exitCode, said, _ := proved(test, standInHonest, repository, brought...)
+		if exitCode != 2 || !strings.Contains(said, "is a symbolic link") {
+			test.Errorf("%v: exit code %d, want 2 for the link:\n%s", brought, exitCode, said)
+		}
+	}
+	for _, name := range []string{"made.txt", "deep/made.txt"} {
+		if _, statError := os.Lstat(filepath.Join(held, name)); !errors.Is(statError, fs.ErrNotExist) {
+			test.Errorf("%s was written into the source (%v)", name, statError)
+		}
+	}
+}
+
+// TestTheLastLineSaysWhatDidNotAgree: a walk with an explained step or an open hole never says that every cached run
+// agrees, and one that passed commits over, or moved no cold answer, says so beside its verdict.
+func TestTheLastLineSaysWhatDidNotAgree(test *testing.T) {
+	test.Parallel()
+	proves := account{FilesReplayed: 3, LintReached: true}
+	const everyRun = "every cached run agrees"
+	for _, row := range []struct {
+		name          string
+		ended         walkEnd
+		says, saysNot string
+	}{
+		{"an explained step", walkEnd{steps: []step{{Outcome: outcomeExplained, Account: proves, ColdMoved: true}}},
+			"0 agree, 1 differ as another cold run does", everyRun},
+		{"an open hole", walkEnd{steps: []step{{Outcome: outcomeOpen, Account: proves, ColdMoved: true}},
+			planted: true}, "1 by a hole known and open", everyRun},
+		{"commits passed over", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, ColdMoved: true}},
+			notLaid: 3}, "3 commits not laid", "no edit moved"},
+		{"no cold answer moved", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}},
+			"no edit moved a cold answer", "differ as"},
+	} {
+		var said bytes.Buffer
+		if exitCode := row.ended.conclude(&said); exitCode != 0 || !strings.Contains(said.String(), row.says) ||
+			strings.Contains(said.String(), row.saysNot) {
+			test.Errorf("%s: exit code %d, want 0 saying %q and not %q:\n%s", row.name, exitCode, row.says, row.saysNot,
+				said.String())
+		}
+	}
+}
+
 // TestEachCommitIsPreparedOnce: the command given runs at every commit laid, what it makes stays, what it writes over a
 // file of the commit is put back, and a commit it fails at is passed over by name.
 func TestEachCommitIsPreparedOnce(test *testing.T) {
@@ -199,6 +276,7 @@ func TestEachCommitIsPreparedOnce(test *testing.T) {
 	exitCode, said, work := proved(test, standInHonest, repository, "--prepare",
 		`cat number.json >> made.txt; echo wrong > answer.ts; test "$(cat number.json)" != 2 || { echo no; exit 1; }`)
 	if exitCode != 0 || !strings.Contains(said, "2 steps") || strings.Count(said, "Not laid") != 1 ||
+		!strings.Contains(said, "1 commits not laid") ||
 		!strings.Contains(said, ": no\n") {
 		test.Errorf("exit code %d, want 0 over two steps and the third commit passed over:\n%s", exitCode, said)
 	}
@@ -210,42 +288,35 @@ func TestEachCommitIsPreparedOnce(test *testing.T) {
 	}
 }
 
-// TestACommitThatChangesNothingReadIsPassedOver: only commits that change a file cohere reads or move a submodule take
-// a step, and --list prints the same ones.
-func TestACommitThatChangesNothingReadIsPassedOver(test *testing.T) {
+// TestEveryCommitIsWalked: a commit takes a step whatever it changes, since cohere reads files of nearly any kind, and
+// --list prints the same ones.
+func TestEveryCommitIsWalked(test *testing.T) {
 	test.Parallel()
-	library := repositoryOf(test, "one", "two")
 	project := repositoryOf(test, "clean")
-	identity := []string{"-c", "user.name=test", "-c", "user.email=test@test.invalid", "commit", "--quiet", "--message"}
 	base, baseError := gitOutput(project, "rev-parse", "HEAD")
 	if baseError != nil {
 		test.Fatal(baseError)
 	}
-	if writeError := os.WriteFile(filepath.Join(project, "picture.png"), []byte("a"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	for _, arguments := range [][]string{
-		{"add", "picture.png"},
-		append(identity, "a picture"),
-		{"-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "library"},
-		append(identity, "the library"),
-		{"-C", "library", "checkout", "--quiet", "HEAD^"},
-		{"add", "library"},
-		append(identity, "the library's older commit"),
-	} {
-		if _, gitError := gitOutput(project, arguments...); gitError != nil {
-			test.Fatal(gitError)
+	names := []string{"picture.png", "wrangler.toml", "nested/go.work", "vendor/modules.txt", "helper.c", "Embedded"}
+	for _, name := range names {
+		if writeError := writePlanted(project, name, []byte("a")); writeError != nil {
+			test.Fatal(writeError)
+		}
+		for _, arguments := range [][]string{{"add", name}, {"-c", "user.name=test", "-c",
+			"user.email=test@test.invalid", "commit", "--quiet", "--message", name}} {
+			if _, gitError := gitOutput(project, arguments...); gitError != nil {
+				test.Fatal(gitError)
+			}
 		}
 	}
-	after := strings.TrimSpace(base)
-	exitCode, said, _ := proved(test, standInHonest, project, "--after", after)
-	if exitCode != 0 || !strings.Contains(said, "Walking 2 commits") {
-		test.Errorf("exit code %d, want 0 over the two commits that move the library:\n%s", exitCode, said)
+	exitCode, said, _ := proved(test, standInHonest, project, "--after", base)
+	if exitCode != 0 || !strings.Contains(said, "Walking 6 commits") || !strings.Contains(said, "6 steps") {
+		test.Errorf("exit code %d, want 0 over six commits:\n%s", exitCode, said)
 	}
 	var listed bytes.Buffer
-	exitCode = run([]string{"--list", "--repository", project, "--after", after}, &listed, &listed)
-	if exitCode != 0 || strings.Count(listed.String(), "\n") != 2 {
-		test.Errorf("--list: exit code %d, want 0 and two lines:\n%s", exitCode, listed.String())
+	exitCode = run([]string{"--list", "--repository", project, "--after", base}, &listed, &listed)
+	if exitCode != 0 || strings.Count(listed.String(), "\n") != len(names) {
+		test.Errorf("--list: exit code %d, want 0 and %d lines:\n%s", exitCode, len(names), listed.String())
 	}
 }
 
@@ -268,9 +339,13 @@ func TestAWalkThatNeverReachesLintProvesNothing(test *testing.T) {
 			{Road: roadBare, Account: account{LintReached: true}}}, false, 2},
 		{"a planted case stopped at a type error", []step{{Road: roadInstalled, Account: stopped}}, true, 0},
 		{"planted cases that replayed nothing", []step{{Road: roadInstalled}}, true, 2},
+		{"planted cases of which one road replayed nothing", []step{{Road: roadInstalled, Account: stopped},
+			{Road: roadBare}}, true, 2},
+		{"the road on one checker, which says nothing of what it reused", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadOneChecker}}, false, 0},
 	} {
 		var said bytes.Buffer
-		if exitCode := conclude(row.steps, row.planted, &said); exitCode != row.want {
+		if exitCode := (walkEnd{steps: row.steps, planted: row.planted}).conclude(&said); exitCode != row.want {
 			test.Errorf("%s: exit code %d, want %d:\n%s", row.name, exitCode, row.want, said.String())
 		}
 	}

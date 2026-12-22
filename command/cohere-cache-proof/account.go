@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // account is what a run's summaries say it reused, added up over the projects of a run of several.
 type account struct {
 	// FilesInScope is every file the run answered for.
@@ -10,9 +12,11 @@ type account struct {
 	TypesReused bool `json:"typesReused"`
 	// ReplayedWhole is whether every project was answered from the run cache, no phase running.
 	ReplayedWhole bool `json:"replayedWhole"`
-	// LintReached is whether every project's lint phase was reached. A type error stops a run before lint, so a tree
-	// with one proves only the type check's cache.
+	// LintReached is whether lint ran in every project that has one, and in one at least. A type error stops a run
+	// before lint, so a tree with one proves only the type check's cache.
 	LintReached bool `json:"lintReached"`
+	// linted is how many projects' lint ran, or was answered whole from the run cache.
+	linted int
 }
 
 // accountFields are the summary's fields that say how a run went and not what it decided, each with why a cached run
@@ -23,8 +27,8 @@ var accountFields = map[string]string{
 	"graphSeconds":                "a time",
 	"formattingSeconds":           "a time",
 	"cache":                       "what the run reused, which a cold run never does",
-	"checked":                     "the files examined fresh, the rest being replayed; filesInScope, their sum, is compared",
-	"cached":                      "the files replayed, none in a cold run; filesInScope, the sum, is compared",
+	"checked":                     "the files examined fresh, the rest being replayed; the sum is compared (addUp)",
+	"cached":                      "the files replayed, none in a cold run; the sum is compared (addUp)",
 	"nodes":                       "the syntax nodes walked, in the files checked fresh alone",
 	"wouldChangeConsidered":       "the files the fix phase examined, less those on the format record",
 	"nestedWouldChangeConsidered": "the nested repositories' files examined, less those on their record",
@@ -67,6 +71,29 @@ var buildAccountFields = map[string]string{
 	"checkedFromSourceRounds":   "packages checked and not restored",
 	"checkedFromSourceAtGate":   "packages checked and not restored",
 	"packagesLoaded":            "packages the load read, which a restore makes fewer",
+}
+
+// The fields addUp writes, by names cohere never prints.
+const (
+	filesAnswered  = "checked + cached"
+	placedAnswered = "placedPackages checked + cached"
+)
+
+// addUp writes how many files, and how many placed packages, a summary answered for, checked or cached. A cached run
+// shares them out otherwise than a cold one and must still answer for as many: fewer is a file nobody looked at, which
+// filesInScope doesn't show.
+//
+// Mutates: summary the two sums are written into it, the second in place of placedPackages
+func addUp(summary jsonObject) {
+	_, isChecked := summary["checked"]
+	_, isCached := summary["cached"]
+	if isChecked || isCached {
+		summary[filesAnswered] = encoded(summary.count("checked") + summary.count("cached"))
+	}
+	if placed, isObject := summary.object("placedPackages"); isObject {
+		delete(summary, "placedPackages")
+		summary[placedAnswered] = encoded(placed.count("checked") + placed.count("cached"))
+	}
 }
 
 // dropBuildAccount takes out of each build a Go run checked what only says how it went (buildAccountFields).
@@ -141,16 +168,30 @@ func (total *account) add(summary jsonObject) bool {
 	}
 	replayed := isObject && string(cache["replayed"]) == "true"
 	total.ReplayedWhole = total.ReplayedWhole && replayed
-	// A summary with no phases reached none this could read, so it is no proof that lint was.
-	phases, isList := summary.objects("phases")
-	total.LintReached = total.LintReached && (isList || replayed)
+	isLinted := replayed
+	phases, _ := summary.objects("phases")
 	for _, phase := range phases {
+		outcome := phase.text("outcome")
 		switch phase.text("name") {
 		case "types":
-			total.TypesReused = total.TypesReused || phase.text("outcome") == "reused"
+			total.TypesReused = total.TypesReused || outcome == "reused"
 		case "lint":
-			total.LintReached = total.LintReached && phase.text("outcome") != "not reached"
+			isLinted = outcome != "not reached" && outcome != "skipped"
 		}
 	}
+	switch {
+	case isLinted:
+		total.linted++
+	case !hasNoLint(summary):
+		total.LintReached = false
+	}
 	return replayed
+}
+
+// hasNoLint is whether a summary is of a project that has no lint phase to reach: one whose files are only formatted,
+// or the check of folders' names, which names no language. One that couldn't be loaded says so under error, and is no
+// such project.
+func hasNoLint(summary jsonObject) bool {
+	_, isFailed := summary["error"]
+	return !isFailed && slices.Contains([]string{"", "Format"}, summary.text("language"))
 }

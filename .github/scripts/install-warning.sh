@@ -1,6 +1,6 @@
 #!/bin/bash
-# Puts the install check's warning on a release's page when an install from npm failed, and takes it off when a later
-# run for the same version passes.
+# Puts a warning on a release's page when a check of what npm serves of it failed, an install or its cached runs held
+# to cold ones, and takes it off when a later run for the same version passes.
 #
 #     install-warning.sh add <version> <run> <registry> <installs> <verification> <cached>   prepends the warning
 #     install-warning.sh clear <version>                                                    takes every such warning off
@@ -16,7 +16,7 @@ set -euo pipefail
 # a block opening with both, and the blank line after it.
 warning_opening="> [!WARNING]"
 warning_lead() {
-    echo "> Installing $1 from npm and gating a project with it did not pass on every runner"
+    echo "> What npm serves of $1 did not pass every check"
 }
 
 # read_notes prints the release's notes. Replaced in check.
@@ -75,7 +75,7 @@ clear_warnings() {
         echo "the release v$version carries no install warning, so its notes are left as they are"
     else
         write_notes "$version" "$cleared"
-        echo "every install of $version from npm passed, so the earlier install warnings are off its release"
+        echo "every check of $version from npm passed, so the earlier warnings are off its release"
     fi
     rm -f "$notes" "$cleared"
 }
@@ -102,8 +102,8 @@ check_case() {
 
 check() {
     local failed=0 warning other notes got
-    warning="> [!WARNING]\n> Installing 0.2.9 from npm and gating a project with it did not pass on every runner (registry success, installs success, verification failure): https://example.invalid/runs/1\n\n"
-    other="> [!WARNING]\n> Installing 0.2.8 from npm and gating a project with it did not pass on every runner (a run of another version)\n\n"
+    warning="> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs success, verification failure): https://example.invalid/runs/1\n\n"
+    other="> [!WARNING]\n> What npm serves of 0.2.8 did not pass every check (a run of another version)\n\n"
     notes="## What changed\n\n- a fix\n"
 
     expect() {

@@ -5,6 +5,10 @@ open: #ks3p7rc on installed
 open: #ks3p7rc on dispatched
 open: #ks3p7rc on one checker
 open: #ks3p7rc on bare
+shows: exit code: cached 0, cold 1
+shows: cold only: finding cohere-go/ST1001 parser.go:4
+shows: summary "" findings
+shows: summary "" verdict
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

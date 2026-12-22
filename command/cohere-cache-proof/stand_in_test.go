@@ -40,6 +40,15 @@ const (
 	standInSecond = "Second"
 	// standInMiswriting answers honestly, and a cached bare run of it writes other bytes than a cold one.
 	standInMiswriting = "Miswriting"
+	// standInNoting says a line on stderr when it is cached, and no cold run does.
+	standInNoting = "Noting"
+	// standInOrderedSecond words its first cached answer as a cold run on two checkers does, and its second as none
+	// does.
+	standInOrderedSecond = "OrderedSecond"
+	// standInCounting names a gap in its summary when it is cached, its lines and exit code a cold run's.
+	standInCounting = "Counting"
+	// standInFailing answers until answer.ts says broken, and then ends without a summary.
+	standInFailing = "Failing"
 	// standInSilent ends without a summary.
 	standInSilent = "Silent"
 )
@@ -85,6 +94,19 @@ func standIn(behavior string, arguments []string) int {
 	}
 	said, words := strings.TrimSpace(string(contents)), "as made"
 	isCold := slices.Contains(arguments, "--no-cache")
+	if behavior == standInFailing && said == "broken" {
+		return standIn(standInSilent, arguments)
+	}
+	if behavior == standInNoting && !isCold {
+		standInSays(os.Stderr, "note: something was not checked here\n")
+	}
+	if count := os.Getenv(checkersVariable); count != "" {
+		standInSays(os.Stderr, "checkers: "+count+", under "+checkersVariable+"\n")
+	}
+	if (behavior == standInOrdered || behavior == standInOrderedSecond) &&
+		(!isCold || os.Getenv(checkersVariable) == "2") {
+		words = "in another order"
+	}
 	if !slices.Contains(arguments, "--no-fix") {
 		standInWrites(behavior == standInMiswriting && !isCold)
 	}
@@ -100,7 +122,7 @@ func standIn(behavior string, arguments []string) int {
 			if behavior == standInStale {
 				said = string(kept)
 			}
-			if behavior == standInSecond && string(kept) == said {
+			if (behavior == standInSecond || behavior == standInOrderedSecond) && string(kept) == said {
 				words = "as the run cache made it"
 			}
 		}
@@ -114,10 +136,7 @@ func standIn(behavior string, arguments []string) int {
 	if behavior == standInUncached {
 		replayed = 0
 	}
-	if behavior == standInOrdered && (!isCold || os.Getenv("COHERE_TEST_CHECKERS") == "2") {
-		words = "in another order"
-	}
-	if behavior == standInOrderedVerdict && (!isCold || os.Getenv("COHERE_TEST_CHECKERS") == "2") {
+	if behavior == standInOrderedVerdict && (!isCold || os.Getenv(checkersVariable) == "2") {
 		said = "clean"
 	}
 	if behavior == standInUnsettled {
@@ -129,10 +148,15 @@ func standIn(behavior string, arguments []string) int {
 		const finding = `{"kind":"finding","path":"answer.ts","rule":"stand-in","message":%q}` + "\n"
 		standInSays(os.Stdout, fmt.Sprintf(finding, said+" "+words))
 	}
-	const summary = `{"kind":"summary","verdict":%q,"seconds":%d,"filesInScope":10,"checked":%d,"cached":%d,` +
-		`"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +
+	gaps := 0
+	if behavior == standInCounting && !isCold {
+		gaps = 1
+	}
+	const summary = `{"kind":"summary","verdict":%q,"gaps":%d,"seconds":%d,"filesInScope":10,"checked":%d,` +
+		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +
 		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}` + "\n"
-	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, os.Getpid(), 10-replayed, replayed, replayed, isCold))
+	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, gaps, os.Getpid(), 10-replayed, replayed, replayed,
+		isCold))
 	return exitCode
 }
 
