@@ -2,9 +2,9 @@
 //
 // A line past the limit runs off the edge of a review pane or a split editor, and its end goes unread. gofmt never
 // wraps a line, so the limit is the writer's to keep. What cannot wrap is left alone: an import path, the C above an
-// import of "C", a //go: directive, a raw string's body, a string literal alone on its line or after only a struct field's names and type, a
-// return, or a key or a name and its operator, and a comment that overruns only on one token too long for a comment
-// line of its own, such as a URL.
+// import of "C", a //go: directive, a raw string's body, a string literal alone on its line or after only a struct
+// field's names and type, a return, or a key or a name and its operator, and a comment that overruns only on one token
+// too long for a comment line of its own, such as a URL.
 //
 // A parameter, a result or a struct field alone on its line is left alone too, when it has at most one name, no tag,
 // and a type gofmt cannot break: names, selectors, pointers, slices, arrays, maps, channels, parentheses and an index
@@ -43,7 +43,8 @@ const Name = "cohere-go/consistency-no-long-line"
 var Analyzer = &analysis.Analyzer{
 	Name: "consistency_no_long_line",
 	Doc: "Flags a line longer than 120 columns, a tab counted as 4 and every other rune as 1, at its 121st column. " +
-		"An import line, the C above an import of \"C\", a //go: directive, a raw string's body, a string literal alone on its line or after only a " +
+		"An import line, the C above an import of \"C\", a //go: directive, a raw string's body, a string literal " +
+		"alone on its line or after only a " +
 		"struct field's names and type, a return, or a key or a name and its operator, a parameter, result or struct " +
 		"field alone on its line with at most one name, no tag and a type gofmt cannot break, and a comment that " +
 		"overruns only on one token too long to wrap, such as a URL, are left alone.",

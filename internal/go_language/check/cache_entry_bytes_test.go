@@ -127,7 +127,8 @@ func encodeAnalyzed(
 	actions []*checker.Action,
 ) encodedEntry {
 	test.Helper()
-	encoded, encodeError := encodeEntry(known, ruleOf, cgo_translation.NewPlacing(nil), saved, actions, load.PackageWithheld{}, entryDemand{},
+	placing := cgo_translation.NewPlacing(nil)
+	encoded, encodeError := encodeEntry(known, ruleOf, placing, saved, actions, load.PackageWithheld{}, entryDemand{},
 		storedFiles(saved), nil, nil, false)
 	if encodeError != nil {
 		test.Fatal(encodeError)

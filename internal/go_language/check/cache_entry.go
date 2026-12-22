@@ -161,8 +161,9 @@ type storedRead struct {
 }
 
 // storedFile is one file of a package Analyze was given: its name as the syntax names it, or, of the cgo tool's
-// translation, the name of the file it translates, with its own as Translation, the nodes of one ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
-// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators).
+// translation, the name of the file it translates, with its own as Translation, the nodes of one ast.Inspect over it,
+// whether it is generated or a copy of upstream source, and, of a generated file, what its header says wrote it
+// (generatorWords), which the run judges ours or another party's (ownGenerators).
 type storedFile struct {
 	Name        string
 	Translation string

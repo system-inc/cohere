@@ -74,8 +74,8 @@ type InheritedEdit struct {
 // checker hands pass under Inherited: the files it takes the host's findings on, which it never walks, and those
 // findings as diagnostics in pass's own file set, in the order of pass's files. A pass without an Inheritance inherits
 // nothing. A file whose findings cannot all be placed in pass's files, an edit into a file outside the package or a
-// position past the file's end, is not inherited, decided here before any walk, so the rule judges it itself. Neither is
-// the cgo tool's translation of a file, whose findings the host names by the file as written.
+// position past the file's end, is not inherited, decided here before any walk, so the rule judges it itself. Neither
+// is the cgo tool's translation of a file, whose findings the host names by the file as written.
 func InheritedFiles(pass *analysis.Pass, ruleName string) (map[*token.File]bool, []analysis.Diagnostic) {
 	inheritance, inherits := pass.ResultOf[Inherited].(Inheritance)
 	if !inherits {

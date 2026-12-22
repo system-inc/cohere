@@ -143,9 +143,8 @@ func TestOnlyATranslationNamesAnOriginal(test *testing.T) {
 }
 
 // What is found at the author's text is placed at its own line, column and offset, and what is found at the tool's text
-// nowhere: a name it gave C's, a parenthesis or a function literal it wrote, its own comments, and the import it made of
-// the import of "C". Each is the first place in the
-// translation that holds its text.
+// nowhere: a name it gave C's, a parenthesis or a function literal it wrote, its own comments, and the import it made
+// of the import of "C". Each is the first place in the translation that holds its text.
 func TestOnlyTheAuthorsTextIsPlaced(test *testing.T) {
 	test.Parallel()
 	fileSet := token.NewFileSet()
@@ -186,8 +185,8 @@ func TestOnlyTheAuthorsTextIsPlaced(test *testing.T) {
 			test.Fatal(placeError)
 		}
 		if isPlaced != each.isAuthored || position.Line != each.line || position.Column != each.column {
-			test.Errorf("%q is placed at %v, %v; want %d:%d, %v", each.text, position, isPlaced, each.line, each.column,
-				each.isAuthored)
+			test.Errorf("%q is placed at %v, %v; want %d:%d, %v", each.text, position, isPlaced, each.line,
+				each.column, each.isAuthored)
 		}
 		if isPlaced && (position.Filename != writtenPath ||
 			!strings.HasPrefix(written[position.Offset:], each.text[:1])) {

@@ -10,8 +10,9 @@
 // gutter is. A fence, an indented code block, or a quote or backtick pair that wraps across a group's lines is then
 // code here as it is inside a block comment, and a command line on a // line is masked. Each comment still reports
 // only its own words, each at the word. Go's own notations are not prose and are not read: directives, go/doc notes,
-// an example's output, the C above an import of "C", and the marker a generated file opens with. Which comments are prose, and the text a group
-// makes, are internal/go_language/rules/comment_text's, the one reading cohere-go's comment rules share.
+// an example's output, the C above an import of "C", and the marker a generated file opens with. Which comments are
+// prose, and the text a group makes, are internal/go_language/rules/comment_text's, the one reading cohere-go's comment
+// rules share.
 package consistency_no_shouting
 
 import (
