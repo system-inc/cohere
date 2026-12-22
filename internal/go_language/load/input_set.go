@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
 // inputSet gathers the paths of Inputs, each once.
@@ -94,26 +96,28 @@ func (set *inputSet) addReachableDirectories(root string, walks *ModuleRootWalks
 }
 
 // reachableDirectories is every directory under a module root that a `./...` pattern could reach, cleaned, walked as
-// go walks one: never into a directory whose name starts with `.` or `_`, nor testdata, nor below a directory with a
-// go.mod of its own, which is named, since a go.mod leaving it would make its packages the module's. More is named
-// than go matches (a vendor tree, a directory a go.mod `ignore` directive names), which only costs a miss.
+// go walks one, a root that is a symbolic link where it leads (package_walk.FollowedRoot): never into a directory whose
+// name starts with `.` or `_`, nor testdata, nor below a directory with a go.mod of its own, which is named, since a
+// go.mod leaving it would make its packages the module's. More is named than go matches (a vendor tree, a directory a
+// go.mod `ignore` directive names), which only costs a miss.
 func reachableDirectories(root string) []string {
 	var directories []string
 	// Ignored: the walk's callback returns no error, so neither does the walk.
-	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
+	_ = filepath.WalkDir(package_walk.FollowedRoot(root), func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil || !entry.IsDir() {
 			// A directory that cannot be read was named when the walk reached it, and the driver, which cannot
 			// list it either, counts it as moved.
 			return nil
 		}
-		if path != root {
+		directory := filepath.Clean(path)
+		if directory != root {
 			name := entry.Name()
 			if name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 				return filepath.SkipDir
 			}
 		}
-		directories = append(directories, filepath.Clean(path))
-		if path != root && exists(filepath.Join(path, "go.mod")) {
+		directories = append(directories, directory)
+		if directory != root && exists(filepath.Join(directory, "go.mod")) {
 			return filepath.SkipDir
 		}
 		return nil
