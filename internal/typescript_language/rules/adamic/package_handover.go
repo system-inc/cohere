@@ -42,9 +42,10 @@ const (
  *
  * A program takes such a value three ways, each read from what the package declares: a call's result, by the called
  * signature's return type; a read of a property or of a value the package exports, by its declared type; and a
- * callback's parameter, by the type of the parameter, property or JSX attribute the callback is given to. A function
- * assigned over one a package declares, `globalThis.fetch = stub`, is such a callback, since the package may call it.
- * A type parameter of the package's own is passed over, since what stands for it is what the program gave.
+ * callback's parameter, by the type of the parameter, property or JSX attribute the callback is given to, though the
+ * package is only declarations, as `@types/node` is, since they describe a runtime that calls it. A function written
+ * over a global, `globalThis.fetch = stub`, is no such callback (flowReading.takeCallbackSlot). A type parameter of the
+ * package's own is passed over, since what stands for it is what the program gave.
  */
 type packageHandover struct {
 	names *flowTypeNames

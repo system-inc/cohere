@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -13,7 +14,7 @@ import (
 // installed package's directory, read once for the file.
 type packageReach struct {
 	copies      *prototypeMemberCopies
-	directories map[string]string
+	directories map[string][]string
 }
 
 /*
@@ -63,16 +64,16 @@ func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 
 // dependencyClosure is the installed package named name in directory, every package it depends on, transitively,
 // each under its own name and, for a `@types/` package, the package it types, and false when a package.json on the
-// way can't be read. A dependency is looked for where the compiler loaded a file of it from.
+// way can't be read. A dependency is looked for where the compiler loaded a file of it from. One installed twice may be
+// either copy, so what each depends on counts, which leaves the answer to no order the files loaded in.
 func (reach *packageReach) dependencyClosure(name string, directory string) (map[string]bool, bool) {
 	program := reach.copies.program
 	if reach.directories == nil {
-		reach.directories = map[string]string{}
+		reach.directories = map[string][]string{}
 		for _, file := range program.SourceFiles() {
-			if each, eachDirectory, installed := rule.InstalledPackageOf(program, file); installed {
-				if _, seen := reach.directories[each]; !seen {
-					reach.directories[each] = eachDirectory
-				}
+			if each, eachDirectory, installed := rule.InstalledPackageOf(program, file); installed &&
+				!slices.Contains(reach.directories[each], eachDirectory) {
+				reach.directories[each] = append(reach.directories[each], eachDirectory)
 			}
 		}
 	}
@@ -91,9 +92,7 @@ func (reach *packageReach) dependencyClosure(name string, directory string) (map
 					continue
 				}
 				reachable[named] = true
-				if dependencyDirectory, loaded := reach.directories[named]; loaded {
-					queue = append(queue, dependencyDirectory)
-				}
+				queue = append(queue, reach.directories[named]...)
 			}
 		}
 	}
