@@ -34,8 +34,7 @@ import (
 //
 // The global component is a superset on purpose. Including a file that turns out not to matter costs a
 // miss when it changes; leaving out one that does would replay a type-aware finding computed against
-// types that are gone, which is the stale verdict this cache must never produce. The lib files are not
-// here because they are embedded in the binary, which is in the cache's key.
+// types that are gone, which is the stale verdict this cache must never produce.
 //
 // Edges come from the program's own module resolution, asked for the file the compiler itself loads for it, so
 // a target is never compared by a spelling: compared raw, on a case-insensitive volume, they produced a graph
@@ -113,6 +112,15 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 			global.Write([]byte{0})
 		}
 	}
+	// The files that merge what they declare into names other files share, in the order the program loaded them: the
+	// compiler merges in that order, so it decides which overload of a function two scripts declare is tried first
+	// (#b10vhyg). Only their order among themselves, since a module's own place in the program changes nothing.
+	for index, sourceFile := range allFiles {
+		if facts[index].merges {
+			global.Write([]byte(graph.Anchor.Stable(string(sourceFile.PathKey()))))
+			global.Write([]byte{0})
+		}
+	}
 	copy(parts.everyone[:], global.Sum(nil))
 
 	// An import of a file that is no member needs no edge: that file is in the global component, and what it
@@ -169,6 +177,11 @@ func closureOver(
 // it imports: whether a top-level `await` is allowed, whether a `require` may reach it, and what a default import of
 // it is (#b10vhyg).
 //
+// Each module holds what else the checker reads of how it resolved. The same file reached through another pattern of a
+// package.json's `imports` or `exports` can turn TS5097 on or off, an import that must not write `.ts` (#b10vhyg). The
+// rest choose an error's words: the package's name, without its version, which no message holds, and the files a
+// failed resolution passed over.
+//
 // Each holds whether the compiler called its target an installed package's (IsExternalLibraryImport), which rules
 // read through the file's own resolution. The compiler decides it from the target's absolute path, any folder
 // named node_modules in it counting, so under a root inside one every import reads as installed. The target is
@@ -183,17 +196,27 @@ func (graph *Graph) resolutionsOf(path tspath.PathKey) ([sha256.Size]byte, []tsp
 	lines = append(lines, fmt.Sprintf("format\x00%s\x00%d\x00%s", format.PackageJsonType, format.ImpliedNodeFormat,
 		graph.Anchor.Stable(format.PackageJsonDirectory.AsString())))
 	for key, resolution := range modules {
-		target, external := "", false
+		target, external, manner := "", false, ""
 		if resolution != nil {
 			target = graph.Anchor.Stable(resolution.ResolvedFileName.AsString())
 			external = resolution.IsExternalLibraryImport
+			manner = fmt.Sprintf("%s\x00%t\x00%t\x00%t\x00%s\x00%s\x00%s",
+				resolution.Extension,
+				resolution.ResolvedUsingTsExtension,
+				resolution.ResolvedUsingExtraExtensions,
+				resolution.IsCustomResolution,
+				resolution.PackageId.Name,
+				graph.Anchor.Stable(resolution.AlternateResult.AsString()),
+				graph.Anchor.Stable(resolution.UnclaimedContentMapperFile.AsString()),
+			)
 			if resolution.ResolvedFileName != "" {
 				if imported := graph.Program.GetSourceFileForResolvedModule(resolution); imported != nil {
 					toward = append(toward, imported.PathKey())
 				}
 			}
 		}
-		lines = append(lines, fmt.Sprintf("module\x00%s\x00%d\x00%s\x00%t", key.Name, key.Mode, target, external))
+		lines = append(lines, fmt.Sprintf("module\x00%s\x00%d\x00%s\x00%t\x00%s",
+			key.Name, key.Mode, target, external, manner))
 	}
 	for key, reference := range references {
 		target, external := "", false
@@ -239,12 +262,22 @@ func reachesBeyondItsImports(sourceFile *ast.SourceFile) bool {
 	return strings.Contains(text, "declare global") || strings.Contains(text, "declare module")
 }
 
+// mergesIntoSharedNames reports whether the compiler merges a file's declarations into names other files share when it
+// starts checking: a script's, an ambient module's or an augmentation's, and an `export as namespace`.
+func mergesIntoSharedNames(sourceFile *ast.SourceFile) bool {
+	return !ast.IsExternalOrCommonJSModule(sourceFile) ||
+		slices.ContainsFunc(sourceFile.Statements.Nodes, func(statement *ast.Node) bool {
+			return ast.IsAmbientModule(statement) || statement.Kind == ast.KindNamespaceExportDeclaration
+		})
+}
+
 // typeFacts is what the type graph reads of one file.
 type typeFacts struct {
 	contents    [sha256.Size]byte
 	resolutions [sha256.Size]byte
 	toward      []tspath.PathKey
 	beyond      bool
+	merges      bool
 }
 
 // typeFactsInParallel reads every file's facts, one for one with files. The texts and resolutions are already in
@@ -261,6 +294,7 @@ func (graph *Graph) typeFactsInParallel(files []*ast.SourceFile) []typeFacts {
 			for index := worker; index < len(files); index += workers {
 				facts[index].contents = sha256.Sum256([]byte(files[index].Text()))
 				facts[index].beyond = reachesBeyondItsImports(files[index])
+				facts[index].merges = mergesIntoSharedNames(files[index])
 				facts[index].resolutions, facts[index].toward = graph.resolutionsOf(files[index].PathKey())
 			}
 		}()

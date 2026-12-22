@@ -1839,9 +1839,9 @@ func attachBaseShareFindingsCache(
 }
 
 // compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of
-// each project it references, at any depth, by path from root and bytes. A referenced project's own options are how
-// the compiler reads its files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable
-// rule walks, and how each checks, which the types section replays.
+// each project it references, at any depth, by path from root and bytes, with the files that project holds. Its own
+// options are how the compiler reads those files (Program.GetRedirectForResolution). It decides how each file parses,
+// which a cacheable rule walks, and how each checks, which the types section replays.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
 	anchor := program.NewPathAnchor(root)
@@ -1870,7 +1870,7 @@ func compilerOptionsFacts(graph *program.Graph, root string, configurationFileNa
 		_ *tsoptions.ParsedCommandLine,
 		_ int,
 	) bool {
-		// One the compiler couldn't read is an error of the whole program's, and a run with one records nothing.
+		// One the compiler couldn't read has no bytes to hash. Its path marks it, so the key moves once it can.
 		if referenced == nil {
 			facts = append(facts, "unread reference "+anchor.Stable(string(path)))
 			return true
@@ -1880,6 +1880,11 @@ func compilerOptionsFacts(graph *program.Graph, root string, configurationFileNa
 			if referenceError == nil {
 				referenceError = fileFact("references extends", extended.AsString())
 			}
+		}
+		// Which files it holds, since the compiler reads an output of the project by the source it came from, and
+		// `include` can match a new file with the tsconfig's bytes unmoved.
+		for _, fileName := range referenced.FileNames() {
+			facts = append(facts, "references file "+anchor.Stable(fileName.AsString()))
 		}
 		return referenceError == nil
 	})

@@ -886,7 +886,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 					classes := selection.classNames()
 					fileName := sourceFile.FileName().AsString()
 					keys = cacheKeys{
-						contentHash:      HashContent(sourceFile.Text()),
+						contentHash:      parsedContentHash(sourceFile),
 						settings:         graph.LintConfiguration.SettingsFingerprintFor(fileName),
 						pure:             classes.pure,
 						typed:            classes.typed,

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -88,6 +89,25 @@ func reachRows() map[string]reachRow {
 
 	formats := [2]string{"module", "commonjs"}
 
+	// Two files declare one name, and loader.ts loads the one `TYPE` names first.
+	loadedInOrder := func(first string, second string, consumer string) reachRow {
+		return reachRow{edited: "loader.ts", words: [2]string{"one", "two"}, files: map[string]string{
+			"loader.ts":      "import \"./types/TYPE\";\nimport \"./types/one\";\nimport \"./types/two\";\n",
+			"types/one.d.ts": first,
+			"types/two.d.ts": second,
+			"consumer.ts":    consumer,
+		}}
+	}
+	pickerOf := func(result string) string { return "interface Picker {\n  pick(value: number): " + result + ";\n}\n" }
+	augmentedPickerOf := func(result string) string {
+		return "export {};\ndeclare global {\n  " + pickerOf(result) + "}\n"
+	}
+	namespaceOf := func(kind string) string {
+		return "export type Kind = " + kind + ";\nexport as namespace Shared;\n"
+	}
+	const pickerConsumer = "export function use(picker: Picker): number {\n  void -picker.pick(1);\n" +
+		"  return picker.pick(1);\n}\n"
+
 	return map[string]reachRow{
 		// No text and no resolution moves, only a module format, which a package.json's `type` decides (#b10vhyg).
 		"a file's own module format": {
@@ -113,6 +133,23 @@ func reachRows() map[string]reachRow {
 				"node_modules/pkg/index.d.ts": "declare const value: number;\nexport default value;\n",
 				"consumer.ts": "import value from \"pkg\";\n" +
 					"export function use(): number {\n  void -value;\n  return value;\n}\n",
+			}},
+
+		// The order files load in is the order what they declare merges in, which picks the overload tried first.
+		"the load order of two scripts": loadedInOrder(pickerOf("number"), pickerOf("string"), pickerConsumer),
+		"the load order of two augmentations": loadedInOrder(
+			augmentedPickerOf("number"), augmentedPickerOf("string"), pickerConsumer,
+		),
+		"the load order of two global namespaces": loadedInOrder(namespaceOf("number"), namespaceOf("string"),
+			strings.ReplaceAll(kindByGlobal, "GlobalKind", "Shared.Kind")),
+
+		// One file, reached through a pattern that holds its `.ts` and through one that leaves it to the import.
+		"the pattern an import resolved through": {
+			edited: "package.json", words: [2]string{".ts", ""}, typesOnly: true, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"module\", \"imports\": {\"#inner/*TYPE\": \"./inner/*TYPE\"}}\n",
+				"inner/keys.ts": "export const key = 1;\n",
+				"consumer.ts":   "import { key } from \"#inner/keys.ts\";\nexport const used = key;\n",
 			}},
 
 		// A file that reaches everyone, and what it imports (#jxw8act).
@@ -287,6 +324,51 @@ func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// A package.json's `type` can make a file a module with nothing in its text saying so, and a rule that reads no types
+// walks another parse then: the file is strict without its directive, and a top-level `await (x)` is an await rather
+// than a call. Its findings are judged again rather than replayed on the text alone (#b10vhyg).
+func TestARuleThatReadsNoTypesSeesAFileBecomeAModule(test *testing.T) {
+	test.Parallel()
+	configuration := strings.NewReplacer("\"strict\"", "\"moduleDetection\": \"auto\", \"allowJs\": true, \"strict\"",
+		"[\"./*.ts\"]", "[\"./*.ts\", \"./*.js\"]").Replace(nodeConfiguration)
+	for ruleName, script := range map[string]string{
+		"strict":           "function plain() {\n  'use strict';\n  return 1;\n}\nplain();\n",
+		"no-await-in-loop": "for (let index = 0; index < 2; index++) {\n  await (Promise.resolve(index));\n}\n",
+	} {
+		rules := slices.DeleteFunc(slices.Clone(registry.All()), func(entry rule.Entry) bool {
+			return entry.Name != ruleName
+		})
+		if len(rules) != 1 || rules[0].NeedsTypeChecker {
+			test.Fatalf("%s is not one registered rule that reads no types, so this proves nothing", ruleName)
+		}
+		row := reachRow{edited: "package.json", words: [2]string{"module", "commonjs"}, files: map[string]string{
+			"tsconfig.json": configuration,
+			"package.json":  "{\"type\": \"TYPE\"}\n",
+			"script.js":     script,
+		}}
+		for _, turn := range row.turns() {
+			test.Run(ruleName+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
+				test.Parallel()
+				root := writeReachRow(test, row, turn[0])
+				before, recorded := walkAndRecord(test, root, rules, nil)
+				editReachRow(test, root, row, turn[1])
+				after, _ := walkAndRecord(test, root, rules, recorded)
+				cold := diagnosticKeys(plainWalk(test, root, rules).Diagnostics)
+
+				if reflect.DeepEqual(diagnosticKeys(before.Diagnostics), cold) {
+					test.Fatalf("the edit changed no finding, so a replay would prove nothing: %v", cold)
+				}
+				if after.FilesReplayed != 6 {
+					test.Errorf("%d files were replayed, want the 6 the edit doesn't reach", after.FilesReplayed)
+				}
+				if cached := diagnosticKeys(after.Diagnostics); !reflect.DeepEqual(cached, cold) {
+					test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
+				}
+			})
 		}
 	}
 }

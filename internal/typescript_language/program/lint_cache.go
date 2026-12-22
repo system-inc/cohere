@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"sort"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -87,7 +89,8 @@ type LintCacheEntry struct {
 	// a hit.
 	Path string
 
-	// ContentHash is the hash of the file's bytes when these findings were produced.
+	// ContentHash is the hash of the file's bytes, and of how they parsed (parsedContentHash), when these findings
+	// were produced.
 	ContentHash [sha256.Size]byte
 
 	// Settings is the fingerprint of the settings that governed the file when these findings were produced
@@ -229,6 +232,18 @@ func mergeAdamic(first *AdamicRecord, second *AdamicRecord) *AdamicRecord {
 // HashContent is the key a cached entry is stored under.
 func HashContent(content string) [sha256.Size]byte {
 	return sha256.Sum256([]byte(content))
+}
+
+// parsedContentHash is HashContent of a file's text, and of whether the compiler made it a module with nothing in the
+// text saying so. A package.json's `type` decides that under some tsconfigs, and it changes the parse a rule walks: the
+// file is strict without a directive, and a top-level `await (x)` is an await rather than a call (#b10vhyg). Such a
+// file names itself as what makes it a module.
+func parsedContentHash(sourceFile *ast.SourceFile) [sha256.Size]byte {
+	hash := HashContent(sourceFile.Text())
+	if sourceFile.ExternalModuleIndicator != nil && sourceFile.ExternalModuleIndicator == sourceFile.AsNode() {
+		return sha256.Sum256(append(hash[:], "module"...))
+	}
+	return hash
 }
 
 // HashRuleSet covers the names of every rule that ran, in order.

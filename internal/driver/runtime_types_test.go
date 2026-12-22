@@ -639,16 +639,16 @@ func TestARuntimesTypesKeyTellsItsSectionFromAnyOtherProgramsUnderOneTsconfig(te
 	}
 }
 
-// The types key holds the tsconfig of each project the root's references, at any depth, and what each extends: the
-// compiler reads a referenced project's files by its options, so an edit to them changes a verdict no fingerprint of a
-// file sees (#b10vhyg).
+// The types key holds the tsconfig of each project the root's references, at any depth, what each extends, and which
+// files it holds: the compiler reads a referenced project's files by its options, and an output of it by the source it
+// came from, so a change to either changes a verdict no fingerprint of a file sees (#b10vhyg).
 func TestTheTypesKeyHoldsEveryReferencedProjectsOptions(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json":       `{"compilerOptions": {"noEmit": true}, "files": ["a.ts"], "references": [{"path": "./near"}]}`,
 		"a.ts":                "export const a = 1;\n",
-		"near/tsconfig.json":  `{"extends": "../shared.json", "files": ["b.ts"], "references": [{"path": "../far"}]}`,
+		"near/tsconfig.json":  `{"extends": "../shared.json", "include": ["*.ts"], "references": [{"path": "../far"}]}`,
 		"near/b.ts":           "export const b = 1;\n",
 		"far/tsconfig.json":   `{"compilerOptions": {"composite": true}, "files": ["c.ts"]}`,
 		"far/c.ts":            "export const c = 1;\n",
@@ -703,6 +703,10 @@ func TestTheTypesKeyHoldsEveryReferencedProjectsOptions(test *testing.T) {
 			test.Errorf("an edit to %s moved the types key: %v, want %v", name, moved, moves)
 		}
 		write(name, files[name])
+	}
+	write("near/added.ts", "export const added = 1;\n")
+	if key() == before {
+		test.Error("a file added to the referenced project near did not move the types key")
 	}
 }
 
