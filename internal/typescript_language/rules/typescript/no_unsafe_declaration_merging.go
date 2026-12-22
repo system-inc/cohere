@@ -94,6 +94,11 @@ var messageUnsafeDeclarationMerging = rule.Message{
 // typescript-go's binder already scopes the symbols, so a block-scoped `Foo` resolves to a symbol
 // carrying one declaration and the opposite-kind test simply finds nothing. Probed, not assumed.
 //
+// A name's declarations can also be in another file, through a module augmentation or a global, and those are never
+// read (rule.DeclarationsIn): upstream binds one file, so an interface augmenting a class in another file is no merge
+// to either. Two files' offsets can't be compared for which declaration was written first, and the other file's
+// declaration is at no line of this one.
+//
 // # The checker
 //
 // Required, and measured rather than reasoned. Under the untyped harness `node.Symbol()` is nil on
@@ -156,9 +161,10 @@ var NoUnsafeDeclarationMerging = rule.Rule[rule.NoOptions]{
 			// strict superset, never a smaller one, so taking it unconditionally reads identical
 			// declarations. The test says "only widen", which is the property the fallback depends
 			// on and which nothing else in the file would reveal if it stopped holding.
-			declarations := symbol.Declarations()
-			if local := node.LocalSymbol(); local != nil && len(local.Declarations()) > len(declarations) {
-				declarations = local.Declarations()
+			declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
+			local := rule.DeclarationsIn(ruleContext.SourceFile, node.LocalSymbol())
+			if len(local) > len(declarations) {
+				declarations = local
 			}
 
 			// Upstream consults exactly one declaration, the earliest, and reports only when that
@@ -213,7 +219,8 @@ var NoUnsafeDeclarationMerging = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// earliestDeclaration returns the declaration with the lowest source position, or nil for none.
+// earliestDeclaration returns the declaration with the lowest source position, or nil for none. The declarations are
+// all in one file, since offsets in two files say nothing of which was written first.
 //
 // This states in code what upstream gets from its binder: the declaration recorded first is the one
 // written first. See the ordering note on the rule for why this is asked rather than assumed.

@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -418,5 +419,68 @@ func TestNoUnsafeDeclarationMergingSeesThroughAnExport(test *testing.T) {
 			rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoUnsafeDeclarationMerging,
 				unsafeDeclarationMergingFile, testCase.sourceText), "unsafeMerging")
 		})
+	}
+}
+
+// TestNoUnsafeDeclarationMergingReadsOneFile: a class and an interface that merge from two files are no finding in
+// either, as upstream binds one file. Each pair is judged with the other file's declaration at the lower offset and at
+// the higher one, so a rule that compared the two files' offsets would report one of them, at the other file's place.
+func TestNoUnsafeDeclarationMergingReadsOneFile(test *testing.T) {
+	test.Parallel()
+
+	const libraryFile = "/repository/source/Library.ts"
+	const consumerFile = "/repository/source/Consumer.ts"
+	// A statement, since a comment above a declaration is within where the declaration starts and would move nothing.
+	padding := "void '" + strings.Repeat("a long text ", 40) + "';\n"
+	class := "export class Thing {\n    first = 1;\n}\n"
+	augmentation := "import { Thing } from './Library';\n" +
+		"declare module './Library' {\n    interface Thing {\n        held: number;\n    }\n}\n" +
+		"export const held = new Thing().held;\n"
+	globalInterface := "export {};\ndeclare global {\n    interface Shared {\n        held: number;\n    }\n}\n"
+	globalClass := "export {};\ndeclare global {\n    class Shared {\n        first: number;\n    }\n}\n"
+	for _, pair := range []struct {
+		name     string
+		library  string
+		consumer string
+	}{
+		{"an interface augmenting another module's class", class, augmentation},
+		{"a global interface and a global class", globalClass, globalInterface},
+	} {
+		for _, padded := range []struct {
+			name     string
+			library  string
+			consumer string
+		}{
+			{"the library's first", pair.library, padding + pair.consumer},
+			{"the consumer's first", padding + pair.library, pair.consumer},
+		} {
+			for _, judged := range []string{libraryFile, consumerFile} {
+				test.Run(pair.name+", "+padded.name+", judging "+judged, func(test *testing.T) {
+					test.Parallel()
+					rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, NoUnsafeDeclarationMerging,
+						map[string]string{libraryFile: padded.library, consumerFile: padded.consumer}, judged))
+				})
+			}
+		}
+	}
+}
+
+// TestNoUnsafeDeclarationMergingKeepsAFilesOwnMerge: a merge inside one file is still reported, at that file's own
+// declaration, when a third declaration of the name is in another file at a lower offset.
+func TestNoUnsafeDeclarationMergingKeepsAFilesOwnMerge(test *testing.T) {
+	test.Parallel()
+
+	const judged = "/repository/source/Judged.ts"
+	padding := "void '" + strings.Repeat("a long text ", 40) + "';\n"
+	source := padding + "export {};\ndeclare global {\n    interface Shared {\n        held: number;\n    }\n" +
+		"    class Shared {\n        first: number;\n    }\n}\n"
+	result := rule_testing.RunTypedFiles(test, NoUnsafeDeclarationMerging, map[string]string{
+		judged: source,
+		"/repository/source/Other.ts": "export {};\ndeclare global {\n    interface Shared {\n" +
+			"        other: number;\n    }\n}\n",
+	}, judged)
+	rule_testing.ExpectFindings(test, result, "unsafeMerging")
+	if got, want := result.Diagnostics[0].Range.Pos(), strings.Index(source, "Shared"); got != want {
+		test.Errorf("the finding starts at %d, want %d, the interface this file declares", got, want)
 	}
 }
