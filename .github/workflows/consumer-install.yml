@@ -1,9 +1,10 @@
 # One consumer's install of a published cohere, on one runner: what consumer.yml runs on every platform, and again by
 # itself on Apple silicon. It is called rather than copied, so every install runs the same steps.
 #
-# Nothing it runs comes from this repository. It has no checkout, its runner's Go is replaced by one that fails loudly,
-# and @system-inc/cohere arrives from npm the way it reaches anyone else. consumer.yml's header says what the install
-# proves.
+# Nothing the install runs comes from this repository. It has no checkout, its runner's Go is replaced by one that fails
+# loudly, and @system-inc/cohere arrives from npm the way it reaches anyone else. consumer.yml's header says what the
+# install proves. Where the caller names a Mac package, check-installed-mac.sh then proves that package, from a checkout
+# made only after the install.
 name: consumer-install
 
 on:
@@ -20,6 +21,11 @@ on:
             manager:
                 description: The package manager that installs it, npm or pnpm
                 required: true
+                type: string
+            mac-platform:
+                description: The Mac package to prove after the install, like darwin-arm64, or empty for none
+                required: false
+                default: ''
                 type: string
 
 permissions:
@@ -155,3 +161,44 @@ jobs:
                       exit 1
                   fi
                   echo "every check passed with $MANAGER on ${{ inputs.runner }}"
+
+            # What a gate over a TypeScript project can't show of a Mac package: what it is, and that it checks Go and
+            # Swift. After the install above and never before it, since these need this repository's scripts, the tag's
+            # files and a Go, none of which a consumer has.
+            - uses: actions/checkout@v4
+              if: ${{ !cancelled() && inputs.mac-platform != '' }}
+              with:
+                  path: proofs
+                  sparse-checkout: .github/scripts
+
+            - uses: actions/checkout@v4
+              if: ${{ !cancelled() && inputs.mac-platform != '' }}
+              with:
+                  ref: v${{ inputs.version }}
+                  path: tagged
+                  sparse-checkout: command/cohere
+
+            - name: Read the Go this version is built with
+              id: go
+              if: ${{ !cancelled() && inputs.mac-platform != '' }}
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  echo "version=$(bash proofs/.github/scripts/release-go-version.sh "$VERSION" tagged/CHANGELOG.md)" \
+                      >> "$GITHUB_OUTPUT"
+
+            # Ahead on PATH of the one that fails loudly, which the install needed and these proofs don't.
+            - uses: actions/setup-go@v5
+              if: ${{ !cancelled() && inputs.mac-platform != '' }}
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.go.outputs.version }}
+                  cache: false
+
+            - name: Prove the installed Mac package is the release's, and checks Go and Swift
+              if: ${{ !cancelled() && inputs.mac-platform != '' }}
+              env:
+                  VERSION: ${{ inputs.version }}
+                  PLATFORM: ${{ inputs.mac-platform }}
+              run: |
+                  bash proofs/.github/scripts/check-installed-mac.sh "$VERSION" "$PLATFORM" "$RUNNER_TEMP/consumer" tagged

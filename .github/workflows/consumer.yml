@@ -102,6 +102,7 @@ jobs:
             version: ${{ inputs.version }}
             runner: macos-26
             manager: npm
+            mac-platform: darwin-arm64
 
     # The published cohere over small projects, each with one edit an earlier cache got wrong or might have: a cached run
     # after the edit must say what a cold one says (command/cohere-cache-proof). The cases are the ones the release was
