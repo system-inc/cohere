@@ -45,12 +45,12 @@ var (
  * own enumerable keys. A rest copies every member but those named before it, so those are not judged. Nor is a member
  * the same object literal names after the spread, `{ ...built, weight: 3 }`, which is the copy's own: a property, a
  * shorthand, a method, an accessor, or a computed key whose type is one literal. So is a prop an attribute of a plain
- * name gives after a JSX spread, `<C {...built} weight={3} />`. A name before the spread, a later spread, a key of any
- * wider type, `__proto__: value`, which writes no own key, and children written between an element's tags leave it
- * judged. The source type is read in each member of a union, `null` and `undefined` passed over, and a type parameter
- * at its base constraint.
- * A member is judged when tsc keeps it in a copy's type: a method or accessor a class declares is dropped by tsc
- * already, so it is not.
+ * name gives after a JSX spread, `<C {...built} weight={3} />` or a bare `<C {...built} open />`. A name before the
+ * spread, a later spread, a key of any wider type, `__proto__: value`, which writes no own key, a JSX `key`, which
+ * React takes for itself, and children written between an element's tags leave it judged. The source type is read in
+ * each member of a union, `null` and `undefined` passed over, and a type parameter at its base constraint. A member is
+ * judged when tsc keeps it in a copy's type: a method or accessor a class declares is dropped by tsc already, so it is
+ * not.
  *
  *  1. A callable member, a method signature or a property whose type, in any union member, has a call signature, is
  *     reported from the type alone (`prototypeMethod`): any class can supply one from its prototype, an installed
