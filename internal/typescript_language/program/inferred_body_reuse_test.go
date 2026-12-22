@@ -572,3 +572,19 @@ func TestATypeCheckSeesALineBreakMoveInAnImportedBody(test *testing.T) {
 		}
 	}
 }
+
+// A computed name is printed as its file spells it, so an edit to a comment inside one changes the words of an error
+// in another file.
+func TestATypeCheckSeesACommentInAnImportedComputedName(test *testing.T) {
+	test.Parallel()
+	row := reachRow{edited: "library.ts", words: [2]string{"/* old */", "/* new */"}, files: map[string]string{
+		"library.ts": "export const key: unique symbol = Symbol();\n" +
+			"export interface Held { readonly [TYPE key]: number }\n",
+		"consumer.ts": "import { key, type Held } from \"./library\";\n" +
+			"export const write = (held: Held): void => { held[key] = 1; };\n",
+	}}
+	root := writeReachRow(test, row, row.words[0])
+	if !requireTypeCheckReplaysTheTruth(test, root, func() { editReachRow(test, root, row, row.words[1]) }) {
+		test.Fatal("nothing was replayed, so this proves nothing about a replay")
+	}
+}

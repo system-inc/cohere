@@ -147,7 +147,7 @@ func TestAFilesSyntaxTextIsItsOwnSyntaxText(test *testing.T) {
 // next token, which can end a statement, and which of the comments something reads trail the token before and lead the
 // token after, as a doc comment leads its declaration. Every stretch of up to four parts is tried, between two tokens
 // and at the start of a file, against the compiler's own scanner.
-func TestTheCompilerReadsTheSameFromReducedTrivia(test *testing.T) {
+func TestTheScannerReadsTheSameFromReducedTrivia(test *testing.T) {
 	test.Parallel()
 	parts := []string{
 		" ", "\n", "\r\n", "\u2028", "/* a */", "/* a\n*/", "/* a\u2029*/", "// a\n", "// a\u2028",
@@ -177,7 +177,8 @@ func TestTheCompilerReadsTheSameFromReducedTrivia(test *testing.T) {
 	try = func(stretch string, left int) {
 		for _, before := range []string{"", "a"} {
 			whole := before + stretch + "b"
-			reduced := before + keptTrivia(whole, len(before), len(whole)-1) + "b"
+			kept, _ := keptTrivia(whole, len(before), len(whole)-1)
+			reduced := before + kept + "b"
 			if want, got := read(whole, len(before)), read(reduced, len(before)); want != got {
 				test.Fatalf("%q reduced to %q\nwhole:   %s\nreduced: %s", whole, reduced, want, got)
 			}
@@ -210,6 +211,61 @@ func TestTheSyntaxShapeKeepsTheCodeAfterAJavaScriptDocComment(test *testing.T) {
 		other := SyntaxText(parsedFile(test, "lib.js", comment+" export const second = 'a';\n"))
 		if one == other {
 			test.Errorf("%s: an edit to the code after it left the syntax at %q", name, one)
+		}
+	}
+}
+
+// The compiler prints some names as the file spells them, so a comment or a space inside one is in the syntax: a
+// computed name, and a pattern that names what it is initialized with. Beside them, and in a pattern that names
+// nothing, a comment is a plain one.
+func TestTheSyntaxShapeKeepsTheTextTheCompilerPrints(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		text  string
+		moves bool
+	}{
+		"inside a computed name": {
+			"export interface Held { readonly [NOTEkey]: number }\ndeclare const key: unique symbol;\n", true,
+		},
+		"before a computed name": {
+			"export interface Held { readonly NOTE[key]: number }\ndeclare const key: unique symbol;\n", false,
+		},
+		"inside a variable's pattern": {
+			"export const { NOTEone } = class { static one = 1; };\n", true,
+		},
+		"inside a parameter's pattern": {
+			"export function read({ NOTEone }: { one: number }): number { return one; }\n", false,
+		},
+		"beside a variable's pattern":   {"export const { one } = NOTE{ one: 1 };\n", false},
+		"inside an object of the value": {"export const held = { NOTEone: 1 };\n", false},
+	} {
+		one := syntaxOf(test, strings.Replace(row.text, "NOTE", "/* one */ ", 1))
+		other := syntaxOf(test, strings.Replace(row.text, "NOTE", "/* the other */  ", 1))
+		if moved := one != other; moved != row.moves {
+			test.Errorf("%s: the syntax moved %v, want %v", name, moved, row.moves)
+		}
+	}
+}
+
+// The compiler strips a doc comment's later lines by the column of its first when words follow the opening, so moving
+// such a comment sideways moves the syntax. Any other comment may move freely.
+func TestTheSyntaxShapeHoldsTheColumnADocCommentsWordsDependOn(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		comment string
+		moves   bool
+	}{
+		"words on the opening line":    {"/** @deprecated use first\n                   then second */", true},
+		"no words on the opening line": {"/**\n     * @deprecated use first\n     */", false},
+		"one line":                     {"/** @deprecated use first */", false},
+		"a pragma":                     {"/* @jsx h\n   and more */", false},
+	} {
+		at := func(indent string) string {
+			return syntaxOf(test, "export interface Held {\n    first: number;\n"+indent+row.comment+
+				"\n    second: number;\n}\n")
+		}
+		if moved := at("    ") != at("            "); moved != row.moves {
+			test.Errorf("%s: moving the comment sideways moved the syntax %v, want %v", name, moved, row.moves)
 		}
 	}
 }

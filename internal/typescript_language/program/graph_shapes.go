@@ -3,6 +3,7 @@ package program
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"runtime"
 	"strings"
 	"sync"
@@ -19,7 +20,8 @@ import (
 // A file's shape is the hash of all its text but the spacing and plain comments between its tokens. Function bodies are
 // in it whole, along with modifiers, annotations, initializers, parameters, decorators, JSDoc and pragma comments, so
 // anything the compiler or a rule reads off an imported declaration moves the shape when it changes. A plain comment
-// is the one edit that reaches no importer, and the one a shape is for: keyed on bytes, a comment appended to a file
+// reaches no importer, unless it sits where the compiler prints a file's own text, and those are kept. It is the edit
+// a shape is for: keyed on bytes, a comment appended to a file
 // looked like an export edit, and every type-aware rule ran again on every importer (#zqsdzbq, found by
 // @system_cohere).
 //
@@ -53,8 +55,9 @@ func FileVersion(text string) string {
 }
 
 // syntaxDefinition prefixes every syntax syntaxVersion computes, and moves when what it covers does.
-// 4: a line break inside a comment is told from one outside it, code after a JavaScript doc comment stays, and a
-// comment that holds a `#` and no `@` is a plain one.
+// 4: the text the compiler prints and the column of a doc comment are in it, a line break inside a comment is told
+// from one outside it, code after a JavaScript doc comment stays, and a comment that holds a `#` and no `@` is a
+// plain one.
 // 3: function bodies are in it (#qbqfw0w).
 // 2: whitespace and plain comments outside bodies are left out.
 const syntaxDefinition = "syntax4:"
@@ -99,12 +102,20 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 	if sourceFile.IsDeclarationFile || ast.IsJsonSourceFile(sourceFile) {
 		return syntaxDefinition + FileVersion(sourceFile.Text())
 	}
-	return syntaxDefinition + FileVersion(SyntaxText(sourceFile))
+	text, columns := reducedText(sourceFile)
+	return syntaxDefinition + FileVersion(fmt.Sprintf("%v\x00%s", columns, text))
 }
 
 // SyntaxText is a file's text with each stretch of spacing and plain comments between tokens reduced to one separator
 // (keptTrivia). An edit to a plain comment or to how much spacing there is leaves it unchanged, and an edit to
-// anything else changes it, a line break where there was none included. A file that holds it has the same one.
+// anything else changes it, a line break where there was none included. A file that holds it has the same one, and the
+// same shape unless a doc comment on more than one line moved sideways (docCommentColumn).
+func SyntaxText(sourceFile *ast.SourceFile) string {
+	text, _ := reducedText(sourceFile)
+	return text
+}
+
+// reducedText is a file's SyntaxText, and the column of each doc comment whose words depend on it (docCommentColumn).
 //
 // Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs from its
 // full start to its first token, which the parser fixed, so a regular expression or a string holding "//" cannot be
@@ -112,10 +123,18 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 // parser made from a JavaScript file's doc comment sits inside the comment, where what follows it is no trivia of the
 // file's, so it is not visited, nor what it holds. Trivia between tokens that start no node, before a closing brace
 // say, is kept, which can only make the shape move more often.
-func SyntaxText(sourceFile *ast.SourceFile) string {
+//
+// The compiler prints two kinds of name as the file spells them, comments and spacing included: a computed one,
+// `[/* why */ key]`, and a destructuring pattern, which names what it is initialized with. What is inside one is kept
+// as written.
+func reducedText(sourceFile *ast.SourceFile) (string, []int) {
 	text := sourceFile.Text()
 	var syntax strings.Builder
+	columns := []int{}
 	kept := 0
+	// The pattern of the variable being visited, found from the declaration down: a node's parent is not linked until
+	// its file is bound, and a shape is read before that.
+	var printedPattern *ast.Node
 	// Nodes are visited in the order of their text, and a node starts where the one it holds first does, so each
 	// stretch of trivia is met once here and every later node that starts with it finds it taken.
 	var visit func(node *ast.Node) bool
@@ -126,16 +145,24 @@ func SyntaxText(sourceFile *ast.SourceFile) string {
 		if start := node.Pos(); start >= kept && node.Kind != ast.KindJsxText {
 			if tokenStart := scanner.SkipTrivia(text, start); tokenStart > start && tokenStart <= len(text) {
 				syntax.WriteString(text[kept:start])
-				syntax.WriteString(keptTrivia(text, start, tokenStart))
+				trivia, docColumns := keptTrivia(text, start, tokenStart)
+				syntax.WriteString(trivia)
+				columns = append(columns, docColumns...)
 				kept = tokenStart
 			}
+		}
+		if node.Kind == ast.KindComputedPropertyName || node == printedPattern {
+			return false
+		}
+		if ast.IsVariableDeclaration(node) && ast.IsBindingPattern(node.Name()) {
+			printedPattern = node.Name()
 		}
 		node.ForEachChild(visit)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
 	syntax.WriteString(text[kept:])
-	return syntax.String()
+	return syntax.String(), columns
 }
 
 // The separators a stretch of trivia is reduced to, weakest first. The compiler takes two kinds of line break: any ends
@@ -161,16 +188,18 @@ func strongerSeparator(first string, second string) string {
 
 // keptTrivia is what a stretch of trivia contributes to the syntax: each comment something can read without the text
 // (isReadableComment), and one separator before, between and after them where the stretch held any spacing or plain
-// comment, so two tokens never run together. The compiler reads the same from it as from the whole stretch: whether a
-// line breaks before the next token, and which readable comments trail one token and lead the next. At the start or the
+// comment, so two tokens never run together. The compiler's scanner reads the same from it as from the whole stretch:
+// whether a line breaks before the next token, and which readable comments trail one token and lead the next. The
+// columns are those of the doc comments whose words depend on where they start (docCommentColumn). At the start or the
 // end of the file, with no token on one side, there is no separator there. A stretch holding anything but whitespace
 // and comments, a conflict marker or a shebang, is kept whole.
 //
 // The stretch is walked here rather than through the scanner's comment ranges, which follow the language's
 // convention that a comment on the same line as the token before it belongs to that token, and so never
 // list it. The stretch is known to be trivia, from the parse, so walking it alone is safe.
-func keptTrivia(text string, start int, end int) string {
+func keptTrivia(text string, start int, end int) (string, []int) {
 	var trivia strings.Builder
+	columns := []int{}
 	separator := triviaSeparatorless
 	for position := start; position < end; {
 		comment := ""
@@ -196,11 +225,11 @@ func keptTrivia(text string, start int, end int) string {
 		case strings.HasPrefix(text[position:end], "/*"):
 			closing := strings.Index(text[position+2:end], "*/")
 			if closing < 0 {
-				return text[start:end]
+				return text[start:end], nil
 			}
 			comment = text[position : position+closing+4]
 		default:
-			return text[start:end]
+			return text[start:end], nil
 		}
 		switch {
 		case isReadableComment(comment):
@@ -208,6 +237,9 @@ func keptTrivia(text string, start int, end int) string {
 				trivia.WriteString(separator)
 			}
 			trivia.WriteString(comment)
+			if column, matters := docCommentColumn(text, position, comment); matters {
+				columns = append(columns, column)
+			}
 			separator = triviaSeparatorless
 		case strings.ContainsFunc(comment, isLineBreak):
 			separator = strongerSeparator(separator, triviaStatementEnd)
@@ -219,7 +251,18 @@ func keptTrivia(text string, start int, end int) string {
 	if end < len(text) && (start > 0 || trivia.Len() > 0) {
 		trivia.WriteString(separator)
 	}
-	return trivia.String()
+	return trivia.String(), columns
+}
+
+// docCommentColumn is where on its line a comment starts, and whether that changes what the compiler takes its words to
+// be. It strips the later lines of a doc comment by the column of the first when words follow the `/**`, so moving the
+// comment sideways can change the spaces in a `@deprecated` reason a message prints.
+func docCommentColumn(text string, position int, comment string) (column int, matters bool) {
+	opening, _, runsOn := strings.Cut(comment, "\n")
+	if !strings.HasPrefix(comment, "/**") || !runsOn || strings.Trim(opening, "/* \t\r") == "" {
+		return 0, false
+	}
+	return position - (strings.LastIndex(text[:position], "\n") + 1), true
 }
 
 // isLineBreak reports whether the compiler takes a character for the end of a line.
@@ -245,7 +288,7 @@ func isReadableComment(comment string) bool {
 // The files of TypeFingerprints' global component are hashed bytes and all, since a global declaration changes
 // types everywhere without being imported, and what they import is hashed by its shape, as any importer's is.
 //
-// It is sound for the type check, and for a rule that reads no plain comment, raw text or position in another file
+// It is made for the type check, and for a rule that reads no plain comment, raw text or position in another file
 // (rule.TypeReachShapes). Any other rule stays on TypeFingerprints.
 func (graph *Graph) ShapeFingerprints(shapes map[string]FileShape) map[tspath.PathKey][sha256.Size]byte {
 	projectFiles := graph.ProjectFiles()
