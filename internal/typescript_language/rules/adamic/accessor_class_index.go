@@ -2,6 +2,7 @@ package adamic
 
 import (
 	"crypto/sha256"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 /*
@@ -63,11 +65,12 @@ func accessorCandidatesOf(program rule.Program) accessorClassCandidates {
 		}
 		sourceFile.AsNode().ForEachChild(visit)
 	}
-	slices.SortStableFunc(candidates.classes, func(one *ast.Node, other *ast.Node) int {
+	byPath := func(one *ast.Node, other *ast.Node) int {
 		return strings.Compare(
 			rule.FingerprintPath(program, ast.GetSourceFileOfNode(one).FileName().AsString()),
 			rule.FingerprintPath(program, ast.GetSourceFileOfNode(other).FileName().AsString()))
-	})
+	}
+	candidates.classes = slices.SortedStableFunc(slices.Values(candidates.classes), byPath)
 	cache.program, cache.candidates, cache.made = program.Identity(), candidates, true
 	return candidates
 }
@@ -166,46 +169,42 @@ func classInstanceAtConstraints(typeChecker *checker.Checker, class *ast.Node) *
  * file; whether a value of one reaches a type, from every site in every source file of the program's own
  * (flowAdmissionsOf); whether a function's parameter or a record is plain, from every reference to it, in any file
  * (referencesTo); and whether a package can name a type, from the package.json of each installed package the program
- * loads a file from (packageReach). So it holds every file but the default library's, each by name and text, and
- * each installed package's manifest by its directory and text: any edit to a file, a site in a file no copy imports
- * among them, moves it, and an unchanged program replays. The default library is in every findings key already. The
- * rule takes no options, so none reach it.
+ * loads a file from (packageReach). So it holds every file but the default library's, each by name, text and what its
+ * imports resolved to (import_closure.Fingerprint), and each installed package's manifest by its directory and text:
+ * any edit to a file, a site in a file no copy imports among them, moves it, and so does an import that starts to
+ * resolve elsewhere with no file's text changed. An unchanged program replays. It holds no order the files load in,
+ * since no verdict follows one (accessorCandidatesOf). The default library is in every findings key already. The rule
+ * takes no options, so none reach it.
  */
 func prototypeMemberCopyFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	names := []string{}
-	texts := map[string]string{}
-	directories := map[string]bool{}
+	files := []*ast.SourceFile{}
+	manifests := map[string]string{}
 	for _, file := range program.SourceFiles() {
 		if rule.IsSourceFileDefaultLibrary(program, file) {
 			continue
 		}
-		name := rule.FingerprintPath(program, file.FileName().AsString())
-		if _, seen := texts[name]; !seen {
-			names = append(names, name)
-			texts[name] = file.Text()
+		files = append(files, file)
+		_, directory, installed := rule.InstalledPackageOf(program, file)
+		if !installed {
+			continue
 		}
-		if _, directory, installed := rule.InstalledPackageOf(program, file); installed {
-			directories[directory] = true
+		manifest := tspath.CombinePaths(directory, "package.json")
+		name := rule.FingerprintPath(program, manifest)
+		if _, read := manifests[name]; read {
+			continue
 		}
-	}
-	for directory := range directories {
-		name := rule.FingerprintPath(program, tspath.CombinePaths(directory, "package.json"))
-		path, rooted := tspath.TryRootedFilePathFromAbsolute(tspath.CombinePaths(directory, "package.json"))
-		contents := ""
-		if rooted {
-			contents, _ = program.FileSystem().ReadFile(path)
-		}
-		if _, seen := texts[name]; !seen {
-			names = append(names, name)
-			texts[name] = contents
+		manifests[name] = ""
+		if path, rooted := tspath.TryRootedFilePathFromAbsolute(manifest); rooted {
+			manifests[name], _ = program.FileSystem().ReadFile(path)
 		}
 	}
-	slices.Sort(names)
 	hash := sha256.New()
-	for _, name := range names {
+	closure := import_closure.Fingerprint(program, files)
+	hash.Write(closure[:])
+	for _, name := range slices.Sorted(maps.Keys(manifests)) {
 		hash.Write([]byte(name))
 		hash.Write([]byte{0})
-		hash.Write([]byte(texts[name]))
+		hash.Write([]byte(manifests[name]))
 		hash.Write([]byte{1})
 	}
 	var fingerprint [sha256.Size]byte

@@ -157,6 +157,7 @@ func withoutFiles(pattern string) string {
 // cached, so where the rule offers one its rows start from no finding, or from a finding that carries none.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
+	adamicCopyFingerprintRows,
 	adamicWideningFingerprintRows,
 	baseFingerprintRows,
 	nextFingerprintRows,
