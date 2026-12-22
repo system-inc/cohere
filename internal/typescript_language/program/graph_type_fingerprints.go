@@ -40,6 +40,9 @@ import (
 // a target is never compared by a spelling: compared raw, on a case-insensitive volume, they produced a graph
 // with almost no edges, which reads as valid rather than as broken.
 //
+// Each also holds the order the program loaded all of those files in, relative to each other (loadOrders), since the
+// compiler orders a union's members and merges a global's declarations by it.
+//
 // Each file also carries where every one of its imports resolved, installed files included. A re-export that
 // starts resolving to another installed declaration, both already in the program, moves no edge and no file's
 // text: a package.json's "types" changing is enough. Without its resolutions in its hash, the importers of that
@@ -112,15 +115,6 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 			global.Write([]byte{0})
 		}
 	}
-	// The files that merge what they declare into names other files share, in the order the program loaded them: the
-	// compiler merges in that order, so it decides which overload of a function two scripts declare is tried first
-	// (#b10vhyg). Only their order among themselves, since a module's own place in the program changes nothing.
-	for index, sourceFile := range allFiles {
-		if facts[index].merges {
-			global.Write([]byte(graph.Anchor.Stable(string(sourceFile.PathKey()))))
-			global.Write([]byte{0})
-		}
-	}
 	copy(parts.everyone[:], global.Sum(nil))
 
 	// An import of a file that is no member needs no edge: that file is in the global component, and what it
@@ -142,6 +136,16 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 		}
 	}
 	parts.reached = closureOver(graph.Anchor, frontier, parts.edges)
+	parts.components = stronglyConnected(parts.members, parts.edges)
+
+	shared := make(map[tspath.PathKey]bool, len(globalFiles)+len(parts.reached))
+	for _, index := range globalFiles {
+		shared[allFiles[index].PathKey()] = true
+	}
+	for _, path := range parts.reached {
+		shared[path] = true
+	}
+	parts.orders = loadOrders(graph.Anchor, allFiles, shared, parts.components, parts.edges)
 	return parts
 }
 
@@ -262,22 +266,12 @@ func reachesBeyondItsImports(sourceFile *ast.SourceFile) bool {
 	return strings.Contains(text, "declare global") || strings.Contains(text, "declare module")
 }
 
-// mergesIntoSharedNames reports whether the compiler merges a file's declarations into names other files share when it
-// starts checking: a script's, an ambient module's or an augmentation's, and an `export as namespace`.
-func mergesIntoSharedNames(sourceFile *ast.SourceFile) bool {
-	return !ast.IsExternalOrCommonJSModule(sourceFile) ||
-		slices.ContainsFunc(sourceFile.Statements.Nodes, func(statement *ast.Node) bool {
-			return ast.IsAmbientModule(statement) || statement.Kind == ast.KindNamespaceExportDeclaration
-		})
-}
-
 // typeFacts is what the type graph reads of one file.
 type typeFacts struct {
 	contents    [sha256.Size]byte
 	resolutions [sha256.Size]byte
 	toward      []tspath.PathKey
 	beyond      bool
-	merges      bool
 }
 
 // typeFactsInParallel reads every file's facts, one for one with files. The texts and resolutions are already in
@@ -294,7 +288,6 @@ func (graph *Graph) typeFactsInParallel(files []*ast.SourceFile) []typeFacts {
 			for index := worker; index < len(files); index += workers {
 				facts[index].contents = sha256.Sum256([]byte(files[index].Text()))
 				facts[index].beyond = reachesBeyondItsImports(files[index])
-				facts[index].merges = mergesIntoSharedNames(files[index])
 				facts[index].resolutions, facts[index].toward = graph.resolutionsOf(files[index].PathKey())
 			}
 		}()

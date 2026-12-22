@@ -105,6 +105,14 @@ func reachRows() map[string]reachRow {
 	namespaceOf := func(kind string) string {
 		return "export type Kind = " + kind + ";\nexport as namespace Shared;\n"
 	}
+	textFirst := func(name string) string {
+		return "declare const " + name + ": { (input: string): number; (input: unknown): string };\n"
+	}
+	textLast := func(name string) string {
+		return "declare const " + name + ": { (input: unknown): string; (input: string): number };\n"
+	}
+	const unionConsumer = "export function use(flag: boolean): number {\n  const chosen = flag ? mike : zulu;\n" +
+		"  void -chosen(\"one\");\n  return chosen(\"one\");\n}\n"
 	const pickerConsumer = "export function use(picker: Picker): number {\n  void -picker.pick(1);\n" +
 		"  return picker.pick(1);\n}\n"
 
@@ -142,6 +150,24 @@ func reachRows() map[string]reachRow {
 		),
 		"the load order of two global namespaces": loadedInOrder(namespaceOf("number"), namespaceOf("string"),
 			strings.ReplaceAll(kindByGlobal, "GlobalKind", "Shared.Kind")),
+
+		// A union's unnamed types stand in the order of the files that declare them, which picks the overload here, and
+		// a_first.ts, which later.ts never reaches, moves it by importing one (#9t3vd5s).
+		"the load order of two modules in a union": {
+			edited: "a_first.ts", words: [2]string{"mike", "zulu"}, files: map[string]string{
+				"a_first.ts": "import \"./TYPE\";\n",
+				"mike.ts":    "export " + textFirst("mike"),
+				"zulu.ts":    "export " + textLast("zulu"),
+				"later.ts":   "import { mike } from \"./mike\";\nimport { zulu } from \"./zulu\";\n" + unionConsumer,
+			}},
+		"the load order of a module and a global in a union": {
+			edited: "a_first.ts", words: [2]string{"mike", "other"}, files: map[string]string{
+				"a_first.ts":    "import \"./TYPE\";\n",
+				"b_global.d.ts": textLast("zulu"),
+				"mike.ts":       "export " + textFirst("mike"),
+				"other.ts":      "export const other = 1;\n",
+				"later.ts":      "import { mike } from \"./mike\";\n" + unionConsumer,
+			}},
 
 		// One file, reached through a pattern that holds its `.ts` and through one that leaves it to the import.
 		"the pattern an import resolved through": {
