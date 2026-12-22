@@ -92,6 +92,24 @@ type Census struct {
 // directory go's walk never enters, is judged by nothing. The census judged its own files by the same call as it took
 // them.
 func (census Census) LeftOut(path string) (string, bool) {
+	deepest := census.moduleOf(path)
+	if deepest == nil {
+		return "", false
+	}
+	// Ignored: a path that can't be placed in its repository is one nothing judged, which is what false says.
+	left, judged, _ := deepest.judge(deepest.walked+strings.TrimPrefix(path, deepest.directory), path)
+	return left.reason, judged && left.reason != ""
+}
+
+// InAModule is whether path lies below a module of the workspace's, one the go.work uses from outside its root
+// included, as no path in the build cache does.
+func (census Census) InAModule(path string) bool {
+	return census.moduleOf(path) != nil
+}
+
+// moduleOf is the walk of the module path lies in, nil below none: the deepest, since the walk of a module around it
+// never enters it, and so judges nothing there.
+func (census Census) moduleOf(path string) *moduleWalk {
 	var deepest *moduleWalk
 	for _, walk := range census.walks {
 		if strings.HasPrefix(path, walk.directory+string(filepath.Separator)) &&
@@ -99,12 +117,7 @@ func (census Census) LeftOut(path string) (string, bool) {
 			deepest = walk
 		}
 	}
-	if deepest == nil {
-		return "", false
-	}
-	// Ignored: a path that can't be placed in its repository is one nothing judged, which is what false says.
-	left, judged, _ := deepest.judge(deepest.walked+strings.TrimPrefix(path, deepest.directory), path)
-	return left.reason, judged && left.reason != ""
+	return deepest
 }
 
 // OursWithAssembly are the Go files and the assembly that are ours, in order.

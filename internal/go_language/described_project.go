@@ -260,10 +260,9 @@ func (described *describedProject) reasonOutOfScope(file string) findings_accoun
 		}
 		return findings_account.Unexplained
 	}
-	// A path the census doesn't list is only outside the paths named when it's below the root they narrow: one in the
-	// build cache is outside every run's.
-	if (isListed || insideScope(file, []string{described.workspace.Root})) && described.insidePaths != nil &&
-		!described.insidePaths(file) {
+	// A path the census doesn't list is only outside the paths named when a module of the project's holds it: one in
+	// the build cache is outside every run's, so calling it that would explain any finding lost there.
+	if (isListed || described.census.InAModule(file)) && described.insidePaths != nil && !described.insidePaths(file) {
 		return findings_account.OutsideNamedPaths
 	}
 	switch {

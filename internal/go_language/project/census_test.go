@@ -136,6 +136,40 @@ func TestTheCensusLeavesOutAnyPathInARepositoryOfItsOwn(test *testing.T) {
 	}
 }
 
+// A path in a module nested in another the go.work uses is judged by its own module's walk, the only one that entered
+// its directory: a header git ignores there is left out, and one git doesn't is not.
+func TestTheCensusJudgesAPathByItsOwnModule(test *testing.T) {
+	test.Parallel()
+	root := resolvedTemporary(test)
+	if writeError := writeFiles(root, map[string]string{
+		"go.work":          "go 1.25\n\nuse (\n\t.\n\t./nested\n)\n",
+		"go.mod":           "module example.com/root\n\ngo 1.25\n",
+		".gitignore":       "ignored.h\n",
+		"main.go":          "package root\n",
+		"nested/go.mod":    "module example.com/nested\n\ngo 1.25\n",
+		"nested/nested.go": "package nested\n",
+		"nested/ignored.h": "\n",
+	}); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if writeError := written_repository.Write(root); writeError != nil {
+		test.Fatal(writeError)
+	}
+	covered, readError := ReadWorkspace(root)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	census, censusError := TakeCensus(covered, settings_file.IgnoreScope{})
+	if censusError != nil {
+		test.Fatal(censusError)
+	}
+	for name, want := range map[string]string{"nested/ignored.h": IgnoredByGit, "nested/ours.h": ""} {
+		if reason, _ := census.LeftOut(filepath.Join(root, filepath.FromSlash(name))); reason != want {
+			test.Errorf("%s is left out as %q, want %q", name, reason, want)
+		}
+	}
+}
+
 // Each directory go does not enter is a file the census must not count, so each is its own case: a census that
 // entered any one of them would count its file.
 func TestTakeCensusDoesNotEnterWhatGoDoesNot(test *testing.T) {

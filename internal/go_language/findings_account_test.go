@@ -135,10 +135,13 @@ func TestEveryBuildsFindingsAreAccountedFor(test *testing.T) {
 		}
 		requireNothingLost(test, ran, stream)
 	}
-	// The other build of a module whose code no build tells apart but one file takes what the host found in it.
+	// The other build of a module whose code no build tells apart but one file takes what the host found in it, and
+	// stores it with what it made itself, so the run that restores its entry counts both.
 	otherBuilds := copyFixture(test, filepath.Join("testdata", "other-builds"))
-	ran, stream := runOverRaw(test, otherBuilds, exitFindings, "--no-fix", "--no-cache")
-	requireNothingLost(test, ran, stream)
+	for _, extra := range [][]string{{"--no-fix", "--no-cache"}, {"--no-fix"}, {"--no-fix"}} {
+		ran, stream := runOverRaw(test, otherBuilds, exitFindings, extra...)
+		requireNothingLost(test, ran, stream)
+	}
 }
 
 // A placed package's findings are accounted for as the workspace's are. The harness the settings place beside the
@@ -304,6 +307,30 @@ func TestAFindingInAHeaderIsExplainedByWhatLeavesTheHeaderOut(test *testing.T) {
 			ran, stream := runOverRaw(test, root, exitClean, arguments...)
 			requireDropped(test, requireNothingLost(test, ran, stream), each.reason, 1)
 		})
+	}
+}
+
+// In a run that names a path, a header beside it is outside the paths, in a module the go.work uses from outside its
+// root as in one below it, while a file in no module, as the build cache's are, is outside every run's: nothing speaks
+// for it, so a finding lost there is named and never explained.
+func TestAPathInNoModuleIsNeverOutsideTheNamedPaths(test *testing.T) {
+	test.Parallel()
+	root := headerModule(test, map[string]string{
+		"go.work":               "go 1.27\n\nuse (\n\t.\n\t../library\n)\n",
+		"../library/go.mod":     "module example.com/library\n\ngo 1.27\n",
+		"../library/library.go": "// Package library is beside the workspace's root.\npackage library\n",
+	})
+	ran, _ := runOverRaw(test, root, exitClean, "--no-fix", "--no-cache", "--host-build-only",
+		filepath.Join(root, "shim", "shim.go"))
+	base := filepath.Dir(root)
+	for path, want := range map[string]findings_account.Reason{
+		filepath.Join(root, "shim", "shim.h"):                       findings_account.OutsideNamedPaths,
+		filepath.Join(base, "library", "library.h"):                 findings_account.OutsideNamedPaths,
+		filepath.Join(base, "cache", "go-build", "7f", "7f1483a-d"): findings_account.Unexplained,
+	} {
+		if reason := ran.described.reasonOutOfScope(path); reason != want {
+			test.Errorf("a finding in %s is explained as %q, want %q", path, reason, want)
+		}
 	}
 }
 
