@@ -20,9 +20,12 @@ type packageReach struct {
  * namesType is whether a package's class can reach a type inside its package's own bodies, which a program's sites
  * never show (Adamic's second ruling on #bhn8acw): only if the package can name the type. So a class an installed
  * package declares admits a type declared in that package or in one it depends on, transitively, by the package.json
- * of each (rule.InstalledPackageDependencies). One that can't be read fails closed and admits. A type the default
- * library declares can be named by every package. A class the default library declares can name only the default
- * library's types. A type of the program's own can't be named by any package.
+ * of each (rule.InstalledPackageDependencies). One that can't be read fails closed and admits. The default library is
+ * no package's dependency, though every package can name its types: a package's class reaches one of those only where
+ * the program takes such a value from the package, or carries one there (flowAdmissions). A default library's generic
+ * type is read through to its type arguments, so `Omit<Failure, 'type'>` is declared where Failure is. A class the
+ * default library declares can name only the default library's types. A type of the program's own can't be named by
+ * any package.
  */
 func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 	program := reach.copies.program
@@ -32,12 +35,14 @@ func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 	if !installed && !classIsLibrary {
 		return false
 	}
-	var reachable map[string]bool
-	readable := true
-	for _, declaration := range flowTypeDeclarations(reach.copies.typeChecker, part) {
+	var closure packageClosure
+	for _, declaration := range reach.copies.names.declarationsOf(part) {
 		file := ast.GetSourceFileOfNode(declaration)
 		if rule.IsSourceFileDefaultLibrary(program, file) {
-			return true
+			if classIsLibrary {
+				return true
+			}
+			continue
 		}
 		if classIsLibrary {
 			continue
@@ -46,43 +51,14 @@ func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 		if !typeInstalled {
 			continue
 		}
-		if reachable == nil {
-			reachable, readable = reach.dependencyClosure(classPackage, classDirectory)
+		if closure.reachable == nil {
+			closure.reachable, closure.readable = reach.dependencyClosure(classPackage, classDirectory)
 		}
-		if !readable || reachable[typePackage] || reachable[strings.TrimPrefix(typePackage, "@types/")] {
+		if closure.holds(typePackage) {
 			return true
 		}
 	}
 	return false
-}
-
-// flowTypeDeclarations is the declaration of every type part is or holds, as flowTypeKeys reads it.
-func flowTypeDeclarations(typeChecker *checker.Checker, part *checker.Type) []*ast.Node {
-	var declarations []*ast.Node
-	var walk func(current *checker.Type, depth int)
-	walk = func(current *checker.Type, depth int) {
-		if current == nil || depth > flowTypeDepth {
-			return
-		}
-		switch {
-		case current.Flags()&checker.TypeFlagsUnionOrIntersection != 0:
-			for _, member := range current.Types() {
-				walk(member, depth+1)
-			}
-		case current.Flags()&checker.TypeFlagsInstantiable != 0:
-			walk(checker.CheckerGetBaseConstraintOfType(typeChecker, current), depth+1)
-		case current.Flags()&checker.TypeFlagsObject != 0:
-			symbol := current.Symbol()
-			if alias := current.Alias(); alias != nil && alias.Symbol() != nil {
-				symbol = alias.Symbol()
-			}
-			if symbol != nil {
-				declarations = append(declarations, symbol.Declarations()...)
-			}
-		}
-	}
-	walk(part, 0)
-	return declarations
 }
 
 // dependencyClosure is the installed package named name in directory, every package it depends on, transitively,
