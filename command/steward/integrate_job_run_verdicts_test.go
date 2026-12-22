@@ -20,7 +20,8 @@ import (
 
 // A reader whose -race run reads apart from the tree (RaceTree) is proven under -race as ForRace's reader, its go
 // child held to read nothing of the tree (#8036dsv): a Go file of the tree its plain run's proof vouches, judged there
-// and read by its go child, is refused in its -race log, while that log's read of the root's listing alone is proven.
+// and read by its go child, is refused in its -race log, and so is the root's listing, whose names its -race key leaves
+// out (#5ym5e6a). A log that reads nothing of the tree is proven.
 func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
@@ -58,13 +59,16 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		test.Errorf("the -race run's read of a Go file was proven (%q, %v), want it refused", raceRefusals,
 			proveError)
 	}
-	listingAlone := fixture.walked()
-	listingAlone[fixture.corpus] = slices.DeleteFunc(listingAlone[fixture.corpus], func(line string) bool {
-		return line == "open ../../top.go"
+	if !strings.Contains(strings.Join(raceRefusals, "\n"), "open ../..: "+heldApart) {
+		test.Errorf("the -race run's read of the root's listing was proven (%q), want it refused", raceRefusals)
+	}
+	readingNothing := fixture.walked()
+	readingNothing[fixture.corpus] = slices.DeleteFunc(readingNothing[fixture.corpus], func(line string) bool {
+		return strings.HasPrefix(line, "open ")
 	})
 	if raceRefusals, proveError := proving().readers.proveRaces(due,
-		wholeTreeRunsRead{raceReads: listingAlone}); proveError != nil || len(raceRefusals) != 0 {
-		test.Errorf("the -race run's read of the root's listing alone was refused: %q, %v", raceRefusals, proveError)
+		wholeTreeRunsRead{raceReads: readingNothing}); proveError != nil || len(raceRefusals) != 0 {
+		test.Errorf("the -race run that read nothing of the tree was refused: %q, %v", raceRefusals, proveError)
 	}
 }
 

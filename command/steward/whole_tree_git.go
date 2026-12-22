@@ -83,6 +83,32 @@ func gitScriptRunning(run string, invocations [][]string) string {
 		"  echo \"steward: this reader's key allows no git $*\" >&2\n  exit 97\nfi\n" + run
 }
 
+// gitHeldOutOfTree is script, a git script (wholeTreeGit.script), refusing first, exit 97, a git started in the tree
+// whose real path is tree, or handed a `GIT_DIR`, `GIT_WORK_TREE` or `GIT_INDEX_FILE` that lies in it, for a reader
+// raced apart from the tree (whole_tree_readers.Reader.RacedApart, #5ym5e6a): git lists the index's every name and no
+// test log shows that it did, and such a reader's key holds none of them. Each variable is resolved from where git
+// starts, so a relative path or one through a link is read as where it leads. It uses only the shell's own words, as
+// its `PATH` may hold no other tool, and its bytes carry the rule, so the key holds it with the script.
+func gitHeldOutOfTree(script string, tree string) string {
+	return strings.Replace(script, "#!/bin/sh\n", "#!/bin/sh\ntree="+shellQuoted(tree)+`
+refuseInside() {
+  case "$1" in "$tree"|"$tree"/*)
+    echo "steward: this reader's -race run holds git out of the tree, and $2" >&2
+    exit 97 ;;
+  esac
+}
+refuseInside "$(pwd -P)" "it ran in $(pwd -P)"
+for named in "${GIT_DIR-}" "${GIT_WORK_TREE-}" "${GIT_INDEX_FILE-}"; do
+  [ -n "$named" ] || continue
+  directory="$named"
+  if [ ! -d "$directory" ]; then
+    case "$named" in */*) directory="${named%/*}" ;; *) directory=. ;; esac
+  fi
+  refuseInside "$(cd "${directory:-/}" 2>/dev/null && pwd -P)" "its environment names $named"
+done
+`, 1)
+}
+
 // wholeTreeGitSealed is what the git script sets before it runs git: no system configuration and no user one, so the
 // child reads the repository's own `.git` alone, which a copied tree that is its `HEAD` alone holds as the key names.
 var wholeTreeGitSealed = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}

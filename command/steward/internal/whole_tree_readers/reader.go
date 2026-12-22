@@ -127,7 +127,11 @@ type Reader struct {
 	RaceJudges []string
 	// RacedApart is set on ForRace's reader alone, the one its -race run is keyed, run and proven as when RaceTree is
 	// set: its go child is then held out of the tree by a witness on its `PATH` (wholeTreeGoOutside), whose script its
-	// key holds, and its key and proof read no go child's reads in the tree (raceChildReads).
+	// key holds, and its git by its own script (gitHeldOutOfTree), and its key and proof read no go child's reads in
+	// the tree (raceChildReads). Its names part holds the
+	// paths RaceJudges match and no other (NameUnkeyed), so a file added elsewhere leaves its key (#5ym5e6a), and what
+	// makes that safe is its proof, which refuses it every read of the tree those paths don't answer, a directory's
+	// listing and a path that isn't there among them (ApartReadKeyed).
 	RacedApart bool
 	// VerdictStore is why its test keeps per-file verdicts in the job's verdict store (internal/testing/verdict_store),
 	// empty when it keeps none (#8036dsv). Then the wrapper hands it its own folder of the store, named by every input
@@ -285,8 +289,47 @@ func (reader Reader) GateMisdeclared() string {
 	return ""
 }
 
+// NameUnkeyed reports whether reader's names part leaves out entryPath, a slash-separated path from the repository's
+// root, whatever NamesJudged says: a path below a directory its walks never enter (BelowSkipped), or for a reader
+// raced apart, a path RaceJudges don't match, since its proof refuses it any read whose answer that path could change
+// (ApartReadKeyed). A path is matched as gotest.NamesJudged matches one, its ASCII letters folded and one holding any
+// other character kept: on a case-insensitive volume, macOS's default, a file at `Testdata/new` lands in `testdata`,
+// whose listing the race reads.
+func (reader Reader) NameUnkeyed(entryPath string) bool {
+	if reader.BelowSkipped(entryPath) {
+		return true
+	}
+	if !reader.RacedApart {
+		return false
+	}
+	// No RaceJudges vouch for no read, so no name could change one; NamesJudged reads no patterns as every name.
+	if len(reader.Judges) == 0 {
+		return true
+	}
+	return !gotest.NamesJudged{Patterns: reader.Judges}.AbsenceKeyed(entryPath)
+}
+
+// anyName is a name no pattern spells, which of the wildcards RaceJudges may hold, a whole `*` or `**` segment
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), each matches as it matches every name (ApartReadKeyed).
+const anyName = "a name no pattern spells"
+
+// ApartReadKeyed reports whether the key of reader, raced apart, answers for a read of entryPath, a slash-separated
+// path from the repository's root: a file, or a path that isn't there, that RaceJudges match, or, with directory set,
+// a directory in which RaceJudges match any name at all, so whatever arrives in its listing moves the key. Its names
+// part holds no other path, so a listing or an absence anywhere else could change and leave the key as it was.
+func (reader Reader) ApartReadKeyed(entryPath string, directory bool) bool {
+	asked := entryPath
+	if directory {
+		asked = path.Join(entryPath, anyName)
+	}
+	_, isJudged := reader.JudgedBy(asked)
+	return isJudged
+}
+
 // ForRace is the reader its -race run is keyed and proven as: itself, or for a reader with RaceTree set, itself judging
-// RaceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
+// RaceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files, nor on
+// the names of any path RaceJudges don't match (NameUnkeyed). It reads no repository there either, since the index
+// lists every name of the tree.
 func (reader Reader) ForRace() Reader {
 	if reader.RaceTree == "" {
 		return reader
@@ -297,6 +340,9 @@ func (reader Reader) ForRace() Reader {
 	raced.JudgesExtensions = nil
 	raced.JudgesGoHeaders = nil
 	raced.StatedByName = nil
+	raced.NamesJudged = nil
+	raced.NamesJudgedReason = ""
+	raced.ReadsRepository = ""
 	raced.RacedApart = true
 	return raced
 }
@@ -437,12 +483,14 @@ var Readers = []Reader{
 		GitArguments: [][]string{{"ls-files", "--stage", "-z"}},
 		ReadsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
-		RaceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's tests reach " +
-			"it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under the race build " +
-			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd " +
-			"there, so each go child it starts runs outside the tree too, which the go witness holds. Its gate is " +
-			"unset there, which changes nothing: coheresRoot fails a test under -race before it reads the gate, and " +
-			"the two lister tests return before coheresRoot",
+		RaceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's " +
+			"tests reach it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under " +
+			"the race build tag, and the two lister tests that read the tree in its plain run read the " +
+			"toolchain's src and cmd there, so each go child it starts runs outside the tree too, which the go " +
+			"witness holds, and its one git lists a repository the test makes, which the git script holds. So it " +
+			"lists no folder of the tree and asks after no name there, and its key holds none (NameUnkeyed). Its " +
+			"gate is unset there, which changes nothing: coheresRoot fails a test under -race before it reads the " +
+			"gate, and the two lister tests return before coheresRoot",
 		VerdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
 			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
 		Reason: "its tree tests (tree_tests.Names) hold the in-process lister and the census over cohere's own " +

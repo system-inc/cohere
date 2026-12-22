@@ -45,7 +45,9 @@ import (
 //     a reader that declares the names its walks act on (whole_tree_readers.Reader.NamesJudged), only those paths, each
 //     link and gitlink, and every directory holding one (gotest.NamesJudged.Keyed), so a folder of names it passes by
 //     moves nothing; a name holding a character outside ASCII, which steward-go doesn't fold as a case-insensitive
-//     volume does, is kept whatever they say.
+//     volume does, is kept whatever they say. For a reader raced apart from the tree
+//     (whole_tree_readers.Reader.RacedApart), only the paths it judges, none for one that judges none, since its proof
+//     refuses it every other read of the tree.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
@@ -113,9 +115,10 @@ func wholeTreeKey(
 	if reader.StartsGo != "" && childReads == nil {
 		return "", nil, errors.New("it starts go, and what its go reads in the tree couldn't be read")
 	}
-	// A path below a directory the reader's walks never enter is no name any listing it reads shows, and one its walks
-	// pass by unread is no name they act on (gotest.NamesJudged.Keyed).
-	names, namesError := reader.JudgedNames().Key(listing.treeEntries(), reader.BelowSkipped)
+	// A path below a directory the reader's walks never enter is no name any listing it reads shows, one its walks
+	// pass by unread is no name they act on (gotest.NamesJudged.Keyed), and one a reader raced apart doesn't judge is
+	// no name a read its proof allows could show (whole_tree_readers.Reader.NameUnkeyed).
+	names, namesError := reader.JudgedNames().Key(listing.treeEntries(), reader.NameUnkeyed)
 	if namesError != nil {
 		return "", nil, namesError
 	}
@@ -252,9 +255,13 @@ func wholeTreeKey(
 		if len(reader.GitArguments) == 0 {
 			return "", nil, errors.New("it starts git, and allows it no invocation")
 		}
+		script := git.keyedScript(reader.GitArguments)
+		if reader.RacedApart {
+			script = gitHeldOutOfTree(script, keyedTreeRole)
+		}
 		// Its version and digest say what git is; its path, which the script runs it by, only where it lies.
 		inputs = append(inputs, "git version "+git.version, "git digest "+git.digest,
-			"git script "+textDigest(git.keyedScript(reader.GitArguments)))
+			"git script "+textDigest(script))
 	}
 	if reader.StartsCc != "" {
 		// cc runs as go's child, under the `CGO_` settings the go part keys, so a reader that says it starts no go
@@ -323,7 +330,9 @@ func textDigest(text string) string {
 // For a reader whose walks skip dot directories none of these vouches for a read of a dot directory of the tree or of
 // a path below one, which its key leaves out, and likewise for a directory a reader's walks skip by name. For a reader
 // declaring NamesJudged neither absence is vouched for but of a path its key would hold were it to arrive
-// (absenceKeyed), since its names part keys no other.
+// (absenceKeyed), since its names part keys no other. For a reader raced apart from the tree
+// (whole_tree_readers.Reader.RacedApart) the tree's root, a directory and an absence are each vouched for only where it
+// judges any name that could arrive there (whole_tree_readers.Reader.ApartReadKeyed), for the same reason.
 //
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
@@ -388,6 +397,10 @@ func wholeTreeReadsOutside(
 // absenceUnkeyed is why an absence a reader declaring NamesJudged read is refused: the path would arrive unkeyed.
 const absenceUnkeyed = "an absence of a name its walks declare they pass by, so its key wouldn't move were it to arrive"
 
+// heldApart is why a read of the tree by a reader raced apart from it is refused: its key holds no name or content that
+// would move with what the read saw.
+const heldApart = "a read of the tree, which its -race run is held apart from, so its key holds nothing of it"
+
 // treeReadUnvouched is why reader's key can't vouch for an open of absolute, or a stat when stat is set, empty when it
 // can (wholeTreeReadsOutside).
 func treeReadUnvouched(
@@ -422,7 +435,11 @@ func treeReadUnvouched(
 		strings.HasPrefix(path.Base(entryPath), ".") && listing.modes[entryPath] == git_tree.ModeTree) {
 		return "in a dot directory, which its walks declare they skip and so its key leaves out"
 	}
-	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
+	isDirectory := entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree
+	if reader.RacedApart && !reader.ApartReadKeyed(entryPath, isDirectory) {
+		return heldApart
+	}
+	if isDirectory {
 		return ""
 	}
 	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
