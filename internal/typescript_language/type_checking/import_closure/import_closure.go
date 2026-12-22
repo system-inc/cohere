@@ -11,8 +11,13 @@
 // runtime a TSX file imports without writing it. It goes on out of every file it reaches, one the tsconfig doesn't name
 // among them. It doesn't follow a `/// <reference>` or look for a file that augments one it reached. What those bring
 // into a type is declared globally or in a `declare module`, with no import to follow, and the type fingerprint folds
-// every file declaring so into the key of each rule that reads types (program.Graph.TypeFingerprints). So a rule whose
-// fingerprint asks Fingerprint declares NeedsTypeChecker.
+// every file declaring so into the key of each rule that reads types (program.Graph.TypeFingerprints). So a rule asking
+// for a closure, here or through mapped_module, declares NeedsTypeChecker, and the guard
+// TestARuleReadingAnImportClosureReadsTypes refuses one that doesn't.
+//
+// The hash does not hold a module format, the `type` of the package.json a file is under. Flipping one can change what
+// a default import of the file is, and so a mapped module's type, for a judged file whose type fingerprint holds still
+// (#d7vh72f).
 //
 // It sits on type_checking's shelf because rule packages in three namespaces reach it, and a rule package imports only
 // leaf packages (TestRulePackagesStayLeaves). It imports package rule alone of ours, so package program can import it.
