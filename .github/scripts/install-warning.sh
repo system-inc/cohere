@@ -13,10 +13,14 @@
 set -euo pipefail
 
 # warning_opening and warning_lead are the first two lines of every warning this script writes; clear removes exactly
-# a block opening with both, and the blank line after it.
+# a block opening with both, and the blank line after it. warning_lead_of_installs is the second line of the ones that
+# stand on releases up to 0.2.1457, written when an install was all that was checked, which clear takes off too.
 warning_opening="> [!WARNING]"
 warning_lead() {
     echo "> What npm serves of $1 did not pass every check"
+}
+warning_lead_of_installs() {
+    echo "> Installing $1 from npm and gating a project with it did not pass on every runner"
 }
 
 # read_notes prints the release's notes. Replaced in check.
@@ -43,16 +47,17 @@ add() {
 }
 
 # without_warnings prints notes read on standard input with every warning this script wrote for the version removed:
-# each block of the opening line, a line starting with the lead, and the blank line after them.
+# each block of the opening line, a line starting with either lead, and the blank line after them.
 without_warnings() {
-    local version=$1 lead
-    lead=$(warning_lead "$version")
-    awk -v opening="$warning_opening" -v lead="$lead" '
+    local version=$1
+    awk -v opening="$warning_opening" -v lead="$(warning_lead "$version")" \
+        -v installs="$(warning_lead_of_installs "$version")" '
         { lines[NR] = $0 }
         END {
             line = 1
             while (line <= NR) {
-                if (lines[line] == opening && line < NR && index(lines[line + 1], lead) == 1) {
+                if (lines[line] == opening && line < NR &&
+                    (index(lines[line + 1], lead) == 1 || index(lines[line + 1], installs) == 1)) {
                     line += 2
                     if (line <= NR && lines[line] == "") {
                         line++
@@ -101,7 +106,7 @@ check_case() {
 }
 
 check() {
-    local failed=0 warning other notes got
+    local failed=0 warning installs other notes got
     warning="> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs success, verification failure): https://example.invalid/runs/1\n\n"
     other="> [!WARNING]\n> What npm serves of 0.2.8 did not pass every check (a run of another version)\n\n"
     notes="## What changed\n\n- a fix\n"
@@ -114,7 +119,10 @@ check() {
             failed=1
         fi
     }
+    installs="> [!WARNING]\n> Installing 0.2.9 from npm and gating a project with it did not pass on every runner (registry success, installs failure, verification skipped): https://example.invalid/runs/1\n\n"
     expect "one warning is cleared" "$warning$notes" "$notes"
+    expect "a warning of the installs alone is cleared" "$installs$notes" "$notes"
+    expect "one of each is cleared" "$installs$warning$notes" "$notes"
     expect "two stacked warnings are both cleared" "$warning$warning$notes" "$notes"
     expect "notes with no warning are left unwritten" "$notes" "unwritten"
     expect "another version's warning is kept" "$other$notes" "unwritten"

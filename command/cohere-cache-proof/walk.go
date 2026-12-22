@@ -234,7 +234,7 @@ func (taken *walk) explain(each road, cached answer) (string, error) {
 	if repeatError != nil {
 		return "", repeatError
 	}
-	if len(differences(repeated.answer, cached)) == 0 {
+	if len(differences(cached, repeated.answer)) == 0 {
 		return "a second cold run gives the cached answer too, so two cold runs of this tree differ and the cache " +
 			"isn't what decides", nil
 	}
@@ -247,7 +247,7 @@ func (taken *walk) explain(each road, cached answer) (string, error) {
 		counted.answer.errorLines = slices.DeleteFunc(counted.answer.errorLines, func(line string) bool {
 			return line == "checkers: "+count+", under "+checkersVariable
 		})
-		if len(differences(counted.answer, cached)) == 0 {
+		if len(differences(cached, counted.answer)) == 0 {
 			return "a cold run on " + count + " checkers gives the cached answer too, so the order types were made " +
 				"in decides it and not the cache (#q58hggf)", nil
 		}

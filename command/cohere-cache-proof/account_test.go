@@ -34,6 +34,7 @@ func TestEachProjectOfARunReachesLint(test *testing.T) {
 		`{"kind":"summary","label":". (folders)","findings":2}`:                            true,
 		`{"kind":"summary","language":"Format","phases":[{"name":"fix","outcome":"ran"}]}`: true,
 		`{"kind":"summary","error":"it can't be loaded"}`:                                  false,
+		`{"kind":"summary","phases":[{"name":"lint","outcome":"not reached"}]}`:            false,
 		`{"kind":"summary","language":"Go"}`:                                               false,
 	} {
 		read, readError := readAnswer(".", 0, []byte(linted+"\n"+other), nil)

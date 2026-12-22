@@ -19,8 +19,8 @@ type walkEnd struct {
 // have replayed something, and over real commits to have reached lint with it: a tree with type errors stops every run
 // before lint, and nothing is kept of it. A planted case answers for itself, by an edit that must move the cold answer
 // (judge), and most of them end in a type error, so there a replay is enough. The road on one checker is held to
-// neither, since cohere's run cache refuses such a run and no summary says what its type check reused: how many steps
-// showed no replay is said beside the verdict.
+// neither, since cohere's run cache refuses such a run and no summary says what its type check reused: the verdict says
+// when none of it showed a replay.
 func (ended walkEnd) conclude(output io.Writer) int {
 	proving := map[string]int{}
 	counted := map[outcome]int{}
@@ -61,6 +61,12 @@ func (ended walkEnd) conclude(output io.Writer) int {
 	case counted[outcomeExplained]+counted[outcomeOpen] > 0:
 		verdict = fmt.Sprintf("%d agree, %d differ as another cold run does too, and %d by a hole known and open",
 			counted[outcomeAgrees], counted[outcomeExplained], counted[outcomeOpen])
+	}
+	if proved, isRun := proving[roadOneChecker]; exitCode == 0 && isRun && proved == 0 {
+		if counted[outcomeAgrees] == len(ended.steps) {
+			verdict = "every cached run of the other roads agrees with its cold run"
+		}
+		verdict += ", and none on one checker showed a replay, so nothing was proved of that road"
 	}
 	if exitCode == 0 && moved == 0 {
 		verdict += ", and no edit moved a cold answer, so a cache that replayed everything would say the same"

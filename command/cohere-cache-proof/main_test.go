@@ -54,6 +54,7 @@ func TestAWalkEndsAsItsCachedRunsDo(test *testing.T) {
 			[]string{"stderr cold only: note: something was not checked here", "0 explained"}},
 		{standInOrderedSecond, []string{"clean", "broken"}, 1,
 			[]string{"on the second cached run, cached only: ", "1 cached runs differ", "0 explained"}},
+		{standInOrderedReplay, []string{"clean", "broken", "broken"}, 0, []string{"2 steps", "2 explained"}},
 		{standInCounting, []string{"clean", "broken"}, 1, []string{`summary "" gaps: cached 1, cold 0`, "0 explained"}},
 		{standInFailing, []string{"clean", "clean", "broken"}, 2, []string{"no summary line"}},
 		{standInSilent, []string{"clean", "broken"}, 2, []string{"no summary line", "the stand-in answers nothing"}},
@@ -71,6 +72,21 @@ func TestAWalkEndsAsItsCachedRunsDo(test *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTheRunThatDiffersIsTheOneKept: where the first cached run is explained and the second isn't, the second's answer
+// is what is kept, since it is the one to look into.
+func TestTheRunThatDiffersIsTheOneKept(test *testing.T) {
+	test.Parallel()
+	_, said, work := proved(test, standInOrderedSecond, repositoryOf(test, "clean", "broken"))
+	kept, globError := filepath.Glob(filepath.Join(work, "differences", "*", "cached.jsonl"))
+	if globError != nil || len(kept) != 1 {
+		test.Fatalf("one step differs, and %v is kept (%v):\n%s", kept, globError, said)
+	}
+	contents, readError := os.ReadFile(kept[0])
+	if readError != nil || !strings.Contains(string(contents), "as the run cache made it") {
+		test.Errorf("what is kept isn't the second run's (%v):\n%s", readError, contents)
 	}
 }
 
@@ -144,6 +160,11 @@ func TestTheSourceRepositoryIsLeftAsItWas(test *testing.T) {
 	repository := repositoryOf(test, "clean", "broken", "clean")
 	test.Setenv("GIT_DIR", filepath.Join(repository, ".git"))
 	test.Setenv("GIT_WORK_TREE", repository)
+	for _, variable := range runEnvironment(repository) {
+		if strings.HasPrefix(variable, "GIT_") {
+			test.Errorf("cohere is started under %s", variable)
+		}
+	}
 	before, beforeError := gitOutput(repository, "log", "-g", "--format=%H %gs")
 	if beforeError != nil {
 		test.Fatal(beforeError)
@@ -224,14 +245,18 @@ func TestNothingIsBroughtThroughALink(test *testing.T) {
 			test.Fatal(linkError)
 		}
 	}
-	for _, brought := range [][]string{
-		{"--bring", "linked"},
-		{"--bring", "folder", "--bring", "made.txt=folder/linked/made.txt"},
-		{"--bring", "folder", "--bring", "made.txt=folder/linked/deep/made.txt"},
+	for _, row := range []struct {
+		brought []string
+		says    string
+	}{
+		{[]string{"--bring", "linked"}, "is a symbolic link"},
+		{[]string{"--bring", "folder", "--bring", "made.txt=folder/linked/made.txt"}, "is a symbolic link"},
+		{[]string{"--bring", "folder", "--bring", "made.txt=folder/linked/deep/made.txt"}, "is a symbolic link"},
+		{[]string{"--bring", "folder", "--bring", "made.txt=folder"}, "is there already"},
 	} {
-		exitCode, said, _ := proved(test, standInHonest, repository, brought...)
-		if exitCode != 2 || !strings.Contains(said, "is a symbolic link") {
-			test.Errorf("%v: exit code %d, want 2 for the link:\n%s", brought, exitCode, said)
+		exitCode, said, _ := proved(test, standInHonest, repository, row.brought...)
+		if exitCode != 2 || !strings.Contains(said, row.says) {
+			test.Errorf("%v: exit code %d, want 2 saying %q:\n%s", row.brought, exitCode, row.says, said)
 		}
 	}
 	for _, name := range []string{"made.txt", "deep/made.txt"} {
@@ -260,6 +285,11 @@ func TestTheLastLineSaysWhatDidNotAgree(test *testing.T) {
 			notLaid: 3}, "3 commits not laid", "no edit moved"},
 		{"no cold answer moved", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}},
 			"no edit moved a cold answer", "differ as"},
+		{"no planted edit moved one", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}, planted: true},
+			"no edit moved a cold answer", "differ as"},
+		{"one checker showed no replay", walkEnd{steps: []step{
+			{Outcome: outcomeAgrees, Account: proves, ColdMoved: true},
+			{Road: roadOneChecker, Outcome: outcomeAgrees}}}, "nothing was proved of that road", everyRun + " with"},
 	} {
 		var said bytes.Buffer
 		if exitCode := row.ended.conclude(&said); exitCode != 0 || !strings.Contains(said.String(), row.says) ||

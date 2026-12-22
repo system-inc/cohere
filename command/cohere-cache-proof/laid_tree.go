@@ -44,6 +44,11 @@ func newLaidTree(source string, root string, brought []string) (laidTree, error)
 			return laidTree{}, fmt.Errorf("--bring %s: %w", each, linkError)
 		}
 		destination := filepath.Join(root, place)
+		// cp writes inside a folder that is there already, where a name can be a link that nothing here looked at.
+		if _, statError := os.Lstat(destination); !errors.Is(statError, fs.ErrNotExist) {
+			return laidTree{}, fmt.Errorf("--bring %s: %s is there already, or can't be read: %w", each, destination,
+				errors.Join(statError, fs.ErrExist))
+		}
 		if makeError := os.MkdirAll(filepath.Dir(destination), 0o755); makeError != nil {
 			return laidTree{}, makeError
 		}

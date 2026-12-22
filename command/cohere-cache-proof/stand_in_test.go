@@ -47,6 +47,9 @@ const (
 	// standInOrderedSecond words its first cached answer as a cold run on two checkers does, and its second as none
 	// does.
 	standInOrderedSecond = "OrderedSecond"
+	// standInOrderedReplay words its cached answers as standInOrdered does, and replays one whole, no phase run, over a
+	// tree the last one answered for.
+	standInOrderedReplay = "OrderedReplay"
 	// standInCounting names a gap in its summary when it is cached, its lines and exit code a cold run's.
 	standInCounting = "Counting"
 	// standInFailing answers until answer.ts says broken, and then ends without a summary.
@@ -105,14 +108,14 @@ func standIn(behavior string, arguments []string) int {
 	if count := os.Getenv(checkersVariable); count != "" {
 		standInSays(os.Stderr, "checkers: "+count+", under "+checkersVariable+"\n")
 	}
-	if (behavior == standInOrdered || behavior == standInOrderedSecond) &&
+	if slices.Contains([]string{standInOrdered, standInOrderedSecond, standInOrderedReplay}, behavior) &&
 		(!isCold || os.Getenv(checkersVariable) == "2") {
 		words = "in another order"
 	}
 	if !slices.Contains(arguments, "--no-fix") {
 		standInWrites(behavior == standInMiswriting && !isCold)
 	}
-	replayed := 0
+	replayed, isWhole := 0, false
 	if !isCold {
 		folder := ".cache"
 		if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
@@ -121,6 +124,7 @@ func standIn(behavior string, arguments []string) int {
 		place := filepath.Join(folder, "kept.txt")
 		if kept, keptError := os.ReadFile(place); keptError == nil {
 			replayed = 9
+			isWhole = behavior == standInOrderedReplay && string(kept) == said
 			if behavior == standInStale {
 				said = string(kept)
 			}
@@ -153,6 +157,12 @@ func standIn(behavior string, arguments []string) int {
 	gaps := 0
 	if behavior == standInCounting && !isCold {
 		gaps = 1
+	}
+	if isWhole {
+		const whole = `{"kind":"summary","verdict":%q,"gaps":0,"filesInScope":10,"checked":0,"cached":10,"phases":[],` +
+			`"cache":{"replayed":true,"filesReplayed":10,"off":false}}` + "\n"
+		standInSays(os.Stdout, fmt.Sprintf(whole, verdict))
+		return exitCode
 	}
 	const summary = `{"kind":"summary","verdict":%q,"gaps":%d,"seconds":%d,"filesInScope":10,"checked":%d,` +
 		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +

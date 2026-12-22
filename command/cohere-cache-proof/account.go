@@ -168,7 +168,7 @@ func (total *account) add(summary jsonObject) bool {
 	}
 	replayed := isObject && string(cache["replayed"]) == "true"
 	total.ReplayedWhole = total.ReplayedWhole && replayed
-	isLinted := replayed
+	isLinted, isListed := replayed, false
 	phases, _ := summary.objects("phases")
 	for _, phase := range phases {
 		outcome := phase.text("outcome")
@@ -176,13 +176,14 @@ func (total *account) add(summary jsonObject) bool {
 		case "types":
 			total.TypesReused = total.TypesReused || outcome == "reused"
 		case "lint":
+			isListed = true
 			isLinted = outcome != "not reached" && outcome != "skipped"
 		}
 	}
 	switch {
 	case isLinted:
 		total.linted++
-	case !hasNoLint(summary):
+	case isListed || !hasNoLint(summary):
 		total.LintReached = false
 	}
 	return replayed
