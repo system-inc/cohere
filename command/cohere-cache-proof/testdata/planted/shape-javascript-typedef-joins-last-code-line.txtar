@@ -1,0 +1,21 @@
+In `Library.js`, a `@typedef` comment moves onto the line of `last`, while `Consumer.ts` reads `made` typed by that name.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder()['made'];
+-- before/Library.js --
+/** @returns {Held} */
+function secret() { return /** @type {any} */ (1); }
+export class Holder {
+    /** @private */
+    made = secret();
+}
+export const last = 1; 
+/** @typedef {string} Held */
+-- after/Library.js --
+/** @returns {Held} */
+function secret() { return /** @type {any} */ (1); }
+export class Holder {
+    /** @private */
+    made = secret();
+}
+export const last = 1;  /** @typedef {string} Held */

@@ -1,0 +1,13 @@
+A new `inner/package.json` marked `module` appears, so `Consumer.ts` should report that a CommonJS file requires an ECMAScript module.
+-- before/Consumer.ts --
+import { key } from './inner/keys.js';
+
+export const used = key;
+-- before/inner/keys.ts --
+export const key = 1;
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+-- after/inner/package.json --
+{"type":"module"}

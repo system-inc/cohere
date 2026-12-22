@@ -1,0 +1,13 @@
+A new `late.mts` sits beside `late.tsx`, which can change the extension the error on `./late` in `Consumer.ts` suggests.
+-- before/Consumer.ts --
+import { late } from './late';
+
+export const used: unknown = late;
+-- before/late.tsx --
+export const late = 1;
+-- before/package.json --
+{"type":"module"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","jsx":"preserve"},"include":["*.ts"]}
+-- after/late.mts --
+export const late = 1;

@@ -1,0 +1,15 @@
+A function's body gains an `import()` of `./extras/Globals`, which declares `pick` on the global interface `Consumer.ts` reads it from, so its error should clear.
+-- before/Consumer.ts --
+import type { SharedHolder } from './Library';
+export function read(holder: SharedHolder): number { return holder.shared.pick; }
+-- before/Library.ts --
+export interface SharedHolder { shared: SharedPicker }
+declare global { interface SharedPicker { other: string } }
+export function load(): void {  }
+-- before/extras/Globals.ts --
+export {};
+declare global { interface SharedPicker { pick: number } }
+-- after/Library.ts --
+export interface SharedHolder { shared: SharedPicker }
+declare global { interface SharedPicker { other: string } }
+export function load(): void { void import('./extras/Globals'); }

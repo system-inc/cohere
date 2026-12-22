@@ -1,0 +1,22 @@
+Adds a local `asserts this` signature type inside method `m`; `Consumer.ts` reports the inferred type of `made`, which may be named `First` or `Second`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: 1 = new Holder()['made'];
+-- before/Library.ts --
+interface First { status: string } interface Second { status: string }
+const external: Second = { status: "ready" };
+function mixin(value: unknown): new () => object { void value; return Object; }
+function mark(value: unknown) { return (..._: unknown[]): void => { void value; }; }
+void mixin; void mark;
+declare function pick<T>(parts: { m(): T; b: () => T }): T;
+class Holder { private made = pick({ m(): First {  return { status: "" }; }, b: () => external }); }
+export { Holder };
+-- after/Library.ts --
+interface First { status: string } interface Second { status: string }
+const external: Second = { status: "ready" };
+function mixin(value: unknown): new () => object { void value; return Object; }
+function mark(value: unknown) { return (..._: unknown[]): void => { void value; }; }
+void mixin; void mark;
+declare function pick<T>(parts: { m(): T; b: () => T }): T;
+class Holder { private made = pick({ m(): First { let inner: ((x: unknown) => asserts this) | undefined; void inner; return { status: "" }; }, b: () => external }); }
+export { Holder };

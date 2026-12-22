@@ -1,0 +1,40 @@
+In a second runtime with `incremental`, the reference drops `preserveConstEnums`, so `source/tools/Consumer.ts` should report the `const enum`.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    runtimes: { Node: { configuration: 'tsconfig.node.json', roots: ['source/tools/**'] } },
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/library/dist/index.d.ts --
+export declare const enum Level {
+    Low = 1
+}
+-- before/library/index.ts --
+export const enum Level {
+    Low = 1,
+}
+-- before/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":".","preserveConstEnums":true},"include":["*.ts"]}
+-- before/source/tools/Consumer.ts --
+import { Level } from '../../library/index';
+
+export const low = Level.Low;
+-- before/source/tools/ToolFive.ts --
+export const toolFive = 1;
+-- before/source/tools/ToolFour.ts --
+export const toolFour = 1;
+-- before/source/tools/ToolOne.ts --
+export const toolOne = 1;
+-- before/source/tools/ToolSix.ts --
+export const toolSix = 1;
+-- before/source/tools/ToolThree.ts --
+export const toolThree = 1;
+-- before/source/tools/ToolTwo.ts --
+export const toolTwo = 1;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true},"include":["*.ts","source"],"references":[{"path":"./library"}]}
+-- before/tsconfig.node.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true,"incremental":true},"include":["source"],"references":[{"path":"./library"}]}
+-- after/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}

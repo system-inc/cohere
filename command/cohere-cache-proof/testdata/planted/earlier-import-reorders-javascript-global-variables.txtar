@@ -1,0 +1,24 @@
+`Aardvark.ts` now imports `types/two` first, which can change the declared type of `sharedPick` that `Consumer.ts` returns as a `number`.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Consumer.ts --
+export function read(): number {
+    return sharedPick;
+}
+-- before/Loader.ts --
+import './types/one';
+import './types/two';
+
+export const loaded = true;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","allowJs":true,"checkJs":true},"include":["*.ts"]}
+-- before/types/one.js --
+/** @type {number} */
+var sharedPick = 1;
+-- before/types/two.js --
+/** @type {string} */
+var sharedPick = 'two';
+-- after/Aardvark.ts --
+import './types/two';
+
+export const aardvark = 1;

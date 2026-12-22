@@ -1,0 +1,22 @@
+In `Library.js`, `@returns {any}` moves next to `secret`, so the type error on `made` in `Consumer.ts` should clear.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder()['made'];
+-- before/Library.js --
+const first = 1; /** @returns {any} */
+ function secret() {
+    return first;
+}
+export class Holder {
+    /** @private */
+    made = secret();
+}
+-- after/Library.js --
+const first = 1; 
+/** @returns {any} */ function secret() {
+    return first;
+}
+export class Holder {
+    /** @private */
+    made = secret();
+}

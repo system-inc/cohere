@@ -1,0 +1,14 @@
+The local returned through `typeof` holds a number instead of a promise, so `Consumer.ts` should report awaiting a non-thenable.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/await-thenable': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { make } from './Library';
+export async function read(): Promise<void> { await make().value; }
+-- before/Library.ts --
+export function make(): typeof local { const local = { value: Promise.resolve(1) }; return local; }
+-- after/Library.ts --
+export function make(): typeof local { const local = { value: 1 }; return local; }

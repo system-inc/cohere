@@ -1,0 +1,18 @@
+Makes captured `value` the target of a `for of` loop in `reset`, so `Consumer.ts` should report that `made` is no longer only a `string`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder()['made'];
+-- before/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export function reset(): void {  }
+export class Holder { private made = reader(); }
+-- after/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export function reset(): void { for(value of [1]) break; }
+export class Holder { private made = reader(); }

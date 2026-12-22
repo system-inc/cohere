@@ -1,0 +1,8 @@
+A local value behind a private method `typeof` return turns to a string, so `Consumer.ts` should report that it is not a `number`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made']().value;
+-- before/Library.ts --
+export class Holder { private made(): typeof local { const local = { value: 1 }; return local; } }
+-- after/Library.ts --
+export class Holder { private made(): typeof local { const local = { value: "one" }; return local; } }

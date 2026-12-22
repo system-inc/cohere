@@ -1,0 +1,19 @@
+The package becomes `commonjs`, so the top-level names in `Script.js` become globals and `no-implicit-globals` should report them.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-implicit-globals': ['error', { lexicalBindings: true }] },
+} satisfies CohereConfigurationInterface;
+-- before/Script.js --
+var shared = 1;
+function pick() {
+    return shared;
+}
+pick();
+-- before/package.json --
+{"type":"module"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+-- after/package.json --
+{"type":"commonjs"}

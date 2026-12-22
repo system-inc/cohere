@@ -1,0 +1,13 @@
+The `#lib` pattern in `package.json` drops `.ts`, so `Consumer.ts` should report the `.ts` extension on its import.
+-- before/Consumer.ts --
+import { foo } from '#lib/foo.ts';
+
+export const used = foo;
+-- before/lib/foo.ts --
+export const foo = 1;
+-- before/package.json --
+{"name":"app","version":"1.0.0","type":"module","imports":{"#lib/*.ts":"./lib/*.ts"}}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/package.json --
+{"name":"app","version":"1.0.0","type":"module","imports":{"#lib/*":"./lib/*"}}

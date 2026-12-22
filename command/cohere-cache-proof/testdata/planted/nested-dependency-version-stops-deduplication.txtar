@@ -1,0 +1,33 @@
+One nested `shared` package moves to version 2.0.0, so the two `Shared` classes differ and `Consumer.ts` should report the assignment `current = two`.
+-- before/Consumer.ts --
+import { one } from 'one';
+import { two } from 'two';
+
+export let current = one;
+current = two;
+-- before/node_modules/one/index.d.ts --
+import { Shared } from 'shared';
+export declare const one: Shared;
+-- before/node_modules/one/node_modules/shared/index.d.ts --
+export declare class Shared {
+    private secret;
+}
+-- before/node_modules/one/node_modules/shared/package.json --
+{"name":"shared","version":"1.0.0","types":"index.d.ts"}
+-- before/node_modules/one/package.json --
+{"name":"one","version":"1.0.0","types":"index.d.ts"}
+-- before/node_modules/two/index.d.ts --
+import { Shared } from 'shared';
+export declare const two: Shared;
+-- before/node_modules/two/node_modules/shared/index.d.ts --
+export declare class Shared {
+    private secret;
+}
+-- before/node_modules/two/node_modules/shared/package.json --
+{"name":"shared","version":"1.0.0","types":"index.d.ts"}
+-- before/node_modules/two/package.json --
+{"name":"two","version":"1.0.0","types":"index.d.ts"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/node_modules/two/node_modules/shared/package.json --
+{"name":"shared","version":"2.0.0","types":"index.d.ts"}

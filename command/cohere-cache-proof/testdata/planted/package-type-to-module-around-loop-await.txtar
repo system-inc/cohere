@@ -1,0 +1,17 @@
+The package becomes `module`, so `await (...)` in the loop in `Script.js` parses as an await and `no-await-in-loop` should report it.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-await-in-loop': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Script.js --
+for (let index = 0; index < 2; index++) {
+    await (Promise.resolve(index));
+}
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+-- after/package.json --
+{"type":"module"}

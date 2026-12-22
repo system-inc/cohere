@@ -1,0 +1,28 @@
+`Aardvark.ts` now imports `zulu` first, which can change whether `Consumer.ts` reports `each.value` on the union as deprecated.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/no-deprecated': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+const list = [mike, zulu];
+export const total = list.map((each) => each.value);
+-- before/Mike.ts --
+export const mike: { value: number } = { value: 1 };
+-- before/Zulu.ts --
+export const zulu: {
+    /** @deprecated read the other */
+    value: number;
+} = { value: 1 };
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;

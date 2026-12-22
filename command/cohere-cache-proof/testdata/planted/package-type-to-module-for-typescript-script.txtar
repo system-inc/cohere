@@ -1,0 +1,18 @@
+The package becomes `module`, so `Script.ts` turns into a module and its implicit global and `await` call reports should change.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-implicit-globals': ['error', { lexicalBindings: true }], 'no-await-in-loop': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Script.ts --
+var shared = 1;
+for (let index = 0; index < 2; index++) {
+    await (shared);
+}
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts"]}
+-- after/package.json --
+{"type":"module"}

@@ -1,0 +1,16 @@
+A new `inner/package.json` makes `inner/Script.js` a module, so its `no-implicit-globals` report should clear.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-implicit-globals': ['error', { lexicalBindings: true }] },
+} satisfies CohereConfigurationInterface;
+-- before/inner/Script.js --
+var shared = 1;
+shared;
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","inner/*.js"]}
+-- after/inner/package.json --
+{"type":"module"}

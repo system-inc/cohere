@@ -1,0 +1,10 @@
+Changes `value` to a string in the local interface that `outer` writes to `inner.held`, where `Consumer.ts` reads it.
+-- before/Consumer.ts --
+import { outer } from './Library';
+export const other: number = outer.inner.held.value;
+-- before/Library.ts --
+export function outer(): void { interface Local { value: number } inner.held = null! as Local; }
+export namespace outer { export function inner(): void {} }
+-- after/Library.ts --
+export function outer(): void { interface Local { value: string } inner.held = null! as Local; }
+export namespace outer { export function inner(): void {} }

@@ -1,0 +1,13 @@
+The `#lib` pattern in `package.json` gains `.ts`, so the report on the `.ts` import in `Consumer.ts` should clear.
+-- before/Consumer.ts --
+import { foo } from '#lib/foo.ts';
+
+export const used = foo;
+-- before/lib/foo.ts --
+export const foo = 1;
+-- before/package.json --
+{"name":"app","imports":{"#lib/*":"./lib/*"}}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/package.json --
+{"name":"app","imports":{"#lib/*.ts":"./lib/*.ts"}}

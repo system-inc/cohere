@@ -1,0 +1,55 @@
+A line leaves the `info/exclude` of a clone that `go.work` uses, so `a/made.go` is judged and its `Sprintf` is reported.
+in: dev
+language: Go
+environment: CGO_ENABLED=0
+environment: GOENV={project}/go.env
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/a/.git/HEAD --
+ref: refs/heads/main
+-- before/dev/a/.git/info/exclude --
+made.go
+-- before/dev/a/a.go --
+package a
+
+// Answer answers.
+func Answer() int {
+	return 42
+}
+-- before/dev/a/go.mod --
+module example.com/a
+
+go 1.27
+-- before/dev/a/made.go --
+package a
+
+import "fmt"
+
+// Made is a fixture.
+func Made() string {
+	return fmt.Sprintf("%d", "text")
+}
+-- before/dev/b/.git/HEAD --
+ref: refs/heads/main
+-- before/dev/b/b.go --
+package b
+
+// Answer answers.
+func Answer() int {
+	return 42
+}
+-- before/dev/b/go.mod --
+module example.com/b
+
+go 1.27
+-- before/dev/go.work --
+go 1.27
+
+use (
+	./a
+	./b
+)
+-- after/dev/a/.git/info/exclude --
+

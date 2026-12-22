@@ -1,0 +1,10 @@
+Removes a line comment ended by a Unicode separator, so `secret` returns `1` and `Consumer.ts` should report the type of `made`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: undefined | void = new Holder()['made'];
+-- before/Library.ts --
+function secret() { return // note  1; }
+export class Holder { private made = secret(); }
+-- after/Library.ts --
+function secret() { return 1; }
+export class Holder { private made = secret(); }

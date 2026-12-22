@@ -1,0 +1,8 @@
+A local type behind a getter `typeof` return turns to `string`, so `Consumer.ts` should report that `value` is not a `number`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder().made.value;
+-- before/Library.ts --
+export class Holder { get made(): typeof local { interface Local { value: number } const local = null! as Local; return local; } }
+-- after/Library.ts --
+export class Holder { get made(): typeof local { interface Local { value: string } const local = null! as Local; return local; } }

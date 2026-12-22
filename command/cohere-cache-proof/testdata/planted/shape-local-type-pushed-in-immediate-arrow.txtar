@@ -1,0 +1,12 @@
+The local type pushed to an array inside an immediately called arrow turns to `string`, so `Consumer.ts` should report it.
+-- before/Consumer.ts --
+import { made } from './Library';
+export const other: number | undefined = made[0]?.value;
+-- before/Library.ts --
+const list = [];
+((): void => { interface Local { value: number } list.push(null! as Local); })();
+export const made = list;
+-- after/Library.ts --
+const list = [];
+((): void => { interface Local { value: string } list.push(null! as Local); })();
+export const made = list;

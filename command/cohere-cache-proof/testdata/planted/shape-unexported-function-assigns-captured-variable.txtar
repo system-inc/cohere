@@ -1,0 +1,20 @@
+An unexported `reset` now assigns the captured `value`, so `Consumer.ts` should report that `made` is no longer only a `string`.
+-- before/Consumer.ts --
+import { Maker } from './Library';
+export function read(): string { return new Maker()['made']; }
+-- before/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+function reset(): void {  }
+void reset;
+export class Maker { private made = reader(); shown(): unknown { return this.made; } }
+-- after/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+function reset(): void { value = 1; }
+void reset;
+export class Maker { private made = reader(); shown(): unknown { return this.made; } }

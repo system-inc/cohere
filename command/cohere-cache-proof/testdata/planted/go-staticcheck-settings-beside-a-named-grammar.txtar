@@ -1,0 +1,36 @@
+The `staticcheck.conf` beside the grammar a `//line` directive names stops allowing the dot import, so `parser.go` is reported.
+in: dev
+language: Go
+environment: CGO_ENABLED=0
+environment: GOENV={project}/go.env
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/a.go --
+package module
+
+// Answer answers.
+func Answer() int {
+	return 42
+}
+-- before/dev/go.mod --
+module example.com/module
+
+go 1.27
+-- before/dev/grammar/grammar.y --
+%%
+-- before/dev/grammar/staticcheck.conf --
+dot_import_whitelist = ["strings"]
+-- before/dev/parser/parser.go --
+//line ../grammar/grammar.y:1
+package parser
+
+import . "strings"
+
+// Shout is the dot import's one use.
+func Shout(text string) string {
+	return ToUpper(text)
+}
+-- after/dev/grammar/staticcheck.conf --
+dot_import_whitelist = []

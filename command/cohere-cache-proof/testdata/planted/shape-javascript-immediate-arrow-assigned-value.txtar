@@ -1,0 +1,16 @@
+In `Library.js` an immediately called arrow stores a string instead of a number, so `Consumer.ts` should report `made.value`.
+-- before/Consumer.ts --
+import { made } from './Library';
+export const other: number = made.value;
+-- before/Library.js --
+let state;
+/** @returns {void} */ function run() { }
+run();
+(() => { state = { value: 1 }; })();
+export const made = state;
+-- after/Library.js --
+let state;
+/** @returns {void} */ function run() { }
+run();
+(() => { state = { value: "one" }; })();
+export const made = state;

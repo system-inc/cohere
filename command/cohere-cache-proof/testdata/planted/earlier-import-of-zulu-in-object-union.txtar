@@ -1,0 +1,21 @@
+`Aardvark.ts` now imports `zulu` first, which can reorder the union named by the return type error in `Consumer.ts`.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+export function choose(flag: boolean): number {
+    const chosen = flag ? mike : zulu;
+    return chosen;
+}
+-- before/Mike.ts --
+export const mike = { alpha: 1 };
+-- before/Zulu.ts --
+export const zulu = { beta: 'one' };
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;

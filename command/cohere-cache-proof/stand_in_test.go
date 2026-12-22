@@ -1,0 +1,175 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
+)
+
+// standInVariable names how the stand-in cohere behaves: this test binary, started as cohere, answers for the tree in
+// its working directory by what answer.txt there says, and does no more.
+const standInVariable = "CACHE_PROOF_STAND_IN"
+
+// The ways the stand-in behaves.
+const (
+	// standInHonest replays what it kept, and answers again when answer.txt has changed.
+	standInHonest = "Honest"
+	// standInStale answers from what it kept whatever has changed since.
+	standInStale = "Stale"
+	// standInUncached says it replayed nothing.
+	standInUncached = "Uncached"
+	// standInOrdered gives its cached answer in the words a cold run on two checkers gives.
+	standInOrdered = "Ordered"
+	// standInOrderedVerdict answers clean from its cache whatever answer.txt says, and so does a cold run of it on two
+	// checkers.
+	standInOrderedVerdict = "OrderedVerdict"
+	// standInUnsettled words every answer otherwise, a cold one's too, so no two runs agree.
+	standInUnsettled = "Unsettled"
+	// standInSecond words its answer otherwise on a cached run over a tree the last one answered for, and no cold run
+	// words it so.
+	standInSecond = "Second"
+	// standInMiswriting answers honestly, and a cached bare run of it writes other bytes than a cold one.
+	standInMiswriting = "Miswriting"
+	// standInSilent ends without a summary.
+	standInSilent = "Silent"
+)
+
+// TestMain runs the stand-in in place of the tests when the variable names one, and otherwise seals every git and go
+// command a test starts away from the machine's own configuration (sealed_git, own_go_cache).
+func TestMain(suite *testing.M) {
+	if behavior := os.Getenv(standInVariable); behavior != "" {
+		os.Exit(standIn(behavior, os.Args[1:]))
+	}
+	if sealError := errors.Join(sealed_git.Seal(), own_go_cache.Seal()); sealError != nil {
+		panic(sealError)
+	}
+	code := suite.Run()
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
+
+	os.Exit(code)
+}
+
+// standIn prints one `--json` answer as cohere would and returns its exit code: a finding and exit code 1 when
+// answer.txt says anything but clean, and none and 0 when it does.
+func standIn(behavior string, arguments []string) int {
+	if behavior == standInSilent {
+		fmt.Fprintln(os.Stderr, "the stand-in answers nothing\nand says why on two lines")
+		return 2
+	}
+	contents, readError := os.ReadFile("answer.txt")
+	if readError != nil {
+		panic(readError)
+	}
+	said, words := strings.TrimSpace(string(contents)), "as made"
+	isCold := slices.Contains(arguments, "--no-cache")
+	if !slices.Contains(arguments, "--no-fix") {
+		standInWrites(behavior == standInMiswriting && !isCold)
+	}
+	replayed := 0
+	if !isCold {
+		folder := ".cache"
+		if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
+			folder = arguments[index+1]
+		}
+		place := filepath.Join(folder, "kept.txt")
+		if kept, keptError := os.ReadFile(place); keptError == nil {
+			replayed = 9
+			if behavior == standInStale {
+				said = string(kept)
+			}
+			if behavior == standInSecond && string(kept) == said {
+				words = "as the run cache made it"
+			}
+		}
+		if makeError := os.MkdirAll(folder, 0o755); makeError != nil {
+			panic(makeError)
+		}
+		if writeError := os.WriteFile(place, []byte(said), 0o644); writeError != nil {
+			panic(writeError)
+		}
+	}
+	if behavior == standInUncached {
+		replayed = 0
+	}
+	if behavior == standInOrdered && (!isCold || os.Getenv("COHERE_TEST_CHECKERS") == "2") {
+		words = "in another order"
+	}
+	if behavior == standInOrderedVerdict && (!isCold || os.Getenv("COHERE_TEST_CHECKERS") == "2") {
+		said = "clean"
+	}
+	if behavior == standInUnsettled {
+		words = fmt.Sprintf("by process %d", os.Getpid())
+	}
+	verdict, exitCode := "pass", 0
+	if said != "clean" {
+		verdict, exitCode = "fail", 1
+		fmt.Printf(`{"kind":"finding","path":"answer.txt","rule":"stand-in","message":%q}`+"\n", said+" "+words)
+	}
+	fmt.Printf(`{"kind":"summary","verdict":%q,"seconds":%d,"filesInScope":10,"checked":%d,"cached":%d,`+
+		`"cache":{"replayed":false,"filesReplayed":%d,"off":%t},`+
+		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}`+"\n",
+		verdict, os.Getpid(), 10-replayed, replayed, replayed, isCold)
+	return exitCode
+}
+
+// standInWrites is a bare run's own part: it rewrites answer.txt, which a walk that left it so would answer for in the
+// commit's place, says so, and leaves a file beside it to show that a bare run ran.
+func standInWrites(wrongly bool) {
+	contents := "fixed"
+	if wrongly {
+		contents = "fixed otherwise"
+	}
+	for name, text := range map[string]string{"answer.txt": contents, "written.txt": ""} {
+		if writeError := os.WriteFile(name, []byte(text), 0o644); writeError != nil {
+			panic(writeError)
+		}
+	}
+	fmt.Println(`{"kind":"formatted","path":"answer.txt"}`)
+}
+
+// standInCohere is a script that starts this test binary as the stand-in behaving as named. Its variable is set by the
+// script, so parallel tests each have their own.
+func standInCohere(test *testing.T, behavior string) string {
+	test.Helper()
+	place := filepath.Join(test.TempDir(), "cohere")
+	script := fmt.Sprintf("#!/bin/sh\n%s=%s exec '%s' \"$@\"\n", standInVariable, behavior, os.Args[0])
+	if writeError := os.WriteFile(place, []byte(script), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	return place
+}
+
+// repositoryOf is a new repository whose commits, one for each of answers, write it to answer.txt.
+func repositoryOf(test *testing.T, answers ...string) string {
+	test.Helper()
+	root := test.TempDir()
+	git := func(arguments ...string) {
+		if _, gitError := gitOutput(root, append([]string{"-c", "user.name=test", "-c", "user.email=test@test.invalid"},
+			arguments...)...); gitError != nil {
+			test.Fatal(gitError)
+		}
+	}
+	git("init", "--quiet")
+	for index, each := range answers {
+		if writeError := os.WriteFile(filepath.Join(root, "answer.txt"), []byte(each), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		git("add", "--all")
+		git("commit", "--quiet", "--allow-empty", "--message", fmt.Sprintf("answer %d", index))
+	}
+	return root
+}

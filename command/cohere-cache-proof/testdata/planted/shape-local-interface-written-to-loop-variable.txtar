@@ -1,0 +1,10 @@
+Changes the local interface written to a loop variable named `inner`, while `Consumer.ts` reads `outer.inner.held`.
+-- before/Consumer.ts --
+import { outer } from './Library';
+export const other: number = outer.inner.held.value;
+-- before/Library.ts --
+export function outer(): void { interface Local { value: number } for (const inner of [{ held: null! as Local }]) { if (inner) { inner.held = null! as Local; } } }
+export namespace outer { export function inner(): void { return; } }
+-- after/Library.ts --
+export function outer(): void { interface Local { value: string } for (const inner of [{ held: null! as Local }]) { if (inner) { inner.held = null! as Local; } } }
+export namespace outer { export function inner(): void { return; } }

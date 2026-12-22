@@ -1,0 +1,16 @@
+The constructor now assigns the captured `value`, so `Consumer.ts` should report that `made` is no longer only a `string`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder(1)['made'];
+-- before/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export class Holder { private made = reader(); constructor(next: number) { void next; } }
+-- after/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export class Holder { private made = reader(); constructor(next: number) { value = next; } }

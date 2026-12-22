@@ -1,0 +1,10 @@
+Adds `this` to the static method `create`, which should leave the type of `made` that `Consumer.ts` reports unchanged.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: 1 = new Holder()['made'];
+-- before/Library.ts --
+interface First { status: string } interface Second { status: string }
+export class Holder { private made = [1].map(function () { return { status: "" }; }); static create(): Holder {  return new Holder(); } }
+-- after/Library.ts --
+interface First { status: string } interface Second { status: string }
+export class Holder { private made = [1].map(function () { return { status: "" }; }); static create(): Holder { void this; return new Holder(); } }

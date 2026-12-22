@@ -1,0 +1,12 @@
+Changes the local interface that `outer` writes onto a top-level `inner`, not the namespace one `Consumer.ts` reads.
+-- before/Consumer.ts --
+import { outer } from './Library';
+export const other: number = outer.inner.held.value;
+-- before/Library.ts --
+export function outer(): void { interface LocalOptions { value: number } const made: LocalOptions | undefined = undefined; inner.held = made as unknown as LocalOptions; }
+function inner(): void { return; }
+export namespace outer { export function inner(): void { return; } }
+-- after/Library.ts --
+export function outer(): void { interface LocalOptions { value: string } const made: LocalOptions | undefined = undefined; inner.held = made as unknown as LocalOptions; }
+function inner(): void { return; }
+export namespace outer { export function inner(): void { return; } }

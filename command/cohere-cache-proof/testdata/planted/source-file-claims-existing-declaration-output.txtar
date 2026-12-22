@@ -1,0 +1,17 @@
+A new `library/source/index.ts` claims the existing built declaration, so the ambient `const enum` error in `Consumer.ts` should clear.
+-- before/Consumer.ts --
+import { Level } from './library/dist/index';
+
+export const low = Level.Low;
+-- before/library/dist/index.d.ts --
+export declare const enum Level {
+    Low = 1
+}
+-- before/library/source/other.ts --
+export const other = 1;
+-- before/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"source","preserveConstEnums":true},"include":["source"]}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./library"}]}
+-- after/library/source/index.ts --
+export const Level = 1;

@@ -1,0 +1,26 @@
+The build line leaves `helper.c`, so go refuses the package for holding a C file and no cgo.
+in: dev
+language: Go
+environment: CGO_ENABLED=1
+environment: GOENV={project}/go.env
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/a.go --
+package module
+
+// Answer answers.
+func Answer() int {
+	return 42
+}
+-- before/dev/go.mod --
+module example.com/module
+
+go 1.27
+-- before/dev/helper.c --
+//go:build ignore
+
+int helper(void) { return 1; }
+-- after/dev/helper.c --
+int helper(void) { return 1; }

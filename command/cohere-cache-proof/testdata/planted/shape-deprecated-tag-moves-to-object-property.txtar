@@ -1,0 +1,22 @@
+Moves a `@deprecated` tag from the end of the line above to before `second` in an object, so `Consumer.ts` should report it.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/no-deprecated': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other = new Holder()['made'].second;
+-- before/Library.ts --
+const held = {
+    first: 1, /** @deprecated gone */
+    second: 2,
+};
+export class Holder { private made = held; }
+-- after/Library.ts --
+const held = {
+    first: 1, 
+    /** @deprecated gone */ second: 2,
+};
+export class Holder { private made = held; }
