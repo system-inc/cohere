@@ -93,7 +93,8 @@ func TestALibraryWrapperIsReadThroughToItsArguments(test *testing.T) {
 
 // TestALibraryInterfaceAPackageMakesGenericIsNoContainer: a package may declare one of the default library's
 // interfaces again with a type parameter of its own, as `@cloudflare/workers-types` does Request and RequestInit. Two
-// such interfaces with the same argument are two types, so a value carried to one is not carried to the other.
+// such interfaces with the same argument are two types, so a value carried to one is not carried to the other, and one
+// with two arguments is one type, as workers-types' `fetch` takes a RequestInit of another argument than a program's.
 func TestALibraryInterfaceAPackageMakesGenericIsNoContainer(test *testing.T) {
 	test.Parallel()
 	host := map[string]string{
@@ -117,6 +118,11 @@ func TestALibraryInterfaceAPackageMakesGenericIsNoContainer(test *testing.T) {
 			source: late + "export const given: ErrorOptions = new Late();\n",
 			class:  "Late",
 		},
+		"a class carried to the interface copied under another argument": {
+			source: late + "export interface Other {\n\tregion?: string;\n}\n" +
+				"export const given: ErrorOptions<Other> = new Late();\n",
+			class: "Late",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -132,6 +138,10 @@ func TestALibraryInterfaceAPackageMakesGenericIsNoContainer(test *testing.T) {
 func TestAPackageClassHandedOverUnderALibraryType(test *testing.T) {
 	test.Parallel()
 	copied := "export function copied(options: ErrorOptions): object {\n\treturn { ...options };\n}\n"
+	// A global the package declares, as workers-types does `fetch`, and a test's stand-in for it that copies what it
+	// is called with.
+	askGlobal := "declare global {\n\tfunction ask(options: ErrorOptions): void;\n}\n"
+	stubbed := "globalThis.ask = function(options: ErrorOptions) {\n\tvoid { ...options };\n};\n"
 	for name, fixture := range map[string]struct {
 		declarations string
 		more         map[string]string
@@ -188,10 +198,39 @@ func TestAPackageClassHandedOverUnderALibraryType(test *testing.T) {
 			source: "import { source } from 'pack';\nsource.onerror = function(given) {\n\tvoid { ...given };\n};\n",
 			class:  "Carrier",
 		},
-		"a function assigned over one the package declares": {
-			declarations: "declare global {\n\tfunction ask(options: ErrorOptions): void;\n}\n",
-			source:       "globalThis.ask = function() {};\n" + copied,
-			class:        "Carrier",
+		"a callback a method of the package's takes": {
+			declarations: "export interface Source {\n\ton(callback: (options: ErrorOptions) => void): void;\n}\n" +
+				"export declare const source: Source;\n",
+			source: "import { source } from 'pack';\nsource.on(function(given) {\n\tvoid { ...given };\n});\n",
+			class:  "Carrier",
+		},
+		"a function written over a method of the package's": {
+			declarations: "export interface Source {\n\thandle(options: ErrorOptions): void;\n}\n" +
+				"export declare const source: Source;\n",
+			source: "import { source } from 'pack';\nsource.handle = function(given) {\n\tvoid { ...given };\n};\n",
+			class:  "Carrier",
+		},
+		"a function written over a global, called by the program with a class's value": {
+			declarations: askGlobal,
+			source: stubbed + "export class Late {\n\tget cause(): string {\n\t\treturn 'late';\n\t}\n}\n" +
+				"ask(new Late());\n",
+			class: "Late",
+		},
+		"a function written over a global, called with no class's value": {
+			declarations: askGlobal,
+			source:       stubbed + "ask({ cause: 'plain' });\n",
+		},
+		"a function written over a global through a binding of the global object": {
+			declarations: askGlobal,
+			source:       "const root = globalThis;\nroot.ask = function() {};\n" + copied,
+		},
+		"a function written over a global through an intersection holding the global object": {
+			declarations: askGlobal + "declare global {\n\tvar host: { label: string } & typeof globalThis;\n}\n",
+			source:       "host.ask = function() {};\n" + copied,
+		},
+		"a function written over a global through a cast": {
+			declarations: askGlobal,
+			source:       "(globalThis as Pick<typeof globalThis, 'ask'>).ask = function() {};\n" + copied,
 		},
 		"a value handed over, then carried to the program's own type": {
 			declarations: "export declare function defaults(): ErrorOptions;\n",

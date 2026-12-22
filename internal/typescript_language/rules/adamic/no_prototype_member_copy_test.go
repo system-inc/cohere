@@ -158,6 +158,23 @@ func TestAnAccessorADeclarationFileDeclaresIsSeen(test *testing.T) {
 	expectDescriptionSays(test, result, "'AmbientGetter'")
 }
 
+// TestTheClassNamedIsTheFirstByItsFilesPath: of two classes a copy admits, the finding names the one whose file's path
+// comes first, whichever the program loaded first, since the order files load in is in no key of the rule's. Apple.ts
+// imports Zebra.ts, so Zebra.ts loads first.
+func TestTheClassNamedIsTheFirstByItsFilesPath(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"Apple.ts": "import './Zebra.ts';\nexport class Apple {\n\tget x(): number {\n\t\treturn 1;\n\t}\n}\n",
+		"Zebra.ts": "export class Zebra {\n\tget x(): number {\n\t\treturn 2;\n\t}\n}\n",
+		"Case.ts": "import { Zebra } from './Zebra.ts';\nimport { Apple } from './Apple.ts';\n" +
+			"export interface Data {\n\tx: number;\n}\nexport const values: Data[] = [new Zebra(), new Apple()];\n" +
+			"export function copied(data: Data): object {\n\treturn { ...data };\n}\n",
+	}
+	result := runAdamicIn(test, NoPrototypeMemberCopy, files, "Case.ts")
+	rule_testing.ExpectFindings(test, result, "prototypeAccessor")
+	expectDescriptionSays(test, result, "'Apple'")
+}
+
 // TestACopyOfAPlainOrUntypedValueIsQuiet: a source proven plain, through a literal, a spread, a rest binding,
 // `Object.fromEntries`, a const, a conditional and a function's returns, a type no accessor class satisfies, a class's
 // own instance type, which tsc types truthfully, a value of `any` or `unknown`, and a copy that takes no prototype
@@ -220,6 +237,65 @@ func TestAStructuredCloneOriginIsPlain(test *testing.T) {
 	source := prototypeCopyCase + "export const cloned: Data = structuredClone(data);\n" +
 		"export const copy = { ...cloned };\n"
 	rule_testing.ExpectClean(test, runAdamicWithDom(test, NoPrototypeMemberCopy, source))
+}
+
+// TestAStructuredCloneOriginIsJudgedByItsOwnType: the clone of a Map is a Map, whose copy loses what Map's prototype
+// holds, and so is the clone of a program's class that extends Map. A clone is never an instance of the program's own
+// class, whose members are lost at the clone and not at its copy.
+func TestAStructuredCloneOriginIsJudgedByItsOwnType(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"a ReadonlyMap": {
+			source: "export const sized: ReadonlyMap<string, number> = new Map([['a', 1]]);\n" +
+				"export const { size } = { ...structuredClone(sized) };\n",
+			span: "...structuredClone(sized)",
+		},
+		"a Date, through a const": {
+			source: "const cloned = structuredClone(new Date());\nexport const copy = { ...cloned };\n",
+			span:   "...cloned",
+		},
+		"a type parameter constrained to a Map": {
+			source: "export function copied<Held extends Map<string, number>>(held: Held): object {\n" +
+				"\treturn { ...structuredClone(held) };\n}\n",
+			span: "...structuredClone(held)",
+		},
+		// Named by Data alone, this would blame Getter, which no clone is.
+		"a union of a ReadonlyMap and a type a class of the program's reaches": {
+			source: "declare const either: Data | ReadonlyMap<string, number>;\n" +
+				"export const copy = { ...structuredClone(either) };\n",
+			span: "...structuredClone(either)",
+		},
+		"a program's class that extends Map, whose clone is a Map": {
+			source: "export class SizedMap extends Map<string, number> {}\n" +
+				"export const cloned: Map<string, number> = structuredClone(new SizedMap());\n" +
+				"export const copy = { ...cloned };\n",
+			span: "...cloned",
+		},
+		"a literal, annotated with a type a class of the program's reaches": {
+			source: "export const cloned: Data = structuredClone({ x: 1 });\nexport const copy = { ...cloned };\n",
+		},
+		"a value whose interface declares a method of the program's": {
+			source: "export const cloned = structuredClone(seen);\nexport const copy = { ...cloned };\n",
+		},
+		"a literal": {
+			source: "export const cloned = structuredClone({ x: 1 });\nexport const copy = { ...cloned };\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := prototypeCopyCase + fixture.source
+			result := runAdamicWithDom(test, NoPrototypeMemberCopy, source)
+			if fixture.span == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "prototypeMethod")
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
 }
 
 // TestTheFingerprintMovesWithEachAccessorClass: the findings cache keys the rule on its fingerprint beside the file's
