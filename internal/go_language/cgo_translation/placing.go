@@ -122,12 +122,13 @@ func (read *translation) offsetOf(claimed token.Position) (token.Position, bool)
 	return claimed, claimed.Offset <= read.lineEnd(claimed.Line)
 }
 
-// lineEnd is the offset of the newline that ends line of the file as written, or of the file's end on its last.
+// lineEnd is the offset of the newline that ends line of the file as written, or of the file's end where its last line
+// has none.
 func (read *translation) lineEnd(line int) int {
 	if line < len(read.lines) {
 		return read.lines[line] - 1
 	}
-	return len(read.written)
+	return len(bytes.TrimSuffix(read.written, []byte("\n")))
 }
 
 // fromLineEnd is where offset of the translation is in line of the file as written, measured from the line's end, and
