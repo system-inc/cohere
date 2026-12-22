@@ -57,8 +57,8 @@ func shapeWalk(
 	root string,
 	rules []rule.Entry,
 	previous *program.LintCache,
-	previousShapes map[string]program.SignatureEntry,
-) (program.Result, *program.LintCache, map[string]program.SignatureEntry) {
+	previousShapes map[string]program.FileShape,
+) (program.Result, *program.LintCache, map[string]program.FileShape) {
 	test.Helper()
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
@@ -67,13 +67,7 @@ func shapeWalk(
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
-	// A first walk has its signatures computed, as a project with build info does, so the tests below are
-	// about shapes rather than about a first run's content-keyed fallback.
-	baselineShapes := previousShapes
-	if baselineShapes == nil {
-		baselineShapes = program.RecordedRealSignatures(graph)
-	}
-	shapes, _ := graph.Signatures(context.Background(), baselineShapes)
+	shapes, _ := graph.FileShapes(previousShapes)
 	graph.Shapes = shapes
 	reuse := program.NewFindingsReuse(program.HashRuleSet([]string{"fixture"}), previous, program.PathAnchor{})
 	graph.FindingsReuse = reuse
@@ -501,8 +495,7 @@ func TestGlobalBindingRulesReplayCommentsAndRefuseSignatureEdits(test *testing.T
 			if ran["lib.ts"] != 1 {
 				test.Errorf("edited lib ran %d times, want 1", ran["lib.ts"])
 			}
-			if shapes[path].Signature != commentShapes[path].Signature ||
-				shapes[path].Syntax != commentShapes[path].Syntax {
+			if shapes[path].Syntax != commentShapes[path].Syntax {
 				test.Fatal("comment edit moved a shape")
 			}
 			if writeError := os.WriteFile(
@@ -516,8 +509,7 @@ func TestGlobalBindingRulesReplayCommentsAndRefuseSignatureEdits(test *testing.T
 			signature, _, signatureShapes := shapeWalk(test, root, rules, commentCache, commentShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
-			if commentShapes[path].Signature == signatureShapes[path].Signature &&
-				commentShapes[path].Syntax == signatureShapes[path].Syntax {
+			if commentShapes[path].Syntax == signatureShapes[path].Syntax {
 				test.Fatal("signature edit did not move the shape key")
 			}
 			if ran["consumer.tsx"] != 1 || signature.ShapeKeyedRerun != 1 {
@@ -646,8 +638,7 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 			comment, commentCache, commentShapes := shapeWalk(test, root, rules, recorded, shapes)
 			ran := counter.snapshot()
 			cold := plainWalk(test, root, rules)
-			if shapes[path].Signature != commentShapes[path].Signature ||
-				shapes[path].Syntax != commentShapes[path].Syntax {
+			if shapes[path].Syntax != commentShapes[path].Syntax {
 				test.Fatal("a comment moved the shape")
 			}
 			if ran["consumer.ts"] != 0 || comment.ShapeKeyedRerun != 0 {
@@ -670,8 +661,7 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 			flipped, _, flippedShapes := shapeWalk(test, root, rules, commentCache, commentShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
-			if commentShapes[path].Signature == flippedShapes[path].Signature &&
-				commentShapes[path].Syntax == flippedShapes[path].Syntax {
+			if commentShapes[path].Syntax == flippedShapes[path].Syntax {
 				test.Fatal("flipping then's rest parameter left the shape where it was")
 			}
 			if ran["consumer.ts"] != 1 || flipped.ShapeKeyedRerun != 1 {
@@ -767,8 +757,7 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 					commentRuns,
 				)
 			}
-			if shapes[path].Signature != commentShapes[path].Signature ||
-				shapes[path].Syntax != commentShapes[path].Syntax {
+			if shapes[path].Syntax != commentShapes[path].Syntax {
 				test.Fatal("comment edit moved shape")
 			}
 			if !reflect.DeepEqual(diagnosticKeys(comment.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
@@ -791,8 +780,7 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 			if ran["consumer.ts"] != 1 || signature.ShapeKeyedRerun != 1 {
 				test.Errorf("signature edit ran consumer %d times, want 1", ran["consumer.ts"])
 			}
-			if commentShapes[path].Signature == signatureShapes[path].Signature &&
-				commentShapes[path].Syntax == signatureShapes[path].Syntax {
+			if commentShapes[path].Syntax == signatureShapes[path].Syntax {
 				test.Fatal("signature edit left shape unchanged")
 			}
 			if !reflect.DeepEqual(diagnosticKeys(signature.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||

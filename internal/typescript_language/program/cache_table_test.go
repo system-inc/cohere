@@ -51,8 +51,8 @@ func TestCacheTableRoundTripsEverySection(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	original := sampleCacheTable()
-	original.Signatures = map[string]program.SignatureEntry{
-		"/project/source/a.ts": {Version: "1", Signature: "s", Syntax: "x"},
+	original.Shapes = map[string]program.FileShape{
+		"/project/source/a.ts": {Version: "1", Syntax: "x"},
 	}
 	original.Types = &program.TypesSection{Version: 2, GlobalsClean: true}
 	if writeCacheTableError := program.WriteCacheTable(
@@ -100,8 +100,8 @@ func TestCacheTableRoundTripsEverySection(test *testing.T) {
 		}) {
 		test.Errorf("the format section did not survive: %+v", decoded.Formatted)
 	}
-	if decoded.Signatures["/project/source/a.ts"] != original.Signatures["/project/source/a.ts"] {
-		test.Errorf("the signatures did not survive: %+v", decoded.Signatures)
+	if decoded.Shapes["/project/source/a.ts"] != original.Shapes["/project/source/a.ts"] {
+		test.Errorf("the shapes did not survive: %+v", decoded.Shapes)
 	}
 	if decoded.Types == nil || decoded.Types.Version != 2 || !decoded.Types.GlobalsClean {
 		test.Errorf("the types section did not survive: %+v", decoded.Types)

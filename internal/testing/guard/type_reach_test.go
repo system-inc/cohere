@@ -16,7 +16,7 @@ import (
 // this is what makes the claim checked rather than trusted.
 //
 // A shape-keyed rule's findings on a file replay while the shapes of the files it imports are unchanged:
-// all their text but its plain comments and spacing (program.SignatureEntry). A rule that reaches an imported
+// all their text but its plain comments and spacing (program.FileShape). A rule that reaches an imported
 // declaration through the checker (a symbol's declarations, a signature's declaration) and then reads the text
 // under it reads what no shape covers, and keyed on shapes it would replay a finding after the comment it read
 // had changed: zero findings, forever, indistinguishable from a clean tree. The scan refuses a rule that descends

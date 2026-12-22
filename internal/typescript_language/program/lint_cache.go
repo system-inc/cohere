@@ -114,7 +114,7 @@ type LintCacheEntry struct {
 
 	// ShapedRules is the type-aware rules applied to this file that declare rule.TypeReachShapes. Their
 	// findings replay while ShapeFingerprint matches, which a plain comment in an imported file does not
-	// move. See Graph.SignatureFingerprints.
+	// move. See Graph.ShapeFingerprints.
 	ShapedRules []string
 
 	// ShapeFingerprint is the file's shape fingerprint when ShapedRules' findings were produced.

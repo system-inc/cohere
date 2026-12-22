@@ -149,10 +149,6 @@ type pipelineReport struct {
 	// cache table and incremental build info. A child run says what the child keeps instead.
 	cacheOffDetail string
 
-	// contentKeyedShapes is how many files' shapes this run keyed on their content, for want of a recorded
-	// declaration signature. See program.Graph.Signatures.
-	contentKeyedShapes int
-
 	// rootNote says which project was checked when that is not the directory the run started in.
 	// Empty otherwise. See projectLocation.rootNote.
 	rootNote string
@@ -423,21 +419,6 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 			fmt.Fprintf(out, "  cache: off, by --no-cache: %s\n", detail)
 		}
 	}
-	// Said, because keying a shape on content is a choice with a cost: an edit to one of these files re-runs
-	// its importers' shape-keyed rules. The alternative, a declaration emit up front, has no ceiling (#5txm9gg).
-	if report.contentKeyedShapes > 0 {
-		subject := "files' shapes are"
-		if report.contentKeyedShapes == 1 {
-			subject = "file's shape is"
-		}
-		fmt.Fprintf(
-			out,
-			"  cache: %d %s keyed on content, with no recorded declaration signature (computing one up front has no ceiling), so an edit to one re-runs its importers' shape-keyed rules\n",
-			report.contentKeyedShapes,
-			subject,
-		)
-	}
-
 	// File scope is its own dimension and the phase lines cannot express it. A run narrowed to one
 	// file ran every phase it was asked for, so `the phases above say what was not checked` points a
 	// reader at lines that answer a different question.

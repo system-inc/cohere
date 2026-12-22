@@ -276,7 +276,7 @@ type Rule[Options any] struct {
 	// TypeReach declares what a type-aware rule can see of the files its file imports, and so what its
 	// cached findings are keyed on. Contents, the default, keys them on the bytes of every file in the
 	// import closure. Shapes keys them on each imported file's shape: all its text but its plain comments and
-	// spacing (program.SignatureEntry), so a comment in a file imported by half the tree re-runs this rule on
+	// spacing (program.FileShape), so a comment in a file imported by half the tree re-runs this rule on
 	// that one file rather than on half the tree.
 	//
 	// Shapes is a claim that the rule never reads an imported file's plain comments or raw text, nor where in that

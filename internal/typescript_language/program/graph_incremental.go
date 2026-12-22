@@ -15,7 +15,7 @@ import (
 //
 // The build info is never read from or written to the config's own build-info path. That path is in the
 // project, beside the tsconfig or under its outDir, and a checker that wrote there would dirty the tree it
-// judges; a build info tsc left there is tsc's, read only to seed signatures (SeedSignatures).
+// judges; a build info tsc left there is tsc's, and is not read.
 func (graph *Graph) NewIncrementalSession(store BuildInformationStore) *IncrementalSession {
 	if graph.CompilerHost == nil || graph.Configuration == nil {
 		return nil

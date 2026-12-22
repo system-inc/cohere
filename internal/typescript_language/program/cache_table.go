@@ -73,9 +73,9 @@ type CacheTable struct {
 	// Findings is the per-file findings cache, nil until a run has walked.
 	Findings *LintCache
 
-	// Signatures is each project file's shape, recorded so the next run computes only the files whose
+	// Shapes is each project file's shape, recorded so the next run computes only the files whose
 	// bytes changed. Nil until a run has needed shapes.
-	Signatures map[string]SignatureEntry
+	Shapes map[string]FileShape
 
 	// Formatted is the format record: which bytes cohere has already seen formatted, so a run formats
 	// what changed since cohere last looked. Nil until a run has formatted. Its meaning is the format
@@ -112,6 +112,8 @@ type FormatEntry struct {
 // cacheTableVersion is the format, and it moves whenever the encoded shape or its meaning does. The shape
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
+//
+// 20: the table holds Shapes in the place of Signatures: a file's syntax, with no declaration output (#r246brh).
 //
 // 19: a findings entry carries the fingerprint of the settings that governed its file (#r1wsj43).
 //
@@ -153,7 +155,7 @@ type FormatEntry struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 19
+const cacheTableVersion = 20
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
@@ -181,14 +183,15 @@ type cacheTableHeader struct {
 const (
 	cacheTableRunSection        = "run"
 	cacheTableFindingsSection   = "findings"
-	cacheTableSignaturesSection = "signatures"
+	cacheTableShapesSection     = "shapes"
 	cacheTableFormatSection     = "format"
 	cacheTableTypesSection      = "types"
 	cacheTableDuplicatesSection = "duplicates"
 )
 
-// legacyCacheTableFile is the single file the table was until format 8, removed on sight.
-const legacyCacheTableFile = "table.gob"
+// retiredCacheTableFiles are files the table no longer has, removed on sight: the single one it was until format 8, and
+// the one that held declaration signatures until format 20.
+var retiredCacheTableFiles = []string{"table.gob", "signatures.gob"}
 
 // cacheTableRunBody is a recorded run's file. Invocation is checked against the one the file is read for,
 // so a file never answers for an invocation it was not recorded under.
@@ -202,7 +205,7 @@ type cacheTableRunBody struct {
 type cacheTableBodies struct {
 	Run        cacheTableRunBody
 	Findings   *lintCacheWire
-	Signatures map[string]SignatureEntry
+	Shapes     map[string]FileShape
 	Formatted  *FormatSection
 	Types      *TypesSection
 	Duplicates *DuplicatesSection
@@ -214,7 +217,7 @@ type CacheTableSections struct {
 	Runs       []string
 	AllRuns    bool
 	Findings   bool
-	Signatures bool
+	Shapes     bool
 	Formatted  bool
 	Types      bool
 	Duplicates bool
@@ -224,7 +227,7 @@ type CacheTableSections struct {
 var EveryCacheTableSection = CacheTableSections{
 	AllRuns:    true,
 	Findings:   true,
-	Signatures: true,
+	Shapes:     true,
 	Formatted:  true,
 	Types:      true,
 	Duplicates: true,
@@ -457,8 +460,10 @@ func readCacheTableSection[Body any](read *cacheTableRead, name string, section 
 }
 
 func readCacheTable(directory string, identity CacheTableIdentity, sections CacheTableSections) (*CacheTable, error) {
-	// Ignored: the legacy file is gone after its first removal, and one that will not go is never read anyway.
-	os.Remove(filepath.Join(directory, legacyCacheTableFile))
+	for _, retired := range retiredCacheTableFiles {
+		// Ignored: a retired file is gone after its first removal, and one that will not go is never read anyway.
+		os.Remove(filepath.Join(directory, retired))
+	}
 	table := NewCacheTable()
 	read := &cacheTableRead{directory: directory, identity: identity, onlyAnotherCommit: true}
 
@@ -502,11 +507,11 @@ func readCacheTable(directory string, identity CacheTableIdentity, sections Cach
 			}
 		}
 	}
-	if sections.Signatures {
-		var signatures map[string]SignatureEntry
-		if readCacheTableSection(read, cacheTableFile(cacheTableSignaturesSection), cacheTableSignaturesSection,
-			&signatures) {
-			table.Signatures = signatures
+	if sections.Shapes {
+		var shapes map[string]FileShape
+		if readCacheTableSection(read, cacheTableFile(cacheTableShapesSection), cacheTableShapesSection,
+			&shapes) {
+			table.Shapes = shapes
 		}
 	}
 	if sections.Formatted {
@@ -596,9 +601,9 @@ func WriteCacheTable(
 			return writeCacheTableSectionError
 		}
 	}
-	if sections.Signatures && anchored.Signatures != nil {
-		if writeCacheTableSectionError := writeCacheTableSection(directory, cacheTableFile(cacheTableSignaturesSection),
-			cacheTableSignaturesSection, anchored.Signatures, identity); writeCacheTableSectionError != nil {
+	if sections.Shapes && anchored.Shapes != nil {
+		if writeCacheTableSectionError := writeCacheTableSection(directory, cacheTableFile(cacheTableShapesSection),
+			cacheTableShapesSection, anchored.Shapes, identity); writeCacheTableSectionError != nil {
 			return writeCacheTableSectionError
 		}
 	}
@@ -696,10 +701,10 @@ func (table *CacheTable) mapPaths(path func(string) string) *CacheTable {
 		findings.index = nil
 		mapped.Findings = &findings
 	}
-	if table.Signatures != nil {
-		mapped.Signatures = make(map[string]SignatureEntry, len(table.Signatures))
-		for name, entry := range table.Signatures {
-			mapped.Signatures[path(name)] = entry
+	if table.Shapes != nil {
+		mapped.Shapes = make(map[string]FileShape, len(table.Shapes))
+		for name, entry := range table.Shapes {
+			mapped.Shapes[path(name)] = entry
 		}
 	}
 	if table.Formatted != nil {
@@ -831,7 +836,7 @@ func writeCacheTableDump(dump *strings.Builder, directory string, table *CacheTa
 		}
 	}
 
-	fmt.Fprintf(dump, "signatures: %d files\n", len(table.Signatures))
+	fmt.Fprintf(dump, "shapes: %d files\n", len(table.Shapes))
 
 	if table.Formatted == nil {
 		fmt.Fprintln(dump, "formatted: none")

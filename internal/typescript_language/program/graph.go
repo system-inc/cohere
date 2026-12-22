@@ -118,9 +118,9 @@ type Graph struct {
 	// the project's chain enables. Nil measures nothing and the walk is exactly as before. See Readiness.
 	Readiness *Readiness
 
-	// Shapes is every project file's shape for this run (Graph.Signatures), when the caller computed them.
+	// Shapes is every project file's shape for this run (Graph.FileShapes), when the caller computed them.
 	// Walk keys shape-keyed rules on them; without them it keys those rules on the type fingerprint.
-	Shapes map[string]SignatureEntry
+	Shapes map[string]FileShape
 
 	// projectFiles is the program's files that the tsconfig named, matched once by Build and verified
 	// complete there, then widened to the project's files the program holds for a program built from roots
@@ -140,14 +140,6 @@ type Graph struct {
 	// WalkOnForeignCheckers walks every file on a checker other than its own: a test instrument, for holding a
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
 	WalkOnForeignCheckers bool
-
-	// ContentKeyedShapes is how many project files Signatures keyed on their content, with no recorded
-	// declaration signature to compute theirs from. See Signatures.
-	ContentKeyedShapes int
-
-	// signatureEmits is how many files Signatures emitted declarations for, read by tests that prove when
-	// it does and does not.
-	signatureEmits int
 
 	// FusedCheck, when set, has the next Walk type-check each file it visits, just before the file's rules run,
 	// and the types phase read the result rather than check the program itself. Nil walks without checking.
@@ -544,7 +536,7 @@ func (graph *Graph) planTypesReuse(reuse *TypeDiagnosticsReuse) (*typesPlan, boo
 	}
 	projectFiles := graph.ProjectFiles()
 	plan := &typesPlan{
-		fingerprints:  graph.SignatureFingerprints(graph.Shapes),
+		fingerprints:  graph.ShapeFingerprints(graph.Shapes),
 		entries:       make(map[string]TypesEntry, len(projectFiles)),
 		replayedFiles: map[string]struct{}{},
 	}
@@ -621,7 +613,7 @@ func (graph *Graph) RecordFull(callerContext context.Context, reuse *TypeDiagnos
 	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil {
 		return
 	}
-	fingerprints := graph.SignatureFingerprints(graph.Shapes)
+	fingerprints := graph.ShapeFingerprints(graph.Shapes)
 	byFile := map[*ast.SourceFile][]*ast.Diagnostic{}
 	for _, diagnostic := range parts.Semantic {
 		byFile[diagnostic.File()] = append(byFile[diagnostic.File()], diagnostic)
@@ -715,7 +707,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		fingerprints = graph.TypeFingerprints()
 		shapeFingerprints = fingerprints
 		if graph.Shapes != nil {
-			shapeFingerprints = graph.SignatureFingerprints(graph.Shapes)
+			shapeFingerprints = graph.ShapeFingerprints(graph.Shapes)
 		}
 	}
 	listeningCounts := make(map[string]int, len(rules))

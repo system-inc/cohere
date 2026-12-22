@@ -1,7 +1,6 @@
 package program_test
 
 import (
-	"context"
 	"crypto/sha256"
 	"os"
 	"path/filepath"
@@ -21,11 +20,11 @@ func keysOf(test *testing.T, root string, name string) ([sha256.Size]byte, [sha2
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
-	shapes, _ := graph.Signatures(context.Background(), program.RecordedRealSignatures(graph))
+	shapes, _ := graph.FileShapes(nil)
 	for _, sourceFile := range graph.ProjectFiles() {
 		if filepath.Base(sourceFile.FileName().AsString()) == name {
 			path := sourceFile.PathKey()
-			return graph.TypeFingerprints()[path], graph.SignatureFingerprints(shapes)[path]
+			return graph.TypeFingerprints()[path], graph.ShapeFingerprints(shapes)[path]
 		}
 	}
 	test.Fatalf("%s is not a project file", name)

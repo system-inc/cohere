@@ -1058,9 +1058,6 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if runTypes {
 		attachTypesCache(invocation, graph, location)
 	}
-	if graph != nil {
-		report.contentKeyedShapes = graph.ContentKeyedShapes
-	}
 
 	// The types phase's checking is done inside the fix phase's walk: each worker checks every file its checkers
 	// report before any rule of its runs, so what a rule asks a checker can never reach the verdict (#hd4yar8), and

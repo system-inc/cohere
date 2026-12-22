@@ -10,13 +10,11 @@ import (
 // read them, so a run hashes only the files whose digests could have moved. Key names what every entry depends on
 // beyond its file, the tsconfig and the root; a section under another key says nothing.
 //
-// An entry is keyed on its file's signature fingerprint (SignatureFingerprints), or its type fingerprint when the run
+// An entry is keyed on its file's shape fingerprint (ShapeFingerprints), or its type fingerprint when the run
 // computed no shapes. A digest reads its own file's bytes, which both hold, and other files only through the checker:
 // where an import resolves, and the types that decide whether an operator's operands are numbers. Those are what the
-// signature fingerprint already vouches for when the types section replays a file's diagnostics. Once a file's
-// declaration signature has graduated (Graph.GraduateSignatures), a plain comment in it re-hashes no file that
-// imports it; until then its shape is its bytes, and its importers are hashed again, as the types section
-// checks them again.
+// shape fingerprint already vouches for when the types section replays a file's diagnostics. A plain comment in a file
+// re-hashes no file that imports it.
 type DuplicatesSection struct {
 	Key     string
 	Entries map[string]DuplicatesEntry

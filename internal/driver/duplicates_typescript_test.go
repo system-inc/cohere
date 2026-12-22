@@ -192,9 +192,6 @@ func TestTheTypeScriptDuplicatesCacheMovesWithWhatADigestReads(test *testing.T) 
 	if first := report("the first run"); first.coverage[0].Cache.Hashed != 6 {
 		test.Fatalf("the first run hashed %d files, where all 6 were expected", first.coverage[0].Cache.Hashed)
 	}
-	// A first run's shapes are its files' bytes until their declaration signatures graduate after its verdict, so the
-	// run after it keys the importers anew once. From there the keys hold.
-	report("the run after the first, as the shapes graduate")
 	settled := report("a warm run")
 	if settled.coverage[0].Cache.Hashed != 0 || settled.coverage[0].Cache.Read != 6 {
 		test.Fatalf("a warm run over unchanged files hashed %d and read %d, where it read all 6",

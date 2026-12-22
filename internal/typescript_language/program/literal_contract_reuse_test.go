@@ -53,12 +53,6 @@ func TestARenameInsideAnImportedBodyReachesALiteralsVerdict(test *testing.T) {
 					tc.findingsBefore, diagnosticKeys(before.Diagnostics))
 			}
 			path := filepath.Join(root, "lib.ts")
-			// A shape keyed on content moves on any edit, so only a real signature leaves the replay a chance to be
-			// stale.
-			if entry, found := shapes[path]; !found || entry.Signature == entry.Version {
-				test.Fatal("lib.ts has no real signature, so a replay after the rename would prove nothing")
-			}
-
 			if writeError := os.WriteFile(
 				path, []byte(literalContractLibrary(tc.after)), 0o644,
 			); writeError != nil {
