@@ -64,7 +64,8 @@ func verdictCountsBeforeProgram(program string) verdictCountsStart {
 // the tests' go test ran here rather than replayed, plain and -race (sayPackagesOf), or, when read is false, that those
 // are unread. With no snapshot program, or one handed no snapshot, it says which, never a 0 in place of either, and a
 // counts file it couldn't read whole it says as unread, never a sum of the lines it could. The line ends on the minutes
-// the snapshot's answers saved (readVerdictsSaved). counts are the gets and the savings it says, nil when it says none.
+// the snapshot's answers saved (readVerdictsSaved) and how many results it held (snapshotHeldSaid). counts are
+// the gets and the savings it says, nil when it says none.
 func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, counts *jobVerdictCounts) {
 	ranHere := fmt.Sprintf("%d test packages ran here", ran)
 	if !read {
@@ -98,12 +99,13 @@ func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, co
 	}
 	return fmt.Sprintf(
 		"verdicts: test-result cache gets: %d from Loom's snapshot, each one the shared folder missed, "+
-			"%d from the shared folder, %d from neither (about two gets a package), %s, %s",
+			"%d from the shared folder, %d from neither (about two gets a package), %s, %s, %s",
 		gets.Snapshot,
 		gets.Local,
 		gets.Missed,
 		ranHere,
 		verdictsSavedSaid(saved, savedError),
+		snapshotHeldSaid(filepath.Join(filepath.Dir(start.counts.Path), loomSnapshotName)),
 	), counts
 }
 
