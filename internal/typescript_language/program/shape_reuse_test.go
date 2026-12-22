@@ -94,10 +94,10 @@ func shapeFixture(test *testing.T) string {
 	})
 }
 
-// The point of the whole table: a body edit to a dependency re-runs a shape-keyed rule on the edited file
+// The point of the whole table: a comment edit to a dependency re-runs a shape-keyed rule on the edited file
 // alone, while the same rule keyed on contents re-runs on every importer too. Both must still report
 // exactly what an uncached walk reports.
-func TestABodyEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
+func TestAShapeKeyedRuleReplaysACommentEditWhereAContentKeyedOneRuns(test *testing.T) {
 	test.Parallel()
 	for name, reach := range map[string]rule.TypeReach{
 		"shape-keyed":   rule.TypeReachShapes,
@@ -118,7 +118,7 @@ func TestABodyEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
 
 			if writeError := os.WriteFile(
 				filepath.Join(root, "lib.ts"),
-				[]byte("export function value(): string {\n  return \"1\" + \"\";\n}\n"),
+				[]byte("export function value(): string {\n  // a note\n  return \"1\";\n}\n"),
 				0o644,
 			); writeError != nil {
 				test.Fatal(writeError)
@@ -129,16 +129,16 @@ func TestABodyEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
 			truth := plainWalk(test, root, rules)
 
 			if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
-				test.Fatalf("findings after a body edit differ from an uncached walk:\n cached %v\n truth  %v",
+				test.Fatalf("findings after a comment edit differ from an uncached walk:\n cached %v\n truth  %v",
 					diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
 			}
 			if !reflect.DeepEqual(foldedCoverage(after.Coverage), foldedCoverage(truth.Coverage)) {
-				test.Errorf("coverage after a body edit differs from an uncached walk")
+				test.Errorf("coverage after a comment edit differs from an uncached walk")
 			}
 			ranOnConsumer := ran["consumer.ts"] > 0
 			if reach == rule.TypeReachShapes && ranOnConsumer {
 				test.Error(
-					"a shape-keyed rule re-ran on an importer after an edit inside a body, so nothing was gained",
+					"a shape-keyed rule re-ran on an importer after a comment edit, so nothing was gained",
 				)
 			}
 			if reach == rule.TypeReachContents && !ranOnConsumer {
@@ -150,7 +150,7 @@ func TestABodyEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
 			// The run says so too: consumer.ts replayed, and the count of files whose shape-keyed rules
 			// ran again is what the lint line prints.
 			if reach == rule.TypeReachShapes && after.ShapeKeyedRerun != 0 {
-				test.Errorf("ShapeKeyedRerun = %d after a body edit, want 0", after.ShapeKeyedRerun)
+				test.Errorf("ShapeKeyedRerun = %d after a comment edit, want 0", after.ShapeKeyedRerun)
 			}
 			if reach == rule.TypeReachContents && after.TypeAwareRerun == 0 {
 				test.Error("TypeAwareRerun = 0, though the content-keyed rule ran again on the importer")
@@ -237,7 +237,7 @@ func TestShapeKeyedRulesWithoutShapesFallBackToContents(test *testing.T) {
 	}
 }
 
-// A comment or a blank line added to a dependency, anywhere outside a body, leaves its importers' shape-keyed
+// A comment or a blank line added to a dependency, anywhere in it, leaves its importers' shape-keyed
 // findings replayed: no rule can read a plain comment off an imported declaration without reading the file's
 // text, which keeps a rule on Contents (#zqsdzbq).
 func TestACommentEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
@@ -285,7 +285,7 @@ func TestACommentEditReplaysShapeKeyedFindingsOnImporters(test *testing.T) {
 // Global binding queries only classify declaration files. Keep a real reporting input for every
 // caller: the Object suggestion is deliberately suppressed, because findings with repairs are never
 // cached. Its withheld finding is replayed too, and an unsuppressed cold control below proves it fires.
-func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) {
+func TestGlobalBindingRulesReplayCommentsAndRefuseSignatureEdits(test *testing.T) {
 	test.Parallel()
 	// Enable the option that actually consults Boolean's default-library provenance. The walk here has no
 	// configuration, so it runs each rule as its Unconfigured, and these two are bound to their options there.
@@ -478,31 +478,32 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			path := filepath.Join(root, "lib.ts")
 			if writeError := os.WriteFile(
 				path,
-				[]byte("export function value(): string { return \"edited body\"; }\n"),
+				[]byte("export function value(): string { /* a note */ return \"before\"; }\n"),
 				0o644,
 			); writeError != nil {
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			body, bodyCache, bodyShapes := shapeWalk(test, root, rules, recorded, shapes)
+			comment, commentCache, commentShapes := shapeWalk(test, root, rules, recorded, shapes)
 			ran := counter.snapshot()
 			cold := plainWalk(test, root, rules)
-			if !reflect.DeepEqual(diagnosticKeys(body.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
-				body.Coverage.Suppressed != cold.Coverage.Suppressed {
-				test.Fatal("body replay differs from cold findings or suppressions")
+			if !reflect.DeepEqual(diagnosticKeys(comment.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
+				comment.Coverage.Suppressed != cold.Coverage.Suppressed {
+				test.Fatal("comment replay differs from cold findings or suppressions")
 			}
-			if ran["consumer.tsx"] != 0 || body.ShapeKeyedRerun != 0 {
+			if ran["consumer.tsx"] != 0 || comment.ShapeKeyedRerun != 0 {
 				test.Errorf(
-					"body edit ran consumer %d times (ShapeKeyedRerun %d), want a replay",
+					"comment edit ran consumer %d times (ShapeKeyedRerun %d), want a replay",
 					ran["consumer.tsx"],
-					body.ShapeKeyedRerun,
+					comment.ShapeKeyedRerun,
 				)
 			}
 			if ran["lib.ts"] != 1 {
 				test.Errorf("edited lib ran %d times, want 1", ran["lib.ts"])
 			}
-			if shapes[path].Signature != bodyShapes[path].Signature || shapes[path].Syntax != bodyShapes[path].Syntax {
-				test.Fatal("body edit moved a shape")
+			if shapes[path].Signature != commentShapes[path].Signature ||
+				shapes[path].Syntax != commentShapes[path].Syntax {
+				test.Fatal("comment edit moved a shape")
 			}
 			if writeError := os.WriteFile(
 				path,
@@ -512,11 +513,11 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			signature, _, signatureShapes := shapeWalk(test, root, rules, bodyCache, bodyShapes)
+			signature, _, signatureShapes := shapeWalk(test, root, rules, commentCache, commentShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
-			if bodyShapes[path].Signature == signatureShapes[path].Signature &&
-				bodyShapes[path].Syntax == signatureShapes[path].Syntax {
+			if commentShapes[path].Signature == signatureShapes[path].Signature &&
+				commentShapes[path].Syntax == signatureShapes[path].Syntax {
 				test.Fatal("signature edit did not move the shape key")
 			}
 			if ran["consumer.tsx"] != 1 || signature.ShapeKeyedRerun != 1 {
@@ -555,7 +556,7 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 // type_checking.IsCallback, and consistent-return asks what an async function returning it awaits to, which the
 // checker reads off then's first callback. So here lib.ts's make() returns an object whose then takes a rest of
 // callbacks, and the edit flips that rest parameter to a plain one. The object stops being a thenable, the finding on
-// consumer.ts appears or goes, and the shape moves, so the rule must run there again. An edit inside then's body
+// consumer.ts appears or goes, and the shape moves, so the rule must run there again. A comment inside then's body
 // leaves the shape where it was, and the finding replays.
 func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 	test.Parallel()
@@ -613,7 +614,7 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 			}
 			root := writeProject(test, map[string]string{
 				"tsconfig.json": minimalConfiguration,
-				"lib.ts":        lib("...callbacks", ""),
+				"lib.ts":        lib("...callbacks", " void callbacks; "),
 				"consumer.ts":   "import { make } from \"./lib\";\n" + source + "\n",
 			})
 			// What the rule reported on consumer.ts, withheld or not. A disable comment with nothing to withhold is
@@ -637,39 +638,40 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 
 			path := filepath.Join(root, "lib.ts")
 			if writeError := os.WriteFile(
-				path, []byte(lib("...callbacks", " void callbacks; ")), 0o644,
+				path, []byte(lib("...callbacks", " /* a note */ void callbacks; ")), 0o644,
 			); writeError != nil {
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			body, bodyCache, bodyShapes := shapeWalk(test, root, rules, recorded, shapes)
+			comment, commentCache, commentShapes := shapeWalk(test, root, rules, recorded, shapes)
 			ran := counter.snapshot()
 			cold := plainWalk(test, root, rules)
-			if shapes[path].Signature != bodyShapes[path].Signature || shapes[path].Syntax != bodyShapes[path].Syntax {
-				test.Fatal("an edit inside then's body moved the shape")
+			if shapes[path].Signature != commentShapes[path].Signature ||
+				shapes[path].Syntax != commentShapes[path].Syntax {
+				test.Fatal("a comment moved the shape")
 			}
-			if ran["consumer.ts"] != 0 || body.ShapeKeyedRerun != 0 {
-				test.Errorf("body edit ran consumer %d times (ShapeKeyedRerun %d), want a replay",
-					ran["consumer.ts"], body.ShapeKeyedRerun)
+			if ran["consumer.ts"] != 0 || comment.ShapeKeyedRerun != 0 {
+				test.Errorf("comment edit ran consumer %d times (ShapeKeyedRerun %d), want a replay",
+					ran["consumer.ts"], comment.ShapeKeyedRerun)
 			}
-			if !reflect.DeepEqual(diagnosticKeys(body.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
-				found(body) != found(cold) || found(cold) != tc.rest {
-				test.Fatalf("body replay %v (suppressed %d) differs from cold %v (suppressed %d), want %d",
-					diagnosticKeys(body.Diagnostics), body.Coverage.Suppressed,
+			if !reflect.DeepEqual(diagnosticKeys(comment.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
+				found(comment) != found(cold) || found(cold) != tc.rest {
+				test.Fatalf("comment replay %v (suppressed %d) differs from cold %v (suppressed %d), want %d",
+					diagnosticKeys(comment.Diagnostics), comment.Coverage.Suppressed,
 					diagnosticKeys(cold.Diagnostics), cold.Coverage.Suppressed, tc.rest)
 			}
 
 			if writeError := os.WriteFile(
-				path, []byte(lib("callbacks", " void callbacks; ")), 0o644,
+				path, []byte(lib("callbacks", " /* a note */ void callbacks; ")), 0o644,
 			); writeError != nil {
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			flipped, _, flippedShapes := shapeWalk(test, root, rules, bodyCache, bodyShapes)
+			flipped, _, flippedShapes := shapeWalk(test, root, rules, commentCache, commentShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
-			if bodyShapes[path].Signature == flippedShapes[path].Signature &&
-				bodyShapes[path].Syntax == flippedShapes[path].Syntax {
+			if commentShapes[path].Signature == flippedShapes[path].Signature &&
+				commentShapes[path].Syntax == flippedShapes[path].Syntax {
 				test.Fatal("flipping then's rest parameter left the shape where it was")
 			}
 			if ran["consumer.ts"] != 1 || flipped.ShapeKeyedRerun != 1 {
@@ -686,8 +688,8 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 	}
 }
 
-// Foreign initializers must move the shape whenever the recognizer can observe their edit. The two
-// nested negative cases are visibility controls, not evidence that hidden syntax is safe to inspect.
+// An edit to a foreign initializer moves its file's shape wherever it sits, whether or not the recognizer can observe
+// it, so the consumer runs again.
 func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T) {
 	test.Parallel()
 	for _, tc := range []struct{ name, lib, consumer string }{
@@ -742,39 +744,40 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 				test.Fatalf("initial findings %v, want %d", diagnosticKeys(before.Diagnostics), want)
 			}
 			path := filepath.Join(root, "lib.ts")
-			bodyText := strings.Replace(lib, "return \"before\";", "return \"edited body\";", 1)
-			if writeError := os.WriteFile(path, []byte(bodyText), 0o644); writeError != nil {
+			commentText := strings.Replace(lib, "return \"before\";", "/* a note */ return \"before\";", 1)
+			if writeError := os.WriteFile(path, []byte(commentText), 0o644); writeError != nil {
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			body, bodyCache, bodyShapes := shapeWalk(test, root, rules, cache, shapes)
+			comment, commentCache, commentShapes := shapeWalk(test, root, rules, cache, shapes)
 			ran := counter.snapshot()
 			cold := plainWalk(test, root, rules)
 			// Global scripts and augmentations participate in the checker's content-keyed global
 			// component. The module-only cases can replay; globals conservatively rerun.
 			global := positive || tc.name == "global-augmentation-inside-function"
-			bodyRuns := 0
+			commentRuns := 0
 			if global {
-				bodyRuns = 1
+				commentRuns = 1
 			}
-			if ran["consumer.ts"] != bodyRuns || body.ShapeKeyedRerun != bodyRuns {
+			if ran["consumer.ts"] != commentRuns || comment.ShapeKeyedRerun != commentRuns {
 				test.Errorf(
-					"body edit ran consumer %d times (shape %d), want %d",
+					"comment edit ran consumer %d times (shape %d), want %d",
 					ran["consumer.ts"],
-					body.ShapeKeyedRerun,
-					bodyRuns,
+					comment.ShapeKeyedRerun,
+					commentRuns,
 				)
 			}
-			if shapes[path].Signature != bodyShapes[path].Signature || shapes[path].Syntax != bodyShapes[path].Syntax {
-				test.Fatal("body edit moved shape")
+			if shapes[path].Signature != commentShapes[path].Signature ||
+				shapes[path].Syntax != commentShapes[path].Syntax {
+				test.Fatal("comment edit moved shape")
 			}
-			if !reflect.DeepEqual(diagnosticKeys(body.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
+			if !reflect.DeepEqual(diagnosticKeys(comment.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
 				len(cold.Diagnostics) != want {
-				test.Fatal("body replay differs from cold")
+				test.Fatal("comment replay differs from cold")
 			}
 			signatureText := strings.Replace(
-				bodyText,
-				"function shapeProbe(): string { return \"edited body\"; }",
+				commentText,
+				"function shapeProbe(): string { /* a note */ return \"before\"; }",
 				"function shapeProbe(): number { return 1; }",
 				1,
 			)
@@ -782,14 +785,14 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 				test.Fatal(writeError)
 			}
 			counter.ran = map[string]int{}
-			signature, signatureCache, signatureShapes := shapeWalk(test, root, rules, bodyCache, bodyShapes)
+			signature, signatureCache, signatureShapes := shapeWalk(test, root, rules, commentCache, commentShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
 			if ran["consumer.ts"] != 1 || signature.ShapeKeyedRerun != 1 {
 				test.Errorf("signature edit ran consumer %d times, want 1", ran["consumer.ts"])
 			}
-			if bodyShapes[path].Signature == signatureShapes[path].Signature &&
-				bodyShapes[path].Syntax == signatureShapes[path].Syntax {
+			if commentShapes[path].Signature == signatureShapes[path].Signature &&
+				commentShapes[path].Syntax == signatureShapes[path].Syntax {
 				test.Fatal("signature edit left shape unchanged")
 			}
 			if !reflect.DeepEqual(diagnosticKeys(signature.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
@@ -804,18 +807,11 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 			edited, _, editedShapes := shapeWalk(test, root, rules, signatureCache, signatureShapes)
 			ran = counter.snapshot()
 			cold = plainWalk(test, root, rules)
-			moved := signatureShapes[path].Signature != editedShapes[path].Signature ||
-				signatureShapes[path].Syntax != editedShapes[path].Syntax
-			wantMoved := positive || tc.name == "module-alias-is-not-followed"
-			if moved != wantMoved {
-				test.Errorf("initializer shape moved %v, want %v", moved, wantMoved)
+			if signatureShapes[path].Syntax == editedShapes[path].Syntax {
+				test.Error("the initializer edit left the shape where it was")
 			}
-			wantRuns := 0
-			if wantMoved || global {
-				wantRuns = 1
-			}
-			if ran["consumer.ts"] != wantRuns {
-				test.Errorf("initializer edit ran consumer %d times, want %d", ran["consumer.ts"], wantRuns)
+			if ran["consumer.ts"] != 1 {
+				test.Errorf("initializer edit ran consumer %d times, want 1", ran["consumer.ts"])
 			}
 			if !reflect.DeepEqual(diagnosticKeys(edited.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
 				len(cold.Diagnostics) != 0 {

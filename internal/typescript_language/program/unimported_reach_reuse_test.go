@@ -433,8 +433,8 @@ func TestATypeCheckNamesAFileAddedForAnImportThatNeedsItsExtension(test *testing
 
 // requireTypeCheckReplaysTheTruth records a check of the project at root, runs edit, and holds a check that replays
 // the record to what a check of every file says. The edit has to change that, and the record has to replay whole
-// before it, or neither proves anything.
-func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) {
+// before it, or neither proves anything. It answers whether the check after the edit replayed any file.
+func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) (replayed bool) {
 	test.Helper()
 	key := sha256.Sum256([]byte("compiler options"))
 	backgroundContext := context.Background()
@@ -471,15 +471,14 @@ func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) 
 	if slices.Equal(renderedFully(before.All()), cold) {
 		test.Fatalf("the edit changed no type error, so a replay would prove nothing: %v", cold)
 	}
-	parts, reused := build(recording.Shapes).CheckReusing(
-		backgroundContext,
-		program.NewTypeDiagnosticsReuse(reuse.Recorded(), key),
-	)
+	replaying := program.NewTypeDiagnosticsReuse(reuse.Recorded(), key)
+	parts, reused := build(recording.Shapes).CheckReusing(backgroundContext, replaying)
 	// An edit that reaches every file replays none, and the command then checks them all.
 	if !reused {
-		return
+		return false
 	}
 	if cached := renderedFully(parts.All()); !slices.Equal(cached, cold) {
 		test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
 	}
+	return replaying.Replayed() > 0
 }

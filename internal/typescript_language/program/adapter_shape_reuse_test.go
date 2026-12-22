@@ -175,10 +175,10 @@ func TestRetypingACapabilityDefinitionRerunsTheAdapterExemption(test *testing.T)
 	}
 }
 
-// The control: an edit inside a body of the same module changes no shape, so the console rule, keyed on shapes,
+// The control: a comment in the same module changes no shape, so the console rule, keyed on shapes,
 // replays its verdict on the adapter rather than running again. It shows the cache was live in the row above, so the
 // rerun there is the retyped definition's doing.
-func TestABodyEditInACapabilityModuleReplaysTheConsoleVerdict(test *testing.T) {
+func TestACommentInACapabilityModuleReplaysTheConsoleVerdict(test *testing.T) {
 	test.Parallel()
 	root := adapterShapeProject(test)
 	counter := &countingRule{ran: map[string]int{}}
@@ -187,7 +187,7 @@ func TestABodyEditInACapabilityModuleReplaysTheConsoleVerdict(test *testing.T) {
 	_, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
 	if writeError := os.WriteFile(
 		filepath.Join(root, adapterShapeClockModule),
-		[]byte(adapterShapeClock("ClockAdapterInterface", "2")),
+		[]byte(adapterShapeClock("ClockAdapterInterface", "1")+"// a note\n"),
 		0o644,
 	); writeError != nil {
 		test.Fatal(writeError)
@@ -198,11 +198,11 @@ func TestABodyEditInACapabilityModuleReplaysTheConsoleVerdict(test *testing.T) {
 	truth := plainWalk(test, root, rules)
 
 	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
-		test.Fatalf("findings after a body edit differ from an uncached walk:\n cached %v\n truth  %v",
+		test.Fatalf("findings after a comment edit differ from an uncached walk:\n cached %v\n truth  %v",
 			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
 	}
 	if ran["ClockNativeAdapter.ts"] != 0 {
-		test.Error("the console rule ran again on the adapter after an edit inside a body, so the cache was not live")
+		test.Error("the console rule ran again on the adapter after a comment edit, so the cache was not live")
 	}
 	if ran["Clock.ts"] == 0 {
 		test.Error("the edited module itself was not walked again")

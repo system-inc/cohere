@@ -38,66 +38,47 @@ func TestPragmaBindingRejectsWrongFileIdentifier(test *testing.T) {
 	IsReactPragmaBinding(home, nil, NewFileCache(), identifier)
 }
 
-func TestPragmaBindingChecksEveryForeignHeaderAgainstCuts(test *testing.T) {
+// A declaration takes its binding from React by what it is written as, wherever it sits: at a module's top level, in a
+// block, or in a function's body, which another file's shape holds as it holds the rest (program.SignatureEntry).
+func TestADeclarationInitializedFromReactIsItsPragmaWhereverItSits(test *testing.T) {
 	test.Parallel()
-	for _, tc := range []struct {
-		name, text string
-		inside     bool
+	for name, row := range map[string]struct {
+		text      string
+		fromReact bool
 	}{
-		{"module", "const createElement = React.createElement;", false},
-		{"block var", "if (true) { var createElement = React.createElement; }", false},
-		{"namespace", "namespace Shared { export const createElement = React.createElement; }", false},
-		{"function", "function f() { const createElement = React.createElement; }", true},
-		{"method", "class C { f() { const createElement = React.createElement; } }", true},
-		{"getter", "class C { get f() { const createElement = React.createElement; return 1; } }", true},
-		{"setter", "class C { set f(x: unknown) { const createElement = React.createElement; } }", true},
-		{"constructor", "class C { constructor() { const createElement = React.createElement; } }", true},
-		{"arrow", "const f = () => { const createElement = React.createElement; };", true},
-		{"expression", "const f = function() { const createElement = React.createElement; };", true},
-		{"static block", "class C { static { const createElement = React.createElement; } }", false},
-		{"nested default arrow", "function f(x = () => { const createElement = React.createElement; }) {}", true},
-		{"parameter header", "function f({createElement} = React) {}", false},
-		{"top level arrow initializer", "const createElement = () => React.createElement;", false},
+		"module":              {"const createElement = React.createElement;", true},
+		"required":            {"const createElement = require(\"react\").createElement;", true},
+		"required elsewhere":  {"const createElement = require(\"preact\").createElement;", false},
+		"imported":            {"import { createElement } from \"react\";", true},
+		"imported elsewhere":  {"import { createElement } from \"preact\";", false},
+		"destructured":        {"const { createElement } = React;", true},
+		"block var":           {"if (true) { var createElement = React.createElement; }", true},
+		"namespace":           {"namespace Shared { export const createElement = React.createElement; }", true},
+		"function":            {"function f(): void { const createElement = React.createElement; }", true},
+		"arrow":               {"const f = () => { const createElement = React.createElement; };", true},
+		"static block":        {"class C { static { const createElement = React.createElement; } }", true},
+		"parameter":           {"function f({ createElement } = React) {}", false},
+		"arrow that reads it": {"const createElement = () => React.createElement;", false},
 	} {
-		test.Run(tc.name, func(test *testing.T) {
+		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			home := pragmaParse(test, "/home.ts", "export {};")
-			file := pragmaParse(test, "/foreign.ts", tc.text)
 			var target *ast.Node
-			var walk func(*ast.Node)
-			walk = func(node *ast.Node) {
-				if (node.Kind == ast.KindVariableDeclaration || node.Kind == ast.KindBindingElement) &&
-					node.Name() != nil &&
-					node.Name().Kind == ast.KindIdentifier &&
-					node.Name().Text() == "createElement" {
-					target = node
-				}
-				node.ForEachChild(func(child *ast.Node) bool { walk(child); return false })
-			}
-			walk(file.AsNode())
-			if target == nil {
-				test.Fatal("fixture has no target declaration")
-			}
-
-			reader := pragmaBindingReader{home: home, coverage: map[*ast.Node]pragmaCoverage{}}
-			panicked := false
-			func() {
-				defer func() {
-					if recover() != nil {
-						panicked = true
+			var walk func(node *ast.Node) bool
+			walk = func(node *ast.Node) bool {
+				switch node.Kind {
+				case ast.KindVariableDeclaration, ast.KindBindingElement, ast.KindImportSpecifier:
+					if node.Name().Kind == ast.KindIdentifier && node.Name().Text() == "createElement" {
+						target = node
 					}
-				}()
-				reader.declaration(target)
-			}()
-			if panicked != tc.inside {
-				test.Errorf("foreign panic %v, want %v", panicked, tc.inside)
+				}
+				return node.ForEachChild(walk)
 			}
-			// The same syntax in the home file remains legal, including local function bindings.
-			reader.home = file
-			if !reader.declaration(target) &&
-				tc.name != "top level arrow initializer" &&
-				tc.name != "parameter header" {
-				test.Error("own-file pragma finding dropped")
+			walk(pragmaParse(test, "/library.ts", row.text).AsNode())
+			if target == nil {
+				test.Fatal("the fixture declares no createElement")
+			}
+			if fromReact := declaresReactPragma(target); fromReact != row.fromReact {
+				test.Errorf("taken as React's: %v, want %v", fromReact, row.fromReact)
 			}
 		})
 	}

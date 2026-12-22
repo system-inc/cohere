@@ -871,7 +871,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				//
 				// Type-aware rules replay only while their fingerprint is unchanged too, so an importer of an
 				// edited file replays its pure rules and runs its type-aware ones again. Shape-keyed rules are
-				// keyed on the shape fingerprint, which an edit inside an imported body does not move.
+				// keyed on the shape fingerprint, which a plain comment in an imported file does not move.
 				//
 				// Design-system rules replay while every path the design system read last time still holds and the
 				// entry was produced under that design system. See DesignSystemKey.

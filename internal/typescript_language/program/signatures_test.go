@@ -89,25 +89,25 @@ func signatureFixture(test *testing.T) *signatureTree {
 	)
 }
 
-// A body edit is the case the whole table exists for: the edited file's own fingerprint moves, and its
+// A comment edit is the case the whole table exists for: the edited file's own fingerprint moves, and its
 // importer's does not, where the content fingerprint moves both.
-func TestABodyEditLeavesItsImportersSignatureFingerprintAlone(test *testing.T) {
+func TestACommentEditLeavesItsImportersSignatureFingerprintAlone(test *testing.T) {
 	test.Parallel()
 	tree := signatureFixture(test)
 	before := tree.state(nil)
 	tree.write(map[string]string{
-		"b.ts": strings.Replace(signatureFixtureB, "return shape.width;", "return shape.width * 1;", 1),
+		"b.ts": strings.Replace(signatureFixtureB, "return shape.width;", "// a note\n  return shape.width;", 1),
 	})
 	after := tree.state(before.signatures)
 
 	if after.signature(test, "b.ts") != before.signature(test, "b.ts") {
-		test.Fatal("a body edit changed the file's signature, so the fixture is not testing a body edit")
+		test.Fatal("a comment changed the file's signature, so the fixture is not testing a comment edit")
 	}
 	if after.computed != 1 {
 		test.Errorf("computed %d signatures, want exactly the edited file: the rest must carry forward", after.computed)
 	}
 	if after.bySignature["a.ts"] != before.bySignature["a.ts"] {
-		test.Error("the importer's signature fingerprint moved on a body edit, so nothing was gained")
+		test.Error("the importer's signature fingerprint moved on a comment edit, so nothing was gained")
 	}
 	if after.bySignature["b.ts"] == before.bySignature["b.ts"] {
 		test.Error("the edited file's own fingerprint did not move, so its own findings would replay stale")
@@ -198,21 +198,20 @@ func TestAnAsyncOnlyEditReachesImportersThroughTheSyntaxHalf(test *testing.T) {
 	}
 }
 
-// What stays invisible is a body's own text: an edit inside one moves neither half.
-func TestAnEditInsideABodyMovesNeitherHalf(test *testing.T) {
+// A body is in the syntax half, since what an importer can see of one has no list that holds (#qbqfw0w): the
+// signature stays, and the importer's fingerprint moves.
+func TestAnEditInsideABodyReachesImportersThroughTheSyntaxHalf(test *testing.T) {
 	test.Parallel()
 	tree := signatureFixture(test)
 	before := tree.state(nil)
 	tree.write(map[string]string{"b.ts": strings.Replace(signatureFixtureB, "  return 1;", "  return 1 + 0;", 1)})
 	after := tree.state(before.signatures)
 
-	for name, entry := range after.signatures {
-		if filepath.Base(name) == "b.ts" && entry.Syntax != before.signatures[name].Syntax {
-			test.Error("an edit inside a body changed the syntax half")
-		}
+	if after.signature(test, "b.ts") != before.signature(test, "b.ts") {
+		test.Fatal("the declaration output saw a body edit, so this fixture no longer isolates the syntax half")
 	}
-	if after.bySignature["a.ts"] != before.bySignature["a.ts"] {
-		test.Error("an edit inside a body reached the importer")
+	if after.bySignature["a.ts"] == before.bySignature["a.ts"] {
+		test.Error("an edit inside a body did not reach the importer")
 	}
 }
 

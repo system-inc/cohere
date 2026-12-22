@@ -275,14 +275,15 @@ type Rule[Options any] struct {
 
 	// TypeReach declares what a type-aware rule can see of the files its file imports, and so what its
 	// cached findings are keyed on. Contents, the default, keys them on the bytes of every file in the
-	// import closure. Shapes keys them on each imported file's shape: its declaration output and its text
-	// with function bodies cut out (program.SignatureEntry), so an edit inside a body of a file imported
-	// by half the tree re-runs this rule on that one file rather than on half the tree.
+	// import closure. Shapes keys them on each imported file's shape: all its text but its plain comments and
+	// spacing (program.SignatureEntry), so a comment in a file imported by half the tree re-runs this rule on
+	// that one file rather than on half the tree.
 	//
-	// Shapes is a claim that the rule never reads into an imported function's body, which a shape does
+	// Shapes is a claim that the rule never reads an imported file's comments or raw text, which a shape does
 	// not cover. The claim is checked rather than trusted: a scan of every rule and the helpers it
-	// reaches refuses Shapes on any rule that can reach both an imported declaration and a body
-	// (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). Claiming wrongly replays a stale finding; not
+	// reaches refuses Shapes on any rule that can reach both an imported declaration and what is inside it, its
+	// text included (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads only an
+	// imported body's nodes too, which a shape does cover. Claiming wrongly replays a stale finding; not
 	// claiming costs a re-run.
 	TypeReach TypeReach
 

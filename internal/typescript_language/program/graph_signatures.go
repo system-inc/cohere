@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,18 +15,17 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/incremental"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/zeebo/xxh3"
 )
 
 // Export signatures: what an importer can see of a file through types.
 //
-// A file's signature is the hash of its declaration output, the .d.ts the compiler would write for it, and
-// of the diagnostics that output carries. An edit inside a function body leaves it unchanged; an edit to
-// an exported type, an inferred return type, or a JSDoc comment on an export changes it. It is the same
-// definition the compiler's own incremental builder uses to decide which importers to re-check, computed
-// the same way, so the two agree: measured on ahra 2026-10-02, 3,741 of 3,741 signatures computed here
-// equal the ones the compiler's buildinfo stores for the same bytes.
+// A file's signature is the hash of its declaration output, the .d.ts the compiler would write for it, and of the
+// diagnostics that output carries. A plain comment leaves it unchanged; an edit to an exported type, an inferred
+// return type, or a JSDoc comment on an export changes it. It is the same definition the compiler's own incremental
+// builder uses to decide which importers to re-check, computed the same way, so the two agree: measured on ahra
+// 2026-10-02, 3,741 of 3,741 signatures computed here equal the ones the compiler's buildinfo stores for the same
+// bytes.
 //
 // Computing one means emitting a file's declarations, which needs the checker. Every project file costs
 // about 500ms on ahra, so only files whose bytes changed since their signature was recorded are computed,
@@ -51,24 +49,29 @@ import (
 // whose return type was inferred to the same thing. A rule reaches that syntax through a symbol's
 // declarations, and 128 of 164 type-aware rules can reach a declaration, measured 2026-10-02.
 //
-// So a file's shape is its signature and its Syntax: the hash of its text with every function body cut
-// out. Modifiers, annotations, initializers, parameters, decorators, JSDoc and pragma comments outside
-// bodies are all in it, so a rule reading any of them off an imported declaration sees a change. What
-// neither half covers is a function body's own text, and only a rule that reads into an imported
-// function's body needs more than the shape. See SignatureFingerprints.
+// And anything the compiler reads out of a function's body while it answers about something outside it: a
+// type a body declares and hands out, which the declaration writes by its name alone, a variable the body
+// assigns, a `this` in it, and more ways than a list has yet held (#qbqfw0w).
 //
-// Whitespace and plain comments are not in it. A rule can reach a plain comment in another file only by
-// reading that file's text, which the guard counts as reading into a body (TestRulesClaimShapesOnlyWhere
-// TheScanAllowsIt), and positions were never in the shape, since a body edit moves every declaration below
-// it. Keeping them made a comment appended to a file look like an export edit, and every type-aware rule
-// ran again on every importer (#zqsdzbq, found by @system_cohere).
+// So a file's shape is its signature and its Syntax: the hash of all its text but the whitespace and plain comments
+// between tokens. Function bodies are in it whole, along with modifiers, annotations, initializers, parameters,
+// decorators, JSDoc and pragma comments, so a rule reading any of them off an imported declaration sees a change.
+// Leaving out the bodies nothing outside can read would save 465 file checks of 88,959, over 60 commits of each of
+// two large applications, and every rule tried for which bodies those are let a stale answer through. See
+// SignatureFingerprints.
+//
+// Whitespace and plain comments are not in it. A rule can reach a plain comment in another file only by reading that
+// file's text, which the guard counts as reading into a body (TestRulesClaimShapesOnlyWhereTheScanAllowsIt), and
+// positions are not in it either, since a comment moves every declaration below it and leaves their order. Keeping
+// them made a comment appended to a file look like an export edit, and every type-aware rule ran again on every
+// importer (#zqsdzbq, found by @system_cohere).
 
 // SignatureEntry is one file's recorded shape, with the version of the bytes it was computed from.
 type SignatureEntry struct {
 	Version   string
 	Signature string
 
-	// Syntax is the hash of the file's text with its function bodies elided. Computed from the parse
+	// Syntax is the hash of the file's text without its plain comments and spacing. Computed from the parse
 	// alone, so it costs no checker and is filled in for any entry that lacks it, a seeded one included.
 	Syntax string
 
@@ -83,9 +86,10 @@ func FileVersion(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// syntaxDefinition prefixes every syntax elidedBodiesVersion computes, and moves when what it covers does.
+// syntaxDefinition prefixes every syntax syntaxVersion computes, and moves when what it covers does.
+// 3: function bodies are in it (#qbqfw0w).
 // 2: whitespace and plain comments outside bodies are left out.
-const syntaxDefinition = "syntax2:"
+const syntaxDefinition = "syntax3:"
 
 // Signatures returns every project file's signature, keyed by file name, and how many were computed rather
 // than carried forward from previous.
@@ -107,7 +111,7 @@ func (graph *Graph) Signatures(
 			// whose whole text is its shape, and stays.
 			if recorded.Syntax == "" ||
 				recorded.Syntax != recorded.Version && !strings.HasPrefix(recorded.Syntax, syntaxDefinition) {
-				recorded.Syntax = elidedBodiesVersion(sourceFile)
+				recorded.Syntax = syntaxVersion(sourceFile)
 			}
 			signatures[sourceFile.FileName().AsString()] = recorded
 			continue
@@ -154,7 +158,7 @@ func (graph *Graph) Signatures(
 			entry := SignatureEntry{
 				Version:   FileVersion(data.SourceFile.Text()),
 				Signature: signature,
-				Syntax:    elidedBodiesVersion(data.SourceFile),
+				Syntax:    syntaxVersion(data.SourceFile),
 			}
 			mutex.Lock()
 			signatures[data.SourceFile.FileName().AsString()] = entry
@@ -266,7 +270,7 @@ func (graph *Graph) graduateSignaturesUntil(
 						entry = &SignatureEntry{
 							Version:   FileVersion(data.SourceFile.Text()),
 							Signature: declarationSignature(data.SourceFile, text, data),
-							Syntax:    elidedBodiesVersion(data.SourceFile),
+							Syntax:    syntaxVersion(data.SourceFile),
 						}
 					}
 					return nil
@@ -333,69 +337,35 @@ func countContentKeyed(projectFiles []*ast.SourceFile, signatures map[string]Sig
 	return count
 }
 
-// elidedBodiesVersion is the version of a file's text with the body of every function, method, accessor,
-// constructor and arrow function cut out, outermost first, and with the whitespace and
-// plain comments between tokens left out. An edit inside a body, or to a plain comment or a blank line,
-// leaves it unchanged; an edit anywhere else changes it. Static blocks currently expose no Body() in
-// the compiler API, so their text is retained. rule.ElidedBodyRange preserves that exact definition.
+// syntaxVersion is the version of a file's text with the whitespace and plain comments between tokens left out. An
+// edit to either leaves it unchanged; an edit anywhere else changes it.
 //
 // Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs
 // from its full start to its first token, which the parser fixed, so a regular expression or a string
-// holding "//" cannot be mistaken for a comment. Trivia between tokens that start no node, before a closing
-// brace say, is kept, which can only make the shape move more often.
-func elidedBodiesVersion(sourceFile *ast.SourceFile) string {
+// holding "//" cannot be mistaken for a comment. Text between JSX tags has no trivia, its spaces and slashes being
+// what it says. Trivia between tokens that start no node, before a closing brace say, is kept, which can only make the
+// shape move more often.
+func syntaxVersion(sourceFile *ast.SourceFile) string {
 	text := sourceFile.Text()
-	type cut struct {
-		start, end  int
-		replacement string
-	}
-	var cuts []cut
-	triviaAt := map[int]bool{}
-	noteTrivia := func(position int) {
-		if triviaAt[position] {
-			return
-		}
-		triviaAt[position] = true
-		tokenStart := scanner.SkipTrivia(text, position)
-		if tokenStart <= position || tokenStart > len(text) {
-			return
-		}
-		cuts = append(cuts, cut{position, tokenStart, keptTrivia(text, position, tokenStart)})
-	}
+	var syntax strings.Builder
+	kept := 0
+	// Nodes are visited in the order of their text, and a node starts where the one it holds first does, so each
+	// stretch of trivia is met once here and every later node that starts with it finds it taken.
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		if start, end, elided := rule.ElidedBodyRange(node); elided {
-			noteTrivia(node.Pos())
-			cuts = append(cuts, cut{start, end, "{}"})
-			triviaAt[start] = true
-			node.ForEachChild(func(child *ast.Node) bool {
-				if child.End() <= start {
-					visit(child)
-				}
-				return false
-			})
-			return false
+		if start := node.Pos(); start >= kept && node.Kind != ast.KindJsxText {
+			if tokenStart := scanner.SkipTrivia(text, start); tokenStart > start && tokenStart <= len(text) {
+				syntax.WriteString(text[kept:start])
+				syntax.WriteString(keptTrivia(text, start, tokenStart))
+				kept = tokenStart
+			}
 		}
-		noteTrivia(node.Pos())
 		node.ForEachChild(visit)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
-
-	sort.Slice(cuts, func(first, second int) bool { return cuts[first].start < cuts[second].start })
-	var elided strings.Builder
-	kept := 0
-	for _, each := range cuts {
-		if each.start < kept {
-			// Inside a range already cut, which only a body can be: its trivia went with it.
-			continue
-		}
-		elided.WriteString(text[kept:each.start])
-		elided.WriteString(each.replacement)
-		kept = each.end
-	}
-	elided.WriteString(text[kept:])
-	return syntaxDefinition + FileVersion(elided.String())
+	syntax.WriteString(text[kept:])
+	return syntaxDefinition + FileVersion(syntax.String())
 }
 
 // keptTrivia is what a stretch of trivia contributes to the syntax: the comments a rule or the compiler can
@@ -456,17 +426,14 @@ func keptTrivia(text string, start int, end int) string {
 	return separator + comments.String()
 }
 
-// isReadableComment reports a comment something reads without scanning text: JSDoc, which the parser attaches
-// to declarations, and the pragmas and directives the compiler acts on.
+// isReadableComment reports a comment something may read without scanning text: JSDoc, which the parser attaches to
+// declarations, a `///` line, and any that holds an `@` or a `#`. Every directive and pragma of the compiler's is
+// written with one of those, and on any line of a block comment, wherever the comment starts: `/* a note`, then
+// ` * @jsx h */`, sets the file's JSX types. An `@` in an address keeps a comment that could go, which moves the shape
+// when it is edited and never hides a change.
 func isReadableComment(comment string) bool {
-	switch {
-	case strings.HasPrefix(comment, "/**") && comment != "/**/":
-		return true
-	case strings.HasPrefix(comment, "///"):
-		return true
-	}
-	rest := strings.TrimLeft(strings.TrimPrefix(strings.TrimPrefix(comment, "//"), "/*"), " \t*")
-	return strings.HasPrefix(rest, "@") || strings.HasPrefix(rest, "#")
+	return strings.HasPrefix(comment, "/**") && comment != "/**/" || strings.HasPrefix(comment, "///") ||
+		strings.ContainsAny(comment, "@#")
 }
 
 // SeedSignatures returns previous with an entry added for every project file it lacks, taken from the
@@ -565,8 +532,8 @@ func writeSignatureDiagnostic(diagnostic *ast.Diagnostic, sourceFile *ast.Source
 
 // SignatureFingerprints gives each project file a hash of everything its types can depend on, like
 // TypeFingerprints, except that what it hashes of every other file in its import closure is that file's
-// signature rather than its bytes. A body edit to a file imported by half the tree changes its own
-// fingerprint and nobody else's.
+// shape rather than its bytes. A comment in a file imported by half the tree changes its own fingerprint and
+// nobody else's.
 //
 // The file's own bytes are still in its fingerprint, all of them: a rule reads its own file's syntax.
 // The files of TypeFingerprints' global component are hashed bytes and all, since a global declaration changes
