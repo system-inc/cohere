@@ -113,6 +113,8 @@ func TestAGoSuggestionIsSaidUnderItsFindingAndReplayed(test *testing.T) {
 	fixture := newGoReplayFixture(test)
 	fixture.driverBinary = true
 	fixture.write("same.go", suggestionGoSource)
+	// The fixture's own is in the host's build on Linux, with a finding this test doesn't ask about.
+	fixture.write("only_linux.go", "package replay\n")
 
 	computed := fixture.run(false, "--no-fix", "--host-build-only")
 	want := []string{"cohere-go/printf ", "cohere-go/assign ", offersRemoval}
