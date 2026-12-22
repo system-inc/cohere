@@ -72,6 +72,10 @@ func runRedOutcomes(due []dueWholeTreeReader, why string) []wholeTreeOutcome {
 	return outcomes
 }
 
+// wholeTreeStoppedWhy is why a run a red elsewhere stopped is red (wholeTreeEnds.stopped): it never passed, and it is
+// no failure of its own.
+const wholeTreeStoppedWhy = "stopped at the run's first red before it ended, so it is unproven, no failure of its own"
+
 // dueOutcome is each's outcome once its run was proven: red when its test failed, naming failures, when its proof
 // refused anything (refusals), or when it proved nothing of what it read (unproven), each said; passed otherwise.
 func dueOutcome(each dueWholeTreeReader, refusals []string, failed bool, unproven []string,

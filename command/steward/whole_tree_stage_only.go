@@ -121,14 +121,14 @@ func (stage *wholeTreeStage) wholeTreeOnlyScript(script string, due []dueWholeTr
 
 // runWholeTreeOnly runs due, the readers plan found due, alone: script set for that run (wholeTreeOnlyScript), handed
 // the merge, its TypeScript pin, pin, where the merge holds TypeScript, typeScript, and no race token or package, in
-// environment, what it prints of its own going to errorStream. testWork is the tests' work folder the script's
-// testWork line names, which it empties first and reads each go test's test log from once the run ends. It hands back
-// what provePlain and proveRaces hold each due run to (wholeTreeRunsRead): the plain run's logs and the -race run's by
-// import path, the readers whose test failed in each, each gated reader's keyed run and each run go replayed; and the
-// run's verdict (readWholeTreeOnlyRun), whose failures it says. A run that gave no verdict, or whose logs or output
-// couldn't be read whole, is an error, since nothing it ran is then proven. Behind an exec prefix the script is handed
-// test-exec's end (testExecHanded), and a prefix with no end to hand is an error before anything runs. The copied
-// tree is the caller's to hold still while it runs (holdTreeStill).
+// environment, what it prints of its own going to errorStream. testWork is the tests' work folder the script's testWork
+// line names, which it empties first and reads each go test's test log from once the run ends. It hands back what
+// provePlain and proveRaces hold each due run to (wholeTreeRunsRead): the plain run's logs and the -race run's by
+// import path, the readers whose test failed in each, each gated reader's keyed run, each run go replayed and how each
+// one ended; and the run's verdict (readWholeTreeOnlyRun), whose failures it says. A run that gave no verdict, or whose
+// logs or output couldn't be read whole, is an error, since nothing it ran is then proven. Behind an exec prefix the
+// script is handed test-exec's end (testExecHanded), and a prefix with no end to hand is an error before anything runs.
+// The copied tree is the caller's to hold still while it runs (holdTreeStill).
 func (stage *wholeTreeStage) runWholeTreeOnly(script string, pin string, typeScript string, testWork string,
 	due []dueWholeTreeReader, environment []string, errorStream *bufio.Writer) (wholeTreeRunsRead, boxVerdict, error) {
 	lined, scriptError := stage.wholeTreeOnlyScript(script, due)
@@ -174,7 +174,7 @@ func (stage *wholeTreeStage) runWholeTreeOnly(script string, pin string, typeScr
 			"readers that ran can't be proven: %w", readError)
 	}
 	runs := wholeTreeRunsRead{reads: logs, raceReads: raceLogs, failed: verdict.packagesFailed, gated: gated,
-		replays: wholeTreeGoReplaysOf(tests.parts)}
+		replays: wholeTreeGoReplaysOf(tests.parts), ends: wholeTreeEndsOf(tests.parts, verdict)}
 	if verdict.race != nil {
 		runs.raceFailed = verdict.race.packagesFailed
 	}

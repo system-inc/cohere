@@ -15,6 +15,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // wholeTreeStep is the replay store's step a keyed reader's pass is filed under, one folder for every reader.
@@ -960,6 +961,9 @@ func firstLine(text string) string {
 // that reads nothing of it lists a reader that isn't one. It keeps its pass only when each gated test passed by name in
 // its keyed run (gatedTestsUnpassed), and each that didn't is refused. A reader due for its -race run is held to its
 // -race key by the -race parts' log, and its pass kept only if its -race test passed.
+//
+// A run a red elsewhere stopped (wholeTreeEnds.stopped) proves nothing and refuses nothing, since the red is the job's
+// one failure: its reader is said and keeps no pass.
 func (stage *wholeTreeStage) provePlain(due []dueWholeTreeReader, runs wholeTreeRunsRead) ([]string, error) {
 	listing, listError := readTreeListing(stage.tree, "HEAD")
 	if listError != nil {
@@ -969,6 +973,10 @@ func (stage *wholeTreeStage) provePlain(due []dueWholeTreeReader, runs wholeTree
 	refusals := []string{}
 	for _, each := range due {
 		if each.race {
+			continue
+		}
+		if runs.ends.stopped(each) {
+			stage.sayStopped(each)
 			continue
 		}
 		log, failed := runs.reads[each.importPath], slices.Contains(runs.failed, each.importPath)
@@ -982,7 +990,7 @@ func (stage *wholeTreeStage) provePlain(due []dueWholeTreeReader, runs wholeTree
 				failed = true
 			}
 		}
-		reasons, proveError := stage.proveDueReader(listing, each, log, failed, runs.replays)
+		reasons, proveError := stage.proveDueReader(listing, each, log, failed, runs)
 		if proveError != nil {
 			return nil, proveError
 		}
@@ -1002,14 +1010,24 @@ func (stage *wholeTreeStage) proveRaces(due []dueWholeTreeReader, runs wholeTree
 		if !each.race {
 			continue
 		}
+		if runs.ends.stopped(each) {
+			stage.sayStopped(each)
+			continue
+		}
 		reasons, proveError := stage.proveDueReader(listing, each, runs.raceReads[each.importPath],
-			slices.Contains(runs.raceFailed, each.importPath), runs.replays)
+			slices.Contains(runs.raceFailed, each.importPath), runs)
 		if proveError != nil {
 			return nil, proveError
 		}
 		refusals = append(refusals, reasons...)
 	}
 	return refusals, nil
+}
+
+// sayStopped says on the account that a red stopped each's run, so no pass of it is kept.
+func (stage *wholeTreeStage) sayStopped(each dueWholeTreeReader) {
+	stage.say("whole tree %s%s was stopped at the run's first red, so no pass of it is kept", each.reader.Directory,
+		raceSaid(each.race))
 }
 
 // refusalsError is the error a job's refusals make, nil when there are none.
@@ -1024,17 +1042,25 @@ func refusalsError(refusals []string) error {
 // proveDueReader holds log, a due reader's test log, to its key: the reads outside what the key vouches for, each as a
 // refusal, and an error when what a proof reads of the tree can't be. A log read whole and clean of a test that
 // passed keeps the reader's pass for the job's end (keepWholeTreePasses). An empty log keeps none, and is held apart
-// (unloggedRefusal, by replays): unless a pass kept of the same binary proves the result go replayed, it refuses the
-// job once the tests' verdict is green (wholeTreeUnprovenError).
+// (unloggedRefusal, by runs' replays): unless a pass kept of the same binary proves the result go replayed, it refuses
+// the job once the tests' verdict is green (wholeTreeUnprovenError).
+//
+// A run that failed leaves its log whole, where one that passed may have trimmed it to the lines go reads back
+// (test_log.Trim), so its log is held to the key as that trim would have left it (test_log.KeptLines). Otherwise a
+// reader with one failing test is refused as well for each read outside its module that its passing run never shows.
 func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeTreeReader, log []string,
-	failed bool, replays wholeTreeReplays) ([]string, error) {
+	failed bool, runs wholeTreeRunsRead) ([]string, error) {
 	if len(log) == 0 {
 		stage.say("whole tree %s%s left no test log, so no pass of it is kept", each.reader.Directory,
 			raceSaid(each.race))
-		if refusal := stage.unloggedRefusal(each, replays); refusal != "" {
+		if refusal := stage.unloggedRefusal(each, runs.replays); refusal != "" {
 			stage.unproven = append(stage.unproven, refusal)
 		}
 		return nil, nil
+	}
+	judged := log
+	if runs.ends.of(each) == "fail" {
+		judged = test_log.KeptLines(log, stage.readerDirectory(each.reader))
 	}
 	binary := stage.keyedBinaryOf(each.reader, each.race)
 	allowed := wholeTreeOutside{temporary: binary + wholeTreeTemporaryName, binary: binary}
@@ -1070,7 +1096,7 @@ func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeT
 			wholeTreeVerdictsPendingName, each.binary
 		stage.sayVerdictCounts(each)
 	}
-	outside := wholeTreeReadsOutside(stage.tree, listing, each.reader, allowed, log)
+	outside := wholeTreeReadsOutside(stage.tree, listing, each.reader, allowed, judged)
 	refusals := []string{}
 	for _, read := range outside {
 		refusals = append(refusals, each.reader.Directory+raceSaid(each.race)+

@@ -71,6 +71,40 @@ func TestTheKeptLinesAreTheOnesGoReadsBack(test *testing.T) {
 	}
 }
 
+// KeptLines keeps of a failed run's lines what Trim keeps of a passed run's log, against the module of the package's
+// directory: it drops an open and a stat outside the module, and keeps the header, a variable read, a relative path and
+// a path in the module. A package in no module keeps every line, as Trim leaves its log whole.
+func TestAFailedRunsKeptLinesAreTheOnesATrimLeaves(test *testing.T) {
+	test.Parallel()
+	temporary := resolvedTemporaryDirectory(test)
+	root := filepath.Join(temporary, "module")
+	directory := filepath.Join(root, "package")
+	if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	lines := []string{
+		"# test log",
+		"getenv HOME",
+		"stat " + filepath.Join(temporary, "home", "go"),
+		"open ../data.txt",
+		"open " + filepath.Join(root, "data.txt"),
+		"open " + filepath.Join(temporary, "outside.txt"),
+	}
+	if kept := KeptLines(lines, directory); strings.Join(kept, "\n") != strings.Join(lines, "\n") {
+		test.Errorf("in no module the kept lines are %q, want every one of %q", kept, lines)
+	}
+	if writeError := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/module\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	log := strings.Join(lines, "\n") + "\n"
+	trimmed := string(keptLines([]byte(log), root))
+	kept := KeptLines(lines, directory)
+	if strings.Join(kept, "\n")+"\n" != trimmed || len(kept) != 4 {
+		test.Errorf("the kept lines are %q, want the 4 a trim of the log leaves:\n%s", kept, trimmed)
+	}
+}
+
 // resolvedTemporaryDirectory is a temporary directory of the test's own with its symbolic links followed, so the only
 // links under it are the ones the test makes.
 func resolvedTemporaryDirectory(test *testing.T) string {
