@@ -81,6 +81,30 @@ type Census struct {
 	// Assembly are the `.s` files beside them, judged by the same ignore rules and kept apart, since gofmt, the parser
 	// and the type checker read a Go file and never one of these.
 	Assembly AssemblyCensus
+
+	// walks are the modules as they were walked, in the workspace's order, which LeftOut judges any path by.
+	walks []*moduleWalk
+}
+
+// LeftOut is why the file at path is not ours, in an Exclusion's words, and false when nothing leaves it out, whether
+// or not the census counts it: a C header or source beside a package's Go files is one the census passes over, and git,
+// the settings and a repository of its own leave it out as they would a Go file. A path below no module, or in a
+// directory go's walk never enters, is judged by nothing. The census judged its own files by the same call as it took
+// them.
+func (census Census) LeftOut(path string) (string, bool) {
+	var deepest *moduleWalk
+	for _, walk := range census.walks {
+		if strings.HasPrefix(path, walk.directory+string(filepath.Separator)) &&
+			(deepest == nil || len(walk.directory) > len(deepest.directory)) {
+			deepest = walk
+		}
+	}
+	if deepest == nil {
+		return "", false
+	}
+	// Ignored: a path that can't be placed in its repository is one nothing judged, which is what false says.
+	left, judged, _ := deepest.judge(deepest.walked+strings.TrimPrefix(path, deepest.directory), path)
+	return left.reason, judged && left.reason != ""
 }
 
 // OursWithAssembly are the Go files and the assembly that are ours, in order.
@@ -180,14 +204,9 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 			scopes = &repositoryScopes{root: rootMatcher, entered: map[string]*gitignore.Matcher{}}
 			repositories[repositoryRoot] = scopes
 		}
-		// The directories below the module that are repositories of their own, whose files are excluded unjudged:
-		// the ignore files of ours never govern them.
-		var ownRepositories []string
-		inOwnRepository := func(walkedPath string) bool {
-			return slices.ContainsFunc(ownRepositories, func(repository string) bool {
-				return strings.HasPrefix(walkedPath, repository+string(filepath.Separator))
-			})
-		}
+		walk := &moduleWalk{directory: moduleDirectory, walked: walked, repositoryRoot: repositoryRoot, scopes: scopes,
+			ignores: ignores}
+		census.walks = append(census.walks, walk)
 		walkError := filepath.WalkDir(walked, func(walkedPath string, entry fs.DirEntry, pathError error) error {
 			if pathError != nil {
 				return pathError
@@ -206,11 +225,11 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 					case go_directories.NotPartOfModule:
 						return filepath.SkipDir
 					case go_directories.RepositoryOfItsOwn:
-						ownRepositories = append(ownRepositories, walkedPath)
+						walk.ownRepositories = append(walk.ownRepositories, walkedPath)
 						return nil
 					}
 				}
-				if scopes == nil || inOwnRepository(walkedPath) {
+				if scopes == nil || walk.inOwnRepository(walkedPath) {
 					return nil
 				}
 				return enterScope(scopes.root, scopes.entered, repositoryRoot, walkedPath)
@@ -223,35 +242,29 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 				return nil
 			}
 			*files = append(*files, visited)
-			if inOwnRepository(walkedPath) {
-				*excluded = append(*excluded, Exclusion{File: visited, Reason: InRepositoryOfItsOwn})
-				return nil
+			left, judged, judgeError := walk.judge(walkedPath, visited)
+			if judgeError != nil {
+				return judgeError
 			}
-			if scopes != nil {
-				relative, relativeError := repositoryRelative(repositoryRoot, walkedPath)
-				if relativeError != nil {
-					return relativeError
-				}
-				scope, entered := scopes.entered[parentOf(relative)]
-				if !entered {
-					// Invariant: WalkDir visits a directory before its files, and every visit enters it.
-					panic(fmt.Sprintf("project: %s was reached before its directory was entered", visited))
-				}
-				if ignored, source := scope.Ignored(relative, false); ignored {
-					decided, sourceError := sourceFromRoot(resolvedRoot, repositoryRoot, source)
-					if sourceError != nil {
-						return sourceError
-					}
-					*excluded = append(*excluded, Exclusion{File: visited, Reason: IgnoredByGit, Source: decided})
-					return nil
-				}
+			if !judged {
+				// Invariant: WalkDir visits a directory before its files, and every visit enters it.
+				panic(fmt.Sprintf("project: %s was reached before its directory was entered", visited))
 			}
-			if entry, ignored := ignores.Matching(visited, false); ignored {
-				*excluded = append(*excluded, Exclusion{File: visited, Reason: IgnoredReason(entry.Kind),
-					Source: ignoreSource(workspace.Root, cmp.Or(entry.File, ignores.File), entry.Pattern)})
-				return nil
+			switch left.reason {
+			case "":
+				*ours = append(*ours, visited)
+			case InRepositoryOfItsOwn:
+				*excluded = append(*excluded, Exclusion{File: visited, Reason: left.reason})
+			case IgnoredByGit:
+				decided, sourceError := sourceFromRoot(resolvedRoot, repositoryRoot, left.gitRule)
+				if sourceError != nil {
+					return sourceError
+				}
+				*excluded = append(*excluded, Exclusion{File: visited, Reason: left.reason, Source: decided})
+			default:
+				*excluded = append(*excluded, Exclusion{File: visited, Reason: left.reason,
+					Source: ignoreSource(workspace.Root, cmp.Or(left.entry.File, ignores.File), left.entry.Pattern)})
 			}
-			*ours = append(*ours, visited)
 			return nil
 		})
 		if walkError != nil {

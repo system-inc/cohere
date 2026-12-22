@@ -3,6 +3,8 @@ package driver
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -265,7 +267,8 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 // TestARenamingGoRunIsNeverRecorded: the stream cohere-go writes for a run that renamed across files, read from the
 // child's own golden for that case, is accepted whole, and the run is declined for the record, since its fix phase
 // rewrote the tree it read. A rename writes after the load, so the guard must hold for the files it wrote too, which
-// the fix record counts with the formatter's.
+// the fix record counts with the formatter's. The golden leaves out the account of the findings every such run writes,
+// whose counts move with the cache, so the stream is given one that printed what its lint record counts.
 // Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary.
 func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 	restorePackageStateAfter(test)
@@ -283,8 +286,21 @@ func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 		"",
 		time.Now(),
 	)
-	for line := range strings.Lines(string(contents)) {
-		if acceptError := run.accept([]byte(strings.TrimSuffix(line, "\n"))); acceptError != nil {
+	lines := strings.Split(strings.TrimSuffix(string(contents), "\n"), "\n")
+	var lint struct {
+		Findings int `json:"findings"`
+	}
+	lintLine := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, `{"kind":"lint"`) })
+	if lintLine < 0 {
+		test.Fatal("the golden stream holds no lint record")
+	}
+	if decodeError := json.Unmarshal([]byte(lines[lintLine]), &lint); decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	lines = goStreamExtended(test, lines, `{"kind":"lint"`, fmt.Sprintf(
+		`,"findingsAccount":{"made":%d,"taken":0,"printed":%d,"dropped":{}}`, lint.Findings, lint.Findings))
+	for _, line := range lines {
+		if acceptError := run.accept([]byte(line)); acceptError != nil {
 			test.Fatalf("the renaming run's stream was refused: %v", acceptError)
 		}
 	}

@@ -25,6 +25,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/build_intermediate_representation"
@@ -264,6 +265,11 @@ type Finding struct {
 	Message   string
 
 	Suggestions []Suggestion
+
+	// movedFrom is the file the rule reported the finding in, where newFinding placed it in another, and empty for any
+	// other finding: the run's account counts it in the one and out of the other (findings_account.Account.Moved). It
+	// is of the run that made the finding, so an entry holds the moves counted (storedAnalysis.Moved) and not this.
+	movedFrom string
 }
 
 // Suggestion is one repair an analyzer offered, which cohere-go offers and never applies.
@@ -308,6 +314,11 @@ type Result struct {
 	Crashes []Crash
 
 	RulesRun int
+
+	// Account is what came of every finding the run's rules made or took from the host's run, up to Findings, which are
+	// what it doesn't say was dropped (#p34jyy2). It's this run's alone, so a caller that runs again over a reload, or
+	// that stopped the run, drops it with the findings it counted, and only the run that stands is ever counted.
+	Account *findings_account.Account
 
 	// FilesWalked is the distinct Go and assembly files of the analyzed packages, the files the rules were given, those
 	// Options.Counted keeps.
@@ -663,6 +674,8 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		gathering[index] = gatheredPackage{restored: session.restoredOf(analyzedPackage),
 			reads: options.Reads[analyzedPackage]}
 	}
+	account := madeFindings(analyzers, ruleOf, analyzed, gathering, rootsOf, session, files)
+	result.Account = account
 	// found is each analyzer's findings on each package, by the analyzer's index in analyzers and the package's in
 	// analyzed, nil where it crashed, all of them gathered before any is kept, so the findings kept and the set they
 	// are deduplicated in are allocated once at their whole size.
@@ -676,7 +689,15 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 			gathered := &gathering[packageIndex]
 			var packageFound []Finding
 			if gathered.restored != nil {
-				packageFound = gathered.restored.analyses[analyzer].findings
+				// An entry short of a rule the run asks is a miss before it reaches here (dropShortHits). One that
+				// reached here all the same holds neither the rule's findings nor how many it made, so it would read as
+				// a rule that found nothing, and as an account that adds up.
+				held, isHeld := gathered.restored.analyses[analyzer]
+				if !isHeld {
+					return nil, fmt.Errorf("reading the analysis of %s: the entry it was restored from holds none of "+
+						"analyzer %s", analyzedPackage.ID, analyzer.Name)
+				}
+				packageFound = held.findings
 			} else {
 				action := rootsOf[analyzerIndex][packageIndex]
 				if action == nil {
@@ -692,6 +713,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 					if !slices.Contains(result.CrashedRules, analyzerRule.Name) {
 						result.CrashedRules = append(result.CrashedRules, analyzerRule.Name)
 					}
+					crashedFindings(account, analyzerRule.Name, action.Tally())
 					continue
 				}
 				placed, placeError := actionFindings(analyzerRule, action, placing)
@@ -700,6 +722,12 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 						analyzedPackage.ID, placeError)
 				}
 				packageFound = placed
+				for file, count := range action.Tally().Replaced {
+					account.Dropped(findings_account.ReplacedByHost, analyzerRule.Name, file, count)
+				}
+				for _, move := range storedMovesOf(packageFound) {
+					account.Moved(analyzerRule.Name, move.From, move.To, move.Count)
+				}
 			}
 			if gathered.reads != nil && len(packageFound) > 0 {
 				gathered.markForeignFindings(analyzedPackage, packageFound, known)
@@ -718,15 +746,22 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 			for _, finding := range packageFound {
 				key := findingKey{finding.Rule, finding.File, finding.Line, finding.Column, finding.Message}
 				if seenFindings[key] {
+					account.Dropped(findings_account.Duplicate, finding.Rule, finding.File, 1)
 					continue
 				}
 				seenFindings[key] = true
 				if translations[finding.File] || analyzerRule.Origin == rule.OriginOwn && generated[finding.File] {
 					result.WithheldAsGenerated[finding.Rule]++
+					withheldAs := findings_account.Generated
+					if translations[finding.File] {
+						withheldAs = findings_account.WrittenByCgo
+					}
+					account.Dropped(withheldAs, finding.Rule, finding.File, 1)
 					continue
 				}
 				if analyzerRule.Origin == rule.OriginOwn && copies[finding.File] {
 					result.WithheldAsCopied[finding.Rule]++
+					account.Dropped(findings_account.Copied, finding.Rule, finding.File, 1)
 					continue
 				}
 				result.Findings = append(result.Findings, finding)
@@ -984,7 +1019,8 @@ func abandoned(abandon <-chan struct{}) bool {
 // every rule its dispatcher starts (followsStanding), and Run's adds its Options.StandingFollowers (followerOf).
 // FolderPackage hands each pass on an external test package whether the package it tests has files in the build, once
 // Run sets FolderPackages (#zmryat5). Target hands each pass the platform of the build it is of, once Run sets
-// Platform.
+// Platform. Reported has every finding a pass is given counted as its rule reports it, and hands each pass the tallies
+// (#p34jyy2).
 func DispatchOptions() *checker.Options {
 	return &checker.Options{
 		Dependents:      rule.Dependents,
@@ -1002,6 +1038,7 @@ func DispatchOptions() *checker.Options {
 		FollowsStanding: followsStanding,
 		FolderPackage:   rule.FolderPackage,
 		Target:          rule.Target,
+		Reported:        rule.Reported,
 	}
 }
 
@@ -1067,6 +1104,11 @@ func newFinding(
 		Message:   diagnostic.Message,
 		EndLine:   end.Line,
 		EndColumn: end.Column,
+	}
+	// Read from the file set and never from placing, so a finding placed in the wrong file does not say it belongs
+	// there.
+	if reportedIn := rule.FileOf(fileSet, diagnostic.Pos); reportedIn != found.File {
+		found.movedFrom = reportedIn
 	}
 	if _, isTranslation := cgo_translation.OriginalOf(fileSet.File(diagnostic.Pos)); isTranslation {
 		return found, nil

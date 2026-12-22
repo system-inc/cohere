@@ -57,6 +57,85 @@ func TestTakeCensusListsWhatGoSeesAndExcludesWhatGitIgnores(test *testing.T) {
 	}
 }
 
+// The census says of any path why it's not ours, by the matchers it judged its own files by: of each file it left out,
+// what it said of it, of each it counted as ours, nothing, and of a C header, which it lists nowhere, what git, the
+// settings and a repository of its own would say of a Go file there. A path in a directory go never enters, or below no
+// module, is judged by nothing.
+func TestTheCensusSaysWhyAnyPathIsLeftOut(test *testing.T) {
+	test.Parallel()
+	built := readFixture(test)
+	covered, readError := ReadWorkspace(built.repository)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	census, censusError := TakeCensus(covered, settings_file.IgnoreScope{From: built.repository,
+		Entries: []settings_file.IgnoreEntry{{Pattern: "tools/*.h", Kind: settings_file.IgnoreKindThirdParty}}})
+	if censusError != nil {
+		test.Fatal(censusError)
+	}
+	for _, excluded := range census.Excluded {
+		if reason, isLeftOut := census.LeftOut(excluded.File); !isLeftOut || reason != excluded.Reason {
+			test.Errorf("%s is left out as %q, want %q as the census said", excluded.File, reason, excluded.Reason)
+		}
+	}
+	for _, file := range census.Ours {
+		if reason, isLeftOut := census.LeftOut(file); isLeftOut {
+			test.Errorf("%s is ours, and is left out as %q", file, reason)
+		}
+	}
+	for name, want := range map[string]string{
+		"build/generated.h":           IgnoredByGit,
+		"tools/tool.h":                IgnoredReason(settings_file.IgnoreKindThirdParty),
+		"main.h":                      "",
+		"inner/inner.h":               "",
+		"testdata/fixture/fixture.h":  "",
+		"../elsewhere/build/header.h": "",
+	} {
+		reason, isLeftOut := census.LeftOut(filepath.Join(built.repository, filepath.FromSlash(name)))
+		if reason != want || isLeftOut != (want != "") {
+			test.Errorf("%s is left out as %q, %t, want %q", name, reason, isLeftOut, want)
+		}
+	}
+}
+
+// A header below a directory that is a repository of its own is left out as a Go file there is, whatever the ignore
+// files of ours say, and one beside it is ours.
+func TestTheCensusLeavesOutAnyPathInARepositoryOfItsOwn(test *testing.T) {
+	test.Parallel()
+	root := resolvedTemporary(test)
+	if writeError := writeFiles(root, map[string]string{
+		"go.mod":           "module example.com/root\n\ngo 1.25\n",
+		".gitignore":       "*.h\n!main.h\n",
+		"main.go":          "package root\n",
+		"clone/.git/HEAD":  "ref: refs/heads/main\n",
+		"clone/clone.go":   "package clone\n",
+		"clone/clone.h":    "\n",
+		"beside/beside.go": "package beside\n",
+		"beside/ignored.h": "\n",
+	}); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if writeError := written_repository.Write(root); writeError != nil {
+		test.Fatal(writeError)
+	}
+	covered, readError := ReadWorkspace(root)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	census, censusError := TakeCensus(covered, settings_file.IgnoreScope{})
+	if censusError != nil {
+		test.Fatal(censusError)
+	}
+	for name, want := range map[string]string{
+		"clone/clone.go": InRepositoryOfItsOwn, "clone/clone.h": InRepositoryOfItsOwn, "main.h": "",
+		"beside/ignored.h": IgnoredByGit,
+	} {
+		if reason, _ := census.LeftOut(filepath.Join(root, filepath.FromSlash(name))); reason != want {
+			test.Errorf("%s is left out as %q, want %q", name, reason, want)
+		}
+	}
+}
+
 // Each directory go does not enter is a file the census must not count, so each is its own case: a census that
 // entered any one of them would count its file.
 func TestTakeCensusDoesNotEnterWhatGoDoesNot(test *testing.T) {

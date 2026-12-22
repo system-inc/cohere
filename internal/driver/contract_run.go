@@ -229,6 +229,10 @@ type contractLintRecord struct {
 	// cohere-swift sends neither, which decodes as nil and says nothing (#gqy2c8a).
 	WithheldAsGenerated map[string]int `json:"withheldAsGenerated"`
 	WithheldAsCopied    map[string]int `json:"withheldAsCopied"`
+	// FindingsAccount is what became of every finding cohere-go's rules made, additive within contract 3 (#p34jyy2).
+	// cohere-swift keeps none. Nil from a Go child is an account not given, which the run says and is never complete by
+	// (findingsNotAccountedFor).
+	FindingsAccount *contract.FindingsAccount `json:"findingsAccount"`
 	// OffReasons is why the settings turn each rule off, for each off cohere-go's settings explain, additive
 	// within contract 3 (#v11k0g2). Nil from a child that never explains its offs, cohere-swift's, so only an
 	// child that sends it can say a rule is off with no reason given.
@@ -397,6 +401,11 @@ type contractRun struct {
 	// censusMissed is each file the types record says the load reached and the census never counted
 	// (censusMissedTheLoad).
 	censusMissed []censusMissedFile
+
+	// linted is whether the lint phase ran, by its phase record, and findingsAccount the account of its findings the
+	// lint record gave, nil when it gave none (findingsNotAccountedFor).
+	linted          bool
+	findingsAccount *contract.FindingsAccount
 
 	// notWritten are the files the fix record names as not written, each reached through a link outside the root:
 	// already printed as notes, and a gap that makes the run incomplete.
@@ -1101,6 +1110,10 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 		)
 	}
 
+	if accountError := run.acceptFindingsAccount(record); accountError != nil {
+		return accountError
+	}
+
 	walkCost := fmt.Sprintf("in %s", round(time.Duration(record.ElapsedMilliseconds)*time.Millisecond))
 	if record.ReusedFrom != "" {
 		walkCost = fmt.Sprintf(
@@ -1403,6 +1416,9 @@ func (run *contractRun) acceptPhase(record *contractPhaseRecord) error {
 	if run.requested[name] && skippedAsNotRequested(phaseRecord{Outcome: outcome, Detail: record.Detail}) {
 		return fmt.Errorf("the %s phase was asked for, and the child skipped it as %q", name, record.Detail)
 	}
+	if name == phaseLint {
+		run.linted = outcome == outcomeRan || outcome == outcomeReused
+	}
 	run.nextPhase++
 	run.findingsInPhase = 0
 	run.report.record(name, outcome, time.Duration(record.ElapsedMilliseconds)*time.Millisecond, record.Detail)
@@ -1618,12 +1634,23 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	if missed := run.censusMissedTheLoad(); missed != "" && *record.Complete {
 		return fmt.Errorf("the summary calls the run complete, and %s", missed)
 	}
+	unaccounted := run.findingsNotAccountedFor()
+	// A child that gave an account that doesn't add up knows it fell short. One that gave none may not, so the run
+	// says it for the child, whatever the child calls itself, and fails (finish).
+	noAccount := unaccounted != "" && run.findingsAccount == nil
+	if unaccounted != "" && !noAccount && *record.Complete {
+		return fmt.Errorf("the summary calls the run complete, and its findings account has %s", unaccounted)
+	}
+	run.invocation.summary.Gaps.NoFindingsAccount = noAccount
+	if run.findingsAccount != nil {
+		run.invocation.summary.Gaps.FindingsUnaccounted = run.findingsAccount.Unaccounted
+	}
 	// The files nothing checked are named on the line whatever else fell short: a phase that did not run is a gap of
 	// its own, and with it alone the line read as if every file had reached the phases that did (#1hva1ya).
 	if !*record.Complete && namedGaps {
 		run.invocation.summary.Gaps.Unread = contractUncheckedFiles(run.filesWithoutRecord, len(run.unreadable))
 	}
-	if !*record.Complete && run.report.checkedEveryRequestedPhase() {
+	if (!*record.Complete || noAccount) && run.report.checkedEveryRequestedPhase() {
 		switch {
 		case uncheckedGaps:
 			run.report.incompleteBeyondPhases = "the notes above name the files nothing checked"
@@ -1632,6 +1659,8 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 		case run.censusMissedTheLoad() != "":
 			run.report.incompleteBeyondPhases = run.censusMissedTheLoad()
 			run.invocation.summary.Gaps.CensusMissed = run.censusMissed
+		case unaccounted != "":
+			run.report.incompleteBeyondPhases = unaccounted
 		default:
 			run.report.incompleteBeyondPhases = run.language.programName() +
 				" reported that it fell short without a record saying where"
@@ -1741,6 +1770,10 @@ func (run *contractRun) finish(childExit int, ended string) (int, error) {
 	// The child calls a run whose every file was excluded clean, since it found nothing; the driver fails it,
 	// since it checked nothing (#08cv2mp).
 	if *run.summary.ExitCode == 0 && run.invocation.summary.Gaps.nothingChecked() {
+		return 1, nil
+	}
+	// Nor does a child that gave no account of its findings know the driver fails the run for it (#p34jyy2).
+	if *run.summary.ExitCode == 0 && run.invocation.summary.Gaps.NoFindingsAccount {
 		return 1, nil
 	}
 	return *run.summary.ExitCode, nil
