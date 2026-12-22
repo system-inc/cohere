@@ -1,0 +1,227 @@
+package adamic
+
+import (
+	"slices"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
+)
+
+// flowReading is one worker's reading of files for the index: its checker and program, the accessor classes, the
+// names it gives types, and what the files take from installed packages, nil when no accessor class is a package's.
+type flowReading struct {
+	typeChecker *checker.Checker
+	program     rule.Program
+	classes     map[*ast.Node]bool
+	names       *flowTypeNames
+	handover    *packageHandover
+}
+
+// newFlowReading is a worker's reading with nothing read yet.
+func newFlowReading(typeChecker *checker.Checker, program rule.Program, classes map[*ast.Node]bool) *flowReading {
+	reading := &flowReading{
+		typeChecker: typeChecker,
+		program:     program,
+		classes:     classes,
+		names:       newFlowTypeNames(typeChecker, program),
+	}
+	for class := range classes {
+		if _, _, installed := rule.InstalledPackageOf(program, ast.GetSourceFileOfNode(class)); installed {
+			reading.handover = newPackageHandover(reading.names)
+			break
+		}
+	}
+	return reading
+}
+
+/*
+ * sitesOf is every site one file holds. A site whose slot names no type is no road, so its value is never asked
+ * about, unless it reads a name or a property, where a narrowing may show. A call's or a JSX element's signature is
+ * resolved before any of its arguments is asked about, as the checker's own check does: asking for a
+ * context-sensitive argument's type first fixes its parameters before inference, and every later reader of them then
+ * reads an error type.
+ */
+func (reading *flowReading) sitesOf(sourceFile *ast.SourceFile) flowFileSites {
+	typeChecker := reading.typeChecker
+	sites := flowFileSites{bySource: map[flowKey][]*flowSite{}, seeds: map[*ast.Node][]*flowSite{}}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		switch node.Kind {
+		case ast.KindCallExpression, ast.KindNewExpression, ast.KindJsxOpeningElement,
+			ast.KindJsxSelfClosingElement, ast.KindTaggedTemplateExpression, ast.KindDecorator:
+			typeChecker.GetResolvedSignature(node)
+		}
+		if reading.handover != nil {
+			reading.handover.read(node)
+			reading.takeCallbackSlot(node)
+		}
+		if flowSlot(node) {
+			site := &flowSite{targets: reading.slotKeys(node)}
+			readsName := node.Kind == ast.KindIdentifier || node.Kind == ast.KindPropertyAccessExpression
+			if len(site.targets) != 0 || readsName {
+				valueType := typeChecker.GetTypeAtLocation(node)
+				sources := reading.names.keysOf(valueType)
+				if len(site.targets) != 0 {
+					for _, key := range sources {
+						sites.bySource[key] = append(sites.bySource[key], site)
+					}
+					for _, class := range reading.classesIn(valueType) {
+						sites.seeds[class] = append(sites.seeds[class], site)
+					}
+				}
+				if declared := flowDeclaredType(typeChecker, node); declared != nil && declared != valueType {
+					if receivesEveryClass(typeChecker, declared) {
+						sites.narrowedFromAnything = append(sites.narrowedFromAnything, sources...)
+					} else {
+						// The value the declared type held now holds the narrowed one: a road between the two.
+						narrowing := &flowSite{targets: sources}
+						for _, key := range reading.names.keysOf(declared) {
+							sites.bySource[key] = append(sites.bySource[key], narrowing)
+						}
+					}
+				}
+			}
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	sourceFile.AsNode().ForEachChild(visit)
+	return sites
+}
+
+/*
+ * slotKeys names every type of the slot node's value goes into: the slot's own, and, where a call or an element fills
+ * in the declared slot's type parameter, the parameter's constraint, since that is the type the function's body reads
+ * the value as. The constraint of a generic type whose own instantiation the slot names is left out: the body's
+ * `Box<V>` joins every instantiation already, and naming it here would carry the value to all of them.
+ */
+func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
+	slot := flowSlotOf(reading.typeChecker, node, 0)
+	if slot.filled == nil {
+		return nil
+	}
+	keys := reading.names.keysOf(slot.filled)
+	if slot.declared == nil || slot.declared == slot.filled {
+		return keys
+	}
+	filled := len(keys)
+	for _, key := range reading.names.constraintKeysOf(slot.declared) {
+		if key.open && slices.ContainsFunc(keys[:filled], func(each flowKey) bool {
+			return each.declaration == key.declaration
+		}) {
+			continue
+		}
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// takeCallbackSlot adds what a callback written in an object literal's member, a JSX attribute or an assignment to a
+// property is passed, when a package declares the property it is given to. A call's own parameters are read with the
+// call (packageHandover.read).
+func (reading *flowReading) takeCallbackSlot(node *ast.Node) {
+	typeChecker := reading.typeChecker
+	switch node.Kind {
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment, ast.KindMethodDeclaration:
+		if node.Parent == nil || node.Parent.Kind != ast.KindObjectLiteralExpression ||
+			flow.IsDestructuringTarget(node.Parent) {
+			return
+		}
+		literalSlot := flowSlotOf(typeChecker, node.Parent, 0)
+		key := ast.GetPropertyNameForPropertyNameNode(node.Name())
+		if literalSlot.filled != nil && key != ast.InternalSymbolNameMissing {
+			reading.eachProperty(literalSlot.filled, key)
+		}
+	case ast.KindJsxAttribute:
+		if properties := flowJsxProperties(typeChecker, node); properties.filled != nil &&
+			node.Name().Kind == ast.KindIdentifier {
+			reading.eachProperty(properties.filled, node.Name().Text())
+		}
+	case ast.KindBinaryExpression:
+		binary := node.AsBinaryExpression()
+		if binary.OperatorToken.Kind == ast.KindEqualsToken &&
+			binary.Left.Kind == ast.KindPropertyAccessExpression {
+			reading.handover.takeCallbackOf(
+				typeChecker.GetSymbolAtLocation(binary.Left.AsPropertyAccessExpression().Name()))
+		}
+	}
+}
+
+// eachProperty adds what a callback given to holder's property key is passed, in each member of a union, since a
+// property only some members hold is no property of the union.
+func (reading *flowReading) eachProperty(holder *checker.Type, key string) {
+	for part := range type_checking.UnionTypePartsSequence(holder) {
+		reading.handover.takeCallbackOf(reading.typeChecker.GetPropertyOfType(part, key))
+	}
+}
+
+// flowDeclaredType is the declared type of a name or property a slot's value reads, which a narrowing there may have
+// narrowed, and nil for any other value.
+func flowDeclaredType(typeChecker *checker.Checker, node *ast.Node) *checker.Type {
+	var symbol *ast.Symbol
+	switch node.Kind {
+	case ast.KindIdentifier:
+		symbol = typeChecker.GetSymbolAtLocation(node)
+		if node.Parent != nil && node.Parent.Kind == ast.KindShorthandPropertyAssignment {
+			symbol = typeChecker.GetShorthandAssignmentValueSymbol(node.Parent)
+		}
+	case ast.KindPropertyAccessExpression:
+		symbol = typeChecker.GetSymbolAtLocation(node.AsPropertyAccessExpression().Name())
+	default:
+		return nil
+	}
+	if symbol == nil || symbol.Flags()&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty) == 0 {
+		return nil
+	}
+	return typeChecker.GetTypeOfSymbol(symbol)
+}
+
+// receivesEveryClass is a declared type a narrowing reads every class out of: `unknown`, `object` or `{}`.
+func receivesEveryClass(typeChecker *checker.Checker, declared *checker.Type) bool {
+	if declared.Flags()&(checker.TypeFlagsUnknown|checker.TypeFlagsNonPrimitive) != 0 {
+		return true
+	}
+	return declared.Flags()&checker.TypeFlagsObject != 0 && declared.ObjectFlags()&checker.ObjectFlagsAnonymous != 0 &&
+		len(typeChecker.GetPropertiesOfType(declared)) == 0 &&
+		len(typeChecker.GetSignaturesOfType(declared, checker.SignatureKindCall)) == 0 &&
+		len(typeChecker.GetSignaturesOfType(declared, checker.SignatureKindConstruct)) == 0 &&
+		len(typeChecker.GetIndexInfosOfType(declared)) == 0
+}
+
+// classesIn is every accessor class whose value valueType may hold: the class of each instance type it is or holds, as
+// flowTypeNames reads it, and each class that one extends.
+func (reading *flowReading) classesIn(valueType *checker.Type) []*ast.Node {
+	var found []*ast.Node
+	// withBases adds the class an instance type is of, and each class up its base chain, that classes holds, each
+	// once, seen ending a cycle of bases.
+	seen := map[*checker.Type]bool{}
+	var withBases func(instance *checker.Type)
+	withBases = func(instance *checker.Type) {
+		if instance == nil || seen[instance] || !isClassInstance(instance) {
+			return
+		}
+		seen[instance] = true
+		if symbol := classSymbol(instance); symbol != nil {
+			for _, declaration := range symbol.Declarations() {
+				if ast.IsClassLike(declaration) && reading.classes[declaration] &&
+					!slices.Contains(found, declaration) {
+					found = append(found, declaration)
+				}
+			}
+		}
+		if declared := declaredClassType(reading.typeChecker, instance); declared != nil {
+			for _, base := range checker.CheckerGetBaseTypes(reading.typeChecker, declared) {
+				withBases(base)
+			}
+		}
+	}
+	reading.names.eachObject(valueType, func(object *checker.Type, _ bool) {
+		withBases(object)
+	})
+	return found
+}
