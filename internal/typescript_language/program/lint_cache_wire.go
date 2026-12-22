@@ -7,13 +7,16 @@ import (
 
 // lintCacheWire is the findings section as encoded. Rule lists are stored once and referenced by index:
 // on ahra 3,605 entries share 4 distinct rule lists and 24 listening lists, and writing each out in full
-// once made the file 53 MB.
+// once made the file 53 MB. Lists of derived fingerprints are stored the same way: written out for each of 3,600
+// entries, 45 of them came to 8.6 MB.
 type lintCacheWire struct {
 	Version  int
 	Key      [sha256.Size]byte
 	KeyParts RunCacheKeyParts
 	Lists    [][]string
-	Entries  []lintCacheWireEntry
+
+	FingerprintLists [][][sha256.Size]byte
+	Entries          []lintCacheWireEntry
 
 	DesignSystem *DesignSystemKey
 }
@@ -53,8 +56,6 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 
 			DesignFingerprint: stored.DesignFingerprint,
 
-			DerivedFingerprint: stored.DerivedFingerprint,
-
 			Notes: ruleNotes(stored.Notes),
 
 			Directives: stored.Directives,
@@ -81,6 +82,11 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 		if entry.DerivedRules, listError = list(stored.DerivedRules); listError != nil {
 			return nil, fmt.Errorf("entry %d derived rules: %w", position, listError)
 		}
+		if stored.DerivedFingerprints < 0 || stored.DerivedFingerprints >= len(wire.FingerprintLists) {
+			return nil, fmt.Errorf("entry %d derived fingerprints: list %d of %d", position, stored.DerivedFingerprints,
+				len(wire.FingerprintLists))
+		}
+		entry.DerivedFingerprints = wire.FingerprintLists[stored.DerivedFingerprints]
 		cache.Entries = append(cache.Entries, entry)
 	}
 	return cache, nil

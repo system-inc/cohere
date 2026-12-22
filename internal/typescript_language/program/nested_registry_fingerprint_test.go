@@ -20,17 +20,20 @@ import (
 // Two nested repositories that write the same relative option each get the program fingerprint of what the option
 // means in their own folder, so an edit there runs the rule again where it should and replays nowhere stale
 // (#54xcjd8). Each repository's settings decode through its own registry, which resolves the option against its own
-// folder, and the walk's memo once keyed a fingerprint on the option's bytes alone, so the second repository took
-// the first's fingerprint and replayed a clean verdict over its own marker's edit. Found by #1441's reviewer.
+// folder, and the walk's memo once keyed a fingerprint on the option's bytes alone, so the second repository took the
+// first's fingerprint and replayed a clean verdict over its own marker's edit. Found by #1441's reviewer. The root
+// repository has the option too, in a folder of its own, so the run's own registry is told from a nested one's.
 func TestTwoRepositoriesWithTheSameRelativeOptionKeepTheirOwnFingerprints(test *testing.T) {
 	test.Parallel()
 	root := writeProject(test, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"esnext","moduleResolution":"bundler",` +
 			`"strict":true,"noEmit":true},"include":["**/*.ts"]}`,
-		"one/marker.ts": "export {}; // one\n",
-		"two/marker.ts": "export {}; // two\n",
-		"one/a.ts":      "export const a = 1;\n",
-		"two/b.ts":      "export const b = 2;\n",
+		"root/marker.ts": "export {}; // root\n",
+		"c.ts":           "export const c = 3;\n",
+		"one/marker.ts":  "export {}; // one\n",
+		"two/marker.ts":  "export {}; // two\n",
+		"one/a.ts":       "export const a = 1;\n",
+		"two/b.ts":       "export const b = 2;\n",
 	})
 	// The rule reads the file its option names, as a path under the folder the option resolved against.
 	subject := rule.Rule[string]{
@@ -80,7 +83,7 @@ func TestTwoRepositoriesWithTheSameRelativeOptionKeepTheirOwnFingerprints(test *
 		if buildError != nil {
 			test.Fatal(buildError)
 		}
-		graph.LintConfiguration, graph.RuleOptions = configuration, registryIn("one")
+		graph.LintConfiguration, graph.RuleOptions = configuration, registryIn("root")
 		graph.NestedRuleOptions = map[string]settings.OptionsRegistry{
 			filepath.Join(one, "Cohere.ts"): registryIn("one"),
 			filepath.Join(two, "Cohere.ts"): registryIn("two"),
@@ -105,7 +108,7 @@ func TestTwoRepositoriesWithTheSameRelativeOptionKeepTheirOwnFingerprints(test *
 	}
 
 	walk(true)
-	for _, name := range []string{"one", "two"} {
+	for _, name := range []string{"root", "one", "two"} {
 		edited := "export {}; // " + name + " changed\n"
 		if writeError := os.WriteFile(
 			filepath.Join(root, name, "marker.ts"),

@@ -888,11 +888,12 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						design:           classes.design,
 						designReadsTypes: classes.designReadsTypes,
 						derived:          classes.derived,
+
+						derivedReadsTypes: classes.derivedReadsTypes,
 					}
-					keys.derivedFingerprint = derivedKey(
+					keys.derivedFingerprints = derivedKeys(
 						classes,
 						graph.programFingerprints(selection, programFingerprints),
-						keys.typeFingerprint,
 					)
 					if entry, found := reuse.lookup(
 						sourceFile.FileName().AsString(),
@@ -908,7 +909,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 							classIf(hits.typed, keys.typed),
 							classIf(hits.shaped, keys.shaped),
 							classIf(hits.design, keys.design),
-							classIf(hits.derived, keys.derived),
+							hits.derivedReplays,
 						} {
 							for _, name := range names {
 								replays[name] = true
