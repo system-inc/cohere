@@ -90,11 +90,12 @@ func reachRows() map[string]reachRow {
 
 	return map[string]reachRow{
 		// No text and no resolution moves, only a module format, which a package.json's `type` decides (#b10vhyg).
-		"a file's own module format": {edited: "package.json", words: formats, typesOnly: true, files: map[string]string{
-			"tsconfig.json": nodeConfiguration,
-			"package.json":  "{\"type\": \"TYPE\"}\n",
-			"consumer.ts":   "export const awaited = await Promise.resolve(1);\n",
-		}},
+		"a file's own module format": {
+			edited: "package.json", words: formats, typesOnly: true, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"TYPE\"}\n",
+				"consumer.ts":   "export const awaited = await Promise.resolve(1);\n",
+			}},
 		"an imported file's module format": {
 			edited: "inner/package.json", words: formats, typesOnly: true, files: map[string]string{
 				"tsconfig.json":      nodeConfiguration,
@@ -107,8 +108,8 @@ func reachRows() map[string]reachRow {
 			edited: "node_modules/pkg/package.json", words: formats, files: map[string]string{
 				"tsconfig.json": nodeConfiguration,
 				"package.json":  "{\"type\": \"module\"}\n",
-				"node_modules/pkg/package.json": "{\"name\": \"pkg\", \"version\": \"1.0.0\", \"type\": \"TYPE\", " +
-					"\"main\": \"index.js\", \"types\": \"index.d.ts\"}\n",
+				"node_modules/pkg/package.json": "{\"name\": \"pkg\", \"version\": \"1.0.0\", " +
+					"\"type\": \"TYPE\", \"main\": \"index.js\", \"types\": \"index.d.ts\"}\n",
 				"node_modules/pkg/index.d.ts": "declare const value: number;\nexport default value;\n",
 				"consumer.ts": "import value from \"pkg\";\n" +
 					"export function use(): number {\n  void -value;\n  return value;\n}\n",

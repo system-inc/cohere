@@ -675,7 +675,10 @@ func TestTheTypesKeyHoldsEveryReferencedProjectsOptions(test *testing.T) {
 	configuration := filepath.Join(root, "tsconfig.json")
 	key := func() [32]byte {
 		test.Helper()
-		graph, buildError := program.Build(program.Options{ConfigurationFileName: configuration, CurrentDirectory: root})
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: configuration,
+			CurrentDirectory:      root,
+		})
 		if buildError != nil {
 			test.Fatal(buildError)
 		}

@@ -1838,10 +1838,10 @@ func attachBaseShareFindingsCache(
 	return slot.findings
 }
 
-// compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of each
-// project it references, at any depth, by path from root and bytes. A referenced project's own options are how the
-// compiler reads its files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable rule walks, and how each checks, which the types
-// section replays.
+// compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of
+// each project it references, at any depth, by path from root and bytes. A referenced project's own options are how
+// the compiler reads its files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable
+// rule walks, and how each checks, which the types section replays.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
 	anchor := program.NewPathAnchor(root)
