@@ -75,7 +75,7 @@ func TestASweepKeepsTheMostRecentlyUsedOtherIdentities(test *testing.T) {
 					}
 				}
 			}
-			if left := Open(directory, "w", nil).RemoveOtherIdentities(); len(left) != 0 {
+			if left := Open(directory, "w", nil).RemoveOtherIdentities().Unrecognized; len(left) != 0 {
 				test.Errorf("the sweep left %v, which it recognizes", left)
 			}
 			for _, executable := range executables {
@@ -134,7 +134,6 @@ func TestTwoExecutablesTakingTurnsKeepEachOthersPacks(test *testing.T) {
 	test.Parallel()
 
 	directory := test.TempDir()
-	// Stores holding no stamps sweep at each ask, as each run's first write does.
 	stores := map[string]*Store{"x": Open(directory, "x", nil), "y": Open(directory, "y", nil)}
 	places := map[string]PackPlace{
 		"x": {Identity: PackIdentity("x"), Name: PackName([]string{"x"})},
@@ -196,9 +195,14 @@ func TestASweepLeavesWhatItDoesNotRecognize(test *testing.T) {
 		test.Fatal(writeError)
 	}
 
-	left := Open(directory, "w", nil).RemoveOtherIdentities()
-	if want := []string{link, stray, legacyLink}; !slices.Equal(left, want) {
-		test.Errorf("the sweep reports it left %v, want %v", left, want)
+	swept := Open(directory, "w", nil).RemoveOtherIdentities()
+	// Sorted: go/cd before go/identities, and there the shard before the packs.
+	if want := []string{legacyLink, link, stray}; !slices.Equal(swept.Unrecognized, want) {
+		test.Errorf("the sweep reports it left %v, want %v", swept.Unrecognized, want)
+	}
+	if swept.IdentitiesLeft != 1 || !swept.FlatLayoutLeft {
+		test.Errorf("want the identity and the flat layout that hold what the sweep left said as still there, got %+v",
+			swept)
 	}
 	for _, planted := range []string{link, stray, legacyLink} {
 		if _, statError := os.Lstat(planted); statError != nil {
@@ -270,7 +274,7 @@ func TestASweepRemovesTheStoreLaidOutDirectlyInGoOnceItsPacksAreIdle(test *testi
 				}
 			}
 
-			if left := own.RemoveOtherIdentities(); len(left) != 0 {
+			if left := own.RemoveOtherIdentities().Unrecognized; len(left) != 0 {
 				test.Errorf("the sweep left %v, which it recognizes", left)
 			}
 			for _, flatFile := range []string{layout.path(sampleKey), temporary, layout.packPath(place),
@@ -321,7 +325,7 @@ func TestAProjectWithNoPacksKeepsItsMostRecentlyUsedIdentities(test *testing.T) 
 		if timesError := os.Chtimes(filepath.Join(store.directory, usedFileName), at, at); timesError != nil {
 			test.Fatalf("the run of %s left no used file: %v", executable, timesError)
 		}
-		return store.RemoveOtherIdentities()
+		return store.RemoveOtherIdentities().Unrecognized
 	}
 	present := func(executable string) bool {
 		_, statError := os.Stat(identityDirectoryOf(directory, executable))
@@ -347,13 +351,13 @@ func TestAProjectWithNoPacksKeepsItsMostRecentlyUsedIdentities(test *testing.T) 
 	}
 }
 
-// A root the sweep would walk from that is a link, the project's cache directory, `go` or `go/identities`, is never
-// walked: what it points at, store-shaped, an identity's directory with shards and entries among three others past
-// the kept few, is untouched, and the link is what the sweep reports.
+// A root the sweep would walk from below the project's cache directory that is a link, `go` or `go/identities`, is
+// never walked: what it points at, store-shaped, an identity's directory with shards and entries among three others
+// past the kept few, is untouched, and the link is what the sweep reports.
 func TestASweepWalksNoLinkAtARoot(test *testing.T) {
 	test.Parallel()
 
-	for _, linked := range []string{"cache directory", "go", "go/identities"} {
+	for _, linked := range []string{"go", "go/identities"} {
 		test.Run(linked, func(test *testing.T) {
 			test.Parallel()
 
@@ -373,12 +377,9 @@ func TestASweepWalksNoLinkAtARoot(test *testing.T) {
 			projectCacheDirectory := filepath.Join(test.TempDir(), "cohere")
 			var link string
 			var linkTarget string
-			switch linked {
-			case "cache directory":
-				link, linkTarget = projectCacheDirectory, target
-			case "go":
+			if linked == "go" {
 				link, linkTarget = filepath.Join(projectCacheDirectory, "go"), filepath.Join(target, "go")
-			default:
+			} else {
 				link = filepath.Join(projectCacheDirectory, "go", identitiesDirectoryName)
 				linkTarget = filepath.Join(target, "go", identitiesDirectoryName)
 			}
@@ -389,7 +390,7 @@ func TestASweepWalksNoLinkAtARoot(test *testing.T) {
 				test.Fatal(linkError)
 			}
 
-			left := Open(projectCacheDirectory, "w", nil).RemoveOtherIdentities()
+			left := Open(projectCacheDirectory, "w", nil).RemoveOtherIdentities().Unrecognized
 			if !slices.Equal(left, []string{link}) {
 				test.Errorf("the sweep reports it left %v, want the link %s", left, link)
 			}
@@ -476,7 +477,7 @@ func TestARunRefreshesItsIdentitysMark(test *testing.T) {
 	usedAt("b", now.Add(-24*time.Hour))
 	usedAt("c", now.Add(-time.Hour))
 	usedAt("d", now.Add(-30*time.Minute))
-	if left := Open(directory, "d", nil).RemoveOtherIdentities(); len(left) != 0 {
+	if left := Open(directory, "d", nil).RemoveOtherIdentities().Unrecognized; len(left) != 0 {
 		test.Errorf("the sweep left %v, which it recognizes", left)
 	}
 	for executable, kept := range map[string]bool{"a": true, "b": false, "c": true, "d": true} {

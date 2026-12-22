@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -889,12 +889,12 @@ func TestAKeyThePackHeldStaleIsServedOnAReloadAsTheRunReadIt(test *testing.T) {
 	}
 }
 
-// The project's first save of a run removes the directory of every executable identity older than the two others
-// a sweep keeps, its entries and its packs, a pack's temporary file left behind among them, and keeps its own, another
-// build's pack included, and the two others whose packs are newest: each new executable would otherwise leave every
-// entry and pack of the one before where no run reads it (#b2t9xmf, #frh9sp4, #h3dxwph). What the sweep leaves that no
-// store writes is one problem of the store, naming it.
-func TestAnotherIdentitysDirectoryIsRemovedAtTheSave(test *testing.T) {
+// A session's sweep removes the directory of every executable identity older than the two others a sweep keeps, its
+// entries and its packs, a pack's temporary file left behind among them, and keeps its own, another build's pack
+// included, and the two others whose packs are newest: each new executable would otherwise leave every entry and pack
+// of the one before where no run reads it (#b2t9xmf, #frh9sp4, #h3dxwph). It names what it leaves that no store writes.
+// The writing of the session's packs sweeps nothing, so no finding waits for a sweep (#6vbh4x0).
+func TestASessionsSweepRemovesAnotherIdentitysDirectory(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
@@ -942,8 +942,11 @@ func TestAnotherIdentitysDirectoryIsRemovedAtTheSave(test *testing.T) {
 	if contents, _, found := session.entryAt(session.caching.Store, key); !found || string(contents) != "a record" {
 		test.Fatalf("the run read %q (found %v), want its own record", contents, found)
 	}
-	// A build that ran no save ends so, and sweeps as a save does.
 	session.WritePacksWithoutSave()
+	if _, statError := os.Stat(otherDirectory); statError != nil {
+		test.Errorf("want another executable's directory there until the run sweeps, got %v", statError)
+	}
+	swept := session.SweepOtherIdentities()
 	written := session.packs.byStore[0].place
 	if _, statError := os.Stat(otherDirectory); !os.IsNotExist(statError) {
 		test.Errorf("want another executable's directory removed, got %v", statError)
@@ -962,8 +965,9 @@ func TestAnotherIdentitysDirectoryIsRemovedAtTheSave(test *testing.T) {
 			test.Errorf("want the newer executable %s's record kept", executable)
 		}
 	}
-	if problems := session.counts.Problems; len(problems) != 1 || !strings.Contains(problems[0], stray) {
-		test.Errorf("want one problem naming %s, which the sweep left, got %q", stray, problems)
+	// Another executable's record, pack and temporary file.
+	if swept.RemovedFiles != 3 || !slices.Equal(swept.Unrecognized, []string{stray}) {
+		test.Errorf("want 3 files removed and %s, which the sweep left, named, got %+v", stray, swept)
 	}
 	if _, statError := os.Stat(stray); statError != nil {
 		test.Errorf("the sweep removed %s, which no store writes: %v", stray, statError)

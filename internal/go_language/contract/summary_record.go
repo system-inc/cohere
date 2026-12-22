@@ -32,12 +32,32 @@ type SummaryRecord struct {
 	// driver tells a run that judged them from one it replayed whole (#qabzp0w). Left out when it judged none, as
 	// under `--types`, which lints nothing.
 	PlacedPackagesChecked int `json:"placedPackagesChecked,omitempty"`
+
+	// StoreSweep is additive within contract 3 (#6vbh4x0), cohere-go's alone: what the run's sweep of the project's
+	// findings store did, and left out when it removed nothing and left nothing, as in a run that keeps no store.
+	// Neither a gap nor a failure: it removes only what no run reads, after every finding is written.
+	StoreSweep *StoreSweep `json:"storeSweep,omitempty"`
 }
 
 // GoVersionsDiffer is the go command's `GOVERSION` beside the Go release cohere-go was built with.
 type GoVersionsDiffer struct {
 	GoCommand string `json:"goCommand"`
 	BuiltWith string `json:"builtWith"`
+}
+
+// StoreSweep is what a run's sweep of the project's findings store did to the entries of other executables, which only
+// a run of the same executable reads: it removes those of all but the few used most recently, a bounded number of files
+// a run, so a store that holds many sets comes down over several.
+type StoreSweep struct {
+	// RemovedFiles is how many files it removed, and Milliseconds how long it took, its reading of the store included.
+	RemovedFiles int   `json:"removedFiles"`
+	Milliseconds int64 `json:"milliseconds"`
+	// IdentitiesLeft is how many executables' sets are still to remove, and FlatLayoutLeft whether the files an older
+	// cohere kept in the store's own directory are, once no run uses them.
+	IdentitiesLeft int  `json:"identitiesLeft"`
+	FlatLayoutLeft bool `json:"flatLayoutLeft"`
+	// Unrecognized is how many paths it met and left since no store writes them, each named on stderr.
+	Unrecognized int `json:"unrecognized"`
 }
 
 func (SummaryRecord) kind() Kind { return KindSummary }

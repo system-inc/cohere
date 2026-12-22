@@ -422,7 +422,9 @@ func populatedRecords() []Record {
 		},
 		SummaryRecord{Findings: 1, Complete: true, ExitCode: 1, UnguardedWorkspaceSums: []string{"/work/go.work.sum"},
 			GoVersionsDiffer: &GoVersionsDiffer{GoCommand: "go1.27.4", BuiltWith: "go1.27.1"},
-			PlacedPackages:   []string{"tool/placed_oracle"}, PlacedPackagesChecked: 1},
+			PlacedPackages:   []string{"tool/placed_oracle"}, PlacedPackagesChecked: 1,
+			StoreSweep: &StoreSweep{RemovedFiles: 26800, Milliseconds: 1412, IdentitiesLeft: 12, FlatLayoutLeft: true,
+				Unrecognized: 1}},
 	}
 }
 

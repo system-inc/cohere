@@ -212,6 +212,21 @@ func TestFooterGolden(test *testing.T) {
 				"from source, to list in process",
 		},
 		{
+			// The files removed and the sets left are the account's: nothing here is for a reader to do.
+			name: "a Go run whose sweep of the findings store left only what a later run removes",
+			summary: func(summary *runSummary) {
+				summary.StoreSweep = &storeSweep{RemovedFiles: 26800, Milliseconds: 1412, IdentitiesLeft: 12}
+			},
+			want: "✓ 💎 2.4s (480 rules • 3,926 checked)",
+		},
+		{
+			name: "a Go run whose sweep of the findings store met what no store writes",
+			summary: func(summary *runSummary) {
+				summary.StoreSweep = &storeSweep{RemovedFiles: 26800, Milliseconds: 1412, Unrecognized: 2}
+			},
+			want: "✓ 💎 2.4s (480 rules • 3,926 checked) • ⚠ the findings cache holds 2 paths no store writes",
+		},
+		{
 			name:    "a Go run with nothing from the system cache",
 			summary: func(summary *runSummary) { summary.PackageCache = &packageCacheUse{On: true, Hit: 3} },
 			want:    "✓ 💎 2.4s (480 rules • 3,926 checked)",
