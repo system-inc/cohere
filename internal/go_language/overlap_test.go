@@ -59,6 +59,9 @@ func runOverlapCase(test *testing.T, endToEnd endToEndCase, overlaps bool) overl
 	var standardError bytes.Buffer
 	exitCode := runOverlapping(arguments, nil, &standardOutput, &standardError, registered, nil,
 		isolatedSource(test, standardLibrarySource{}), overlaps, nil)
+	if unplaced := requireFindingsAccount(test, standardOutput.String()); len(unplaced) > 0 {
+		test.Errorf("under --no-cache the run can't place %+v", unplaced)
+	}
 	return overlapRun{
 		stream:   normalize(standardOutput.String(), root),
 		prose:    strings.ReplaceAll(standardError.String(), root, "/project"),

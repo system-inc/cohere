@@ -68,12 +68,14 @@ type pipeline struct {
 	findingsWritten int
 
 	// incomplete is set by every gap: a requested phase not reached, an unreadable file, a file without a
-	// compiler record, a file the formatter could not format, a rule that crashed.
+	// compiler record, a file the formatter could not format, a rule that crashed, a finding unaccounted for.
 	incomplete bool
 
 	// findingsAccount is what became of every finding the lint phase's rules made, every build's and placed package's
 	// (#p34jyy2), nil until the phase has written its findings, and in a run whose lint phase did not run. Only the
-	// round that stands is in it: a pass a reload, a rename or a type error drops goes with its own account.
+	// round that stands is in it: a pass a reload, a rename or a type error drops goes with its own account. The lint
+	// record writes it settled over the census (findingsAccountRecord), and a finding it can't place makes the run
+	// incomplete.
 	findingsAccount *findings_account.Account
 
 	// censusMissed is each file the load reached that the census never counted (missedByCensus), read once after the

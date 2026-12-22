@@ -7,14 +7,8 @@ package findings_account
 import (
 	"cmp"
 	"maps"
-	"path/filepath"
 	"slices"
 )
-
-// cgoTypesFile is the name cgo gives the file it writes of its own for each package that imports "C", which declares
-// what its translations of the package's files call. go reads no file of a project whose name opens with `_`, so no
-// file a person wrote is compiled under it.
-const cgoTypesFile = "_cgo_gotypes.go"
 
 // Account is what became of the findings of one build's rules, or, once each build's is joined into one (Join), of a
 // run's. It's held by rule and file, never by finding, since one tree can hold over a hundred thousand of them. One
@@ -25,8 +19,9 @@ type Account struct {
 	printed map[place]int
 	dropped map[Reason]map[place]int
 
-	// writtenByCgo are the files cgo made of its own for the packages the rules ran on (WrittenByCgo).
-	writtenByCgo map[string]bool
+	// outside is the one reason that is true of each file named outside the project's census (WrittenByCgo,
+	// PlacedNotOurs), whatever reason the step that drops a finding there gives.
+	outside map[string]Reason
 }
 
 // place is one rule in one file.
@@ -38,11 +33,11 @@ type place struct {
 // New is an account of nothing yet.
 func New() *Account {
 	return &Account{
-		made:         map[place]int{},
-		taken:        map[place]int{},
-		printed:      map[place]int{},
-		dropped:      map[Reason]map[place]int{},
-		writtenByCgo: map[string]bool{},
+		made:    map[place]int{},
+		taken:   map[place]int{},
+		printed: map[place]int{},
+		dropped: map[Reason]map[place]int{},
+		outside: map[string]Reason{},
 	}
 }
 
@@ -71,17 +66,18 @@ func (account *Account) Printed(rule string, file string, findings int) {
 	account.printed[place{rule: rule, file: file}] += findings
 }
 
-// WrittenByCgo marks the file cgo made of its own for a package, the one of compiled, the files the package's build
-// compiled, that is named as cgo names it and is none of written, the package's files as their authors wrote them.
-// Whatever step then drops a finding in it, the reason is WrittenByCgo. The package's own lists decide it, never where
-// the file lies, since cgo's translation of a file the project does hold lies beside it in the build cache, and a
-// finding lost there is a real one.
-func (account *Account) WrittenByCgo(compiled []string, written []string) {
-	for _, file := range compiled {
-		if filepath.Base(file) == cgoTypesFile && !slices.Contains(written, file) {
-			account.writtenByCgo[file] = true
-		}
-	}
+// WrittenByCgo marks file as one cgo made of its own for a package the rules ran on, so whatever step drops a finding
+// in it, the reason is WrittenByCgo. The caller reads the file to know it for cgo's own, never where it lies, since
+// cgo's translation of a file the project does hold lies beside it in the build cache, both named by their contents'
+// hash, and a finding lost there is a real one.
+func (account *Account) WrittenByCgo(file string) {
+	account.outside[file] = WrittenByCgo
+}
+
+// PlacedNotOurs marks file as one the settings place in a package the rules ran on, so whatever step drops a finding
+// in it, the reason is PlacedNotOurs while the census doesn't hold it.
+func (account *Account) PlacedNotOurs(file string) {
+	account.outside[file] = PlacedNotOurs
 }
 
 // Join adds every count of joined to account's own, as a run adds each build's to one. A nil joined, a build's whose
@@ -99,7 +95,7 @@ func (account *Account) Join(joined *Account) {
 		}
 		addCounts(account.dropped[reason], counts)
 	}
-	maps.Copy(account.writtenByCgo, joined.writtenByCgo)
+	maps.Copy(account.outside, joined.outside)
 }
 
 // addCounts adds each count of added to the same place's of counts.
@@ -113,8 +109,8 @@ func addCounts(counts map[place]int, added map[place]int) {
 
 // Settle compares, for each rule and file, what came in, made and taken, with what went out, printed and dropped. holds
 // is whether the project's census holds a file, Go or assembly, and a finding dropped in a file it doesn't hold is
-// dropped for no reason, whatever the step said, since every reason but WrittenByCgo is a claim about a file of the
-// project's.
+// dropped for no reason but the one the account holds of that file (outside), whatever the step said, since every other
+// reason is a claim about a file of the project's.
 func (account *Account) Settle(holds func(file string) bool) Settlement {
 	settled := Settlement{Dropped: map[Reason]int{}}
 	// What came in less what went out, by rule and file: nothing where every finding is accounted for.
@@ -133,12 +129,12 @@ func (account *Account) Settle(holds func(file string) bool) Settlement {
 	}
 	for reason, counts := range account.dropped {
 		for where, count := range counts {
-			explained := reason
-			switch isHeld := holds(where.file); {
-			case isHeld && reason == WrittenByCgo, !isHeld && !account.writtenByCgo[where.file]:
+			explained, isExplained := reason, reason != WrittenByCgo && reason != PlacedNotOurs
+			if !holds(where.file) {
+				explained, isExplained = account.outside[where.file]
+			}
+			if !isExplained {
 				continue
-			case !isHeld:
-				explained = WrittenByCgo
 			}
 			settled.Dropped[explained] += count
 			difference[where] -= count

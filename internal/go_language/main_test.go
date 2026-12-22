@@ -986,6 +986,14 @@ func runCase(test *testing.T, endToEnd endToEndCase) {
 	if endToEnd.verify != nil {
 		endToEnd.verify(test, root)
 	}
+	// Run again over what the first left, from the findings cache it filled, every finding is accounted for as it was.
+	// No case loses one, or its expected stream would name it.
+	requireFindingsAccount(test, standardOutput.String())
+	var again bytes.Buffer
+	runIsolated(test, arguments, &again, &standardError, registered, nil)
+	if unplaced := requireFindingsAccount(test, again.String()); len(unplaced) > 0 {
+		test.Errorf("a second run can't place %+v", unplaced)
+	}
 }
 
 // withOwnAnalyzer is registered with analyzer in place of the one it was registered with, for a case that sets one
@@ -1095,6 +1103,14 @@ var (
 	buildsAtOncePattern = regexp.MustCompile(
 		`,"buildsAtOnce":\d+(,"buildsWidthLiveBytes":\d+,"buildsWidthBuildBytes":\d+,"buildsWidthPeakFactor":[\d.]+)?` +
 			`(,"buildsWidthSlack":true)?(,"buildsWidthFromHostLive":true)?(,"buildsPoolSize":\d+)?`)
+	// findingsAccountPattern is the lint record's account of its findings, whose counts move with what the findings
+	// cache held, cold, warm or off, and never with what the run found: a stream keeps only what the account can't
+	// place, by withoutAccountCounts. A run that gave no account reads alike here, so every case's stream is held to
+	// one as written (requireFindingsAccount).
+	findingsAccountPattern = regexp.MustCompile(`,"findingsAccount":\{"made":\d+,"taken":\d+,"printed":\d+,` +
+		`"dropped":\{[^{}]*\}(,"unaccounted":\[[^\]]*\])?\}`)
+	// goCacheFilePattern is a file of the go command's build cache, named by its contents' hash, as cgo's outputs are.
+	goCacheFilePattern   = regexp.MustCompile(`"file":"[^"]*/[0-9a-f]{64}-d"`)
 	hostTarget           = " on " + runtime.GOOS + "/" + runtime.GOARCH
 	normalizedProvenance = contract.ProvenanceRecord{
 		Contract: contract.Version, Program: programName, Version: "test", Commit: "test", Toolchain: "test",
@@ -1147,8 +1163,52 @@ func normalize(stream string, root string) string {
 	normalized = lintWaitedPattern.ReplaceAllString(normalized, "")
 	normalized = buildsAtOncePattern.ReplaceAllString(normalized, "")
 	normalized = checkedByBuildPattern.ReplaceAllString(normalized, `"reason":"checked by the target build"`)
+	normalized = findingsAccountPattern.ReplaceAllStringFunc(normalized, withoutAccountCounts)
 	normalized = withHostArchitectureUnnamed(normalized, runtime.GOARCH)
 	return strings.ReplaceAll(normalized, hostTarget, " on host")
+}
+
+// withoutAccountCounts is written, a lint record's account of its findings, with only the findings it can't place, each
+// file of the go command's build cache unnamed, and nothing at all when it places every one.
+func withoutAccountCounts(written string) string {
+	unplaced := findingsAccountPattern.FindStringSubmatch(written)[1]
+	if unplaced == "" {
+		return ""
+	}
+	return `,"findingsAccount":{` + goCacheFilePattern.ReplaceAllString(unplaced[1:], `"file":"<go cache>"`) + `}`
+}
+
+// requireFindingsAccount fails test unless every lint record of stream, as written, has an account of its findings that
+// adds up and printed as many as the record counts (#p34jyy2), and returns what the accounts can't place. A stream with
+// no lint record, a run that did not lint, has none to hold.
+func requireFindingsAccount(test *testing.T, stream string) []contract.UnaccountedFindings {
+	test.Helper()
+	var unplaced []contract.UnaccountedFindings
+	for line := range strings.Lines(stream) {
+		if !strings.HasPrefix(line, `{"kind":"lint"`) {
+			continue
+		}
+		var lint contract.LintRecord
+		if decodeError := json.Unmarshal([]byte(line), &lint); decodeError != nil {
+			test.Fatalf("reading the lint record: %v", decodeError)
+		}
+		account := lint.FindingsAccount
+		if account == nil {
+			test.Fatalf("the lint record has no account of its findings:\n%s", line)
+		}
+		out := account.Printed
+		for _, count := range account.Dropped {
+			out += count
+		}
+		for _, each := range account.Unaccounted {
+			out += each.Count
+		}
+		if account.Made+account.Taken != out || account.Printed != lint.Findings {
+			test.Errorf("the account doesn't add up to the %d findings the record counts: %+v", lint.Findings, account)
+		}
+		unplaced = append(unplaced, account.Unaccounted...)
+	}
+	return unplaced
 }
 
 // withHostArchitectureUnnamed is stream with architecture, the host's, written `architecture` in the two reasons that
@@ -1375,8 +1435,10 @@ func checkStream(test *testing.T, stream string, exitCode int) {
 			NotWritten         []json.RawMessage `json:"notWritten"`
 			FilesWithoutRecord []string          `json:"filesWithoutRecord"`
 			Crashes            []json.RawMessage `json:"crashes"`
-			Complete           bool              `json:"complete"`
-			ExitCode           int               `json:"exitCode"`
+			// FindingsAccount is in a normalized stream only where it can't place a finding (withoutAccountCounts).
+			FindingsAccount json.RawMessage `json:"findingsAccount"`
+			Complete        bool            `json:"complete"`
+			ExitCode        int             `json:"exitCode"`
 		}
 		if decodeError := json.Unmarshal([]byte(line), &record); decodeError != nil {
 			test.Fatalf("line %d is not a record: %v: %s", index+1, decodeError, line)
@@ -1407,7 +1469,7 @@ func checkStream(test *testing.T, stream string, exitCode int) {
 					findingsInPhase)
 			}
 		case "lint":
-			gap = gap || len(record.Crashes) > 0
+			gap = gap || len(record.Crashes) > 0 || record.FindingsAccount != nil
 			// Another build's type errors come as finding records of the phase beside the findings it counts, as
 			// the driver adds them (#rw6tg3a).
 			if record.Findings+record.TypeErrors != findingsInPhase {

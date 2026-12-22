@@ -19,6 +19,8 @@ import (
 // every dependency for its facts, where what it reports was never asked for: a dependency of the project's own is
 // analyzed as a package given too, or by the test variant that holds its files, and is counted there.
 //
+// files are each analyzed package's files (analyzedFiles), which say which one cgo wrote of its own.
+//
 // A finding of a package restored from the host's run is taken: the host's account holds it as made, in this run of
 // cohere. One the findings cache restored was made by the run that wrote the entry, which is over, so it's made here.
 func madeFindings(
@@ -28,10 +30,15 @@ func madeFindings(
 	gathering []gatheredPackage,
 	rootsOf [][]*checker.Action,
 	session *CacheSession,
+	files map[*packages.Package][]storedFile,
 ) *findings_account.Account {
 	account := findings_account.New()
 	for packageIndex, analyzedPackage := range analyzed {
-		account.WrittenByCgo(analyzedPackage.CompiledGoFiles, analyzedPackage.GoFiles)
+		for _, file := range files[analyzedPackage] {
+			if file.WrittenByCgo {
+				account.WrittenByCgo(file.Name)
+			}
+		}
 		restored := gathering[packageIndex].restored
 		countRestored := account.Made
 		if session.takenFromHost(analyzedPackage) {

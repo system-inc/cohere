@@ -238,9 +238,9 @@ func (described *describedProject) inCensus(file string) bool {
 // reasonOutOfScope is why a finding in file is not the run's to write, by what the project record and the named paths
 // say of the file, and false for one they say nothing of, whose finding a run that drops it has lost.
 //
-// A file the census doesn't hold gets the one reason that can be true outside it, and the account judges whether it is
-// (findings_account.WrittenByCgo): it holds for the file cgo wrote of its own, and never for its translation of a file
-// of the project's.
+// A file the census doesn't hold is given WrittenByCgo, and the account, which knows each such file by name, judges it:
+// it puts the one reason true of the file in its place, and takes none for a file it doesn't name, as cgo's translation
+// of a file of the project's (findings_account.Account.Settle).
 func (described *describedProject) reasonOutOfScope(file string) (findings_account.Reason, bool) {
 	if !described.inCensus(file) {
 		return findings_account.WrittenByCgo, true
@@ -262,6 +262,9 @@ func (described *describedProject) reasonOutOfScope(file string) (findings_accou
 	}
 	if described.constrainedFrom(file) {
 		return findings_account.LeftOutByConstraints, true
+	}
+	if described.placedInScope[file] {
+		return findings_account.CheckedWherePlaced, true
 	}
 	return "", false
 }

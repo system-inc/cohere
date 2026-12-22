@@ -54,7 +54,8 @@ import (
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
 // written before it a clean miss, whose files the store's sweep removes. At 20, an analysis holds how many findings its
 // run made in each file beside the findings (storedAnalysis.Made, #p34jyy2), which an entry of 19 has none of, so every
-// finding restored from one would read as counted out and never in.
+// finding restored from one would read as counted out and never in, and each file says whether cgo wrote it of its own
+// (storedFile.WrittenByCgo).
 const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
@@ -162,13 +163,16 @@ type storedRead struct {
 
 // storedFile is one file of a package Analyze was given: its name as the syntax names it, the nodes of one
 // ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
-// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators).
+// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators). WrittenByCgo is whether
+// cgo made the file of its own rather than translate one of the package's (writtenByCgo).
 type storedFile struct {
 	Name      string
 	Nodes     int
 	Generated bool
 	Generator string
 	Copied    bool
+
+	WrittenByCgo bool
 }
 
 // storedAnalysis is one analyzer on one package: its findings, as newFinding makes them before the dedupe and the
@@ -602,9 +606,28 @@ func storedFiles(saved *packages.Package) []storedFile {
 			Generated: ast.IsGenerated(file),
 			Generator: generatorWords(file),
 			Copied:    copied.IsCopied(file),
+
+			WrittenByCgo: writtenByCgo(saved, file),
 		})
 	}
 	return files
+}
+
+// cgoGenerator is what cgo's header says wrote a file, as generatorWords reads it.
+const cgoGenerator = "by cmd/cgo;"
+
+// writtenByCgo is whether cgo made file, one of saved's, of its own: `_cgo_gotypes.go`, as cgo names it, which declares
+// what its translations of the package's files call. go names each output of cgo by its contents' hash in the build
+// cache, so the name says nothing, and the file is read instead: it is none of the package's files as written, its
+// header says cgo wrote it, and no `//line` directive ahead of its package clause places the clause in another file.
+// Cgo opens every translation with a directive naming the file it translates, so one is never taken for cgo's own, and
+// a directive that names a file nobody holds any more leaves the finding unexplained rather than explained away.
+func writtenByCgo(saved *packages.Package, file *ast.File) bool {
+	if generatorWords(file) != cgoGenerator {
+		return false
+	}
+	parsed := saved.Fset.PositionFor(file.Package, false).Filename
+	return !slices.Contains(saved.GoFiles, parsed) && saved.Fset.Position(file.Package).Filename == parsed
 }
 
 // encodeFact is one fact as an entry holds it.

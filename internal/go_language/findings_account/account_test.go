@@ -13,7 +13,7 @@ const heldFile = "/project/a.go"
 const heldAssembly = "/project/a_arm64.s"
 
 // cachedFile is cgo's translation of a file, in the build cache, which the planted census doesn't hold.
-const cachedFile = "/cache/a.cgo1.go"
+const cachedFile = "/cache/cb69e8-d"
 
 // plantedCensus is whether the tests' census holds file.
 func plantedCensus(file string) bool {
@@ -80,7 +80,7 @@ func TestNoReasonHoldsInAFileTheCensusNeverSaw(test *testing.T) {
 	test.Parallel()
 	for _, reason := range []Reason{Duplicate, Generated, Copied, Crashed, ReplacedByHost, IgnoredByGit,
 		IgnoredBySettings, InRepositoryOfItsOwn, OutsideNamedPaths, LeftOutByConstraints, Suppressed,
-		FromAnotherBuild, NotInEveryBuild, WrittenByCgo} {
+		FromAnotherBuild, NotInEveryBuild, CheckedWherePlaced, WrittenByCgo, PlacedNotOurs} {
 		account := New()
 		account.Made("nilness", cachedFile, 1)
 		account.Dropped(reason, "nilness", cachedFile, 1)
@@ -89,58 +89,63 @@ func TestNoReasonHoldsInAFileTheCensusNeverSaw(test *testing.T) {
 	}
 }
 
-// A finding in a file the census holds is never one nobody in the project wrote, whatever the step said.
-func TestAFileTheCensusHoldsIsNeverWrittenByCgo(test *testing.T) {
+// A finding in a file the census holds never has a reason that's true only outside it, whatever the step said and
+// whatever the account names the file.
+func TestAFileTheCensusHoldsHasNoReasonFromOutsideIt(test *testing.T) {
 	test.Parallel()
-	account := New()
-	account.Made("nilness", heldFile, 1)
-	account.Dropped(WrittenByCgo, "nilness", heldFile, 1)
-	requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 1, Dropped: map[Reason]int{},
-		Unaccounted: []Unaccounted{{Rule: "nilness", File: heldFile, Count: 1}}})
+	for _, reason := range []Reason{WrittenByCgo, PlacedNotOurs} {
+		account := New()
+		account.WrittenByCgo(heldFile)
+		account.Made("nilness", heldFile, 1)
+		account.Dropped(reason, "nilness", heldFile, 1)
+		requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 1, Dropped: map[Reason]int{},
+			Unaccounted: []Unaccounted{{Rule: "nilness", File: heldFile, Count: 1}}})
+	}
 }
 
-// Cgo's own file explains whatever is dropped in it, and only what is dropped: one no step counted is named. The
-// translation beside it, in the same directory and compiled into the same package, is a file of the project's own, so
-// it explains nothing, and neither does a file of cgo's name that the package's own files hold or the census does.
-func TestOnlyCgosOwnFileIsWrittenByCgo(test *testing.T) {
+// A file outside the census that the account names explains whatever is dropped in it, by its own reason whatever the
+// step said, and only what is dropped: one no step counted is named. Cgo's translation of the project's file, compiled
+// beside cgo's own, is named by neither, so it explains nothing, and a file the census does hold is explained by the
+// step's own reason.
+func TestAFileOutsideTheCensusHasTheOneReasonNamedForIt(test *testing.T) {
 	test.Parallel()
-	const cgoTypes = "/cache/_cgo_gotypes.go"
+	const cgoTypes, harness = "/cache/7f1483-d", "/project/testdata/main.go"
 	account := New()
-	account.WrittenByCgo([]string{cgoTypes, cachedFile}, []string{heldFile})
+	account.WrittenByCgo(cgoTypes)
+	account.PlacedNotOurs(harness)
 	account.Made("no-any", cgoTypes, 3)
 	account.Dropped(Generated, "no-any", cgoTypes, 1)
 	account.Dropped(Duplicate, "no-any", cgoTypes, 1)
 	account.Made("no-any", cachedFile, 1)
 	account.Dropped(Generated, "no-any", cachedFile, 1)
-	requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 4, Dropped: map[Reason]int{WrittenByCgo: 2},
+	account.Made("no-any", harness, 1)
+	account.Dropped(WrittenByCgo, "no-any", harness, 1)
+	requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 5,
+		Dropped: map[Reason]int{WrittenByCgo: 2, PlacedNotOurs: 1},
 		Unaccounted: []Unaccounted{
 			{Rule: "no-any", File: cgoTypes, Count: 1},
 			{Rule: "no-any", File: cachedFile, Count: 1},
 		}})
-
-	written := New()
-	written.WrittenByCgo([]string{cgoTypes}, []string{cgoTypes})
-	written.Made("no-any", cgoTypes, 1)
-	written.Dropped(Generated, "no-any", cgoTypes, 1)
-	requireSettled(test, written.Settle(plantedCensus), Settlement{Made: 1, Dropped: map[Reason]int{},
-		Unaccounted: []Unaccounted{{Rule: "no-any", File: cgoTypes, Count: 1}}})
-	requireSettled(test, account.Settle(func(string) bool { return true }), Settlement{Made: 4,
-		Dropped:     map[Reason]int{Generated: 2, Duplicate: 1},
-		Unaccounted: []Unaccounted{{Rule: "no-any", File: cgoTypes, Count: 1}}})
+	requireSettled(test, account.Settle(func(string) bool { return true }), Settlement{Made: 5,
+		Dropped: map[Reason]int{Generated: 2, Duplicate: 1},
+		Unaccounted: []Unaccounted{
+			{Rule: "no-any", File: cgoTypes, Count: 1},
+			{Rule: "no-any", File: harness, Count: 1},
+		}})
 }
 
 // A run's account is its builds' joined: a finding the host made and a build took is one made and one taken, and a
 // difference of either build's stays named. The account joined is left as it was.
 func TestJoiningAddsEveryCount(test *testing.T) {
 	test.Parallel()
-	const cgoTypes = "/cache/_cgo_gotypes.go"
+	const cgoTypes = "/cache/7f1483-d"
 	host, build := New(), New()
 	host.Made("printf", heldFile, 1)
 	host.Printed("printf", heldFile, 1)
 	build.Taken("printf", heldFile, 1)
 	build.Dropped(FromAnotherBuild, "printf", heldFile, 1)
 	build.Made("asmdecl", heldAssembly, 1)
-	build.WrittenByCgo([]string{cgoTypes}, nil)
+	build.WrittenByCgo(cgoTypes)
 	build.Made("no-any", cgoTypes, 1)
 	build.Dropped(Generated, "no-any", cgoTypes, 1)
 	host.Join(build)

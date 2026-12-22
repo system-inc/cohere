@@ -203,6 +203,11 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	record.WithheldBySuppression = outcome.withheldByRule
 	record.WithheldAsGenerated = withPlacedCounts(result.WithheldAsGenerated, placed.withheldAsGenerated)
 	record.WithheldAsCopied = withPlacedCounts(result.WithheldAsCopied, placed.withheldAsCopied)
+	settled := account.Settle(pipeline.described.inCensus)
+	record.FindingsAccount = findingsAccountRecord(settled)
+	if len(settled.Unaccounted) > 0 {
+		pipeline.incomplete = true
+	}
 	// The placed builds' compiler findings were written above, so the record counts every finding record of the phase.
 	record.TypeErrors += len(placed.compiler)
 	record.Cache = contract.LintCache{

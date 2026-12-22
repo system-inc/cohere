@@ -1,12 +1,13 @@
 package go_language
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -137,28 +138,105 @@ func TestEveryBuildsFindingsAreAccountedFor(test *testing.T) {
 	requireNothingLost(test, ran, stream)
 }
 
-// A placed package's findings are accounted for as the workspace's are, but one: the harness the settings place beside
-// the oracles lies below testdata, which the census never enters, so its planted initialism, which no run writes, is
-// named as lost. Narrowed to one oracle, what the package's build finds in the others is outside the paths named.
-func TestAPlacedPackagesFindingsAreAccountedForButItsHarness(test *testing.T) {
+// A placed package's findings are accounted for as the workspace's are. The harness the settings place beside the
+// oracles lies below testdata, which the census never enters, so its planted initialism, which no run writes, is one
+// in a file placed and not ours. Narrowed to one oracle, what the package's build finds in the others is outside the
+// paths named.
+func TestAPlacedPackagesFindingsAreAccountedFor(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
-	harness := []findings_account.Unaccounted{{Rule: "cohere-go/consistency-no-uppercase-initialism",
-		File: filepath.Join(root, "oracles", "testdata", "main.go"), Count: 1}}
-	ran, _ := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache")
-	settled := settledFindings(test, ran)
-	if !slices.Equal(settled.Unaccounted, harness) {
-		test.Errorf("the run names %+v, want the harness's finding alone, %+v", settled.Unaccounted, harness)
-	}
+	ran, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache")
+	settled := requireNothingLost(test, ran, stream)
+	requireDropped(test, settled, findings_account.PlacedNotOurs, 1)
 	requireDropped(test, settled, findings_account.Suppressed, 1)
 	requireDropped(test, settled, findings_account.OutsideNamedPaths, 0)
 
-	narrowed, _ := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache",
+	narrowed, narrowedStream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache",
 		filepath.Join(root, "oracles", "rules", "alpha", "oracle.go"))
-	settled = settledFindings(test, narrowed)
-	if !slices.Equal(settled.Unaccounted, harness) {
-		test.Errorf("narrowed, the run names %+v, want the harness's finding alone, %+v", settled.Unaccounted, harness)
-	}
+	settled = requireNothingLost(test, narrowed, narrowedStream)
+	requireDropped(test, settled, findings_account.PlacedNotOurs, 1)
 	// beta's, plan9.go's and test.go's initialisms.
 	requireDropped(test, settled, findings_account.OutsideNamedPaths, 3)
+}
+
+// vet's directive reads the files of a package the constraints leave out, so where a placed file lies beside a package
+// the host builds, the host's build finds in it what its placed build does. The placed build, which compiles the file,
+// writes the finding, once, and the host's is explained by the project record naming that build as the file's.
+func TestAFindingTheHostMakesInAPlacedFileIsWrittenByItsPlacedBuild(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	alpha := filepath.Join(root, "oracles", "rules", "alpha")
+	oracle := filepath.Join(alpha, "oracle.go")
+	contents, readError := os.ReadFile(oracle)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	// go reads a //go:debug only above the package clause, and vet's directive says so of one below it.
+	writeFixtureFiles(test, alpha, map[string]string{
+		"oracle.go": string(contents) + "\n//go:debug panicnil=1\n",
+		"alpha.go":  "// Package alpha is one the host builds beside an oracle placed elsewhere.\npackage alpha\n",
+	})
+	ran, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache")
+	settled := requireNothingLost(test, ran, stream)
+	requireDropped(test, settled, findings_account.CheckedWherePlaced, 1)
+	written := 0
+	for line := range strings.Lines(stream) {
+		if strings.HasPrefix(line, `{"kind":"finding"`) && strings.Contains(line, `"file":"`+oracle+`"`) &&
+			strings.Contains(line, `"rule":"cohere-go/directive"`) {
+			written++
+		}
+	}
+	if written != 1 {
+		test.Errorf("the misplaced directive is written %d times, want once, by the placed build:\n%s", written,
+			stream)
+	}
+	reason := excludedReason(test, stream, "oracle.go")
+	if !strings.HasPrefix(reason, "checked by the placed package") {
+		test.Errorf("the project record says oracle.go is %q, want it checked by its placed package", reason)
+	}
+}
+
+// A finding in a file that imports "C" lands on cgo's translation of the file, in the go command's build cache, which
+// is no file of the project's, so the run drops it and names it as lost, is incomplete, and fails. Every finding in
+// the file cgo writes of its own is explained as cgo's.
+//
+// This holds what the run says while such a finding is lost (#w2xpvh4). Once cgo's positions are read back to the file
+// they came from, the finding is written at native.go's own line and this test turns round: the run then names nothing
+// as lost, and is complete.
+func TestAFindingInAFileThatImportsCIsNamedAsLost(test *testing.T) {
+	test.Parallel()
+	cgo_testing.RequireTranslation(test)
+	root := copyFixture(test, filepath.Join("testdata", "cgo"))
+	writeFixtureFiles(test, root, map[string]string{"native.go": "// Package native calls C.\npackage native\n\n" +
+		"// #include <stdlib.h>\nimport \"C\"\n\nimport \"fmt\"\n\n" +
+		"// Absolute is the magnitude of value, from C's abs, written by the wrong verb.\n" +
+		"func Absolute(value int) string {\n\treturn fmt.Sprintf(\"%s\", int(C.abs(C.int(value))))\n}\n"})
+	ran, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache")
+	settled := settledFindings(test, ran)
+	lostPrintf := 0
+	for _, each := range settled.Unaccounted {
+		contents, readError := os.ReadFile(each.File)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		// Only a translation of native.go opens with a directive naming it.
+		if !strings.Contains(string(contents), "//line "+filepath.Join(root, "native.go")+":1:1\n") {
+			test.Errorf("%+v is named as lost, and its file is no translation of native.go", each)
+		}
+		if each.Rule == "cohere-go/printf" {
+			lostPrintf += each.Count
+		}
+	}
+	if lostPrintf != 1 {
+		test.Errorf("the run lost %d printf findings, want the one planted: %+v", lostPrintf, settled)
+	}
+	if settled.Dropped[findings_account.WrittenByCgo] == 0 {
+		test.Errorf("no finding is explained as in cgo's own file: %+v", settled)
+	}
+	if strings.Contains(stream, `"rule":"cohere-go/printf","messageId"`) {
+		test.Errorf("the planted finding was written, so it is no longer lost and this test turns round:\n%s", stream)
+	}
+	if !strings.Contains(stream, `"complete":false,"exitCode":1`) {
+		test.Errorf("a run that lost a finding calls itself complete:\n%s", stream)
+	}
 }

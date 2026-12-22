@@ -660,7 +660,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		gathering[index] = gatheredPackage{restored: session.restoredOf(analyzedPackage),
 			reads: options.Reads[analyzedPackage]}
 	}
-	account := madeFindings(analyzers, ruleOf, analyzed, gathering, rootsOf, session)
+	account := madeFindings(analyzers, ruleOf, analyzed, gathering, rootsOf, session, files)
 	result.Account = account
 	// found is each analyzer's findings on each package, by the analyzer's index in analyzers and the package's in
 	// analyzed, nil where it crashed, all of them gathered before any is kept, so the findings kept and the set they

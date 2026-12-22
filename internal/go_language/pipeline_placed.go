@@ -221,6 +221,10 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	}
 	run.result, run.ran = result, true
 	run.scoped = scopeFindings(result, func(file string) bool { return ours[file] }, pipeline.reasonNotPlacedOurs)
+	// Only a file the census doesn't hold is explained by being placed, which the account judges.
+	for _, file := range placed.Files {
+		run.scoped.account.PlacedNotOurs(file.Real)
+	}
 	for index := range run.scoped.found {
 		run.scoped.found[index].Suggestions = placedSuggestions(run.scoped.found[index].Suggestions, ours)
 	}

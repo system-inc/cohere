@@ -28,6 +28,7 @@ test failing.
 | `LintOnly.jsonl`            | `--lint`, a real run: fix and types skipped as `not requested`, lint ran and found two, and the summary calls the run complete, which it is. Exit 1, for the findings.                                                                                                                                        |
 | `FormatOnly.jsonl`          | `--no-fix --format-only`, a real run: the fix phase ran with no fix proposed and found one file the formatter would change, which is the one finding; types, lint and unused skipped as `not requested`, and the summary calls the run complete. Exit 1, for the finding.                                     |
 | `GoClean.jsonl`             | A clean run as cohere-go writes it: its provenance names a go toolchain and no swift-syntax or swift-format, and the driver renders it in Go's words, with nothing in the output saying Swift. Exit 0.                                                                                                        |
+| `GoFindingsLost.jsonl`      | cohere-go lost four findings of three rules: every phase ran and nothing was found, and the lint record's `findingsAccount` names each place under `unaccounted`, so the run is incomplete and the driver's footer names the first of them. Exit 1.                                                           |
 | `NotWritten.jsonl`          | A bare run whose fix phase reached one file through a link to outside the root: `notWritten` names it with its real path, its formatting is a `format` finding and the fix it was not given a `rule` finding, the file inside beside it is written, and the run is incomplete. Exit 1.                        |
 | `Unused.jsonl`              | `--unused`: after lint, each rule's `unused` records then its `unusedCoverage`, `unused-import` first and `unused-declaration` second (the declaration section names every skip reason the rule has), the unused phase ran, and the summary counts no findings and exits 0, because the report is not a gate. |
 
@@ -1018,6 +1019,62 @@ none. The driver says them so a withheld finding is never invisible (#gqy2c8a): 
 footer when there are any (`3 findings withheld in generated files`), by rule under `--verbose`, and
 in the summary's `withheld`, `{"asGenerated":{...},"asCopied":{...}}`, on every Go run. Neither is a
 gap, and neither moves the verdict. cohere-swift writes neither, and its summary has no `withheld`.
+
+cohere-go's lint record carries `findingsAccount` (#p34jyy2), additive within contract 3 and cohere-go's
+alone: what became of every finding its rules made, so a finding a step loses is named rather than read
+as a clean run:
+
+```json
+{
+    "made": 14,
+    "taken": 6,
+    "printed": 9,
+    "dropped": { "duplicate": 4, "fromAnotherBuild": 5, "suppressed": 1 },
+    "unaccounted": [{ "rule": "cohere-go/asmdecl", "file": "/…/a_arm64.s", "count": 1 }]
+}
+```
+
+`made` is counted as each rule reports, every build's and placed package's, and `taken` counts the
+findings a build beside the host's took from the host's run rather than make. `printed` is the lint
+record's `findings`, and `dropped` counts each finding the phase did not write where it was dropped,
+by why, `{}` when none:
+
+| Reason                 | The finding is                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `duplicate`            | one its build holds already, as a package and its test variant each make of a file they share                     |
+| `generated`            | one of our own rules' in a file another party's tool generated                                                    |
+| `copied`               | one of our own rules' in a copy of upstream source                                                                |
+| `writtenByCgo`         | in the file cgo writes of its own for a package that imports "C", which no file of the project's is the source of |
+| `crashed`              | of a rule that did not finish on the package, which `crashes` names                                               |
+| `replacedByHost`       | in a function body the build left to the host, whose findings there it took                                       |
+| `ignoredByGit`         | in a file git ignores                                                                                             |
+| `ignoredBySettings`    | in a file the settings' ignorePatterns leave out                                                                  |
+| `inRepositoryOfItsOwn` | in a file of a repository below the module that is its own                                                        |
+| `outsideNamedPaths`    | in a file outside the paths the run was narrowed to                                                               |
+| `leftOutByConstraints` | in a file the project record leaves out for its build constraints                                                 |
+| `checkedWherePlaced`   | in a file its placed package's build checks, and reports on, instead                                              |
+| `placedNotOurs`        | in a file the settings place only so a package compiles, which the project does not hold                          |
+| `suppressed`           | withheld by a `//cohere:ignore` comment                                                                           |
+| `fromAnotherBuild`     | another build's too, and written once                                                                             |
+| `notInEveryBuild`      | of a rule that keeps only what every build reports, and some build did not                                        |
+| `ruleOff`              | about a `//cohere:ignore` comment, by a rule the settings turn off                                                |
+
+A reason counts only while it is true of the file: all but `writtenByCgo` and `placedNotOurs` only for a
+file the project's census holds, and those two only for a file it does not. `unaccounted` is each rule
+and file whose two sides differ, sorted by file, then rule, and absent when there are none: `count`
+findings made that were never written nor dropped for a reason that holds, or, below 0, written or
+dropped more often than made. `made` and `taken` together are always `printed`, every count of `dropped`
+and every `count` of `unaccounted`, and the driver refuses a record where they are not, or whose
+`printed` is not its `findings`. `made`, `taken` and `dropped` move with what the findings cache held and
+with the builds a run checks, so they are no part of the verdict; `unaccounted` is.
+
+A run with anything unaccounted is never complete: the child writes `complete` false, the driver refuses
+a summary that calls it complete, the footer names the first places (`3 findings lost: cohere-go/asmdecl
+in a_arm64.s and 2 more`), `--json` lists every one in the summary's `gaps.findingsUnaccounted`, and the
+run cache never records it. Every run whose lint phase ran writes the account, so a Go run whose lint
+record has none fails too, as `no account of what became of the findings` and `gaps.noFindingsAccount`,
+whatever its summary says: a driver never reads a missing account as one that adds up. cohere-swift
+writes none, and its runs say nothing of it.
 
 cohere-go's lint record carries `childProcessesAfterLoad` and `childProcessesAfterLoadNamed`
 (#sktb2y8), additive within contract 3 and cohere-go's alone: how many go commands the run started
