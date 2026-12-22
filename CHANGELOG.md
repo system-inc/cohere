@@ -309,6 +309,10 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   profiles it run directly. cohere-swift takes none, and a profiled Swift run says no Swift profile was
   written. A narrowed run whose folder check sends its project to a run of its own profiles that run to
   `run.project.pprof`, where both processes once wrote one file and left neither whole.
+- A profiled TypeScript run reads and records the project's findings and types as the same run without `--profile`
+  does (#nxxaehc), so a profile of a run after an edit shows the work that run does. It walked every file through
+  every rule before, and said nothing. It is still never replayed or recorded whole, and `--no-cache` beside the
+  flag profiles a cold run.
 - A Go run whose go command is another Go release than the one cohere was built with says so (#10jd42n). cohere
   lists packages in its own process with the go/build compiled into it, and go list reads files with the
   toolchain's own copy, so on another release, a different patch included, it leaves the listing to go list, which
