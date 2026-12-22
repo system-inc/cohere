@@ -428,7 +428,8 @@ func TestNoUnsafeDeclarationMergingSeesThroughAnExport(test *testing.T) {
 func TestNoUnsafeDeclarationMergingReadsOneFile(test *testing.T) {
 	test.Parallel()
 
-	const libraryFile, consumerFile = "/repository/source/Library.ts", "/repository/source/Consumer.ts"
+	const libraryFile = "/repository/source/Library.ts"
+	const consumerFile = "/repository/source/Consumer.ts"
 	// A statement, since a comment above a declaration is within where the declaration starts and would move nothing.
 	padding := "void '" + strings.Repeat("a long text ", 40) + "';\n"
 	class := "export class Thing {\n    first = 1;\n}\n"
@@ -474,7 +475,7 @@ func TestNoUnsafeDeclarationMergingKeepsAFilesOwnMerge(test *testing.T) {
 	source := padding + "export {};\ndeclare global {\n    interface Shared {\n        held: number;\n    }\n" +
 		"    class Shared {\n        first: number;\n    }\n}\n"
 	result := rule_testing.RunTypedFiles(test, NoUnsafeDeclarationMerging, map[string]string{
-		judged:                        source,
+		judged: source,
 		"/repository/source/Other.ts": "export {};\ndeclare global {\n    interface Shared {\n" +
 			"        other: number;\n    }\n}\n",
 	}, judged)

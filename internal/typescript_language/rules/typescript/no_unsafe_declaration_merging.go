@@ -162,7 +162,8 @@ var NoUnsafeDeclarationMerging = rule.Rule[rule.NoOptions]{
 			// declarations. The test says "only widen", which is the property the fallback depends
 			// on and which nothing else in the file would reveal if it stopped holding.
 			declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
-			if local := rule.DeclarationsIn(ruleContext.SourceFile, node.LocalSymbol()); len(local) > len(declarations) {
+			local := rule.DeclarationsIn(ruleContext.SourceFile, node.LocalSymbol())
+			if len(local) > len(declarations) {
 				declarations = local
 			}
 
