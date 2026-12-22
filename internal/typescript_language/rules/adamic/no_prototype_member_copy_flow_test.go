@@ -60,6 +60,22 @@ func TestAClassReachesACopyOnlyByAWrittenRoad(test *testing.T) {
 				"export function copied(style: Style): object {\n\treturn { ...style };\n}\n",
 			spans: []string{"...style"},
 		},
+		"a narrowing from a type a Lazy is carried to": {
+			source: "export interface Marked extends Style {\n\tmark?: string;\n}\n" +
+				"export const styled: Style = new Lazy();\n" +
+				"declare function isMarked(value: Style): value is Marked;\n" +
+				"export function read(value: Style): Marked {\n\tif(isMarked(value)) {\n\t\treturn value;\n\t}\n" +
+				"\treturn {};\n}\n" +
+				"export function copied(marked: Marked): object {\n\treturn { ...marked };\n}\n",
+			spans: []string{"...marked"},
+		},
+		"a subclass's value the subclass at its constraints doesn't fit": {
+			source: "export interface HeldStyle {\n\tcontent?: string;\n\theld?: number;\n}\n" +
+				"export class Holder<Value> extends Lazy {\n\theld?: Value;\n}\n" +
+				"export const styled: HeldStyle = new Holder<number>();\n" +
+				"export function copied(style: HeldStyle): object {\n\treturn { ...style };\n}\n",
+			spans: []string{"...style"},
+		},
 		"a narrowing from unknown": {
 			source: "declare function isStyle(value: unknown): value is Style;\n" +
 				"export function read(value: unknown): object {\n\tif(isStyle(value)) {\n\t\treturn { ...value };\n" +
@@ -297,6 +313,45 @@ func TestAPropsOriginIsDecidedByReferences(test *testing.T) {
 	}
 }
 
+// TestAJsxAttributeCarriesItsValueToItsProperty: an attribute's value goes into the prop it names and a spread's into
+// the props whole, so a class handed to a component reaches the type its prop is declared with.
+func TestAJsxAttributeCarriesItsValueToItsProperty(test *testing.T) {
+	test.Parallel()
+	shown := "export function Shown(properties: { style: Style }): JSX.Element {\n" +
+		"\treturn <div {...properties.style} />;\n}\n"
+	for name, fixture := range map[string]struct {
+		source   string
+		reported bool
+	}{
+		"an attribute": {
+			source:   shown + "export const page = <Shown style={new Lazy()} />;\n",
+			reported: true,
+		},
+		"a spread": {
+			source: "export function Whole(properties: Style): JSX.Element {\n" +
+				"\treturn <div>{properties.color}</div>;\n}\n" +
+				"export const page = <Whole {...new Lazy()} />;\n" +
+				"export function copied(style: Style): object {\n\treturn { ...style };\n}\n",
+			reported: true,
+		},
+		"an attribute given a plain style": {
+			source: shown + "export const page = <Shown style={{ color: 'red' }} />;\n" +
+				"export const lazy = new Lazy();\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamicJsx(test, styleCase+fixture.source)
+			if !fixture.reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "prototypeAccessor")
+			expectDescriptionSays(test, result, "'Lazy'")
+		})
+	}
+}
+
 // TestAPlainOriginOfRoundTwoIsQuiet: origins 3 to 6 of Adamic's second ruling. Lib's fresh-object functions by
 // declaration, an element or a field of a module's own record only ever read whose initializers are plain, and a
 // parameter of a function the program alone calls with plain arguments there, through another such parameter too.
@@ -424,7 +479,8 @@ export const run = <Run operation={operation} onSuccess={function(result) {
 //
 // This row has never gone red. The flicker it stands for was seen only in a house's census, a no-unsafe-argument
 // "error typed" in 1 to 3 of every 6 runs, while the index asked contextual types; this fixture stays clean with that
-// mutant planted again, on one checker and on two over twenty runs. It guards the shape, and the census is the proof.
+// mutant planted again, on one checker and on two over twenty runs. So it is no guard against the flicker, whose proof
+// is the census: what it pins is that reading the whole of a file of inferred callbacks leaves that file clean.
 func TestTheFlowIndexLeavesTheTypeVerdictClean(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
