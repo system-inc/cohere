@@ -1212,35 +1212,36 @@ func TestAGoWorkspaceInAWorktreeReplaysOverItsGitDirectory(test *testing.T) {
 // headers and a compiler; a `GOFLAGS` carrying `-overlay` replaces source files by others nothing names. In each, the
 // second run of an unchanged module is a miss, and the reason is said on both.
 //
-// A project with cgo whose path is long loses a finding too, and falls short for that before the load's reason is
-// asked: cgo opens its translation with a `//line` directive holding the file's whole path, which the long-line rule
-// reports where nobody wrote a line. The path is made long, so the directive passes the limit wherever the test runs.
-// Once a finding in what cgo wrote is no longer made or is explained (#w2xpvh4), that case turns round: it loses
-// nothing, and says the load translated cgo as the case with the rule off does, which loses nothing at any length.
+// A project with a finding in its cgo file loses it, since it lands on cgo's translation of the file, and falls short
+// for that before the load's reason is asked. Once such a finding is written at the file's own line (#w2xpvh4), that
+// case turns round: it loses nothing, and says the load translated cgo, as the case with no finding does.
+//
+// Both leave the long-line rule off. Cgo opens a translation with a `//line` directive holding the file's whole path,
+// which the rule reports, and the run then loses, where the path is a few characters short of the limit, so what these
+// runs lose would hang on the name of the directory the test is given.
 func TestAGoRunTheRecordCannotNameIsNeverRecorded(test *testing.T) {
 	test.Parallel()
-	withCgo := func(fixture *goReplayFixture) {
+	const native = "package replay\n\n// #include <stdlib.h>\nimport \"C\"\n\nimport \"fmt\"\n\n" +
+		"// Absolute is the magnitude of value, from C's abs.\nfunc Absolute(value int) string {\n" +
+		"\treturn fmt.Sprint(int(C.abs(C.int(value))))\n}\n"
+	withCgo := func(fixture *goReplayFixture, source string) {
 		fixture.setVariable("CGO_ENABLED", "1")
-		fixture.write("native.go", "package replay\n\n// #include <stdlib.h>\nimport \"C\"\n\n"+
-			"// Absolute is the magnitude of value, from C's abs.\nfunc Absolute(value int) int {\n"+
-			"\treturn int(C.abs(C.int(value)))\n}\n")
+		fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+			`{"go":{"rules":{"cohere-go/consistency-no-long-line":"off"}},"ignorePatterns":["Cohere.ts"]}`))
+		fixture.write("native.go", source)
 	}
 	for _, shape := range []struct {
-		name string
-		// module is where the module lies below the fixture's directory.
-		module  string
+		name    string
 		prepare func(fixture *goReplayFixture)
 		reason  string
 	}{
-		{"a project with cgo of its own", "module", func(fixture *goReplayFixture) {
-			withCgo(fixture)
-			fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
-				`{"go":{"rules":{"cohere-go/consistency-no-long-line":"off"}},"ignorePatterns":["Cohere.ts"]}`))
+		{"a project with cgo of its own", func(fixture *goReplayFixture) {
+			withCgo(fixture, native)
 		}, "the run cache did not record this run: the load translated cgo"},
-		// A directory name of 120 characters, the long-line rule's limit, so the directive is past it with the rest.
-		{"a project with cgo of its own at a long path", strings.Repeat("long", 30) + "/module", withCgo,
-			"lost: cohere-go/consistency-no-long-line in "},
-		{"an overlay in GOFLAGS", "module", func(fixture *goReplayFixture) {
+		{"a finding in a file that imports C", func(fixture *goReplayFixture) {
+			withCgo(fixture, native+"\n// Planted is wrong.\nfunc Planted() string {\n"+goReplayFinding+"}\n")
+		}, "lost: cohere-go/printf in "},
+		{"an overlay in GOFLAGS", func(fixture *goReplayFixture) {
 			overlay := filepath.Join(fixture.parent, "overlay.json")
 			if writeError := os.WriteFile(overlay, []byte(`{"Replace":{}}`), 0o644); writeError != nil {
 				fixture.test.Fatal(writeError)
@@ -1250,7 +1251,7 @@ func TestAGoRunTheRecordCannotNameIsNeverRecorded(test *testing.T) {
 	} {
 		test.Run(shape.name, func(test *testing.T) {
 			test.Parallel()
-			fixture := newGoReplayFixtureAt(test, shape.module)
+			fixture := newGoReplayFixture(test)
 			shape.prepare(fixture)
 			arguments := []string{"--no-fix", "--verbose"}
 			for _, attempt := range []string{"the first run", "the second run"} {
