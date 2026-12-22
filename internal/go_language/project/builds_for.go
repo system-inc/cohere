@@ -711,6 +711,11 @@ func unbuiltReason(
 				if port.Architecture == host.Architecture && !slices.Contains(targets, port) {
 					// A platform the project never named builds it, as a constraint that only rules platforms out
 					// lets every other: it is no target, so the file is a gap, never checked as that platform.
+					if isAssembly(read.file) && len(constraintsOf(read)) == 0 {
+						// Nothing in the file says which platform: the Go files beside it do.
+						return "no target platform compiles it: only " + tried.String() +
+							" compiles a Go file beside it", nil
+					}
 					return "no target platform compiles it: " + constraintText(read), nil
 				}
 				elsewhere := port.OperatingSystem != host.OperatingSystem || port.Architecture != host.Architecture

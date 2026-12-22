@@ -117,3 +117,22 @@ func TestBuildsForCompilesAssemblyToo(test *testing.T) {
 		test.Errorf("not unbuilt: %v", wantUnbuilt)
 	}
 }
+
+// Assembly no constraint holds, whose package only a platform no file of ours names compiles, is unbuilt for the Go
+// file beside it, which its reason says rather than quote the assembly's own name.
+func TestUnbuiltAssemblyIsNamedForTheGoFileBesideIt(test *testing.T) {
+	test.Parallel()
+	census := censusOf(test, map[string]string{
+		"pane/pane_windows.go": "package pane\n", "pane/pane.s": "TEXT ·Pane(SB), 4, $0\n\tRET\n",
+	})
+	ours := slices.DeleteFunc(slices.Clone(census.Ours), func(file string) bool {
+		return filepath.Ext(file) == ".go"
+	})
+	census.Ours = ours
+	builds, unbuilt := buildsFor(test, census, testHost, testPorts)
+	const want = "no target platform compiles it: only windows/arm64 compiles a Go file beside it"
+	if len(builds) != 1 || len(unbuilt) != 1 || unbuilt[0].Reason != want {
+		test.Errorf("the builds are %q and unbuilt %v, want the host's alone and pane.s for %q", labels(builds),
+			unbuilt, want)
+	}
+}
