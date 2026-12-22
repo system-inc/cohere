@@ -44,16 +44,11 @@ func newLaidTree(source string, root string, brought []string) (laidTree, error)
 			return laidTree{}, fmt.Errorf("--bring %s: %w", each, linkError)
 		}
 		destination := filepath.Join(root, place)
-		// cp writes inside a folder that is there already, where a name can be a link that nothing here looked at.
-		if _, statError := os.Lstat(destination); !errors.Is(statError, fs.ErrNotExist) {
-			return laidTree{}, fmt.Errorf("--bring %s: %s is there already, or can't be read: %w", each, destination,
-				errors.Join(statError, fs.ErrExist))
-		}
 		if makeError := os.MkdirAll(filepath.Dir(destination), 0o755); makeError != nil {
 			return laidTree{}, makeError
 		}
 		if copyError := copyPath(filepath.Join(source, path), destination); copyError != nil {
-			return laidTree{}, copyError
+			return laidTree{}, fmt.Errorf("--bring %s: %w", each, copyError)
 		}
 	}
 	return tree, nil
@@ -86,18 +81,35 @@ func borrowRepository(source string, destination string) error {
 	return cloneError
 }
 
-// copyPath copies source, a file or a folder, to destination, sharing its blocks where the file system can, so a
-// folder of installed packages takes no space of its own.
+// copyPath copies source, a file or a folder, to destination, times and all, since cohere's caches read them. It shares
+// its blocks where the file system can, so a folder of installed packages takes no space of its own.
+//
+// A sandbox can refuse the clone that shares them, as an integrate job's does ("clonefile failed: Operation not
+// permitted", J-q6bzrj7), and gets a plain copy, whatever the clone left taken out first. So a destination that is
+// there already is refused: nothing but this copy's own is ever taken out, and cp would write inside a folder there,
+// where a name can be a link.
 func copyPath(source string, destination string) error {
-	arguments := []string{"-R", "--reflink=auto", source, destination}
+	if _, statError := os.Lstat(destination); !errors.Is(statError, fs.ErrNotExist) {
+		return fmt.Errorf("%s is there already, or can't be read: %w", destination,
+			errors.Join(statError, fs.ErrExist))
+	}
+	attempts := [][]string{{"-Rp", "--reflink=auto"}}
 	if runtime.GOOS == "darwin" {
-		arguments = []string{"-cR", source, destination}
+		attempts = [][]string{{"-cR"}, {"-Rp"}}
 	}
-	output, copyError := exec.Command("cp", arguments...).CombinedOutput()
-	if copyError != nil {
-		return fmt.Errorf("copying %s to %s: %w: %s", source, destination, copyError, strings.TrimSpace(string(output)))
+	failures := []error{}
+	for _, flags := range attempts {
+		output, copyError := exec.Command("cp", append(flags, source, destination)...).CombinedOutput()
+		if copyError == nil {
+			return nil
+		}
+		failures = append(failures, fmt.Errorf("cp %s: %w: %s", strings.Join(flags, " "), copyError,
+			strings.TrimSpace(string(output))))
+		if removeError := os.RemoveAll(destination); removeError != nil {
+			return errors.Join(append(failures, removeError)...)
+		}
 	}
-	return nil
+	return fmt.Errorf("copying %s to %s: %w", source, destination, errors.Join(failures...))
 }
 
 // errorSubmoduleMissing marks a commit whose submodule's commit the source checkout doesn't hold, so its tree can't be
