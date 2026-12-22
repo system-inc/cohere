@@ -2,15 +2,14 @@ package program
 
 import (
 	"crypto/sha256"
-	"fmt"
 	"runtime"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
 // TypeFingerprints gives each project file a hash of everything its types can depend on, so a
@@ -25,8 +24,8 @@ import (
 //     does, since types pass through it the same way (#ypr5dgf);
 //   - a global component folded into every fingerprint: every file in the program that is not a
 //     project file (installed declarations), and every project file that can change other files' types
-//     without being imported (reachesBeyondItsImports). Each with where its own imports resolved, and with
-//     whether the compiler found it searching node_modules, which rule.Program answers under
+//     without being imported (program_facts.ReachesBeyondItsImports). Each with where its own imports
+//     resolved, and with whether the compiler found it searching node_modules, which rule.Program answers under
 //     ReadsModuleResolution;
 //   - in that component too, everything reached through imports from a file that changes other files' types
 //     without being imported. `declare global { type Kind = Imported }` gives every file the imported type, and
@@ -145,7 +144,10 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 	for _, path := range parts.reached {
 		shared[path] = true
 	}
-	parts.orders = loadOrders(graph.Anchor, allFiles, shared, parts.components, parts.edges)
+	order := program_facts.NewLoadOrder(allFiles, shared, func(file *ast.SourceFile) string {
+		return graph.Anchor.Stable(string(file.PathKey()))
+	})
+	parts.orders = loadOrders(order, parts.components, parts.edges)
 	return parts
 }
 
@@ -172,98 +174,9 @@ func closureOver(
 	return reached
 }
 
-// resolutionsOf hashes every module specifier and type reference a file wrote and the file each resolved to, or that
-// it resolved to nothing, and answers the files the program holds for them. Sorted, so the order the compiler resolved
-// in cannot move the hash.
-//
-// First the file's module format: the `type` of the package.json it is under, the format the compiler took from it, and
-// which package.json that is. No text of the program holds it, and the checker reads it of the file and of each file
-// it imports: whether a top-level `await` is allowed, whether a `require` may reach it, and what a default import of
-// it is (#b10vhyg).
-//
-// Each module holds what else the checker reads of how it resolved. The same file reached through another pattern of a
-// package.json's `imports` or `exports` can turn TS5097 on or off, an import that must not write `.ts` (#b10vhyg). The
-// rest choose an error's words: the package's name, without its version, which no message holds, and the files a
-// failed resolution passed over.
-//
-// Each holds whether the compiler called its target an installed package's (IsExternalLibraryImport), which rules
-// read through the file's own resolution. The compiler decides it from the target's absolute path, any folder
-// named node_modules in it counting, so under a root inside one every import reads as installed. The target is
-// named from the root and the findings key holds no root (#cqzwpnc), so the flag itself is what tells a copy
-// moved into or out of such a folder apart.
-func (graph *Graph) resolutionsOf(path tspath.PathKey) ([sha256.Size]byte, []tspath.PathKey) {
-	modules := graph.Program.GetResolvedModules()[path]
-	references := graph.Program.GetResolvedTypeReferenceDirectives()[path]
-	lines := make([]string, 0, 1+len(modules)+len(references))
-	toward := make([]tspath.PathKey, 0, len(modules)+len(references))
-	format := graph.Program.GetSourceFileMetaData(path)
-	lines = append(lines, fmt.Sprintf("format\x00%s\x00%d\x00%s", format.PackageJsonType, format.ImpliedNodeFormat,
-		graph.Anchor.Stable(format.PackageJsonDirectory.AsString())))
-	for key, resolution := range modules {
-		target, external, manner := "", false, ""
-		if resolution != nil {
-			target = graph.Anchor.Stable(resolution.ResolvedFileName.AsString())
-			external = resolution.IsExternalLibraryImport
-			manner = fmt.Sprintf("%s\x00%t\x00%t\x00%t\x00%s\x00%s\x00%s",
-				resolution.Extension,
-				resolution.ResolvedUsingTsExtension,
-				resolution.ResolvedUsingExtraExtensions,
-				resolution.IsCustomResolution,
-				resolution.PackageId.Name,
-				graph.Anchor.Stable(resolution.AlternateResult.AsString()),
-				graph.Anchor.Stable(resolution.UnclaimedContentMapperFile.AsString()),
-			)
-			if resolution.ResolvedFileName != "" {
-				if imported := graph.Program.GetSourceFileForResolvedModule(resolution); imported != nil {
-					toward = append(toward, imported.PathKey())
-				}
-			}
-		}
-		lines = append(lines, fmt.Sprintf("module\x00%s\x00%d\x00%s\x00%t\x00%s",
-			key.Name, key.Mode, target, external, manner))
-	}
-	for key, reference := range references {
-		target, external := "", false
-		if reference != nil {
-			target = graph.Anchor.Stable(reference.ResolvedFileName.AsString())
-			external = reference.IsExternalLibraryImport
-			if reference.ResolvedFileName != "" {
-				if referenced := graph.Program.GetSourceFile(reference.ResolvedFileName); referenced != nil {
-					toward = append(toward, referenced.PathKey())
-				}
-			}
-		}
-		lines = append(lines, fmt.Sprintf("type\x00%s\x00%d\x00%s\x00%t", key.Name, key.Mode, target, external))
-	}
-	sort.Strings(lines)
-	hash := sha256.New()
-	for _, line := range lines {
-		hash.Write([]byte(line))
-		hash.Write([]byte{0})
-	}
-	var sum [sha256.Size]byte
-	copy(sum[:], hash.Sum(nil))
-	return sum, toward
-}
-
 // withResolutions is a member's hash: its own content or shape, and where its imports resolved.
 func withResolutions(own [sha256.Size]byte, resolutions [sha256.Size]byte) [sha256.Size]byte {
 	return sha256.Sum256(append(own[:], resolutions[:]...))
-}
-
-// reachesBeyondItsImports reports whether a file can change other files' types without being imported by them: a
-// declaration file, a script, or a module that declares globals or augments another module.
-//
-// The parse says whether one does at its top level, the one place the compiler merges either from, however the words
-// are spaced: a comment between them once hid a type error (#jxw8act). The text says it for one nested deeper, which
-// the compiler refuses and merges nothing from today; naming the file costs a miss, and no verdict rests on that.
-func reachesBeyondItsImports(sourceFile *ast.SourceFile) bool {
-	if sourceFile.IsDeclarationFile || sourceFile.ExternalModuleIndicator == nil ||
-		slices.ContainsFunc(sourceFile.Statements.Nodes, ast.IsAmbientModule) {
-		return true
-	}
-	text := sourceFile.Text()
-	return strings.Contains(text, "declare global") || strings.Contains(text, "declare module")
 }
 
 // typeFacts is what the type graph reads of one file.
@@ -287,8 +200,9 @@ func (graph *Graph) typeFactsInParallel(files []*ast.SourceFile) []typeFacts {
 			defer waitGroup.Done()
 			for index := worker; index < len(files); index += workers {
 				facts[index].contents = sha256.Sum256([]byte(files[index].Text()))
-				facts[index].beyond = reachesBeyondItsImports(files[index])
-				facts[index].resolutions, facts[index].toward = graph.resolutionsOf(files[index].PathKey())
+				facts[index].beyond = program_facts.ReachesBeyondItsImports(files[index])
+				facts[index].resolutions, facts[index].toward = program_facts.FileResolutions(
+					graph.Program, files[index].PathKey(), graph.Anchor.Stable)
 			}
 		}()
 	}
