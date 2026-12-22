@@ -32,7 +32,8 @@ func (job *integrateJobRun) proveWholeTree(
 }
 
 // proveWholeTreePlain is proveWholeTree's plain half: the list held to every log, and each due reader's plain run to
-// its key, their refusals joined.
+// its key, their refusals joined. A due reader whose run a red stopped partway may leave part of its log, which says
+// nothing of what its whole run reads, so the list is never held to it.
 func (job *integrateJobRun) proveWholeTreePlain(
 	readers []whole_tree_readers.Reader,
 	due []dueWholeTreeReader,
@@ -48,6 +49,12 @@ func (job *integrateJobRun) proveWholeTreePlain(
 			modulesError)
 	}
 	walkerReaders, walkerReads := gatedWalkers(readers, runs.reads, job.readers.gating.keyed, runs.gated)
+	for _, each := range due {
+		// A gated reader's log here is its Tests run's, which its keyed run's stop says nothing of.
+		if !each.race && each.reader.Gate == "" && runs.ends.stopped(each) {
+			delete(walkerReads, each.importPath)
+		}
+	}
 	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, runs.raceReads, walkerReaders,
 		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) })
 	dueRefusals, proveError := job.readers.provePlain(due, runs)

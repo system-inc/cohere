@@ -140,7 +140,7 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	}
 	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
 	runs := wholeTreeRunsRead{reads: logs, raceReads: raceLogsRead, failed: verdict.packagesFailed,
-		replays: wholeTreeGoReplaysOf(tests.parts)}
+		replays: wholeTreeGoReplaysOf(tests.parts), ends: wholeTreeEndsOf(tests.parts, verdict)}
 	if verdict.race != nil {
 		runs.raceFailed = verdict.race.packagesFailed
 	}
@@ -151,9 +151,8 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.readers.gating.keyed)
 	if proveError != nil {
 		// A run that refused or failed says so first, each failing test with its output as verdictLine says it on any
-		// red, and the readers' refusal after it, so neither hides the other. Run one after another, as the runner's
-		// go-test verb runs them, a red in Tests stops the whole-tree job before it starts, and the gated tests it
-		// never ran refused the job with eight packages named failed and none of their output said (J-9rpd52j).
+		// red, and the readers' refusal after it, so neither hides the other (J-9rpd52j). A keyed run the red stopped
+		// is no refusal of the readers' (wholeTreeEnds.stopped).
 		if verdict.refused != "" || verdict.failed() || (verdict.race != nil && verdict.race.failed()) {
 			// Ignored: a red verdict's code is 1, which the readers' refusal returns in any case.
 			verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid(), previousSkips{})

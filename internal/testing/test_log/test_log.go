@@ -125,14 +125,11 @@ func trimFile(path string, root string) error {
 	return writeError
 }
 
-// keptLines is the test log contents with every line dropped that go's reading skips against the module at root: an
-// open or a stat of an absolute path outside the module, lexically and through any symbolic link of the path or of
-// root. Every other line, the header among them, is kept in its order, and a last line with no newline is kept as
-// written, so go reads it as it would have.
+// keptLines is the test log contents with every line dropped that go's reading skips against the module at root
+// (lineReader). Every other line, the header among them, is kept in its order, and a last line with no newline is kept
+// as written, so go reads it as it would have.
 func keptLines(contents []byte, root string) []byte {
-	resolvedRoot := resolved(root)
-	// A test opens the same files again and again, so each path is resolved once.
-	resolvedPaths := map[string]string{}
+	goReads := lineReader(root)
 	kept := make([]byte, 0, len(contents))
 	rest := contents
 	for len(rest) > 0 {
@@ -143,21 +140,52 @@ func keptLines(contents []byte, root string) []byte {
 		}
 		line := rest[:end+1]
 		rest = rest[end+1:]
-		operation, name, found := strings.Cut(string(line[:end]), " ")
-		if found && (operation == "open" || operation == "stat") && filepath.IsAbs(name) {
-			resolvedPath, seen := resolvedPaths[name]
-			if !seen {
-				resolvedPath = resolved(name)
-				resolvedPaths[name] = resolvedPath
-			}
-			if !inDirectory(name, root) && !inDirectory(resolvedPath, root) && !inDirectory(name, resolvedRoot) &&
-				!inDirectory(resolvedPath, resolvedRoot) {
-				continue
-			}
+		if goReads(string(line[:end])) {
+			kept = append(kept, line...)
 		}
-		kept = append(kept, line...)
 	}
 	return kept
+}
+
+// KeptLines is lines, a test log's lines each without its newline, as Trim would have kept them had the run that wrote
+// them passed: Trim leaves a failed run's log whole, so a reader that judges one by its lines drops here what it would
+// never have seen of a passing run. directory is the package's, where its binary started, whose module's root the
+// lines are read against; in no module every line is kept, as Trim keeps them.
+func KeptLines(lines []string, directory string) []string {
+	root, inModule := moduleRoot(directory)
+	if !inModule {
+		return lines
+	}
+	goReads := lineReader(root)
+	kept := []string{}
+	for _, line := range lines {
+		if goReads(line) {
+			kept = append(kept, line)
+		}
+	}
+	return kept
+}
+
+// lineReader is whether go's reading of a test log against the module at root reads a line, handed without its newline,
+// rather than skips it: every line but an open or a stat of an absolute path outside the module, lexically and through
+// any symbolic link of the path or of root.
+func lineReader(root string) func(line string) bool {
+	resolvedRoot := resolved(root)
+	// A test opens the same files again and again, so each path is resolved once.
+	resolvedPaths := map[string]string{}
+	return func(line string) bool {
+		operation, name, found := strings.Cut(line, " ")
+		if !found || (operation != "open" && operation != "stat") || !filepath.IsAbs(name) {
+			return true
+		}
+		resolvedPath, seen := resolvedPaths[name]
+		if !seen {
+			resolvedPath = resolved(name)
+			resolvedPaths[name] = resolvedPath
+		}
+		return inDirectory(name, root) || inDirectory(resolvedPath, root) || inDirectory(name, resolvedRoot) ||
+			inDirectory(resolvedPath, resolvedRoot)
+	}
 }
 
 // resolved is path with its symbolic links followed, or path itself when it has none or can't be followed, as go's
