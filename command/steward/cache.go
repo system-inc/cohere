@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -197,23 +198,21 @@ func trimCache() int {
 		return 2
 	}
 	waitingSince := time.Now()
-	// Its output goes nowhere (startCacheTrim), so nothing is said while it waits; its holder line says why.
-	held, waitInLineError := waitInLine(
+	held, takeTrimTokenError := takeTrimToken(
 		directory,
 		shape.tokens,
 		fmt.Sprintf("trimming the Go build cache, %s over the %s cap", gigabytes(measured), gigabytes(capBytes)),
-		"token",
-		false,
-		func() { /* The trim's output goes nowhere, so there is no one to explain the wait to. */ },
 	)
-	if waitInLineError != nil {
-		recordCacheLook(directory, "taking a token to trim: "+waitInLineError.Error())
+	if takeTrimTokenError != nil {
+		recordCacheLook(directory, "taking a token to trim: "+takeTrimTokenError.Error())
 		return 1
 	}
 	waited := time.Since(waitingSince)
 	// A window opened while the trim waited for its token holds too: the wait can be minutes.
 	if holds, quietLine := quietHolds(directory, time.Now()); holds {
-		held.release()
+		if held != nil {
+			held.release()
+		}
 		recordCacheLook(directory, fmt.Sprintf(
 			"%s over the %s cap, not trimmed: %s",
 			gigabytes(measured),
@@ -228,7 +227,13 @@ func trimCache() int {
 		go_cache.Limit{Cap: capBytes, Target: capBytes / 4 * cacheTargetQuartersOfCap, Spare: cacheTrimSpare},
 		started,
 	)
-	held.release()
+	tokenSaid := fmt.Sprintf("it took no token, the disk being nearly full, and ran for %s",
+		time.Since(started).Round(time.Millisecond))
+	if held != nil {
+		held.release()
+		tokenSaid = fmt.Sprintf("a token was held %s, after waiting %s for it",
+			time.Since(started).Round(time.Millisecond), waited.Round(time.Millisecond))
+	}
 	if trimError != nil {
 		recordCacheLook(directory, trimError.Error())
 		return 1
@@ -236,18 +241,30 @@ func trimCache() int {
 	recordCacheLook(
 		directory,
 		fmt.Sprintf(
-			"trimmed from %s to %s, %d entries removed, %s used in the last %s kept; "+
-				"a token was held %s, after waiting %s for it",
+			"trimmed from %s to %s, %d entries removed, %s used in the last %s kept; %s",
 			gigabytes(trimmed.Before),
 			gigabytes(trimmed.After),
 			trimmed.Removed,
 			gigabytes(trimmed.InUse),
 			cacheTrimSpare,
-			time.Since(started).Round(time.Millisecond),
-			waited.Round(time.Millisecond),
+			tokenSaid,
 		),
 	)
 	return 0
+}
+
+// takeTrimToken takes the token a trim runs under, waiting its turn for one, or returns none on a nearly full disk,
+// where a trim waits for no one, even one already in line when the disk filled: the line moves one job at a time then,
+// and the trim is what makes the room (pool_free_space.go). It costs that job little, since a trim lists and removes
+// files on one core for seconds.
+func takeTrimToken(directory string, tokens int, what string) (*heldSlot, error) {
+	// Its output goes nowhere (startCacheTrim), so nothing is said while it waits; its holder line says why.
+	held, waitInLineError := waitInLine(directory, tokens, what, "token", false, true,
+		func() { /* The trim's output goes nowhere, so there is no one to explain the wait to. */ })
+	if errors.Is(waitInLineError, errorDiskNearlyFull) {
+		return nil, nil
+	}
+	return held, waitInLineError
 }
 
 // poolGuards refuses a cache outside the user cache directory the pool lives in, the cache this pool's runs draw

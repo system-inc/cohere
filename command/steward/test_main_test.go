@@ -113,6 +113,10 @@ func sealedPoolHome() (string, error) {
 	if setError := os.Setenv(homeVariable, home); setError != nil {
 		return home, setError
 	}
+	// No floor, so a test's pool runs as many jobs as its tokens however full the machine's disk is.
+	if setError := os.Setenv(freeFloorVariable, "0"); setError != nil {
+		return home, setError
+	}
 	directory, poolDirectoryError := poolDirectory()
 	if poolDirectoryError != nil {
 		return home, poolDirectoryError

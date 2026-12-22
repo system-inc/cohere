@@ -68,6 +68,10 @@ var raceGated = []raceEntry{
 						"(tree_listing_concurrency_test.go)",
 				},
 				{
+					test:   "TestANearlyFullDiskRunsOneJobAtATime",
+					reason: "it starts goroutines itself (pool_free_space_test.go)",
+				},
+				{
 					test:   "TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo",
 					reason: "it starts goroutines itself (quiet_test.go)",
 				},

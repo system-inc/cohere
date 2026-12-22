@@ -242,9 +242,14 @@ remove; worktrees made before it marked them don't count, and a move of one that
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
-cache in the background, and when it is over the cap it takes every token, trims the least recently
-used entries to three quarters of the cap, and gives the tokens back. `steward status` shows the
-last look. Go alone keeps entries for five days, and our machines refilled 200 GB in two and a half hours.
+cache in the background, and when it is over the cap it takes one token, trims the least recently
+used entries to three quarters of the cap, sparing any used in the last two hours, and gives the token back.
+`steward status` shows the last look. Go alone keeps entries for five days, and our machines refilled 200 GB in two and
+a half hours.
+
+While the disk has less than 50 GB free, or what `COHERE_DEV_FREE_FLOOR_GB` names, the pool runs one job at a time and
+says so, and the trim waits for no token (#7gxem33). Start steward as plain `go run ./command/steward`: a `GOFLAGS` set
+in front of it replaces the machine's `-trimpath`, and the checkout then keeps a 0.9 GB copy of its own in the cache.
 
 A gate run on the Mac never passes `-count=1`, and the wrapper refuses one for the whole module. Go's test cache
 skips every package whose inputs did not change, and after a one-file change `-count=1` cost 81% more
