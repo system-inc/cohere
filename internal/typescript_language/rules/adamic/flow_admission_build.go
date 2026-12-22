@@ -3,30 +3,25 @@ package adamic
 import (
 	"slices"
 	"sync"
-	"sync/atomic"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// flowAdmissionIndexes holds the index for one program. Its sites are read through the checker, so it is made once
-// per program by the first checker that asks. What it holds is nodes, declarations and the names flowTypeNames gives
-// types, which every checker of the program reads alike.
+// flowAdmissionIndexes holds the index for one program. Its sites are read through the checkers, so it is made once
+// per program, when the first copy asks. What it holds is nodes, declarations and the names flowTypeNames gives types,
+// which every checker of the program reads alike.
 var flowAdmissionIndexes struct {
 	sync.Mutex
 	program rule.ProgramIdentity
 	build   *flowAdmissionBuild
 }
 
-// flowAdmissionBuild is the index being made for one program, shared by every worker that asks: each takes the next
-// file no one has taken, reads its sites through its own checker and adds them, so the files are read across the
-// workers rather than by one while the others wait. Each waits until every file is read, then reads the whole index.
+// flowAdmissionBuild is the index being made for one program, and the reads that fill it: each file's sites are read
+// by the checker that owns the file, so none is checked again for the index (rule.FileReads).
 type flowAdmissionBuild struct {
-	files      []*ast.SourceFile
-	classes    map[*ast.Node]bool
-	next       atomic.Int64
-	read       sync.WaitGroup
+	reads      rule.FileReads
 	adding     sync.Mutex
 	admissions *flowAdmissions
 }
@@ -44,16 +39,13 @@ type flowSite struct {
 	targets []flowKey
 }
 
-// flowAdmissionsOf is the program's index for the accessor classes in classes, read through typeChecker.
-func flowAdmissionsOf(
-	program rule.Program,
-	typeChecker *checker.Checker,
-	classes map[*ast.Node]bool,
-) *flowAdmissions {
+// flowAdmissionsOf is the program's index for the accessor classes in classes, every file read.
+func flowAdmissionsOf(ruleContext rule.Context, classes map[*ast.Node]bool) *flowAdmissions {
+	program := ruleContext.Program
 	cache := &flowAdmissionIndexes
 	cache.Lock()
 	if cache.build == nil || cache.program != program.Identity() {
-		build := &flowAdmissionBuild{classes: classes, admissions: &flowAdmissions{
+		build := &flowAdmissionBuild{admissions: &flowAdmissions{
 			bySource:       map[flowKey][]*flowSite{},
 			instantiations: map[*ast.Node][]flowKey{},
 			seeds:          map[*ast.Node][]*flowSite{},
@@ -64,27 +56,26 @@ func flowAdmissionsOf(
 		for _, sourceFile := range program.SourceFiles() {
 			if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
 				!program.IsSourceFileFromExternalLibrary(sourceFile) {
-				build.files = append(build.files, sourceFile)
+				build.reads.Files = append(build.reads.Files, sourceFile)
 			}
 		}
-		build.read.Add(len(build.files))
+		build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
+			// The asking file's view of the program is good for the whole read, since that ask waits for its end.
+			reading := newFlowReading(typeChecker, program, classes)
+			return func(sourceFile *ast.SourceFile) {
+				build.add(reading.sitesOf(sourceFile), reading.handover)
+			}
+		}
 		cache.program, cache.build = program.Identity(), build
 	}
 	build := cache.build
+	// Let go of before asking, since ReadEachFile waits on every other worker, and one walking a file may want this
+	// lock. Nothing up the call chain holds another: the rule's listeners reach here through lostFromType and
+	// accessorClassAdmitted, none of which takes a lock or is inside a sync.Once or a cache fill, and the class index
+	// accessorClassAdmitted reads first lets go of its own before it answers (accessorClassesOf). The walk of a class's
+	// reach takes the index's lock only once this has returned, and asks for no read (flowAdmissions.admits).
 	cache.Unlock()
-	var reading *flowReading
-	for {
-		index := int(build.next.Add(1)) - 1
-		if index >= len(build.files) {
-			break
-		}
-		if reading == nil {
-			reading = newFlowReading(typeChecker, program, build.classes)
-		}
-		build.add(reading.sitesOf(build.files[index]), reading.handover)
-		build.read.Done()
-	}
-	build.read.Wait()
+	ruleContext.ReadEachFile(&build.reads)
 	return build.admissions
 }
 
