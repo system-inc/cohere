@@ -46,9 +46,26 @@ const boxShardTable = "github.com/system-inc/cohere/internal/go_language 0\n" +
 	"TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgnores\n" +
 	// Steward's own row (#8p2wqhg): its one process was the Tests step's long pole on Shackler, 160 to 305 s, and its
 	// time is mostly the fork faults above, 170 s wall on 285 s of user and 563 s of system time on Kirk's Mac at
-	// parallel 8. Dealt round-robin, 4 shards of 4 threads ran it there in 94 s. It pins nothing: its two slowest tests
-	// sharing a pin ran 98 s, and a shard each left the other 644 tests two shards, 141 s.
-	"github.com/system-inc/cohere/command/steward 4"
+	// parallel 8. Dealt round-robin, 4 shards of 4 threads ran it there in 94 s. It pins no slow test: its two slowest
+	// sharing a pin ran 98 s, and a shard each left the other 644 tests two shards, 141 s. Its pin is for what the
+	// tests read, not how long they take: these alone judge the live tree, the changelog, the release workflow, the
+	// driver and each package a list of steward's names, so they share a shard of about 5 s, and a change to what they
+	// judge replays the four dealt from the rest (#73spc1r). A test outside it that reads the live tree fails its
+	// shard (heldToItsShard).
+	"github.com/system-inc/cohere/command/steward 5 " +
+	"TestEveryPathAReleasedPartIsComparedByIsHere+TestCohereHasTheDocumentationGeneratorTheGateRuns+" +
+	"TestCohereHasTheRuleCpuCheckTheGateRuns+TestTheGateRunsTheIsolationTestThatExists+" +
+	"TestEveryIntegrateJobOnlyEntryIsRecordedAboveTheBudget+TestTheShardTableReads+" +
+	"TestEveryRaceGatedEntryIsAPackageThatSaysWhy+TestTheParsedRaceListIsTheOneTheGateRuns+" +
+	"TestEveryRaceRunSelectsItsPackagesConcurrencyTests+TestConcurrencyTestsAreFoundByNameAndFile+" +
+	"TestEveryNarrowedRaceRunKeepsItsPackagesConcurrency+" +
+	"TestANarrowedRaceRunIsRefusedForEachChildOnlySiteItGetsWrong+" +
+	"TestANarrowedRaceRunIsRefusedForEachWayItFailsItsPackage+" +
+	"TestASkipAfterARaceBranchThatReturnsIsNoneUnderRace+" +
+	"TestConcurrencySitesAndBodyConcurrentTestsAreReadFromTheCode+" +
+	"TestEveryWholeTreeReaderIsATestPackageThatSaysWhy+" +
+	"TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables+" +
+	"TestEveryReaderThatJudgesExtensionsJudgesTheListItsWalkReadsBy+TestTheParsedGatesAreTheReadersGates"
 
 // boxShardTableLine is sharedBoxGate's line setting shardTable, the table it shards by: set in the script itself, so
 // no variable in a shared box's environment can move it. A test replaces the line to shard packages of its own.

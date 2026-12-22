@@ -27,7 +27,8 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // child exitedWith starts exits at once, after the seal, with the code it is handed, running no test, and a child
 // started as a stand-in verdict-cache program serves as one and runs no test either (serveStandInVerdictCache). Then it
 // hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run, it removes that home and
-// the wrapper the tests share (sharedWrapper).
+// the wrapper the tests share (sharedWrapper). Before that, a run whose tests passed is held to its shard's reads
+// (heldToItsShard).
 //
 // It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
@@ -69,7 +70,7 @@ func TestMain(suite *testing.M) {
 	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
 		panic(setError)
 	}
-	code := suite.Run()
+	code := heldToItsShard(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
