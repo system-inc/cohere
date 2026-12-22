@@ -852,7 +852,11 @@ func (stage *wholeTreeStage) wholeTreeTools(reader whole_tree_readers.Reader, ra
 	keyed := stage.keyedBinaryOf(reader, race)
 	tools := map[string]string{}
 	if reader.StartsGit != "" && stage.git != nil {
-		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = stage.git.script(reader.GitArguments)
+		script := stage.git.script(reader.GitArguments)
+		if reader.RacedApart {
+			script = gitHeldOutOfTree(script, resolvedPath(stage.tree))
+		}
+		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = script
 	}
 	if reader.StartsCc != "" && stage.cc != nil {
 		tools[filepath.Join(keyed+wholeTreeCcName, filepath.Base(stage.cc.name))] = stage.cc.script

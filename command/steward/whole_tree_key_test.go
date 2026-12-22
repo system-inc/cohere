@@ -935,7 +935,8 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 // a walk's reach holds the test that shows it: its skips (guardsMissing), and the names its walks act on, which say
 // why, read as patterns, and are proven by its TestItsWalkPassesByUnjudgedNames planting its judgedControls, each a
 // name they keep (gotest.NamesJudged.Unproven). Each directory skipped by name is a clean slash path below the root,
-// as BelowSkipped reads it.
+// as BelowSkipped reads it. RaceJudges hold no wildcard but a whole segment (partialWildcards), as the race's proof
+// reads one that matches a name it can't spell as matching every name (whole_tree_readers.Reader.ApartReadKeyed).
 func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 	test.Parallel()
 	seen := map[string]bool{}
@@ -960,6 +961,11 @@ func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 		if len(reader.RaceJudges) > 0 && strings.TrimSpace(reader.RaceTree) == "" {
 			test.Errorf("%s: names raceJudges and says no raceTree, so its -race run never reads by them",
 				reader.Directory)
+		}
+		for _, segment := range partialWildcards(reader.RaceJudges) {
+			test.Errorf("%s: raceJudges hold the segment %q, which matches some names and not others, so a folder's "+
+				"listing could change with its -race key unmoved; only a whole * or ** may stand for a name",
+				reader.Directory, segment)
 		}
 		for _, pattern := range slices.Concat(reader.Judges, reader.JudgesGoHeaders, reader.StatedByName,
 			reader.RaceJudges) {
