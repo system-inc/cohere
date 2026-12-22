@@ -113,6 +113,95 @@ struct BuildServerClientTests {
         }
     }
 
+    /* How one toolchain's `swift package experimental-build-server` behaved when asked, recorded from it. */
+    struct RecordedToolchain: Sendable, CustomTestStringConvertible {
+        var version: String
+        /* What it wrote on standard error before exiting 64 when no build system was named; nil when it answered anyway. */
+        var refusalWithoutBuildSystem: String?
+        /* The folders its `build/initialize` answer named, relative to the scratch. */
+        var indexDatabase: String
+        var indexStore: String
+
+        var testDescription: String { "Swift \(version)" }
+    }
+
+    /*
+     Recorded 2026-12-22: 6.3.3 on GitHub's macos-26-intel (Xcode 26.6, run 51128843986), 6.4.4 on an arm64 Mac. 6.3
+     defaults to the native build system, and names the folders one level deeper than 6.4 does.
+     */
+    static let recordedToolchains = [
+        RecordedToolchain(
+            version: "6.3.3",
+            refusalWithoutBuildSystem: "error: Build server requires --build-system swiftbuild",
+            indexDatabase: "out/Products/Debug",
+            indexStore: "out/Products/index-store",
+        ),
+        RecordedToolchain(
+            version: "6.4.4",
+            refusalWithoutBuildSystem: nil,
+            indexDatabase: "out",
+            indexStore: "index-store",
+        ),
+    ]
+
+    /*
+     The server starts and answers on every toolchain cohere-swift supports, whichever one this machine has: a stand-in
+     `swift` refuses and answers as each was recorded to. Red under the launch that names no build system, on 6.3.3
+     alone, which no real server on a 6.4 machine shows.
+     */
+    @Test(arguments: recordedToolchains)
+    func theServerStartsOnEachRecordedToolchain(toolchain: RecordedToolchain) throws {
+        let folder = TemporaryFolder.base.appendingPathComponent(
+            "cohere-swift-recorded-\(UUID().uuidString)",
+            isDirectory: true,
+        )
+        defer { TemporaryFolder.remove(folder) }
+        let scratch = folder.appendingPathComponent("scratch", isDirectory: true)
+        let tools = folder.appendingPathComponent("tools", isDirectory: true)
+        for directory in [scratch, tools] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let answer = """
+            {"jsonrpc":"2.0","id":1,"result":{"displayName":"SwiftPM Build Server","version":"\(toolchain.version)",\
+            "bspVersion":"2.2.0","capabilities":{},"dataKind":"sourceKit","data":{"prepareProvider":true,\
+            "outputPathsProvider":true,"sourceKitOptionsProvider":true,"watchers":[],\
+            "indexDatabasePath":"\(scratch.path)/\(toolchain.indexDatabase)",\
+            "indexStorePath":"\(scratch.path)/\(toolchain.indexStore)"}}}
+            """
+        try Data("Content-Length: \(answer.utf8.count)\r\n\r\n\(answer)".utf8)
+            .write(to: tools.appendingPathComponent("answer"))
+        let refusal = toolchain.refusalWithoutBuildSystem.map { words in
+            """
+            case " $* " in
+                *" --build-system swiftbuild "*) ;;
+                *) echo "\(words)" >&2; exit 64 ;;
+            esac
+            """
+        }
+        /* Answers the first request once its header arrives, then reads until its input closes, as a server waits. */
+        let standIn = """
+            #!/bin/sh
+            \(refusal ?? "")
+            read -r header
+            /bin/cat "\(tools.path)/answer"
+            exec /bin/cat > /dev/null
+            """
+        let swift = tools.appendingPathComponent("swift")
+        try Data(standIn.utf8).write(to: swift)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: swift.path)
+
+        var configuration = BuildServerClient.Configuration(
+            packageRoot: folder,
+            scratchPath: scratch,
+            resolutionAllowed: false,
+        )
+        configuration.inherited = ["PATH": tools.path]
+        configuration.timeouts.request = 30
+        let locations = try BuildServerClient(configuration: configuration).initialize()
+        #expect(locations.outputPath.path == scratch.appendingPathComponent(toolchain.indexDatabase).path)
+        #expect(locations.indexStorePath.path == scratch.appendingPathComponent(toolchain.indexStore).path)
+    }
+
     /* A location is inside the scratch whether or not it exists yet, and whichever spelling of a linked folder each uses. */
     @Test func aLocationIsJudgedInsideTheScratchThroughLinks() {
         let scratch = URL(fileURLWithPath: "/var/folders/scratch")
@@ -135,7 +224,7 @@ struct BuildServerClientTests {
             configuration: .init(packageRoot: root, scratchPath: scratch, resolutionAllowed: false)
         )
 
-        #expect(description.outputPath.path == scratch.appendingPathComponent("out").path)
+        #expect(BuildServerClient.isInside(description.outputPath, scratch))
         #expect(BuildServerClient.isInside(description.indexStorePath, scratch))
         #expect(Set(description.targets.map(\.displayName)) == ["CCore", "Core", "Feature", "FeatureTests-product"])
 
@@ -152,7 +241,8 @@ struct BuildServerClientTests {
         #expect(cOptions.target.displayName == "CCore")
         #expect(cOptions.arguments.contains(cOptions.askedFile.path))
 
-        let products = description.outputPath.appendingPathComponent("Products/Debug", isDirectory: true)
+        /* Under the scratch's `out` on every toolchain, whatever folder of it the server names (`recordedToolchains`). */
+        let products = scratch.appendingPathComponent("out/Products/Debug", isDirectory: true)
         for module in ["Core", "Feature"] {
             #expect(
                 FileManager.default.fileExists(atPath: products.appendingPathComponent("\(module).swiftmodule").path),

@@ -11,7 +11,9 @@ import Synchronization
  - `build/initialize` names where the server writes: `indexDatabasePath` is `<scratch>/out`, which holds the prepared
    modules under `Products/<configuration>` and the intermediates beside them, and `indexStorePath` is
    `<scratch>/index-store`, which prepare leaves empty, since prepare writes no index. Both follow `--scratch-path`,
-   so a run that passes its own scratch writes nothing into the package's `.build`;
+   so a run that passes its own scratch writes nothing into the package's `.build`. Swift 6.3.3 writes the same tree
+   and names it deeper, `<scratch>/out/Products/<configuration>` and `<scratch>/out/Products/index-store` (measured
+   2026-12-22), so the two are only held to the scratch, never read for where a module is;
  - `workspace/buildTargets` lists the package manifest too, tagged `not-buildable`, and a test target as its product
    (`FeatureTests-product`), so targets are named by the module their arguments compile;
  - `textDocument/sourceKitOptions` answers one file's arguments, and every Swift file of a target shares them but for
@@ -131,7 +133,7 @@ final class BuildServerClient {
 
     /* What a whole session learned: where the server writes, its targets and their arguments. */
     struct Description: Sendable {
-        /* `<scratch>/out`: the prepared modules under `Products/`, and the intermediates. */
+        /* `<scratch>/out`, or a folder of it: which one differs by toolchain (`BuildServerClient`). */
         var outputPath: URL
         /* The index store the server names, under the scratch. Prepare writes nothing into it. */
         var indexStorePath: URL
