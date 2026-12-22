@@ -12,6 +12,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/analysis/facts/generated"
 
+	"github.com/system-inc/cohere/internal/go_language/generated_markers"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 )
@@ -288,11 +289,13 @@ func (listeners *listeners) start(pass *analysis.Pass, shards int) (*startedRuns
 		return nil, nil, fmt.Errorf("reading %s's result: it is %T, where staticcheck's map of generated files "+
 			"was expected", generated.Analyzer.Name, pass.ResultOf[generated.Analyzer])
 	}
+	authorsGenerated := generated_markers.AuthorsMarkers(pass, generatedFiles)
 	isGenerated := func(filename string) bool {
 		// A plain lookup by the name the file was parsed from, which is how staticcheck's pass keys it. A caller asking
 		// by display name, as report.FilterGenerated does, misses under a `//line` directive naming another file,
-		// exactly as staticcheck's own does.
-		_, found := generatedFiles[filename]
+		// exactly as staticcheck's own does. A translation of the cgo tool's is generated only where its author's file
+		// is.
+		_, found := authorsGenerated[filename]
 		return found
 	}
 	dependents, knowsDependents := pass.ResultOf[rule.Dependents].(map[*analysis.Analyzer]bool)

@@ -617,6 +617,14 @@ the project's and its dependencies' with cgo files alike, and how long that took
 translates nothing, which runs no cgo tool, it is `{"packages":0,"milliseconds":0}`, written and never
 left out, so a driver can always say whether a run built anything.
 
+A finding in a project's file that imports `"C"` names that file, at the line and column its author wrote, though
+the rules read the cgo tool's translation of it, and the file is counted once in `filesWalked`, by its own name. It
+carries no suggestion, since a suggestion's offsets would be the translation's. A finding in the text the tool put in a
+translation is no finding of the project's: it is counted in the lint record's `withheldAsGenerated`, whichever
+rule made it. The file the tool generates beside its translations is nobody's to check, so `filesWalked` leaves it
+out, and our own rules' findings in it are counted as withheld, as in any generated file. This is additive within
+contract 4: before it, such a file's findings were withheld or dropped.
+
 cohere-go's types record also carries `censusMissed`, additive within contract 3 (#yyv7nr2, #hd5bsqh), only when
 its load reached a file in the workspace that its census never counted: each such file with its package, sorted by
 file, as `{"package":"example.com/b","file":"<root>/b/b.go"}`. The census counts every file go reads in the

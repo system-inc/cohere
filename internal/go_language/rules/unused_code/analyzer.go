@@ -8,6 +8,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/analysis/facts/generated"
 	"honnef.co/go/tools/analysis/lint"
+
+	"github.com/system-inc/cohere/internal/go_language/generated_markers"
 )
 
 // Analyzer is U1000, cohere's port of staticcheck's, under the original's name, so the rule, its settings and every
@@ -36,11 +38,14 @@ func run(pass *analysis.Pass) (any, error) {
 	if !isDirectives {
 		return nil, fmt.Errorf("reading the //lint: directives: they are %T", pass.ResultOf[directivesAnalyzer])
 	}
-	generatedFiles, isGenerated := pass.ResultOf[generated.Analyzer].(map[string]generated.Generator)
-	if !isGenerated {
+	marked, isMarked := pass.ResultOf[generated.Analyzer].(map[string]generated.Generator)
+	if !isMarked {
 		return nil, fmt.Errorf("reading staticcheck's generated files: they are %T", pass.ResultOf[generated.Analyzer])
 	}
 
+	// A file that imports "C" is judged as its author's, never as the cgo tool's translation of it, which staticcheck
+	// reads as generated.
+	generatedFiles := generated_markers.AuthorsMarkers(pass, marked)
 	graph := passGraph(pass, packageDirectives, generatedFiles)
 	// An extra build splices the host's record of each body that stands there in place of walking it, where the
 	// record is usable, before entry walks the rest, and walks every body where the splice fails.

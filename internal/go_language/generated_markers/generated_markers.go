@@ -3,7 +3,9 @@ package generated_markers
 import (
 	"bufio"
 	"bytes"
+	"go/ast"
 	"io"
+	"maps"
 	"os"
 
 	"golang.org/x/tools/go/analysis"
@@ -23,13 +25,12 @@ var (
 // ReadGeneratedMarkers is what generated.Analyzer's Run answers for pass: each file of the pass that holds a marker,
 // by the name the file was parsed from, to the generator the marker names, as staticcheck's Run answers it. A file
 // that cannot be opened is no generated file, as staticcheck reads it, so there is no error to answer. The cgo tool's
-// translation of a file is judged by the file it translates, whose own marker it would hold too, since the tool's
-// header above it marks the tool's edits and no code of the file's author.
+// translation of a file is marked by the tool's header, as staticcheck reads it, which AuthorsMarkers sets aside.
 func ReadGeneratedMarkers(pass *analysis.Pass) map[string]generated.Generator {
 	generators := map[string]generated.Generator{}
 	for _, file := range pass.Files {
 		path := pass.Fset.PositionFor(file.Pos(), false).Filename
-		opened, openError := os.Open(cgo_translation.WrittenName(pass.Fset.File(file.Pos())))
+		opened, openError := os.Open(path)
 		if openError != nil {
 			continue
 		}
@@ -41,6 +42,29 @@ func ReadGeneratedMarkers(pass *analysis.Pass) map[string]generated.Generator {
 		}
 	}
 	return generators
+}
+
+// AuthorsMarkers is generators, ReadGeneratedMarkers' answer for pass, without the cgo tool's translation of any file
+// whose author marked it no generated file. The tool's header speaks of its own edits, and a rule that leaves generated
+// files alone would leave alone every file that imports "C", though its author wrote it by hand. The file as its author
+// wrote it is asked of the translation's syntax, whose bytes the load gives no header (cgo_translation.WithoutHeader),
+// so only a marker of the author's own is left in it. It is generators itself where the pass holds no such translation.
+func AuthorsMarkers(
+	pass *analysis.Pass,
+	generators map[string]generated.Generator,
+) map[string]generated.Generator {
+	authors := generators
+	for _, file := range pass.Files {
+		tokenFile := pass.Fset.File(file.Pos())
+		if _, isTranslation := cgo_translation.OriginalOf(tokenFile); !isTranslation || ast.IsGenerated(file) {
+			continue
+		}
+		if len(authors) == len(generators) {
+			authors = maps.Clone(generators)
+		}
+		delete(authors, tokenFile.Name())
+	}
+	return authors
 }
 
 // scanGeneratedMarker reads source a line at a time for the first marker, as staticcheck's isGenerated does, and
