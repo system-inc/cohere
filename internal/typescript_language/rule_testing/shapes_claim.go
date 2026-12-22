@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -141,10 +142,10 @@ func movingComment(files map[string]string) string {
 
 // takesAComment reports whether a fixture file is code that may open with a comment: not JSON, and not a
 // script whose first line names its interpreter, which has to stay first.
-func takesAComment(name string, text string) bool {
+func takesAComment(name string, source string) bool {
 	switch filepath.Ext(source_name.TreatedAs(name)) {
 	case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs":
-		return !strings.HasPrefix(strings.TrimSpace(text), "#!")
+		return !strings.HasPrefix(text.TrimWhitespace(source), "#!")
 	}
 	return false
 }
