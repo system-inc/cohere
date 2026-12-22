@@ -29,11 +29,13 @@ const loomCountsName = ".loom-counts"
 // verdictCountsStart is where the tests' test-result cache gets are counted, read before the tests' script runs:
 // program is the runner's verdict-cache program when it serves the tests' Go cache and empty when none does, snapshot
 // its snapshot, `-` when Loom hands none, and counts the notes folder's loomCountsName with its size then, 0 when it
-// wasn't there yet (gotest.VerdictCountsBefore). unread is why its size couldn't be read.
+// wasn't there yet (gotest.VerdictCountsBefore). saved is the same of the loomSavedName beside it. unread is why either
+// size couldn't be read.
 type verdictCountsStart struct {
 	program  string
 	snapshot string
 	counts   gotest.VerdictCountsStart
+	saved    gotest.VerdictCountsStart
 	unread   error
 }
 
@@ -50,7 +52,9 @@ func verdictCountsBeforeProgram(program string) verdictCountsStart {
 		return verdictCountsStart{}
 	}
 	start := verdictCountsStart{program: program, snapshot: match[1]}
-	start.counts, start.unread = gotest.VerdictCountsBefore(filepath.Join(match[3], loomCountsName))
+	counts, countsError := gotest.VerdictCountsBefore(filepath.Join(match[3], loomCountsName))
+	saved, savedError := gotest.VerdictCountsBefore(filepath.Join(match[3], loomSavedName))
+	start.counts, start.saved, start.unread = counts, saved, errors.Join(countsError, savedError)
 	return start
 }
 
@@ -59,9 +63,9 @@ func verdictCountsBeforeProgram(program string) verdictCountsStart {
 // those the shared folder answered and those neither did (gotest.ReadVerdictCounts), beside ran, the test packages
 // the tests' go test ran here rather than replayed, plain and -race (sayPackagesOf), or, when read is false, that those
 // are unread. With no snapshot program, or one handed no snapshot, it says which, never a 0 in place of either, and a
-// counts file it couldn't read whole it says as unread, never a sum of the lines it could. counts are the gets it
-// says, nil when it says none.
-func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, counts *gotest.VerdictCounts) {
+// counts file it couldn't read whole it says as unread, never a sum of the lines it could. The line ends on the minutes
+// the snapshot's answers saved (readVerdictsSaved). counts are the gets and the savings it says, nil when it says none.
+func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, counts *jobVerdictCounts) {
 	ranHere := fmt.Sprintf("%d test packages ran here", ran)
 	if !read {
 		ranHere = "the test packages that ran here unread"
@@ -87,18 +91,24 @@ func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, co
 			ranHere,
 		), nil
 	}
+	counts = &jobVerdictCounts{gets: gets}
+	saved, savedError := readVerdictsSaved(start.saved, gets.Snapshot)
+	if savedError == nil {
+		counts.saved = &saved
+	}
 	return fmt.Sprintf(
 		"verdicts: test-result cache gets: %d from Loom's snapshot, each one the shared folder missed, "+
-			"%d from the shared folder, %d from neither (about two gets a package), %s",
+			"%d from the shared folder, %d from neither (about two gets a package), %s, %s",
 		gets.Snapshot,
 		gets.Local,
 		gets.Missed,
 		ranHere,
-	), &gets
+		verdictsSavedSaid(saved, savedError),
+	), counts
 }
 
-// sayVerdicts says verdictsSaid on the integrate job's account, beside its packages lines, and keeps the gets it
-// says for the Tests step's Counts (testsStep writes them with gotest.VerdictCounts.WriteCounts).
+// sayVerdicts says verdictsSaid on the integrate job's account, beside its packages lines, and keeps the gets and the
+// savings it says for the Tests step's Counts (testsStep writes them with jobVerdictCounts.WriteCounts).
 func (job *integrateJobRun) sayVerdicts(start verdictCountsStart, ran int, read bool) {
 	said, counts := verdictsSaid(start, ran, read)
 	job.say("%s", said)
