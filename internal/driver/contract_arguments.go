@@ -87,7 +87,7 @@ func contractArguments(
 		arguments = append(arguments, "--stdin-filepath", location.absoluteArgument(value("stdin-filepath")))
 	}
 	// Only a profile asked for: a run without one keeps the command line it always had, which nothing a replay keys on
-	// reads anyway, since the run cache never admits `--profile` (runCacheAdmits).
+	// reads anyway, since the run cache never replays or records a Go run given `--profile` (runCacheAdmits).
 	if given["profile"] && value("profile") != "" && flags.ProfileName != "" {
 		arguments = append(arguments, "--profile",
 			contractProfilePath(location.WorkingDirectory, value("profile"), flags.ProfileName))
