@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
@@ -40,8 +42,13 @@ var (
  * default-library declaration) for each source after the target, a rest element of an object binding pattern,
  * `const { a, ...rest } = v`, or of an object literal destructuring target written as an assignment's left side,
  * `({ ...rest } = v)`, and a JSX spread attribute, `<C {...v} />`, since React's runtime builds props from the value's
- * own enumerable keys. A rest copies every member but those named before it, so those are not judged. The source type
- * is read in each member of a union, `null` and `undefined` passed over, and a type parameter at its base constraint.
+ * own enumerable keys. A rest copies every member but those named before it, so those are not judged. Nor is a member
+ * the same object literal names after the spread, `{ ...built, weight: 3 }`, which is the copy's own: a property, a
+ * shorthand, a method, an accessor, or a computed key whose type is one literal. So is a prop an attribute of a plain
+ * name gives after a JSX spread, `<C {...built} weight={3} />`. A name before the spread, a later spread, a key of any
+ * wider type, `__proto__: value`, which writes no own key, and children written between an element's tags leave it
+ * judged. The source type is read in each member of a union, `null` and `undefined` passed over, and a type parameter
+ * at its base constraint.
  * A member is judged when tsc keeps it in a copy's type: a method or accessor a class declares is dropped by tsc
  * already, so it is not.
  *
@@ -148,11 +155,13 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 					copies.judgeAssignedRest(node, report)
 					return
 				}
-				for _, member := range node.AsObjectLiteralExpression().Properties.Nodes {
+				members := node.AsObjectLiteralExpression().Properties.Nodes
+				for index, member := range members {
 					if member.Kind != ast.KindSpreadAssignment {
 						continue
 					}
-					if lost, found := copies.lostFrom(member.Expression(), nil); found {
+					written := copies.writtenKeys(members[index+1:])
+					if lost, found := copies.lostFrom(member.Expression(), written); found {
 						report(member, "spread", lost)
 					}
 				}
@@ -187,7 +196,9 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 			// React's runtime builds a component's props from the spread value's own enumerable keys, so a JSX spread
 			// is a copy as an object literal's is.
 			ast.KindJsxSpreadAttribute: func(node *ast.Node) {
-				if lost, found := copies.lostFrom(node.Expression(), nil); found {
+				attributes := node.Parent.AsJsxAttributes().Properties.Nodes
+				written := copies.writtenKeys(attributes[slices.Index(attributes, node)+1:])
+				if lost, found := copies.lostFrom(node.Expression(), written); found {
 					report(node, "JSX spread", lost)
 				}
 			},
