@@ -1,6 +1,10 @@
 The `staticcheck.conf` beside the grammar a `//line` directive names stops allowing the dot import, so `parser.go` is reported.
 in: dev
 language: Go
+open: #ks3p7rc on installed
+open: #ks3p7rc on dispatched
+open: #ks3p7rc on one checker
+open: #ks3p7rc on bare
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

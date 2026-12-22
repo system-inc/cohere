@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,12 +17,12 @@ import (
 )
 
 // standInVariable names how the stand-in cohere behaves: this test binary, started as cohere, answers for the tree in
-// its working directory by what answer.txt there says, and does no more.
+// its working directory by what answer.ts there says, and does no more.
 const standInVariable = "CACHE_PROOF_STAND_IN"
 
 // The ways the stand-in behaves.
 const (
-	// standInHonest replays what it kept, and answers again when answer.txt has changed.
+	// standInHonest replays what it kept, and answers again when answer.ts has changed.
 	standInHonest = "Honest"
 	// standInStale answers from what it kept whatever has changed since.
 	standInStale = "Stale"
@@ -28,7 +30,7 @@ const (
 	standInUncached = "Uncached"
 	// standInOrdered gives its cached answer in the words a cold run on two checkers gives.
 	standInOrdered = "Ordered"
-	// standInOrderedVerdict answers clean from its cache whatever answer.txt says, and so does a cold run of it on two
+	// standInOrderedVerdict answers clean from its cache whatever answer.ts says, and so does a cold run of it on two
 	// checkers.
 	standInOrderedVerdict = "OrderedVerdict"
 	// standInUnsettled words every answer otherwise, a cold one's too, so no two runs agree.
@@ -63,14 +65,21 @@ func TestMain(suite *testing.M) {
 	os.Exit(code)
 }
 
+// standInSays writes to a stream of the stand-in's, and panics when it can't, since the test would read a short answer.
+func standInSays(stream io.Writer, text string) {
+	if _, writeError := io.WriteString(stream, text); writeError != nil {
+		panic(writeError)
+	}
+}
+
 // standIn prints one `--json` answer as cohere would and returns its exit code: a finding and exit code 1 when
-// answer.txt says anything but clean, and none and 0 when it does.
+// answer.ts says anything but clean, and none and 0 when it does.
 func standIn(behavior string, arguments []string) int {
 	if behavior == standInSilent {
-		fmt.Fprintln(os.Stderr, "the stand-in answers nothing\nand says why on two lines")
+		standInSays(os.Stderr, "the stand-in answers nothing\nand says why on two lines\n")
 		return 2
 	}
-	contents, readError := os.ReadFile("answer.txt")
+	contents, readError := os.ReadFile("answer.ts")
 	if readError != nil {
 		panic(readError)
 	}
@@ -117,28 +126,29 @@ func standIn(behavior string, arguments []string) int {
 	verdict, exitCode := "pass", 0
 	if said != "clean" {
 		verdict, exitCode = "fail", 1
-		fmt.Printf(`{"kind":"finding","path":"answer.txt","rule":"stand-in","message":%q}`+"\n", said+" "+words)
+		const finding = `{"kind":"finding","path":"answer.ts","rule":"stand-in","message":%q}` + "\n"
+		standInSays(os.Stdout, fmt.Sprintf(finding, said+" "+words))
 	}
-	fmt.Printf(`{"kind":"summary","verdict":%q,"seconds":%d,"filesInScope":10,"checked":%d,"cached":%d,`+
-		`"cache":{"replayed":false,"filesReplayed":%d,"off":%t},`+
-		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}`+"\n",
-		verdict, os.Getpid(), 10-replayed, replayed, replayed, isCold)
+	const summary = `{"kind":"summary","verdict":%q,"seconds":%d,"filesInScope":10,"checked":%d,"cached":%d,` +
+		`"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +
+		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}` + "\n"
+	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, os.Getpid(), 10-replayed, replayed, replayed, isCold))
 	return exitCode
 }
 
-// standInWrites is a bare run's own part: it rewrites answer.txt, which a walk that left it so would answer for in the
+// standInWrites is a bare run's own part: it rewrites answer.ts, which a walk that left it so would answer for in the
 // commit's place, says so, and leaves a file beside it to show that a bare run ran.
 func standInWrites(wrongly bool) {
 	contents := "fixed"
 	if wrongly {
 		contents = "fixed otherwise"
 	}
-	for name, text := range map[string]string{"answer.txt": contents, "written.txt": ""} {
+	for name, text := range map[string]string{"answer.ts": contents, "written.txt": ""} {
 		if writeError := os.WriteFile(name, []byte(text), 0o644); writeError != nil {
 			panic(writeError)
 		}
 	}
-	fmt.Println(`{"kind":"formatted","path":"answer.txt"}`)
+	standInSays(os.Stdout, `{"kind":"formatted","path":"answer.ts"}`+"\n")
 }
 
 // standInCohere is a script that starts this test binary as the stand-in behaving as named. Its variable is set by the
@@ -153,7 +163,8 @@ func standInCohere(test *testing.T, behavior string) string {
 	return place
 }
 
-// repositoryOf is a new repository whose commits, one for each of answers, write it to answer.txt.
+// repositoryOf is a new repository whose commits, one for each of answers, write it to answer.ts, and their own number
+// to number.json, so a commit whose answer is the last one's still changes a file cohere reads.
 func repositoryOf(test *testing.T, answers ...string) string {
 	test.Helper()
 	root := test.TempDir()
@@ -165,11 +176,13 @@ func repositoryOf(test *testing.T, answers ...string) string {
 	}
 	git("init", "--quiet")
 	for index, each := range answers {
-		if writeError := os.WriteFile(filepath.Join(root, "answer.txt"), []byte(each), 0o644); writeError != nil {
-			test.Fatal(writeError)
+		for name, text := range map[string]string{"answer.ts": each, "number.json": strconv.Itoa(index)} {
+			if writeError := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
 		}
 		git("add", "--all")
-		git("commit", "--quiet", "--allow-empty", "--message", fmt.Sprintf("answer %d", index))
+		git("commit", "--quiet", "--message", fmt.Sprintf("answer %d", index))
 	}
 	return root
 }

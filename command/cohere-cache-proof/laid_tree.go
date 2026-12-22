@@ -18,23 +18,29 @@ type laidTree struct {
 	source string
 	// root is the folder the tree is laid in.
 	root string
-	// around, when set, lays the project the tree is a submodule of, which is put back with it.
-	around func() error
+	// prepare is a shell command run in root at each new commit, for generated files a run needs and the commits don't
+	// hold, such as a framework's route types. Empty for none.
+	prepare string
 }
 
 // newLaidTree makes the copy, with nothing checked out, then copies in each path of brought from the source's own
 // working tree: what a checkout never holds and a run needs, its installed packages and generated declarations. They
-// are named one by one, never gathered, since the ignored files beside them hold secrets.
+// are named one by one, never gathered, since the ignored files beside them hold secrets. A path written <path>=<place>
+// is laid at place, for generated files the working tree keeps elsewhere than the commits name them.
 func newLaidTree(source string, root string, brought []string) (laidTree, error) {
 	tree := laidTree{source: source, root: root}
 	if copyError := borrowRepository(source, root); copyError != nil {
 		return laidTree{}, copyError
 	}
-	for _, path := range brought {
-		if !filepath.IsLocal(path) {
-			return laidTree{}, fmt.Errorf("--bring %s: a path inside the repository is needed", path)
+	for _, each := range brought {
+		path, place, isMoved := strings.Cut(each, "=")
+		if !isMoved {
+			place = path
 		}
-		destination := filepath.Join(root, path)
+		if !filepath.IsLocal(path) || !filepath.IsLocal(place) {
+			return laidTree{}, fmt.Errorf("--bring %s: a path inside the repository is needed", each)
+		}
+		destination := filepath.Join(root, place)
 		if makeError := os.MkdirAll(filepath.Dir(destination), 0o755); makeError != nil {
 			return laidTree{}, makeError
 		}
@@ -72,12 +78,26 @@ var errorSubmoduleMissing = errors.New("a submodule's commit is not in the sourc
 
 // lay checks commit out, its submodules at the commits it pins, each from the source's own checkout of it.
 func (tree laidTree) lay(commit string) error {
-	if tree.around != nil {
-		if aroundError := tree.around(); aroundError != nil {
-			return aroundError
-		}
-	}
 	return layRepository(tree.source, tree.root, commit)
+}
+
+// errorNotPrepared marks a commit at which the prepare command failed, so its tree lacks what a run needs.
+var errorNotPrepared = errors.New("the prepare command failed")
+
+// layPrepared lays commit, runs the prepare command over it, and lays it again, so what the command wrote over a file
+// the commit holds is put back and only files the commit doesn't hold are left. A later lay of the same commit then
+// finds the tree as every run of the step did.
+func (tree laidTree) layPrepared(commit string) error {
+	if layError := tree.lay(commit); layError != nil || tree.prepare == "" {
+		return layError
+	}
+	command := exec.Command("sh", "-c", tree.prepare)
+	command.Dir, command.Env = tree.root, runEnvironment(tree.root)
+	if output, runError := command.CombinedOutput(); runError != nil {
+		return fmt.Errorf("%w: %s: %w: %s", errorNotPrepared, tree.prepare, runError,
+			strings.TrimSpace(string(output)))
+	}
+	return tree.lay(commit)
 }
 
 // layRepository checks commit out of source into root and then each submodule the commit pins, at every depth.

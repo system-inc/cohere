@@ -1,6 +1,10 @@
 A package is added below a module `go.work` uses through a symbolic link, and its `Sprintf` is reported.
 in: dev
 language: Go
+open: #954wsqn on installed
+open: #954wsqn on dispatched
+open: #954wsqn on one checker
+open: #954wsqn on bare
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

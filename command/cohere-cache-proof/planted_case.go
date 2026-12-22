@@ -37,9 +37,10 @@ type plantedCase struct {
 	// still is why the edit moves no cold answer, `still`: a control, held to stay one. Every other case's edit must
 	// move it, since a cache that replayed everything would pass a case that doesn't.
 	still string
-	// open is the task of a hole this case shows that isn't closed yet, `open`. Its difference is said and doesn't
-	// fail, and once it agrees the mark itself fails, so it comes off with the fix.
-	open string
+	// open is the task of each hole this case shows that isn't closed yet, by the road it shows on: `open: <task> on
+	// <road>`, one line a road, since a hole can show on one road alone. Its difference is said and doesn't fail, and
+	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
+	open map[string]string
 	// language is the language of a case that is no TypeScript project, `language`: it gets none of the files a
 	// TypeScript case is given beside its own.
 	language string
@@ -75,7 +76,7 @@ func readPlantedCases() ([]plantedCase, error) {
 func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	archive := txtar.Parse(contents)
 	about, settings, _ := strings.Cut(strings.TrimSpace(string(archive.Comment)), "\n")
-	read := plantedCase{name: name, about: about, files: archive.Files}
+	read := plantedCase{name: name, about: about, files: archive.Files, open: map[string]string{}}
 	if about == "" {
 		return plantedCase{}, fmt.Errorf("%s says nothing of what it plants on its first line", name)
 	}
@@ -87,21 +88,27 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 		case "still":
 			read.still = value
 		case "open":
-			read.open = value
+			task, on, _ := strings.Cut(value, " on ")
+			if !slices.Contains(roadNames, on) {
+				return plantedCase{}, fmt.Errorf("%s marks %q open, and it needs the road it shows on, `<task> on "+
+					"<road>`, one of %s", name, value, strings.Join(roadNames, ", "))
+			}
+			read.open[on] = task
 		case "language":
 			read.language = value
 		case "environment":
 			read.environment = append(read.environment, value)
 		default:
-			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, language and environment are "+
-				"the ones there are", name, setting)
+			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, language and environment "+
+				"are the ones there are", name, setting)
 		}
 	}
 	edits := 0
 	for _, file := range archive.Files {
 		kind, inside, _ := strings.Cut(file.Name, "/")
 		if !slices.Contains([]string{"before", "after", "removed"}, kind) || !filepath.IsLocal(inside) {
-			return plantedCase{}, fmt.Errorf("%s holds %q, which is no before/, after/ or removed/ path", name, file.Name)
+			return plantedCase{}, fmt.Errorf("%s holds %q, which is no before/, after/ or removed/ path", name,
+				file.Name)
 		}
 		if kind != "before" {
 			edits++
@@ -322,13 +329,14 @@ func (planted plantedCase) judge(made *step, by road) {
 		}
 		return
 	}
-	if planted.open == "" {
+	open, isOpen := planted.open[by.name]
+	if !isOpen {
 		return
 	}
 	if made.Outcome == outcomeAgrees {
 		made.Outcome = outcomeDiffers
-		made.Differences = []string{"the hole of " + planted.open + " no longer shows: take the case's open mark off"}
+		made.Differences = []string{"the hole of " + open + " no longer shows: take the case's open mark off"}
 		return
 	}
-	made.Outcome, made.Explanation = outcomeOpen, "a hole known and not closed yet, "+planted.open
+	made.Outcome, made.Explanation = outcomeOpen, "a hole known and not closed yet, "+open
 }

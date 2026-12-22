@@ -11,7 +11,8 @@ import (
 // answerOf is the answer read from lines, an exit code of 0 and a summary's fields after it.
 func answerOf(test *testing.T, summary string, lines ...string) answer {
 	test.Helper()
-	read, readError := readAnswer(".", 0, []byte(strings.Join(append(lines, `{"kind":"summary"`+summary+`}`), "\n")), nil)
+	output := strings.Join(append(lines, `{"kind":"summary"`+summary+`}`), "\n")
+	read, readError := readAnswer(".", 0, []byte(output), nil)
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -36,7 +37,8 @@ func TestEveryFieldIsComparedButTheAccount(test *testing.T) {
 		{"a phase that ran in one alone", `,"phases":[{"name":"types","outcome":"ran","seconds":2}]`, phases,
 			`phasesRun: cached ["types"], cold ["types","lint"]`},
 		{"a phase not reached by a run answered whole", `,"cache":{"replayed":true},"phases":[]`,
-			`,"phases":[{"name":"lint","outcome":"not reached","seconds":0,"detail":"types bailed"}]`, "phases: cached []"},
+			`,"phases":[{"name":"lint","outcome":"not reached","seconds":0,"detail":"types bailed"}]`,
+			"phases: cached []"},
 		{"a Go build's times and restores", `,"builds":[{"target":"linux/arm64","loadMilliseconds":4,"untouched":9}]`,
 			`,"builds":[{"target":"linux/arm64","loadMilliseconds":7}]`, ""},
 		{"a finding only one run's build added", `,"builds":[{"target":"linux/arm64","findingsAdded":0}]`,
@@ -59,7 +61,8 @@ func TestEveryFieldIsComparedButTheAccount(test *testing.T) {
 // another order are said to be.
 func TestLinesAreComparedAsOftenAsTheyArePrinted(test *testing.T) {
 	test.Parallel()
-	const one, two = `{"kind":"finding","line":1}`, `{"kind":"finding","line":2}`
+	const one = `{"kind":"finding","line":1}`
+	const two = `{"kind":"finding","line":2}`
 	twice := differences(answerOf(test, "", one, one), answerOf(test, "", one))
 	if len(twice) != 1 || !strings.HasPrefix(twice[0], "cached only: ") {
 		test.Errorf("a finding printed twice against once: %q", twice)
@@ -122,7 +125,8 @@ func TestARewrittenFileIsReadInItsOwnProject(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	if len(read.lines) != 2 || read.lines[0] == read.lines[1] || !strings.Contains(read.lines[1], "now holding sha256") {
+	if len(read.lines) != 2 || read.lines[0] == read.lines[1] ||
+		!strings.Contains(read.lines[1], "now holding sha256") {
 		test.Errorf("two projects' files of one name read as %q", read.lines)
 	}
 }

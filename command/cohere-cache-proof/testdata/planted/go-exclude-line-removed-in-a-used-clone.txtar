@@ -1,6 +1,9 @@
 A line leaves the `info/exclude` of a clone that `go.work` uses, so `a/made.go` is judged and its `Sprintf` is reported.
 in: dev
 language: Go
+open: #954wsqn on installed
+open: #954wsqn on dispatched
+open: #954wsqn on bare
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

@@ -174,7 +174,8 @@ func (taken *walk) recordStep(made step) error {
 	if made.Account.TypesReused {
 		types = ", types reused"
 	}
-	if _, writeError := fmt.Fprintf(taken.shown, "%-9s %s, %s: %d of %d files replayed%s, %s; cached %.1f s, cold %.1f s\n",
+	if _, writeError := fmt.Fprintf(taken.shown,
+		"%-9s %s, %s: %d of %d files replayed%s, %s; cached %.1f s, cold %.1f s\n",
 		made.Outcome, made.Tree, made.Road, made.Account.FilesReplayed, made.Account.FilesInScope, types, lint,
 		made.WarmSeconds, made.ColdSeconds); writeError != nil {
 		return writeError
@@ -195,8 +196,9 @@ func (taken *walk) recordStep(made step) error {
 // checkerCounts are the numbers of checkers a difference is asked about.
 var checkerCounts = []string{"1", "2", "8"}
 
-// explain says why cached, the answer that differs, isn't cold when the cache isn't the reason, and nothing when it can't: a cold run of the
-// same tree by the same road, or one with another number of checkers, that gives the cached answer to the letter.
+// explain says why cached, the answer that differs, isn't cold when the cache isn't the reason, and nothing when it
+// can't: a cold run of the same tree by the same road, or one with another number of checkers, that gives the cached
+// answer to the letter.
 // The compiler orders some unnamed types by when a checker made them (#q58hggf), so which files a run checks, and on
 // how many checkers, can move a union's words. A stale answer is no cold run's, whatever the checkers.
 func (taken *walk) explain(each road, cached answer, cold answer) (string, error) {
@@ -216,8 +218,8 @@ func (taken *walk) explain(each road, cached answer, cold answer) (string, error
 		// Under the variable cohere says its count on stderr, which no other run does.
 		counted.answer.errorLines = cached.errorLines
 		if len(differences(counted.answer, cached)) == 0 {
-			return "a cold run on " + count + " checkers gives the cached answer too, so the order types were made in " +
-				"decides it and not the cache (#q58hggf)", nil
+			return "a cold run on " + count + " checkers gives the cached answer too, so the order types were made " +
+				"in decides it and not the cache (#q58hggf)", nil
 		}
 	}
 	return "", nil

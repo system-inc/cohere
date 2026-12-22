@@ -42,13 +42,24 @@ type coldKind struct {
 	writes bool
 }
 
+// The roads' names, which steps carry and a planted case's open mark names.
+const (
+	roadInstalled  = "installed"
+	roadDispatched = "dispatched"
+	roadOneChecker = "one checker"
+	roadBare       = "bare"
+)
+
+// roadNames is every road there is.
+var roadNames = []string{roadInstalled, roadDispatched, roadOneChecker, roadBare}
+
 // roads are the roads the flags name, the installed one always: the command as a person types it, its cache in the
 // tree. The dispatched one runs under cohere-dispatch when it is given, and otherwise under a verdict pipe as
 // cohere-dispatch opens one, and needs the binary itself, since npm's launcher passes no descriptor on.
 func roads(options options, caches string) []road {
-	found := []road{{name: "installed", command: []string{options.cohere}}}
+	found := []road{{name: roadInstalled, command: []string{options.cohere}}}
 	if options.binary != "" {
-		dispatched := road{name: "dispatched", command: []string{options.binary},
+		dispatched := road{name: roadDispatched, command: []string{options.binary},
 			cacheFolder: filepath.Join(caches, "dispatched"), verdictPipe: true}
 		if options.dispatcher != "" {
 			dispatched.command, dispatched.verdictPipe = []string{options.dispatcher}, false
@@ -57,11 +68,11 @@ func roads(options options, caches string) []road {
 		found = append(found, dispatched)
 	}
 	if options.oneChecker {
-		found = append(found, road{name: "one checker", command: []string{options.cohere},
+		found = append(found, road{name: roadOneChecker, command: []string{options.cohere},
 			cacheFolder: filepath.Join(caches, "one-checker"), cold: coldKind{singleThreaded: true}})
 	}
 	if options.bare {
-		found = append(found, road{name: "bare", command: []string{options.cohere},
+		found = append(found, road{name: roadBare, command: []string{options.cohere},
 			cacheFolder: filepath.Join(caches, "bare"), cold: coldKind{writes: true}})
 	}
 	return found
@@ -113,7 +124,8 @@ func (taken road) run(root string, ran mode) (ranRun, error) {
 	command := exec.CommandContext(bounded, taken.command[0], arguments...)
 	command.Dir = root
 	command.Env = append(runEnvironment(root), taken.environment...)
-	var output, errorOutput bytes.Buffer
+	var output bytes.Buffer
+	var errorOutput bytes.Buffer
 	command.Stdout, command.Stderr = &output, &errorOutput
 	closePipe, pipeError := taken.openVerdictPipe(command, cold)
 	if pipeError != nil {
@@ -143,7 +155,7 @@ func (taken road) run(root string, ran mode) (ranRun, error) {
 // Mutates: command it is handed the pipe's write end and the variable that names it
 func (taken road) openVerdictPipe(command *exec.Cmd, cold bool) (func(), error) {
 	if !taken.verdictPipe || cold {
-		return func() {}, nil
+		return func() { /* No pipe was opened, so there is nothing to close. */ }, nil
 	}
 	reader, writer, pipeError := os.Pipe()
 	if pipeError != nil {

@@ -37,6 +37,7 @@ func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
 		"About it.\nstil: a control\n-- after/A.ts --\n": `the setting "stil"`,
+		"About it.\nopen: #a\n-- after/A.ts --\n":        "needs the road it shows on",
 		"About it.\n-- before/A.ts --\n":                 "plants no edit",
 		"-- after/A.ts --\n":                             "says nothing",
 		"About it.\n-- later/A.ts --\n":                  "no before/, after/ or removed/",
@@ -65,12 +66,16 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 		{"a control", plantedCase{still: "a comment"}, step{Outcome: outcomeAgrees}, outcomeAgrees},
 		{"a control that moves the answer", plantedCase{still: "a comment"},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
-		{"an open hole that shows", plantedCase{open: "#a"}, step{Outcome: outcomeDiffers, ColdMoved: true},
-			outcomeOpen},
-		{"an open hole that closed", plantedCase{open: "#a"}, step{Outcome: outcomeAgrees, ColdMoved: true},
-			outcomeDiffers},
+		{"an open hole that shows", plantedCase{open: map[string]string{roadBare: "#a"}},
+			step{Outcome: outcomeDiffers, ColdMoved: true}, outcomeOpen},
+		{"an open hole that closed", plantedCase{open: map[string]string{roadBare: "#a"}},
+			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
+		{"a hole open on another road, agreed on here", plantedCase{open: map[string]string{roadInstalled: "#a"}},
+			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeAgrees},
+		{"a hole open on another road, showing here", plantedCase{open: map[string]string{roadInstalled: "#a"}},
+			step{Outcome: outcomeDiffers, ColdMoved: true}, outcomeDiffers},
 	} {
-		row.held.judge(&row.made, road{})
+		row.held.judge(&row.made, road{name: roadBare})
 		if row.made.Outcome != row.want {
 			test.Errorf("%s: %s, want %s", row.name, row.made.Outcome, row.want)
 		}

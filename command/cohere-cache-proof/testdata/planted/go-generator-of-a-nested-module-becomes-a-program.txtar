@@ -1,6 +1,9 @@
 The generator a generated file names becomes a main package in a nested module, so our own rules judge `table_generated.go`.
 in: dev
 language: Go
+open: #954wsqn on installed
+open: #954wsqn on dispatched
+open: #954wsqn on bare
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

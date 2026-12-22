@@ -1,6 +1,10 @@
 The build line leaves `helper.c`, so go refuses the package for holding a C file and no cgo.
 in: dev
 language: Go
+open: #hpz25fs on installed
+open: #hpz25fs on dispatched
+open: #hpz25fs on one checker
+open: #hpz25fs on bare
 environment: CGO_ENABLED=1
 environment: GOENV={project}/go.env
 -- before/dev/Cohere.ts --

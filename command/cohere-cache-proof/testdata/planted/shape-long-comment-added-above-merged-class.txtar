@@ -1,4 +1,5 @@
-Adds a long comment line above `Thing`, moving the class that a declaration merging report from `Consumer.ts` involves.
+Adds a long comment line above `Thing`, a class that `Consumer.ts` merges an interface into.
+still: a merge across two files is no longer reported (#mergef1), so nothing is, before the edit or after
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
