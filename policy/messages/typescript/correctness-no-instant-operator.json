@@ -16,6 +16,10 @@
             "held": "answers by how an instant is held: of two Dates it asks whether they are one object, so two Dates of the same moment read as different",
             "object": "asks whether they are one object, so two of the same value read as different"
         },
+        "asks": {
+            "same": "to ask whether they are the same",
+            "length": "to ask whether they are as long as each other, or `{{equals}}` to ask whether every field is the same, which 90 minutes and 1 hour 30 minutes are not"
+        },
         "use": {
             "values": "Use",
             "dates": "Take each Date in with `Instant.fromDate(...)`, then use"
@@ -29,7 +33,7 @@
             "text": "`{{operator}}` between two {{values}} answers <<answer>>. <<use>> {{members}} from '{{module}}'."
         },
         "identityComparison": {
-            "text": "`{{operator}}` between two {{values}} <<identity>>. <<use>> {{members}} from '{{module}}' to ask whether they are the same."
+            "text": "`{{operator}}` between two {{values}} <<identity>>. <<use>> {{members}} from '{{module}}' <<asks>>."
         }
     }
 }

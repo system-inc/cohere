@@ -13,9 +13,10 @@ import (
 // How a rule knows a time value by its type, for the rules about what code does with one:
 // nexus/correctness-no-instant-operator, for two compared or joined by an operator,
 // nexus/correctness-no-unitless-instant-number, for one read as a number, and nexus/correctness-no-date, for which
-// programs hold instants. A time value is one of nexus's five classes, Instant, Duration, CalendarDate, CalendarMonth
-// and CalendarDateTime, each found through the program's `paths` at the module nexus keeps it in and by the class that
-// module exports, so a class of the same name declared anywhere else is none, and an alias of the class is the class.
+// programs hold instants. A time value is one of nexus's six classes, Instant, Duration, CalendarDate, CalendarMonth,
+// CalendarDateTime and CalendarTimeOfDay, each found through the program's `paths` at the module nexus keeps it in and
+// by the class that module exports, so a class of the same name declared anywhere else is none, and an alias of the
+// class is the class.
 //
 // A nexus whose Instant is no class holds an instant as the `InstantType` its Instant module exports, a marked bigint
 // read through Instant's functions, and that type is its instant. The global `Date` is an instant too, wherever the

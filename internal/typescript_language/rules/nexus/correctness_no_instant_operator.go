@@ -36,6 +36,8 @@ var (
 	instantSumText          = instantOperatorTexts[instantDifferenceId].Option("answer", "text")
 	instantIdentityHeld     = instantOperatorTexts[instantIdentityId].Option("identity", "held")
 	instantIdentityObject   = instantOperatorTexts[instantIdentityId].Option("identity", "object")
+	instantAsksSame         = instantOperatorTexts[instantIdentityId].Option("asks", "same")
+	instantAsksLength       = instantOperatorTexts[instantIdentityId].Option("asks", "length")
 
 	// instantOperatorUse is each message's `use` phrase, by whether the two values are Dates.
 	instantOperatorUse = map[string]map[bool]policy.MessageOption{
@@ -77,12 +79,12 @@ var instantOperatorIds = map[ast.Kind]string{
 	ast.KindExclamationEqualsToken:       instantIdentityId,
 }
 
-// CorrectnessNoInstantOperator reports two time values compared, subtracted or added by an operator. nexus's five time
-// classes, Instant, Duration, CalendarDate, CalendarMonth and CalendarDateTime, hold their value privately and turn
-// into no number, so `<` orders two of them by the text `[object Object]`, `-` answers NaN, and `===` asks whether they
-// are one object, so two of the same value read as different. Two Dates order by the numbers they turn into, a unit the
-// line leaves unsaid, and compare by object too. Each class says what each asks: `equals` for the same value,
-// `compare` for a sort, and `isBefore` and `isAfter` for which comes first.
+// CorrectnessNoInstantOperator reports two time values compared, subtracted or added by an operator. nexus's six time
+// classes, Instant, Duration, CalendarDate, CalendarMonth, CalendarDateTime and CalendarTimeOfDay, hold their value
+// privately and turn into no number, so `<` orders two of them by the text `[object Object]`, `-` answers NaN, and
+// `===` asks whether they are one object, so two of the same value read as different. Two Dates order by the numbers
+// they turn into, a unit the line leaves unsaid, and compare by object too. Each class says what each asks: `equals`
+// for the same value, `compare` for a sort, and `isBefore` and `isAfter` for which comes first.
 //
 //	invalid: if (expiresAt < now) { ... }
 //	invalid: events.sort((left, right) => left.occurredAt - right.occurredAt);
@@ -97,7 +99,7 @@ var instantOperatorIds = map[ast.Kind]string{
 // # What it reports
 //
 // A binary `<`, `>`, `<=`, `>=`, `-`, `+`, `===`, `!==`, `==` or `!=` whose two operands are time values that may be of
-// one kind: one of the five classes, known by the class nexus's module exports, the `InstantType` of a nexus whose
+// one kind: one of the six classes, known by the class nexus's module exports, the `InstantType` of a nexus whose
 // Instant is no class, or the global `Date`, known by the symbol the checker resolves, which the default library
 // declares. `null` and `undefined` are taken off each type first, so an `Instant | null` compared with an Instant is
 // reported, and one compared with `null` itself is not. A union is a time value when every member is, a type parameter
@@ -122,8 +124,10 @@ var instantOperatorIds = map[ast.Kind]string{
 //
 // It names the members every class of the two values has, read of the class through the checker, so a Duration, which
 // has no `isBefore`, is sent to `compare`, and `equals` gives way to `compare(...) === 0` on a class without it. Two
-// Dates are sent to Instant's members, with the `Instant.fromDate` that takes each in where Instant has one. On a nexus
-// whose Instant is an object of functions, the members are its own, `Instant.isBefore(left, right)`.
+// Durations compared for equality are sent to `compare(...) === 0` first, the same length, since `equals` holds every
+// field the same and 90 minutes is not 1 hour 30 minutes to it, and the message says what each asks. Two Dates are sent
+// to Instant's members, with the `Instant.fromDate` that takes each in where Instant has one. On a nexus whose Instant
+// is an object of functions, the members are its own, `Instant.isBefore(left, right)`.
 //
 // # No fix
 //
@@ -133,11 +137,12 @@ var instantOperatorIds = map[ast.Kind]string{
 // # Which programs
 //
 // Each class is judged in a program whose `paths` map its nexus module to a file in the program that exports it:
-// `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth` and `CalendarDateTime` beside it, and Instant at
-// `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`. A Date is judged in a program whose nexus has the
-// Instant class, or an Instant module exporting a value named `Instant` and a type named `InstantType`. The gate asks
-// nothing of any class's members. Those files, and everything they import, are the rule's program fingerprint. A class
-// is read as its module exports it, so one declared in another file and exported through the module is judged too.
+// `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth`, `CalendarDateTime` and `CalendarTimeOfDay` beside it,
+// and Instant at `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`. A Date is judged in a program
+// whose nexus has the Instant class, or an Instant module exporting a value named `Instant` and a type named
+// `InstantType`. The gate asks nothing of any class's members. Those files, and everything they import, are the rule's
+// program fingerprint. A class is read as its module exports it, so one declared in another file and exported through
+// the module is judged too.
 //
 // An Instant module that exports neither is a nexus the rule can't read, never one with no instants: a note says
 // Instant isn't judged, and each file is counted as skipped where the program has none of the other classes either.
@@ -204,14 +209,29 @@ func instantOperatorCheck(judgment *timeValueJudgment, node *ast.Node) {
 	ruleContext := judgment.capability.ruleContext
 	members, module := instantOperatorMembers(judgment, kinds, operator)
 	areDatesToTakeIn := kinds == timeKindDate && judgment.instantHas(noDateFromDate)
+	values := map[string]string{
+		"operator": ruleContext.NodeText(expression.OperatorToken),
+		"values":   instantOperatorValues(judgment, kinds),
+		"members":  members,
+		"module":   module,
+	}
+	options := []policy.MessageOption{
+		instantOperatorSays(operator, areClasses),
+		instantOperatorUse[id][areDatesToTakeIn],
+	}
+	if id == instantIdentityId {
+		asks := instantAsksSame
+		sameLength, hasCompare := judgment.memberOfEvery(kinds, timeMemberCompare, "left", "right")
+		sameFields, hasEquals := judgment.memberOfEvery(kinds, timeMemberEquals, "left", "right")
+		if kinds == timeKindDuration && hasCompare && hasEquals {
+			asks = instantAsksLength
+			values["members"], values["equals"] = "`"+sameLength+" === 0`", sameFields
+		}
+		options = append(options, asks)
+	}
 	ruleContext.ReportNode(node, rule.Message{
-		Id: id,
-		Description: instantOperatorTexts[id].Render(map[string]string{
-			"operator": ruleContext.NodeText(expression.OperatorToken),
-			"values":   instantOperatorValues(judgment, kinds),
-			"members":  members,
-			"module":   module,
-		}, instantOperatorSays(operator, areClasses), instantOperatorUse[id][areDatesToTakeIn]),
+		Id:          id,
+		Description: instantOperatorTexts[id].Render(values, options...),
 	})
 }
 

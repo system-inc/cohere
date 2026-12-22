@@ -136,8 +136,10 @@ func TestCorrectnessNoInstantOperatorFindsItsHomeByModuleName(test *testing.T) {
 	rule_testing.ExpectFindings(test, unreached, instantOrderId)
 }
 
-// timeClassNames are nexus's five time classes, by the names code writes.
-var timeClassNames = []string{"Instant", "Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime"}
+// timeClassNames are nexus's six time classes, by the names code writes.
+var timeClassNames = []string{
+	"Instant", "Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",
+}
 
 // timeOperators are the operators the rule reports between two values of one class, each by its message.
 var timeOperators = map[string]string{
@@ -146,7 +148,7 @@ var timeOperators = map[string]string{
 	"===": instantIdentityId, "!==": instantIdentityId, "==": instantIdentityId, "!=": instantIdentityId,
 }
 
-// TestCorrectnessNoInstantOperatorJudgesEachTimeClass: each operator between two values of any of the five classes is
+// TestCorrectnessNoInstantOperatorJudgesEachTimeClass: each operator between two values of any of the six classes is
 // reported on every shape of nexus, and so is a Date there. Two classes against each other, a value against `null`, a
 // class itself, and a program's own class of the same name are left alone.
 func TestCorrectnessNoInstantOperatorJudgesEachTimeClass(test *testing.T) {
@@ -212,13 +214,14 @@ func TestCorrectnessNoInstantOperatorLeavesTwoClassesToTypeScript(test *testing.
 	statements := []string{}
 	for operator := range timeOperators {
 		for _, pair := range [][2]string{{"instant", "duration"}, {"calendarDate", "calendarDateTime"},
-			{"calendarDate", "calendarMonth"}, {"date", "instant"}} {
+			{"calendarDate", "calendarMonth"}, {"calendarTimeOfDay", "calendarDateTime"}, {"date", "instant"}} {
 			statements = append(statements, "export const answer = "+pair[0]+" "+operator+" "+pair[1])
 		}
 	}
 	header := shape.timeClassImports() + "declare const instant: Instant;\ndeclare const duration: Duration;\n" +
 		"declare const calendarDate: CalendarDate;\ndeclare const calendarDateTime: CalendarDateTime;\n" +
-		"declare const calendarMonth: CalendarMonth;\ndeclare const date: Date;\n"
+		"declare const calendarMonth: CalendarMonth;\ndeclare const date: Date;\n" +
+		"declare const calendarTimeOfDay: CalendarTimeOfDay;\n"
 	refused := refusedStatements(test, shape, header, statements)
 	for _, statement := range statements {
 		if !refused[statement] {
@@ -254,6 +257,12 @@ func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 			{"Durations subtracted", "Duration", "left - right", nil, []string{"`left.subtract(right)`"},
 				[]string{"compare"}},
 			{"Durations added", "Duration", "left + right", nil, []string{"`left.add(right)`"}, []string{"compare"}},
+			{"Durations compared", "Duration", "left === right", nil,
+				[]string{"Use `left.compare(right) === 0` from '" + durationModule + "'",
+					"whether they are as long as each other", "or `left.equals(right)` to ask whether every field"},
+				[]string{"whether they are the same."}},
+			{"CalendarTimesOfDay ordered", "CalendarTimeOfDay", "left < right", nil,
+				append([]string{"`CalendarTimeOfDay` values", "@nexus/source/time/CalendarTimeOfDay"}, order...), nil},
 			{"Durations with no equals", "Duration", "left === right",
 				map[string]string{durationClassFile: withoutMember(durationClassFixture, "equals")},
 				[]string{"`left.compare(right) === 0`"}, []string{"equals"}},

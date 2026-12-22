@@ -28,7 +28,9 @@ func timeClassFingerprintRows() []fingerprintRow {
 			})
 		}
 	}
-	for _, class := range []string{"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime"} {
+	for _, class := range []string{
+		"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",
+	} {
 		// The judged file holds values of the class from the file that declares it, and the module exports it from
 		// there, so the class is in the judged file's types on both sides of the edit and the module is in neither.
 		path := "libraries/nexus/source/time/" + class + ".ts"

@@ -12,7 +12,7 @@ import (
 // timeKinds are the kinds of time value a type may hold, one bit each, so a union holds several.
 type timeKinds uint8
 
-// The kinds: the global Date, the marked bigint a nexus without the class holds an instant as, and nexus's five
+// The kinds: the global Date, the marked bigint a nexus without the class holds an instant as, and nexus's six
 // classes.
 const (
 	timeKindDate timeKinds = 1 << iota
@@ -22,11 +22,12 @@ const (
 	timeKindCalendarDate
 	timeKindCalendarMonth
 	timeKindCalendarDateTime
+	timeKindCalendarTimeOfDay
 )
 
 // timeKindsOfClasses are the kinds nexus declares as classes.
 const timeKindsOfClasses = timeKindInstant | timeKindDuration | timeKindCalendarDate | timeKindCalendarMonth |
-	timeKindCalendarDateTime
+	timeKindCalendarDateTime | timeKindCalendarTimeOfDay
 
 // instantClassModule is the module nexus declares the Instant class in while `@nexus/source/time/Instant` still holds
 // the functions callers reached an instant through before it.
@@ -47,7 +48,10 @@ type timeClass struct {
 	modules []string
 }
 
-// timeClasses are nexus's five time classes.
+// timeClasses are nexus's six time classes, each one whose values `compare` orders. A class nexus adds joins by an
+// entry here and is left alone until it has one: a rule can't find it by its shape, since only a value's own type leads
+// to its class, and that would ask the type of every comparison in a program whose nexus has no such class.
+// TimeInterval has `equals` and no order, so it is none of these.
 var timeClasses = []timeClass{
 	{kind: timeKindInstant, name: instantCapabilityName, modules: instantModules},
 	{kind: timeKindDuration, name: "Duration", modules: []string{durationModule}},
@@ -55,9 +59,11 @@ var timeClasses = []timeClass{
 	{kind: timeKindCalendarMonth, name: "CalendarMonth", modules: []string{"@nexus/source/time/CalendarMonth"}},
 	{kind: timeKindCalendarDateTime, name: "CalendarDateTime",
 		modules: []string{"@nexus/source/time/CalendarDateTime"}},
+	{kind: timeKindCalendarTimeOfDay, name: "CalendarTimeOfDay",
+		modules: []string{"@nexus/source/time/CalendarTimeOfDay"}},
 }
 
-// timeClassFingerprint is the program fingerprint of a rule that judges all five classes: each file their modules'
+// timeClassFingerprint is the program fingerprint of a rule that judges all six classes: each file their modules'
 // names map to, and everything those files import.
 func timeClassFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	modules := []string{}
