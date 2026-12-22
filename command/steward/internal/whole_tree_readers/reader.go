@@ -517,7 +517,13 @@ var Readers = []Reader{
 		Gate:       check_tree_tests.Gate,
 		GatedTests: check_tree_tests.Names,
 		StartsGo: "its tree test loads ecmascript/reference through cohere's workspace with load.Packages, which " +
-			"runs go env and go list there, and its -race run's tests load fixtures, some in place, through go list",
+			"runs go env and go list there, and its -race run's tests load their fixtures' copies through go list",
+		RaceTree: "under -race its tests read their fixtures alone, each folder copied outside the tree " +
+			"(copiedFixture) and loaded there, so the go child starts in the copy, which the go witness holds, and " +
+			"the test's own reads of the tree are the copying's, of the folders RaceJudges name. Its gate is unset " +
+			"there, so its tree test, the one that reaches cohere's root, is skipped",
+		RaceJudges: []string{"internal/go_language/check/testdata/**",
+			"internal/go_language/build_dependence/testdata/**"},
 		Reason: "its tree test (check's tree_tests.Names) loads a package of cohere's own workspace with types, a " +
 			"shim's caller of the TypeScript fork, as the sampled pass's gate builds it (#d047gwa). It judges Go " +
 			"source by content, every Go file of the tree, since the load parses whole the package and every " +
@@ -525,11 +531,7 @@ var Readers = []Reader{
 			"go.sum, go.work and go.work.sum; every file of a kind go/build reads a build line of; and the " +
 			"TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, no " +
 			"settings file and no repository, and starts no git or cc. The embedded files the load stats by name are " +
-			"each below a package that embeds, so its go child's reads key them (goChildReads). Its -race run, with " +
-			"the gate unset, reads no root and judges less: its fixtures, Go files of check's testdata and " +
-			"build_dependence's, and the module files of those fixtures, all within the plain run's judges. It is " +
-			"no raceTree, since some of those tests start go in a fixture inside the tree, which the go witness " +
-			"refuses",
+			"each below a package that embeds, so its go child's reads key them (goChildReads)",
 	},
 	{
 		Directory: "internal/format/estree/value_gate",
