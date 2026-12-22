@@ -241,6 +241,12 @@ jobs:
               env:
                   VERSION: ${{ inputs.version }}
               run: |
+                  # This workflow is main's and the cases are the release's, so one cut before the command existed has
+                  # none to hold. It is said, and is no fault of the release.
+                  if [ ! -d command/cohere-cache-proof ]; then
+                      echo "::notice::$VERSION was cut before cohere-cache-proof, so its cached runs were held to nothing"
+                      exit 0
+                  fi
                   GOWORK=off go build -o "$RUNNER_TEMP/cohere-cache-proof" ./command/cohere-cache-proof
                   mkdir -p "$RUNNER_TEMP/installed"
                   cd "$RUNNER_TEMP/installed"
