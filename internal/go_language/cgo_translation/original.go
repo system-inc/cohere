@@ -7,6 +7,8 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -52,6 +54,19 @@ func OriginalOf(tokenFile *token.File) (string, bool) {
 		return "", false
 	}
 	return first.Filename, true
+}
+
+// toolsName is a name the tool gives one of C's: its prefix, what kind of name it is, as cmd/cgo's nameKinds lists
+// them, or `2func` for a call that asks for errno too, and C's name, which is the author's after `C.`.
+var toolsName = regexp.MustCompile(`\b_C(?:iconst|fconst|sconst|type|fpvar|var|func|2func|macro)_(\w+)`)
+
+// AuthorsNames is message with each name the tool gave one of C's spelled as the author wrote it, `C.int` for
+// `_Ctype_int`, since a rule words its message by the translation's types and their author never sees those names.
+func AuthorsNames(message string) string {
+	if !strings.Contains(message, "_C") {
+		return message
+	}
+	return toolsName.ReplaceAllString(message, "C.$1")
 }
 
 // WrittenName is the path of the file tokenFile was parsed from, or of the file it translates.

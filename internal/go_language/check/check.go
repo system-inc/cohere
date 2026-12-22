@@ -245,7 +245,7 @@ var ErrorAbandoned = errors.New("the rules were abandoned before they finished")
 // Finding is one diagnostic of one rule. Positions are of the file as cohere-go read it, not as a `//line`
 // directive renames it, so they agree with the edits' offsets and with the suppression comments in that file. A finding
 // in a file that imports "C", which the rules read as the cgo tool translated it, is placed in the file as its author
-// wrote it, and offers no edit, whose offsets would be the translation's (newFinding).
+// wrote it, while its edits stay in the translation, a file no finding is written in, so none is offered (newFinding).
 type Finding struct {
 	Rule string
 	File string
@@ -1043,8 +1043,8 @@ func actionFindings(
 }
 
 // newFinding is diagnostic as the rule that reported it, placed by placing where its file is the cgo tool's translation
-// of one: in the file as written, with no suggestion, or, where it is in the tool's own text, in the translation, which
-// the run counts as withheld (Result.WithheldAsGenerated) and never writes.
+// of one: in the file as written, its message naming C's names as its author does, or, where it is in the tool's own
+// text, in the translation, which the run counts as withheld (Result.WithheldAsGenerated) and never writes.
 func newFinding(
 	enabled rule.Rule,
 	fileSet *token.FileSet,
@@ -1069,7 +1069,7 @@ func newFinding(
 		EndColumn: end.Column,
 	}
 	if _, isTranslation := cgo_translation.OriginalOf(fileSet.File(diagnostic.Pos)); isTranslation {
-		return found, nil
+		found.Message = cgo_translation.AuthorsNames(found.Message)
 	}
 	for _, fix := range diagnostic.SuggestedFixes {
 		suggestion := Suggestion{Message: fix.Message}

@@ -298,13 +298,18 @@ func TestARuleThatSkipsGeneratedFilesJudgesACgoFile(test *testing.T) {
 		"// Same is always true, since a value is itself.\nfunc Same(value int) bool {\n" +
 		"\treturn C.int(value) == 1 || value == value\n}\n\n" +
 		"//export report\nfunc report(value C.int) {\n\tSame(int(value))\n}\n\n" +
-		"func forgotten() {\n\tC.report(1)\n}\n"
+		"func forgotten() {\n\tvar value C.int = 0\n\tC.report(value)\n}\n"
 	root := cgoModule(test, native, nil)
 	_, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache", "--host-build-only")
 	found := cgoFindings(test, stream)
 	for _, want := range []string{"native.go:9:30 cohere-go/SA4000", "native.go:17:6 cohere-go/U1000"} {
 		if !slices.Contains(found, want) {
 			test.Errorf("the run found %q, want %q among them", found, want)
+		}
+	}
+	for _, finding := range findingRecords(test, stream) {
+		if strings.Contains(finding.Message, "_Ctype") {
+			test.Errorf("%s names the cgo tool's type, not C's: %s", finding.Rule, finding.Message)
 		}
 	}
 	for _, each := range found {
@@ -314,8 +319,8 @@ func TestARuleThatSkipsGeneratedFilesJudgesACgoFile(test *testing.T) {
 	}
 }
 
-// callNamed is a rule of vet's that reports nativeSource's two calls in Release, the cgo tool's of C's free, by the name
-// it gave it, and the author's of Errorf, and suggests an edit of each.
+// callNamed is a rule of vet's that reports nativeSource's two calls in Release, the cgo tool's of C's free, by the
+// name it gave it, and the author's of Errorf, and suggests an edit of each.
 var callNamed = rule.Rule{
 	Name:         "cohere-go/planted-call",
 	Origin:       rule.OriginVet,

@@ -78,10 +78,12 @@ func (read *translation) fromLineEnd(offset int, line int) (token.Position, bool
 	return token.Position{Filename: read.original, Offset: lineStart + column, Line: line, Column: column + 1}, true
 }
 
-// sameText is whether the token at translatedAt of a translation is the one at writtenAt of the file as written. Two
-// kinds of token are held to one more beside them. An `import` is the same only with the same path after it, since the
-// tool made the import of "C" an import of unsafe. And an operator or a bracket, which any line may hold where a word
-// of the tool's happens to fall, is the same only after the same byte, blanks aside.
+// sameText is whether the token at translatedAt of a translation is the one at writtenAt of the file as written. A name
+// the tool gave one of C's is not the name the author wrote, and what a rule finds starting there it finds in the
+// tool's rewriting: an unsafe conversion put around a function's address, a type C declares as `void *`. Two kinds of
+// token are held to one more beside them. An `import` is the same only with the same path after it, since the tool made
+// the import of "C" an import of unsafe. And an operator or a bracket, which any line may hold where a word of the
+// tool's happens to fall, is the same only after the same byte, blanks aside.
 func sameText(translated []byte, translatedAt int, written []byte, writtenAt int) bool {
 	translatedTokens, writtenTokens := openingTokens(translated[translatedAt:]), openingTokens(written[writtenAt:])
 	if translatedTokens[0] != writtenTokens[0] {
