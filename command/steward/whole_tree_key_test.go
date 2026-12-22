@@ -54,12 +54,14 @@ func committedTreeWith(
 		}
 	}
 	git("init", "-q", "-b", "main")
-	for name, contents := range files {
+	// Written in reverse order, so of two folders that differ in case alone the lowercase one is made first: on a Mac
+	// they are one folder, and git lists every file in it under the name it was made with.
+	for _, name := range slices.Backward(slices.Sorted(maps.Keys(files))) {
 		mode := os.FileMode(0o644)
 		if slices.Contains(executables, name) {
 			mode = 0o755
 		}
-		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(name)), contents)
+		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(name)), files[name])
 		if chmodError := os.Chmod(filepath.Join(root, filepath.FromSlash(name)), mode); chmodError != nil {
 			test.Fatal(chmodError)
 		}
