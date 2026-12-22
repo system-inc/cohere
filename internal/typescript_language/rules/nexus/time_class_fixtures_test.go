@@ -19,11 +19,12 @@ import (
 
 // The files the fixtures' `paths` map each time class's module to.
 const (
-	instantClassFile     = "libraries/nexus/source/time/value/Instant.ts"
-	durationClassFile    = "libraries/nexus/source/time/Duration.ts"
-	calendarDateFile     = "libraries/nexus/source/time/CalendarDate.ts"
-	calendarMonthFile    = "libraries/nexus/source/time/CalendarMonth.ts"
-	calendarDateTimeFile = "libraries/nexus/source/time/CalendarDateTime.ts"
+	instantClassFile      = "libraries/nexus/source/time/value/Instant.ts"
+	durationClassFile     = "libraries/nexus/source/time/Duration.ts"
+	calendarDateFile      = "libraries/nexus/source/time/CalendarDate.ts"
+	calendarMonthFile     = "libraries/nexus/source/time/CalendarMonth.ts"
+	calendarDateTimeFile  = "libraries/nexus/source/time/CalendarDateTime.ts"
+	calendarTimeOfDayFile = "libraries/nexus/source/time/CalendarTimeOfDay.ts"
 )
 
 // instantClassFixture is nexus's Instant class, with the members the rules' messages and fixes name, one a line so
@@ -115,13 +116,14 @@ type timeClassShape struct {
 	makesNoDate bool
 }
 
-// otherTimeClassFiles are the four time classes beside Instant, the same in every shape.
+// otherTimeClassFiles are the five time classes beside Instant, the same in every shape.
 func otherTimeClassFiles() map[string]string {
 	return map[string]string{
-		durationClassFile:    durationClassFixture,
-		calendarDateFile:     calendarClassFixture("CalendarDate"),
-		calendarMonthFile:    calendarClassFixture("CalendarMonth"),
-		calendarDateTimeFile: calendarClassFixture("CalendarDateTime"),
+		durationClassFile:     durationClassFixture,
+		calendarDateFile:      calendarClassFixture("CalendarDate"),
+		calendarMonthFile:     calendarClassFixture("CalendarMonth"),
+		calendarDateTimeFile:  calendarClassFixture("CalendarDateTime"),
+		calendarTimeOfDayFile: calendarClassFixture("CalendarTimeOfDay"),
 	}
 }
 
@@ -172,9 +174,11 @@ func (shape timeClassShape) timeClassImports() string {
 	return "import { CalendarDate } from '@nexus/source/time/CalendarDate';\n" +
 		"import { CalendarDateTime } from '@nexus/source/time/CalendarDateTime';\n" +
 		"import { CalendarMonth } from '@nexus/source/time/CalendarMonth';\n" +
+		"import { CalendarTimeOfDay } from '@nexus/source/time/CalendarTimeOfDay';\n" +
 		"import { Duration } from '@nexus/source/time/Duration';\n" +
 		"import { Instant } from '" + shape.module + "';\n" +
-		"export const classes = [CalendarDate, CalendarDateTime, CalendarMonth, Duration, Instant];\n"
+		"export const classes = [CalendarDate, CalendarDateTime, CalendarMonth, CalendarTimeOfDay, Duration, " +
+		"Instant];\n"
 }
 
 // timeClassCase is one source judged below a shape's imports, and the message ids it gives, none where it is silent.
@@ -295,8 +299,8 @@ func programFingerprintOf(
 func TestTimeRulesFingerprintTheModulesTheyRead(test *testing.T) {
 	test.Parallel()
 	instantFiles := []string{instantClassFile, instantCapabilityFile}
-	everyClassFile := append([]string{durationClassFile, calendarDateFile, calendarMonthFile, calendarDateTimeFile},
-		instantFiles...)
+	everyClassFile := append([]string{durationClassFile, calendarDateFile, calendarMonthFile, calendarDateTimeFile,
+		calendarTimeOfDayFile}, instantFiles...)
 	shape := timeClassShapes()[0]
 	source := "export const judge = (left: Date, right: Date): boolean => left < right;\n"
 	for _, subject := range []struct {

@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 25,
                 "messageId": "dateType",
-                "message": "An instant is held as `Instant` from '@nexus/source/time/Instant', not as a Date, which reads the host's zone and changes under every holder. A Date exists only at a library's edge: `Instant.fromDate(...)` where one arrives, `instant.toDate()` where one is demanded."
+                "message": "An instant is held as `InstantType` from '@nexus/source/time/Instant', not as a Date, which reads the host's zone and changes under every holder. A Date exists only at a library's edge: `Instant.fromDate(...)` where one arrives, and nowhere else."
             }
         ]
     },
