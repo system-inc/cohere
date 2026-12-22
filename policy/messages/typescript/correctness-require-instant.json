@@ -8,6 +8,12 @@
         },
         "wallClock": {
             "text": "A wall-clock time names its zone: `Instant.fromZonedDateTime({ year, month, day, ..., timeZone: 'UTC' })` from '{{module}}'."
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         }
     }
 }

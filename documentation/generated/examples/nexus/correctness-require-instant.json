@@ -1,25 +1,26 @@
 {
     "rule": "nexus/correctness-require-instant",
     "firing": {
-        "file": "libraries/nexus/source/schema/DateSchema.ts",
-        "source": "export const madeAt = new Date(0);\n",
+        "file": "source/orders/Orders.Test.ts",
+        "source": "export const madeAt = Date.parse('2026-01-16T09:00:00Z');\n",
         "findings": [
             {
                 "line": 1,
                 "column": 23,
                 "endLine": 1,
-                "endColumn": 34,
+                "endColumn": 57,
                 "messageId": "instant",
                 "message": "A Date is made in one place, Instant ('@nexus/source/time/Instant'): `Instant.fromRfc3339DateTime(...)` for a fixed instant written in code, `Instant.fromMillisecondsSinceUnixEpoch(...)` for milliseconds, `Instant.parse(...)` for a value off the wire or out of a row, `Instant.fromZonedDateTime({ ..., timeZone })` for a date and time in a named zone.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { Instant } from '@nexus/source/time/Instant';\n\nexport const madeAt = Instant.fromMillisecondsSinceUnixEpoch(0);\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Instant } from '@nexus/source/time/Instant';\n\nexport const madeAt = Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'));\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",
         "source": "export const now = Date.now();\n"
     },
     "assertedMessageIds": ["instant", "wallClock"],
-    "assertsFix": true
+    "assertsFix": true,
+    "assertsSuggestion": true
 }

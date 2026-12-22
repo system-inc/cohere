@@ -51,6 +51,13 @@ var instantTexts = func() map[string]policy.MessageHandle {
 	return texts
 }()
 
+// instantReplacementTexts are the messages of a rewrite the rule suggests, since the value it writes isn't shown to
+// have the type of the value it replaces.
+var instantReplacementTexts = replacementTexts{
+	changesType:   policy.MessageOf("nexus/correctness-require-instant", "typeChange"),
+	hasUnreadType: policy.MessageOf("nexus/correctness-require-instant", "unreadType"),
+}
+
 // CorrectnessRequireInstant reports a Date made from a value anywhere but nexus's Instant. A Date made from text reads
 // that text as the platform's parser guesses, a zone-less time as the host's wall clock, and a Date made from parts
 // reads them in the host's zone, or in `Date.UTC` with a year below 100 as one in the 1900s and every part out of range
@@ -60,10 +67,11 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // `Instant.fromZonedDateTime` a date and time in a zone it names.
 //
 //	invalid: const renewedAt = new Date('2026-01-16T09:00:00Z');
-//	         fix: Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')
-//	invalid: const epoch = new Date(0);                            fix: Instant.fromMillisecondsSinceUnixEpoch(0)
+//	         suggestion: Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')
+//	invalid: const epoch = new Date(0);
+//	         suggestion: Instant.fromMillisecondsSinceUnixEpoch(0)
 //	invalid: const launch = new Date(Date.UTC(2026, 0, 16, 9));
-//	         fix: Instant.fromRfc3339DateTime('2026-01-16T09:00:00.000Z')
+//	         suggestion: Instant.fromRfc3339DateTime('2026-01-16T09:00:00.000Z')
 //	invalid: const renewal = Date.parse('2026-01-16T09:00:00Z');
 //	         fix: Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'))
 //	invalid: const expiry = new Date(expiresAtInMilliseconds);     no fix
@@ -93,7 +101,7 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // declares, are reported. Text is never left alone, whatever it says: what Date reads of a string is the engine's
 // parser, so no text is provably no instant, and `new Date('not a date')` is reported.
 //
-// # The fix
+// # The rewrites
 //
 // Each is offered only where it is exact, the same instant the Date made, and only where the program's Instant has
 // every member it writes, a property of Instant's type asked of the checker by name. Where one is missing the finding
@@ -113,7 +121,22 @@ var instantTexts = func() map[string]policy.MessageHandle {
 //     `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('<text>'))` under the same condition as
 //     `new Date`, where the program's Instant has both members.
 //
-// The fix writes the import of `Instant` when the file has none, with every refusal nexus/correctness-require-clock's
+// # Which rewrites are fixes, and which are suggestions
+//
+// A rewrite is a fix, applied with nobody reading it, only where the value it writes has the type of the value it
+// replaces: the checker finds the return type of the Instant member it calls, read from the program's own Instant,
+// and the replaced expression's type assignable to each other, both ways. Otherwise it is a suggestion, the same edit
+// for a person to choose, and its message names the type before and after. `any`, `unknown` and a type that can't be
+// read prove nothing, so each of those is a suggestion too.
+//
+// Where Instant's makers return an Instant, the three `new Date` rewrites are suggestions, since a Date becomes an
+// Instant and what reads it must change with it. Where Instant.toMillisecondsSinceUnixEpoch returns a number, the
+// `Date.parse` rewrite is a fix, a number for a number.
+//
+// It is so in a test as in source. A test that holds a Date holds it because a Date is what it tests, and one whose
+// expected and actual values both turned into Instants would go on passing while it proved nothing.
+//
+// A rewrite writes the import of `Instant` when the file has none, with every refusal nexus/correctness-require-clock's
 // fix makes, through the same capability fix: a local `Instant`, a comment inside the replaced code, a script, a
 // CommonJS file by its extension. Each refusal is counted under a note that says why. Anything else, a value computed
 // at run time or parts of a wall-clock time, is the caller's choice among Instant's members, which the message names.

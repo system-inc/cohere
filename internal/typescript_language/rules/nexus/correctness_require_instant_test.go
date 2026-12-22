@@ -27,9 +27,10 @@ const instantTsconfig = `{
 }`
 
 // instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with each of its members,
-// each typed as nexus's is, text as RFC 3339 date-time text the compiler can see, so a fixed program type-checks
-// against the shapes it would in nexus. Each member is one line of the interface and one of the object, so
-// instantFixtureWithout can take one away.
+// text as RFC 3339 date-time text the compiler can see, so a fixed program type-checks against the shapes it would in
+// nexus. Its makers return a Date, so every rewrite keeps the type it had and is a fix; the shapes of nexus whose
+// makers return an instant are instantFunctionsReturning and instantStaticMakersFixture. Each member is one line of the
+// interface and one of the object, so instantFixtureWithout can take one away.
 const instantCapabilityFixture = "type Rfc3339TimeOffsetType =\n" +
 	"    'Z' | 'z' | `+${number}:${number}` | `-${number}:${number}`;\n" +
 	"type Rfc3339DateTimeType =\n" +
@@ -152,8 +153,10 @@ func instantFixedCases() []instantFixedCase {
 	}
 }
 
-// TestCorrectnessRequireInstantFixesEachExactMaking is the positive baseline: every making the rule fixes is reported,
-// rewritten to the same instant through Instant with the import written above it, and the fixed program type-checks.
+// TestCorrectnessRequireInstantFixesEachExactMaking is the positive baseline: on an Instant whose makers return a Date,
+// every making the rule rewrites is reported, fixed to the same instant through Instant with the import written above
+// it, and the fixed program type-checks. The fix is read through the fix pass rather than ExpectFixedSource, which
+// would offer the case as the rule's published example, though nexus's own makers return an Instant.
 func TestCorrectnessRequireInstantFixesEachExactMaking(test *testing.T) {
 	test.Parallel()
 	for _, fixedCase := range instantFixedCases() {
@@ -164,7 +167,10 @@ func TestCorrectnessRequireInstantFixesEachExactMaking(test *testing.T) {
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, "instant")
 			want := instantImport + "export const madeAt = " + fixedCase.fixed + ";\n"
-			rule_testing.ExpectFixedSource(test, result, want)
+			fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, fixedCase.subject)
+			if fixed != want {
+				test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
+			}
 			expectFixedProgramTypeChecks(test, files, fixedCase.subject, want)
 		})
 	}
