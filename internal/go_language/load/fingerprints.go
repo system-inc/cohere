@@ -10,7 +10,7 @@ import (
 )
 
 // Fingerprints is what one run's extra builds share of their kept listings' fingerprints, each read once for every
-// build. Each directory's directoryFingerprint (#5jpss95): a directory's fingerprint is of its entries and its Go
+// build. Each directory's directoryFingerprint (#5jpss95): a directory's fingerprint is of its entries and its source
 // files' headers, each read from the run's held bytes where it holds them and from disk otherwise, none of which
 // depends on the build, so every extra build hashed what the first had just hashed, 1.2 to 1.5 CPU-s a run with the
 // cache on (#74ka2zg). A directory is keyed by its path alone: the held bytes are the run's, the same for every build.

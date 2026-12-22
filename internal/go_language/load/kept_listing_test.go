@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
@@ -82,8 +83,9 @@ func loadSummary(test *testing.T, directory string, environment []string, listin
 			imports = append(imports, path+"="+imported.ID)
 		}
 		slices.Sort(imports)
-		summary = append(summary, fmt.Sprintf("%s files %v embeds %v ignored %v imports %v", loadedPackage.ID,
-			loadedPackage.GoFiles, loadedPackage.EmbedFiles, loadedPackage.IgnoredFiles, imports))
+		summary = append(summary, fmt.Sprintf("%s files %v others %v embeds %v ignored %v imports %v", loadedPackage.ID,
+			loadedPackage.GoFiles, loadedPackage.OtherFiles, loadedPackage.EmbedFiles, loadedPackage.IgnoredFiles,
+			imports))
 	}
 	for _, diagnostic := range loaded.Diagnostics {
 		summary = append(summary, fmt.Sprintf("diagnostic %+v", diagnostic))
@@ -107,6 +109,11 @@ func anotherTarget(hostOperatingSystem string, hostArchitecture string) []string
 type listingEdit struct {
 	name string
 
+	// before are files written over listingFiles before the first load, for an edit to a file the project does not have
+	// otherwise, and links are symbolic links made then, each by its path to the path it leads to.
+	before map[string]string
+	links  map[string]string
+
 	// files are written, removed are deleted, both relative to the directory holding the project and the module
 	// beside it.
 	files   map[string]string
@@ -129,6 +136,9 @@ type listingEdit struct {
 // (own_go_cache.Seal), and a load that names no `GOFLAGS` reads its go env file's by another road, which a load that
 // names some never keeps an answer across.
 const listingFlags = "-buildvcs=false -trimpath"
+
+// listingFrame is an assembly file of one function.
+const listingFrame = "TEXT ·Frame(SB), 0, $0\n\tRET\n"
 
 // listingEdits are one edit of each kind go list reads, and one it does not.
 var listingEdits = []listingEdit{
@@ -199,13 +209,40 @@ var listingEdits = []listingEdit{
 		name:        "another build tag",
 		environment: []string{"GOFLAGS=" + listingFlags + " -tags=probe"},
 	},
+	// go/build reads the build line of an assembly file as it reads a Go file's, and it alone decides whether the file
+	// is among the package's other files or its ignored ones. Nothing below the file's leading comments moves the
+	// answer.
+	{
+		name:   "a build constraint removed from an assembly file",
+		before: map[string]string{"project/user/frame.s": "//go:build ignore\n\n" + listingFrame},
+		files:  map[string]string{"project/user/frame.s": listingFrame},
+	},
+	{
+		name: "the body of an assembly file edited", kept: true,
+		before: map[string]string{"project/user/frame.s": "//go:build !ignore\n\n" + listingFrame},
+		files:  map[string]string{"project/user/frame.s": "//go:build !ignore\n\n" + listingFrame + "// Below.\n"},
+	},
+	// go/build opens a symbolic link as the file it leads to, so a build line moves in a file no listed directory holds.
+	{
+		name:   "a build constraint removed from an assembly file a link leads to",
+		before: map[string]string{"shared/frame.s": "//go:build ignore\n\n" + listingFrame},
+		links:  map[string]string{"project/user/frame.s": "shared/frame.s"},
+		files:  map[string]string{"shared/frame.s": listingFrame},
+	},
+	{
+		name:   "a build constraint removed from a Go file a link leads to",
+		before: map[string]string{"shared/more.go": "//go:build ignore\n\npackage user\n"},
+		links:  map[string]string{"project/user/more.go": "shared/more.go"},
+		files:  map[string]string{"shared/more.go": "package user\n"},
+	},
 }
 
 // go list's answer is kept until something it reads moves. An edit below a file's imports keeps it; each kind of
 // edit go list reads asks it again: an import, a build constraint, a Go or assembly file added or removed, a package
 // added or renamed, a new file an embed matches, a replace changed or a file added in the module it names outside the
-// project, the module's go version, a go.work use, or another target. Either way the load is the one a load
-// without a kept answer gives.
+// project, the module's go version, a go.work use, another target, or the build line of an assembly file or of a file a
+// link leads to. Either way the load is the one a load without a kept answer gives, and an edit that must ask again is
+// one that moves that load.
 func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 	test.Parallel()
 
@@ -224,8 +261,14 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 				writeListingFiles(test, root, map[string]string{"project/go.work": "go 1.24\n\nuse .\n"})
 				environment = []string{"GOFLAGS=" + listingFlags}
 			}
+			writeListingFiles(test, root, edit.before)
+			for link, target := range edit.links {
+				temporary_links.Make(test, filepath.Join(root, filepath.FromSlash(target)),
+					filepath.Join(root, filepath.FromSlash(link)))
+			}
 			listings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
-			if _, kept := loadSummary(test, project, environment, listings); kept {
+			first, kept := loadSummary(test, project, environment, listings)
+			if kept {
 				test.Fatalf("want the first load to ask go list")
 			}
 			if _, kept := loadSummary(test, project, environment, listings); !kept {
@@ -239,6 +282,12 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 			writeListingFiles(test, root, edit.files)
 			editedEnvironment := append(slices.Clone(environment), edit.environment...)
 			edited, kept := loadSummary(test, project, editedEnvironment, listings)
+			fresh, _ := loadSummary(test, project, editedEnvironment, nil)
+			// An edit that moves nothing go list says cannot show a kept answer to be stale.
+			if edit.before != nil && slices.Equal(first, fresh) != edit.kept {
+				test.Fatalf("want a load without a kept answer moved %t by the edit, got\n%s\nfrom\n%s", !edit.kept,
+					strings.Join(fresh, "\n"), strings.Join(first, "\n"))
+			}
 			if kept != edit.kept {
 				test.Errorf("want the answer kept %t after the edit, got %t", edit.kept, kept)
 			}
@@ -246,12 +295,57 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 				filepath.Join(root, filepath.FromSlash(edit.embedded))) {
 				test.Errorf("want %s among the embedded files, got\n%s", edit.embedded, strings.Join(edited, "\n"))
 			}
-			fresh, _ := loadSummary(test, project, editedEnvironment, nil)
 			if strings.Join(edited, "\n") != strings.Join(fresh, "\n") {
 				test.Fatalf("after the edit\n%s\nwithout a kept answer\n%s", strings.Join(edited, "\n"),
 					strings.Join(fresh, "\n"))
 			}
 		})
+	}
+}
+
+// The build line of every kind of file go/build reads one of moves its directory's fingerprint, whether the file is held
+// or on the disk, and a line below the file's comments moves none. A `.syso` file, which go/build lists by its name, and
+// a file whose name go/build passes over move none whatever they hold.
+func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
+	test.Parallel()
+
+	const commented, uncommented = "// A source file.\n\n", "//go:build ignore\n\n"
+	fingerprintOf := func(name string, contents string, isHeld bool) [sha256.Size]byte {
+		test.Helper()
+		directory := test.TempDir()
+		file := filepath.Join(directory, name)
+		var held Held
+		onDisk := contents
+		if isHeld {
+			// The disk's bytes never move, so only the held ones can move the fingerprint.
+			onDisk = ""
+			held = func(path string) ([]byte, bool) { return []byte(contents), path == file }
+		}
+		if writeError := os.WriteFile(file, []byte(onDisk), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		fingerprint, whole := directoryFingerprint(directory, held)
+		if !whole {
+			test.Fatalf("%s was not read", name)
+		}
+		return fingerprint
+	}
+	for _, isHeld := range []bool{false, true} {
+		for _, extension := range copiedbuild.BuildLineExtensions {
+			name := "kind" + extension
+			before := fingerprintOf(name, commented+"body\n", isHeld)
+			if fingerprintOf(name, uncommented+"body\n", isHeld) == before {
+				test.Errorf("%s, held %t: a build line added moved no fingerprint", name, isHeld)
+			}
+			if fingerprintOf(name, commented+"another body\n", isHeld) != before {
+				test.Errorf("%s, held %t: an edit below the comments moved the fingerprint", name, isHeld)
+			}
+		}
+		for _, name := range []string{"kind.syso", "_kind.s", ".kind.s", "_kind.go", "kind.txt"} {
+			if fingerprintOf(name, commented, isHeld) != fingerprintOf(name, uncommented, isHeld) {
+				test.Errorf("%s, held %t: bytes go/build never reads moved the fingerprint", name, isHeld)
+			}
+		}
 	}
 }
 
