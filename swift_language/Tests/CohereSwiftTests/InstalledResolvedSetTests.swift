@@ -179,6 +179,7 @@ struct InstalledResolvedSetTests {
             #expect(
                 try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
+                    "--build-system", "swiftbuild",
                     "--disable-automatic-resolution", "experimental-build-server",
                 ]
             )
@@ -207,6 +208,7 @@ struct InstalledResolvedSetTests {
             #expect(
                 try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
+                    "--build-system", "swiftbuild",
                     "--disable-automatic-resolution", "--disable-sandbox", "experimental-build-server",
                 ]
             )
@@ -255,6 +257,7 @@ struct InstalledResolvedSetTests {
         #expect(
             try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                 "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
+                "--build-system", "swiftbuild",
                 "--disable-automatic-resolution", "--disable-sandbox", "--skip-update", "experimental-build-server",
             ]
         )
@@ -299,6 +302,7 @@ struct InstalledResolvedSetTests {
         #expect(
             try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                 "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
+                "--build-system", "swiftbuild",
                 "--disable-automatic-resolution", "--disable-sandbox", "--skip-update", "experimental-build-server",
             ]
         )

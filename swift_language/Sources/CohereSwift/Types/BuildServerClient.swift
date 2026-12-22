@@ -11,7 +11,9 @@ import Synchronization
  - `build/initialize` names where the server writes: `indexDatabasePath` is `<scratch>/out`, which holds the prepared
    modules under `Products/<configuration>` and the intermediates beside them, and `indexStorePath` is
    `<scratch>/index-store`, which prepare leaves empty, since prepare writes no index. Both follow `--scratch-path`,
-   so a run that passes its own scratch writes nothing into the package's `.build`;
+   so a run that passes its own scratch writes nothing into the package's `.build`. Swift 6.3.3 writes the same tree
+   and names it deeper, `<scratch>/out/Products/<configuration>` and `<scratch>/out/Products/index-store` (measured
+   2026-12-22), so the two are only held to the scratch, never read for where a module is;
  - `workspace/buildTargets` lists the package manifest too, tagged `not-buildable`, and a test target as its product
    (`FeatureTests-product`), so targets are named by the module their arguments compile;
  - `textDocument/sourceKitOptions` answers one file's arguments, and every Swift file of a target shares them but for
@@ -131,7 +133,7 @@ final class BuildServerClient {
 
     /* What a whole session learned: where the server writes, its targets and their arguments. */
     struct Description: Sendable {
-        /* `<scratch>/out`: the prepared modules under `Products/`, and the intermediates. */
+        /* `<scratch>/out`, or a folder of it: which one differs by toolchain (`BuildServerClient`). */
         var outputPath: URL
         /* The index store the server names, under the scratch. Prepare writes nothing into it. */
         var indexStorePath: URL
@@ -217,10 +219,16 @@ final class BuildServerClient {
         Self.startReading(outputPipe.fileHandleForReading, into: inbox)
     }
 
-    /* The command that starts the server, `/usr/bin/env` its runner. Apart from starting it, so a test can read the list. */
+    /*
+     The command that starts the server, `/usr/bin/env` its runner. Apart from starting it, so a test can read the list.
+
+     The build system is always named: the server is Swift Build's, and SwiftPM 6.3 defaults to the native one, where
+     the server exits at once with "Build server requires --build-system swiftbuild" and nothing is checked (#4cvjh1a).
+     SwiftPM 6.4 defaults to Swift Build and takes the option all the same.
+     */
     static func launchArguments(_ configuration: Configuration) throws(InstalledResolvedSet.Failure) -> [String] {
         var arguments = ["swift", "package", "--package-path", configuration.packageRoot.path]
-        arguments += ["--scratch-path", configuration.scratchPath.path]
+        arguments += ["--scratch-path", configuration.scratchPath.path, "--build-system", "swiftbuild"]
         if let triple = configuration.triple {
             arguments += ["--triple", triple]
         }
