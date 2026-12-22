@@ -11,7 +11,7 @@
 // "cohere:", and a test in internal/go_language/copied holds every other
 // line to upstream's, byte for byte.
 //
-// The changes are twenty-two.
+// The changes are twenty-four.
 //
 // The first is the release. Upstream's Analyze keeps every action's
 // Result until the whole graph finishes, under its own "TODO(adonovan):
@@ -314,6 +314,18 @@
 // Options.Target keys it in every pass's ResultOf. The checker never
 // reads it. Unset, ResultOf holds no platform.
 //
+// The twenty-fourth is Options.Reported, the seam a run counts every
+// finding through as its rule makes it (#p34jyy2), so one lost anywhere
+// after is named. When it is set, each finding a pass is given is
+// counted in its package's tallies before pass.Report does anything with
+// it, and Options.Reported keys those tallies in the pass's ResultOf,
+// with a Report that counts nothing, for a finding counted already: a
+// dispatched rule's, counted in its dispatcher's walk, and the host's in
+// an extra build. The tallies are the package's in this graph, so a
+// package a later graph analyzes again is counted afresh, and
+// Action.Tally reads one action's. Unset, nothing is counted and every
+// pass is upstream's.
+//
 // What else differs, because this module cannot import x/tools'
 // internal packages:
 //   - The init that gives analysistest access to Action.pass sets it in
@@ -394,6 +406,8 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	// cohere: the host's side Options.FactHosts hands a package's passes.
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
+	// cohere: the tallies Options.Reported counts a package's findings in.
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 )
 
 // Options specifies options that control the analysis driver.
@@ -637,6 +651,13 @@ type Options struct {
 	Platform any
 	Target   *analysis.Analyzer
 
+	// cohere: Reported, when set, has every finding a pass is given counted
+	// in its package's tallies as it is reported (Action.Tally), and keys
+	// them, with how a finding counted already is replayed, a
+	// rule.Reporting, in every pass's ResultOf, a key never run, as
+	// Dependents is. Unset, nothing is counted and ResultOf holds none.
+	Reported *analysis.Analyzer
+
 	// cohere: slots, workers and observeGroup are the scheduler's test
 	// hooks (see schedule). slots, above 0, is how many packages run at once
 	// in place of the default; workers, above 0, is how many actions; and
@@ -808,6 +829,12 @@ type syntaxReaders struct {
 	// Action.standing).
 	standingAsked sync.Once
 	standing      rule.StandingBodies
+
+	// cohere: tallies count what every analyzer reported on the package in
+	// this graph under Options.Reported, nil while that is unset. They hold
+	// names and counts alone, so they outlive the package's syntax at no
+	// cost.
+	tallies *findings_account.PackageTallies
 }
 
 func (act *Action) String() string {
@@ -1027,6 +1054,9 @@ func Analyze(analyzers []*analysis.Analyzer, pkgs []*packages.Package, opts *Opt
 			shared = &syntaxReaders{given: given[act.Package]}
 			if shared.given {
 				shared.finished = opts.Finished
+			}
+			if opts.Reported != nil {
+				shared.tallies = &findings_account.PackageTallies{}
 			}
 			readers[act.Package] = shared
 			groups = append(groups, shared)
@@ -1283,6 +1313,10 @@ func (act *Action) execOnce() {
 			return act.AllPackageFacts()
 		},
 	}
+	// cohere: Options.Reported, counting what the pass is given.
+	if act.opts.Reported != nil {
+		act.countReports(pass)
+	}
 	readFile := os.ReadFile
 	// cohere: Options.ReadFile, the field upstream's TODO asks to expose.
 	if act.opts.ReadFile != nil {
@@ -1342,6 +1376,30 @@ func (act *Action) execOnce() {
 	if act.Err == nil && act.opts.Resolver != nil {
 		act.opts.Resolver.Finished(act)
 	}
+}
+
+// cohere: countReports has every finding pass is given counted as made by
+// its analyzer before anything else is done with it, and hands pass the
+// tallies, with the Report that counts nothing for a finding counted
+// already, under Options.Reported.
+//
+// Mutates: pass counts what it is given, and its ResultOf gains the tallies
+func (act *Action) countReports(pass *analysis.Pass) {
+	report := pass.Report
+	tallies := act.syntax.tallies
+	pass.ResultOf[act.opts.Reported] = rule.Reporting{Tallies: tallies, Replay: report}
+	pass.Report = func(d analysis.Diagnostic) {
+		tallies.Made(act.Analyzer, rule.FileOf(act.Package.Fset, d.Pos))
+		report(d)
+	}
+}
+
+// cohere: Tally is what act's analyzer reported on its package in this
+// graph under Options.Reported, a dispatched rule's counted in its
+// dispatcher's walk, and empty while that is unset. It is read once
+// Analyze has returned.
+func (act *Action) Tally() findings_account.Tally {
+	return act.syntax.tallies.Of(act.Analyzer)
 }
 
 // cohere: releaseInputs lets go of what act read from its prerequisites

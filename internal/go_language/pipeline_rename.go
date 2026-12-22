@@ -904,6 +904,6 @@ func (pipeline *pipeline) askedOver(current *load.Loaded, overlay map[string][]b
 	// it never comes here. The call keeps a load added here later from reading the fingerprints of the bytes before
 	// the rename.
 	pipeline.heldChanged()
-	suppressed := pipeline.suppress(names, pipeline.inScope(result.Findings), pipeline.described.readable(), nil)
+	suppressed := pipeline.suppress(names, pipeline.inScope(result), pipeline.described.readable(), nil)
 	return pipeline.askedRenames(suppressed.kept)
 }

@@ -542,7 +542,7 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 			`{"kind":"phase","name":"types","outcome":"ran","elapsedMilliseconds":0,"detail":""}`,
 			`{"kind":"lint","findings":0,"rulesRun":5,"filesWalked":0,"nodesVisited":0,"elapsedMilliseconds":0,` +
 				`"rulesSilent":[],"rulesWatchedAndQuiet":5,"crashes":[],"rulesScopedOff":{},"rulesNotConfigured":[],` +
-				`"configNote":""}`,
+				`"configNote":"","findingsAccount":{"made":0,"taken":0,"printed":0,"dropped":{}}}`,
 			`{"kind":"phase","name":"lint","outcome":"ran","elapsedMilliseconds":0,"detail":""}`,
 			`{"kind":"phase","name":"unused","outcome":"skipped","elapsedMilliseconds":0,"detail":"not requested"}`,
 			`{"kind":"summary","findings":0,"complete":true,"exitCode":0}`,

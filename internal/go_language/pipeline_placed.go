@@ -12,6 +12,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
@@ -31,8 +32,10 @@ type placedOutcome struct {
 
 // placedRun is what one placed package's build found: its findings in its files of ours, at their paths, the
 // compiler's findings, its rules' crashes and withheld counts, and whether its rules ran over every file of ours.
+//
+// scoped holds the findings with their account, whose drops are the build's findings in the package's other files.
 type placedRun struct {
-	found    []check.Finding
+	scoped   scopedFindings
 	compiler []contract.FindingRecord
 	result   *check.Result
 	ran      bool
@@ -49,7 +52,7 @@ type placedRun struct {
 // them.
 func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 	outcome := placedOutcome{withheldAsGenerated: map[string]int{}, withheldAsCopied: map[string]int{}}
-	var found []check.Finding
+	scoped := scopedFindings{account: findings_account.New()}
 	var files []string
 	for _, placed := range pipeline.described.placed {
 		// Only the files the description counted as this build's to check (project.CheckedByPlaced) are ours here: a
@@ -79,11 +82,12 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 		if !run.ran {
 			continue
 		}
-		found = append(found, run.found...)
+		scoped.found = append(scoped.found, run.scoped.found...)
+		scoped.account.Join(run.scoped.account)
 		files = append(files, slices.Collect(maps.Keys(ours))...)
 	}
 	slices.Sort(files)
-	outcome.suppressed = pipeline.suppress(ran, found, files, nil)
+	outcome.suppressed = pipeline.suppress(ran, scoped, files, nil)
 	// A run writes no placed file: its fix phase wrote the workspace's files before any placed load. A placed finding
 	// of a kind that phase fixes in the workspace's own files, a rename the naming rules ask for or a long line the
 	// wrap would wrap, stays a finding, and is said here, never left silent. No other finding is counted, since no run
@@ -217,14 +221,26 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 		return run
 	}
 	run.result, run.ran = result, true
-	for _, finding := range result.Findings {
-		if !ours[finding.File] {
-			continue
-		}
-		finding.Suggestions = placedSuggestions(finding.Suggestions, ours)
-		run.found = append(run.found, finding)
+	run.scoped = scopeFindings(result, func(file string) bool { return ours[file] }, pipeline.reasonNotPlacedOurs)
+	// Only a file the census doesn't hold is explained by being placed, which the account judges.
+	for _, file := range placed.Files {
+		run.scoped.account.PlacedNotOurs(file.Real)
+	}
+	for index := range run.scoped.found {
+		run.scoped.found[index].Suggestions = placedSuggestions(run.scoped.found[index].Suggestions, ours)
 	}
 	return run
+}
+
+// reasonNotPlacedOurs is what the project says of file that makes a finding of a placed package's build in it not the
+// build's to write. The whole package is linted however few of its files the run names, and whatever git or the
+// settings say of one placed only so the rest compile, so it's what the project says in any build (reasonOutOfScope),
+// but for the one reason that says another build reads the file: that this very build checks it.
+func (pipeline *pipeline) reasonNotPlacedOurs(file string) findings_account.Reason {
+	if reason := pipeline.described.reasonOutOfScope(file); reason != findings_account.CheckedWherePlaced {
+		return reason
+	}
+	return findings_account.Unexplained
 }
 
 // placedSuggestions are suggestions without any one an edit of which falls outside the placed files of ours, since

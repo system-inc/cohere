@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 )
@@ -54,7 +55,10 @@ import (
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
 // written before it a clean miss, whose files the store's sweep removes. At 20, what an entry holds of a file that
 // imports "C" is placed in the file as its author wrote it, where an entry of 19 names the cgo tool's translation in
-// the build cache, and a finding of the tool's making says so (Finding.WrittenByCgo, #w2xpvh4).
+// the build cache, and a finding of the tool's making says so (Finding.WrittenByCgo, #w2xpvh4). And an analysis holds
+// how many findings its run made in each file beside the findings (storedAnalysis.Made, #p34jyy2), and a file whether
+// the tool wrote it of its own (storedFile.WrittenByCgo), of which an entry of 19 has none, so every finding restored
+// from one would read as counted out and never in.
 const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
@@ -162,23 +166,48 @@ type storedRead struct {
 
 // storedFile is one file of a package Analyze was given: its name as the syntax names it, the nodes of one
 // ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
-// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators).
+// says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators). WrittenByCgo is whether
+// it is the file the cgo tool writes of its own for the package (writtenByCgo).
 type storedFile struct {
-	Name      string
-	Nodes     int
-	Generated bool
-	Generator string
-	Copied    bool
+	Name         string
+	Nodes        int
+	Generated    bool
+	Generator    string
+	Copied       bool
+	WrittenByCgo bool
 }
 
 // storedAnalysis is one analyzer on one package: its findings, as newFinding makes them before the dedupe and the
 // withholding, and the facts the package itself exported that an importer inherits. For a report analyzer (see
 // Options.Report), Report is its result, gob-encoded, where the others hold nothing.
+//
+// Made is how many findings the analysis made in each file, as its rule reported them rather than as Findings holds
+// them, sorted by file, so a finding lost before the entry was written, or while it was written, read or decoded, is
+// named by every run that restores it (madeFindings).
 type storedAnalysis struct {
 	Findings     []Finding
+	Made         []storedMade
 	ObjectFacts  []storedObjectFact
 	PackageFacts []storedFact
 	Report       []byte
+}
+
+// storedMade is how many findings one analysis made in one file. An entry holds them as a list, never a map, for
+// cacheEntry.Analyzers' reason.
+type storedMade struct {
+	File  string
+	Count int
+}
+
+// storedMadeOf is what tally counts, as an entry holds it: the findings an extra build took from the host's run counted
+// with those the rule made, since a run that restores the entry has them all from it. A package some body of which
+// stands is never stored (CacheSession.markStood), so none was replaced.
+func storedMadeOf(tally findings_account.Tally) []storedMade {
+	var made []storedMade
+	for _, file := range tally.Files() {
+		made = append(made, storedMade{File: file, Count: tally.Made[file] + tally.Taken[file]})
+	}
+	return made
 }
 
 // storedSlotAnalysis is one analyzer's analysis as an entry holds it, under the analyzer's slot.
@@ -243,6 +272,11 @@ type restoredPackage struct {
 	analyses map[*analysis.Analyzer]restoredAnalysis
 	types    *load.Restored
 	files    []storedFile
+
+	// counts are what each analysis that found anything counted (storedAnalysis.Made), and nil when none did,
+	// so a run counts a package it restores by what was found there and not by every rule it asks, most of which found
+	// nothing. That each rule asked is in analyses is the gather's to check, never read from an absence here.
+	counts map[*analysis.Analyzer][]storedMade
 
 	// output is the entry's Output, and hasOutput whether it had one.
 	output    cache.Key
@@ -374,6 +408,9 @@ func encodeEntry(
 						newFinding(actionRule, action.Package.Fset, translations, diagnostic))
 				}
 			}
+		}
+		if _, isRule := ruleOf[action.Analyzer]; isRule {
+			stored.Made = storedMadeOf(action.Tally())
 		}
 		if known.reports[action.Analyzer] {
 			var report bytes.Buffer
@@ -582,9 +619,28 @@ func storedFiles(saved *packages.Package) []storedFile {
 			Generated: ast.IsGenerated(file),
 			Generator: generatorWords(file),
 			Copied:    copied.IsCopied(file),
+
+			WrittenByCgo: writtenByCgo(saved, file),
 		})
 	}
 	return files
+}
+
+// cgoGenerator is what cgo's header says wrote a file, as generatorWords reads it.
+const cgoGenerator = "by cmd/cgo;"
+
+// writtenByCgo is whether file, one of saved's, is the one the cgo tool writes of its own for the package,
+// `_cgo_gotypes.go` as the tool names it, which declares what its translations of the package's files call. go names
+// each output of the tool by its contents' hash in the build cache, so the name says nothing, and the file is read
+// instead: it is none of the package's files as written, its header says the tool wrote it, and no `//line` directive
+// ahead of its package clause places the clause in another file, as one does in a translation that kept the tool's
+// positions (cgo_translation.Unplaced), which is explained by why it did.
+func writtenByCgo(saved *packages.Package, file *ast.File) bool {
+	if generatorWords(file) != cgoGenerator {
+		return false
+	}
+	parsed := saved.Fset.PositionFor(file.Package, false).Filename
+	return !slices.Contains(saved.GoFiles, parsed) && saved.Fset.Position(file.Package).Filename == parsed
 }
 
 // encodeFact is one fact as an entry holds it.
@@ -716,6 +772,12 @@ func restoredOf(
 			return nil, fmt.Errorf("reading the entry of %s: %w", restoring.ID, restoreError)
 		}
 		restored.analyses[analyzer] = analysisRestored
+		if len(stored.Made) > 0 {
+			if restored.counts == nil {
+				restored.counts = map[*analysis.Analyzer][]storedMade{}
+			}
+			restored.counts[analyzer] = stored.Made
+		}
 	}
 	return restored, nil
 }

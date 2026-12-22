@@ -101,8 +101,7 @@ func inheritHost(test *testing.T, root string, rules []rule.Rule) *HostRun {
 	return result.Host
 }
 
-// inheritBuild is windows's run over root with rules, restoring from host, inheriting through inheritance when it is
-// not nil, and its findings sorted.
+// inheritBuild is the findings of windows's run over root with rules (inheritBuildResult), sorted.
 func inheritBuild(
 	test *testing.T,
 	root string,
@@ -111,10 +110,31 @@ func inheritBuild(
 	inheritance *HostInheritance,
 ) []Finding {
 	test.Helper()
+	result := inheritBuildResult(test, root, rules, host, inheritance, false)
+	return slices.SortedFunc(slices.Values(result.Findings), func(left Finding, right Finding) int {
+		return cmp.Or(cmp.Compare(left.File, right.File), cmp.Compare(left.Rule, right.Rule),
+			cmp.Compare(left.Line, right.Line), cmp.Compare(left.Column, right.Column))
+	})
+}
+
+// inheritBuildResult is windows's run over root with rules, restoring from host, inheriting through inheritance when it
+// is not nil, and with visitsEvery deciding every package the host kept rather than leave any untouched.
+func inheritBuildResult(
+	test *testing.T,
+	root string,
+	rules []rule.Rule,
+	host *HostRun,
+	inheritance *HostInheritance,
+	visitsEvery bool,
+) *Result {
+	test.Helper()
 	caching := cachingAt(test.TempDir(), rules)
 	caching.Context.Build = append(caching.Context.Build, "GOOS=windows")
 	session := NewCacheSession(caching, rules)
 	session.RestoreFromHost(host)
+	if visitsEvery {
+		session.VisitEvery()
+	}
 	options := Options{Cache: session}
 	// A nil *HostInheritance would be a non-nil rule.Inheritance.
 	if inheritance != nil {
@@ -132,10 +152,7 @@ func inheritBuild(
 			test.Fatalf("running windows's build: %v %+v", runError, result.Crashes)
 		}
 		if len(result.Reloads) == 0 || !session.Reload(result.Reloads) {
-			return slices.SortedFunc(slices.Values(result.Findings), func(left Finding, right Finding) int {
-				return cmp.Or(cmp.Compare(left.File, right.File), cmp.Compare(left.Rule, right.Rule),
-					cmp.Compare(left.Line, right.Line), cmp.Compare(left.Column, right.Column))
-			})
+			return result
 		}
 	}
 }
