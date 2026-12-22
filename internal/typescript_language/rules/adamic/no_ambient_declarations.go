@@ -3,9 +3,11 @@ package adamic
 import (
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -25,10 +27,15 @@ var ambientFieldText = policy.MessageOf("adamic/no-ambient-declarations", "ambie
 // runtime; same-type inherited fields and class-assigned fields stay quiet. A
 // `declare module` of interfaces alone stays quiet when each adds only optional
 // members or merges into an interface declared in checked source.
+//
+// Every finding stands on a form the file itself writes, a reference directive or a `declare` (ambientFormsOf), so a
+// file holding neither is declined before the checker is asked anything, and identifiers are heard only in a file with
+// a directive to match them to.
 var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-ambient-declarations",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		file := ruleContext.SourceFile
 		if file == nil || file.IsDeclarationFile {
@@ -42,6 +49,7 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 		default:
 			return nil
 		}
+		forms := ambientFormsOf(file)
 		message := func(name string) rule.Message {
 			return rule.Message{
 				Id:          "ambientDeclaration",
@@ -123,8 +131,12 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 				}
 			}
 		}
-		return rule.Listeners{
-			ast.KindPropertyDeclaration: func(node *ast.Node) {
+		listeners := rule.Listeners{}
+		if forms.reference {
+			listeners[ast.KindIdentifier] = referenceUse
+		}
+		if forms.declare {
+			listeners[ast.KindPropertyDeclaration] = func(node *ast.Node) {
 				if !declared(node) ||
 					node.Name() == nil ||
 					ruleContext.TypeChecker == nil ||
@@ -146,11 +158,11 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 						})},
 					)
 				}
-			},
-			ast.KindVariableDeclaration: reportDeclaration,
-			ast.KindFunctionDeclaration: reportDeclaration,
-			ast.KindClassDeclaration:    reportDeclaration,
-			ast.KindModuleDeclaration: func(node *ast.Node) {
+			}
+			listeners[ast.KindVariableDeclaration] = reportDeclaration
+			listeners[ast.KindFunctionDeclaration] = reportDeclaration
+			listeners[ast.KindClassDeclaration] = reportDeclaration
+			listeners[ast.KindModuleDeclaration] = func(node *ast.Node) {
 				// String-named modules and `global` augment the host's declarations. A
 				// module block of interfaces tsc holds every value to is the one exception.
 				if declared(node) &&
@@ -159,10 +171,51 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 					!(node.Name().Kind == ast.KindStringLiteral && ambientAugmentationChecked(ruleContext, node)) {
 					report(node.Name())
 				}
-			},
-			ast.KindIdentifier: referenceUse,
+			}
 		}
+		return listeners
 	},
+}
+
+// ambientForms is which of the forms the rule can report a file writes.
+type ambientForms struct {
+	// reference is a `/// <reference>` directive, by path, types or lib, which a value use in the file reports.
+	reference bool
+	// declare is the `declare` keyword, which every other finding stands on: a class's property, a variable, a
+	// function, a class, and a `declare module` or `declare global` block.
+	declare bool
+}
+
+// ambientFormsOf is file's forms, read off its directives and its text, never its types. The word `declare` in a
+// comment or a string counts, and costs only a listener that finds nothing. A keyword spelled with an escape is a
+// `declare` the text doesn't show and a syntax error the parser records, so a file with one counts too.
+func ambientFormsOf(file *ast.SourceFile) ambientForms {
+	return ambientForms{
+		reference: len(file.ReferencedFiles) > 0 || len(file.TypeReferenceDirectives) > 0 ||
+			len(file.LibReferenceDirectives) > 0,
+		declare: ambientWritesDeclare(file.Text()) || len(file.Diagnostics()) > 0,
+	}
+}
+
+// ambientWritesDeclare is whether text holds `declare` as a whole word, so prose saying `declared` is no form. Only an
+// ASCII character can join the word to a longer one here: a space beyond ASCII ends the keyword too, and reading its
+// first byte as a letter would hide the declaration after it.
+func ambientWritesDeclare(text string) bool {
+	joins := func(character byte) bool {
+		return character < utf8.RuneSelf && scanner.IsIdentifierPart(rune(character))
+	}
+	const keyword = "declare"
+	for start := 0; ; {
+		found := strings.Index(text[start:], keyword)
+		if found < 0 {
+			return false
+		}
+		first, next := start+found, start+found+len(keyword)
+		if (first == 0 || !joins(text[first-1])) && (next == len(text) || !joins(text[next])) {
+			return true
+		}
+		start = next
+	}
 }
 
 // ambientAugmentationChecked is whether a `declare module` block only merges

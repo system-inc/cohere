@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -462,6 +463,126 @@ func TestNoAmbientDeclarationsReadsTheTypesPackageFromTheProgram(test *testing.T
 				rule.Given[rule.NoOptions]{})
 			rule_testing.ExpectFindings(test, result, "ambientDeclaration")
 			expectSpans(test, files["Case.ts"], result, `./local.d.ts`)
+		})
+	}
+}
+
+// Every finding stands on a form its file writes, and each form is what makes its listeners register. Each row is a
+// form with the listener that reports it, a file with no form is declined, and a listener no row reports through fails
+// the test, so a new listener has to say which form admits it.
+func TestNoAmbientDeclarationsListensOnlyWhereAFormIs(test *testing.T) {
+	test.Parallel()
+	const directive = "`/// <reference>`"
+	const declare = "`declare`"
+	kindsOf := map[string][]ast.Kind{
+		directive: {ast.KindIdentifier},
+		declare: {
+			ast.KindPropertyDeclaration, ast.KindVariableDeclaration, ast.KindFunctionDeclaration,
+			ast.KindClassDeclaration, ast.KindModuleDeclaration,
+		},
+	}
+	sorted := func(kinds []ast.Kind) []ast.Kind {
+		ordered := slices.Clone(kinds)
+		slices.Sort(ordered)
+		return ordered
+	}
+	// run is the kinds the rule listens to on Case.ts, and those a listener reported through.
+	run := func(test *testing.T, files map[string]string) (listening []ast.Kind, reporting map[ast.Kind]bool) {
+		test.Helper()
+		reporting = map[ast.Kind]bool{}
+		probe := NoAmbientDeclarations
+		probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			reports, report := 0, ruleContext.Report
+			ruleContext.Report = func(diagnostic rule.Diagnostic) {
+				reports++
+				report(diagnostic)
+			}
+			listeners := NoAmbientDeclarations.Run(ruleContext, options)
+			for kind, listener := range listeners {
+				listening = append(listening, kind)
+				listeners[kind] = func(node *ast.Node) {
+					before := reports
+					listener(node)
+					if reports > before {
+						reporting[kind] = true
+					}
+				}
+			}
+			return listeners
+		}
+		rule_testing.RunTypedFilesWithSetup(test, probe, files, "Case.ts", ambientSetup(test, files))
+		return sorted(listening), reporting
+	}
+
+	reported := map[ast.Kind]bool{}
+	for _, row := range []struct {
+		fixture string
+		form    string
+		reports ast.Kind
+	}{
+		{"reference", directive, ast.KindIdentifier},
+		{"reference-types", directive, ast.KindIdentifier},
+		{"reference-lib", directive, ast.KindIdentifier},
+		{"field-unbacked", declare, ast.KindPropertyDeclaration},
+		{"const", declare, ast.KindVariableDeclaration},
+		{"function", declare, ast.KindFunctionDeclaration},
+		{"class", declare, ast.KindClassDeclaration},
+		{"module", declare, ast.KindModuleDeclaration},
+		{"global-value", declare, ast.KindModuleDeclaration},
+	} {
+		listening, reporting := run(test, ambientFixture(test, row.fixture))
+		if want := sorted(kindsOf[row.form]); !slices.Equal(listening, want) {
+			test.Errorf("%s holds only %s and listens to %v, want %v", row.fixture, row.form, listening, want)
+		}
+		if len(reporting) != 1 || !reporting[row.reports] {
+			test.Errorf("%s reports through %v, want %v alone", row.fixture, reporting, row.reports)
+		}
+		reported[row.reports] = true
+	}
+
+	everyForm, _ := run(test, map[string]string{
+		"Case.ts":      "/// <reference path=\"./phantom.d.ts\" />\ndeclare const limit: number;\n",
+		"phantom.d.ts": "declare const missing: number;\n",
+	})
+	for _, kind := range everyForm {
+		if !reported[kind] {
+			test.Errorf("the rule listens to %v and no row says which form it reports", kind)
+		}
+	}
+	if len(everyForm) != len(reported) {
+		test.Errorf("a file with every form listens to %v, and the rows report through %v", everyForm, reported)
+	}
+
+	for name, source := range map[string]string{
+		"no form":                     "const limit = 1;\nlimit.toFixed();\n",
+		"declare inside longer words": "// declared, undeclare\nconst redeclare = 1;\nredeclare.toFixed();\n",
+	} {
+		if listening, _ := run(test, map[string]string{"Case.ts": source}); len(listening) != 0 {
+			test.Errorf("%s listens to %v, want none", name, listening)
+		}
+	}
+}
+
+// A `declare` is found however it is written: first in the file, last after longer words holding it, or before a space
+// beyond ASCII, whose first byte is a letter's in Latin-1. One spelled with an escape is still the keyword to the
+// parser, which records it as a syntax error, so it is judged though the file's text doesn't show it.
+func TestNoAmbientDeclarationsFindsEveryDeclare(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"first":                        "declare const limit: number;\nlimit.toFixed();\n",
+		"after longer words":           "// declared, undeclare\nlimit.toFixed();\ndeclare const limit: number;\n",
+		"before a space beyond ASCII":  "declare\u2003const limit: number;\nlimit.toFixed();\n",
+		"after a space beyond ASCII":   "limit.toFixed();\u2003declare const limit: number;\n",
+		"against another token's edge": "{}declare/**/const limit: number;\nlimit.toFixed();\n",
+		"spelled with an escape":       "d\\u0065clare const limit: number;\nlimit.toFixed();\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": source}
+			result := rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
+				ambientSetup(test, files))
+			rule_testing.ExpectFindings(test, result, "ambientDeclaration")
+			expectSpans(test, files["Case.ts"], result, "limit")
 		})
 	}
 }
