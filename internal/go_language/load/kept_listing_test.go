@@ -351,6 +351,33 @@ func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
 	}
 }
 
+// A source file nobody can read is a doubt, of either kind, so no listing is kept over it: an unreadable assembly file
+// gives no header, as a readable one with no leading comments does, and a listing kept over the first would still stand
+// once the file was the second, which go/build then holds. Made readable, the same file leaves no doubt.
+func TestAnUnreadableSourceFileIsADoubt(test *testing.T) {
+	test.Parallel()
+	if os.Geteuid() == 0 {
+		test.Skip("root reads a file whatever its mode says")
+	}
+
+	for name, contents := range map[string]string{"frame.s": listingFrame, "more.go": "package user\n"} {
+		directory := test.TempDir()
+		file := filepath.Join(directory, name)
+		if writeError := os.WriteFile(file, []byte(contents), 0o000); writeError != nil {
+			test.Fatal(writeError)
+		}
+		if _, whole := directoryFingerprint(directory, nil); whole {
+			test.Errorf("%s can't be read, and its directory's fingerprint says all of it was", name)
+		}
+		if modeError := os.Chmod(file, 0o600); modeError != nil {
+			test.Fatal(modeError)
+		}
+		if _, whole := directoryFingerprint(directory, nil); !whole {
+			test.Errorf("%s can be read, and its directory's fingerprint is a doubt", name)
+		}
+	}
+}
+
 // The case for another target asks for one other than the host's on every host the in-process lister answers for, so
 // it reads the same on the Mac and on Home: a target equal to the host's is no other target, and its answer is kept.
 func TestAnotherTargetIsNeverTheHosts(test *testing.T) {
