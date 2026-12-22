@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // Inherited keys, in a pass's ResultOf, the build's Inheritance, which cohere-go's checker hands every pass when its
@@ -85,7 +87,9 @@ func InheritedFiles(pass *analysis.Pass, ruleName string) (map[*token.File]bool,
 	var diagnostics []analysis.Diagnostic
 	for _, file := range pass.Files {
 		tokenFile := pass.Fset.File(file.FileStart)
-		if tokenFile == nil || !inheritance.Inherits(ruleName, tokenFile.Name()) {
+		// A translation's syntax is the build's own, whatever the file it translates holds.
+		if tokenFile == nil || cgo_translation.IsTranslation(file) ||
+			!inheritance.Inherits(ruleName, tokenFile.Name()) {
 			continue
 		}
 		if tokenFiles == nil {

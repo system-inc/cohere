@@ -105,10 +105,10 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 // packageFolder is the package's folder, the last element of its import path, read from the import path rather than
-// from a file's path, which for a cgo package is a translation in the build cache. An external test package's path is
-// its folder's with _test after it, so the suffix is trimmed and the folder judged as the package it tests is. The
-// folder is not judged when the package is its module's root, whose name is the module's and nobody's to rename from
-// inside it; the folder is still returned, so the clause is compared with it. Where the pass has no module, as in
+// from a file's path, which for a cgo package may be the tool's own, in the build cache. An external test package's
+// path is its folder's with _test after it, so the suffix is trimmed and the folder judged as the package it tests is.
+// The folder is not judged when the package is its module's root, whose name is the module's and nobody's to rename
+// from inside it; the folder is still returned, so the clause is compared with it. Where the pass has no module, as in
 // analysistest's `GOPATH` layout, the import path is already relative to its root.
 func packageFolder(pass *analysis.Pass) (string, bool) {
 	importPath := pass.Pkg.Path()

@@ -638,6 +638,20 @@ the project's and its dependencies' with cgo files alike, and how long that took
 translates nothing, which runs no cgo tool, it is `{"packages":0,"milliseconds":0}`, written and never
 left out, so a driver can always say whether a run built anything.
 
+A finding in a project's file that imports `"C"` names that file, at the line and column its author wrote. The rules
+read the cgo tool's translation, whose types are whole, with the file's own positions, comments and name, and the file
+is counted once in `filesWalked`. A finding there carries no suggestion, since its words come from the translation's
+names. One that starts at a name of C's, as a call `C.free(pointer)` does, or at the import, is of the tool's
+making: it is counted in the lint record's `withheldAsGenerated`, whichever rule made it, and never written, even where
+the author's own code is at fault, as in `C.int(value) == C.int(value)`. Everything else is judged as if C were a plain
+Go package, but for a struct type of C's: the cgo tool declares it in the package that imports "C", so a rule that asks
+whose type it is hears this package's, as go vet's and staticcheck's do. An unkeyed `[]C.point{{0, 0}}` is no finding of
+`composites`, and a field by field copy out of one is `S1016`'s. Where a translation is more than the file and
+the edits cohere-go knows, nothing is placed by a guess: the lint record's `crashes` names the file and says where, and
+the run reads incomplete. The file the tool generates beside its translations is nobody's to check, so `filesWalked`
+leaves it out, and our own rules' findings in it are counted as withheld, as in any generated file. This is additive
+within contract 4: before it, such a file's findings were withheld or dropped.
+
 cohere-go's types record also carries `censusMissed`, additive within contract 3 (#yyv7nr2, #hd5bsqh), only when
 its load reached a file in the workspace that its census never counted: each such file with its package, sorted by
 file, as `{"package":"example.com/b","file":"<root>/b/b.go"}`. The census counts every file go reads in the

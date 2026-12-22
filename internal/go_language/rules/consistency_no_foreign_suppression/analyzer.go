@@ -14,7 +14,7 @@
 // directives wherever the comment sits, on its own line or trailing code. A comment that opens with a space, as in
 // "// nolint is ...", is prose, since a sentence may start with the word, and so is a mention of the directives
 // later in a comment. Comments are all the rule reads: a string literal is never a comment, so a test's raw-string
-// fixture holding `//lint:ignore` is left alone, and so is a block comment.
+// fixture holding `//lint:ignore` is left alone, and so are a block comment and the C above an import of "C".
 //
 // Our own rules judge our code alone: in a generated file or one marked `cohere:copied`, the driver withholds this
 // rule's findings as it does those of every rule of our own, so an upstream copy may keep its upstream's directives.
@@ -27,6 +27,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -57,7 +58,7 @@ const (
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		for _, group := range file.Comments {
+		for _, group := range cgo_translation.CommentsInGo(file) {
 			for _, comment := range group.List {
 				judgeComment(pass, comment)
 			}
