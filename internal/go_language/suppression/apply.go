@@ -70,6 +70,17 @@ type Outcome struct {
 
 	// DirectiveFindings are ordered by file, line and column.
 	DirectiveFindings []DirectiveFinding
+
+	// DirectiveFindingsMade is how many of them each rule made in each file, counted as each directive was judged and
+	// never read off DirectiveFindings, so a run's account of its findings names one lost on the way (#p34jyy2). Nil
+	// when none was made.
+	DirectiveFindingsMade map[DirectivePlace]int
+}
+
+// DirectivePlace is one of this package's rules in one file.
+type DirectivePlace struct {
+	Rule string
+	File string
 }
 
 // directiveState is one directive as this run sees it.
@@ -144,7 +155,14 @@ func Apply(knownRules []string, rulesRan []string, indexes []*Index, findings []
 	// directives of a file start at one place.
 	for _, states := range statesByFile {
 		for _, state := range states {
-			outcome.DirectiveFindings = append(outcome.DirectiveFindings, directiveFindings(state, ran)...)
+			found := directiveFindings(state, ran)
+			for _, each := range found {
+				if outcome.DirectiveFindingsMade == nil {
+					outcome.DirectiveFindingsMade = map[DirectivePlace]int{}
+				}
+				outcome.DirectiveFindingsMade[DirectivePlace{Rule: each.Rule, File: each.File}]++
+			}
+			outcome.DirectiveFindings = append(outcome.DirectiveFindings, found...)
 		}
 	}
 	slices.SortStableFunc(outcome.DirectiveFindings, func(left DirectiveFinding, right DirectiveFinding) int {

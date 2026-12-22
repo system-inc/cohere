@@ -79,7 +79,7 @@ func TestADifferenceIsNamedInEitherDirection(test *testing.T) {
 func TestNoReasonHoldsInAFileTheCensusNeverSaw(test *testing.T) {
 	test.Parallel()
 	for _, reason := range []Reason{Duplicate, Generated, Copied, Crashed, ReplacedByHost, IgnoredByGit,
-		IgnoredBySettings, InRepositoryOfItsOwn, OutsideNamedPaths, OnlyAnotherPlatformBuilds, Suppressed,
+		IgnoredBySettings, InRepositoryOfItsOwn, OutsideNamedPaths, LeftOutByConstraints, Suppressed,
 		FromAnotherBuild, NotInEveryBuild, WrittenByCgo} {
 		account := New()
 		account.Made("nilness", cachedFile, 1)
@@ -87,6 +87,16 @@ func TestNoReasonHoldsInAFileTheCensusNeverSaw(test *testing.T) {
 		requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 1, Dropped: map[Reason]int{},
 			Unaccounted: []Unaccounted{{Rule: "nilness", File: cachedFile, Count: 1}}})
 	}
+}
+
+// A finding in a file the census holds is never one nobody in the project wrote, whatever the step said.
+func TestAFileTheCensusHoldsIsNeverWrittenByCgo(test *testing.T) {
+	test.Parallel()
+	account := New()
+	account.Made("nilness", heldFile, 1)
+	account.Dropped(WrittenByCgo, "nilness", heldFile, 1)
+	requireSettled(test, account.Settle(plantedCensus), Settlement{Made: 1, Dropped: map[Reason]int{},
+		Unaccounted: []Unaccounted{{Rule: "nilness", File: heldFile, Count: 1}}})
 }
 
 // Cgo's own file explains whatever is dropped in it, and only what is dropped: one no step counted is named. The

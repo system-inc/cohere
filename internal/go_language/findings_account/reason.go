@@ -7,7 +7,7 @@ package findings_account
 type Reason string
 
 // Duplicate is a finding the build already holds, the same rule, place and message, as a package and its test variant
-// each make of the files they share.
+// each make of the files they share. A finding another build of the run holds too is FromAnotherBuild.
 const Duplicate Reason = "duplicate"
 
 // Generated is one of our own rules' findings in a file another party's tool generated.
@@ -40,8 +40,9 @@ const InRepositoryOfItsOwn Reason = "inRepositoryOfItsOwn"
 // OutsideNamedPaths is a finding in a file of ours outside the paths the run was narrowed to.
 const OutsideNamedPaths Reason = "outsideNamedPaths"
 
-// OnlyAnotherPlatformBuilds is a finding in a file the project record names as left out for its build constraints.
-const OnlyAnotherPlatformBuilds Reason = "onlyAnotherPlatformBuilds"
+// LeftOutByConstraints is a finding in a file the project record names as left out for its build constraints, in a run
+// that checks the host's build alone: vet's buildtag and directive read such a file all the same.
+const LeftOutByConstraints Reason = "leftOutByConstraints"
 
 // Suppressed is a finding a `//cohere:ignore` comment withheld.
 const Suppressed Reason = "suppressed"

@@ -1,11 +1,13 @@
 package go_language
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/check"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/go_language/suppression"
@@ -57,6 +59,74 @@ func TestAMergeIfAllFindingStandsOnlyWhereEveryBuildWithASayKeepsIt(test *testin
 	hostAlone := mergeBuilds([]buildOutcome{host, {said: saying("other.go")}}, mergeTestStrategies)
 	if !reflect.DeepEqual(hostAlone.kept, []check.Finding{found}) {
 		test.Errorf("the host's finding, where the other build has no say, became %+v", hostAlone.kept)
+	}
+}
+
+// accountedBuild is build with an account that made every finding and directive finding it holds, and dropped each a
+// directive withheld, as the pipeline hands a build to the merge.
+func accountedBuild(build buildOutcome) buildOutcome {
+	build.account = findings_account.New()
+	for _, found := range build.kept {
+		build.account.Made(found.Rule, found.File, 1)
+	}
+	for _, found := range build.withheld {
+		build.account.Made(found.Rule, found.File, 1)
+		build.account.Dropped(findings_account.Suppressed, found.Rule, found.File, 1)
+	}
+	for _, directiveFinding := range build.directiveFindings {
+		build.account.Made(directiveFinding.Rule, directiveFinding.File, 1)
+	}
+	return build
+}
+
+// Every finding every build brings to the merge is kept or counted by why it wasn't (#p34jyy2), three builds' of one
+// file: one all three kept, whose other two are another build's; one a build kept twice; one each kind of rule keeps in
+// two builds of three, which stands for a rule that merges if any and falls for one that merges if all; one a
+// directive withheld in one build and another kept; a directive two builds found unused, which falls; and one naming an
+// unknown rule twice, which each build repeats.
+func TestTheMergeAccountsForEveryFindingOfEveryBuild(test *testing.T) {
+	test.Parallel()
+	at := func(rule string, line int) check.Finding {
+		found := mergeTestFinding(rule, "shared.go")
+		found.Line = line
+		return found
+	}
+	everywhere, repeated, withheld := at(mergeAnyRule, 1), at(mergeAnyRule, 2), at(mergeAnyRule, 3)
+	twoOfAny, twoOfAll := at(mergeAnyRule, 4), at(mergeAllRule, 5)
+	unused := unusedDirective("shared.go", mergeAllRule)
+	unknown := unusedDirective("shared.go", "nothing")
+	unknown.MessageId = suppression.MessageIdUnknownRule
+	said := saying("shared.go")
+	merged := mergeBuilds([]buildOutcome{
+		accountedBuild(buildOutcome{said: said,
+			kept:              []check.Finding{everywhere, repeated, repeated, twoOfAny, twoOfAll},
+			withheld:          []check.Finding{withheld},
+			directiveFindings: []suppression.DirectiveFinding{unused, unknown, unknown}}),
+		accountedBuild(buildOutcome{said: said,
+			kept:              []check.Finding{everywhere, twoOfAny, twoOfAll, withheld},
+			directiveFindings: []suppression.DirectiveFinding{unused, unknown, unknown}}),
+		accountedBuild(buildOutcome{said: said, kept: []check.Finding{everywhere}}),
+	}, mergeTestStrategies)
+	for _, found := range merged.kept {
+		merged.account.Printed(found.Rule, found.File, 1)
+	}
+	for _, directiveFinding := range merged.directiveFindings {
+		merged.account.Printed(directiveFinding.Rule, directiveFinding.File, 1)
+	}
+	settled := merged.account.Settle(func(string) bool { return true })
+	// The builds bring 6, 4 and 1 findings and 3 and 3 about directives. Kept are everywhere, repeated, twoOfAny,
+	// withheld and the unknown rule.
+	wanted := map[findings_account.Reason]int{
+		// everywhere in the second and third builds, twoOfAny and twoOfAll in the second, unused and unknown there.
+		findings_account.FromAnotherBuild: 6,
+		// repeated's second, and each build's second of the unknown rule.
+		findings_account.Duplicate:       3,
+		findings_account.NotInEveryBuild: 2,
+		findings_account.Suppressed:      1,
+	}
+	if settled.Made != 17 || settled.Printed != 5 || !maps.Equal(settled.Dropped, wanted) ||
+		len(settled.Unaccounted) != 0 {
+		test.Errorf("the merge settled as %+v, want 17 made, 5 printed, %v dropped and nothing lost", settled, wanted)
 	}
 }
 

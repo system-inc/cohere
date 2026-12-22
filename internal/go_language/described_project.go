@@ -7,6 +7,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -110,6 +111,13 @@ type describedProject struct {
 	// (project.CheckedByPlaced). No build of the workspace reads them, and no writer of the run writes one: they are
 	// apart from constrainedInScope, which the workspace's builds, their merge and the rename read.
 	placedInScope map[string]bool
+
+	// exclusions is why each file of the census that is not ours is left out, by its path, in the census's words.
+	exclusions map[string]string
+
+	// insidePaths is whether a file lies inside the paths the run names, as every file does in one that names none. Nil
+	// only in a description a test makes by hand, which names none.
+	insidePaths func(file string) bool
 
 	// placedInPaths are the placed files of ours inside the paths, whether a placed build checks them or not, in the
 	// census's order. gofmt reads them as it reads every file of ours (formatCandidates, #wb98e07).
@@ -217,6 +225,45 @@ func (described *describedProject) countedAsWalked(file string) bool {
 	// The census's files are sorted (project.TakeCensus). Assembly the run leaves out is the project's too.
 	_, ofProject := slices.BinarySearch(described.census.Files, file)
 	return described.inHostScope(file) || !ofProject && !described.census.Assembly.Holds(file)
+}
+
+// inCensus reports whether the project's census holds file, Go or assembly, ours or left out: the files a reason a
+// finding was dropped for can be true of (findings_account.Account.Settle).
+func (described *describedProject) inCensus(file string) bool {
+	// The census's files are sorted (project.TakeCensus).
+	_, isGo := slices.BinarySearch(described.census.Files, file)
+	return isGo || described.census.Assembly.Holds(file)
+}
+
+// reasonOutOfScope is why a finding in file is not the run's to write, by what the project record and the named paths
+// say of the file, and false for one they say nothing of, whose finding a run that drops it has lost.
+//
+// A file the census doesn't hold gets the one reason that can be true outside it, and the account judges whether it is
+// (findings_account.WrittenByCgo): it holds for the file cgo wrote of its own, and never for its translation of a file
+// of the project's.
+func (described *describedProject) reasonOutOfScope(file string) (findings_account.Reason, bool) {
+	if !described.inCensus(file) {
+		return findings_account.WrittenByCgo, true
+	}
+	if exclusion, isExcluded := described.exclusions[file]; isExcluded {
+		if _, isIgnored := project.IgnoredKindOf(exclusion); isIgnored {
+			return findings_account.IgnoredBySettings, true
+		}
+		switch exclusion {
+		case project.IgnoredByGit:
+			return findings_account.IgnoredByGit, true
+		case project.InRepositoryOfItsOwn:
+			return findings_account.InRepositoryOfItsOwn, true
+		}
+		return "", false
+	}
+	if described.insidePaths != nil && !described.insidePaths(file) {
+		return findings_account.OutsideNamedPaths, true
+	}
+	if described.constrainedFrom(file) {
+		return findings_account.LeftOutByConstraints, true
+	}
+	return "", false
 }
 
 // container is what the root is called in the run's words: a workspace when it holds a go.work, and otherwise a

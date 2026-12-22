@@ -84,8 +84,12 @@ func (account *Account) WrittenByCgo(compiled []string, written []string) {
 	}
 }
 
-// Join adds every count of joined to account's own, as a run adds each build's to one.
+// Join adds every count of joined to account's own, as a run adds each build's to one. A nil joined, a build's whose
+// load found a type error and ran no rule, adds none.
 func (account *Account) Join(joined *Account) {
+	if joined == nil {
+		return
+	}
 	addCounts(account.made, joined.made)
 	addCounts(account.taken, joined.taken)
 	addCounts(account.printed, joined.printed)
@@ -130,10 +134,10 @@ func (account *Account) Settle(holds func(file string) bool) Settlement {
 	for reason, counts := range account.dropped {
 		for where, count := range counts {
 			explained := reason
-			if !holds(where.file) {
-				if !account.writtenByCgo[where.file] {
-					continue
-				}
+			switch isHeld := holds(where.file); {
+			case isHeld && reason == WrittenByCgo, !isHeld && !account.writtenByCgo[where.file]:
+				continue
+			case !isHeld:
 				explained = WrittenByCgo
 			}
 			settled.Dropped[explained] += count

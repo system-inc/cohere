@@ -21,6 +21,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/format"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
@@ -69,6 +70,11 @@ type pipeline struct {
 	// incomplete is set by every gap: a requested phase not reached, an unreadable file, a file without a
 	// compiler record, a file the formatter could not format, a rule that crashed.
 	incomplete bool
+
+	// findingsAccount is what became of every finding the lint phase's rules made, every build's and placed package's
+	// (#p34jyy2), nil until the phase has written its findings, and in a run whose lint phase did not run. Only the
+	// round that stands is in it: a pass a reload, a rename or a type error drops goes with its own account.
+	findingsAccount *findings_account.Account
 
 	// censusMissed is each file the load reached that the census never counted (missedByCensus), read once after the
 	// load, for the types record and the run's completeness alike.
