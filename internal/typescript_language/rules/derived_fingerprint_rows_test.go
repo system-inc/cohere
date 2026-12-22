@@ -168,6 +168,7 @@ var fingerprintRows = slices.Concat(
 	nexusLocalizationFingerprintRows,
 	nexusProgramFactsFingerprintRows,
 	nexusSchemaFingerprintRows,
+	nexusSerializationFingerprintRows,
 	nexusTestMaterialFingerprintRows,
 	nexusWorkerFingerprintRows,
 	reactCompilerFingerprintRows,
