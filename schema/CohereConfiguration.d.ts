@@ -429,6 +429,7 @@ export type CohereRuleName =
     | 'nexus/correctness-require-process-end'
     | 'nexus/correctness-require-random'
     | 'nexus/correctness-require-response-status-check'
+    | 'nexus/correctness-require-schema-serialization'
     | 'nexus/correctness-require-standard-streams'
     | 'nexus/correctness-require-used-outcome'
     | 'nexus/correctness-require-working-directory'

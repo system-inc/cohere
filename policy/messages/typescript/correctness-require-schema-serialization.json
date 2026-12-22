@@ -1,0 +1,38 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-schema-serialization"
+    },
+    "phrases": {
+        "readInstead": {
+            "member": "Use the schema's own `deserialize`, which does both and answers one outcome, a `Failure` where the text isn't JSON or isn't the schema's.",
+            "none": "Let the schema read its own JSON text. This program's schemas have no member this rule knows for it, so there is no fix."
+        },
+        "writeInstead": {
+            "member": "Use the schema's own `serialize`, which does both. It always answers text, and throws for a value JSON has no text for.",
+            "none": "Let the schema write its own JSON text. This program's schemas have no member this rule knows for it, so there is no fix."
+        }
+    },
+    "messages": {
+        "missingText": {
+            "text": "Write `{{call}}` here. It throws for a value JSON has no text for, such as `undefined`, where the two calls answered `undefined`, so check that this value always has some."
+        },
+        "read": {
+            "text": "This reads a schema's value from JSON text in two steps, `Json` and then the schema's `decode`. <<readInstead>>"
+        },
+        "readOutcome": {
+            "text": "Write `{{call}}` here. Text that isn't JSON is then the schema's `Failure`, where it was `Invalid` from `Json`, and its message no longer names the input, so check what this code does with a failure."
+        },
+        "readThrow": {
+            "text": "Write `{{call}}` here. Text that isn't JSON is then the schema's `Failure`, where `Json` threw an error naming the input, so check what this code does with a failure."
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
+        },
+        "write": {
+            "text": "This writes a schema's value as JSON text in two steps, the schema's `encode` and then `Json`. <<writeInstead>>"
+        }
+    }
+}
