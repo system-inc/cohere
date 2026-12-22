@@ -197,13 +197,16 @@ func (taken *walk) recordStep(made step) error {
 	if !made.Account.LintReached {
 		lint = "lint not reached"
 	}
-	types := ""
+	more := ""
 	if made.Account.TypesReused {
-		types = ", types reused"
+		more = ", types reused"
+	}
+	if made.Account.SlowFiles > 0 {
+		more += ", a file said to be slow"
 	}
 	if _, writeError := fmt.Fprintf(taken.shown,
 		"%-9s %s, %s: %d of %d files replayed%s, %s; cached %.1f s, cold %.1f s\n",
-		made.Outcome, made.Tree, made.Road, made.Account.FilesReplayed, made.Account.FilesInScope, types, lint,
+		made.Outcome, made.Tree, made.Road, made.Account.FilesReplayed, made.Account.FilesInScope, more, lint,
 		made.WarmSeconds, made.ColdSeconds); writeError != nil {
 		return writeError
 	}

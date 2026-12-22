@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // TestLintIsReachedOnlyWhereASummarySaysSo: a summary that names no phase proves nothing of lint, unless the run cache
 // answered it whole, which names none by design.
@@ -63,6 +68,26 @@ func TestARunAnswersForAsManyFiles(test *testing.T) {
 		if found := differences(answerOf(test, row.cached), answerOf(test, row.cold)); len(found) != row.want {
 			test.Errorf("%s against %s: %q, want %d", row.cached, row.cold, found, row.want)
 		}
+	}
+}
+
+// TestASlowFileIsCountedAndNotCompared: the line that says a file is taking long by the clock is set aside, every other
+// line on stderr is compared, and the words are ones cohere prints, so a rewording is noticed here.
+func TestASlowFileIsCountedAndNotCompared(test *testing.T) {
+	test.Parallel()
+	const summary = `{"kind":"summary"}`
+	slow, readError := readAnswer(".", 0, []byte(summary), []byte("cohere: /a/B.ts"+slowFileNotice+
+		"30s, which no file should take.\nanother line\n"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if slow.account.SlowFiles != 1 || len(slow.errorLines) != 1 || slow.errorLines[0] != "another line" {
+		test.Errorf("%d slow files and the lines %q, want one, and the other line alone", slow.account.SlowFiles,
+			slow.errorLines)
+	}
+	source, sourceError := os.ReadFile(filepath.Join("..", "..", "internal", "driver", "fix.go"))
+	if sourceError != nil || !strings.Contains(string(source), slowFileNotice) {
+		test.Errorf("internal/driver/fix.go doesn't print %q (%v)", slowFileNotice, sourceError)
 	}
 }
 
