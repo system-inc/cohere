@@ -1,6 +1,7 @@
 package program
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -65,6 +66,11 @@ const syntaxDefinition = "syntax4:"
 // FileShapes returns every project file's shape, keyed by file name, and how many were computed rather than carried
 // forward from previous. One is carried while the file's bytes and what a syntax covers are the same. It reads the
 // parse alone, so it costs no checker.
+//
+// A run computes shapes while its checkers are being made, and making them binds every file, which writes the flags of
+// nodes a shape reads. So each file is bound before its shape is read. A file is bound once, whoever asks first, so a
+// worker does work the checkers would, or waits for that one file. A shape carried forward reads no node, and its file
+// is left alone.
 func (graph *Graph) FileShapes(previous map[string]FileShape) (map[string]FileShape, int) {
 	projectFiles := graph.ProjectFiles()
 	computed := make([]bool, len(projectFiles))
@@ -81,6 +87,8 @@ func (graph *Graph) FileShapes(previous map[string]FileShape) (map[string]FileSh
 					shapes[index] = recorded
 					continue
 				}
+				// Asked for the binding alone, which orders the read after it. The type check reports what it found.
+				graph.Program.GetBindDiagnostics(context.Background(), sourceFile)
 				shapes[index], computed[index] = FileShape{Version: version, Syntax: syntaxVersion(sourceFile)}, true
 			}
 		})
@@ -111,6 +119,8 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 // how much spacing there is leaves it unchanged anywhere else, and any other edit changes it, a line break where there
 // was none included. A file that holds it has the same one, and the same shape unless a doc comment on more than one
 // line moved sideways (docCommentColumn).
+//
+// It reads the flags of the file's nodes, so it is not to be called while something may be binding the file.
 func SyntaxText(sourceFile *ast.SourceFile) string {
 	text, _ := reducedText(sourceFile)
 	return text
