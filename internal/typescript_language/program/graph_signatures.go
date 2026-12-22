@@ -569,14 +569,14 @@ func writeSignatureDiagnostic(diagnostic *ast.Diagnostic, sourceFile *ast.Source
 // fingerprint and nobody else's.
 //
 // The file's own bytes are still in its fingerprint, all of them: a rule reads its own file's syntax.
-// The global component is TypeFingerprints' own, bytes and all, since a global declaration changes types
-// everywhere without being imported.
+// The files of TypeFingerprints' global component are hashed bytes and all, since a global declaration changes
+// types everywhere without being imported, and what they import is hashed by its shape, as any importer's is.
 //
 // It is sound only for a rule that sees other files through types. A rule that reads an imported
 // declaration's syntax stays on TypeFingerprints.
 func (graph *Graph) SignatureFingerprints(signatures map[string]SignatureEntry) map[tspath.PathKey][sha256.Size]byte {
 	projectFiles := graph.ProjectFiles()
-	global, edges, contents, resolutions := graph.typeGraph()
+	parts := graph.typeGraph()
 
 	shapes := make(map[tspath.PathKey][sha256.Size]byte, len(projectFiles))
 	for _, sourceFile := range projectFiles {
@@ -586,16 +586,15 @@ func (graph *Graph) SignatureFingerprints(signatures map[string]SignatureEntry) 
 			// No shape means the bytes stand in, as they would for a file never computed.
 			shape = "version " + FileVersion(sourceFile.Text())
 		}
-		// Where its imports resolve is part of what a file shows its importers; see TypeFingerprints.
-		shapes[sourceFile.PathKey()] = withResolutions(sha256.Sum256([]byte(shape)), resolutions[sourceFile.PathKey()])
+		shapes[sourceFile.PathKey()] = sha256.Sum256([]byte(shape))
 	}
-	components := fingerprintComponents(graph.Anchor, projectFiles, edges, shapes, global)
+	components := parts.fingerprints(graph.Anchor, shapes)
 
 	fingerprints := make(map[tspath.PathKey][sha256.Size]byte, len(projectFiles))
 	for _, sourceFile := range projectFiles {
 		hash := sha256.New()
 		component := components[sourceFile.PathKey()]
-		content := contents[sourceFile.PathKey()]
+		content := parts.contents[sourceFile.PathKey()]
 		hash.Write(component[:])
 		hash.Write(content[:])
 		var sum [sha256.Size]byte
