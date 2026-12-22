@@ -28,12 +28,14 @@ func Skips(name string) bool {
 
 // Directories is every directory below root that go would look in for a package matching root's `/...`: it leaves
 // out what go leaves out, a directory whose name starts with a dot or an underscore, testdata, and one that holds a
-// module of its own, and, as go does, it never follows a symbolic link, which its directory's entries name. It reports
-// whether it walked all of it.
+// module of its own, and, as go does, it never follows a symbolic link below root, which its directory's entries name,
+// and follows root itself when it is one, as a go.work's use can be. Each is named below root as it was given, cleaned.
+// It reports whether it walked all of it.
 func Directories(root string) ([]string, bool) {
 	var directories []string
 	whole := true
-	walkError := filepath.WalkDir(root, func(walked string, entry fs.DirEntry, pathError error) error {
+	cleaned := filepath.Clean(root)
+	walkError := filepath.WalkDir(FollowedRoot(root), func(walked string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			whole = false
 			return nil
@@ -41,18 +43,30 @@ func Directories(root string) ([]string, bool) {
 		if !entry.IsDir() {
 			return nil
 		}
-		if walked != root {
+		directory := filepath.Clean(walked)
+		if directory != cleaned {
 			if Skips(entry.Name()) {
 				return filepath.SkipDir
 			}
-			if _, moduleError := os.Stat(filepath.Join(walked, "go.mod")); moduleError == nil {
+			if _, moduleError := os.Stat(filepath.Join(directory, "go.mod")); moduleError == nil {
 				return filepath.SkipDir
 			}
 		}
-		directories = append(directories, walked)
+		directories = append(directories, directory)
 		return nil
 	})
 	return directories, whole && walkError == nil
+}
+
+// FollowedRoot is root spelled as go hands a module's root to its own walk, ended by a separator, so a root that is a
+// symbolic link is walked where it leads (go1.27.4's cmd/go/internal/modload/search.go:83, go.dev/issue/50807). A walk
+// of it names the root itself with the separator and everything below it without.
+func FollowedRoot(root string) string {
+	cleaned := filepath.Clean(root)
+	if strings.HasSuffix(cleaned, string(filepath.Separator)) {
+		return cleaned
+	}
+	return cleaned + string(filepath.Separator)
 }
 
 // ModulesBelow are the slash paths below root of every go.mod in a directory go's walk enters, sorted: it leaves out
