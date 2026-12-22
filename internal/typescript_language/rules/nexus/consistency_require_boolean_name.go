@@ -69,6 +69,16 @@ type booleanFinding struct {
 	word string
 }
 
+// booleanReference is how a member's declared type takes another member's: not at all, by reference under the same
+// name, or by reference under a name of its own.
+type booleanReference int
+
+const (
+	booleanReferenceNone booleanReference = iota
+	booleanReferenceRepeats
+	booleanReferenceRenames
+)
+
 // ConsistencyRequireBooleanName holds Kirk's two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
 // state reads as a question, a boolean option names its behavior plainly, and nothing says should, did or was.
 //
@@ -109,8 +119,12 @@ type booleanFinding struct {
 // name that only repeats one declared elsewhere is judged there, once: a member redeclaring one its class or interface
 // inherits, a setter beside its getter, a destructured `{ force }`, and a key whose literal's contextual type, or any
 // alternative of it, has a property of its name, declared or a mapped type's over a schema's columns, since the type
-// chose the name. A contextual type that is a type parameter is read as its constraint, so a key a constraint declares
-// follows that member, and one under `unknown` or a constraint without it is the literal's own. A key only an index
+// chose the name. A contextual type that is a type parameter is read as its constraint, and a `NoInfer` as what it
+// wraps, split into its alternatives (type_checking.ContextualAlternatives), so a key a constraint declares follows
+// that member, a key of Assert.has's shape follows the member the asserted value's type declares, and one under
+// `unknown`, a constraint without it, or a mapped type over unknown's keys is the literal's own. Alternatives that
+// declare a key but disagree about its owner, an External type's and ours, leave it the literal's own and judged. A
+// member typed by reference, `Source['key']`, keeps its source's verdict (booleanReferenceOf). A key only an index
 // signature gives, `Record<string, boolean>`, GraphQL variables typed `Record<string, unknown>`, a table of topics or
 // test cases, names an entry rather than the boolean's meaning, and is left alone (namesRecordEntry); the word rules
 // still judge its spelling. A key whose contextual type the checker couldn't resolve stays quiet, since its
@@ -144,6 +158,13 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			name := declaredNameText(node)
+			// A member typed by reference to another's, `Source['key']`, takes that member's verdict.
+			switch source, reference := booleanReferenceOf(ruleContext, node, name); reference {
+			case booleanReferenceRepeats:
+				return
+			case booleanReferenceRenames:
+				declaration = source
+			}
 			// A quoted key no identifier could spell, `'aria-hidden'`, names something outside the language.
 			if node.Kind == ast.KindStringLiteral && !scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
 				return
@@ -247,6 +268,92 @@ func booleanMemberDeclaration(owner *ast.Node, isComponentFile bool) booleanDecl
 		}
 	}
 	return booleanDeclaration{kind: booleanState}
+}
+
+// booleanReferenceOf reads a member, node naming it, whose declared type takes another member's by reference,
+// `Source['key']` alone or beside undefined or null: a property signature, a parameter's inline member among them, a
+// class's property, a parameter property, or a getter by its return type. Spelled again by hand, the same member is
+// a new declaration, an option in a parameter's inline type as phi's inline `isVirtual?: boolean` is (#986p9jm); taken
+// by reference, it keeps its source's verdict, which is the remedy rather than a rename. A member named as its source
+// is that name again, judged at the source, or left to it when the source is a library's or an External type's, so
+// it repeats it (booleanReferenceRepeats). A member renaming its source chooses a name here, judged with the kind the
+// source's declaration has (booleanReferenceRenames): state for a stored column's, an option for an Options bag's. A
+// source the checker couldn't resolve gives the member no boolean type, so the rule never reaches it. A Pick or a
+// Partial declares no member here, so its keys are their source's already.
+func booleanReferenceOf(ruleContext rule.Context, node *ast.Node, name string) (booleanDeclaration, booleanReference) {
+	member := node.Parent
+	switch {
+	case member.Kind == ast.KindPropertySignature || member.Kind == ast.KindPropertyDeclaration ||
+		member.Kind == ast.KindGetAccessor:
+	// A lone parameter is a binding, which may be plain or a question whatever its type.
+	case member.Kind == ast.KindParameter && ast.IsParameterPropertyDeclaration(member, member.Parent):
+	default:
+		return booleanDeclaration{}, booleanReferenceNone
+	}
+	indexedAccess := booleanReferencedType(member.Type())
+	if indexedAccess == nil {
+		return booleanDeclaration{}, booleanReferenceNone
+	}
+	reference := indexedAccess.AsIndexedAccessTypeNode()
+	index := reference.IndexType
+	if index.Kind != ast.KindLiteralType || index.AsLiteralTypeNode().Literal.Kind != ast.KindStringLiteral {
+		return booleanDeclaration{}, booleanReferenceNone
+	}
+	key := index.AsLiteralTypeNode().Literal.Text()
+	if key == name {
+		return booleanDeclaration{}, booleanReferenceRepeats
+	}
+	sourceType := checker.CheckerGetTypeFromTypeNode(ruleContext.TypeChecker, reference.ObjectType)
+	property := ruleContext.TypeChecker.GetPropertyOfType(sourceType, key)
+	if property == nil {
+		return booleanDeclaration{}, booleanReferenceNone
+	}
+	for _, sourceDeclaration := range property.Declarations() {
+		sourceName := sourceDeclaration.Name()
+		sourceFile := ast.GetSourceFileOfNode(sourceDeclaration)
+		if sourceName == nil || sourceFile == nil {
+			continue
+		}
+		kind, judged := booleanDeclarationOf(sourceName, react.IsComponentFileName(sourceFile.FileName().AsString()))
+		if judged {
+			return kind, booleanReferenceRenames
+		}
+	}
+	return booleanDeclaration{}, booleanReferenceNone
+}
+
+// booleanReferencedType is the indexed access a member's type annotation is, through parentheses, alone or in a union
+// whose other members are undefined or null, and nil for any other annotation.
+func booleanReferencedType(annotation *ast.Node) *ast.Node {
+	unwrapped := annotation
+	for unwrapped != nil && unwrapped.Kind == ast.KindParenthesizedType {
+		unwrapped = unwrapped.AsParenthesizedTypeNode().Type
+	}
+	if unwrapped == nil {
+		return nil
+	}
+	if unwrapped.Kind == ast.KindIndexedAccessType {
+		return unwrapped
+	}
+	if unwrapped.Kind != ast.KindUnionType {
+		return nil
+	}
+	var referenced *ast.Node
+	for _, alternative := range unwrapped.AsUnionTypeNode().Types.Nodes {
+		switch {
+		case alternative.Kind == ast.KindUndefinedKeyword:
+		case alternative.Kind == ast.KindLiteralType &&
+			alternative.AsLiteralTypeNode().Literal.Kind == ast.KindNullKeyword:
+		case referenced == nil:
+			referenced = booleanReferencedType(alternative)
+			if referenced == nil {
+				return nil
+			}
+		default:
+			return nil
+		}
+	}
+	return referenced
 }
 
 // isOptionBagName reports a type's name that ends in Options or Settings, alone or before a role suffix.

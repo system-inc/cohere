@@ -616,3 +616,258 @@ export function tally<T extends { total: number }>(): T { return { total: 1, mar
 		},
 	})
 }
+
+// booleanNameShapeAssertion is Assert.has's signature as Nexus writes it, its shape a `NoInfer` over a union of the
+// value's type, a matcher and a shape per key, which the census met in api's and Base's tests (#wh61c47).
+const booleanNameShapeAssertion = `interface MatcherInterface { readonly matcher: string }
+type ShapeType<Value> = Value | MatcherInterface |
+    (Value extends object ? { readonly [Key in keyof Value]?: ShapeType<Value[Key]> } : never);
+declare function has<Value>(actual: Value, shape: NoInfer<ShapeType<Value>>): void;
+`
+
+// A key's contextual type is read as the checker reads it when it types the literal: a `NoInfer` as the type it
+// wraps, a type parameter as its constraint, and a union of either split into its members, so a key one member
+// declares follows that member (#wh61c47). A key under an unknown value is still the literal's own.
+func TestConsistencyRequireBooleanNameFollowsWhatAContextualTypeStandsFor(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a key of an asserted shape follows the member the value's type declares",
+			source: booleanNameShapeAssertion + `interface WebhookEventInterface { authorized: boolean; path: string }
+interface ChargeExternalInterface { paid: boolean }
+declare const webhookEvent: WebhookEventInterface;
+declare const charge: ChargeExternalInterface;
+has(webhookEvent, { authorized: true });
+has(charge, { paid: true });`,
+			want: []string{"stateQuestion authorized"},
+		},
+		{
+			name: "a key of an asserted shape whose value is unknown is the literal's",
+			source: booleanNameShapeAssertion + `declare const body: unknown;
+has(body, { authorized: true });`,
+			want: []string{"stateQuestion authorized"},
+		},
+		{
+			name: "a key a union constraint's member declares, at a call and under as",
+			source: `interface ChargeExternalInterface { paid: boolean }
+interface RefundExternalInterface { refunded: boolean }
+export function record<T extends ChargeExternalInterface | RefundExternalInterface>(value: T): T { return value; }
+record({ paid: true });
+export function blank<T extends ChargeExternalInterface | RefundExternalInterface>(): T { return { refunded: false } as T; }`,
+			want: []string{},
+		},
+	})
+}
+
+// Where the members that declare a key disagree about whose it is, one an outside contract's and one ours, the key
+// fails closed and is judged as the literal's own, an index signature beside them notwithstanding. Members that agree
+// leave it to their declaration, ours judged there (#wh61c47).
+func TestConsistencyRequireBooleanNameJudgesAKeyWhoseDeclarationsDisagree(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "an External member and ours",
+			source: `interface ShopExternalInterface { enabled: boolean }
+interface ShopStateInterface { enabled: boolean }
+export function save(value: ShopExternalInterface | ShopStateInterface): void { void value; }
+save({ enabled: true });`,
+			want: []string{"stateQuestion enabled", "stateQuestion enabled"},
+		},
+		{
+			name: "an External member and ours beside a Record",
+			source: `interface ShopExternalInterface { enabled: boolean }
+interface ShopStateInterface { enabled: boolean }
+export function save(value: ShopExternalInterface | ShopStateInterface | Record<string, boolean>): void { void value; }
+save({ enabled: true });`,
+			want: []string{"stateQuestion enabled", "stateQuestion enabled"},
+		},
+		{
+			// The tuple's element is typed by the union of its own elements' types, so the key meets the literal's own
+			// property beside lib's String.prototype.at, and the literal owns nothing it declares (ahra's
+			// TasksSqliteClocks, #wh61c47).
+			name: "a callback's tuple whose literal meets a lib member of its name",
+			source: `export interface SeenInterface { by: string; at: boolean }
+export function seen(rows: { id: string; reader: string }[]): Map<string, SeenInterface> {
+    return new Map(rows.map(function(row) { return [row.id, { by: row.reader, at: true }]; }));
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			// The same tuple keyed by a list, whose Array.prototype.at is an object's member, not a primitive's.
+			name: "a callback's tuple whose literal meets a list's member of its name",
+			source: `export interface SeenInterface { by: string; at: boolean }
+export function seen(rows: { tags: string[]; reader: string }[]): Map<string[], SeenInterface> {
+    return new Map(rows.map(function(row) { return [row.tags, { by: row.reader, at: true }]; }));
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "two External members",
+			source: `interface ChargeExternalInterface { paid: boolean }
+interface InvoiceExternalInterface { paid: boolean }
+export function save(value: ChargeExternalInterface | InvoiceExternalInterface): void { void value; }
+save({ paid: true });`,
+			want: []string{},
+		},
+		{
+			name: "two members of ours, judged where they are declared",
+			source: `interface PanelStateInterface { open: boolean }
+interface DrawerStateInterface { open: boolean }
+export function show(value: PanelStateInterface | DrawerStateInterface): void { void value; }
+show({ open: true });`,
+			want: []string{"stateQuestion open", "stateQuestion open"},
+		},
+	})
+}
+
+// An object literal is never a primitive, so a primitive alternative of its contextual type, a branded one among them,
+// gives its keys nothing: `{ at }` returned as `RecordInterface | string` fills the interface's `at`, judged once at
+// the interface, and a key only the primitive's wrapper names, `String.prototype.at` or `Number.prototype.toFixed`, is
+// the literal's own (loom's J-ts2pfzz, #wh61c47). Number has no `length`, so a number's row names a member it has.
+func TestConsistencyRequireBooleanNameReadsNoPrimitiveAlternative(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a literal returned as our interface or a string",
+			source: `interface RequeueRecordInterface { head: string; at: boolean }
+export function recordOf(text: string): RequeueRecordInterface | string {
+    const at = text.length > 0;
+    return { head: text, at };
+}
+export function eventOf(text: string): RequeueRecordInterface | null | string {
+    return text === '' ? null : { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a literal returned as our interface or a branded string",
+			source: `interface RequeueRecordInterface { head: string; at: boolean }
+type AddressType = string & { readonly brand: 'Address' };
+export function recordOf(text: string): RequeueRecordInterface | AddressType {
+    return { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a key only a string's members name",
+			source: `interface RequeueRecordInterface { head: string }
+export function recordOf(text: string): RequeueRecordInterface | string {
+    return { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a key only a number's members name",
+			source: `interface SizeInterface { label: string }
+export function sizeOf(text: string): SizeInterface | number {
+    return text === '' ? 0 : { label: text, toFixed: true };
+}`,
+			want: []string{"stateQuestion toFixed"},
+		},
+	})
+}
+
+// A selection or relation include typed as a mapped type over a known type's keys gives each key a member of its
+// source, so the key is judged at the source; over unknown's keys or `object`'s it gives none, and the key is the
+// literal's own (ruling 2 on #986p9jm). The shapes are Base's GraphQlSelectionSetType and Nexus's
+// DatabaseFindRelationsType.
+func TestConsistencyRequireBooleanNameJudgesASelectionAtItsSource(test *testing.T) {
+	test.Parallel()
+	shapes := `interface OrderInterface { id: string; status: string; items: { id: string }[]; finish(): void }
+type SelectionType<T> = Partial<ExtractSelectionType<Required<T>>>;
+type ExtractSelectionType<T> = {
+    [K in keyof T]: Exclude<T[K], null | undefined> extends readonly (infer U)[]
+        ? SelectionType<U>
+        : Exclude<T[K], null | undefined> extends object ? SelectionType<Exclude<T[K], null | undefined>> : true;
+};
+type RelationsType<T> = {
+    [K in keyof T as T[K] extends (...values: never[]) => unknown ? never : K]?: T[K] extends readonly (infer U)[] | undefined
+        ? boolean | RelationsType<U>
+        : T[K] extends object | null | undefined ? boolean | RelationsType<NonNullable<T[K]>> : never;
+};
+`
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "over a known type's keys",
+			source: shapes + `export const selection: SelectionType<OrderInterface> = { id: true, items: { id: true } };
+export const relations: RelationsType<OrderInterface> = { items: true };`,
+			want: []string{},
+		},
+		{
+			name: "over unknown's keys and object's",
+			source: shapes + `export const selection: SelectionType<unknown> = { id: true };
+export const relations: RelationsType<object> = { role: true };`,
+			want: []string{"stateQuestion id", "stateQuestion role"},
+		},
+	})
+}
+
+// A member typed by reference to another's, `Source['key']`, keeps its source's verdict: under the same name it is
+// judged at the source, and under a name of its own it is judged with the source's kind, state for a state's and an
+// option for an Options bag's. One spelled again by hand in a parameter's inline type stays an option, and a Pick
+// declares no member here (ruling 4 on #986p9jm).
+func TestConsistencyRequireBooleanNameFollowsAMemberTakenByReference(test *testing.T) {
+	test.Parallel()
+	variant := `interface VariantInterface { isVirtual: boolean; isListed: boolean; archived: boolean }
+interface JobOptionsInterface { notifyUser: boolean; recursive: boolean }
+`
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a parameter's inline member, alone or beside undefined and null",
+			source: variant + `export function update(input: {
+    readonly isVirtual?: VariantInterface['isVirtual'];
+    readonly isListed?: (VariantInterface['isListed']) | null | undefined;
+    readonly archived?: VariantInterface['archived'];
+}): void { void input; }`,
+			want: []string{"stateQuestion archived"},
+		},
+		{
+			name:   "the same member spelled again by hand",
+			source: variant + `export function edit(input: { readonly isVirtual?: boolean }): void { void input; }`,
+			want:   []string{"stateQuestion archived", "optionPlain isVirtual"},
+		},
+		{
+			name: "a class's field, getter and parameter property",
+			source: variant + `export class OrderRun {
+    #notifyUser: JobOptionsInterface['notifyUser'];
+    constructor(job: JobOptionsInterface, private readonly recursive: JobOptionsInterface['recursive']) { this.#notifyUser = job.notifyUser; }
+    get notifyUser(): JobOptionsInterface['notifyUser'] { return this.#notifyUser || this.recursive; }
+}`,
+			want: []string{"stateQuestion archived"},
+		},
+		{
+			name: "a name of its own takes the source's kind",
+			source: variant + `export function show(input: { readonly virtual: VariantInterface['isVirtual'] }): void {
+    void input;
+}
+export interface CopyStateInterface { readonly isRecursive: JobOptionsInterface['recursive'] }
+export class Mailer { constructor(private readonly hasNotice: JobOptionsInterface['notifyUser']) {} }`,
+			want: []string{
+				"stateQuestion archived",
+				"stateQuestion virtual",
+				"optionPlain isRecursive",
+				"optionPlain hasNotice",
+			},
+		},
+		{
+			name: "a source the checker couldn't resolve",
+			source: `// @ts-expect-error the type is missing on purpose
+export interface PanelStateInterface { readonly shown: MissingPanelType['open'] }`,
+			want: []string{},
+		},
+		{
+			name: "a lone parameter typed by reference is still a binding",
+			source: `interface RunInterface { wasCancelled: boolean }
+export function retry(wasCancelled: RunInterface['wasCancelled']): void { void wasCancelled; }`,
+			want: []string{"refusedWord wasCancelled", "refusedWord wasCancelled"},
+		},
+		{
+			name: "a Pick, a Pick extended, and a literal typed by a Pick",
+			source: variant + `type VariantPatchType = Partial<Pick<VariantInterface, 'isVirtual' | 'archived'>>;
+export function patch(input: VariantPatchType): void { void input; }
+export interface VariantPatchInterface extends Pick<VariantInterface, 'archived'> { archived: boolean }
+export const patched: Pick<VariantInterface, 'archived'> = { archived: true };`,
+			want: []string{"stateQuestion archived"},
+		},
+	})
+}

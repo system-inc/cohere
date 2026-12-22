@@ -365,6 +365,15 @@ export const retry: RetryInterface = { timeoutInMilliseconds: 5, delay: 1 };`,
 			source: `export const payload: unknown = { timeout: 5 };`,
 			want:   []string{"duration timeout"},
 		},
+		{
+			// A literal is never a string, so lib's String.prototype.at gives its key nothing (loom's J-ts2pfzz).
+			name: "a key returned as our interface or a string follows the interface's member",
+			source: `export interface StageReportInterface { stage: string; at: number }
+export function reportOf(text: string): StageReportInterface | string {
+    return text === '' ? 'no stage' : { stage: text, at: 1 };
+}`,
+			want: []string{"instant at"},
+		},
 	})
 }
 
