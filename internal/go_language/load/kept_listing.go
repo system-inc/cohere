@@ -168,11 +168,25 @@ var listingEnvironment = []string{
 	"GOPROXY", "GONOPROXY", "GONOSUMDB", "GOPRIVATE", "GOINSECURE", "GOSUMDB", "GOVCS",
 }
 
+// listingCompilers are the C compilers' variables, which go list reads only to refuse a relative one, failing before it
+// lists anything (go1.27.4's cmd/go/internal/work/init.go:89), so a listing kept before one was set is not its answer.
+var listingCompilers = []string{"CC", "CXX", "FC"}
+
+// listingProcessVariables are the variables go makes its architecture tags from, `ppc64le.power10` among them, which
+// decide the files a build holds: the target and each architecture's level. It reads them from the process alone and
+// never from the go env file (go1.27.4's internal/buildcfg/cfg.go:52, :409), where go env reports the file's value for
+// one the process leaves unset, so go env's answer can stand still while the tags move.
+var listingProcessVariables = []string{
+	"GOOS", "GOARCH", "GO386", "GOAMD64", "GOARM", "GOARM64", "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64", "GOWASM",
+}
+
 // listingKey is where a workspace's listing is kept: one per workspace, patterns and go environment (see
-// listingEnvironment), so another target, toolchain or flag never reads it, but for the flags VerdictFlags leaves out,
-// which change only what go prints. The go environment is goEnvironment's, as go env reports it under the whole
-// environment go list runs with, `GOFLAGS` with its -pgo=off, so the key is the one a go env of its own asked there
-// made (see GoEnvironment.value).
+// listingEnvironment and listingCompilers), with the variables go reads from the process alone as the process gives
+// them (listingProcessVariables), so another target, toolchain or flag never reads it, but for the flags VerdictFlags
+// leaves out, which change only what go prints. The test's listingKeyNames judges every variable go documents, in the
+// key or left out and why. The go environment is goEnvironment's, as go env reports it under the whole environment go
+// list runs with, `GOFLAGS` with its -pgo=off, so the key is the one a go env of its own asked there made (see
+// GoEnvironment.value).
 func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]byte {
 	return listingKeyUnder(listingFormatVersion, goEnvironment, patterns)
 }
@@ -182,7 +196,7 @@ func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]by
 func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, patterns []string) [sha256.Size]byte {
 	digest := sha256.New()
 	writeParts(digest, []string{formatVersion, goEnvironment.workspace})
-	for _, name := range listingEnvironment {
+	for _, name := range slices.Concat(listingEnvironment, listingCompilers) {
 		value := goEnvironment.value(name)
 		// What go list answers never depends on the flags VerdictFlags leaves out, -p among them, which steward's
 		// pool sets to each token's share: with them in the key, a run under another share missed every listing.
@@ -190,6 +204,9 @@ func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, pattern
 			value = VerdictFlags(value)
 		}
 		writeParts(digest, []string{name, value})
+	}
+	for _, name := range listingProcessVariables {
+		writeParts(digest, []string{"process " + name, goEnvironment.given(name)})
 	}
 	writeParts(digest, patterns)
 	return [sha256.Size]byte(digest.Sum(nil))

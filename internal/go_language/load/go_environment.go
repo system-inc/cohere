@@ -290,6 +290,18 @@ func (goEnvironment *GoEnvironment) value(name string) string {
 	return goEnvironment.answer[name]
 }
 
+// given is name's value in the whole environment every go command of a load runs with, the last of the name as exec
+// keeps it, and empty when it is not there, which go reads as an empty one.
+func (goEnvironment *GoEnvironment) given(name string) string {
+	value := ""
+	for _, variable := range goEnvironment.fullEnvironment {
+		if entry, entryValue, found := strings.Cut(variable, "="); found && entry == name {
+			value = entryValue
+		}
+	}
+	return value
+}
+
 // ToolchainLanguage is the language version of the go command the answer is from, by its `GOVERSION`, "go1.27" for
 // go1.27.4: the version cmd/go compiles a package in no module at (-lang), and the one go/packages checks such a
 // package at, the minor version it asks the same go command for (gocommand.GoVersion). Never runtime.Version(), which
