@@ -5,6 +5,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
+	"github.com/system-inc/cohere/policy"
 )
 
 // noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant, the global Date, read once
@@ -434,18 +435,28 @@ func propertyNameText(name *ast.Node) (string, bool) {
 	return "", false
 }
 
-// noDateHeldAs is the type each message says to hold an instant as, and the call that makes a library's Date of one, by
-// whether the program holds an instant as nexus's class or as a marked bigint its Instant's functions take.
-var noDateHeldAs = map[bool]map[string]string{
-	true:  {"held": instantCapabilityName, "toDate": "instant." + noDateToDate + "()"},
-	false: {"held": instantTypeName, "toDate": instantCapabilityName + "." + noDateToDate + "(...)"},
-}
-
-// report reports node under a message id, naming what the program holds an instant as and Instant's module.
+// report reports node under a message id, naming Instant's module, what the program holds an instant as, nexus's class
+// or the marked bigint its Instant's functions take, and the call that makes a library's Date of one, where the
+// program's Instant has it.
 func (judgment *noDateJudgment) report(node *ast.Node, id string) {
-	values := map[string]string{"module": judgment.instants.instantModule()}
-	for name, value := range noDateHeldAs[!judgment.instants.holdsInstantNumbers()] {
-		values[name] = value
+	held, operand := instantCapabilityName, "instant"
+	if judgment.instants.holdsInstantNumbers() {
+		held, operand = instantTypeName, "..."
 	}
-	judgment.ruleContext.ReportNode(node, rule.Message{Id: id, Description: noDateTexts[id].Render(values)})
+	toDate, hasToDate := judgment.instants.instantMember(noDateToDate, operand)
+	options := []policy.MessageOption{}
+	if waysOut, says := noDateWaysOut[id]; says {
+		options = append(options, waysOut[hasToDate])
+	} else if !hasToDate {
+		// The Date was made by a function beside a class that has no such member of its own.
+		toDate, hasToDate = instantCapabilityName+"."+noDateToDate+"(...)", true
+	}
+	values := map[string]string{"module": judgment.instants.instantModule(), "held": held}
+	if hasToDate {
+		values["toDate"] = toDate
+	}
+	judgment.ruleContext.ReportNode(node, rule.Message{
+		Id:          id,
+		Description: noDateTexts[id].Render(values, options...),
+	})
 }

@@ -1098,6 +1098,13 @@ func TestCorrectnessRequireClockSendsAMeasureToStopWatch(test *testing.T) {
 				row.isStopWatchNamed || strings.Contains(description, "StopWatch") != row.isStopWatchNamed {
 				test.Fatalf("want StopWatch named %t, got %q", row.isStopWatchNamed, description)
 			}
+			// The finding names the reading either way, so a Clock the rule can't read never passes for a reserved one.
+			call := row.fixed
+			if call == "" {
+				call = "Clock.monotonicDuration().toMilliseconds()"
+				expectMessage(test, description, []string{"since one", "alone means nothing", "is a suggestion."}, nil)
+			}
+			expectMessage(test, description, []string{"`" + call + "`"}, nil)
 			want := source
 			if row.fixed != "" {
 				want = clockImport + "export const begun = " + row.fixed + ";\n"

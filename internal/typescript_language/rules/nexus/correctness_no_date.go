@@ -48,12 +48,30 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 	return texts
 }()
 
+// noDateWaysOut are what each message that says how a Date leaves says of it, by whether the program's Instant has
+// `toDate`, so a message never names a member that isn't there.
+var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
+	ways := map[string]map[bool]policy.MessageOption{}
+	for id, phrase := range map[string]string{
+		noDateType:  "demanded",
+		noDateValue: "goingOut",
+		noDateHeld:  "handedOver",
+	} {
+		ways[id] = map[bool]policy.MessageOption{
+			true:  noDateTexts[id].Option(phrase, "member"),
+			false: noDateTexts[id].Option(phrase, "none"),
+		}
+	}
+	return ways
+}()
+
 // CorrectnessNoDate reports `Date` anywhere but nexus's Instant. An instant is held as an `Instant`, exact to the
 // nanosecond and readable only through its members, and a Date exists only where a library hands one over or demands
 // one: `Instant.fromDate(date)` takes one in, and `instant.toDate()` makes one for the library's own parameter. A Date
 // held anywhere else carries the host's zone in its getters, a setter that changes it under every holder, a millisecond
 // floor and an invalid state, which is what Instant exists to leave behind. On a nexus whose Instant is an object of
-// functions, an instant is held as its `InstantType`, and `Instant.toDate(instant)` makes the Date.
+// functions, an instant is held as its `InstantType`, and `Instant.toDate(instant)` makes the Date. Where Instant has
+// no `toDate` nothing makes one, and the messages say so rather than name it.
 //
 //	invalid: export function stamp(at: Date): string { ... }               (`Date` as a type)
 //	invalid: const isDate = value instanceof Date;                          (`Date` as a value)

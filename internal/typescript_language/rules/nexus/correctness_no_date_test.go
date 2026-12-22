@@ -580,15 +580,15 @@ func noDateClassHeader(shape timeClassShape) string {
 		"declare const at: Instant;\nexport const used = [Instant, formatDay, readUpload, at];\n"
 }
 
-// TestCorrectnessNoDateJudgesTheInstantClass: on every shape of nexus whose class makes a Date, each use of Date is
-// reported, a library's Date given to `Instant.fromDate` and an `instant.toDate()` given to a library are edges, one
-// kept is reported, and the class's own member is looked for on the instant.
+// TestCorrectnessNoDateJudgesTheInstantClass: on every shape of nexus with the class, each use of Date is reported, a
+// library's Date given to `Instant.fromDate` and an `instant.toDate()` given to a library are edges, one kept is
+// reported, and the class's own member is looked for on the instant. Where the class has no `toDate`, no message names
+// one, and each that said how a Date leaves says Instant makes none.
 func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
 	test.Parallel()
+	saysNone := map[string]string{noDateType: "where one arrives, and nowhere else.",
+		noDateValue: ", and Instant makes no Date.", noDateHeld: "; Instant makes no Date from it."}
 	for _, shape := range timeClassShapes() {
-		if shape.makesNoDate {
-			continue
-		}
 		for _, classCase := range []noDateCase{
 			{name: "Date as a type and a value",
 				source:  "export type Stamp = Date;\nexport const made = new Date(0);\n",
@@ -605,6 +605,9 @@ func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
 					"        throw new Error('none');\n    }\n}\nexport const label = formatDay(new Own().toDate());\n",
 				wantIds: []string{noDateHeld}},
 		} {
+			if shape.makesNoDate && strings.Contains(classCase.source, "toDate") {
+				continue
+			}
 			test.Run(shape.name+"/"+classCase.name, func(test *testing.T) {
 				test.Parallel()
 				files := noDateClassFiles(shape, noDateSubject, noDateClassHeader(shape)+classCase.source)
@@ -615,9 +618,12 @@ func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
 				}
 				rule_testing.ExpectFindings(test, result, classCase.wantIds...)
 				for _, diagnostic := range result.Diagnostics {
+					wayOut, neverSays := "`instant.toDate()`", "Instant.toDate"
+					if shape.makesNoDate {
+						wayOut, neverSays = saysNone[diagnostic.Message.Id], "toDate"
+					}
 					expectMessage(test, diagnostic.Message.Description,
-						[]string{"`Instant`", "`instant.toDate()`", "'" + shape.module + "'"},
-						[]string{"InstantType", "Instant.toDate"})
+						[]string{"`Instant`", wayOut, "'" + shape.module + "'"}, []string{"InstantType", neverSays})
 				}
 			})
 		}
