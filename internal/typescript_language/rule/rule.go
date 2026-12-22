@@ -279,11 +279,13 @@ type Rule[Options any] struct {
 	// spacing (program.SignatureEntry), so a comment in a file imported by half the tree re-runs this rule on
 	// that one file rather than on half the tree.
 	//
-	// Shapes is a claim that the rule never reads an imported file's comments or raw text, which a shape does
-	// not cover. The claim is checked rather than trusted: a scan of every rule and the helpers it
-	// reaches refuses Shapes on any rule that can reach both an imported declaration and what is inside it, its
-	// text included (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads only an
-	// imported body's nodes too, which a shape does cover. Claiming wrongly replays a stale finding; not
+	// Shapes is a claim that the rule never reads an imported file's plain comments or raw text, nor where in that
+	// file a node sits, which a shape does not cover: a comment moves every offset and line below it. Comparing
+	// two nodes of one file by where they sit is safe, since their order holds. The scan does not look for reads
+	// of a position (#qbqfw0w). For the rest, the claim is checked rather than trusted: a scan of every rule and
+	// the helpers it reaches refuses Shapes on any rule that can reach both an imported declaration and what is
+	// inside it, its text included (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads
+	// only an imported body's nodes too, which a shape does cover. Claiming wrongly replays a stale finding; not
 	// claiming costs a re-run.
 	TypeReach TypeReach
 

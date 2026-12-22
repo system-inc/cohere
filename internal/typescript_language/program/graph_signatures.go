@@ -1,6 +1,7 @@
 package program
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
@@ -60,11 +62,11 @@ import (
 // two large applications, and every rule tried for which bodies those are let a stale answer through. See
 // SignatureFingerprints.
 //
-// Whitespace and plain comments are not in it. A rule can reach a plain comment in another file only by reading that
-// file's text, which the guard counts as reading into a body (TestRulesClaimShapesOnlyWhereTheScanAllowsIt), and
-// positions are not in it either, since a comment moves every declaration below it and leaves their order. Keeping
-// them made a comment appended to a file look like an export edit, and every type-aware rule ran again on every
-// importer (#zqsdzbq, found by @system_cohere).
+// Whitespace and plain comments are not in it. A rule can reach a plain comment in another file only by reading
+// that file's text, which the guard counts as reading into a body (TestRulesClaimShapesOnlyWhereTheScanAllowsIt),
+// and positions are not in it either: a comment moves every declaration below it, and leaves their order in the
+// file. Keeping them made a comment appended to a file look like an export edit, and every type-aware rule ran
+// again on every importer (#zqsdzbq, found by @system_cohere).
 
 // SignatureEntry is one file's recorded shape, with the version of the bytes it was computed from.
 type SignatureEntry struct {
@@ -337,8 +339,9 @@ func countContentKeyed(projectFiles []*ast.SourceFile, signatures map[string]Sig
 	return count
 }
 
-// syntaxVersion is the version of a file's text with the whitespace and plain comments between tokens left out. An
-// edit to either leaves it unchanged; an edit anywhere else changes it.
+// syntaxVersion is the version of a file's text with each stretch of spacing and plain comments between tokens reduced
+// to one separator (keptTrivia). An edit to a plain comment or to how much spacing there is leaves it unchanged, and an
+// edit to anything else changes it, a line break where there was none included.
 //
 // Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs
 // from its full start to its first token, which the parser fixed, so a regular expression or a string
@@ -368,62 +371,68 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 	return syntaxDefinition + FileVersion(syntax.String())
 }
 
-// keptTrivia is what a stretch of trivia contributes to the syntax: the comments a rule or the compiler can
-// read without the text, JSDoc and pragmas, and one separator so two tokens never run together. The
-// separator is a line break when the stretch held one, since a line break can decide how a statement ends,
-// and a space otherwise; at the start or the end of the file, with no token on one side, it is nothing. A
-// stretch holding anything but whitespace and comments, a conflict marker or a shebang, is kept whole.
+// keptTrivia is what a stretch of trivia contributes to the syntax: each comment something can read without the text
+// (isReadableComment), and one separator before, between and after them where the stretch held any spacing or plain
+// comment, so two tokens never run together. A separator is a line break when what it stands for held one, and a
+// space otherwise. A line break can end a statement, and it says which declaration a doc comment beside it belongs to,
+// so each stays on the side of the comment it was on. At the start or the end of the file, with no token on one side,
+// there is none. A stretch holding anything but whitespace and comments, a conflict marker or a shebang, is kept whole.
 //
 // The stretch is walked here rather than through the scanner's comment ranges, which follow the language's
 // convention that a comment on the same line as the token before it belongs to that token, and so never
 // list it. The stretch is known to be trivia, from the parse, so walking it alone is safe.
 func keptTrivia(text string, start int, end int) string {
-	var comments strings.Builder
-	lineBreak := false
+	var trivia strings.Builder
+	separator := ""
 	for position := start; position < end; {
-		rest := text[position:end]
+		comment := ""
+		character, size := utf8.DecodeRuneInString(text[position:end])
 		switch {
-		case rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\v' || rest[0] == '\f':
-			position++
-		case rest[0] == '\n' || rest[0] == '\r':
-			lineBreak = true
-			position++
-		case strings.HasPrefix(rest, "//"):
-			length := strings.IndexAny(rest, "\r\n")
-			if length < 0 {
-				length = len(rest)
+		case isLineBreak(character):
+			separator = "\n"
+			position += size
+			continue
+		case character == ' ' || character == '\t' || character == '\v' || character == '\f':
+			separator = cmp.Or(separator, " ")
+			position += size
+			continue
+		case strings.HasPrefix(text[position:end], "//"):
+			comment = text[position:end]
+			if length := strings.IndexFunc(comment, isLineBreak); length >= 0 {
+				comment = comment[:length]
 			}
-			if comment := rest[:length]; isReadableComment(comment) {
-				comments.WriteString(comment)
-				comments.WriteString("\n")
-			}
-			position += length
-		case strings.HasPrefix(rest, "/*"):
-			closing := strings.Index(rest[2:], "*/")
+		case strings.HasPrefix(text[position:end], "/*"):
+			closing := strings.Index(text[position+2:end], "*/")
 			if closing < 0 {
 				return text[start:end]
 			}
-			comment := rest[:closing+4]
-			if isReadableComment(comment) {
-				comments.WriteString(comment)
-				comments.WriteString("\n")
-			}
-			if strings.ContainsAny(comment, "\r\n") {
-				lineBreak = true
-			}
-			position += len(comment)
+			comment = text[position : position+closing+4]
 		default:
 			return text[start:end]
 		}
+		switch {
+		case isReadableComment(comment):
+			if start > 0 || trivia.Len() > 0 {
+				trivia.WriteString(separator)
+			}
+			trivia.WriteString(comment)
+			separator = ""
+		case strings.ContainsFunc(comment, isLineBreak):
+			separator = "\n"
+		default:
+			separator = cmp.Or(separator, " ")
+		}
+		position += len(comment)
 	}
-	separator := " "
-	switch {
-	case start == 0 || end == len(text):
-		separator = ""
-	case lineBreak:
-		separator = "\n"
+	if end < len(text) && (start > 0 || trivia.Len() > 0) {
+		trivia.WriteString(separator)
 	}
-	return separator + comments.String()
+	return trivia.String()
+}
+
+// isLineBreak reports whether the compiler takes a character for the end of a line.
+func isLineBreak(character rune) bool {
+	return character == '\n' || character == '\r' || character == '\u2028' || character == '\u2029'
 }
 
 // isReadableComment reports a comment something may read without scanning text: JSDoc, which the parser attaches to

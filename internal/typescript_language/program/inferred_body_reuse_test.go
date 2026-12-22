@@ -539,3 +539,39 @@ func factoryOf(name string, kind string) string {
 		"export declare namespace " + name + " { namespace JSX { interface Element { value: " + kind + " }\n" +
 		"  interface IntrinsicElements { a: object } } }\n"
 }
+
+// A line break says which declaration a doc comment beside it belongs to, and where a statement ends, so a shape holds
+// each on its own side of a comment. The type each edit moves is one the declaration output leaves out.
+func TestATypeCheckSeesALineBreakMoveInAnImportedBody(test *testing.T) {
+	test.Parallel()
+	documented := func(before string, after string) reachRow {
+		return reachRow{edited: "library.js", words: [2]string{before, after}, files: map[string]string{
+			"tsconfig.json": inferredBodyConfiguration,
+			"library.js": "function secret() { const held = { first: 1,TYPEsecond: 1 }; return held.second; }\n" +
+				"export class Maker { /** @private */ made = secret(); }\n",
+			"consumer.ts": "import { Maker } from \"./library\";\n" +
+				"export const value: string = new Maker()[\"made\"];\n",
+		}}
+	}
+	for name, row := range map[string]reachRow{
+		"a doc comment that crosses one":         documented(" /** @type {any} */\n", "\n/** @type {any} */ "),
+		"a doc comment that gets a line its own": documented(" /** @type {any} */\n", "\n/** @type {any} */\n"),
+		"a line separator in a comment": {
+			edited: "library.ts", words: [2]string{"", "// a note\u2028"},
+			files: map[string]string{
+				"library.ts": "function secret() { return TYPE1; }\nexport class Maker { private made = secret(); }\n",
+				"consumer.ts": "import { Maker } from \"./library\";\n" +
+					"export const value: number = new Maker()[\"made\"];\n",
+			}},
+	} {
+		for turnName, turn := range map[string][2]string{"there": row.words, "back": {row.words[1], row.words[0]}} {
+			test.Run(name+"/"+turnName, func(test *testing.T) {
+				test.Parallel()
+				root := writeReachRow(test, row, turn[0])
+				if !requireTypeCheckReplaysTheTruth(test, root, func() { editReachRow(test, root, row, turn[1]) }) {
+					test.Fatal("nothing was replayed, so this proves nothing about a replay")
+				}
+			})
+		}
+	}
+}
