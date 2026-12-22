@@ -215,9 +215,9 @@ func TestTheSyntaxShapeKeepsTheCodeAfterAJavaScriptDocComment(test *testing.T) {
 	}
 }
 
-// The compiler prints some names as the file spells them, so a comment or a space inside one is in the syntax: a
-// computed name, and a pattern that names what it is initialized with. Beside them, and in a pattern that names
-// nothing, a comment is a plain one.
+// The compiler prints a declaration's name as its file spells it, so a comment or a space inside one is in the syntax:
+// a computed name, a destructuring pattern, and the left side that declares a member by assigning it. Beside them a
+// comment is a plain one.
 func TestTheSyntaxShapeKeepsTheTextTheCompilerPrints(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
@@ -233,8 +233,18 @@ func TestTheSyntaxShapeKeepsTheTextTheCompilerPrints(test *testing.T) {
 		"inside a variable's pattern": {
 			"export const { NOTEone } = class { static one = 1; };\n", true,
 		},
-		"inside a parameter's pattern": {
-			"export function read({ NOTEone }: { one: number }): number { return one; }\n", false,
+		"inside a pattern in a parameter's": {
+			"export const read = ({ a: { NOTEone } = class { static one = 1; } } = {}) => one;\n", true,
+		},
+		"inside a member that is assigned": {
+			"declare const key: unique symbol;\nexport function made() { return 1; }\nmade[NOTEkey] = 1;\n", true,
+		},
+		"after a member that is assigned": {
+			"declare const key: unique symbol;\nexport function made() { return 1; }\nmade[key] = NOTE1;\n", false,
+		},
+		"inside a member that is read": {
+			"declare const key: unique symbol;\ndeclare const held: { [key]: 1 };\nexport const one = held[NOTEkey];\n",
+			false,
 		},
 		"beside a variable's pattern":   {"export const { one } = NOTE{ one: 1 };\n", false},
 		"inside an object of the value": {"export const held = { NOTEone: 1 };\n", false},
@@ -255,10 +265,11 @@ func TestTheSyntaxShapeHoldsTheColumnADocCommentsWordsDependOn(test *testing.T) 
 		comment string
 		moves   bool
 	}{
-		"words on the opening line":    {"/** @deprecated use first\n                   then second */", true},
-		"no words on the opening line": {"/**\n     * @deprecated use first\n     */", false},
-		"one line":                     {"/** @deprecated use first */", false},
-		"a pragma":                     {"/* @jsx h\n   and more */", false},
+		"words on the opening line":           {"/** @deprecated use first\n                   then second */", true},
+		"words before a lone carriage return": {"/** @deprecated use first\r                   then second */", true},
+		"no words on the opening line":        {"/**\n     * @deprecated use first\n     */", false},
+		"one line":                            {"/** @deprecated use first */", false},
+		"a pragma":                            {"/* @jsx h\n   and more */", false},
 	} {
 		at := func(indent string) string {
 			return syntaxOf(test, "export interface Held {\n    first: number;\n"+indent+row.comment+

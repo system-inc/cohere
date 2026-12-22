@@ -107,9 +107,10 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 }
 
 // SyntaxText is a file's text with each stretch of spacing and plain comments between tokens reduced to one separator
-// (keptTrivia). An edit to a plain comment or to how much spacing there is leaves it unchanged, and an edit to
-// anything else changes it, a line break where there was none included. A file that holds it has the same one, and the
-// same shape unless a doc comment on more than one line moved sideways (docCommentColumn).
+// (keptTrivia), but inside a name the compiler prints as written (isSpelledOutName). An edit to a plain comment or to
+// how much spacing there is leaves it unchanged anywhere else, and any other edit changes it, a line break where there
+// was none included. A file that holds it has the same one, and the same shape unless a doc comment on more than one
+// line moved sideways (docCommentColumn).
 func SyntaxText(sourceFile *ast.SourceFile) string {
 	text, _ := reducedText(sourceFile)
 	return text
@@ -124,17 +125,16 @@ func SyntaxText(sourceFile *ast.SourceFile) string {
 // file's, so it is not visited, nor what it holds. Trivia between tokens that start no node, before a closing brace
 // say, is kept, which can only make the shape move more often.
 //
-// The compiler prints two kinds of name as the file spells them, comments and spacing included: a computed one,
-// `[/* why */ key]`, and a destructuring pattern, which names what it is initialized with. What is inside one is kept
-// as written.
+// The compiler prints a declaration's name as its file spells it, comments and spacing included, so whatever can be one
+// and is more than a token is kept as written inside (isSpelledOutName).
 func reducedText(sourceFile *ast.SourceFile) (string, []int) {
 	text := sourceFile.Text()
 	var syntax strings.Builder
 	columns := []int{}
 	kept := 0
-	// The pattern of the variable being visited, found from the declaration down: a node's parent is not linked until
-	// its file is bound, and a shape is read before that.
-	var printedPattern *ast.Node
+	// The left side of the assignment being visited, when it can declare a member: `made[key] = 1` declares one of
+	// made, whose name is all of it.
+	var assigned *ast.Node
 	// Nodes are visited in the order of their text, and a node starts where the one it holds first does, so each
 	// stretch of trivia is met once here and every later node that starts with it finds it taken.
 	var visit func(node *ast.Node) bool
@@ -151,11 +151,11 @@ func reducedText(sourceFile *ast.SourceFile) (string, []int) {
 				kept = tokenStart
 			}
 		}
-		if node.Kind == ast.KindComputedPropertyName || node == printedPattern {
+		if node == assigned || isSpelledOutName(node) {
 			return false
 		}
-		if ast.IsVariableDeclaration(node) && ast.IsBindingPattern(node.Name()) {
-			printedPattern = node.Name()
+		if ast.IsAssignmentExpression(node, true) && ast.IsAccessExpression(node.AsBinaryExpression().Left) {
+			assigned = node.AsBinaryExpression().Left
 		}
 		node.ForEachChild(visit)
 		return false
@@ -163,6 +163,12 @@ func reducedText(sourceFile *ast.SourceFile) (string, []int) {
 	sourceFile.AsNode().ForEachChild(visit)
 	syntax.WriteString(text[kept:])
 	return syntax.String(), columns
+}
+
+// isSpelledOutName reports whether a node can be a declaration's name and is more than one token: a computed one,
+// `[/* why */ key]`, or a destructuring pattern, which names a class or function it is initialized with.
+func isSpelledOutName(node *ast.Node) bool {
+	return node.Kind == ast.KindComputedPropertyName || ast.IsBindingPattern(node)
 }
 
 // The separators a stretch of trivia is reduced to, weakest first. The compiler takes two kinds of line break: any ends
@@ -258,8 +264,8 @@ func keptTrivia(text string, start int, end int) (string, []int) {
 // be. It strips the later lines of a doc comment by the column of the first when words follow the `/**`, so moving the
 // comment sideways can change the spaces in a `@deprecated` reason a message prints.
 func docCommentColumn(text string, position int, comment string) (column int, matters bool) {
-	opening, _, runsOn := strings.Cut(comment, "\n")
-	if !strings.HasPrefix(comment, "/**") || !runsOn || strings.Trim(opening, "/* \t\r") == "" {
+	end := strings.IndexAny(comment, "\r\n")
+	if !strings.HasPrefix(comment, "/**") || end < 0 || strings.Trim(comment[:end], "/* \t") == "" {
 		return 0, false
 	}
 	return position - (strings.LastIndex(text[:position], "\n") + 1), true
