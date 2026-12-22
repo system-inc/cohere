@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
 )
@@ -21,9 +20,9 @@ import (
 // store has lost since is a miss, as it is read from the store. The pack is written at the save when the run read or
 // wrote a record it did not hold, a shard's stamp moved, or it was missing or refused, so a warm run whose pack served
 // everything writes nothing. The host's session keeps none. The project's packs are kept in the directory of their
-// executable identity, beside its entries, and the run's first save removes the directory of every other executable
-// but the two most recently used (sweepOtherIdentities), so two executables taking turns over one tree each find their
-// own.
+// executable identity, beside its entries, and the run, once its findings are written, removes the directory of every
+// other executable but the two most recently used (SweepOtherIdentities), so two executables taking turns over one tree
+// each find their own.
 
 // PackCounts is what an extra build's session did with its packs over every load of the run: the packs read whole and
 // those missing, the records they served, those they held whose shard had moved, read from the store, the keys asked
@@ -181,8 +180,7 @@ func (session *CacheSession) putRecord(store *cache.Store, key cache.Key, entry 
 // platform has every extra build fail so, and its host would read cold forever. What a pack holds is what the run read
 // of the store, each shard's stamp taken before it was read, so a run cut short writes one as sound as a save's. It
 // returns what the packs did over the run, for the build's record, nil for a session that keeps none. It writes
-// nothing for a session whose save already wrote them, and nothing for one that keeps no packs or opened none. It
-// sweeps the project's store of other executables' directories as a save does (sweepOtherIdentities), once a run.
+// nothing for a session whose save already wrote them, and nothing for one that keeps no packs or opened none.
 func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 	if session.packs == nil {
 		return nil
@@ -190,7 +188,6 @@ func (session *CacheSession) WritePacksWithoutSave() *PackCounts {
 	if !session.packs.written {
 		session.writePacks()
 	}
-	session.sweepOtherIdentities()
 	return session.counts.Packs
 }
 
@@ -266,19 +263,15 @@ func (session *CacheSession) writePacks() {
 	session.counts.Packs = &counts
 }
 
-// sweepOtherIdentities removes from the session's store, the project's, the directory of every other executable
-// identity but the two most recently used, once a run (cache.Store.RemoveOtherIdentities), and says what the sweep left
-// that it does not recognize, a link or a file no store writes, as one problem of the store naming each: the sweep
-// removes nothing it does not know, so whoever put it there decides. Every session that saves, or ends with no save
-// (WritePacksWithoutSave), asks it once its writes are done, the host's and each build's, whether or not they keep
-// packs, so a project whose runs write no pack sweeps too: the system cache's trim ages its own entries out, and
-// nothing trims the project's store but this. It removes only other identities' files, never the run's own.
-func (session *CacheSession) sweepOtherIdentities() {
+// SweepOtherIdentities removes from the session's store, the project's, the directory of every other executable
+// identity but the two most recently used, up to a bound (cache.Store.RemoveOtherIdentities), and returns what it did,
+// nothing for a session without a store. The run asks it of the host's session once, when every build has read and
+// written the store and every finding is written (pipeline.finish), whether or not a build keeps packs: the system
+// cache's trim ages its own entries out, and nothing trims the project's store but this. It removes only other
+// identities' files, never the run's own.
+func (session *CacheSession) SweepOtherIdentities() cache.Swept {
 	if session.caching.Store == nil {
-		return
+		return cache.Swept{}
 	}
-	if left := session.caching.Store.RemoveOtherIdentities(); len(left) > 0 {
-		session.problem(fmt.Sprintf("sweeping the store of other executables left what no store writes: %s",
-			strings.Join(left, ", ")))
-	}
+	return session.caching.Store.RemoveOtherIdentities()
 }

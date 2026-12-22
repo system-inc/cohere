@@ -68,6 +68,9 @@ func TestTheGateRefusesATreeCohereDoesNotReadZeroOn(test *testing.T) {
 // before that change, trimmed to the fields the account reads, their paths shortened; the two naming none are an older
 // cohere's of the same; the last is the TypeScript one with its label gone, its reasons made long and two type errors,
 // to pin the joining, the cut and the count.
+//
+// A Go summary that says a sweep of its findings store has it said after its seconds, what it removed and how long that
+// took, then what is left when anything is (#6vbh4x0). Those two are written by hand in the shape the contract gives.
 func TestTheSelfCheckSaysWhatEachProjectReplayed(test *testing.T) {
 	test.Parallel()
 	long := strings.Repeat("an input changed ", 30)
@@ -110,6 +113,14 @@ func TestTheSelfCheckSaysWhatEachProjectReplayed(test *testing.T) {
 			`"cache":{"replayed":false,"filesReplayed":1,"off":false,` +
 			`"missReason":"the run on record was taken under another key:\nthe binary","findingsMissReason":"` + long +
 			`"},"typeErrors":2,"findings":0,"filesInScope":2,"checked":1,"cached":1}`,
+		`{"kind":"summary","schemaVersion":1,"label":"go","language":"Go","verdict":"pass","seconds":41.2,` +
+			`"cache":{"replayed":false,"filesReplayed":0,"off":false,"missReason":"no run is on record"},` +
+			`"storeSweep":{"removedFiles":26800,"milliseconds":1412,"identitiesLeft":12,"flatLayoutLeft":false,` +
+			`"unrecognized":0},"typeErrors":0,"findings":0,"filesInScope":2,"checked":2,"cached":0}`,
+		`{"kind":"summary","schemaVersion":1,"label":"go","language":"Go","verdict":"pass","seconds":2,` +
+			`"cache":{"replayed":false,"filesReplayed":0,"off":false},` +
+			`"storeSweep":{"removedFiles":999,"milliseconds":40,"identitiesLeft":0,"flatLayoutLeft":true,` +
+			`"unrecognized":3},"typeErrors":0,"findings":0,"filesInScope":2,"checked":2,"cached":0}`,
 	}, "\n")
 	cut := strings.Join(strings.Fields(long), " ")[:cohereMissMost-3] + "..."
 	want := []string{
@@ -128,6 +139,10 @@ func TestTheSelfCheckSaysWhatEachProjectReplayed(test *testing.T) {
 		"swift 2 files, replay not reported, 3 findings, 2.3s; the cache was off",
 		". 1 checked, 1 cached, 0 findings, 2 type errors, 38.0s; not replayed whole: the run on record was taken " +
 			"under another key: the binary; findings: " + cut,
+		"go 2 checked, 0 cached, 0 findings, 41.2s, swept 26,800 files of other executables in 1.4s, 12 sets left; " +
+			"not replayed whole: no run is on record",
+		"go 2 checked, 0 cached, 0 findings, 2.0s, swept 999 files of other executables in 0.0s, an older cohere's " +
+			"files left, 3 paths no store writes left",
 	}
 	if got := cohereAccount([]byte(output)); !slices.Equal(got, want) {
 		test.Errorf("the self-check says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

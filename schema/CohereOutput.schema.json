@@ -745,6 +745,34 @@
                     },
                     "description": "The go command's version and cohere-go's, when a Go run listed its packages through go list because the two differ: go/build is compiled into cohere-go, and go list reads files with the toolchain's own copy, so on another release go list lists them, exactly and more slowly. Neither a gap nor a failure. Absent when they match, from a replay, which started no child, and for every other run."
                 },
+                "storeSweep": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["removedFiles", "milliseconds", "identitiesLeft", "flatLayoutLeft", "unrecognized"],
+                    "properties": {
+                        "removedFiles": {
+                            "type": "integer",
+                            "description": "Files of other executables' entries it removed, a bounded number a run."
+                        },
+                        "milliseconds": {
+                            "type": "integer",
+                            "description": "How long the sweep took, its reading of the store included."
+                        },
+                        "identitiesLeft": {
+                            "type": "integer",
+                            "description": "Executables' sets of entries still to remove, which later runs go on with."
+                        },
+                        "flatLayoutLeft": {
+                            "type": "boolean",
+                            "description": "Whether files an older cohere kept in the store's own directory, which no run uses, are still to remove."
+                        },
+                        "unrecognized": {
+                            "type": "integer",
+                            "description": "Paths the sweep met and left since no store writes them, each named on stderr."
+                        }
+                    },
+                    "description": "What a Go run's sweep of its project's findings store did, after its findings were written: it removes the entries of every other cohere executable but the two used most recently. Neither a gap nor a failure. Absent when it removed nothing and left nothing, from a replay, which started no child, and for every other run."
+                },
                 "knownBuilds": {
                     "type": "array",
                     "items": { "type": "string" },

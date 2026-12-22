@@ -74,6 +74,10 @@ type runSummary struct {
 	// because the two differ (#10jd42n), nil when they match and for every other run. Neither a gap nor a failure, so
 	// it is apart from Gaps. A replay listed nothing, so it carries none.
 	GoVersionsDiffer *goVersionsDiffer
+	// StoreSweep is what a Go run's sweep of its project's findings store did (#6vbh4x0), nil when it removed nothing
+	// and left nothing and for every other run. Neither a gap nor a failure, so it is apart from Gaps. A replay swept
+	// nothing, so it carries none.
+	StoreSweep *storeSweep
 	// KnownBuilds is a line for each worker that runs a build cohere knows, Next's as OpenNext writes it
 	// (settings_file.Workers.NextBuildLines), nil when none does. No workerd rule judges a build's output, and this
 	// one is known, so it is neither a gap nor a failure, and is apart from Gaps.

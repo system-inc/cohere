@@ -639,11 +639,14 @@ func (pipeline *pipeline) checkNothingOurs() {
 
 // finish writes what follows the phases that load, the unused phase, the duplicates report, the timing record, the
 // inputs record of loaded, the load the lint ran over, and the summary, and returns the exit code the summary states.
+// It sweeps the project's findings store once every finding is written, so no finding waits for it, and before the
+// records that say what the run spent, the timeline's end and the summary, which says what the sweep did.
 // A loaded of nil, a load that failed or that no phase asked for, or a root never listed (checkNothingOurs), writes no
 // inputs record.
 func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 	pipeline.phase(contract.PhaseUnused, contract.OutcomeSkipped, 0, detailNotRequested)
 	pipeline.writeDuplicates()
+	storeSweep := pipeline.sweepStore()
 	// The timing record, under `--timing`, once every phase that measures has run, so it holds all they spent.
 	if pipeline.timing != nil {
 		record := pipeline.timing.Record(timingKinds(pipeline.registered))
@@ -675,6 +678,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 		GoVersionsDiffer:       pipeline.goVersionsDifferRecord(),
 		PlacedPackages:         pipeline.placedLabels(),
 		PlacedPackagesChecked:  pipeline.placedChecked,
+		StoreSweep:             storeSweep,
 	})
 	if pipeline.writeError != nil {
 		return broken(pipeline.standardError, pipeline.writeError)
