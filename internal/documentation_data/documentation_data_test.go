@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -625,6 +626,66 @@ func TestPickExamplesCountsACaseOnce(test *testing.T) {
 	if picked["r"].Firing == nil || picked["r"].Firing.FixedSource != "\n" {
 		test.Errorf("the fixed record should be the one shown: %+v", picked["r"].Firing)
 	}
+}
+
+// TestPickExamplesReadsNothingFromTheOrder: tests that assert one source against different programs record it with
+// different findings, suggestions and fixed sources, and run in parallel, so their records come in any order. Every
+// order of them says the same of the rule.
+func TestPickExamplesReadsNothingFromTheOrder(test *testing.T) {
+	test.Parallel()
+	const source = "Math.random();"
+	fixable := []capture.Finding{{Line: 1, Column: 1, MessageId: "fixable", Message: "Draw it.", Fix: true}}
+	suggested := []capture.Finding{{Line: 1, Column: 1, MessageId: "suggested", Message: "Draw it.", Suggestions: 1}}
+	bare := []capture.Finding{{Line: 1, Column: 1, MessageId: "bare", Message: "Nothing here draws it."}}
+	for _, records := range [][]capture.Record{
+		{
+			{Outcome: capture.OutcomeFindings, OtherFiles: 5, Findings: bare},
+			{Outcome: capture.OutcomeFindings, OtherFiles: 5, Findings: suggested},
+			{Outcome: capture.OutcomeFindings, OtherFiles: 4, Findings: fixable},
+		},
+		{
+			{Outcome: capture.OutcomeFixed, OtherFiles: 5, Findings: fixable, FixedSource: "Clock.now();"},
+			{Outcome: capture.OutcomeFixed, OtherFiles: 5, Findings: fixable, FixedSource: "Clock.instant();"},
+			{Outcome: capture.OutcomeFixed, OtherFiles: 5, Findings: suggested, FixedSource: "Clock.now();"},
+			{Outcome: capture.OutcomeFindings, OtherFiles: 5, Findings: bare},
+		},
+	} {
+		for index := range records {
+			records[index].Rule, records[index].File, records[index].Source = "r", "a.ts", source
+		}
+		wanted, _ := PickExamples(records)
+		for _, ordered := range everyOrder(records) {
+			if picked, _ := PickExamples(ordered); !reflect.DeepEqual(picked, wanted) {
+				test.Errorf("the order of the records moved the rule's examples:\n%s\nthen\n%s",
+					encodedExamples(test, wanted), encodedExamples(test, picked))
+			}
+		}
+	}
+}
+
+// everyOrder is each order of records.
+func everyOrder(records []capture.Record) [][]capture.Record {
+	if len(records) < 2 {
+		return [][]capture.Record{records}
+	}
+	var orders [][]capture.Record
+	for index, first := range records {
+		others := slices.Concat(records[:index], records[index+1:])
+		for _, following := range everyOrder(others) {
+			orders = append(orders, append([]capture.Record{first}, following...))
+		}
+	}
+	return orders
+}
+
+// encodedExamples is picked as its files hold it, for a failure to show.
+func encodedExamples(test *testing.T, picked map[string]Examples) string {
+	test.Helper()
+	encoded, encodeError := json.Marshal(picked)
+	if encodeError != nil {
+		test.Fatal(encodeError)
+	}
+	return string(encoded)
 }
 
 // TestBenchmarksHoldEveryRecordNewestFirst: benchmarks.json is every committed record, as recorded, newest

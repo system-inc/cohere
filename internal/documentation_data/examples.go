@@ -2,10 +2,12 @@ package documentation_data
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -98,27 +100,24 @@ func ReadCaptures(directory string) ([]capture.Record, error) {
 //
 // The shortest case wins, among those a reader can run as shown: run with no options (see Example), and
 // a case standing alone before one whose program held other files. A rule whose tests assert a fix shows
-// a case with its fixed source. Ties break on the text, so the choice never depends on the order the
-// tests ran in.
+// a case with its fixed source. Ties break on everything an example shows (compareCases), so the choice
+// never depends on the order the tests ran in.
 //
-// One case asserted twice, or run by two tests, is one case: records are deduplicated by rule, file,
-// source, options and outcome before anything is counted or picked.
+// Tests assert one source against different programs, so records alike in rule, file, source, options and
+// outcome can differ in their findings and fixed source. Every record is read for the rule's message ids
+// and fix kind and stands to be picked, since keeping one of them would let the first test to run decide.
+// Only the count of cases run with options counts them as one.
 func PickExamples(records []capture.Record) (map[string]Examples, int) {
 	type caseKey struct{ rule, file, source, options, outcome string }
-	seen := map[caseKey]bool{}
+	ranWithOptions := map[caseKey]bool{}
 	byRule := map[string][]capture.Record{}
-	withOptions := 0
 	for _, record := range records {
 		if record.Rule == "" {
 			continue
 		}
-		key := caseKey{record.Rule, record.File, record.Source, string(record.Options), record.Outcome}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
 		if len(record.Options) > 0 {
-			withOptions++
+			ran := caseKey{record.Rule, record.File, record.Source, string(record.Options), record.Outcome}
+			ranWithOptions[ran] = true
 		}
 		byRule[record.Rule] = append(byRule[record.Rule], record)
 	}
@@ -159,7 +158,7 @@ func PickExamples(records []capture.Record) (map[string]Examples, int) {
 		examples.Clean = shortest(clean)
 		picked[name] = examples
 	}
-	return picked, withOptions
+	return picked, len(ranWithOptions)
 }
 
 // shortest is the case PickExamples prefers among candidates, or nil when there are none.
@@ -167,26 +166,26 @@ func shortest(candidates []capture.Record) *Example {
 	if len(candidates) == 0 {
 		return nil
 	}
-	sort.Slice(candidates, func(left, right int) bool {
-		leftCandidate, rightCandidate := candidates[left], candidates[right]
-		if (leftCandidate.OtherFiles > 0) != (rightCandidate.OtherFiles > 0) {
-			return leftCandidate.OtherFiles == 0
-		}
-		if len(leftCandidate.Source) != len(rightCandidate.Source) {
-			return len(leftCandidate.Source) < len(rightCandidate.Source)
-		}
-		if leftCandidate.Source != rightCandidate.Source {
-			return leftCandidate.Source < rightCandidate.Source
-		}
-		return leftCandidate.File < rightCandidate.File
-	})
-	best := candidates[0]
+	best := slices.MinFunc(candidates, compareCases)
 	return &Example{
 		File:        best.File,
 		Source:      best.Source,
 		Findings:    best.Findings,
 		FixedSource: best.FixedSource,
 	}
+}
+
+// compareCases orders two cases by which a reader is better shown: one standing alone, then the shorter. The
+// rest settles a tie by all an example shows, so two that compare equal are shown the same.
+func compareCases(left capture.Record, right capture.Record) int {
+	return cmp.Or(
+		cmp.Compare(min(left.OtherFiles, 1), min(right.OtherFiles, 1)),
+		cmp.Compare(len(left.Source), len(right.Source)),
+		cmp.Compare(left.Source, right.Source),
+		cmp.Compare(left.File, right.File),
+		cmp.Compare(left.FixedSource, right.FixedSource),
+		cmp.Compare(fmt.Sprintf("%+v", left.Findings), fmt.Sprintf("%+v", right.Findings)),
+	)
 }
 
 // ReadCommittedExamples reads the example files under root back, keyed by rule name, for a run that
