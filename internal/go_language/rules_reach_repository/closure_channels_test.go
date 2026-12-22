@@ -63,13 +63,15 @@ var factLearners = []string{"ctrlflow", "fact_deprecated", "printf"}
 // holds, and a pass only reads the registry, through run. fact_resolver's registry is each kind registering as its
 // package initializes; intermediate_representation's are a build census only tests open and a sync.Pool of scratch
 // space a lift empties before it gives it back. cgo_call's are the syntax of the cgo files its pass parsed for itself,
-// which it rewrites to declare nothing before it type-checks them, and no other pass is handed. load_memo's is the
-// per-load memo of consistency_no_any and consistency_no_abbreviated_identifier, each held by a package-level variable:
-// it is keyed by each load's file set and each declaring package's types, and holds what compute reads off that package
-// alone, once, so a reader reads the same whichever package asked first, and an entry goes only when its load's file
-// set is collected (#k8e189q). return_nil_ness's is a sync.Pool of value numberings, each emptied by release of every
-// slot and entry its function claimed before it goes back, so a pass reads an empty numbering whichever package's
-// judgment put it there (#fex6s0v).
+// which it rewrites to declare nothing before it type-checks them, and no other pass is handed. cgo_translation's is
+// the syntax of a file that imports "C", which the load gives its author's shape and positions as it parses it, before
+// the type check and so before any pass, and which only the load hands it (Translations.Place); a pass asks the package
+// only to read. load_memo's is the per-load memo of consistency_no_any and consistency_no_abbreviated_identifier, each
+// held by a package-level variable: it is keyed by each load's file set and each declaring package's types, and holds
+// what compute reads off that package alone, once, so a reader reads the same whichever package asked first, and an
+// entry goes only when its load's file set is collected (#k8e189q). return_nil_ness's is a sync.Pool of value
+// numberings, each emptied by release of every slot and entry its function claimed before it goes back, so a pass reads
+// an empty numbering whichever package's judgment put it there (#fex6s0v).
 // staticcheck_configuration's build caches are written by go env's answers (load.ReadGoEnvironment), never by a pass,
 // and only grow, each by a directory go writes its own files to, so a pass reads the same whatever ran before it.
 //
@@ -93,6 +95,7 @@ var factLearners = []string{"ctrlflow", "fact_deprecated", "printf"}
 //   - a method value kept at package level, as `var putter = (&T{}).put`, whose receiver no type walk reaches;
 //   - an interface variable assigned in an init function, whose dynamic type is not its initializer's.
 var packageStateWriters = []string{
+	"cgo_translation",
 	"fact_resolver",
 	"intermediate_representation",
 	"origin_names",
