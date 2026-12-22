@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -404,6 +405,95 @@ func TestAGenericNamedApartByItsArguments(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			expectCarried(test, map[string]string{"Case.ts": entityCase + fixture.source}, fixture.class)
+		})
+	}
+}
+
+// roadCase is two generic types a value passes between and a plain one an instantiation of the first is carried to.
+const roadCase = `export interface Box<Value> {
+	id?: string;
+	mark?: string;
+	held?: Value;
+}
+export interface Seen<Value> {
+	id?: string;
+	mark?: string;
+	seen?: Value;
+}
+export interface Plain {
+	id?: string;
+	mark?: string;
+}
+export class First {
+	get id(): string {
+		return 'first';
+	}
+}
+`
+
+// TestEveryRoadIsFollowedThoughEachIsReadOnce: a class's reach reads each site and each type once, and leaves out what
+// every class reaches (flowAdmissions.reach). A type read on the way to another is not yet reached, a class's walk
+// marks nothing for the next class's, and a type every class reaches ends only its own road.
+func TestEveryRoadIsFollowedThoughEachIsReadOnce(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		// classes are the ones the findings name, in order.
+		classes []string
+	}{
+		// Box<number> reads the open Box's sites first. Seen<number> then reaches the open Box itself, which is what
+		// carries the value on to Box<string> and Plain.
+		"an open generic read from one instantiation, then reached from another": {
+			source: "export const box: Box<number> = new First();\nexport const seen: Seen<number> = new First();\n" +
+				"export function unseen<Value>(value: Seen<Value>): Box<Value> {\n\treturn value;\n}\n" +
+				"declare const text: Box<string>;\nexport const plain: Plain = text;\n" +
+				"export function copied(given: Plain): object {\n\treturn { ...given };\n}\n",
+			classes: []string{"First"},
+		},
+		// Each copy writes the other class's member again, so the first walks First's reach and the second Second's,
+		// along the same open road.
+		"an open generic reached by one class, then by another": {
+			source: "export class Second {\n\tget mark(): string {\n\t\treturn 'second';\n\t}\n}\n" +
+				"export const one: Box<number> = new First();\nexport const two: Box<string> = new Second();\n" +
+				"export function passed<Value>(value: Box<Value>): Seen<Value> {\n\treturn value;\n}\n" +
+				"export function first(given: Seen<boolean>): object {\n\treturn { ...given, mark: '' };\n}\n" +
+				"export function second(given: Seen<boolean>): object {\n\treturn { ...given, id: '' };\n}\n",
+			classes: []string{"First", "Second"},
+		},
+		"a road through what a narrowing from unknown gives, beside one that isn't": {
+			source: "export interface Known {\n\tid?: string;\n\tknown?: string;\n}\n" +
+				"declare function isKnown(value: unknown): value is Known;\n" +
+				"export function read(value: unknown): Known {\n\tif(isKnown(value)) {\n\t\treturn value;\n\t}\n" +
+				"\treturn {};\n}\nexport const either: Known | Plain = new First();\n" +
+				"export function copied(given: Plain): object {\n\treturn { ...given };\n}\n",
+			classes: []string{"First"},
+		},
+		"a type past the one a narrowing from unknown gives": {
+			source: "export interface Known {\n\tid?: string;\n\tknown?: string;\n}\n" +
+				"declare function isKnown(value: unknown): value is Known;\n" +
+				"export function read(value: unknown): Known {\n\tif(isKnown(value)) {\n\t\treturn value;\n\t}\n" +
+				"\treturn {};\n}\nexport const known: Known = new First();\nexport const plain: Plain = known;\n" +
+				"export function copied(given: Plain): object {\n\treturn { ...given };\n}\n",
+			classes: []string{"First"},
+		},
+		"a type no road leads to, beside the ones each does": {
+			source: "export interface Apart {\n\tid?: string;\n\tapart?: string;\n}\n" +
+				"export const box: Box<number> = new First();\n" +
+				"export function passed<Value>(value: Box<Value>): Seen<Value> {\n\treturn value;\n}\n" +
+				"export function copied(given: Apart): object {\n\treturn { ...given };\n}\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoPrototypeMemberCopy, roadCase+fixture.source)
+			rule_testing.ExpectFindings(test, result, repeated("prototypeAccessor", len(fixture.classes))...)
+			for index, diagnostic := range result.Diagnostics {
+				if index < len(fixture.classes) &&
+					!strings.Contains(diagnostic.Message.Description, "'"+fixture.classes[index]+"'") {
+					test.Errorf("finding %d says %q, want it to name %s", index, diagnostic.Message.Description,
+						fixture.classes[index])
+				}
+			}
 		})
 	}
 }
