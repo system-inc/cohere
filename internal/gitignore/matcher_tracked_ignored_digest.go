@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,7 +45,9 @@ var ErrorNoTrackedIgnoredDigest = errors.New("no digest of what the index tracks
 //
 // A matcher that read no index, for any reason IndexFallback gives, returns ErrNoTrackedIgnoredDigest wrapping it,
 // and so does an ignore file between the root and an entry that cannot be read faithfully: the caller falls back to
-// the index's bytes, never to a digest of less than the index says. It is asked of the matcher New returns.
+// the index's bytes, never to a digest of less than the index says. So is a scope outside the root, `..` or below it:
+// no entry lies there, so its digest would be one constant whatever the index came to hold. It is asked of the matcher
+// New returns.
 func (matcher *Matcher) TrackedIgnoredDigest(scope string) (string, error) {
 	if matcher.index == nil {
 		return "", fmt.Errorf("%w: %w", ErrorNoTrackedIgnoredDigest, matcher.indexFallback)
@@ -54,6 +57,10 @@ func (matcher *Matcher) TrackedIgnoredDigest(scope string) (string, error) {
 		panic(fmt.Sprintf("gitignore: a digest asked of the matcher for %s, not the root's", matcher.directory))
 	}
 	cleanedScope := cleanRelative(scope)
+	if cleanedScope != "" && !filepath.IsLocal(filepath.FromSlash(cleanedScope)) {
+		return "", fmt.Errorf("%w: the walk of %q lies outside the repository at %s", ErrorNoTrackedIgnoredDigest,
+			scope, matcher.root)
+	}
 	var entries []indexEntry
 	for _, entry := range matcher.index.entries {
 		if cleanedScope == "" || entry.path == cleanedScope || strings.HasPrefix(entry.path, cleanedScope+"/") {

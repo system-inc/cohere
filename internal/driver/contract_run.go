@@ -1474,7 +1474,7 @@ func (run *contractRun) acceptInputs(record *contractInputsRecord) error {
 	if len(record.Files) == 0 {
 		return fmt.Errorf("an inputs record naming no file, and a check run reads at least its project's definition")
 	}
-	for _, paths := range [][]string{record.Files, record.Directories, record.Absent} {
+	for _, paths := range [][]string{record.Files, record.Directories, record.Probed, record.Absent} {
 		for _, path := range paths {
 			if !filepath.IsAbs(path) {
 				return fmt.Errorf("an inputs record naming %q, which is not an absolute path", path)

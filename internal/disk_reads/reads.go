@@ -31,7 +31,8 @@ type Reads struct {
 	probed   map[string]bool
 	absent   map[string]bool
 
-	// walks are the git indexes named for a walk, each by its path (NameIndex).
+	// walks are the git indexes named for a walk, each by its path (NameIndex), one naming no repository once two
+	// repositories read it.
 	walks map[string]IndexWalk
 }
 
@@ -84,10 +85,10 @@ func (reads *Reads) Named() Named {
 	probed := slices.DeleteFunc(slices.Sorted(maps.Keys(reads.probed)), func(directory string) bool {
 		return reads.listings[directory]
 	})
-	// An index that is not there, or that a reader named for a walk and never found, has nothing to be held to.
+	// An index that is not there has nothing to be held to, and one two repositories read is held to its bytes.
 	walks := make([]IndexWalk, 0, len(reads.walks))
 	for _, index := range slices.Sorted(maps.Keys(reads.walks)) {
-		if reads.files[index] {
+		if reads.files[index] && reads.walks[index].Repository != "" {
 			walks = append(walks, reads.walks[index])
 		}
 	}
@@ -166,7 +167,9 @@ func (reads *Reads) Name(path string) {
 
 // NameIndex names index, a git index of the repository at repository, as read for a walk of directory at or below it.
 // One index read for several walks is held to the nearest directory holding them all: wider than each only costs a run,
-// and one walk's alone would leave the others unwatched.
+// and one walk's alone would leave the others unwatched. One read as the index of two repositories, as two copies of a
+// worktree whose `.git` files point at one git directory read it, decides for trees no one directory of either holds,
+// so it is held to no walk, and Files alone names it, by its bytes.
 func (reads *Reads) NameIndex(index string, repository string, directory string) {
 	if reads == nil {
 		return
@@ -175,10 +178,16 @@ func (reads *Reads) NameIndex(index string, repository string, directory string)
 	walk := IndexWalk{Index: filepath.Clean(index), Repository: filepath.Clean(repository),
 		Directory: filepath.Clean(directory)}
 	reads.keep(func() {
-		if known, isKnown := reads.walks[walk.Index]; isKnown {
-			walk.Directory = nearestHolding(known.Directory, walk.Directory)
+		known, isKnown := reads.walks[walk.Index]
+		switch {
+		case !isKnown:
+			reads.walks[walk.Index] = walk
+		case known.Repository != walk.Repository:
+			reads.walks[walk.Index] = IndexWalk{Index: walk.Index}
+		default:
+			known.Directory = nearestHolding(known.Directory, walk.Directory)
+			reads.walks[walk.Index] = known
 		}
-		reads.walks[walk.Index] = walk
 	})
 }
 

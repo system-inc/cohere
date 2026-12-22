@@ -850,10 +850,13 @@ cannot observe them. cohere-go's record names:
   repository a module of the root lies in, and the files read to tell whether a generated file's generator is one of
   ours. A file in the build cache is never one: go writes it during the run, and its bytes follow from what is named.
 - `directories` are the directories whose listing decides which packages or files exist: every directory under a
-  module root, or a local replacement's, that `./...` could reach, and the package and embedded directories among
-  them. None is above a module root, in the build cache, or below a directory whose name starts with `.`, such as
-  `.cache`, since a listing the run writes into would never let one replay. The standard library's and the module
-  cache's directories are the toolchain's and pinned versions', which the files above stand for.
+  module root, or a local replacement's, that `./...` could reach, the package and embedded directories among them, and
+  every one the census or the look for a generator listed, at its real path. One may hold another module's root, as a
+  module nested in another has it. None is in the build cache or below a directory whose name starts with `.`, such as
+  `.cache`, since a listing the run writes into would never let one replay. One above the project's own root, which a
+  go.work that uses `..` gives, moves with everything beside the project, so the driver records no such run and says
+  why. The standard library's and the module cache's directories are the toolchain's and pinned versions', which the
+  files above stand for.
 - `probed` (#954wsqn) are the directories the run only asked about, a repository's `.git` and a directory a link was
   followed to among them. The verdict depends on each being there and on nothing in it, so the driver holds one to
   being the same directory still and never to its listing, which every git command moves.
