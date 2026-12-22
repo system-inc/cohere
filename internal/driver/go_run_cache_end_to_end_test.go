@@ -702,12 +702,31 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 	}
 }
 
+// staleInputArguments are what each run requireStaleInputSaid and requireStaleInputNoticed make is given.
+var staleInputArguments = []string{"--no-fix", "--verbose", "--host-build-only"}
+
 // requireStaleInputNoticed establishes fixture's hit, makes change, and fails unless the run after it judges again,
 // printing what a cold run prints, and the run after that replays the new truth, so the change was recorded and not
 // only missed.
 func requireStaleInputNoticed(fixture *goReplayFixture, change func(fixture *goReplayFixture)) {
 	fixture.test.Helper()
-	arguments := []string{"--no-fix", "--verbose", "--host-build-only"}
+	cold := requireStaleInputSaid(fixture, change)
+	// And the run after that replays the new truth, so the change was recorded and not only missed.
+	next := fixture.run(true, staleInputArguments...)
+	replayedTruth := goReplayBody(next.stdout) == goVerdict(cold.stdout) && next.exitCode == cold.exitCode
+	if !isGoReplay(next) || !replayedTruth {
+		fixture.test.Fatalf("the run after that did not replay the new truth (exit %d against %d):\n--- next\n%s\n"+
+			"--- cold verdict\n%s", next.exitCode, cold.exitCode, goReplayBody(next.stdout),
+			goVerdict(cold.stdout))
+	}
+}
+
+// requireStaleInputSaid is requireStaleInputNoticed up to the run after the change, and returns the cold run: a module
+// that replays is changed, and the next run replays nothing and says what a cold run says. It is the whole claim for a
+// change whose verdict stops the run short, which is never recorded.
+func requireStaleInputSaid(fixture *goReplayFixture, change func(fixture *goReplayFixture)) goReplayRun {
+	fixture.test.Helper()
+	arguments := staleInputArguments
 	fixture.establishHit(arguments...)
 	change(fixture)
 	afterChange := fixture.run(true, arguments...)
@@ -721,14 +740,7 @@ func requireStaleInputNoticed(fixture *goReplayFixture, change func(fixture *goR
 			"--- after the change\n%s\n--- cold\n%s", afterChange.exitCode, cold.exitCode,
 			afterChange.stdout, cold.stdout)
 	}
-	// And the run after that replays the new truth, so the change was recorded and not only missed.
-	next := fixture.run(true, arguments...)
-	replayedTruth := goReplayBody(next.stdout) == goVerdict(cold.stdout) && next.exitCode == cold.exitCode
-	if !isGoReplay(next) || !replayedTruth {
-		fixture.test.Fatalf("the run after that did not replay the new truth (exit %d against %d):\n--- next\n%s\n"+
-			"--- cold verdict\n%s", next.exitCode, cold.exitCode, goReplayBody(next.stdout),
-			goVerdict(cold.stdout))
-	}
+	return cold
 }
 
 // A module two levels below the settings governing it, so its census looked for a Cohere.ts in the directory

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 
+	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 )
@@ -56,19 +57,20 @@ type keptListing struct {
 // cachedList is list in goEnvironment's workspace under its whole environment, answered from listings when nothing
 // go list reads has moved since it last answered.
 //
-// go list's answer is a function of the go environment, the patterns, the module files, and of each package
-// directory's file names and each Go file's header: its build constraints, package clause and imports, which end
-// the header, and its `//go:embed` lines, whose files a directory's listing names. The module cache and the
-// toolchain do not move under a version, so only the directories outside them are read: each directory the patterns
+// go list's answer is a function of the go environment, the patterns, the module files, and of each package directory's
+// file names and each Go file's header: its build constraints, package clause and imports, which end the header, and
+// its `//go:embed` lines, whose files a directory's listing names. Of a C, assembly or other file it can build beside
+// them it reads the leading comments, whose build line decides whether the build holds the file. The module cache and
+// the toolchain do not move under a version, so only the directories outside them are read: each directory the patterns
 // walk to find packages, and each one a package it listed lives in, which reaches the workspace's other modules. An
-// edit below a file's imports, the edit nearly every edit is, moves none of it. When the fingerprint of all of that
-// is the one the kept answer was read from, the answer is go list's own; any difference, or anything that cannot be
-// read, asks go list. It reports whether the answer was kept. Every file held holds is read from its held bytes, by
-// the fingerprint and the lister alike. The kept answer's steady fingerprint is read through fingerprints, and each
-// pattern's walk through walks, once for the run's loads, when each is set (Fingerprints, PackageWalks), and
-// every module file a go command of the run can rewrite is read again at each ask (listingFingerprint). The listing
-// adds its CPU to collector; a kept answer's fingerprint adds nothing but what the caller measures on its own
-// goroutine, since a run under `--timing` keeps no listing.
+// edit below a file's imports, the edit nearly every edit is, moves none of it. When the fingerprint of all of that is
+// the one the kept answer was read from, the answer is go list's own; any difference, or anything that cannot be read,
+// asks go list. It reports whether the answer was kept. Every file held holds is read from its held bytes, by the
+// fingerprint and the lister alike. The kept answer's steady fingerprint is read through fingerprints, and each
+// pattern's walk through walks, once for the run's loads, when each is set (Fingerprints, PackageWalks), and every
+// module file a go command of the run can rewrite is read again at each ask (listingFingerprint). The listing adds its
+// CPU to collector; a kept answer's fingerprint adds nothing but what the caller measures on its own goroutine, since a
+// run under `--timing` keeps no listing.
 //
 // Before any of that, a listing a load of the run already made or read kept under the same fingerprints and key is
 // answered as it was, with whether it was kept (Fingerprints.remembered): an extra build lists twice, for its first
@@ -296,10 +298,10 @@ func isUnder(path string, roots []string) bool {
 }
 
 // listingFingerprint is the sha256 of everything go list's answer is read from outside the go environment: each
-// module file's bytes, and each directory's entries with each Go file's header, the directories being those the
-// roots hold, walked as go walks a pattern, and the listed ones. It reports whether it read all of it: a module
-// file that is absent is read as absent, but anything that could not be read, a directory, a Go file or a module
-// file, is a doubt, and a doubt is never taken for nothing having moved.
+// module file's bytes, and each directory's entries with the header of each file go/build opens, the directories being
+// those the roots hold, walked as go walks a pattern, and the listed ones. It reports whether it read all of it: a
+// module file that is absent is read as absent, but anything that could not be read, a directory, a source file or a
+// module file, is a doubt, and a doubt is never taken for nothing having moved.
 //
 // It is the steady fingerprint of every input no go command of the run can rewrite (steadyFingerprint), read through
 // fingerprints, which a nil one reads again (Fingerprints), and then each module file one can (rewritableByGo), read
@@ -343,8 +345,8 @@ func rewritableByGo(file string) bool {
 
 // steadyFingerprint is listingFingerprint of every input it names but the module files a go command of the run can
 // rewrite, which moduleFiles never holds: each module file's digest, each root's walk and each directory's own
-// fingerprint is read through fingerprints, which a nil one reads again (Fingerprints). A Go file held holds is read
-// from its held bytes, which are the disk's.
+// fingerprint is read through fingerprints, which a nil one reads again (Fingerprints). A file held holds is read from
+// its held bytes, which are the disk's.
 func steadyFingerprint(
 	roots []string,
 	directories []string,
@@ -428,10 +430,12 @@ func hashModuleFile(
 	return true
 }
 
-// directoryFingerprint is the sha256 of one directory's entries, each by name and kind, and of each Go file's header.
-// A directory with a `//go:embed` line has every entry below it hashed too, since the files a pattern embeds are
-// listed, and a pattern can reach into a subdirectory and into testdata. It reports whether it read all of it. A Go
-// file held holds is read from its held bytes.
+// directoryFingerprint is the sha256 of one directory's entries, each by name and kind, and of the header of each file
+// go/build opens to list the directory (opensHeader): a Go file's (goFileHeader), and the leading comments of a C,
+// assembly or other file it can build, whose build line says whether the package holds it (otherFileHeader). A
+// directory with a `//go:embed` line has every entry below it hashed too, since the files a pattern embeds are listed,
+// and a pattern can reach into a subdirectory and into testdata. It reports whether it read all of it. A file held
+// holds is read from its held bytes.
 //
 // A subdirectory go's walk leaves out (package_walk.Skips) is left out of the entries: no pattern's walk reaches it,
 // and a package's own listing never reads a subdirectory, since go/build's Import passes over every entry that is a
@@ -451,10 +455,17 @@ func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool)
 			continue
 		}
 		writeParts(digest, []string{entry.Name(), entry.Type().String()})
-		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".go" {
+		file := filepath.Join(directory, entry.Name())
+		if !opensHeader(file, entry) {
 			continue
 		}
-		header, embedding, readable := goFileHeader(filepath.Join(directory, entry.Name()), held)
+		if filepath.Ext(entry.Name()) != ".go" {
+			header, readable := otherFileHeader(file, held)
+			writeParts(digest, []string{header})
+			whole = whole && readable
+			continue
+		}
+		header, embedding, readable := goFileHeader(file, held)
 		writeParts(digest, []string{header})
 		embeds = embeds || embedding
 		whole = whole && readable
@@ -473,6 +484,48 @@ func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool)
 		whole = whole && walkError == nil
 	}
 	return [sha256.Size]byte(digest.Sum(nil)), whole
+}
+
+// opensHeader reports whether go/build opens entry, at file, as it lists the directory it is in: a Go file, or one of
+// another kind whose build line it reads (copiedbuild.BuildLineExtensions), but none whose name starts with a dot or
+// an underscore, which it passes over by name. It opens a symbolic link as the file it leads to and passes over one to
+// a directory (go1.27.4's go/build/build.go:889), so a link is a file here unless it leads to a directory. One that
+// leads nowhere has no header, and has one once it leads to a file, which moves the fingerprint.
+func opensHeader(file string, entry fs.DirEntry) bool {
+	name := entry.Name()
+	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+		return false
+	}
+	if extension := filepath.Ext(name); extension != ".go" &&
+		!slices.Contains(copiedbuild.BuildLineExtensions, extension) {
+		return false
+	}
+	if entry.Type()&fs.ModeSymlink == 0 {
+		return entry.Type().IsRegular()
+	}
+	target, statError := os.Stat(file)
+	if statError != nil {
+		return !errors.Is(statError, fs.ErrNotExist)
+	}
+	return !target.IsDir()
+}
+
+// otherFileHeader is what go list reads of one file other than Go that it can build, its leading comments
+// (copiedbuild.LeadingComments), and whether it could be read. Only that much is read from disk, so a long C source
+// costs its first block. A file held holds is read from its held bytes.
+func otherFileHeader(file string, held Held) (string, bool) {
+	if contents, isHeld := held.lookup(file); isHeld {
+		header, readError := copiedbuild.LeadingComments(bytes.NewReader(contents))
+		return string(header), readError == nil
+	}
+	opened, openError := os.Open(file)
+	if openError != nil {
+		return "", false
+	}
+	// Ignored: the file was only read.
+	defer func() { _ = opened.Close() }()
+	header, readError := copiedbuild.LeadingComments(opened)
+	return string(header), readError == nil
 }
 
 // goFileHeader is what go list reads of one Go file, as go/build's readGoInfo reads it: its bytes up to the end of
