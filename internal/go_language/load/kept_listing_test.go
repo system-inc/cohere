@@ -222,7 +222,8 @@ var listingEdits = []listingEdit{
 		before: map[string]string{"project/user/frame.s": "//go:build !ignore\n\n" + listingFrame},
 		files:  map[string]string{"project/user/frame.s": "//go:build !ignore\n\n" + listingFrame + "// Below.\n"},
 	},
-	// go/build opens a symbolic link as the file it leads to, so a build line moves in a file no listed directory holds.
+	// go/build opens a symbolic link as the file it leads to, so a build line moves in a file no listed directory
+	// holds.
 	{
 		name:   "a build constraint removed from an assembly file a link leads to",
 		before: map[string]string{"shared/frame.s": "//go:build ignore\n\n" + listingFrame},
@@ -309,7 +310,8 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
 	test.Parallel()
 
-	const commented, uncommented = "// A source file.\n\n", "//go:build ignore\n\n"
+	const unconstrained = "// A source file.\n\n"
+	const constrained = "//go:build ignore\n\n"
 	fingerprintOf := func(name string, contents string, isHeld bool) [sha256.Size]byte {
 		test.Helper()
 		directory := test.TempDir()
@@ -333,16 +335,16 @@ func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
 	for _, isHeld := range []bool{false, true} {
 		for _, extension := range copiedbuild.BuildLineExtensions {
 			name := "kind" + extension
-			before := fingerprintOf(name, commented+"body\n", isHeld)
-			if fingerprintOf(name, uncommented+"body\n", isHeld) == before {
+			before := fingerprintOf(name, unconstrained+"body\n", isHeld)
+			if fingerprintOf(name, constrained+"body\n", isHeld) == before {
 				test.Errorf("%s, held %t: a build line added moved no fingerprint", name, isHeld)
 			}
-			if fingerprintOf(name, commented+"another body\n", isHeld) != before {
+			if fingerprintOf(name, unconstrained+"another body\n", isHeld) != before {
 				test.Errorf("%s, held %t: an edit below the comments moved the fingerprint", name, isHeld)
 			}
 		}
 		for _, name := range []string{"kind.syso", "_kind.s", ".kind.s", "_kind.go", "kind.txt"} {
-			if fingerprintOf(name, commented, isHeld) != fingerprintOf(name, uncommented, isHeld) {
+			if fingerprintOf(name, unconstrained, isHeld) != fingerprintOf(name, constrained, isHeld) {
 				test.Errorf("%s, held %t: bytes go/build never reads moved the fingerprint", name, isHeld)
 			}
 		}
