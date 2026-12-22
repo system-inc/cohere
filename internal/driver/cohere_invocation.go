@@ -175,6 +175,9 @@ type cohereInvocation struct {
 	// swiftVersionOutput is what `swift --version` printed, asked once in the run, or inherited from the parent that
 	// asked (readSwiftVersionOutput).
 	swiftVersionOutput func() (string, error)
+	// suggestionsSaid is each suggestion the run's text view has printed, so a rule offering one repair for many
+	// findings says it under the first (suggestionLines). Nil until one is printed.
+	suggestionsSaid map[saidSuggestion]bool
 	// progress is the launcher's progress for this run, a cohere-swift build's step and SwiftPM's lines, said on
 	// the stderr the run was handed, unbuffered, as dispatch.Report says cohere-dispatch's on the process's. Made
 	// over the file the run was handed, never one the run cache's tee points at, so progress stays out of a
