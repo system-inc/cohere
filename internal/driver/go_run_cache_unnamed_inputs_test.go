@@ -7,10 +7,12 @@ package driver
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // unnamedInput is one input a Go verdict depends on that sits where a list of what was read could leave it out.
@@ -24,7 +26,13 @@ type unnamedInput struct {
 	// the root.
 	environment []string
 
-	// change makes the one edit, in place, so no directory's time moves with it.
+	// links are symbolic links, each by its path to the path it leads to, both below the directory holding the root.
+	links map[string]string
+
+	// prepare, when there is one, shapes the tree further before its first run, an index among it.
+	prepare func(fixture *goReplayFixture)
+
+	// change makes the one edit, moving no directory's time the run listed but where its row says so.
 	change func(fixture *goReplayFixture)
 
 	// finding is what a cold run says after the change and not before it, and stopsShort whether it is an error that
@@ -153,7 +161,7 @@ var unnamedInputs = []unnamedInput{
 // warm run without it is a stale clean and never a fixture that lost its finding.
 func TestAnInputOutsideWhatTheRunListedIsNoticed(test *testing.T) {
 	test.Parallel()
-	for _, scenario := range unnamedInputs {
+	for _, scenario := range slices.Concat(unnamedInputs, reportedInputs) {
 		test.Run(scenario.name, func(test *testing.T) {
 			test.Parallel()
 			parent := resolvedTemporaryDirectory(test)
@@ -164,6 +172,12 @@ func TestAnInputOutsideWhatTheRunListedIsNoticed(test *testing.T) {
 				fixture.environment = append(fixture.environment, strings.ReplaceAll(variable, "{parent}", parent))
 			}
 			writeTree(test, parent, scenario.files)
+			for link, target := range scenario.links {
+				temporary_links.Make(test, filepath.Join(parent, target), filepath.Join(parent, link))
+			}
+			if scenario.prepare != nil {
+				scenario.prepare(fixture)
+			}
 			change := func(fixture *goReplayFixture) {
 				before := fixture.run(false, staleInputArguments...)
 				if before.exitCode != 0 || strings.Contains(before.stdout, scenario.finding) {
