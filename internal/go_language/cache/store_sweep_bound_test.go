@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// untimed is a sweep's time limit in a test whose sweeps stop at their bound alone.
+const untimed = time.Hour
+
 // setOf is the whole set of the executable named executable in the project's store at projectCacheDirectory, as its
 // last run, at at, left it: entries entries, each in a shard of its own, a pack, a ran marker and its `used` file, so
 // entries+3 files.
@@ -128,7 +131,7 @@ func TestASweepStopsAtItsBoundAndLaterOnesGoOn(test *testing.T) {
 			}
 			for left := deadSets * filesOfASet; left > 0; {
 				before := len(filesUnder(test, directory))
-				swept := own.removeOtherIdentities(bounded.leastBound)
+				swept := own.removeOtherIdentities(bounded.leastBound, untimed)
 				removed := before - len(filesUnder(test, directory))
 				if want := min(bounded.bound, left); removed != want || swept.RemovedFiles != want {
 					test.Fatalf("a sweep with %d files to remove removed %d and says %d, want %d", left, removed,
@@ -160,11 +163,46 @@ func TestASweepStopsAtItsBoundAndLaterOnesGoOn(test *testing.T) {
 			if held := entriesIn(own, bounded.ownFiles); held != bounded.ownFiles {
 				test.Errorf("the sweeps left the run's own set %d of its %d files", held, bounded.ownFiles)
 			}
-			if after := own.removeOtherIdentities(bounded.leastBound); after.RemovedFiles != 0 ||
+			if after := own.removeOtherIdentities(bounded.leastBound, untimed); after.RemovedFiles != 0 ||
 				after.IdentitiesLeft != 0 {
 				test.Errorf("want a sweep with nothing left to do nothing, got %+v", after)
 			}
 		})
+	}
+}
+
+// A sweep out of time stops once it has removed as many files as the run's own set holds, and no sooner (#6vbh4x0): a
+// run adds at most one set, so a store never grows however slow its disk, and later sweeps bring it down. Each worker
+// may be removing a file as that many is reached, so it may remove one fewer than there are workers past it.
+func TestASweepOutOfTimeStillRemovesAsManyFilesAsARunAdds(test *testing.T) {
+	test.Parallel()
+
+	const deadSets = 10
+	const entries = 3
+	const filesOfASet = 6
+	const ownFiles = 13
+	directory := test.TempDir()
+	now := time.Now()
+	own := Open(directory, "own", nil)
+	putInShards(test, own, ownFiles)
+	for _, executable := range []string{"kept 0", "kept 1"} {
+		setOf(test, directory, executable, entries, now.Add(-time.Hour))
+	}
+	for index := range deadSets {
+		setOf(test, directory, fmt.Sprint("dead ", index), entries, now.Add(-time.Duration(100-index)*time.Hour))
+	}
+	for left := deadSets * filesOfASet; left > 0; {
+		// Its deadline has passed before it begins, and its bound, twice the own set, is past what it should remove.
+		swept := own.removeOtherIdentities(1, -time.Second)
+		least, most := min(ownFiles, left), min(ownFiles+sweepWorkers-1, left)
+		if swept.RemovedFiles < least || swept.RemovedFiles > most {
+			test.Fatalf("a sweep out of time with %d files to remove removed %d, want %d to %d", left,
+				swept.RemovedFiles, least, most)
+		}
+		left -= swept.RemovedFiles
+	}
+	if held := entriesIn(own, ownFiles); held != ownFiles {
+		test.Errorf("the sweeps left the run's own set %d of its %d files", held, ownFiles)
 	}
 }
 
@@ -182,7 +220,7 @@ func TestAHalfRemovedIdentityHoldsNoPackAndNoRanMarker(test *testing.T) {
 	dead := setOf(test, directory, "z", entries, now.Add(-time.Hour))
 	own := Open(directory, "w", nil)
 	// The pack, the marker and two of the six entries.
-	if swept := own.removeOtherIdentities(4); swept.RemovedFiles != 4 || swept.IdentitiesLeft != 1 {
+	if swept := own.removeOtherIdentities(4, untimed); swept.RemovedFiles != 4 || swept.IdentitiesLeft != 1 {
 		test.Fatalf("want 4 files removed and the identity left, got %+v", swept)
 	}
 	for _, name := range []string{packDirectoryName, ranDirectoryName} {
@@ -196,8 +234,8 @@ func TestAHalfRemovedIdentityHoldsNoPackAndNoRanMarker(test *testing.T) {
 	if missing(filepath.Join(dead.directory, usedFileName)) {
 		test.Error("the half-removed identity lost its used file before its entries")
 	}
-	if swept := own.removeOtherIdentities(100); swept.RemovedFiles != entries-2+1 || swept.IdentitiesLeft != 0 ||
-		!missing(dead.directory) {
+	if swept := own.removeOtherIdentities(100, untimed); swept.RemovedFiles != entries-2+1 ||
+		swept.IdentitiesLeft != 0 || !missing(dead.directory) {
 		test.Errorf("want the next sweep to remove the rest of the identity, got %+v", swept)
 	}
 }
@@ -246,7 +284,7 @@ func TestAFlatLayoutIsRemovedOverSeveralSweeps(test *testing.T) {
 		{removed: 1, entries: 0},
 		{removed: 0, entries: 0},
 	} {
-		swept := own.removeOtherIdentities(4)
+		swept := own.removeOtherIdentities(4, untimed)
 		if swept.RemovedFiles != want.removed || swept.FlatLayoutLeft != want.flatLeft || swept.IdentitiesLeft != 0 {
 			test.Errorf("sweep %d did %+v, want %d files removed and the flat layout left %v", sweep+1, swept,
 				want.removed, want.flatLeft)
@@ -372,7 +410,7 @@ func TestASetThatCannotBeRemovedHoldsUpNoOther(test *testing.T) {
 	}
 	// Used later than the set that refuses, which has no `used` file and reads as the oldest.
 	removable := setOf(test, directory, "removable", 1, now.Add(-time.Hour))
-	swept := Open(directory, "w", nil).removeOtherIdentities(4)
+	swept := Open(directory, "w", nil).removeOtherIdentities(4, untimed)
 	if swept.RemovedFiles != 4 || swept.IdentitiesLeft != 1 || !missing(removable.directory) {
 		test.Errorf("want the 4 files of the set after the one that refuses removed, and that one left, got %+v", swept)
 	}
