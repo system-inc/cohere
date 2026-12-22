@@ -85,23 +85,27 @@ func (names *flowTypeNames) eachObject(valueType *checker.Type, visit func(objec
 // containerArguments is the type arguments of one of the default library's generic types, an Array, a Promise, a
 // Record or an `Omit<Failure, 'type'>`, whose values hold or are made of its type arguments' values, and none for any
 // other type. An alias is looked past, so `type Styles = Style[]` is one by what it stands for, and an Omit by the
-// mapped type the library makes it with. An interface only a package's own declaration makes generic, as
-// `@cloudflare/workers-types` does Request and RequestInit, is none: its values hold nothing of those arguments, and
-// named by them alone, a Request would be a RequestInit.
+// mapped type the library makes it with.
 func (names *flowTypeNames) containerArguments(object *checker.Type) []*checker.Type {
 	symbol := object.Symbol()
 	if !names.declaredByLibrary(symbol) {
 		return nil
 	}
-	if symbol.Flags()&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) != 0 &&
+	return names.ownArguments(object)
+}
+
+// madeGenericByPackage is whether symbol is one of the default library's interfaces or classes that only a package's
+// own declaration makes generic, as `@cloudflare/workers-types` does Request and RequestInit. Its values hold nothing
+// of those arguments: named by them alone, a Request would be a RequestInit, and named with them, the RequestInit its
+// `fetch` takes would be another type than the RequestInit a program writes.
+func (names *flowTypeNames) madeGenericByPackage(symbol *ast.Symbol) bool {
+	return names.declaredByLibrary(symbol) &&
+		symbol.Flags()&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) != 0 &&
 		!slices.ContainsFunc(symbol.Declarations(), func(declaration *ast.Node) bool {
 			return (ast.IsClassLike(declaration) || declaration.Kind == ast.KindInterfaceDeclaration) &&
 				len(declaration.TypeParameters()) != 0 &&
 				rule.IsSourceFileDefaultLibrary(names.program, ast.GetSourceFileOfNode(declaration))
-		}) {
-		return nil
-	}
-	return names.ownArguments(object)
+		})
 }
 
 // keysOf names every type valueType is or holds, a default library's container by its type arguments alone, since
@@ -271,8 +275,12 @@ func (names *flowTypeNames) aliasArguments(valueType *checker.Type) ([]*checker.
 
 // ownArguments is an object type's type arguments with any alias looked past: its reference's, a class's or
 // interface's `this` left out, or what the type parameters in scope where it is written stand for in it
-// (scopeArguments), as an unaliased `{ [Key in keyof T]: T[Key] }` has.
+// (scopeArguments), as an unaliased `{ [Key in keyof T]: T[Key] }` has. One of the default library's that only a
+// package makes generic has none (madeGenericByPackage).
 func (names *flowTypeNames) ownArguments(object *checker.Type) []*checker.Type {
+	if names.madeGenericByPackage(object.Symbol()) {
+		return nil
+	}
 	if object.ObjectFlags()&checker.ObjectFlagsReference != 0 {
 		references := checker.CheckerGetTypeArguments(names.typeChecker, object)
 		if target := object.Target(); target != nil && target.ObjectFlags()&checker.ObjectFlagsClassOrInterface != 0 {
