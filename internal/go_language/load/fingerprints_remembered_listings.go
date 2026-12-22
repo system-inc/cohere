@@ -40,8 +40,7 @@ func (fingerprints *Fingerprints) remember(
 	if fingerprints == nil {
 		return
 	}
-	inputs, rememberable := listingInputs(goEnvironment.workspace, goEnvironment.value("GOMODCACHE"),
-		goEnvironment.value("GOROOT"), listed)
+	inputs, rememberable := listingInputs(goEnvironment, listed)
 	if !rememberable {
 		return
 	}

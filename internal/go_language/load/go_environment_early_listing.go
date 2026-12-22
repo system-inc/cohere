@@ -44,8 +44,7 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 	// A go list that failed listed nothing to fingerprint, and is never taken (unmoved): each load runs its own and
 	// fails with its own words.
 	if listError == nil {
-		early.reads = listingReads(goEnvironment.workspace, goEnvironment.value("GOMODCACHE"),
-			goEnvironment.value("GOROOT"), listed)
+		early.reads = listingReads(goEnvironment, listed)
 		// Read right after go list printed, so a file added before the load moves it (earlyListing.unmoved). From disk,
 		// with no held bytes and no fingerprints: the answer's held reader is the description's map of what it read,
 		// which the early batch runs beside it filling, and only a load may read, and the run's fingerprints are made

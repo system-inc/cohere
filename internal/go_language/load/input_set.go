@@ -3,12 +3,10 @@ package load
 import (
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -21,11 +19,13 @@ type inputSet struct {
 
 // addModule names a package's module's go.mod, and its replacement's, and keeps a main module's directory as a module
 // root and a replacement by a local directory, which has no version to pin it, as one to walk too. The standard
-// library's packages have no module.
+// library's packages have no module. go gives a main module's go.mod as a relative `-modfile` spells it, from
+// workspace, where go ran, and every other one absolute.
 //
 // Mutates: moduleRoots gains a main module's directory
 // Mutates: localReplacements gains a local replacement's directory
 func (set *inputSet) addModule(
+	workspace string,
 	module *packages.Module,
 	moduleRoots map[string]bool,
 	localReplacements map[string]bool,
@@ -34,10 +34,10 @@ func (set *inputSet) addModule(
 		return
 	}
 	if module.GoMod != "" {
-		set.files[filepath.Clean(module.GoMod)] = true
+		set.files[absoluteFrom(workspace, module.GoMod)] = true
 	}
 	if module.Replace != nil && module.Replace.GoMod != "" {
-		set.files[filepath.Clean(module.Replace.GoMod)] = true
+		set.files[absoluteFrom(workspace, module.Replace.GoMod)] = true
 	}
 	if module.Replace != nil && module.Replace.Version == "" && module.Replace.Dir != "" {
 		localReplacements[filepath.Clean(module.Replace.Dir)] = true
@@ -47,63 +47,40 @@ func (set *inputSet) addModule(
 	}
 }
 
-// addWorkspaceFile names the go.work in use, its go.work.sum and the modules it uses as module roots. With none in
-// use and `GOWORK` not `off`, go looked for one from the workspace upward, and from each module root it was told of,
-// so a go.work in any directory above them is absent, since one appearing would change the load.
+// addModuleGraph names the files go chose the load's modules and their versions by (readModuleGraph), each present or
+// absent as it is now, but for the go.work in use, which go found: one that has gone since is one the driver counts as
+// moved. Each main module's directory is a module root.
 //
-// Mutates: moduleRoots gains the modules the go.work uses
-func (set *inputSet) addWorkspaceFile(workspace string, workspaceFile string, moduleRoots map[string]bool) {
-	switch workspaceFile {
-	case "off":
-		return
-	case "":
-		starts := append([]string{workspace}, slices.Sorted(maps.Keys(moduleRoots))...)
-		for _, start := range starts {
-			for directory := filepath.Clean(start); ; directory = filepath.Dir(directory) {
-				set.absent[filepath.Join(directory, "go.work")] = true
-				if filepath.Dir(directory) == directory {
-					break
-				}
-			}
-		}
-		return
+// Mutates: moduleRoots gains the main modules
+func (set *inputSet) addModuleGraph(workspace string, reported reportedEnvironment, moduleRoots map[string]bool) {
+	graph := readModuleGraph(workspace, reported)
+	for _, file := range graph.files {
+		set.addFileOrAbsent(file)
 	}
-	inUse := filepath.Clean(workspaceFile)
-	set.files[inUse] = true
-	set.addFileOrAbsent(inUse + ".sum")
-	contents, readError := os.ReadFile(inUse)
-	if readError != nil {
-		// Named already: a go.work nobody can read is one the driver counts as moved.
-		return
+	for _, main := range graph.mains {
+		moduleRoots[main] = true
 	}
-	work, parseError := modfile.ParseWork(inUse, contents, nil)
-	if parseError != nil {
-		// Named already, and go refused the same file, so the load reported what it made of it.
-		return
-	}
-	for _, use := range work.Use {
-		directory := filepath.FromSlash(use.Path)
-		if !filepath.IsAbs(directory) {
-			directory = filepath.Join(filepath.Dir(inUse), directory)
-		}
-		moduleRoots[filepath.Clean(directory)] = true
+	if reported.workspaceFile != "" && reported.workspaceFile != "off" {
+		inUse := filepath.Clean(reported.workspaceFile)
+		delete(set.absent, inUse)
+		set.files[inUse] = true
 	}
 }
 
-// addGoFlagFiles names the files a flag of `GOFLAGS` has go read in place of the usual ones: `-modfile`'s go.mod and
-// its go.sum, and `-overlay`'s file. A relative path is go's, from the workspace.
-func (set *inputSet) addGoFlagFiles(workspace string, goFlags []string) {
-	for _, flag := range goFlags {
-		name, value, hasValue := strings.Cut(strings.TrimLeft(flag, "-"), "=")
-		if !hasValue || value == "" || (name != "modfile" && name != "overlay") {
-			continue
-		}
-		if !filepath.IsAbs(value) {
-			value = filepath.Join(workspace, value)
-		}
-		set.addFileOrAbsent(value)
-		if name == "modfile" {
-			set.addFileOrAbsent(strings.TrimSuffix(value, ".mod") + ".sum")
+// addAbsentWorkspaceFiles names, with no go.work in use and `GOWORK` not `off`, the go.work go looked for from the
+// workspace upward and from each module root it was told of, so one in any directory above them is absent, since one
+// appearing would change the load.
+func (set *inputSet) addAbsentWorkspaceFiles(workspace string, workspaceFile string, moduleRoots map[string]bool) {
+	if workspaceFile != "" {
+		return
+	}
+	starts := append([]string{workspace}, slices.Sorted(maps.Keys(moduleRoots))...)
+	for _, start := range starts {
+		for directory := filepath.Clean(start); ; directory = filepath.Dir(directory) {
+			set.absent[filepath.Join(directory, "go.work")] = true
+			if filepath.Dir(directory) == directory {
+				break
+			}
 		}
 	}
 }

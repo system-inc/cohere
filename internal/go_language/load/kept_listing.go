@@ -132,8 +132,7 @@ func storedList(
 	if listError != nil {
 		return nil, false, listError
 	}
-	kept, keepable := keepListing(goEnvironment.workspace, goEnvironment.value("GOMODCACHE"),
-		goEnvironment.value("GOROOT"), listed, held, fingerprints)
+	kept, keepable := keepListing(goEnvironment, listed, held, fingerprints)
 	var encoded bytes.Buffer
 	if keepable && gob.NewEncoder(&encoded).Encode(kept) == nil {
 		// Ignored: a listing that cannot be kept is asked of go list again next run, which is all its keeping saves.
@@ -186,19 +185,17 @@ func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]by
 	return [sha256.Size]byte(digest.Sum(nil))
 }
 
-// keepListing is listed as the store keeps it: what it was read from (listingInputs), and their fingerprint as it is
-// now. It reports whether the listing may be kept at all: one with an error in it, an import that does not resolve,
-// say, or a fingerprint with anything unreadable, never is. Each file held holds is fingerprinted from its held bytes,
-// and the fingerprint read as listingFingerprint reads it, through fingerprints when it is set.
+// keepListing is listed under goEnvironment as the store keeps it: what it was read from (listingInputs), and their
+// fingerprint as it is now. It reports whether the listing may be kept at all: one with an error in it, an import that
+// does not resolve, say, or a fingerprint with anything unreadable, never is. Each file held holds is fingerprinted
+// from its held bytes, and the fingerprint read as listingFingerprint reads it, through fingerprints when it is set.
 func keepListing(
-	workspace string,
-	moduleCache string,
-	toolchainRoot string,
+	goEnvironment *GoEnvironment,
 	listed *listing,
 	held Held,
 	fingerprints *Fingerprints,
 ) (keptListing, bool) {
-	kept, keepable := listingInputs(workspace, moduleCache, toolchainRoot, listed)
+	kept, keepable := listingInputs(goEnvironment, listed)
 	if !keepable {
 		return keptListing{}, false
 	}
@@ -208,8 +205,9 @@ func keepListing(
 }
 
 // listingInputs is listed as the store keeps it but for its fingerprint: the roots the patterns walk, every directory
-// of a listed package that can move, and the module files of the workspace and of every module such a package is in,
-// vendor's modules.txt among them. It reports whether the listing may be kept, or remembered for the run
+// of a listed package that can move, and the module files of the workspace, of every module such a package is in, and
+// of every module that decides a version whether or not a package of it is listed (readModuleGraph), vendor's
+// modules.txt among them. It reports whether the listing may be kept, or remembered for the run
 // (Fingerprints.remember), at all: one with an error in it, an import that does not resolve, say, which another ask
 // could answer otherwise, never is.
 //
@@ -217,24 +215,30 @@ func keepListing(
 // which the cache never rewrites under that version, and one in the toolchain's root that is in no module, the
 // standard library, which moves only with the toolchain's version the key hashes. Anything else there, a replace
 // into the module cache by path, say, is read like any directory of the workspace.
-func listingInputs(workspace string, moduleCache string, toolchainRoot string, listed *listing) (keptListing, bool) {
+func listingInputs(goEnvironment *GoEnvironment, listed *listing) (keptListing, bool) {
 	for _, listedPackage := range listed.packages {
 		if listedPackage.Error != nil {
 			return keptListing{}, false
 		}
 	}
-	return listingReads(workspace, moduleCache, toolchainRoot, listed), true
+	return listingReads(goEnvironment, listed), true
 }
 
 // listingReads is listingInputs whatever errors listed holds: what go list's answer was read from, the roots, the
 // directories that can move and the module files, which the early batch fingerprints a listing it never keeps by too,
 // one with an error in it among them (ListEarly).
-func listingReads(workspace string, moduleCache string, toolchainRoot string, listed *listing) keptListing {
+func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
+	workspace := goEnvironment.workspace
+	moduleCache := goEnvironment.value("GOMODCACHE")
+	toolchainRoot := goEnvironment.value("GOROOT")
 	roots := []string{workspace}
 	directories := map[string]bool{}
 	moduleFiles := map[string]bool{}
-	for _, name := range []string{"go.work", "go.work.sum", "go.mod", "go.sum", "vendor/modules.txt"} {
+	for _, name := range slices.Concat([]string{"go.work", "go.work.sum"}, moduleFileNames) {
 		moduleFiles[filepath.Join(workspace, filepath.FromSlash(name))] = true
+	}
+	for _, file := range readModuleGraph(workspace, goEnvironment.reported).files {
+		moduleFiles[file] = true
 	}
 	for _, listedPackage := range listed.packages {
 		module := listedPackage.Module
@@ -246,7 +250,7 @@ func listingReads(workspace string, moduleCache string, toolchainRoot string, li
 		}
 		directories[listedPackage.Directory] = true
 		if module != nil && module.Dir != "" {
-			for _, name := range []string{"go.mod", "go.sum", "vendor/modules.txt"} {
+			for _, name := range moduleFileNames {
 				moduleFiles[filepath.Join(module.Dir, filepath.FromSlash(name))] = true
 			}
 			if listed.roots[listedPackage.ImportPath] && !slices.Contains(roots, module.Dir) {
@@ -335,12 +339,13 @@ func listingFingerprint(
 }
 
 // rewritableByGo reports whether a go command of a run can rewrite file, a module file a kept listing names, while
-// the run's builds read it: a go.work.sum, which go writes in workspace mode whatever -mod says and a build's go list
-// writes in the tree when the workspace's guard cannot run it beside a side copy of the go.work (workspaceSumGuard).
+// the run's builds read it: a go.work.sum, by the name of the go.work `GOWORK` names, which go writes in workspace mode
+// whatever -mod says and a build's go list writes in the tree when the workspace's guard cannot run it beside a side
+// copy of the go.work (workspaceSumGuard).
 // go.mod and go.sum it never writes: every go command of a load runs at -mod=readonly or -mod=vendor, a user's
 // -mod=mod included (ReadGoEnvironment, #ycf4240).
 func rewritableByGo(file string) bool {
-	return filepath.Base(file) == "go.work.sum"
+	return strings.HasSuffix(file, ".work.sum")
 }
 
 // steadyFingerprint is listingFingerprint of every input it names but the module files a go command of the run can
