@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/analysis/passes/structtag"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/go_language/rules/vet/struct_tag"
 )
 
 // callsAnalyzer exports markFact for every function whose body holds the string literal "mark", and reports each
@@ -78,7 +78,7 @@ var structtagRule = rule.Rule{
 	Name:         rule.Namespace + "structtag",
 	Origin:       rule.OriginVet,
 	UpstreamName: "structtag",
-	Analyzer:     structtag.Analyzer,
+	Analyzer:     struct_tag.Analyzer,
 }
 
 // cutoffRun runs rules over root with the cache and again without it, over a load of its own, fails the test unless
@@ -284,6 +284,34 @@ func TestAFindingNamingAnotherPackagesLineKeepsItsPackageOnTheFirstKey(test *tes
 	edited := cutoffRun(test, "the line moved", root, caching, rules)
 	expectCounts(test, "the line moved", edited, 0, 0, 2, 2)
 	if !strings.HasSuffix(edited.result.Findings[0].Message, "base/base.go:7") {
+		test.Fatalf("want the finding moved to base's line 7, got %+v", edited.result.Findings)
+	}
+}
+
+// So does one whose two fields are both embedded from base, where the message gives the first's file relative to the
+// second's directory: no path from user's directory, and here the name of a file user has too, so only the rule can say
+// which file it is (rule.NamedPlace, #ep64eg1).
+func TestAFindingNamingAPlaceByAnothersDirectoryKeepsItsPackageOnTheFirstKey(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeFiles(test, root, map[string]string{
+		"go.mod":         "module example.com/tagged\n\ngo 1.24\n",
+		"base/tagged.go": taggedFiles["base/base.go"],
+		"base/other.go":  "package base\n\n// W is embedded by user.\ntype W struct {\n\tZ int `json:\"x\"`\n}\n",
+		"user/tagged.go": "package user\n\nimport \"example.com/tagged/base\"\n\n" +
+			"// U embeds both, so the tag is duplicated at one depth.\ntype U struct {\n\tbase.T\n\tbase.W\n}\n",
+	})
+	rules := []rule.Rule{structtagRule}
+	caching := testCaching(test, rules)
+	cold := cutoffRun(test, "cold", root, caching, rules)
+	if len(cold.result.Findings) != 1 || !strings.HasSuffix(cold.result.Findings[0].Message, " tagged.go:5") {
+		test.Fatalf("want structtag's finding naming base's line 5, got %+v", cold.result.Findings)
+	}
+	editFile(test, root, "base/tagged.go", replaced(test, "package base\n", "package base\n\n// Moves T down.\n"))
+	edited := cutoffRun(test, "the line moved", root, caching, rules)
+	expectCounts(test, "the line moved", edited, 0, 0, 2, 2)
+	if !strings.HasSuffix(edited.result.Findings[0].Message, " tagged.go:7") {
 		test.Fatalf("want the finding moved to base's line 7, got %+v", edited.result.Findings)
 	}
 }

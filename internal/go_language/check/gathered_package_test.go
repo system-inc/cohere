@@ -31,8 +31,8 @@ func TestTheGatherReadsAMessageByTheDirectoryOfItsFinding(test *testing.T) {
 }
 
 // The gather marks a package's reads never exactly when a finding of it names a file not its own as namesForeignFile
-// reads one, or sits in such a file: a finding in another package's file, one whose fix edits another package's file
-// and one whose message names one each mark it, and a clean one marks nothing.
+// reads one, or sits in such a file: a finding in another package's file, one whose fix edits another package's file,
+// one whose message names one and one whose rule says it does each mark it, and a clean one marks nothing.
 func TestTheGatherMarksExactlyTheFindingsThatNameAnotherPackagesFile(test *testing.T) {
 	test.Parallel()
 
@@ -54,6 +54,9 @@ func TestTheGatherMarksExactlyTheFindingsThatNameAnotherPackagesFile(test *testi
 				Suggestions: foreignEdit}},
 		{name: "the message names another package's file", wantMarked: true,
 			finding: Finding{Rule: "naming", File: "/w/p/x.go", Message: "conflicts with ../q/y.go:3"}},
+		{name: "the rule says the message names another package's file", wantMarked: true,
+			finding: Finding{Rule: "saying", File: "/w/p/x.go", Message: "conflicts with x.go:3",
+				NamedFiles: []string{"/w/q/y.go"}}},
 		{name: "clean", wantMarked: false,
 			finding: Finding{Rule: "clean", File: "/w/p/x.go", Message: "the value is never used"}},
 	}

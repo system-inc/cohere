@@ -171,6 +171,24 @@ func TestAFindingNamesAForeignFileOnlyByAFileTheLoadHolds(test *testing.T) {
 	}
 }
 
+// A finding whose rule says what its message names (Finding.NamedFiles) names another package's file by that, whatever
+// its words resolve to, and one that says a file of its own names none.
+func TestAFindingNamesAForeignFileByWhatItsRuleSays(test *testing.T) {
+	test.Parallel()
+
+	own := &packages.Package{GoFiles: []string{"/w/p/x.go", "/w/p/z.go"}}
+	other := &packages.Package{GoFiles: []string{"/w/q/z.go"}}
+	known := newKnownFiles()
+	known.addPackage(own)
+	known.addPackage(other)
+	for named, want := range map[string]bool{"/w/q/z.go": true, "/elsewhere/z.go": true, "/w/p/z.go": false} {
+		finding := Finding{File: "/w/p/x.go", Message: "repeats a tag also at z.go:4", NamedFiles: []string{named}}
+		if got := namesForeignFile(finding, ownFiles(own), known); got != want {
+			test.Errorf("a finding said to name %s names another package's file: %t, want %t", named, got, want)
+		}
+	}
+}
+
 // Reading a finding that names no file allocates nothing, since every finding of a package whose reads are recorded is
 // read for the files it names, and most name none.
 //

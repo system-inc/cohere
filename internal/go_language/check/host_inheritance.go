@@ -86,8 +86,8 @@ func (inheritance *HostInheritance) Counts() (files int, findings int) {
 }
 
 // held is the host's findings of the rule named ruleName on filename, from the first of the file's holders, lowest ID
-// first, whose entry holds the rule's analysis, and false when none does, the rule is not enabled, or a finding edits
-// another file.
+// first, whose entry holds the rule's analysis, and false when none does, the rule is not enabled, or a finding names
+// or edits another file.
 func (inheritance *HostInheritance) held(ruleName string, filename string) ([]Finding, bool) {
 	analyzer, marked := inheritance.analyzerOf[ruleName]
 	if !marked {
@@ -108,12 +108,8 @@ func (inheritance *HostInheritance) held(ruleName string, filename string) ([]Fi
 			if finding.File != filename {
 				continue
 			}
-			for _, suggestion := range finding.Suggestions {
-				for _, edit := range suggestion.Edits {
-					if edit.File != filename {
-						return nil, false
-					}
-				}
+			if reachesForeignFile(finding, map[string]bool{filename: true}) {
+				return nil, false
 			}
 			findings = append(findings, finding)
 		}

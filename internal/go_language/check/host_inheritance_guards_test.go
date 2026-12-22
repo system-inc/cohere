@@ -52,7 +52,8 @@ type handBuiltEntry struct {
 
 // Of a file's holders, the lowest ID whose entry holds the rule's slot is the one inherited from (#y6q1x2j): a lower
 // holder without the slot, as a package where the rule crashed leaves, is passed over, never taken as holding no
-// findings. A file no entry compiled, and a file one of whose findings edits another file, are not inherited at all.
+// findings. A file no entry compiled, and a file one of whose findings edits another file, or whose rule says it names
+// one, are not inherited at all.
 func TestTheHostsGuardsFallToRunningTheRule(test *testing.T) {
 	test.Parallel()
 	guarded := guardedRule(reportEachFile)
@@ -61,12 +62,14 @@ func TestTheHostsGuardsFallToRunningTheRule(test *testing.T) {
 	editsAnother := Finding{Rule: guarded.Name, File: "/project/edits.go", Line: 1, Column: 1, MessageId: "walked",
 		Message: "walked", Suggestions: []Suggestion{{Message: "move it",
 			Edits: []Edit{{File: "/project/held.go", Start: 0, End: 1, Text: "p"}}}}}
+	namesAnother := Finding{Rule: guarded.Name, File: "/project/names.go", Line: 1, Column: 1, MessageId: "walked",
+		Message: "walked", NamedFiles: []string{"/project/held.go"}}
 	host := handBuiltHost(map[string]handBuiltEntry{
 		// The lower ID, with no slot for the rule.
 		"a": {files: []string{"/project/held.go"}, analyses: map[*analysis.Analyzer]restoredAnalysis{}},
-		"b": {files: []string{"/project/held.go", "/project/edits.go"},
+		"b": {files: []string{"/project/held.go", "/project/edits.go", "/project/names.go"},
 			analyses: map[*analysis.Analyzer]restoredAnalysis{
-				guarded.Analyzer: {findings: []Finding{held, editsAnother}},
+				guarded.Analyzer: {findings: []Finding{held, editsAnother, namesAnother}},
 			}},
 	})
 	inheritance := host.Inheritance([]rule.Rule{guarded})
@@ -79,6 +82,9 @@ func TestTheHostsGuardsFallToRunningTheRule(test *testing.T) {
 	}
 	if inheritance.Inherits(guarded.Name, "/project/edits.go") {
 		test.Error("edits.go is inherited, though a finding on it edits held.go")
+	}
+	if inheritance.Inherits(guarded.Name, "/project/names.go") {
+		test.Error("names.go is inherited, though a finding on it names held.go")
 	}
 	if inheritance.Inherits(guarded.Name, "/project/unheld.go") {
 		test.Error("unheld.go is inherited, though no entry of the host compiled it")

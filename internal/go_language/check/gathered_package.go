@@ -43,7 +43,7 @@ func (gathered *gatheredPackage) markForeignFindings(
 		gathered.named = map[findingMessage]bool{}
 	}
 	for _, finding := range found {
-		if !gathered.own[finding.File] || editsForeignFile(finding, gathered.own) {
+		if !gathered.own[finding.File] || reachesForeignFile(finding, gathered.own) {
 			gathered.reads.MarkNever(fmt.Sprintf("a finding of %s names a file of another package", finding.Rule))
 			return
 		}

@@ -30,12 +30,13 @@ import (
 // again at x/tools v0.53.0 through its diff, whose only new position reads are of a package's own files for its fixes
 // (#0dqtgdd): of everything that reads a position (Position, PositionFor, DisplayPosition, a token.Pos formatted into a
 // message), only vet's structtag puts another package's position into a finding, a duplicated tag's "also at" file and
-// line, which can be a field of a struct embedded from another package. The rest read positions of the package's own
-// nodes (scannererr, sqlrowserr, hostport, lostcancel, SA5005), only to ask which of its own files a node is in
-// (code.IsGenerated, code.IsInTest, our own rules' file maps), or as Related information (SA9008, SA4023 and others),
-// which newFinding drops. And no fact type holds a position. The census sampled two kinds rather than reading every
-// one: a diagnostic placed at an imported object, and a fix that edits another package's file. So the guard is
-// positionDependent, which needs no list: a package with any such finding never takes the second key.
+// line, which can be a field of a struct embedded from another package, and it says so (rule.NamedPlace). The rest read
+// positions of the package's own nodes (scannererr, sqlrowserr, hostport, lostcancel, SA5005), only to ask which of its
+// own files a node is in (code.IsGenerated, code.IsInTest, our own rules' file maps), or as Related information
+// (SA9008, SA4023 and others), which newFinding drops. And no fact type holds a position. The census sampled two kinds
+// rather than reading every one: a diagnostic placed at an imported object, and a fix that edits another package's
+// file. So the guard is positionDependent, which needs no list: a package with any such finding never takes the second
+// key.
 func outputDigest(export cache.Key, analyses map[string]analysisFacts) cache.Key {
 	parts := [][]byte{[]byte("output"), export[:]}
 	for _, slot := range slices.Sorted(maps.Keys(analyses)) {
@@ -122,11 +123,20 @@ func ownFiles(owner *packages.Package) map[string]bool {
 	return own
 }
 
-// namesForeignFile reports whether finding names a file that is not one of own, its package's: its message names a
-// file of known, those the load holds, by its absolute path or by its path relative to the finding's own directory, as
-// structtag writes it, a trailing `:line` or `:line:column` aside; or one of its fixes edits any file not of own.
+// namesForeignFile reports whether finding names a file that is not one of own, its package's: its rule says its
+// message does (Finding.NamedFiles), one of its fixes edits one, or its message names a file of known, those the load
+// holds, by its absolute path or by its path relative to the finding's own directory, a trailing `:line` or
+// `:line:column` aside. The words are read for a rule that says nothing, and no further than that: a path relative to
+// some other directory reads as no file, or as another, which only the rule knows.
 func namesForeignFile(finding Finding, own map[string]bool, known *knownFiles) bool {
-	return messageNamesForeignFile(finding, own, known) || editsForeignFile(finding, own)
+	return reachesForeignFile(finding, own) || messageNamesForeignFile(finding, own, known)
+}
+
+// reachesForeignFile reports whether finding holds a file not of own, one its rule says its message names or one a fix
+// of it edits.
+func reachesForeignFile(finding Finding, own map[string]bool) bool {
+	return slices.ContainsFunc(finding.NamedFiles, func(named string) bool { return !own[named] }) ||
+		editsForeignFile(finding, own)
 }
 
 // messageNamesForeignFile reports whether finding's message names a file of known that is not one of own (namedFiles),
