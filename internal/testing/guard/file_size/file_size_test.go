@@ -200,6 +200,12 @@ var (
 	}
 	listedFixturePackages = []listedTestFile{
 		{
+			path: "command/cohere-cache-proof/testdata",
+			reason: "178 small projects, one edit each, that once replayed a stale answer or were tried in the hunt " +
+				"for one, none past 3 KB: every release is held to each, and their number is what makes the check " +
+				"worth running",
+		},
+		{
 			path: "internal/go_language/testdata",
 			reason: "136 fixtures, each named by a go_language test, one per end-to-end or engine case, the largest " +
 				"31 KB; half the bytes are expected streams and rewritten trees, kept readable, never digested",
