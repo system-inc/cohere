@@ -57,29 +57,12 @@ func (types *transportOutcomeTypes) isOutcome(valueType *checker.Type) bool {
 	return outcome
 }
 
-// returnsOutcome is whether a value of this type is a function that returns what a request came back as: each of its
-// signatures does, and so does each member of a union, undefined and null set aside.
-func (types *transportOutcomeTypes) returnsOutcome(valueType *checker.Type) bool {
-	if valueType == nil {
-		return false
-	}
-	return everyPresentPart(valueType, func(part *checker.Type) bool {
-		signatures := type_checking.GetCallSignatures(types.typeChecker, part)
-		for _, signature := range signatures {
-			if !types.isOutcome(types.typeChecker.GetReturnTypeOfSignature(signature)) {
-				return false
-			}
-		}
-		return len(signatures) > 0
-	})
-}
-
 // readOutcome is isOutcome for a type not asked about yet.
 func (types *transportOutcomeTypes) readOutcome(valueType *checker.Type) bool {
 	flags := valueType.Flags()
 	switch {
 	case flags&checker.TypeFlagsUnion != 0:
-		return everyPresentPart(valueType, types.isOutcome)
+		return types.isEveryMemberOutcome(valueType)
 	case flags&checker.TypeFlagsIntersection != 0:
 		return type_checking.Some(valueType.Types(), types.isOutcome)
 	case flags&checker.TypeFlagsInstantiable != 0:
@@ -126,15 +109,15 @@ func (types *transportOutcomeTypes) isDeclaredOutcome(symbol *ast.Symbol) bool {
 	return false
 }
 
-// everyPresentPart is whether holds is true of every member of a union, undefined and null set aside, or of a type that
-// is no union, and false where nothing is left once they are.
-func everyPresentPart(valueType *checker.Type, holds func(part *checker.Type) bool) bool {
+// isEveryMemberOutcome is whether every member of a union is an outcome, undefined and null set aside, and false where
+// nothing is left once they are.
+func (types *transportOutcomeTypes) isEveryMemberOutcome(union *checker.Type) bool {
 	present := false
-	for part := range type_checking.UnionTypePartsSequence(valueType) {
-		if part.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0 {
+	for _, member := range union.Types() {
+		if member.Flags()&(checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0 {
 			continue
 		}
-		if !holds(part) {
+		if !types.isOutcome(member) {
 			return false
 		}
 		present = true

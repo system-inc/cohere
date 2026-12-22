@@ -34,12 +34,10 @@ func answerNameFixture(source string) map[string]string {
 		"tsconfig.json": answerNameConfiguration,
 		"node_modules/call-kit/index.d.ts": `export interface CallOptionsInterface {
     lastAnswer?: Response;
-    onAnswer?: () => Response;
 }
 export declare function call(url: string, options?: CallOptionsInterface): void;
 export interface CallerInterface {
     answered: Response;
-    answer(): Response;
 }
 `,
 		"outcomes.ts": answerNameOutcomes,
@@ -282,62 +280,50 @@ export declare const nestedAnswer: NestedAnswerType;`,
 	})
 }
 
-// A function is judged by what it returns, once, wherever a function is declared or held.
-func TestConsistencyNoAnswerInOutcomeNameJudgesAFunctionByWhatItReturns(test *testing.T) {
+// A function says what it does, so one whose outcome comes back keeps its name, however it is declared or held, and
+// what it takes is judged as any parameter is.
+func TestConsistencyNoAnswerInOutcomeNameLeavesFunctions(test *testing.T) {
 	test.Parallel()
 	runAnswerNameCases(test, []answerNameCase{
 		{
-			name: "a function, a method, a method of a type and one a name holds",
-			source: `import { serve, submitForm, type ServerResponseInterface } from './outcomes';
-export function answerFrom(path: string): ServerResponseInterface { return serve(path); }
-export async function sendAnswer(text: string) { return submitForm(text); }
+			name: "a function that answers a form's question by a request",
+			source: `import { submitForm } from './outcomes';
+export function answerWith(time: string) { return submitForm(time); }
+export async function answered(code: string) { return submitForm(code); }`,
+			want: []string{},
+		},
+		{
+			name: "a method, of a class, a type and a literal, and an overload",
+			source: `import { serve, type ServerResponseInterface } from './outcomes';
 export class Server { answer(path: string): ServerResponseInterface { return serve(path); } }
 export interface ServerInterface {
     answer(path: string): ServerResponseInterface;
-    onAnswer?: () => ServerResponseInterface;
+    answer(path: number): Response;
 }
-export const answerLater = async (path: string) => serve(path);
-export const table = { answerNow() { return serve('/'); }, ['answerThen']() { return serve('/'); } };
-export const held = function answerAgain(): Response { return new Response(); };`,
-			want: []string{
-				"functionNamedAnswer answerFrom",
-				"functionNamedAnswer sendAnswer",
-				"functionNamedAnswer answer",
-				"functionNamedAnswer answer",
-				"functionNamedAnswer onAnswer",
-				"functionNamedAnswer answerLater",
-				"functionNamedAnswer answerNow",
-				"functionNamedAnswer 'answerThen'",
-				"functionNamedAnswer answerAgain",
-			},
-		},
-		{
-			name: "a function that takes an outcome is judged by its own type",
-			source: `import type { ServerResponseInterface } from './outcomes';
-export function onAnswer(response: ServerResponseInterface): void { void response; }
-export interface CallInterface { answered: (response: ServerResponseInterface) => void }
-export const answerText = (response: ServerResponseInterface): string => String(response.status);`,
+export const table = { answerNow() { return serve('/'); }, ['answerThen']() { return serve('/'); } };`,
 			want: []string{},
 		},
 		{
-			name: "overloads once, each returning an outcome",
+			name: "a name that holds a function, and a list of them",
 			source: `import { serve, type ServerResponseInterface } from './outcomes';
-export function answerFor(path: string): ServerResponseInterface;
-export function answerFor(path: number): ServerResponseInterface;
-export function answerFor(path: string | number): ServerResponseInterface { return serve(String(path)); }
-export interface ServerInterface { answer(path: string): ServerResponseInterface; answer(path: number): Response }`,
-			want: []string{"functionNamedAnswer answerFor", "functionNamedAnswer answer"},
-		},
-		{
-			name: "one overload, or one member of a union, that returns anything else",
-			source: `import type { ServerResponseInterface } from './outcomes';
-export interface ServerInterface {
-    answer(path: string): ServerResponseInterface;
-    answer(path: number): string;
-    answerWith: (() => ServerResponseInterface) | (() => string);
-    answerOr: (() => ServerResponseInterface) | string;
+export interface CallInterface { onAnswer?: () => ServerResponseInterface }
+export const answer = () => serve('/');
+export const answerLater = async (path: string) => serve(path);
+export const held = function answerAgain(): Response { return new Response(); };
+export function first(answers: (() => Response)[], answerOf: () => Response): Response {
+    const firstAnswer = answers[0];
+    return firstAnswer ? firstAnswer() : answerOf();
 }`,
 			want: []string{},
+		},
+		{
+			name: "a function's parameter that holds an outcome is judged, whatever the function is named",
+			source: `import type { ServerResponseInterface } from './outcomes';
+export function responseFromAnswer(answer: ServerResponseInterface): Response {
+    return new Response(null, { status: answer.status });
+}
+export function onAnswer(response: ServerResponseInterface): void { void response; }`,
+			want: []string{"valueNamedAnswer answer"},
 		},
 	})
 }
@@ -402,62 +388,40 @@ func TestConsistencyNoAnswerInOutcomeNameLeavesNamesDeclaredElsewhere(test *test
 		{
 			name: "a library's options passed, and its members implemented",
 			source: `import { call, type CallerInterface } from 'call-kit';
-call('/', { lastAnswer: new Response(), onAnswer: () => new Response() });
-call('/', { onAnswer() { return new Response(); } });
-export class Caller implements CallerInterface {
-    answered = new Response();
-    answer(): Response { return this.answered; }
-}`,
+call('/', { lastAnswer: new Response() });
+export class Caller implements CallerInterface { answered = new Response(); }`,
 			want: []string{},
 		},
 		{
 			name: "an External type's members, and its keys",
-			source: `export interface CallExternalInterface { answer: Response; answered(): Response }
-export const call: CallExternalInterface = { answer: new Response(), answered() { return new Response(); } };`,
+			source: `export interface CallExternalInterface { answer: Response }
+export const call: CallExternalInterface = { answer: new Response() };`,
 			want: []string{},
 		},
 		{
 			name: "a member of ours is judged at its declaration, once",
 			source: `import { serve, type ServerResponseInterface } from './outcomes';
-export interface CallInterface { lastAnswer: ServerResponseInterface; answer(): ServerResponseInterface }
-export interface WideCallInterface extends CallInterface { answer(): ServerResponseInterface }
-export class Call implements CallInterface {
-    lastAnswer = serve('/');
-    answer(): ServerResponseInterface { return this.lastAnswer; }
-}
-export const call: CallInterface = { lastAnswer: serve('/'), answer() { return serve('/'); } };
+export interface CallInterface { lastAnswer: ServerResponseInterface }
+export interface WideCallInterface extends CallInterface { lastAnswer: ServerResponseInterface }
+export class Call implements CallInterface { lastAnswer = serve('/'); }
+export const call: CallInterface = { lastAnswer: serve('/') };
 export function read({ lastAnswer }: CallInterface): number { return lastAnswer.status; }`,
-			want: []string{"valueNamedAnswer lastAnswer", "functionNamedAnswer answer"},
+			want: []string{"valueNamedAnswer lastAnswer"},
 		},
 		{
-			name: "a static method is no repeat of an instance's",
-			source: `import { serve, type ServerResponseInterface } from './outcomes';
-export interface CallInterface { answer(): ServerResponseInterface }
-export class Call implements CallInterface {
-    answer(): ServerResponseInterface { return serve('/'); }
-    static answer(): ServerResponseInterface { return serve('/'); }
-}`,
-			want: []string{"functionNamedAnswer answer", "functionNamedAnswer answer"},
-		},
-		{
-			name: "a mapped type's keys are its own, a method's among them",
+			name: "a mapped type's keys are its own",
 			source: `import { serve, type ServerResponseInterface } from './outcomes';
 type StepType = 'firstAnswer' | 'lastAnswer';
 export const responses: { [Step in StepType]: ServerResponseInterface } = {
     firstAnswer: serve('/'),
     lastAnswer: serve('/'),
-};
-export const makers: { [Step in StepType]: () => ServerResponseInterface } = {
-    firstAnswer() { return serve('/'); },
-    lastAnswer: () => serve('/'),
 };`,
 			want: []string{},
 		},
 		{
-			name: "a Record's keys name entries, a method's among them",
+			name: "a Record's keys name entries",
 			source: `import { serve, type ServerResponseInterface } from './outcomes';
-export const byQuestion: Record<string, ServerResponseInterface> = { firstAnswer: serve('/') };
-export const makers: Record<string, () => ServerResponseInterface> = { firstAnswer() { return serve('/'); } };`,
+export const byQuestion: Record<string, ServerResponseInterface> = { firstAnswer: serve('/') };`,
 			want: []string{},
 		},
 	})
@@ -482,17 +446,13 @@ export async function read(sentAnswer: SentInterface): Promise<boolean> {
 	}
 }
 
-// Each message names the name and offers both words, and offers no edit, since which word fits is the author's to say.
+// The message names the name and offers both words, and offers no edit, since which word fits is the author's to say.
 func TestConsistencyNoAnswerInOutcomeNameOffersBothWords(test *testing.T) {
 	test.Parallel()
 	result, _ := answerNameReports(test, `import { serve } from './outcomes';
-export const answered = serve('/');
-export const answerLater = () => serve('/');`)
+export const answered = serve('/');`)
 	want := []string{
 		`"answered" holds what a request came back as, and a request is responded to, not answered. Name it ` +
-			`with "response" for what the other side sent back, or "outcome" for how the request ended. A form, ` +
-			`a ticket or a prompt is what has an answer.`,
-		`"answerLater" returns what a request came back as, and a request is responded to, not answered. Name it ` +
 			`with "response" for what the other side sent back, or "outcome" for how the request ended. A form, ` +
 			`a ticket or a prompt is what has an answer.`,
 	}

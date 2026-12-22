@@ -5,9 +5,6 @@
     "messages": {
         "valueNamedAnswer": {
             "text": "\"{{name}}\" holds what a request came back as, and a request is responded to, not answered. Name it with \"response\" for what the other side sent back, or \"outcome\" for how the request ended. A form, a ticket or a prompt is what has an answer."
-        },
-        "functionNamedAnswer": {
-            "text": "\"{{name}}\" returns what a request came back as, and a request is responded to, not answered. Name it with \"response\" for what the other side sent back, or \"outcome\" for how the request ended. A form, a ticket or a prompt is what has an answer."
         }
     }
 }

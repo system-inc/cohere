@@ -12,12 +12,9 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's two messages, one for a name that holds an outcome and one for a function that returns one, whose wording
-// lives in `policy/messages/typescript/consistency-no-answer-in-outcome-name.json`.
-var (
-	answerNameValueText    = policy.MessageOf("nexus/consistency-no-answer-in-outcome-name", "valueNamedAnswer")
-	answerNameFunctionText = policy.MessageOf("nexus/consistency-no-answer-in-outcome-name", "functionNamedAnswer")
-)
+// answerNameText is the rule's one message, whose wording lives in
+// `policy/messages/typescript/consistency-no-answer-in-outcome-name.json`.
+var answerNameText = policy.MessageOf("nexus/consistency-no-answer-in-outcome-name", "valueNamedAnswer")
 
 // answerNameWords are the forms of the word the rule judges, each a whole word of a name, so `unanswered` is none.
 var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered": true, "answering": true}
@@ -28,22 +25,23 @@ var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered
 //	valid:   const response = await order.request()
 //	valid:   const answer = sent.value                    (a success's output, a form's answer)
 //	valid:   interface TicketInterface { answer: string }
-//	valid:   function onAnswer(outcome: ApiOutcomeType): void
+//	valid:   function answerWith(time: string): Promise<ApiOutcomeType>    (a function says what it does)
 //	invalid: const answer = await order.request()
 //	invalid: const answered = await fetch(url)
 //	invalid: outcomes.every((answer) => answer.outcome === 'Success')
 //	invalid: interface CallInterface { lastAnswer?: HttpServerResponseInterface }
-//	invalid: function answerFrom(body: string): Response
 //
 // The word alone can't say which meaning a name has, so the type decides (transportOutcomeTypes): the value's type
 // carries Nexus's TransportOutcomeInterface, or is the platform's Response. A union that is an outcome only in some of
 // its members is neither, and what an outcome holds, `sent.value`, is not marked, so it is named for what it is.
 //
-// What is judged is a declaration of our own: a variable, a parameter, a renaming or array binding, a property, a
-// private field, an accessor, a key of an object literal, and a function or a method. A name whose type is a function
-// is judged by what that function returns, and never by what it takes, so a callback handed an outcome is judged by its
-// own name's type. A function with overloads is judged once, at its first declaration in the file. A destructured
-// `{ answer }` takes the member's name, which is judged where the member is declared.
+// What is judged is a declaration of our own that holds a value: a variable, a parameter, a renaming or array binding,
+// a property, a private field, an accessor and a key of an object literal. A destructured `{ answer }` takes the
+// member's name, which is judged where the member is declared.
+//
+// A function is not judged, nor a method, nor a name that holds one. A value's name says what it is, so its type can
+// check the word, but a function's name says what it does: `answerWith(time)` answers a form's question, though a
+// request's outcome comes back, and its return type can't tell that from a server answering a request.
 //
 // Whose a name is, it never decides itself: it asks the judgment the boolean and word rules ask
 // (declared_name_ownership.go), so a member a library or lib declares, one an External type declares, and a key or a
@@ -72,29 +70,23 @@ var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 		judge := func(node *ast.Node) {
 			// Cheapest first: nearly every name stops at its words, so most declarations cost the checker nothing.
 			name := declaredNameText(node)
-			if !saysAnswer(name) || !(declaresHeldValue(node) || declaresFunction(node)) {
+			if !saysAnswer(name) || !declaresHeldValue(node) {
 				return
 			}
 			// A quoted key no identifier could spell, `'x-answer'`, names something outside the language.
 			if node.Kind == ast.KindStringLiteral && !scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
 				return
 			}
-			if _, declared := ownership.declares(node, name); !declared {
+			if _, declared := ownership.declares(node, name); !declared ||
+				!outcomeTypes.isOutcome(declaredNameType(ruleContext, node)) {
 				return
-			}
-			text := answerNameValueText
-			if nameType := declaredNameType(ruleContext, node); !outcomeTypes.isOutcome(nameType) {
-				if !outcomeTypes.returnsOutcome(nameType) {
-					return
-				}
-				text = answerNameFunctionText
 			}
 			if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) {
 				return
 			}
 			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
-				Id:          text.Id,
-				Description: text.Render(map[string]string{"name": name}),
+				Id:          answerNameText.Id,
+				Description: answerNameText.Render(map[string]string{"name": name}),
 			})
 		}
 		return declaredNameListeners(judge)
@@ -123,31 +115,6 @@ func saysAnswer(name string) bool {
 	for _, word := range file_name_words.WordsOf(name) {
 		if answerNameWords[strings.ToLower(word)] {
 			return true
-		}
-	}
-	return false
-}
-
-// declaresFunction reports whether node is the name of a function or a method, the first of its declarations in this
-// file where it has overloads, so each is judged once.
-func declaresFunction(node *ast.Node) bool {
-	declaration := node.Parent
-	if declaration.Kind == ast.KindComputedPropertyName {
-		declaration = declaration.Parent
-	}
-	switch declaration.Kind {
-	case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindMethodDeclaration, ast.KindMethodSignature:
-	default:
-		return false
-	}
-	symbol := declaration.Symbol()
-	if symbol == nil {
-		return false
-	}
-	sourceFile := ast.GetSourceFileOfNode(declaration)
-	for _, other := range symbol.Declarations() {
-		if ast.IsFunctionLike(other) && ast.GetSourceFileOfNode(other) == sourceFile {
-			return other == declaration
 		}
 	}
 	return false

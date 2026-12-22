@@ -48,13 +48,8 @@ func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
 		member = member.Parent
 	}
 	switch member.Kind {
-	case ast.KindPropertySignature, ast.KindMethodSignature:
+	case ast.KindPropertySignature:
 		return redeclaresInheritedMember(ruleContext, member.Parent, node, false)
-	case ast.KindMethodDeclaration:
-		if member.Parent.Kind == ast.KindObjectLiteralExpression {
-			return keyFollowsContextualType(ruleContext, member, node)
-		}
-		return redeclaresInheritedMember(ruleContext, member.Parent, node, ast.IsStatic(member))
 	case ast.KindSetAccessor:
 		if symbol := member.Symbol(); symbol != nil {
 			for _, declaration := range symbol.Declarations() {
@@ -101,8 +96,7 @@ func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *
 // spelling, since a spelling is ours wherever we write it.
 func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
 	member := node.Parent
-	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment &&
-		(member.Kind != ast.KindMethodDeclaration || member.Parent.Kind != ast.KindObjectLiteralExpression) {
+	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
 		return false
 	}
 	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
