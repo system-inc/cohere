@@ -301,7 +301,7 @@ project for each rule and message:
 
 Under `--json` every finding, a TypeScript one included, ends in `suggestions`, `[]` for none:
 
-```json
+```
 "suggestions": [{ "message": "Remove self-assignment", "edits": [{ "start": 75, "end": 88, "text": "" }] }]
 ```
 
