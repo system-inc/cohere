@@ -13,37 +13,8 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
-	"github.com/system-inc/cohere/internal/testing/temporary_links"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
-
-// reportedInput is one input a Go verdict depends on that only the reader that asked for it knows of (#954wsqn): the
-// census, in another repository or behind a link.
-type reportedInput struct {
-	name string
-
-	// files is every file of the scenario, by its path below the directory holding the root, and root the directory
-	// cohere runs in, below it too.
-	files map[string]string
-	root  string
-
-	// prepare, when there is one, shapes the tree further before its first run, an index among it.
-	prepare func(fixture *goReplayFixture)
-
-	// links are symbolic links, each by its path to the path it leads to, both below the directory holding the root.
-	links map[string]string
-
-	// change makes the one edit, moving no directory's time the run listed but where its row says so.
-	change func(fixture *goReplayFixture)
-
-	// finding is what a cold run says after the change and not before it.
-	finding string
-}
-
-// reportedInputGoMod is the go.mod of a module of its own that requires nothing.
-func reportedInputGoMod(path string) string {
-	return "module " + path + "\n\ngo 1.27\n"
-}
 
 // reportedInputPrintf is how the rule goReplayFinding breaks names itself, in every file goReplaySource makes.
 const reportedInputPrintf = "[cohere-go/printf"
@@ -57,15 +28,15 @@ func reportedInputClean(name string) string {
 // file holding a finding. A run judges that file unless a's own repository ignores it.
 func reportedInputClones(more map[string]string) map[string]string {
 	files := map[string]string{
-		"dev/go.work":     "go 1.27\n\nuse (\n\t./a\n\t./b\n)\n",
-		"dev/Cohere.ts":   settings_fixture.CohereTypeScript(goReplaySettings),
-		"dev/a/.git/HEAD": "ref: refs/heads/main\n",
-		"dev/a/go.mod":    reportedInputGoMod("example.com/a"),
-		"dev/a/a.go":      reportedInputClean("a"),
-		"dev/a/made.go":   goReplaySource("a", "Made"),
-		"dev/b/.git/HEAD": "ref: refs/heads/main\n",
-		"dev/b/go.mod":    reportedInputGoMod("example.com/b"),
-		"dev/b/b.go":      reportedInputClean("b"),
+		"root/go.work":     "go 1.27\n\nuse (\n\t./a\n\t./b\n)\n",
+		"root/Cohere.ts":   settings_fixture.CohereTypeScript(goReplaySettings),
+		"root/a/.git/HEAD": "ref: refs/heads/main\n",
+		"root/a/go.mod":    unnamedInputGoMod("example.com/a"),
+		"root/a/a.go":      reportedInputClean("a"),
+		"root/a/made.go":   goReplaySource("a", "Made"),
+		"root/b/.git/HEAD": "ref: refs/heads/main\n",
+		"root/b/go.mod":    unnamedInputGoMod("example.com/b"),
+		"root/b/b.go":      reportedInputClean("b"),
 	}
 	maps.Copy(files, more)
 	return files
@@ -102,14 +73,14 @@ func reportedInputWriteIndex(
 	}
 }
 
-// reportedInputs are one edit to each such input.
-var reportedInputs = []reportedInput{
+// reportedInputs are one edit to each input only the reader that asked for it knows of (#954wsqn): the census, in
+// another repository or behind a link.
+var reportedInputs = []unnamedInput{
 	// The census judges each module by the ignore files of the repository its real directory is in, so another
 	// repository's `.gitignore`, `info/exclude` and index decide which files of a used module are ours.
 	{
 		name:  "a line removed from the .gitignore of a clone a go.work uses",
-		files: reportedInputClones(map[string]string{"dev/a/.gitignore": "made.go\n"}),
-		root:  "dev",
+		files: reportedInputClones(map[string]string{"root/a/.gitignore": "made.go\n"}),
 		change: func(fixture *goReplayFixture) {
 			fixture.write("a/.gitignore", "\n")
 		},
@@ -117,8 +88,7 @@ var reportedInputs = []reportedInput{
 	},
 	{
 		name:  "a line removed from the exclude file of a clone a go.work uses",
-		files: reportedInputClones(map[string]string{"dev/a/.git/info/exclude": "made.go\n"}),
-		root:  "dev",
+		files: reportedInputClones(map[string]string{"root/a/.git/info/exclude": "made.go\n"}),
 		change: func(fixture *goReplayFixture) {
 			fixture.write("a/.git/info/exclude", "\n")
 		},
@@ -126,8 +96,7 @@ var reportedInputs = []reportedInput{
 	},
 	{
 		name:  "an ignored file staged in a clone a go.work uses",
-		files: reportedInputClones(map[string]string{"dev/a/.gitignore": "made.go\n"}),
-		root:  "dev",
+		files: reportedInputClones(map[string]string{"root/a/.gitignore": "made.go\n"}),
 		change: func(fixture *goReplayFixture) {
 			reportedInputStage(fixture, "a", "a.go", "go.mod", "made.go")
 		},
@@ -138,20 +107,19 @@ var reportedInputs = []reportedInput{
 	{
 		name: "an ignored file staged in the second module of a clone a go.work uses",
 		files: map[string]string{
-			"dev/go.work":              "go 1.27\n\nuse (\n\t./clone/first\n\t./clone/second\n)\n",
-			"dev/Cohere.ts":            settings_fixture.CohereTypeScript(goReplaySettings),
-			"dev/clone/.git/HEAD":      "ref: refs/heads/main\n",
-			"dev/clone/.gitignore":     "made.go\n",
-			"dev/clone/first/go.mod":   reportedInputGoMod("example.com/first"),
-			"dev/clone/first/a.go":     reportedInputClean("first"),
-			"dev/clone/second/go.mod":  reportedInputGoMod("example.com/second"),
-			"dev/clone/second/b.go":    reportedInputClean("second"),
-			"dev/clone/second/made.go": goReplaySource("second", "Made"),
+			"root/go.work":              "go 1.27\n\nuse (\n\t./clone/first\n\t./clone/second\n)\n",
+			"root/Cohere.ts":            settings_fixture.CohereTypeScript(goReplaySettings),
+			"root/clone/.git/HEAD":      "ref: refs/heads/main\n",
+			"root/clone/.gitignore":     "made.go\n",
+			"root/clone/first/go.mod":   unnamedInputGoMod("example.com/first"),
+			"root/clone/first/a.go":     reportedInputClean("first"),
+			"root/clone/second/go.mod":  unnamedInputGoMod("example.com/second"),
+			"root/clone/second/b.go":    reportedInputClean("second"),
+			"root/clone/second/made.go": goReplaySource("second", "Made"),
 		},
 		prepare: func(fixture *goReplayFixture) {
 			reportedInputStage(fixture, "clone", "first/a.go", "second/b.go")
 		},
-		root: "dev",
 		change: func(fixture *goReplayFixture) {
 			reportedInputStage(fixture, "clone", "first/a.go", "second/b.go", "second/made.go")
 		},
@@ -162,20 +130,19 @@ var reportedInputs = []reportedInput{
 	{
 		name: "an ignored file staged in an index two copies of a worktree share",
 		files: map[string]string{
-			"dev/go.work":           "go 1.27\n\nuse (\n\t./first\n\t./second\n)\n",
-			"dev/Cohere.ts":         settings_fixture.CohereTypeScript(goReplaySettings),
-			"shared/HEAD":           "ref: refs/heads/main\n",
-			"dev/first/.git":        "gitdir: ../../shared\n",
-			"dev/first/.gitignore":  "made.go\n",
-			"dev/first/go.mod":      reportedInputGoMod("example.com/first"),
-			"dev/first/a.go":        reportedInputClean("first"),
-			"dev/first/made.go":     goReplaySource("first", "Made"),
-			"dev/second/.git":       "gitdir: ../../shared\n",
-			"dev/second/.gitignore": "made.go\n",
-			"dev/second/go.mod":     reportedInputGoMod("example.com/second"),
-			"dev/second/a.go":       reportedInputClean("second"),
+			"root/go.work":           "go 1.27\n\nuse (\n\t./first\n\t./second\n)\n",
+			"root/Cohere.ts":         settings_fixture.CohereTypeScript(goReplaySettings),
+			"shared/HEAD":            "ref: refs/heads/main\n",
+			"root/first/.git":        "gitdir: ../../shared\n",
+			"root/first/.gitignore":  "made.go\n",
+			"root/first/go.mod":      unnamedInputGoMod("example.com/first"),
+			"root/first/a.go":        reportedInputClean("first"),
+			"root/first/made.go":     goReplaySource("first", "Made"),
+			"root/second/.git":       "gitdir: ../../shared\n",
+			"root/second/.gitignore": "made.go\n",
+			"root/second/go.mod":     unnamedInputGoMod("example.com/second"),
+			"root/second/a.go":       reportedInputClean("second"),
 		},
-		root: "dev",
 		prepare: func(fixture *goReplayFixture) {
 			reportedInputWriteIndex(fixture, filepath.Join(fixture.parent, "shared"),
 				filepath.Join(fixture.root, "first"), []string{"a.go"})
@@ -191,14 +158,13 @@ var reportedInputs = []reportedInput{
 	{
 		name: "a submodule holding a used module made part of the repository",
 		files: map[string]string{
-			"dev/go.work":             "go 1.27\n\nuse (\n\t./module\n\t./library/used\n)\n",
-			"dev/Cohere.ts":           settings_fixture.CohereTypeScript(goReplaySettings),
-			"dev/module/go.mod":       reportedInputGoMod("example.com/module"),
-			"dev/module/a.go":         reportedInputClean("module"),
-			"dev/library/used/go.mod": reportedInputGoMod("example.com/used"),
-			"dev/library/used/b.go":   goReplaySource("used", "Used"),
+			"root/go.work":             "go 1.27\n\nuse (\n\t./module\n\t./library/used\n)\n",
+			"root/Cohere.ts":           settings_fixture.CohereTypeScript(goReplaySettings),
+			"root/module/go.mod":       unnamedInputGoMod("example.com/module"),
+			"root/module/a.go":         reportedInputClean("module"),
+			"root/library/used/go.mod": unnamedInputGoMod("example.com/used"),
+			"root/library/used/b.go":   goReplaySource("used", "Used"),
 		},
-		root: "dev",
 		prepare: func(fixture *goReplayFixture) {
 			// Whole enough for git, which lists a go.work root's index itself.
 			if writeError := written_repository.Write(fixture.root); writeError != nil {
@@ -219,15 +185,14 @@ var reportedInputs = []reportedInput{
 	{
 		name: "a clone holding a used module that is a repository no longer",
 		files: map[string]string{
-			"dev/go.work":                 "go 1.27\n\nuse ./clone/module\n",
-			"dev/Cohere.ts":               settings_fixture.CohereTypeScript(goReplaySettings),
-			"dev/clone/.git/HEAD":         "ref: refs/heads/main\n",
-			"dev/clone/module/.gitignore": "made.go\n",
-			"dev/clone/module/go.mod":     reportedInputGoMod("example.com/module"),
-			"dev/clone/module/a.go":       reportedInputClean("module"),
-			"dev/clone/module/made.go":    goReplaySource("module", "Made"),
+			"root/go.work":                 "go 1.27\n\nuse ./clone/module\n",
+			"root/Cohere.ts":               settings_fixture.CohereTypeScript(goReplaySettings),
+			"root/clone/.git/HEAD":         "ref: refs/heads/main\n",
+			"root/clone/module/.gitignore": "made.go\n",
+			"root/clone/module/go.mod":     unnamedInputGoMod("example.com/module"),
+			"root/clone/module/a.go":       reportedInputClean("module"),
+			"root/clone/module/made.go":    goReplaySource("module", "Made"),
 		},
-		root: "dev",
 		change: func(fixture *goReplayFixture) {
 			clone := filepath.Join(fixture.root, "clone")
 			if renameError := os.Rename(filepath.Join(clone, ".git"), filepath.Join(clone, "git")); renameError != nil {
@@ -241,62 +206,17 @@ var reportedInputs = []reportedInput{
 	{
 		name: "a package added in a module a go.work uses through a link",
 		files: map[string]string{
-			"dev/go.work":            "go 1.27\n\nuse ./linked\n",
-			"dev/Cohere.ts":          settings_fixture.CohereTypeScript(goReplaySettings),
-			"elsewhere/go.mod":       reportedInputGoMod("example.com/linked"),
+			"root/go.work":           "go 1.27\n\nuse ./linked\n",
+			"root/Cohere.ts":         settings_fixture.CohereTypeScript(goReplaySettings),
+			"elsewhere/go.mod":       unnamedInputGoMod("example.com/linked"),
 			"elsewhere/group/a/a.go": reportedInputClean("a"),
 		},
-		root:  "dev",
-		links: map[string]string{"dev/linked": "elsewhere"},
+		links: map[string]string{"root/linked": "elsewhere"},
 		change: func(fixture *goReplayFixture) {
 			fixture.write("linked/group/b/b.go", goReplaySource("b", "Added"))
 		},
 		finding: reportedInputPrintf,
 	},
-}
-
-// An input outside the root's own repository and the modules its load listed is still an input: a module that replays
-// is edited in that input alone, and the next run says what a cold run says. Each scenario is held to its own claim
-// first, on runs that keep nothing: the cold run says nothing of its finding before the edit and says it after, so a
-// warm run without it is a stale clean and never a fixture that lost its finding.
-func TestAnInputOutsideTheRootsRepositoryAndModulesIsNoticed(test *testing.T) {
-	test.Parallel()
-	for _, scenario := range reportedInputs {
-		test.Run(scenario.name, func(test *testing.T) {
-			test.Parallel()
-			parent := resolvedTemporaryDirectory(test)
-			writeTree(test, parent, scenario.files)
-			for link, target := range scenario.links {
-				temporary_links.Make(test, filepath.Join(parent, target), filepath.Join(parent, link))
-			}
-			fixture := &goReplayFixture{test: test, children: buildCohere(test), parent: parent,
-				root:        filepath.Join(parent, scenario.root),
-				environment: []string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")}}
-			if scenario.prepare != nil {
-				scenario.prepare(fixture)
-			}
-			requireStaleInputNoticed(fixture, func(fixture *goReplayFixture) {
-				arguments := []string{"--no-fix", "--verbose", "--host-build-only"}
-				before := fixture.run(false, arguments...)
-				if before.exitCode != 0 || strings.Contains(before.stdout, scenario.finding) {
-					test.Fatalf("want a clean cold run before the change, got exit %d:\n%s%s", before.exitCode,
-						before.stdout, before.stderr)
-				}
-				scenario.change(fixture)
-				after := fixture.run(false, arguments...)
-				if after.exitCode == 0 || !strings.Contains(after.stdout, scenario.finding) {
-					test.Fatalf("the edit proves nothing: want %q in a cold run after it, got exit %d:\n%s%s",
-						scenario.finding, after.exitCode, after.stdout, after.stderr)
-				}
-				for line := range strings.Lines(after.stdout) {
-					if strings.Contains(line, scenario.finding) {
-						test.Logf("a cold run after the change says %s", line)
-						break
-					}
-				}
-			})
-		})
-	}
 }
 
 // After the rules, a run looks for the generator a generated file's header names, as a main package on the disk, and
@@ -329,14 +249,14 @@ func requireNestedGeneratorNoticed(test *testing.T, generated string, arguments 
 	test.Helper()
 	parent := resolvedTemporaryDirectory(test)
 	fixture := &goReplayFixture{test: test, children: buildCohere(test), parent: parent,
-		root:        filepath.Join(parent, "dev"),
+		root:        filepath.Join(parent, "root"),
 		environment: []string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")}}
 	writeTree(test, fixture.root, map[string]string{
-		"go.mod":       reportedInputGoMod("example.com/module"),
+		"go.mod":       unnamedInputGoMod("example.com/module"),
 		"Cohere.ts":    settings_fixture.CohereTypeScript(goReplaySettings),
 		"module.go":    reportedInputClean("module"),
 		generated:      reportedInputGenerated,
-		"tools/go.mod": reportedInputGoMod("example.com/tools"),
+		"tools/go.mod": unnamedInputGoMod("example.com/tools"),
 		"tools/make_table/table.go": "// Package make_table writes the table.\npackage make_table\n\n" +
 			"// Table is the table.\nfunc Table() string {\n\treturn \"table\"\n}\n",
 	})
