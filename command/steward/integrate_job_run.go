@@ -376,9 +376,10 @@ type integrateJobRun struct {
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
 	verdictProgram string
-	// verdictCounts are the tests' test-result cache gets by where they were answered, read after the tests when the
-	// verdicts line says them (sayVerdicts), and nil when it says them unread or there was no snapshot to count.
-	verdictCounts *gotest.VerdictCounts
+	// verdictCounts are the tests' test-result cache gets by where they were answered and what the snapshot's saved,
+	// read after the tests when the verdicts line says them (sayVerdicts), and nil when it says them unread or there
+	// was no snapshot to count.
+	verdictCounts *jobVerdictCounts
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
 	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, each check by

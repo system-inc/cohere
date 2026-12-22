@@ -369,14 +369,15 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 		(job.options.RunReason == report.RunReasonIntegrate || job.options.RunReason == report.RunReasonWarm)
 }
 
-// testsStep starts the checks that run beside the tests (startBesideChecks), then runs the tests on the box the checks
-// before them took, leaving the checks beside them unread (stopBeside) and giving the box back when they refuse, then
-// reports the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a refusal too when
-// the gets were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The
-// Counts are steward-go's, each column once by the name Loom's framed report reader reads
-// (gotest.CountVerdictsSnapshot, Local and Missed), since that reader leaves the whole group out when a name comes
-// twice. Beside them it counts each keyed whole tree reader's patterns taken on trust (writeUncontrolledCounts). Each
-// is written though an earlier one is refused, and a refused write fails the step, beside any refusal of the tests'.
+// testsStep starts the checks that run beside the tests (startBesideChecks), then runs the tests on the box the
+// checks before them took, leaving the checks beside them unread (stopBeside) and giving the box back when they
+// refuse, then reports the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a
+// refusal too when the gets were read, and none when the line said none: no snapshot program, no snapshot, or the
+// counts unread. The Counts are steward-go's, each column once by the name Loom's framed report reader reads
+// (gotest.CountVerdictsSnapshot, Local and Missed) and the seconds the snapshot saved (countVerdictsSavedSeconds),
+// since that reader leaves the whole group out when a name comes twice. Beside them it counts each keyed whole tree
+// reader's patterns taken on trust (writeUncontrolledCounts). Each is written though an earlier one is refused, and a
+// refused write fails the step, beside any refusal of the tests'.
 func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
