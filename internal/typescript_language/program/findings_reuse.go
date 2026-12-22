@@ -216,10 +216,12 @@ type cacheKeys struct {
 	// designReadsTypes is whether any of design reads types, so they replay only while typeFingerprint holds too.
 	designReadsTypes bool
 
-	// derived is the rules declaring rule.ProgramFingerprint, and derivedFingerprint their key (derivedKey),
-	// zero when one has no fingerprint this run.
-	derived            []string
-	derivedFingerprint [sha256.Size]byte
+	// derived is the rules declaring rule.ProgramFingerprint, and derivedFingerprints each one's key (derivedKeys),
+	// zero for one that has no fingerprint this run.
+	derived             []string
+	derivedFingerprints [][sha256.Size]byte
+	// derivedReadsTypes is whether each of derived reads types, so it replays only while typeFingerprint holds too.
+	derivedReadsTypes []bool
 }
 
 // lookup reports whether a file's pure rules can be replayed, and whether each keyed class can be too. All
@@ -265,9 +267,7 @@ func (reuse *FindingsReuse) lookup(
 		design: equalStrings(entry.DesignRules, keys.design) && (len(keys.design) == 0 ||
 			reuse.designFingerprint != [sha256.Size]byte{} && entry.DesignFingerprint == reuse.designFingerprint &&
 				(!keys.designReadsTypes || entry.TypeFingerprint == keys.typeFingerprint)),
-		derived: equalStrings(entry.DerivedRules, keys.derived) && (len(keys.derived) == 0 ||
-			keys.derivedFingerprint != [sha256.Size]byte{} && entry.DerivedFingerprint == keys.derivedFingerprint),
-	}
+	}.withDerived(entry, keys)
 }
 
 // withheldFits reports whether every finding an entry says a directive withheld names a rule the entry ran and a
@@ -299,12 +299,6 @@ func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelli
 		}
 	}
 	return true
-}
-
-// classHits is which of a file's classes replay: pure, the two type-aware ones, the design-system rules and the
-// derived ones. The others need pure.
-type classHits struct {
-	pure, typed, shaped, design, derived bool
 }
 
 // keep records entry for the next run, unless one of its findings' words names a path under the project root. An
@@ -366,7 +360,7 @@ func replayEntry(entry LintCacheEntry, hits classHits, sourceFile *ast.SourceFil
 		classIf(hits.typed, entry.TypedRules),
 		classIf(hits.shaped, entry.ShapedRules),
 		classIf(hits.design, entry.DesignRules),
-		classIf(hits.derived, entry.DerivedRules),
+		hits.derivedReplays,
 	} {
 		for _, name := range names {
 			replays[name] = true
@@ -401,7 +395,7 @@ func replayedAdamic(entry LintCacheEntry, hits classHits) *AdamicRecord {
 		classIf(hits.typed, entry.TypedRules),
 		classIf(hits.shaped, entry.ShapedRules),
 		classIf(hits.design, entry.DesignRules),
-		classIf(hits.derived, entry.DerivedRules),
+		hits.derivedReplays,
 	))
 }
 
@@ -490,22 +484,22 @@ func recordableEntry(
 		isCacheable[name] = true
 	}
 	entry := LintCacheEntry{
-		Path:               sourceFile.FileName().AsString(),
-		ContentHash:        keys.contentHash,
-		Settings:           keys.settings,
-		Rules:              keys.pure,
-		TypedRules:         keys.typed,
-		TypeFingerprint:    keys.typeFingerprint,
-		ShapedRules:        keys.shaped,
-		ShapeFingerprint:   keys.shapeFingerprint,
-		DesignRules:        keys.design,
-		DerivedRules:       keys.derived,
-		DerivedFingerprint: keys.derivedFingerprint,
-		VisitedNodes:       visited,
-		Notes:              notesOf(fileNotes, isCacheable),
-		Directives:         silenced.directives,
-		Withheld:           withheldBy(silenced.withheld, isCacheable),
-		Adamic:             adamicOf(fileAdamic, isCacheable),
+		Path:                sourceFile.FileName().AsString(),
+		ContentHash:         keys.contentHash,
+		Settings:            keys.settings,
+		Rules:               keys.pure,
+		TypedRules:          keys.typed,
+		TypeFingerprint:     keys.typeFingerprint,
+		ShapedRules:         keys.shaped,
+		ShapeFingerprint:    keys.shapeFingerprint,
+		DesignRules:         keys.design,
+		DerivedRules:        keys.derived,
+		DerivedFingerprints: keys.derivedFingerprints,
+		VisitedNodes:        visited,
+		Notes:               notesOf(fileNotes, isCacheable),
+		Directives:          silenced.directives,
+		Withheld:            withheldBy(silenced.withheld, isCacheable),
+		Adamic:              adamicOf(fileAdamic, isCacheable),
 	}
 	for _, name := range cacheable {
 		if fileListening[name] > 0 {
@@ -561,8 +555,9 @@ func withheldBy(withheld []LintCacheWithheld, names map[string]bool) []LintCache
 // refreshClasses is an entry whose pure part was replayed and one or more of whose keyed classes just ran
 // again: the old findings, listening and notes of every class that replayed, and the fresh ones of every class
 // that ran, under this run's fingerprints. Refused, like any recording, when a fresh finding carries a fix or a
-// suggestion, or a rule's pattern ran out of time on the file (patternTimedOut). Refused, the file has no entry
-// in the cache this run leaves, so the next run walks it whole.
+// suggestion, or a rule's pattern ran out of time on the file (patternTimedOut). Refused, the entry the walk
+// was served from stays (lookup), whose keys are those of the findings it holds, so the next run replays what
+// still holds of it and runs the rest again.
 //
 // A design-system class that ran takes a zero fingerprint, settled to this run's design system in Recorded.
 //
@@ -585,7 +580,7 @@ func refreshClasses(
 	for _, name := range append(
 		append(append(append([]string{}, classIf(!hits.typed, keys.typed)...), classIf(!hits.shaped, keys.shaped)...),
 			classIf(!hits.design, keys.design)...),
-		classIf(!hits.derived, keys.derived)...,
+		hits.derivedRan(keys.derived)...,
 	) {
 		ran[name] = true
 	}
@@ -596,27 +591,27 @@ func refreshClasses(
 	for _, name := range append(
 		append(append(append(append([]string{}, old.Rules...), classIf(hits.typed, old.TypedRules)...),
 			classIf(hits.shaped, old.ShapedRules)...), classIf(hits.design, old.DesignRules)...),
-		classIf(hits.derived, old.DerivedRules)...,
+		hits.derivedReplays...,
 	) {
 		kept[name] = true
 	}
 	refreshed := LintCacheEntry{
-		Path:               old.Path,
-		ContentHash:        old.ContentHash,
-		Settings:           old.Settings,
-		Rules:              old.Rules,
-		TypedRules:         keys.typed,
-		TypeFingerprint:    keys.typeFingerprint,
-		ShapedRules:        keys.shaped,
-		ShapeFingerprint:   keys.shapeFingerprint,
-		DesignRules:        keys.design,
-		DerivedRules:       keys.derived,
-		DerivedFingerprint: keys.derivedFingerprint,
-		VisitedNodes:       old.VisitedNodes,
-		Notes:              mergeNotes(notesOf(old.Notes, kept), notesOf(fileNotes, ran)),
-		Directives:         old.Directives,
-		Withheld:           append(withheldBy(old.Withheld, kept), withheldBy(silenced.withheld, ran)...),
-		Adamic:             mergeAdamic(adamicOf(old.Adamic, kept), adamicOf(fileAdamic, ran)),
+		Path:                old.Path,
+		ContentHash:         old.ContentHash,
+		Settings:            old.Settings,
+		Rules:               old.Rules,
+		TypedRules:          keys.typed,
+		TypeFingerprint:     keys.typeFingerprint,
+		ShapedRules:         keys.shaped,
+		ShapeFingerprint:    keys.shapeFingerprint,
+		DesignRules:         keys.design,
+		DerivedRules:        keys.derived,
+		DerivedFingerprints: keys.derivedFingerprints,
+		VisitedNodes:        old.VisitedNodes,
+		Notes:               mergeNotes(notesOf(old.Notes, kept), notesOf(fileNotes, ran)),
+		Directives:          old.Directives,
+		Withheld:            append(withheldBy(old.Withheld, kept), withheldBy(silenced.withheld, ran)...),
+		Adamic:              mergeAdamic(adamicOf(old.Adamic, kept), adamicOf(fileAdamic, ran)),
 	}
 	if hits.design {
 		refreshed.DesignFingerprint = old.DesignFingerprint

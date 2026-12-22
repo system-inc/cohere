@@ -1,7 +1,9 @@
 package program_test
 
 import (
+	"crypto/sha256"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,11 +40,15 @@ func sampleLintCache() *program.LintCache {
 				DesignRules:      []string{"better-tailwindcss/no-unknown-classes"},
 				// Not zero and not either other fingerprint, for the same reason.
 				DesignFingerprint: program.HashContent("the design system debugger; was checked under"),
-				DerivedRules:      []string{"structure/boundary-no-project-theme-value"},
-				// Not zero and not any other fingerprint, for the same reason.
-				DerivedFingerprint: program.HashContent("the derived debugger; was keyed on"),
-				Listening:          []string{"no-debugger", "no-empty", "await-thenable", "no-floating-promises"},
-				VisitedNodes:       5,
+				DerivedRules:      []string{"structure/boundary-no-project-theme-value", "nexus/correctness-no-date"},
+				// Not zero, not any other fingerprint and not each other, for the same reason, and two of them, so
+				// an encoder that kept one or swapped them could not match.
+				DerivedFingerprints: [][sha256.Size]byte{
+					program.HashContent("the derived debugger; was keyed on"),
+					program.HashContent("the second derived debugger; was keyed on"),
+				},
+				Listening:    []string{"no-debugger", "no-empty", "await-thenable", "no-floating-promises"},
+				VisitedNodes: 5,
 				// Two rules sharing a key and one rule with two, so an encoder that summed across either could
 				// not match.
 				Notes: program.RuleNotes{
@@ -197,12 +203,12 @@ func TestLintCacheRoundTripsEveryField(test *testing.T) {
 		if strings.Join(got.DerivedRules, ",") != strings.Join(want.DerivedRules, ",") {
 			test.Errorf("entry %d DerivedRules: %v against %v", index, got.DerivedRules, want.DerivedRules)
 		}
-		if got.DerivedFingerprint != want.DerivedFingerprint {
+		if !slices.Equal(got.DerivedFingerprints, want.DerivedFingerprints) {
 			test.Errorf(
-				"entry %d DerivedFingerprint: %x against %x",
+				"entry %d DerivedFingerprints: %x against %x",
 				index,
-				got.DerivedFingerprint,
-				want.DerivedFingerprint,
+				got.DerivedFingerprints,
+				want.DerivedFingerprints,
 			)
 		}
 		if got.DesignFingerprint != want.DesignFingerprint {
@@ -421,25 +427,25 @@ func TestLintCacheFindingHasNoUncheckedFields(test *testing.T) {
 func TestLintCacheEntryHasNoUncheckedFields(test *testing.T) {
 	test.Parallel()
 	compared := map[string]struct{}{
-		"Path":               {},
-		"ContentHash":        {},
-		"Settings":           {},
-		"Rules":              {},
-		"TypedRules":         {},
-		"TypeFingerprint":    {},
-		"Listening":          {},
-		"VisitedNodes":       {},
-		"Findings":           {},
-		"ShapedRules":        {},
-		"ShapeFingerprint":   {},
-		"DesignRules":        {},
-		"DesignFingerprint":  {},
-		"DerivedRules":       {},
-		"DerivedFingerprint": {},
-		"Notes":              {},
-		"Adamic":             {},
-		"Directives":         {},
-		"Withheld":           {},
+		"Path":                {},
+		"ContentHash":         {},
+		"Settings":            {},
+		"Rules":               {},
+		"TypedRules":          {},
+		"TypeFingerprint":     {},
+		"Listening":           {},
+		"VisitedNodes":        {},
+		"Findings":            {},
+		"ShapedRules":         {},
+		"ShapeFingerprint":    {},
+		"DesignRules":         {},
+		"DesignFingerprint":   {},
+		"DerivedRules":        {},
+		"DerivedFingerprints": {},
+		"Notes":               {},
+		"Adamic":              {},
+		"Directives":          {},
+		"Withheld":            {},
 	}
 	entryType := reflect.TypeOf(program.LintCacheEntry{})
 	for index := range entryType.NumField() {
