@@ -72,9 +72,9 @@ func TestAProgramViewAdmitsExactlyTheDeclaredReads(test *testing.T) {
 			func(view Program) { view.GetSourceFileForResolvedModule("other.ts") },
 		},
 		{
-			methodName(Program.JsxRuntimeSpecifier),
+			methodName(Program.FileResolutions),
 			ReadsOtherFiles,
-			func(view Program) { view.JsxRuntimeSpecifier(new(ast.SourceFile)) },
+			func(view Program) { view.FileResolutions(new(ast.SourceFile)) },
 		},
 		{methodName(Program.SourceFiles), ReadsOtherFiles, func(view Program) { view.SourceFiles() }},
 		{methodName(Program.GetSourceFile), ReadsOtherFiles, func(view Program) { view.GetSourceFile("other.ts") }},
@@ -196,8 +196,8 @@ func TestASlotViewKeptPastItsFileFailsOnEveryRead(test *testing.T) {
 			func(view Program) { view.GetSourceFileForResolvedModule("other.ts") },
 		},
 		{
-			methodName(Program.JsxRuntimeSpecifier),
-			func(view Program) { view.JsxRuntimeSpecifier(new(ast.SourceFile)) },
+			methodName(Program.FileResolutions),
+			func(view Program) { view.FileResolutions(new(ast.SourceFile)) },
 		},
 		{methodName(Program.SourceFiles), func(view Program) { view.SourceFiles() }},
 		{methodName(Program.GetSourceFile), func(view Program) { view.GetSourceFile("other.ts") }},
