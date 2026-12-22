@@ -81,8 +81,8 @@ func exactMarkerHomeDeclared(statements []*ast.Node) bool {
 }
 
 // exactContractFingerprint is adamic/single-spread's ProgramFingerprint, what it reads beyond a file's import closure:
-// whether the program holds an ExactType marker (programHoldsExactContract), and where it does, every file that may
-// declare a holder (exactHolderFingerprint), whose names the holder set reads (exact_holders.go).
+// whether the program holds an ExactType marker (programHoldsExactContract), and where it does, the import closure of
+// every file that may declare a holder (exactHolderFingerprint), whose names the holder set reads (exact_holders.go).
 func exactContractFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	if programHoldsExactContract(program) {
 		holders := exactHolderFingerprint(program)

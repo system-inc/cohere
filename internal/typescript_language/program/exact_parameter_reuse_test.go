@@ -22,7 +22,7 @@ import (
 
 // exactProject is caller.ts calling lib.ts's merged with a value it can't see is exact, sub.ts implementing lib.ts's
 // Merger with a marked merge, markers.ts declaring the marker's home, and other.ts, which neither imports and which
-// marks a function of its own.
+// names no marker, so it can declare no holder the fingerprint covers.
 func exactProject(test *testing.T, libSource string) string {
 	test.Helper()
 	return writeProject(test, map[string]string{
@@ -37,14 +37,13 @@ func exactProject(test *testing.T, libSource string) string {
 			"export class Mine implements Merger {\n" +
 			"    merge(shape: ExactType<{ a: number }>): object { return { z: 1, ...shape }; }\n" +
 			"}\n",
-		"other.ts": otherMarked(1),
+		"other.ts": otherUnmarked(1),
 	})
 }
 
-// otherMarked is other.ts at a version, a marked function nothing calls.
-func otherMarked(version int) string {
-	return fmt.Sprintf("import type { ExactType } from \"./markers\";\n"+
-		"export function other(shape: ExactType<{ v: number }>): number { return %d; }\n", version)
+// otherUnmarked is other.ts at a version, a function nothing calls.
+func otherUnmarked(version int) string {
+	return fmt.Sprintf("export function other(shape: { v: number }): number { return %d; }\n", version)
 }
 
 // exactLibrary is lib.ts with merged's and Merger.merge's parameters marked when marked is set.
@@ -131,7 +130,7 @@ func TestAMarkerEditReachesTheCallersAndTheImplementersVerdicts(test *testing.T)
 }
 
 // TestAnEditOutsideTheClosureReplaysTheCallersVerdict: with lib.ts marked throughout, an edit to other.ts, which no
-// file imports, leaves caller.ts and sub.ts replayed, their findings what a cold run gives.
+// file imports and which names no marker, leaves caller.ts and sub.ts replayed, their findings what a cold run gives.
 func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
 	test.Parallel()
 	root := exactProject(test, exactLibrary(true))
@@ -140,7 +139,7 @@ func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
 	key := program.HashRuleSet([]string{"fixture"})
 
 	_, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
-	if writeError := os.WriteFile(filepath.Join(root, "other.ts"), []byte(otherMarked(2)),
+	if writeError := os.WriteFile(filepath.Join(root, "other.ts"), []byte(otherUnmarked(2)),
 		0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
