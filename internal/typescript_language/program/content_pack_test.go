@@ -353,10 +353,10 @@ func TestAFileChangedAtThePacksClockIsNotKept(test *testing.T) {
 	}
 }
 
-// A file written, read and written again at the same size, as fast as a run's own fix phase could, is served as the
-// disk holds it. On Linux both writes usually fall in one tick of the clock files are stamped from, so their stats are
-// equal and nothing but the pack's own clock can tell them apart; elsewhere the stamps differ and this holds without
-// it.
+// A file written in place, read and written in place again at the same size, as a generator can beside a run, is
+// served as the disk holds it. On Linux both writes usually fall in one tick of the clock files are stamped from, so
+// their stats are equal and nothing but the pack's own clock can tell them apart; elsewhere the stamps differ and
+// this holds without it.
 func TestAFileWrittenAgainInTheTickItWasReadInIsServedAsTheDiskHoldsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newPackFixture(test)

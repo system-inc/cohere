@@ -38,13 +38,15 @@ import (
 // keyed older than its bytes, which the next run's stat cannot match.
 //
 // That leaves two versions of a file that a stat cannot tell apart. Linux stamps a file from a clock that moves every
-// 4 to 10ms, so a file written, read and written again at the same size within one tick is the same in all five, and
-// the first version would be served until the file changed again. cohere's own fix phase can do that, writing a file,
-// reading it in the rebuilt graph and writing it once more. So a file read is kept only when it last changed before a
-// clock the filesystem gave when the pack was opened (FilesystemClock): anything written to it since carries a later
-// change time. A file changed since is read from disk again by the next run, which then keeps it. The clock is that of
-// the filesystem the pack is on, and every local filesystem takes its time from the same kernel; a file on another
-// machine's, over a network, is stamped by that machine, whose clock running behind this one's would narrow the guard.
+// 4 to 10ms, so a file written in place, read and written in place again at the same size within one tick is the same
+// in all five, and the first version would be served until the file changed again. A generator or an editor can do
+// that while a run reads. cohere's own fix phase can't, since it writes a new file and renames it over the old one
+// (edit.WriteAtomically), so each version has an inode the one before it lacks. So a file read is kept only when it
+// last changed before a clock the filesystem gave when the pack was opened (FilesystemClock): anything written to it
+// since carries a later change time. A file changed since is read from disk again by the next run, which then keeps
+// it. The clock is that of the filesystem the pack is on, and every local filesystem takes its time from the same
+// kernel; a file on another machine's, over a network, is stamped by that machine, whose clock running behind this
+// one's would narrow the guard.
 //
 // # Why a damaged pack costs a read, never a byte
 //
