@@ -2,9 +2,9 @@
 # Puts the install check's warning on a release's page when an install from npm failed, and takes it off when a later
 # run for the same version passes.
 #
-#     install-warning.sh add <version> <run> <registry> <installs> <verification>   prepends the warning
-#     install-warning.sh clear <version>                                           takes every such warning off
-#     install-warning.sh check                                                     the clearing's cases
+#     install-warning.sh add <version> <run> <registry> <installs> <verification> <cached>   prepends the warning
+#     install-warning.sh clear <version>                                                    takes every such warning off
+#     install-warning.sh check                                                              the clearing's cases
 #
 # A failed run warns on the release, where a reader looks (#83nngqe). A failure can be npm's, not the release's:
 # 0.2.1115's verification went red on a key npm hadn't served yet, and a rerun passed every job, but the warning
@@ -30,11 +30,11 @@ write_notes() {
 }
 
 add() {
-    local version=$1 run=$2 registry=$3 installs=$4 verification=$5 notes
+    local version=$1 run=$2 registry=$3 installs=$4 verification=$5 cached=$6 notes
     notes=$(mktemp)
     {
         echo "$warning_opening"
-        echo "$(warning_lead "$version") (registry $registry, installs $installs, verification $verification): $run"
+        echo "$(warning_lead "$version") (registry $registry, installs $installs, verification $verification, cached runs held to cold ones $cached): $run"
         echo
         read_notes "$version"
     } > "$notes"
@@ -128,8 +128,8 @@ check() {
 
 case ${1:-} in
     add)
-        [ $# -eq 6 ] || { echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification>" >&2; exit 2; }
-        add "$2" "$3" "$4" "$5" "$6"
+        [ $# -eq 7 ] || { echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification> <cached>" >&2; exit 2; }
+        add "$2" "$3" "$4" "$5" "$6" "$7"
         ;;
     clear)
         [ $# -eq 2 ] || { echo "usage: install-warning.sh clear <version>" >&2; exit 2; }
@@ -137,7 +137,7 @@ case ${1:-} in
         ;;
     check) check ;;
     *)
-        echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification> | clear <version> | check" >&2
+        echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification> <cached> | clear <version> | check" >&2
         exit 2
         ;;
 esac
