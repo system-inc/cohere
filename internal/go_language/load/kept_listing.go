@@ -57,20 +57,20 @@ type keptListing struct {
 // cachedList is list in goEnvironment's workspace under its whole environment, answered from listings when nothing
 // go list reads has moved since it last answered.
 //
-// go list's answer is a function of the go environment, the patterns, the module files, and of each package
-// directory's file names and each Go file's header: its build constraints, package clause and imports, which end
-// the header, and its `//go:embed` lines, whose files a directory's listing names. Of a C, assembly or other file it
-// can build beside them it reads the leading comments, whose build line decides whether the build holds the file. The
-// module cache and the toolchain do not move under a version, so only the directories outside them are read: each
-// directory the patterns walk to find packages, and each one a package it listed lives in, which reaches the
-// workspace's other modules. An edit below a file's imports, the edit nearly every edit is, moves none of it. When the
-// fingerprint of all of that is the one the kept answer was read from, the answer is go list's own; any difference, or
-// anything that cannot be read, asks go list. It reports whether the answer was kept. Every file held holds is read from its held bytes, by
-// the fingerprint and the lister alike. The kept answer's steady fingerprint is read through fingerprints, and each
-// pattern's walk through walks, once for the run's loads, when each is set (Fingerprints, PackageWalks), and
-// every module file a go command of the run can rewrite is read again at each ask (listingFingerprint). The listing
-// adds its CPU to collector; a kept answer's fingerprint adds nothing but what the caller measures on its own
-// goroutine, since a run under `--timing` keeps no listing.
+// go list's answer is a function of the go environment, the patterns, the module files, and of each package directory's
+// file names and each Go file's header: its build constraints, package clause and imports, which end the header, and
+// its `//go:embed` lines, whose files a directory's listing names. Of a C, assembly or other file it can build beside
+// them it reads the leading comments, whose build line decides whether the build holds the file. The module cache and
+// the toolchain do not move under a version, so only the directories outside them are read: each directory the patterns
+// walk to find packages, and each one a package it listed lives in, which reaches the workspace's other modules. An
+// edit below a file's imports, the edit nearly every edit is, moves none of it. When the fingerprint of all of that is
+// the one the kept answer was read from, the answer is go list's own; any difference, or anything that cannot be read,
+// asks go list. It reports whether the answer was kept. Every file held holds is read from its held bytes, by the
+// fingerprint and the lister alike. The kept answer's steady fingerprint is read through fingerprints, and each
+// pattern's walk through walks, once for the run's loads, when each is set (Fingerprints, PackageWalks), and every
+// module file a go command of the run can rewrite is read again at each ask (listingFingerprint). The listing adds its
+// CPU to collector; a kept answer's fingerprint adds nothing but what the caller measures on its own goroutine, since a
+// run under `--timing` keeps no listing.
 //
 // Before any of that, a listing a load of the run already made or read kept under the same fingerprints and key is
 // answered as it was, with whether it was kept (Fingerprints.remembered): an extra build lists twice, for its first

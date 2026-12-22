@@ -303,9 +303,9 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 	}
 }
 
-// The build line of every kind of file go/build reads one of moves its directory's fingerprint, whether the file is held
-// or on the disk, and a line below the file's comments moves none. A `.syso` file, which go/build lists by its name, and
-// a file whose name go/build passes over move none whatever they hold.
+// The build line of every kind of file go/build reads one of moves its directory's fingerprint, whether the file is
+// held or on the disk, and a line below the file's comments moves none. A `.syso` file, which go/build lists by its
+// name, and a file whose name go/build passes over move none whatever they hold.
 func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
 	test.Parallel()
 
