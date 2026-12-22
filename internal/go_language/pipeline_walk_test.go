@@ -35,9 +35,8 @@ const (
 // walkDifferential is the walk's differential, the unit's bar (#154dr43): fixture run four ways, every build checked,
 // with the walk, with every package the host kept visited and judged as before it (keepsWalkOff),
 // restoring nothing from the host's run (keepsHostRestoreOff), and with the walk and the findings cache on, each over a
-// copy of its own. Their streams must be byte for byte the same but for the counts of the restore, of the cache, and of
-// an extra build's packages analyzed, which its untouched packages leave out. wantExit is the exit every run makes. It
-// returns the walk's pipeline.
+// copy of its own. Their streams must be byte for byte the same but for the counts of the restore and of the cache.
+// wantExit is the exit every run makes. It returns the walk's pipeline.
 func walkDifferential(test *testing.T, fixture string, wantExit int) *pipeline {
 	test.Helper()
 

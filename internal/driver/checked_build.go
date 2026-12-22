@@ -25,8 +25,10 @@ type checkedBuild struct {
 	EntriesKept      int    `json:"entriesKept,omitempty"`
 	RestoredFromHost int    `json:"restoredFromHost,omitempty"`
 	// Untouched and Visited are the packages the host kept that its walk left untouched, handed the host's findings,
-	// and those it visited and judged, each absent when 0.
+	// and those it visited and judged, and TakenFromHost the packages of ours among the untouched, which
+	// AnalyzedPackages counts too, each absent when 0.
 	Untouched       int            `json:"untouched,omitempty"`
+	TakenFromHost   int            `json:"takenFromHost,omitempty"`
 	Visited         int            `json:"visited,omitempty"`
 	DeclinedAtLoad  int            `json:"declinedAtLoad,omitempty"`
 	DeclinedAtCheck int            `json:"declinedAtCheck,omitempty"`
@@ -96,19 +98,20 @@ type checkedBuild struct {
 // changed of the verdict, which is the point of checking it. Each says where its standard library came from
 // (systemCacheClause).
 func (build checkedBuild) line() string {
-	covered := counted(build.CompiledFiles, "file compiled", "files compiled") + ", " +
-		counted(build.AnalyzedPackages, "package analyzed", "packages analyzed")
+	compiled := counted(build.CompiledFiles, "file compiled", "files compiled")
 	if build.Host {
-		line := "the host's build, " + build.Target + ": " + covered
+		line := "the host's build, " + build.Target + ": " + compiled + ", " +
+			counted(build.AnalyzedPackages, "package analyzed", "packages analyzed")
 		if build.FindingsDropped > 0 {
 			line += ", " + counted(build.FindingsDropped, "finding", "findings") + " dropped by the merge"
 		}
 		return line + build.systemCacheClause()
 	}
-	// An untouched package is the host's checked package, never analyzed here, so its count stands beside the packages
-	// analyzed, which leave it out.
-	if build.Untouched > 0 {
-		covered += ", " + counted(build.Untouched, "package untouched", "packages untouched")
+	// A package the host's run answered for is covered here and never analyzed here, so the count says covered, and how
+	// many of them that is.
+	covered := compiled + ", " + counted(build.AnalyzedPackages, "package covered", "packages covered")
+	if build.TakenFromHost > 0 {
+		covered += ", " + grouped(build.TakenFromHost) + " taken from the host's run"
 	}
 	line := fmt.Sprintf("build %s: %s, %s, %s dropped by the merge", build.Target, covered,
 		counted(build.FindingsAdded, "finding added", "findings added"), grouped(build.FindingsDropped))

@@ -864,7 +864,7 @@
                             },
                             "analyzedPackages": {
                                 "type": "integer",
-                                "description": "The packages the build analyzed: every root for the host's, and for another only those that could find what the host's did not."
+                                "description": "The project's packages the build covers, analyzed here or taken from the host's run (`takenFromHost`): every one its load holds, the same number cached and cold. Zero for a build whose load found a type error."
                             },
                             "findingsAdded": {
                                 "type": "integer",
@@ -885,6 +885,10 @@
                             "untouched": {
                                 "type": "integer",
                                 "description": "The packages the host kept that this build's walk left untouched: restored unjudged and never analyzed, since nothing they read changed here, and handed the host's findings, their files counting as the host's checked files. Absent when 0."
+                            },
+                            "takenFromHost": {
+                                "type": "integer",
+                                "description": "The project's packages among `untouched`, which `analyzedPackages` counts too. Absent when 0."
                             },
                             "visited": {
                                 "type": "integer",

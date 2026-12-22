@@ -1234,7 +1234,8 @@ when it checks more than one it writes `builds`, additive within contract 3, the
 
 `target` names the build as `GOOS/GOARCH`, with ` cgo` when cgo is on and its tags after `tags`. Every build
 analyzes every package its load holds, through a findings cache of its own keyed on its target, cgo and flags, and
-`analyzedPackages` counts them; a build whose load found a type error analyzes none. The findings, the withheld
+`analyzedPackages` counts those of ours, the ones it took from the host's run without analyzing them again included,
+so it is the same number cached and cold; a build whose load found a type error analyzes none. The findings, the withheld
 counts and the crashes above are the merge of every build's: a finding stands if any build that compiled its file
 and analyzed its package reports it, but for a rule whose findings stand only where every such build reports them
 (U1000, and each staticcheck check whose documentation says so), and a `//cohere:ignore` is unused only if it is
@@ -1268,7 +1269,8 @@ merge is the one checking it would give. Each count below is written only when i
 `"entriesKept":349` counts the packages it kept an entry of for the other builds, and an extra build's
 `"untouched":280` the packages the host kept that its walk left untouched, restored unjudged and never analyzed,
 since nothing they read changed in the build, their findings the host's and their files the host's checked files,
-never a gap, `"visited":21` those its walk visited, each judged,
+never a gap, `"takenFromHost":210` those of them that are packages of ours, which `analyzedPackages` counts too,
+`"visited":21` those its walk visited, each judged,
 `"restoredFromHost":301` the packages it restored, `"declinedAtLoad":12` those its load checked after all, since
 what they read of types did not hold, and `"declinedAtCheck":3` those its check declined, since a fact or answer they
 read did not. `"declinedBy"` counts each decline, and each package never restored, by why: `ownInputs` (its own files differ), `noHostEntry`, `neverRestorable` (what it read cannot be recorded, as with cgo), `readsUnknown`, `exportData` (its export data did not read), `typeReads` (a type it read), `lookups` (a rule's lookup), `factReads` (a fact), `deprecations` (a deprecation), `answers` (an answer that differs) or `unnamedAnswers` (an answer its record could not name, so the build could not check it).

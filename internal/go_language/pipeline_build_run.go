@@ -31,6 +31,9 @@ type buildRun struct {
 	// restored from the host's run unjudged and never analyzed (load.Loaded.Untouched), on which the build has no say,
 	// so the host's findings stand there, and which the host checked.
 	untouchedFiles map[string]bool
+	// untouched counts the packages of ours those files are in (load.Loaded.Untouched), which the build covers by the
+	// host's run rather than analyze.
+	untouched int
 	// result is check.Run's over the analyzed packages: their findings before suppression and scope, the rules that
 	// ran, and every crash.
 	result *check.Result

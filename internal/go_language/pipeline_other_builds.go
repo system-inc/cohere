@@ -936,6 +936,7 @@ func (pipeline *pipeline) extraBuildRun(
 	}
 	run.said = compiledFiles(loaded.Packages, ours)
 	run.untouchedFiles = compiledFiles(loaded.Untouched, ours)
+	run.untouched = len(loaded.Untouched)
 	run.result = result
 	pipeline.systemCache.failedAt(session)
 	// The facts census reads the last load's facts, whose result stands, beside the host's (#0ghk7vj).
@@ -1055,10 +1056,12 @@ func (pipeline *pipeline) mergeBuildRuns(runs []buildRun, ran []string) *buildsV
 	verdict := &buildsVerdict{merged: mergeBuilds(outcomes, mergeIfAllRules(pipeline.registered))}
 	for index, run := range runs {
 		record := contract.BuildRecord{
-			Target:           run.build.String(),
-			Host:             index == 0,
-			CompiledFiles:    len(run.compiled),
-			AnalyzedPackages: len(run.analyzed),
+			Target:        run.build.String(),
+			Host:          index == 0,
+			CompiledFiles: len(run.compiled),
+			// How many of them the host's run answered for moves with what the caches held, and their sum doesn't.
+			AnalyzedPackages: len(run.analyzed) + run.untouched,
+			TakenFromHost:    run.untouched,
 			FindingsAdded:    verdict.merged.added[index],
 			FindingsDropped:  verdict.merged.dropped[index],
 			// An extra build's alone: the host's run counts neither, so its record writes neither.

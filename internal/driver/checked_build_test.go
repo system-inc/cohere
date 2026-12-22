@@ -64,10 +64,11 @@ func TestCheckedBuildCarriesEveryFieldOfTheBuildRecord(test *testing.T) {
 	}
 }
 
-// Each build's line of the --verbose account says where its standard library came from (#syscache): the packages it
-// restored from the system cache, and the entries it added to it, or none restored, which says it computed its
-// standard library or took it from the host's run.
-func TestABuildsLineSaysWhereItsStandardLibraryCameFrom(test *testing.T) {
+// Each build's line of the --verbose account says how many packages it covers and how many of those the host's run
+// answered for (#jdjyb4q), and where its standard library came from (#syscache): the packages it restored from the
+// system cache, and the entries it added to it, or none restored, which says it computed its standard library or took
+// it from the host's run.
+func TestABuildsLineSaysWhereWhatItCoversCameFrom(test *testing.T) {
 	test.Parallel()
 
 	for _, testCase := range []struct {
@@ -82,8 +83,14 @@ func TestABuildsLineSaysWhereItsStandardLibraryCameFrom(test *testing.T) {
 		},
 		{
 			build: checkedBuild{Target: "windows/arm64", CompiledFiles: 3, AnalyzedPackages: 2, SystemCacheWritten: 12},
-			want: "build windows/arm64: 3 files compiled, 2 packages analyzed, 0 findings added, 0 dropped by the " +
+			want: "build windows/arm64: 3 files compiled, 2 packages covered, 0 findings added, 0 dropped by the " +
 				"merge, standard library: none from the system cache, 12 entries written to it",
+		},
+		{
+			build: checkedBuild{Target: "windows/arm64", CompiledFiles: 3, AnalyzedPackages: 2, Untouched: 5,
+				TakenFromHost: 1},
+			want: "build windows/arm64: 3 files compiled, 2 packages covered, 1 taken from the host's run, 0 " +
+				"findings added, 0 dropped by the merge, standard library: none from the system cache",
 		},
 	} {
 		if got := testCase.build.line(); got != testCase.want {
