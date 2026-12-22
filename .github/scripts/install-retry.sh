@@ -7,18 +7,18 @@
 # consumer.yml leaves a note on a release whose install on Apple silicon got no runner, naming its run. This reads the
 # newest releases for that note and runs the failed jobs of one such run again: the install, and the verdict after it,
 # which takes the note off when the install passes, warns when it fails, and leaves the note when no runner came again.
-# install-retry.yml runs it twice an hour.
+# release-retry.yml runs it every fifteen minutes, after the release's own retry.
 #
 # It starts nothing while a release is running, whose own Mac builds wait for the same few runners, and one install at
 # most each time, for the same reason. A release still waiting a day after it was published is no longer a shortage to
-# sit out, so it is tried no more, and this fails once as that day passes, naming it, for a person to read. Once, since
-# a schedule that failed every half hour would be a failure nobody reads.
+# sit out, so it is tried no more, and this fails as that day passes, naming it, for a person to read. Only then, since
+# a schedule that failed every quarter hour from then on would be a failure nobody reads.
 set -euo pipefail
 
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
 day=86400
-# A little over the half hour between two scheduled runs, which GitHub starts late when it's busy.
-said_for=3600
+# Two of the quarter hours between scheduled runs, since GitHub starts them late when it's busy and can drop one.
+said_for=1800
 
 # releases prints the newest releases that carry the note, newest first: each one's version, the time it was published in
 # seconds since 1970, and the run its note names. Replaced in check.

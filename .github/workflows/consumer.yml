@@ -94,7 +94,7 @@ jobs:
     # The darwin-arm64 package's install, apart from the others, since GitHub's Apple silicon Macs run short and end a
     # job no runner takes after 15 minutes: 28 releases warned that an install had failed when this one had never
     # started, and their verification was skipped with it (#tzzyj3b). Only the verdict waits for it. When it got no
-    # runner the release says so in a note, and install-retry.yml runs it again until it has an answer.
+    # runner the release says so in a note, and release-retry.yml runs it again until it has an answer.
     installed-on-apple-silicon:
         needs: registry-serves
         uses: ./.github/workflows/consumer-install.yml

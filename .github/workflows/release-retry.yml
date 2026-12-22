@@ -1,4 +1,5 @@
-# Runs a release again when GitHub gave one of its jobs no runner (#sre66t7).
+# Runs a release again when GitHub gave one of its jobs no runner (#sre66t7), and a published release's install on
+# Apple silicon when that got none (#tzzyj3b).
 #
 # GitHub ends a job no runner takes after 15 minutes, before any step, and its macOS arm64 runners are short of
 # capacity: four releases ended that way on Dec 3 and 4, each with build-mac never started and its merge's change left
@@ -14,6 +15,9 @@
 # same rule, and a dropped event costs a quarter hour, not a version. The two never act at once, so a run the event
 # has just run again reads as still going to the schedule. GitHub keeps one waiting run per group, so a waiting one may
 # be replaced by the next, which loses nothing: either reads the newest run, or an older one it then leaves to it.
+#
+# The install is consumer.yml's, which leaves a note on the release when it got no Mac. It is run again from the same
+# schedule, after the release has had its turn, so the two never ask for the same scarce Macs at once.
 name: release-retry
 
 on:
@@ -53,3 +57,13 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: bash .github/scripts/release-retry.sh "${{ github.event.workflow_run.id || 'newest' }}"
+
+            - name: Run one install that waits for an Apple silicon Mac again
+              # On the schedule alone, whatever the step above made of the release: a release that needs a person is no
+              # reason to leave another one's install unchecked.
+              if: ${{ !cancelled() && github.event_name == 'schedule' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  bash .github/scripts/install-retry.sh check
+                  bash .github/scripts/install-retry.sh run
