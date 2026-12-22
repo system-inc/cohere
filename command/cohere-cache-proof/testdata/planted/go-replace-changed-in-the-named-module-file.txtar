@@ -1,14 +1,6 @@
 The file `-modfile` names replaces `dep` by a version whose `Old` is deprecated, so the call in `a.go` is reported.
 in: dev
 language: Go
-open: #hpz25fs on installed
-open: #hpz25fs on dispatched
-open: #hpz25fs on one checker
-open: #hpz25fs on bare
-shows: exit code: cached 0, cold 1
-shows: cold only: finding cohere-go/SA1019 a.go:7
-shows: summary "" findings
-shows: summary "" verdict
 environment: CGO_ENABLED=0
 environment: GOFLAGS=-modfile={project}/dev/other.mod
 environment: GOENV={project}/go.env
