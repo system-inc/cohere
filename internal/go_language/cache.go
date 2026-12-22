@@ -193,11 +193,12 @@ func cgoToolchain(values map[string]string) []string {
 const processGodebug = "GODEBUG"
 
 // processEnvironment are cohere-go process's own variables an analyzer reads, each named in the build context
-// whether it is set or not. asmdecl and framepointer read the target from go/build's build.Default, which comes from
-// the process's `GOOS` and `GOARCH`, not from go env, so the two can differ. staticcheck's TOML parser, which reads
-// staticcheck.conf, reads `BURNTSUSHI_TOML_110`. cohere-go's own `GODEBUG` can change what go/types makes of a
-// package, as gotypesalias did until go1.27 removed it (export_data/predeclared.go), so every key holds it, the
-// standard library's too (processGodebug): no go/types setting is honored now, and holding it costs only a miss.
+// whether it is set or not. asmdecl and framepointer read the target from go/build's build.Default where a run hands
+// them none (rule.PlatformOf), which comes from the process's `GOOS` and `GOARCH`, not from go env. staticcheck's
+// TOML parser, which reads staticcheck.conf, reads `BURNTSUSHI_TOML_110`. cohere-go's own `GODEBUG` can change what
+// go/types makes of a package, as gotypesalias did until go1.27 removed it (export_data/predeclared.go), so every key
+// holds it, the standard library's too (processGodebug): no go/types setting is honored now, and holding it costs only
+// a miss.
 var processEnvironment = []string{"GOOS", "GOARCH", "BURNTSUSHI_TOML_110", processGodebug}
 
 // buildNames are what go env reports that every key's build context holds, in its order, each among what

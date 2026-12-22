@@ -77,6 +77,38 @@ type Census struct {
 
 	// Excluded are the Files that are not ours, each with its reason.
 	Excluded []Exclusion
+
+	// Assembly are the `.s` files beside them, judged by the same ignore rules and kept apart, since gofmt, the parser
+	// and the type checker read a Go file and never one of these.
+	Assembly AssemblyCensus
+}
+
+// OursWithAssembly are the Go files and the assembly that are ours, in order.
+func (census Census) OursWithAssembly() []string {
+	if len(census.Assembly.Ours) == 0 {
+		return census.Ours
+	}
+	return slices.Sorted(slices.Values(slices.Concat(census.Ours, census.Assembly.Ours)))
+}
+
+// GoFilesBeside is, by directory, the Go files beside each assembly file that is ours, in order.
+func (census Census) GoFilesBeside() map[string][]string {
+	beside := map[string][]string{}
+	for _, file := range census.OursWithAssembly() {
+		if isAssembly(file) {
+			beside[filepath.Dir(file)] = nil
+		}
+	}
+	if len(beside) == 0 {
+		return nil
+	}
+	for _, file := range census.Files {
+		directory := filepath.Dir(file)
+		if _, holdsAssembly := beside[directory]; holdsAssembly && !isAssembly(file) {
+			beside[directory] = append(beside[directory], file)
+		}
+	}
+	return beside
 }
 
 // Exclusion is a file left out of what is ours, and why.
@@ -102,7 +134,8 @@ type Exclusion struct {
 // ignored by nothing. A file ignores' entries match, the governing settings file's `ignorePatterns`, is excluded
 // as the TypeScript run excludes it, by settings_file.IgnoreScope, the question the format walk asks too
 // (#en9z6vh).
-// Generated files are counted as ours here: the format and lint phases decide about those.
+// Generated files are counted as ours here: the format and lint phases decide about those. Each `.s` file beside them
+// is judged alike, into Assembly.
 func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census, error) {
 	census := Census{Root: workspace.Root}
 	for _, module := range workspace.Modules {
@@ -182,12 +215,16 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 				}
 				return enterScope(scopes.root, scopes.entered, repositoryRoot, walkedPath)
 			}
-			if !go_directories.ReadsSource(entry.Name()) {
+			files, ours, excluded := &census.Files, &census.Ours, &census.Excluded
+			switch {
+			case go_directories.ReadsAssembly(entry.Name()):
+				files, ours, excluded = &census.Assembly.Files, &census.Assembly.Ours, &census.Assembly.Excluded
+			case !go_directories.ReadsSource(entry.Name()):
 				return nil
 			}
-			census.Files = append(census.Files, visited)
+			*files = append(*files, visited)
 			if inOwnRepository(walkedPath) {
-				census.Excluded = append(census.Excluded, Exclusion{File: visited, Reason: InRepositoryOfItsOwn})
+				*excluded = append(*excluded, Exclusion{File: visited, Reason: InRepositoryOfItsOwn})
 				return nil
 			}
 			if scopes != nil {
@@ -205,17 +242,16 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 					if sourceError != nil {
 						return sourceError
 					}
-					census.Excluded = append(census.Excluded,
-						Exclusion{File: visited, Reason: IgnoredByGit, Source: decided})
+					*excluded = append(*excluded, Exclusion{File: visited, Reason: IgnoredByGit, Source: decided})
 					return nil
 				}
 			}
 			if entry, ignored := ignores.Matching(visited, false); ignored {
-				census.Excluded = append(census.Excluded, Exclusion{File: visited, Reason: IgnoredReason(entry.Kind),
+				*excluded = append(*excluded, Exclusion{File: visited, Reason: IgnoredReason(entry.Kind),
 					Source: ignoreSource(workspace.Root, cmp.Or(entry.File, ignores.File), entry.Pattern)})
 				return nil
 			}
-			census.Ours = append(census.Ours, visited)
+			*ours = append(*ours, visited)
 			return nil
 		})
 		if walkError != nil {
@@ -224,9 +260,12 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 	}
 	slices.Sort(census.Files)
 	slices.Sort(census.Ours)
-	slices.SortFunc(census.Excluded, func(left Exclusion, right Exclusion) int {
-		return cmp.Compare(left.File, right.File)
-	})
+	byFile := func(left Exclusion, right Exclusion) int { return cmp.Compare(left.File, right.File) }
+	slices.SortFunc(census.Excluded, byFile)
+	census.Assembly = census.Assembly.inPackagesOf(census.Files)
+	slices.Sort(census.Assembly.Files)
+	slices.Sort(census.Assembly.Ours)
+	slices.SortFunc(census.Assembly.Excluded, byFile)
 	return census, nil
 }
 

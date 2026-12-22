@@ -577,6 +577,46 @@ func TestAGoRunThatExcludedEveryFileFails(test *testing.T) {
 				exitCode, runError, testInvocation.summary.Gaps.Excluded, out)
 		}
 	})
+
+	// Not parallel: it drives a check run through contractRun, which sets testInvocation's summary.
+	test.Run("narrowed to an assembly file, which it checked", func(test *testing.T) {
+		testInvocation.summary = runSummary{}
+		narrowed := strings.NewReplacer(`"filesInScope":1`, `"filesInScope":0,"assemblyInScope":1`,
+			`"filesWalked":0`, `"filesWalked":1`, `"scopeDescription":""`,
+			`"scopeDescription":"frame/frame_arm64.s"`).Replace(stream(1, ""))
+		out, exitCode, runError := runFakeGoChild(test, printedRecords(test, narrowed))
+		summary := testInvocation.summary
+		if runError != nil || exitCode != 0 || summary.Gaps.NothingToCheck || summary.FilesChecked != 1 {
+			test.Fatalf("a run that checked one assembly file exited %d, err %v, nothing to check %t, checked %d, "+
+				"want 0 and 1 checked\n%s", exitCode, runError, summary.Gaps.NothingToCheck, summary.FilesChecked, out)
+		}
+	})
+}
+
+// Only lint reads assembly, so a run narrowed to an assembly file has something to check only when it asks for lint:
+// one that asks for the types or a fix alone checks nothing, and says so.
+//
+// Not parallel: it reads and sets testInvocation's summary, as acceptProject does.
+func TestAssemblyIsSomethingToCheckOnlyForLint(test *testing.T) {
+	restorePackageStateAfter(test)
+	for _, asked := range []struct {
+		phase       phaseName
+		wantNothing bool
+	}{{phaseLint, false}, {phaseTypes, true}, {phaseFix, true}} {
+		testInvocation.summary = runSummary{}
+		run := newContractRun(testInvocation, bufio.NewWriter(&bytes.Buffer{}), contractModeCheck, goLanguage("module"),
+			"", time.Now())
+		run.requested = map[phaseName]bool{asked.phase: true}
+		acceptError := run.acceptProject(&contractProjectRecord{FilesInPackage: 1, FilesOurs: 1, AssemblyInScope: 1,
+			ScopeDescription: "frame/frame_arm64.s"})
+		if acceptError != nil {
+			test.Fatal(acceptError)
+		}
+		if nothing := testInvocation.summary.Gaps.NothingToCheck; nothing != asked.wantNothing {
+			test.Errorf("a run of %s alone over one assembly file has nothing to check: %t, want %t", asked.phase,
+				nothing, asked.wantNothing)
+		}
+	}
 }
 
 // A Swift package's manifest was never a source to check, so a run that checked nothing counts only its sources in
@@ -601,6 +641,10 @@ func TestAManifestIsNoReasonANothingCheckedRunCounts(test *testing.T) {
 		{"an all-ignored package", []excludedEntry{manifest, ignored},
 			[]excludedReason{{Reason: "ignored by git", Count: 1, Source: ".gitignore:2"}}},
 		{"a package of its manifest alone", []excludedEntry{manifest}, nil},
+		// A Go child's project record names the assembly it leaves out, and counts Go files.
+		{"assembly beside an ignored file", []excludedEntry{ignored,
+			{File: "/package/frame/frame.s", Reason: "ignored by git", Source: ".gitignore:3"}},
+			[]excludedReason{{Reason: "ignored by git", Count: 1, Source: ".gitignore:2"}}},
 	} {
 		// Not parallel: it reads and sets testInvocation's summary.
 		test.Run(testCase.name, func(test *testing.T) {

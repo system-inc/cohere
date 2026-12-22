@@ -93,6 +93,9 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	for _, path := range pipeline.described.ignoreReads.Absent {
 		fileOrAbsent(path)
 	}
+	for _, file := range pipeline.described.assemblyReads {
+		fileOrAbsent(file)
+	}
 	for _, unreadable := range pipeline.described.unreadable {
 		files[filepath.Clean(unreadable.File)] = true
 	}

@@ -207,6 +207,7 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	result, checkError := check.Run(analyzed, enabled, check.Options{
 		Root:     pipeline.described.workspace.Root,
 		Pool:     pipeline.workPool(),
+		Platform: platformOf(pipeline.described.goEnvironment),
 		ReadFile: pipeline.sourceReader(nil, loaded.Rewritten),
 		Counted:  func(file string) bool { return ours[file] },
 	})

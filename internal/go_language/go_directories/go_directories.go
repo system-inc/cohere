@@ -68,7 +68,18 @@ func RoleOf(moduleRelative string, directives []string, holds func(name string) 
 // ReadsSource reports whether go reads a file of a package's directory as Go source: a `.go` file whose name does not
 // start with `_` or `.`, which go/build's matchFile drops before it even lists one as ignored.
 func ReadsSource(name string) bool {
-	return strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".")
+	return strings.HasSuffix(name, ".go") && isRead(name)
+}
+
+// ReadsAssembly reports whether go reads a file of a package's directory as Go assembly: a `.s` file whose name does
+// not start with `_` or `.`. A `.S` or `.sx` file is the C compiler's, never Go's assembler's.
+func ReadsAssembly(name string) bool {
+	return strings.HasSuffix(name, ".s") && isRead(name)
+}
+
+// isRead is whether go reads a file of name at all, whatever it holds.
+func isRead(name string) bool {
+	return !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".")
 }
 
 // IgnoredByDirective reports whether a directory, relative to its module, is one an `ignore` directive names or is

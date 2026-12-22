@@ -308,6 +308,12 @@
 // other package holds nothing under it. The checker never reads it.
 // Unset, ResultOf holds no bit.
 //
+// The twenty-third is Options.Platform, the seam a rule reads the
+// build's target through (#s62p0az). One process checks every build of
+// a run, so go/build's default context names the host's alone.
+// Options.Target keys it in every pass's ResultOf. The checker never
+// reads it. Unset, ResultOf holds no platform.
+//
 // What else differs, because this module cannot import x/tools'
 // internal packages:
 //   - The init that gives analysistest access to Action.pass sets it in
@@ -624,6 +630,12 @@ type Options struct {
 	// never run, as Dependents is. Unset, ResultOf holds no bit.
 	FolderPackages func(packageId string) (hasFiles bool, external bool)
 	FolderPackage  *analysis.Analyzer
+
+	// cohere: Platform, when set, is the target of the build the run
+	// checks, and Target keys it in every pass's ResultOf, a key never
+	// run, as Dependents is. Unset, ResultOf holds no platform.
+	Platform any
+	Target   *analysis.Analyzer
 
 	// cohere: slots, workers and observeGroup are the scheduler's test
 	// hooks (see schedule). slots, above 0, is how many packages run at once
@@ -1212,6 +1224,10 @@ func (act *Action) execOnce() {
 		if hasFiles, external := act.opts.FolderPackages(act.Package.ID); external {
 			inputs[act.opts.FolderPackage] = hasFiles
 		}
+	}
+	// cohere: Options.Target, the build's target under Options.Platform.
+	if act.opts.Target != nil && act.opts.Platform != nil {
+		inputs[act.opts.Target] = act.opts.Platform
 	}
 	// cohere: Options.BodyRecords, the ask under Options.RecordBodies.
 	if act.opts.BodyRecords != nil && act.opts.RecordBodies {

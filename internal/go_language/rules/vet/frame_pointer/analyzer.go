@@ -8,9 +8,10 @@
 //
 // It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/framepointer/framepointer.go,
 // whose logic it keeps, its patterns among it, and whose message it reports word for word, at the same position, the
-// start of the line. Like the original it reads the architecture and the operating system from go/build's default
-// context, the `GOARCH` and `GOOS` the process runs under, and of the package only its assembly files and its import
-// path, so it reads no type information. The registry runs the port in the original's place, and the original stays
+// start of the line. The original reads the architecture and the operating system from go/build's default context, the
+// `GOARCH` and `GOOS` its process runs under, and the port from its pass (rule.PlatformOf), since one process of
+// cohere-go checks every build. Of the package both read only its assembly files and its import path, so neither reads
+// type information. The registry runs the port in the original's place, and the original stays
 // the oracle: the parity tests beside this file run both over the same packages, on each target the judgment
 // differs by. The two agree everywhere, so there is no differences fixture.
 //
@@ -20,7 +21,6 @@
 package frame_pointer
 
 import (
-	"go/build"
 	"go/token"
 	"os"
 	"regexp"
@@ -29,6 +29,8 @@ import (
 	"unicode"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/rule"
 )
 
 // Analyzer runs the port under the original's name, documentation and address, so the rule, its settings and every
@@ -101,11 +103,12 @@ func hasAnyPrefix(line string, prefixes ...string) bool {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	judged, judgesArchitecture := architectures[build.Default.GOARCH]
+	platform := rule.PlatformOf(pass)
+	judged, judgesArchitecture := architectures[platform.Architecture]
 	if !judgesArchitecture {
 		return nil, nil
 	}
-	if build.Default.GOOS != "linux" && build.Default.GOOS != "darwin" {
+	if platform.OperatingSystem != "linux" && platform.OperatingSystem != "darwin" {
 		return nil, nil
 	}
 	// The runtime's assembly is never judged, so none of its files is read.

@@ -65,6 +65,10 @@ type Options struct {
 	// such a rule reports every folder from every package in it, as before.
 	FolderPackages *load.FolderPackages
 
+	// Platform is the target of the build the packages were loaded under, handed every pass under rule.Target, which
+	// asmdecl and framepointer judge assembly by. Unset, each pass reads go/build's default context, the process's own.
+	Platform rule.Platform
+
 	// ReleaseAnalyzed lets each analyzed package's syntax and type information go once the rules have finished on it,
 	// as a dependency's already go, rather than when the run ends; the Result is the same either way. Run then
 	// leaves the analyzed packages without their Syntax and TypesInfo, so only a caller that runs once over a load
@@ -302,7 +306,7 @@ type Result struct {
 
 	RulesRun int
 
-	// FilesWalked is the distinct Go files of the analyzed packages, the files the rules were given, those
+	// FilesWalked is the distinct Go and assembly files of the analyzed packages, the files the rules were given, those
 	// Options.Counted keeps.
 	FilesWalked int
 
@@ -494,6 +498,9 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	// never reads a bit its entry was not keyed by.
 	if options.FolderPackages != nil {
 		checkerOptions.FolderPackages = options.FolderPackages.HasFiles
+	}
+	if options.Platform != (rule.Platform{}) {
+		checkerOptions.Platform = options.Platform
 	}
 	checkerOptions.RecordBodies = options.RecordBodies
 	checkerOptions.FollowsStanding = followerOf(options.StandingFollowers)
@@ -760,6 +767,9 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	slices.Sort(result.CrashedRules)
 	result.FilesWalked, result.NodesVisited = walk(files, options.Counted)
 	result.FilesReplayed = replayedFiles(files, restored, options.Counted)
+	assemblyWalked, assemblyReplayed := walkedAssembly(analyzed, restored, options.Counted)
+	result.FilesWalked += assemblyWalked
+	result.FilesReplayed += assemblyReplayed
 	result.Replays = int(resolver.Fallbacks())
 	if options.Reads != nil {
 		for recorded, reads := range options.Reads {
@@ -959,7 +969,8 @@ func abandoned(abandon <-chan struct{}) bool {
 // StandingAfter's there: each dispatcher's, and the representation's build, which then leaves unbuilt what stands for
 // every rule its dispatcher starts (followsStanding), and Run's adds its Options.StandingFollowers (followerOf).
 // FolderPackage hands each pass on an external test package whether the package it tests has files in the build, once
-// Run sets FolderPackages (#zmryat5).
+// Run sets FolderPackages (#zmryat5). Target hands each pass the platform of the build it is of, once Run sets
+// Platform.
 func DispatchOptions() *checker.Options {
 	return &checker.Options{
 		Dependents:      rule.Dependents,
@@ -976,6 +987,7 @@ func DispatchOptions() *checker.Options {
 		Standing:        rule.Standing,
 		FollowsStanding: followsStanding,
 		FolderPackage:   rule.FolderPackage,
+		Target:          rule.Target,
 	}
 }
 
@@ -1183,6 +1195,31 @@ func replayedFiles(
 		}
 	}
 	return replayed
+}
+
+// walkedAssembly counts the distinct `.s` files the packages compile, which vet's asmdecl, framepointer, buildtag and
+// directive read, of those counted keeps, or of all when it is nil, and of them those only restored packages hold.
+func walkedAssembly(
+	analyzed []*packages.Package,
+	restored map[*packages.Package]bool,
+	counted func(file string) bool,
+) (walked int, replayed int) {
+	replays := map[string]bool{}
+	for _, analyzedPackage := range analyzed {
+		for _, file := range analyzedPackage.OtherFiles {
+			if !strings.HasSuffix(file, ".s") || (counted != nil && !counted(file)) {
+				continue
+			}
+			earlier, isSeen := replays[file]
+			replays[file] = restored[analyzedPackage] && (earlier || !isSeen)
+		}
+	}
+	for _, isReplayed := range replays {
+		if isReplayed {
+			replayed++
+		}
+	}
+	return len(replays), replayed
 }
 
 // reportsOf is a report analyzer's result on every analyzed package, from its restored entry or from the action that

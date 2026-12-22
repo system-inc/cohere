@@ -348,6 +348,7 @@ func (pipeline *pipeline) lintPackages(
 	// The host's run keeps its packages' entries for the extra builds to restore from, only when there are any.
 	options.KeepForBuilds = session != nil && options.Reads != nil && pipeline.keepsForBuilds()
 	options.Pool = pipeline.workPool()
+	options.Platform = platformOf(pipeline.described.goEnvironment)
 	options.KeptDependence, options.DependenceJoining = pipeline.keptDependence, pipeline.dependenceJoining
 	// The lint pass is the load's last reader of the packages' syntax: a rename loads the tree again to plan over,
 	// and what follows reads the files' contents the project description holds, and the types.
@@ -413,7 +414,8 @@ func (pipeline *pipeline) lintPackages(
 			if pipeline.hostSuppressed != nil {
 				pipeline.hostSuppressed()
 			}
-			return pipeline.suppress(ran, pipeline.inScope(result.Findings), pipeline.described.readable())
+			return pipeline.suppress(ran, pipeline.inScope(result.Findings),
+				pipeline.described.readableWithAssembly())
 		}),
 		elapsed:      time.Since(started),
 		declarations: declarations,
@@ -456,11 +458,21 @@ func (pipeline *pipeline) reloadedPass(pass lintPass, loaded *load.Loaded) (lint
 	return current, currentLoad
 }
 
-// inScope are the findings in a file in scope, in order.
+// platformOf is the target go env answered, zero when it was never asked, a run whose census judged no file.
+func platformOf(goEnvironment *load.GoEnvironment) rule.Platform {
+	if goEnvironment == nil {
+		return rule.Platform{}
+	}
+	buildContext, _ := goEnvironment.Target()
+	return rule.Platform{OperatingSystem: buildContext.GOOS, Architecture: buildContext.GOARCH}
+}
+
+// inScope are the findings in a file in scope that the host's build compiles, Go or assembly, in order, and those in
+// assembly in scope its constraints leave out, which vet's buildtag and directive judge from the host's build too.
 func (pipeline *pipeline) inScope(found []check.Finding) []check.Finding {
 	inScope := make([]check.Finding, 0, len(found))
 	for _, each := range found {
-		if pipeline.described.inScopeSet[each.File] {
+		if pipeline.described.inHostScope(each.File) || pipeline.described.assemblyConstrained[each.File] {
 			inScope = append(inScope, each)
 		}
 	}
@@ -525,6 +537,7 @@ func (pipeline *pipeline) cacheSession(
 		return nil
 	}
 	caching.Files = files
+	caching.Platform = platformOf(goEnvironment)
 	// The session's own work on every core runs under the run's one pool's slots, as its loads and checks do.
 	caching.Pool = pipeline.workPool()
 	// Every run keys the bytes it holds for a file in scope (held), the bytes its load parsed, rather than open the

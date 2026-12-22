@@ -57,6 +57,10 @@ type Caching struct {
 	// (cache.StandardLibraryContext.CgoToolchain).
 	CgoToolchain []string
 
+	// Platform is the target of the build the session is of, as Options.Platform is its run's. A package with assembly
+	// that the rules run on restores nothing from a host's run on another (restoreFromHost).
+	Platform rule.Platform
+
 	// AnswersInPart names, by import path, the packages whose entry the run writes with only the answers its
 	// questions computed in them, never whole, as an entry from a build before format 10 holds them: an entry a later
 	// run's question can find no answer in, so that run reloads the package (see Reload). Only a test of the reload

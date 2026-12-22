@@ -38,8 +38,8 @@ import (
 // restored, by ID, sorted, how many
 // the load declined (their types' reads did not hold, or their export data did not read) and check declined (their
 // facts or answers did not hold), how many times the build was loaded again for those, and every decline and every
-// package never a candidate by the first word of why: inputs, noEntry, sizes, never, unknown, noReads, export, T, L, F,
-// D, A or unnamed.
+// package never a candidate by the first word of why: inputs, noEntry, sizes, assembly, never, unknown, noReads,
+// export, T, L, F, D, A or unnamed.
 // Declined is why each package was declined, by ID, the last load's and check's over every load. Deciding is the time
 // TypesHold and FactsHold took over every load, summed across the goroutines that asked them, so it can exceed the
 // wall time it ran within. NodesReused, NodesRendered and NodesUnmatched are the verdicts' nodes over every load: those
@@ -241,6 +241,9 @@ var declineKeys = map[string]string{
 
 	// A package the host kept, in a build whose sizes are not the host's, which restores nothing from it (#61qj12v).
 	"sizes": "buildSizes",
+
+	// A package with assembly files, which the host judged by its own platform.
+	"assembly": "assemblyPlatform",
 }
 
 // reasonWord is why a package was not restored from the host, as the record counts it: the reason's first word,
@@ -362,6 +365,14 @@ func (session *CacheSession) restoreFromHost(
 			continue
 		case hit:
 			ownHits = append(ownHits, candidate)
+			continue
+		// asmdecl and framepointer judge assembly by the build's platform, which no read records, so what they found on
+		// the host's says nothing of another. A package no rule runs on, as the standard library's, has nothing of
+		// theirs to restore.
+		case session.given[candidate] && kept.restoring.Assembly &&
+			state.host.platform != session.caching.Platform:
+			changes.changed[candidate.PkgPath] = true
+			state.loadDeclines[declineKeys["assembly"]]++
 			continue
 		}
 		reading = append(reading, candidate)
@@ -1279,7 +1290,8 @@ func (session *CacheSession) keepForBuilds(
 	// same memo, so a host that analyzes again after a reload keeps what its earlier loads decoded, and the run its
 	// last keep hands the builds holds all of it.
 	host := &HostRun{entries: map[string]*hostEntry{}, renderings: NewReadsBuild(), files: keyed.Files,
-		bodies: session.bodies, portables: make(map[string]cache.Key, len(keyed.Portable))}
+		bodies: session.bodies, portables: make(map[string]cache.Key, len(keyed.Portable)),
+		platform: session.caching.Platform}
 	for keyedPackage, portable := range keyed.Portable {
 		host.portables[keyedPackage.ID] = portable
 	}

@@ -65,8 +65,12 @@ type contractProjectRecord struct {
 	FilesInPackage      int    `json:"filesInPackage"`
 	FilesOurs           int    `json:"filesOurs"`
 	FilesInScope        int    `json:"filesInScope"`
-	ScopeDescription    string `json:"scopeDescription"`
-	Excluded            []struct {
+
+	// AssemblyInScope is the assembly files in scope beside them, which a Go run alone sends: vet judges them, and the
+	// lint record counts them among the files it walked.
+	AssemblyInScope  int    `json:"assemblyInScope"`
+	ScopeDescription string `json:"scopeDescription"`
+	Excluded         []struct {
 		File   string `json:"file"`
 		Reason string `json:"reason"`
 		// Source is the rule that excluded the file, `path:line` relative to the project root, absent where no rule
@@ -614,6 +618,9 @@ func (run *contractRun) acceptProject(record *contractProjectRecord) error {
 	if record.FilesInScope != record.FilesOurs || record.ScopeDescription != "" {
 		line += fmt.Sprintf(", %d in scope (%s)", record.FilesInScope, record.ScopeDescription)
 	}
+	if record.AssemblyInScope > 0 {
+		line += fmt.Sprintf(", with %s in scope", counted(record.AssemblyInScope, "assembly file", "assembly files"))
+	}
 	// The invocation's, as a TypeScript run's graph line is: it says what this run took to describe the project,
 	// which a replay did not spend (see invocationTag).
 	printInvocation(run.invocation, accountOutput(run.invocation, run.out), "%s\n", line)
@@ -621,7 +628,13 @@ func (run *contractRun) acceptProject(record *contractProjectRecord) error {
 	// Checked is what a phase examined, so it starts at none: the types and lint records set it as they come. A run
 	// whose files no phase reached reads none checked beside the gap that names them (#1hva1ya).
 	run.invocation.summary.FilesInScope, run.invocation.summary.FilesChecked = record.FilesInScope, 0
-	run.invocation.summary.Gaps.NothingToCheck = record.FilesInScope == 0
+	// Only lint reads assembly, so a run that asks for no lint has nothing to check in it. A run with no command line,
+	// a test's, asks for everything (requested).
+	lintable := 0
+	if run.requested == nil || run.requested[phaseLint] {
+		lintable = record.AssemblyInScope
+	}
+	run.invocation.summary.Gaps.NothingToCheck = record.FilesInScope+lintable == 0
 
 	run.report.graph = elapsed
 	run.report.filesInScope = record.FilesInScope
@@ -1765,6 +1778,10 @@ func (run *contractRun) countExcludedWhenNothingChecked() {
 			continue
 		}
 		if run.language.NotSourceReasons[excluded.Reason] {
+			continue
+		}
+		// The package's files count Go files, so assembly left out is no part of them.
+		if filepath.Ext(excluded.File) == ".s" {
 			continue
 		}
 		run.invocation.summary.Gaps.addExcluded(excluded.Reason, excluded.Source, 1)

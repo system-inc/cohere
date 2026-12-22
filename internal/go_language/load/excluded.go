@@ -126,6 +126,10 @@ func matchConstraints(buildContext *build.Context, files []string) ([]Excluded, 
 func exclusionReason(buildContext *build.Context, file string) (string, error) {
 	directory, name := filepath.Split(file)
 	matched, matchError := buildContext.MatchFile(directory, name)
+	if matchError != nil && filepath.Ext(name) != ".go" {
+		// go fails a load over a constraint it cannot read in a Go file alone, and leaves any other file out.
+		return reasonFor(buildContext), nil
+	}
 	if matchError != nil {
 		return "", fmt.Errorf("reading the build constraints of %s: %w", file, matchError)
 	}

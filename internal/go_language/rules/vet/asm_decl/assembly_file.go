@@ -2,13 +2,14 @@ package asm_decl
 
 import (
 	"fmt"
-	"go/build"
 	"go/token"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/rule"
 )
 
 // The patterns a line of assembly is read with, each byte for byte the original's.
@@ -167,7 +168,7 @@ func (walk *assemblyFile) readBuildLine(line string) {
 		}
 	}
 	for _, candidate := range candidates {
-		if candidate.name == defaultArchitectureName() {
+		if candidate.name == walk.defaultArchitectureName() {
 			candidates = []*architecture{candidate}
 			break
 		}
@@ -184,7 +185,7 @@ func (walk *assemblyFile) startFunction(lineNumber int, text []string) bool {
 	walk.endFunction()
 	if walk.architectureName == "" {
 		// Neither the file's name nor a build line said, so the architecture is the one the build is for.
-		fallback := architectureNamed(defaultArchitectureName())
+		fallback := architectureNamed(walk.defaultArchitectureName())
 		if fallback == nil {
 			// The original logs that it cannot tell the file's architecture, and judges none of it. The port judges
 			// none of it either, and does not log: a rule speaks only through its findings. Only a go/build default
@@ -389,8 +390,8 @@ func numberOrZero(text string) int {
 	return number
 }
 
-// defaultArchitectureName is the architecture the build is for, from go/build's default context, which the original
-// reads too, so the two agree on a file whose name and build lines name none.
-func defaultArchitectureName() string {
-	return build.Default.GOARCH
+// defaultArchitectureName is the architecture the build is for (rule.PlatformOf). The original reads go/build's default
+// context, which is that architecture under go vet, one process to a build.
+func (walk *assemblyFile) defaultArchitectureName() string {
+	return rule.PlatformOf(walk.pass).Architecture
 }
