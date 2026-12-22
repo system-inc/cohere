@@ -39,6 +39,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/marker"
 	"github.com/system-inc/cohere/internal/go_language/rules/positions"
@@ -165,8 +166,9 @@ func run(pass *analysis.Pass) (any, error) {
 	walker := &walker{
 		pass:  pass,
 		table: table,
-		// The file's own name, not one a //line directive gives it, since the walk runs from where the file sits.
-		directory:   filepath.Dir(pass.Fset.PositionFor(pass.Files[0].Package, false).Filename),
+		// The file's own name, not one a //line directive gives it but the cgo tool's, in its translation, since the
+		// walk runs from where the file sits.
+		directory:   filepath.Dir(cgo_translation.WrittenName(pass.Fset.File(pass.Files[0].FileStart))),
 		functions:   map[*types.Func]*function{},
 		assignments: map[*types.Var][]assigned{},
 		variables:   map[*types.Var]origins{},

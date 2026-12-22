@@ -209,14 +209,13 @@ func (described *describedProject) hasFileInScope(analyzed *packages.Package) bo
 		slices.ContainsFunc(analyzed.OtherFiles, described.inAnyBuildsScope)
 }
 
-// countedAsWalked reports whether the lint record counts a file the rules were given as walked: one in scope, or one
-// that is not the project's at all, as a cgo file's translation in the build cache, which stands for the file it was
-// translated from. A package with a file in scope can hold files of the project out of it, one git ignores or one
-// outside the paths, which the rules still read as the package's and which the run did not check.
+// countedAsWalked reports whether the lint record counts a file the rules were given as walked: one in scope. A package
+// with a file in scope can hold others: one git ignores or one outside the paths, which the rules still read as the
+// package's and which the run did not check, and the file the cgo tool generates for the package in the build cache,
+// which is nobody's to check. A file that imports "C" is counted by its own name, though the rules read the tool's
+// translation of it (check's storedFile).
 func (described *describedProject) countedAsWalked(file string) bool {
-	// The census's files are sorted (project.TakeCensus). Assembly the run leaves out is the project's too.
-	_, ofProject := slices.BinarySearch(described.census.Files, file)
-	return described.inHostScope(file) || !ofProject && !described.census.Assembly.Holds(file)
+	return described.inHostScope(file)
 }
 
 // container is what the root is called in the run's words: a workspace when it holds a go.work, and otherwise a

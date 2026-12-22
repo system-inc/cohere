@@ -1100,8 +1100,8 @@ func (pipeline *pipeline) sourceReader(
 		if contents, overlaid := overlay[file]; overlaid {
 			return contents, nil
 		}
-		// A cgo output the load rewrote differs from the build cache's file in its `//line` directives' paths, so
-		// the offsets its syntax holds are into the rewritten bytes alone.
+		// A cgo output the load rewrote differs from the build cache's file in its header or its `//line` directives'
+		// paths, so its syntax was parsed from the rewritten bytes alone.
 		if contents, isRewritten := rewritten.Lookup(file); isRewritten {
 			return contents, nil
 		}

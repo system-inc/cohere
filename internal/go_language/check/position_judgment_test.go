@@ -18,7 +18,7 @@ func TestAnEntryEncodedWithoutTheLoadsFilesReadsAsNotJudged(test *testing.T) {
 	// An analyzer that learns facts and that the entry holds nothing of, so it has no output digest to compute.
 	known := &cacheAnalyzers{facts: []*analysis.Analyzer{{Name: "learner"}}}
 	saved := &packages.Package{ID: "example.com/judged"}
-	unjudged, encodeError := encodeEntry(known, nil, saved, nil, load.PackageWithheld{}, entryDemand{}, nil, nil, nil,
+	unjudged, encodeError := encodeEntry(known, nil, nil, saved, nil, load.PackageWithheld{}, entryDemand{}, nil, nil, nil,
 		false)
 	if encodeError != nil {
 		test.Fatal(encodeError)
@@ -26,7 +26,7 @@ func TestAnEntryEncodedWithoutTheLoadsFilesReadsAsNotJudged(test *testing.T) {
 	if dependent, readError := unjudged.positionDependent.read(saved.ID); readError == nil {
 		test.Errorf("the entry encoded without the load's files read as judged, dependent %t, want refused", dependent)
 	}
-	judged, encodeError := encodeEntry(known, nil, saved, nil, load.PackageWithheld{}, entryDemand{}, nil,
+	judged, encodeError := encodeEntry(known, nil, nil, saved, nil, load.PackageWithheld{}, entryDemand{}, nil,
 		newKnownFiles(), nil, false)
 	if encodeError != nil {
 		test.Fatal(encodeError)

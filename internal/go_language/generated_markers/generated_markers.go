@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/analysis/facts/generated"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // generatedPrefix and generatedSuffix bound the marker `go generate`'s convention writes, and legacyCgoMarker is the
@@ -20,12 +22,14 @@ var (
 
 // ReadGeneratedMarkers is what generated.Analyzer's Run answers for pass: each file of the pass that holds a marker,
 // by the name the file was parsed from, to the generator the marker names, as staticcheck's Run answers it. A file
-// that cannot be opened is no generated file, as staticcheck reads it, so there is no error to answer.
+// that cannot be opened is no generated file, as staticcheck reads it, so there is no error to answer. The cgo tool's
+// translation of a file is judged by the file it translates, whose own marker it would hold too, since the tool's
+// header above it marks the tool's edits and no code of the file's author.
 func ReadGeneratedMarkers(pass *analysis.Pass) map[string]generated.Generator {
 	generators := map[string]generated.Generator{}
 	for _, file := range pass.Files {
 		path := pass.Fset.PositionFor(file.Pos(), false).Filename
-		opened, openError := os.Open(path)
+		opened, openError := os.Open(cgo_translation.WrittenName(pass.Fset.File(file.Pos())))
 		if openError != nil {
 			continue
 		}

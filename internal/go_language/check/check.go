@@ -21,6 +21,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
@@ -242,7 +243,9 @@ type Options struct {
 var ErrorAbandoned = errors.New("the rules were abandoned before they finished")
 
 // Finding is one diagnostic of one rule. Positions are of the file as cohere-go read it, not as a `//line`
-// directive renames it, so they agree with the edits' offsets and with the suppression comments in that file.
+// directive renames it, so they agree with the edits' offsets and with the suppression comments in that file. A finding
+// in a file that imports "C", which the rules read as the cgo tool translated it, is placed in the file as its author
+// wrote it, and offers no edit, whose offsets would be the translation's (newFinding).
 type Finding struct {
 	Rule string
 	File string
@@ -331,6 +334,9 @@ type Result struct {
 	// bug in what we ship, so those stay. A file our own generator writes is judged, since its cure is the generator.
 	// The cohere-go writes these counts into the lint record, so a run over generated files never reads as clean when
 	// it withheld what it found there.
+	//
+	// Any rule's finding in the text the cgo tool put in its translation of a file is counted here too, a vet or tools
+	// rule's included, since the file is the author's and that text is not.
 	WithheldAsGenerated map[string]int
 
 	// WithheldAsCopied is the same count for files that declare themselves copies of upstream source (see package
@@ -466,6 +472,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		return nil, wrapError
 	}
 	record := &walkRecord{files: map[*packages.Package][]storedFile{}}
+	placing := cgo_translation.NewPlacing(options.ReadFile)
 	if options.RecordBodies && !options.FactReach {
 		return nil, errors.New("recording the bodies U1000 walks: the run captures no facts' reach, the one thing " +
 			"that hands the records back, so every record would be made and let go")
@@ -569,6 +576,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		// it, and no store answers a package the run learns, which has none there.
 		resolver = fact_resolver.New(session)
 		checkerOptions.Resolver, session.resolver = resolver, resolver
+		session.placing = placing
 		if options.FactReach {
 			resolver.RecordAskers()
 		}
@@ -637,6 +645,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	}
 	files, restored := analyzedFiles(analyzed, session, record)
 	generated, copies := withheldFiles(files, newOwnGenerators(options.Root))
+	translations := translationsAmong(files)
 	// known is every file of the load, which a finding's message is read for (see namesForeignFile), made only
 	// once a package whose reads are recorded has a finding.
 	var loadedFiles *knownFiles
@@ -685,7 +694,12 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 					}
 					continue
 				}
-				packageFound = actionFindings(analyzerRule, action)
+				placed, placeError := actionFindings(analyzerRule, action, placing)
+				if placeError != nil {
+					return nil, fmt.Errorf("placing the findings of %s in %s: %w", analyzerRule.Name,
+						analyzedPackage.ID, placeError)
+				}
+				packageFound = placed
 			}
 			if gathered.reads != nil && len(packageFound) > 0 {
 				gathered.markForeignFindings(analyzedPackage, packageFound, known)
@@ -707,7 +721,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 					continue
 				}
 				seenFindings[key] = true
-				if analyzerRule.Origin == rule.OriginOwn && generated[finding.File] {
+				if translations[finding.File] || analyzerRule.Origin == rule.OriginOwn && generated[finding.File] {
 					result.WithheldAsGenerated[finding.Rule]++
 					continue
 				}
@@ -1012,17 +1026,38 @@ func followerOf(followers []*analysis.Analyzer) func(*analysis.Analyzer) bool {
 }
 
 // actionFindings is what action found, as newFinding makes it.
-func actionFindings(actionRule rule.Rule, action *checker.Action) []Finding {
+func actionFindings(
+	actionRule rule.Rule,
+	action *checker.Action,
+	placing *cgo_translation.Placing,
+) ([]Finding, error) {
 	found := make([]Finding, 0, len(action.Diagnostics))
 	for _, diagnostic := range action.Diagnostics {
-		found = append(found, newFinding(actionRule, action.Package.Fset, diagnostic))
+		finding, placeError := newFinding(actionRule, action.Package.Fset, placing, diagnostic)
+		if placeError != nil {
+			return nil, placeError
+		}
+		found = append(found, finding)
 	}
-	return found
+	return found, nil
 }
 
-// newFinding is diagnostic as the rule that reported it.
-func newFinding(enabled rule.Rule, fileSet *token.FileSet, diagnostic analysis.Diagnostic) Finding {
-	start := fileSet.PositionFor(diagnostic.Pos, false)
+// newFinding is diagnostic as the rule that reported it, placed by placing where its file is the cgo tool's translation
+// of one: in the file as written, with no suggestion, or, where it is in the tool's own text, in the translation, which
+// the run counts as withheld (Result.WithheldAsGenerated) and never writes.
+func newFinding(
+	enabled rule.Rule,
+	fileSet *token.FileSet,
+	placing *cgo_translation.Placing,
+	diagnostic analysis.Diagnostic,
+) (Finding, error) {
+	start, end, placed, placeError := placing.Place(fileSet, diagnostic.Pos, diagnostic.End)
+	if placeError != nil {
+		return Finding{}, placeError
+	}
+	if !placed {
+		start, end = fileSet.PositionFor(diagnostic.Pos, false), fileSet.PositionFor(diagnostic.End, false)
+	}
 	found := Finding{
 		Rule:      enabled.Name,
 		File:      start.Filename,
@@ -1030,10 +1065,11 @@ func newFinding(enabled rule.Rule, fileSet *token.FileSet, diagnostic analysis.D
 		Column:    start.Column,
 		MessageId: cmp.Or(diagnostic.Category, enabled.UpstreamName, enabled.Analyzer.Name),
 		Message:   diagnostic.Message,
+		EndLine:   end.Line,
+		EndColumn: end.Column,
 	}
-	if diagnostic.End.IsValid() {
-		end := fileSet.PositionFor(diagnostic.End, false)
-		found.EndLine, found.EndColumn = end.Line, end.Column
+	if _, isTranslation := cgo_translation.OriginalOf(fileSet.File(diagnostic.Pos)); isTranslation {
+		return found, nil
 	}
 	for _, fix := range diagnostic.SuggestedFixes {
 		suggestion := Suggestion{Message: fix.Message}
@@ -1049,7 +1085,7 @@ func newFinding(enabled rule.Rule, fileSet *token.FileSet, diagnostic analysis.D
 		}
 		found.Suggestions = append(found.Suggestions, suggestion)
 	}
-	return found
+	return found, nil
 }
 
 // crashSentence says why action did not finish. When it failed because something it required failed, checker
@@ -1151,6 +1187,20 @@ func withheldFiles(
 		}
 	}
 	return generated, copies
+}
+
+// translationsAmong is the path of each of files' translations by the cgo tool, where a finding that is in the tool's
+// own text stays (newFinding).
+func translationsAmong(files map[*packages.Package][]storedFile) map[string]bool {
+	translations := map[string]bool{}
+	for _, packageFiles := range files {
+		for _, file := range packageFiles {
+			if file.Translation != "" {
+				translations[file.Translation] = true
+			}
+		}
+	}
+	return translations
 }
 
 // walk counts the distinct files the rules were given, the syntax trees go/packages parsed from each package's

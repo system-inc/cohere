@@ -151,8 +151,8 @@ type Loaded struct {
 	// check.Options.WalkSlots), free once the load has ended.
 	WalkSlots *WalkSlots
 
-	// Rewritten is the bytes the load parsed each cgo output from whose `//line` directives it rewrote, which a
-	// reader of a file's source reads in place of the disk's (see Rewritten).
+	// Rewritten is the bytes the load parsed each cgo output from whose `//line` directives or header it rewrote,
+	// which a reader of a file's source reads in place of the disk's (see Rewritten).
 	Rewritten *Rewritten
 
 	// FolderPackages is whether the package each external test package tests has files in this build, by the external

@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // Inherited keys, in a pass's ResultOf, the build's Inheritance, which cohere-go's checker hands every pass when its
@@ -72,7 +74,8 @@ type InheritedEdit struct {
 // checker hands pass under Inherited: the files it takes the host's findings on, which it never walks, and those
 // findings as diagnostics in pass's own file set, in the order of pass's files. A pass without an Inheritance inherits
 // nothing. A file whose findings cannot all be placed in pass's files, an edit into a file outside the package or a
-// position past the file's end, is not inherited, decided here before any walk, so the rule judges it itself.
+// position past the file's end, is not inherited, decided here before any walk, so the rule judges it itself. Neither is
+// the cgo tool's translation of a file, whose findings the host names by the file as written.
 func InheritedFiles(pass *analysis.Pass, ruleName string) (map[*token.File]bool, []analysis.Diagnostic) {
 	inheritance, inherits := pass.ResultOf[Inherited].(Inheritance)
 	if !inherits {
@@ -85,7 +88,13 @@ func InheritedFiles(pass *analysis.Pass, ruleName string) (map[*token.File]bool,
 	var diagnostics []analysis.Diagnostic
 	for _, file := range pass.Files {
 		tokenFile := pass.Fset.File(file.FileStart)
-		if tokenFile == nil || !inheritance.Inherits(ruleName, tokenFile.Name()) {
+		if tokenFile == nil {
+			continue
+		}
+		if _, isTranslation := cgo_translation.OriginalOf(tokenFile); isTranslation {
+			continue
+		}
+		if !inheritance.Inherits(ruleName, tokenFile.Name()) {
 			continue
 		}
 		if tokenFiles == nil {
@@ -106,7 +115,9 @@ func InheritedFiles(pass *analysis.Pass, ruleName string) (map[*token.File]bool,
 // rule does not inherit (InheritedFiles), and once it returns without an error the inherited findings are reported on
 // the pass as its own, after its own. Whether or not it inherits, run's pass holds no type information, no package and
 // no sizes, so a walk marked syntax-only that reads any of them panics in its own fixtures rather than pass silently
-// while an extra build hands on the host's findings, which only a file's bytes and the settings may decide.
+// while an extra build hands on the host's findings, which only a file's bytes and the settings may decide. A file that
+// imports "C" is handed to run as its author wrote it, never as the cgo tool translated it, since such a walk judges a
+// file's text and comments, which the tool's edits change (cgo_translation.FilesAsWritten).
 //
 //cohere:ignore consistency-no-any an analyzer's Run returns its result as any, which SyntaxOnlyRun hands on untouched
 func SyntaxOnlyRun(ruleName string, run func(*analysis.Pass) (any, error)) func(*analysis.Pass) (any, error) {
@@ -118,12 +129,19 @@ func SyntaxOnlyRun(ruleName string, run func(*analysis.Pass) (any, error)) func(
 		own.TypesInfo = nil
 		own.Pkg = nil
 		own.TypesSizes = nil
+		if len(inherited) > 0 {
+			own.Files = slices.DeleteFunc(slices.Clone(pass.Files), func(file *ast.File) bool {
+				return inherited[pass.Fset.File(file.FileStart)]
+			})
+		}
+		written, writtenError := cgo_translation.FilesAsWritten(&own)
+		if writtenError != nil {
+			return nil, writtenError
+		}
+		own.Files = written
 		if len(inherited) == 0 {
 			return run(&own)
 		}
-		own.Files = slices.DeleteFunc(slices.Clone(pass.Files), func(file *ast.File) bool {
-			return inherited[pass.Fset.File(file.FileStart)]
-		})
 		result, runError := run(&own)
 		// A walk that ended with an error could have reported anything of its own, so the host's findings are not
 		// reported beside it either, and the error stands as the rule's.

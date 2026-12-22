@@ -17,6 +17,7 @@ import (
 	"golang.org/x/tools/go/types/objectpath"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
@@ -51,8 +52,10 @@ import (
 // of, so a restored file of our own generator's would read as a third party's (#fbvjw2m). At 19, the project's store
 // keeps each executable identity's entries in a directory of its own, and export data and listings in directories
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
-// written before it a clean miss, whose files the store's sweep removes.
-const CacheFormatVersion = "go-language-cache-19"
+// written before it a clean miss, whose files the store's sweep removes. At 20, a finding in a file that imports "C"
+// and the file itself are named as its author wrote it, where an entry of 19 names the cgo tool's translation in the
+// build cache, and a file holds its translation's name beside its own (storedFile.Translation, #w2xpvh4).
+const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.
@@ -157,15 +160,16 @@ type storedRead struct {
 	Value    []byte
 }
 
-// storedFile is one file of a package Analyze was given: its name as the syntax names it, the nodes of one
-// ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
+// storedFile is one file of a package Analyze was given: its name as the syntax names it, or, of the cgo tool's
+// translation, the name of the file it translates, with its own as Translation, the nodes of one ast.Inspect over it, whether it is generated or a copy of upstream source, and, of a generated file, what its header
 // says wrote it (generatorWords), which the run judges ours or another party's (ownGenerators).
 type storedFile struct {
-	Name      string
-	Nodes     int
-	Generated bool
-	Generator string
-	Copied    bool
+	Name        string
+	Translation string
+	Nodes       int
+	Generated   bool
+	Generator   string
+	Copied      bool
 }
 
 // storedAnalysis is one analyzer on one package: its findings, as newFinding makes them before the dedupe and the
@@ -319,10 +323,11 @@ func factTypeName(factType reflect.Type) string {
 // types cannot be written as export data. Without writesExportData the entry is encoded alone, for a caller that writes
 // the export data itself only if it is ever read (lazyExportData). gathered, when not nil, gives the findings the run's
 // gather made of an action's diagnostics, which the entry holds rather than convert them again; an action it has none
-// of is converted here.
+// of is converted here, its findings placed by placing (newFinding), and one that cannot be placed is unstorable.
 func encodeEntry(
 	known *cacheAnalyzers,
 	ruleOf map[*analysis.Analyzer]rule.Rule,
+	placing *cgo_translation.Placing,
 	saved *packages.Package,
 	actions []*checker.Action,
 	withheld load.PackageWithheld,
@@ -360,9 +365,12 @@ func encodeEntry(
 			if found, made := gatheredFindings(gathered, action); made && len(found) > 0 {
 				stored.Findings = found
 			} else {
-				for _, diagnostic := range action.Diagnostics {
-					stored.Findings = append(stored.Findings, newFinding(actionRule, action.Package.Fset, diagnostic))
+				placed, placeError := actionFindings(actionRule, action, placing)
+				if placeError != nil {
+					return encodedEntry{}, fmt.Errorf("placing %s's findings: %w: %w", action.Analyzer.Name,
+						errorUnstorable, placeError)
 				}
+				stored.Findings = placed
 			}
 		}
 		if known.reports[action.Analyzer] {
@@ -566,13 +574,17 @@ func storedFiles(saved *packages.Package) []storedFile {
 			}
 			return true
 		})
-		files = append(files, storedFile{
+		stored := storedFile{
 			Name:      saved.Fset.PositionFor(file.FileStart, false).Filename,
 			Nodes:     nodes,
 			Generated: ast.IsGenerated(file),
 			Generator: generatorWords(file),
 			Copied:    copied.IsCopied(file),
-		})
+		}
+		if original, isTranslation := cgo_translation.OriginalOf(saved.Fset.File(file.FileStart)); isTranslation {
+			stored.Name, stored.Translation = original, stored.Name
+		}
+		files = append(files, stored)
 	}
 	return files
 }

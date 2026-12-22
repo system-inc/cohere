@@ -19,6 +19,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/cache"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
 	"github.com/system-inc/cohere/internal/go_language/load"
@@ -265,7 +266,10 @@ type CacheSession struct {
 	// source to answer a question, from its entry under its own key, which the run did not restore.
 	answering answering
 	resolver  *fact_resolver.Resolver
-	previous  map[*packages.Package]entryDemand
+
+	// placing is the run's, which places each finding an entry holds as the run places it (newFinding).
+	placing  *cgo_translation.Placing
+	previous map[*packages.Package]entryDemand
 
 	// bodiless is the last run's load's record of what each package checked from source declares without a body,
 	// which each entry written keeps (see load.Bodiless), nil for none.
@@ -1109,7 +1113,7 @@ func (session *CacheSession) saveMisses(
 	session.fanOutWriting(len(saving), func(index int) func() {
 		saved := saving[index]
 		demanded := session.withBodiless(saved, session.demandOf(saved, session.previous[saved]))
-		entry, encodeError := encodeEntry(session.known, session.ruleOf, saved, actionsOf[saved],
+		entry, encodeError := encodeEntry(session.known, session.ruleOf, session.placing, saved, actionsOf[saved],
 			withheld[saved], demanded, files[saved], knownFiles, nil, true)
 		record, keepsRecord := session.dependenceRecordToWrite(saved)
 		// The writes and their counting run with no slot held: the counting is a map's and a counter's, under a lock.

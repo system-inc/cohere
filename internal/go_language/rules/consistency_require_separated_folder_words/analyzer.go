@@ -38,6 +38,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/text_rules/folder_words"
 	"github.com/system-inc/cohere/policy"
@@ -154,7 +155,7 @@ func reportedFile(pass *analysis.Pass) *ast.File {
 
 // baseName is the name of file without its folder, read at its start, where the folder finding prints.
 func baseName(pass *analysis.Pass, file *ast.File) string {
-	return filepath.Base(pass.Fset.Position(file.FileStart).Filename)
+	return filepath.Base(cgo_translation.WrittenName(pass.Fset.File(file.FileStart)))
 }
 
 // reportFolder flags file at its start, a point rather than a range, since the finding is about the folder the

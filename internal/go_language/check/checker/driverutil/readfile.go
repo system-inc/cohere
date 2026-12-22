@@ -4,8 +4,9 @@
 //
 // cohere: an internal package of x/tools cannot be imported from this module,
 // so the copy of checker.go carries its own copy of the driverutil helpers it
-// calls, one file to each upstream file. The one change is marked in
-// CheckedReadFile: a pass's own file names are read once.
+// calls, one file to each upstream file. The two changes are marked in
+// CheckedReadFile: a pass's own file names are read once, and the file a cgo
+// translation was made of is among them.
 
 // Copyright 2020 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
@@ -22,6 +23,9 @@ import (
 	"sync"
 
 	"golang.org/x/tools/go/analysis"
+
+	// cohere: for the names of the files cgo translated.
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // A ReadFileFunc is a function that returns the
@@ -57,7 +61,12 @@ func CheckedReadFile(pass *analysis.Pass, readFile ReadFileFunc) ReadFileFunc {
 	fileNames := sync.OnceValue(func() map[string]bool {
 		names := make(map[string]bool, len(pass.Files))
 		for _, f := range pass.Files {
-			names[pass.Fset.File(f.FileStart).Name()] = true
+			tokenFile := pass.Fset.File(f.FileStart)
+			names[tokenFile.Name()] = true
+			// cohere: the file a cgo translation was made of, which a rule
+			// that judges a file as text reads in its place
+			// (cgo_translation.FilesAsWritten).
+			names[cgo_translation.WrittenName(tokenFile)] = true
 		}
 		return names
 	})

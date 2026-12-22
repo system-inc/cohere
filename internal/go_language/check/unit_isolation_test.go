@@ -24,6 +24,7 @@ import (
 	"golang.org/x/tools/go/analysis/passes/ctrlflow"
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
 	"github.com/system-inc/cohere/internal/go_language/load"
@@ -203,6 +204,7 @@ func runIsolatedWith(
 	run := &isolationRun{findings: map[*packages.Package][]isolationFinding{},
 		checked: map[*packages.Package][]Finding{}, crashed: map[*packages.Package]map[string]string{},
 		noReturn: map[unitAt]bool{}}
+	placing := cgo_translation.NewPlacing(nil)
 	for action := range graph.All() {
 		if action.Analyzer == ctrlflow.Analyzer && slices.Contains(analyzed, action.Package) {
 			for _, fact := range action.AllObjectFacts() {
@@ -230,8 +232,11 @@ func runIsolatedWith(
 			if !isPlaced {
 				continue
 			}
-			run.checked[action.Package] = append(run.checked[action.Package],
-				newFinding(registered, action.Package.Fset, diagnostic))
+			checked, placeError := newFinding(registered, action.Package.Fset, placing, diagnostic)
+			if placeError != nil {
+				test.Fatal(placeError)
+			}
+			run.checked[action.Package] = append(run.checked[action.Package], checked)
 			finding := isolationFinding{rule: registered.Name, at: at, end: at.offset, message: diagnostic.Message}
 			if end, isEnded := positionAt(action.Package.Fset, diagnostic.End); isEnded && end.file == at.file {
 				finding.end = end.offset

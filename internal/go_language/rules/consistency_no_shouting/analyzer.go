@@ -10,16 +10,18 @@
 // gutter is. A fence, an indented code block, or a quote or backtick pair that wraps across a group's lines is then
 // code here as it is inside a block comment, and a command line on a // line is masked. Each comment still reports
 // only its own words, each at the word. Go's own notations are not prose and are not read: directives, go/doc notes,
-// an example's output, and the marker a generated file opens with. Which comments are prose, and the text a group
+// an example's output, the C above an import of "C", and the marker a generated file opens with. Which comments are prose, and the text a group
 // makes, are internal/go_language/rules/comment_text's, the one reading cohere-go's comment rules share.
 package consistency_no_shouting
 
 import (
 	"go/ast"
 	"go/token"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/comment_text"
 	"github.com/system-inc/cohere/internal/text_rules/shouting"
@@ -34,7 +36,8 @@ var Analyzer = &analysis.Analyzer{
 	Name: "consistency_no_shouting",
 	Doc: "Flags a comment holding an all-caps word that is not an acronym on the shared safe list, because shouting " +
 		"spreads to the next reader's comments. Code in backticks or quotes, directives, go/doc notes, an " +
-		"example's output and a generated file's `// Code generated ... DO NOT EDIT.` marker are not read.",
+		"example's output, the C above an import of \"C\" and a generated file's " +
+		"`// Code generated ... DO NOT EDIT.` marker are not read.",
 	Run: run,
 }
 
@@ -47,8 +50,9 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		outputs := comment_text.ExampleOutputGroups(pass.Fset, file)
 		marker := comment_text.GeneratedMarker(file)
+		preambles := cgo_translation.Preambles(file)
 		for _, group := range file.Comments {
-			if outputs[group] {
+			if outputs[group] || slices.Contains(preambles, group) {
 				continue
 			}
 			judgeGroup(pass, group, marker)

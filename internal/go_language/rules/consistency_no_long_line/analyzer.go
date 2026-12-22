@@ -1,8 +1,8 @@
 // Package consistency_no_long_line is cohere-go's rule that a line fits in 120 columns.
 //
 // A line past the limit runs off the edge of a review pane or a split editor, and its end goes unread. gofmt never
-// wraps a line, so the limit is the writer's to keep. What cannot wrap is left alone: an import path, a //go:
-// directive, a raw string's body, a string literal alone on its line or after only a struct field's names and type, a
+// wraps a line, so the limit is the writer's to keep. What cannot wrap is left alone: an import path, the C above an
+// import of "C", a //go: directive, a raw string's body, a string literal alone on its line or after only a struct field's names and type, a
 // return, or a key or a name and its operator, and a comment that overruns only on one token too long for a comment
 // line of its own, such as a URL.
 //
@@ -31,6 +31,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -42,7 +43,7 @@ const Name = "cohere-go/consistency-no-long-line"
 var Analyzer = &analysis.Analyzer{
 	Name: "consistency_no_long_line",
 	Doc: "Flags a line longer than 120 columns, a tab counted as 4 and every other rune as 1, at its 121st column. " +
-		"An import line, a //go: directive, a raw string's body, a string literal alone on its line or after only a " +
+		"An import line, the C above an import of \"C\", a //go: directive, a raw string's body, a string literal alone on its line or after only a " +
 		"struct field's names and type, a return, or a key or a name and its operator, a parameter, result or struct " +
 		"field alone on its line with at most one name, no tag and a type gofmt cannot break, and a comment that " +
 		"overruns only on one token too long to wrap, such as a URL, are left alone.",
@@ -110,6 +111,13 @@ func newSourceFile(file *ast.File, tokenFile *token.File, content []byte) *sourc
 			for line := source.lineOf(spec.Pos()); line <= source.lineOf(spec.End()); line++ {
 				source.exemptLines[line] = true
 			}
+		}
+	}
+	// The C above an import of "C" is not ours to wrap: a comment line there is a line of C, which a macro or a string
+	// may need whole.
+	for _, preamble := range cgo_translation.Preambles(file) {
+		for line := source.lineOf(preamble.Pos()); line <= source.lineOf(preamble.End()); line++ {
+			source.exemptLines[line] = true
 		}
 	}
 	for _, group := range file.Comments {

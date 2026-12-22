@@ -1356,7 +1356,7 @@ func (session *CacheSession) keepForBuilds(
 	session.fanOut(len(encoding), func(index int) {
 		saved := encoding[index]
 		demanded := session.withBodiless(saved, session.recordedDemandOf(saved, keyed.Files))
-		encoded[index], encodeErrors[index] = encodeEntry(session.known, session.ruleOf, saved, actionsOf[saved],
+		encoded[index], encodeErrors[index] = encodeEntry(session.known, session.ruleOf, session.placing, saved, actionsOf[saved],
 			withheld[saved], demanded, files[saved], nil, gathered, false)
 	})
 	for index, saved := range encoding {

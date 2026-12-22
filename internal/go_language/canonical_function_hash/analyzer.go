@@ -2,11 +2,13 @@ package canonical_function_hash
 
 import (
 	"go/ast"
+	"go/token"
 	"reflect"
 
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/duplicate_functions"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/intermediate_representation"
 	"github.com/system-inc/cohere/internal/go_language/rules/build_intermediate_representation"
@@ -49,10 +51,11 @@ func run(pass *analysis.Pass) (any, error) {
 	generated := map[string]bool{}
 	copies := map[string]bool{}
 	for _, file := range pass.Files {
-		name := pass.Fset.PositionFor(file.Package, false).Filename
+		name := cgo_translation.WrittenName(pass.Fset.File(file.Package))
 		generated[name] = ast.IsGenerated(file)
 		copies[name] = copied.IsCopied(file)
 	}
+	placing := cgo_translation.NewPlacing(pass.ReadFile)
 	hasher := newPackageHasher()
 	result := &PackageFunctions{}
 	for function := range built.SourceFunctions() {
@@ -60,7 +63,15 @@ func run(pass *analysis.Pass) (any, error) {
 		if function.Synthetic != "" {
 			continue
 		}
-		position := pass.Fset.PositionFor(function.Pos(), false)
+		position, _, isWritten, placeError := placing.Place(pass.Fset, function.Pos(), token.NoPos)
+		if placeError != nil {
+			return nil, placeError
+		}
+		// A function literal the cgo tool wrapped a call in is the tool's, like a wrapper, and the same for every call
+		// that hands C the same types.
+		if !isWritten {
+			continue
+		}
 		name := function.RelativeString(pass.Pkg)
 		unread := Unread{File: position.Filename, Line: position.Line, Name: name}
 		switch {

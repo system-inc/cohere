@@ -13,6 +13,7 @@ import (
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/types/objectpath"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/check/diff"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
@@ -242,7 +243,12 @@ func (run *closureRun) render(paths map[string][]objectpath.Path) string {
 				lines = append(lines, fmt.Sprintf("crash %s: %v", enabled.Name, action.Err))
 				continue
 			}
-			for _, finding := range actionFindings(enabled, action) {
+			found, placeError := actionFindings(enabled, action, cgo_translation.NewPlacing(nil))
+			if placeError != nil {
+				lines = append(lines, fmt.Sprintf("misplaced %s: %v", enabled.Name, placeError))
+				continue
+			}
+			for _, finding := range found {
 				finding.File = strings.TrimPrefix(finding.File, run.root)
 				lines = append(lines, fmt.Sprintf("finding %+v", finding))
 			}

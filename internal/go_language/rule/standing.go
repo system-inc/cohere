@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // Standing keys, in a pass's ResultOf, the package's StandingBodies, which cohere-go's checker hands every pass on a
@@ -68,7 +70,8 @@ type StandingSpan struct {
 // starts, from the package's StandingBodies, which the checker hands pass under Standing. A dispatcher reads them
 // once as it starts, for every listener. A pass without a StandingBodies, the host's and any driver's but the
 // checker's, has none, and neither has a package nothing stands in. A parsed file whose bodies are asked under a name
-// another parsed file of the package asks its own under too has none either (sharingAName), so it lints whole.
+// another parsed file of the package asks its own under too has none either (sharingAName), so it lints whole, and so
+// does the cgo tool's translation of a file, whose findings the host names by the file as written.
 func StandingSpans(pass *analysis.Pass) map[*token.File][]StandingSpan {
 	standing, stands := pass.ResultOf[Standing].(StandingBodies)
 	if !stands {
@@ -80,6 +83,9 @@ func StandingSpans(pass *analysis.Pass) map[*token.File][]StandingSpan {
 	for _, file := range pass.Files {
 		tokenFile := pass.Fset.File(file.FileStart)
 		if tokenFile == nil || sharing[tokenFile] {
+			continue
+		}
+		if _, isTranslation := cgo_translation.OriginalOf(tokenFile); isTranslation {
 			continue
 		}
 		var fileSpans []StandingSpan

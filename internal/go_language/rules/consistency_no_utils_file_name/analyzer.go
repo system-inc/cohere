@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/policy"
@@ -55,8 +56,8 @@ func run(pass *analysis.Pass) (any, error) {
 		if ast.IsGenerated(file) {
 			continue
 		}
-		// The name the file has on disk, read at its start, which no //line directive reaches.
-		fileName := filepath.Base(pass.Fset.Position(file.FileStart).Filename)
+		// The name the file has on disk, which no //line directive changes but the cgo tool's, in its translation.
+		fileName := filepath.Base(cgo_translation.WrittenName(pass.Fset.File(file.FileStart)))
 		words, judged := file_name_words.Words(fileName, file_name_words.LanguageGo)
 		if !judged {
 			continue

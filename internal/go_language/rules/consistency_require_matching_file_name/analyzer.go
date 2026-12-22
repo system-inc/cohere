@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/served"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
@@ -62,9 +63,9 @@ func run(pass *analysis.Pass) (any, error) {
 
 // judgeFile reports the one type file serves when the file's name does not name it.
 func judgeFile(pass *analysis.Pass, file *ast.File, index *served.Index) {
-	// The name the file has on disk, not one a //line directive gives it, since the disk's name is the one a reader
-	// searches for.
-	fileName := filepath.Base(pass.Fset.PositionFor(file.Package, false).Filename)
+	// The name the file has on disk, not one a //line directive gives it but the cgo tool's, in its translation, since
+	// the disk's name is the one a reader searches for.
+	fileName := filepath.Base(cgo_translation.WrittenName(pass.Fset.File(file.FileStart)))
 	// A test file is named for the code it tests, and a helper type with methods inside it is scaffolding for that
 	// subject, so claiming the file's name for the helper would be wrong. The TypeScript twin leaves its test and
 	// stories files alone for the same reason.
