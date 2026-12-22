@@ -643,7 +643,7 @@ func judgeFixture(test *testing.T, report objectReporter, directory string) []st
 func TestEveryObjectWhoseLinesDifferHasItsBitSet(test *testing.T) {
 	test.Parallel()
 
-	fixtures := filepath.Join("..", "build_dependence", "testdata")
+	fixtures := copiedFixture(test, filepath.Join("..", "build_dependence", "testdata"))
 	entries, readError := os.ReadDir(fixtures)
 	if readError != nil {
 		test.Fatal(readError)
@@ -689,7 +689,7 @@ func TestEveryObjectWhoseLinesDifferHasItsBitSet(test *testing.T) {
 func TestTheClosureDigestLegFailsWhereNoNameItReachesHasABit(test *testing.T) {
 	test.Parallel()
 
-	directory := filepath.Join("..", "build_dependence", "testdata", "closures")
+	directory := copiedFixture(test, filepath.Join("..", "build_dependence", "testdata", "closures"))
 	host := loadObjects(test, directory, objectEnvironment("darwin", ""), "./...", true)
 	built := loadObjects(test, directory, objectEnvironment("linux", ""), "./...", true)
 	if len(host.broken) > 0 || len(built.broken) > 0 {
@@ -742,7 +742,7 @@ func TestTheClosureDigestLegFailsWhereNoNameItReachesHasABit(test *testing.T) {
 func TestTheFieldSetLegFailsWhereAPromotedFieldMovesUnderAnUnsetNameBit(test *testing.T) {
 	test.Parallel()
 
-	directory := filepath.Join("..", "build_dependence", "testdata", "promoted")
+	directory := copiedFixture(test, filepath.Join("..", "build_dependence", "testdata", "promoted"))
 	host := loadObjects(test, directory, objectEnvironment("darwin", ""), "./...", true)
 	built := loadObjects(test, directory, objectEnvironment("linux", ""), "./...", true)
 	if len(host.broken) > 0 || len(built.broken) > 0 {

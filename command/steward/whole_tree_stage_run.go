@@ -643,7 +643,8 @@ func (stage *wholeTreeStage) goWorkAboveReaders() error {
 func (stage *wholeTreeStage) buildWholeTreeReaders(script string, pin string, typeScript string, importPaths []string,
 	raceImportPaths []string, errorStream *bufio.Writer) (wholeTreeBuilt, error) {
 	binaries := stage.wholeTreeBinaries()
-	if prepareError := errors.Join(os.RemoveAll(binaries), os.MkdirAll(binaries, 0o755)); prepareError != nil {
+	// A reader stopped at another's red leaves its fixture copies here write-protected, which only removeWhole clears.
+	if prepareError := errors.Join(removeWhole(binaries), os.MkdirAll(binaries, 0o755)); prepareError != nil {
 		return wholeTreeBuilt{}, prepareError
 	}
 	built, replaceError := replacedOnce(script, macBoxBesideLine, "besideAsked=off")

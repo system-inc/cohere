@@ -70,7 +70,7 @@ func architectureEnvironment(goos string, architecture string) []string {
 func TestEveryObjectWhoseLinesDifferByArchitectureHasItsBitSet(test *testing.T) {
 	test.Parallel()
 
-	directory := filepath.Join("testdata", "architecture_sizes")
+	directory := copiedFixture(test, filepath.Join("testdata", "architecture_sizes"))
 	host := loadObjects(test, directory, architectureEnvironment("linux", "amd64"), "./...", true)
 	built := loadObjects(test, directory, architectureEnvironment("linux", "arm64"), "./...", true)
 	if len(host.broken) > 0 || len(built.broken) > 0 {
@@ -130,8 +130,8 @@ func TestEveryObjectWhoseLinesDifferByArchitectureHasItsBitSet(test *testing.T) 
 func TestBlockOnesWalkEndsOverAnInstanceThatExpandsWithoutEnd(test *testing.T) {
 	test.Parallel()
 
-	host := loadObjects(test, filepath.Join("testdata", "expanding_instance"), objectEnvironment("linux", ""), "./...",
-		false)
+	host := loadObjects(test, copiedFixture(test, filepath.Join("testdata", "expanding_instance")),
+		objectEnvironment("linux", ""), "./...", false)
 	hosted := host.packages["example.com/expandinginstance"]
 	if hosted == nil || hosted.Types == nil || len(host.broken) == 0 {
 		test.Fatalf("want the fixture typed and refused, as go/types refuses an instantiation cycle, got %q broken",

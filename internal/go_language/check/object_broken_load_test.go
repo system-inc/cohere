@@ -45,7 +45,7 @@ func (report *recordedReport) Errorf(format string, arguments ...any) {
 func TestAPackageLoadedWithErrorsFailsTheObjectDifferential(test *testing.T) {
 	test.Parallel()
 
-	directory := filepath.Join("testdata", "broken_build")
+	directory := copiedFixture(test, filepath.Join("testdata", "broken_build"))
 	host := loadObjects(test, directory, objectEnvironment("darwin", ""), "./...", true)
 	built := loadObjects(test, directory, objectEnvironment("linux", ""), "./...", true)
 	partial, unprovided, absent := "example.com/brokenbuild/partial", "example.com/brokenbuild/unprovided",
@@ -140,7 +140,7 @@ func TestTheFixturesJudgmentReportsABuildTheFixtureIsBrokenUnder(test *testing.T
 	test.Parallel()
 
 	var report recordedReport
-	judged := judgeFixture(test, &report, filepath.Join("testdata", "broken_build"))
+	judged := judgeFixture(test, &report, copiedFixture(test, filepath.Join("testdata", "broken_build")))
 	builds := objectFixtureBuilds()
 	var wantJudged []string
 	for _, build := range builds {
