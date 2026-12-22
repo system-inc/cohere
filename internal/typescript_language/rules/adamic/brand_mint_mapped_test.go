@@ -483,6 +483,18 @@ func TestTheFingerprintMovesWithAMappedBrandsKeys(test *testing.T) {
 	})) {
 		test.Error("a module's declare global block was edited and the fingerprint held")
 	}
+	// A global block's type can be declared in a file its module imports, which no mapped alias's module imports.
+	globalKeysFrom := func(keys string) map[string]string {
+		return validatedFiles(validatedModule, map[string]string{
+			"Keys.ts": keys,
+			"Augment.ts": "import type { KeysType } from './Keys.ts';\n" +
+				"declare global {\n\ttype GlobalSchemaType = KeysType;\n}\n",
+		})
+	}
+	if fingerprintOf(globalKeysFrom("export type KeysType = 'EmailAddress';\n")) ==
+		fingerprintOf(globalKeysFrom("export type KeysType = 'EmailAddress' | 'Slug';\n")) {
+		test.Error("a file a declare global block takes its type from was edited and the fingerprint held")
+	}
 	if scriptFingerprintOf(`type GlobalNoteType = 'Note';`) ==
 		scriptFingerprintOf(`type GlobalNoteType = 'Note' | 'EmailAddress';`) {
 		test.Error("a global source script was edited and the fingerprint held")
