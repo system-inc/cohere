@@ -97,14 +97,16 @@ func (component fingerprintRowComponent) rows() []fingerprintRow {
 		row("a next.config Next reads first, in no program", map[string]string{
 			"next.config.ts": "export default { reactCompiler: " + strconv.FormatBool(!component.compiled) + " };\n",
 		}, fingerprintRow{edit: writing("next.config.js", "module.exports = { reactCompiler: false };\n")}),
+		// The program loads every .ts file before any .tsx, so a barrel in a .tsx file comes after the judged file
+		// whether or not it imports it, and the edit moves no file's place in the load order.
 		row("whether a client component's barrel reaches the judged file", map[string]string{
 			"next.config.ts": "export default { reactCompiler: true };\n",
 			"app/page.tsx": strings.ReplaceAll("import { Component } from './Row';\nexport default function Page() {\n"+
 				"    return <Component />;\n}\n", "Component", component.component),
 			"components/Basket.tsx": "'use client';\nimport * as Basket from './Barrel';\n" +
 				"export function Shop() {\n    return <p>{Object.keys(Basket).length}</p>;\n}\n",
-			"components/Barrel.ts": served,
-		}, fingerprintRow{edit: writing("components/Barrel.ts", reexported)}),
+			"components/Barrel.tsx": served,
+		}, fingerprintRow{edit: writing("components/Barrel.tsx", reexported)}),
 		row("where the project sits, which the compiler's sources name", map[string]string{
 			"next.config.ts": "export default { reactCompiler: { sources: ['" + source + "'] } };\n",
 		}, fingerprintRow{folder: "other/project", edit: renamingAbove("inner")}),
