@@ -20,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/go_language/rules/standing_presence"
 	"github.com/system-inc/cohere/internal/go_language/suppression"
 	"github.com/system-inc/cohere/internal/go_language/timeline"
@@ -416,7 +417,8 @@ func (pipeline *pipeline) lintPackages(
 				pipeline.hostSuppressed()
 			}
 			return pipeline.suppress(ran, pipeline.inScope(result.Findings),
-				append(pipeline.described.readableWithAssembly(), pipeline.described.foreignJudgedIn(analyzed)...))
+				append(pipeline.described.readableWithAssembly(), pipeline.described.foreignJudgedIn(analyzed)...),
+				pipeline.described.leftOutJudgedIn(analyzed))
 		}),
 		elapsed:      time.Since(started),
 		declarations: declarations,
@@ -468,14 +470,12 @@ func platformOf(goEnvironment *load.GoEnvironment) rule.Platform {
 	return rule.Platform{OperatingSystem: buildContext.GOOS, Architecture: buildContext.GOARCH}
 }
 
-// inScope are the findings in a file in scope that the host's build compiles, Go or assembly, in order, and those in
-// assembly in scope its constraints leave out and in another language's file, both of which vet's buildtag and
-// directive judge from the host's build too.
+// inScope are the host's findings in a file in scope, in order (writesFindingsIn): those in a file its build compiles,
+// and those of vet's buildtag and directive in one its build leaves out or another language's, which they judge there.
 func (pipeline *pipeline) inScope(found []check.Finding) []check.Finding {
 	inScope := make([]check.Finding, 0, len(found))
 	for _, each := range found {
-		if pipeline.described.inHostScope(each.File) || pipeline.described.assemblyConstrained[each.File] ||
-			pipeline.described.foreignInScope[each.File] {
+		if pipeline.described.writesFindingsIn(each.File) {
 			inScope = append(inScope, each)
 		}
 	}
@@ -571,19 +571,30 @@ type suppressedFindings struct {
 
 // suppress applies the //cohere:ignore comments of files, readable files in scope, read from the contents the project
 // description read, to the findings in scope: every readable file for one build's run, and those a build has a say on
-// when builds merge (see outcomeOf). ran are the analyzer rules that ran: a directive naming a rule the settings
-// turned off is neither used nor unused. The files are indexed as many at once as there are cores, since each index
-// is its own file's, each through the run's indexes (suppressionIndexes), so a file every build compiles is indexed
-// once for the run rather than once a build (#qqyq61s).
-func (pipeline *pipeline) suppress(ran []string, inScope []check.Finding, files []string) suppressedFindings {
-	indexes := make([]*suppression.Index, len(files))
+// when builds merge (see outcomeOf). leftOut are the files the build leaves out, held only to the rules that judged
+// them there (rules.JudgesLeftOutFiles). ran are the analyzer rules that ran: a directive naming a rule the settings
+// turned off is neither used nor unused. The files are indexed as many at once as there are cores, since each index is
+// its own file's, each through the run's indexes (suppressionIndexes), so a file every build compiles is indexed once
+// for the run rather than once a build (#qqyq61s).
+func (pipeline *pipeline) suppress(
+	ran []string, inScope []check.Finding, files []string, leftOut []string,
+) suppressedFindings {
+	ranOnLeftOut := slices.DeleteFunc(slices.Clone(ran), func(ruleName string) bool {
+		return !rules.JudgesLeftOutFiles(ruleName)
+	})
+	// A file one package compiles and another leaves out is judged whole, by its first index.
+	everyFile := slices.Concat(files, leftOut)
+	indexes := make([]*suppression.Index, len(everyFile))
 	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
 	var group sync.WaitGroup
-	for index, file := range files {
+	for index, file := range everyFile {
 		slots <- struct{}{}
 		group.Go(func() {
 			defer func() { <-slots }()
 			indexes[index] = pipeline.suppressionIndexes.of(file, pipeline.described.contents[file])
+			if index >= len(files) {
+				indexes[index] = indexes[index].JudgedBy(ranOnLeftOut)
+			}
 		})
 	}
 	group.Wait()

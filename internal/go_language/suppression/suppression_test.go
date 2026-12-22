@@ -604,6 +604,46 @@ func TestApplyLeavesARuleThatDidNotRunAlone(test *testing.T) {
 	}
 }
 
+// TestApplyHoldsAFileToTheRulesThatJudgedIt runs three files with one unused directive naming two rules: one whose
+// index names the first rule alone as having judged it, which is told of that one, one whose index names none, which is
+// told of neither, and one every rule judged, which is told of both. A finding of a rule the index leaves out is
+// withheld all the same, and the index the narrowed one came from is unchanged.
+func TestApplyHoldsAFileToTheRulesThatJudgedIt(test *testing.T) {
+	test.Parallel()
+	const source = "package fixture\n//cohere:ignore printf,correctness-no-machine-path built at run time\n" +
+		"var first = risky()\n"
+	whole := Build("whole.go", []byte(source))
+	indexes := []*Index{
+		Build("one.go", []byte(source)).JudgedBy([]string{"cohere-go/printf"}),
+		Build("none.go", []byte(source)).JudgedBy(nil), whole,
+	}
+	unusedIn := func(outcome Outcome) map[string]int {
+		counts := map[string]int{}
+		for _, directiveFinding := range outcome.DirectiveFindings {
+			if directiveFinding.MessageId != MessageIdUnused {
+				test.Errorf("directive finding %v, want only unused ones", directiveFinding)
+			}
+			counts[directiveFinding.File]++
+		}
+		return counts
+	}
+
+	unused := unusedIn(Apply(knownRules, knownRules, indexes, nil))
+	if want := map[string]int{"one.go": 1, "whole.go": 2}; !maps.Equal(unused, want) {
+		test.Errorf("the files' unused rules are %v, want %v", unused, want)
+	}
+
+	outcome := Apply(knownRules, knownRules, []*Index{whole.JudgedBy(nil)},
+		[]Finding{{Rule: "cohere-go/printf", File: "whole.go", Line: 3}})
+	if len(outcome.Kept) != 0 || len(outcome.DirectiveFindings) != 0 {
+		test.Errorf("a finding under a file no rule judged: kept %v and said %v, want it withheld and nothing said",
+			outcome.Kept, outcome.DirectiveFindings)
+	}
+	if whole.RulesRan != nil {
+		test.Errorf("the index judged by every rule now names %v", whole.RulesRan)
+	}
+}
+
 // TestApplyStillReportsAnUnknownRuleAndAMissingReason keeps the rules that ran from excusing what is wrong with a
 // directive itself: a name no rule has, and a directive with no reason, are findings whatever ran.
 func TestApplyStillReportsAnUnknownRuleAndAMissingReason(test *testing.T) {
