@@ -14,7 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// reachRow is one way a type reaches consumer.ts from a file it doesn't import. TYPE in edited's text is the type, and
+// reachRow is one way a type reaches consumer.ts from a file it doesn't import. `TYPE` in edited's text is the type, and
 // every other file stays as it is when it changes.
 type reachRow struct {
 	files  map[string]string
@@ -38,7 +38,8 @@ const keysModule = "export type Kind = TYPE;\n"
 func reachRows() map[string]reachRow {
 	consumerOf := func(specifier string) string { return strings.ReplaceAll(kindByImport, "FROM", specifier) }
 	augmentation := func(declaration string) string {
-		return "import type { Kind } from \"./keys\";\n" + declaration + "\n  interface Box {\n    value: Kind;\n  }\n}\n"
+		return "import type { Kind } from \"./keys\";\n" + declaration +
+			"\n  interface Box {\n    value: Kind;\n  }\n}\n"
 	}
 	spelledGlobal := func(declaration string) reachRow {
 		return reachRow{edited: "global.ts", files: map[string]string{
@@ -262,10 +263,11 @@ func TestATypeCheckSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 					if buildError != nil {
 						test.Fatalf("build: %v", buildError)
 					}
-					if previous == nil {
-						previous = program.RecordedRealSignatures(graph)
+					baseline := previous
+					if baseline == nil {
+						baseline = program.RecordedRealSignatures(graph)
 					}
-					graph.Shapes, _ = graph.Signatures(backgroundContext, previous)
+					graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
 					return graph
 				}
 
