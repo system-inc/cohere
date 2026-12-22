@@ -221,45 +221,52 @@ func repositoryOnlyModules(moduleDirectory string, compiled []Module, environmen
 		if isCompiled || isCohere(requirement.Path) || strings.HasPrefix(requirement.Path, compilerModulePrefix) {
 			continue
 		}
-		download := exec.Command(
-			"go",
-			"-C",
-			moduleDirectory,
-			"mod",
-			"download",
-			"-json",
-			requirement.Path+"@"+requirement.Version,
-		)
-		download.Env = environment
-		var standardError bytes.Buffer
-		download.Stderr = &standardError
-		output, outputError := download.Output()
-		// A module go could not find exits 1 and says why in its record's Error, on standard output, as
-		// "module lookup disabled by GOPROXY=off" for one the cache lacks while the network is refused.
-		var downloaded struct {
-			Directory string `json:"Dir"`
-			Error     string
-		}
-		decodeError := json.Unmarshal(output, &downloaded)
-		if outputError != nil {
-			return nil, fmt.Errorf(
-				"finding %s@%s to read its license: %w\n%s",
-				requirement.Path,
-				requirement.Version,
-				outputError,
-				strings.TrimSpace(downloaded.Error+"\n"+standardError.String()),
-			)
-		}
-		if decodeError != nil {
-			return nil, decodeError
+		directory, directoryError := moduleSourceDirectory(
+			moduleDirectory, requirement.Path, requirement.Version, environment)
+		if directoryError != nil {
+			return nil, directoryError
 		}
 		byPath[requirement.Path] = Module{
 			Path:      requirement.Path,
 			Version:   requirement.Version,
-			Directory: downloaded.Directory,
+			Directory: directory,
 		}
 	}
 	return sortedModules(byPath), nil
+}
+
+// moduleSourceDirectory is the module cache's directory of the module at path and version, one go.mod requires. The
+// cache is asked for the directory first, which go answers from an unpacked module alone. `go mod download` wants the
+// module's zip as well, and takes a lock to fetch it, so on a cache that is read-only and keeps no zips, as a Loom
+// box's is, it fails for a module that is right there. It runs only for a module the cache doesn't hold.
+func moduleSourceDirectory(moduleDirectory string, path string, version string, environment []string) (string, error) {
+	// Outside the workspace, whose other modules can raise the version, so go.mod alone picks it.
+	list := exec.Command("go", "-C", moduleDirectory, "list", "-m", "-f", "{{.Version}} {{.Dir}}", path)
+	list.Env = append(slices.Clone(environment), "GOWORK=off")
+	// A failure here is no answer rather than an error: the download below says what is wrong, naming the module.
+	if held, listError := list.Output(); listError == nil {
+		if directory, isVersion := strings.CutPrefix(strings.TrimSpace(string(held)), version+" "); isVersion {
+			return directory, nil
+		}
+	}
+
+	download := exec.Command("go", "-C", moduleDirectory, "mod", "download", "-json", path+"@"+version)
+	download.Env = environment
+	var standardError bytes.Buffer
+	download.Stderr = &standardError
+	output, outputError := download.Output()
+	// A module go could not find exits 1 and says why in its record's Error, on standard output, as
+	// "module lookup disabled by GOPROXY=off" for one the cache lacks while the network is refused.
+	var downloaded struct {
+		Directory string `json:"Dir"`
+		Error     string
+	}
+	decodeError := json.Unmarshal(output, &downloaded)
+	if outputError != nil {
+		return "", fmt.Errorf("finding %s@%s to read its license: %w\n%s", path, version, outputError,
+			strings.TrimSpace(downloaded.Error+"\n"+standardError.String()))
+	}
+	return downloaded.Directory, decodeError
 }
 
 func sortedModules(byPath map[string]Module) []Module {
