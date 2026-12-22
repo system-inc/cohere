@@ -109,7 +109,8 @@ func TestAFileTheCensusHoldsHasNoReasonFromOutsideIt(test *testing.T) {
 // step's own reason.
 func TestAFileOutsideTheCensusHasTheOneReasonNamedForIt(test *testing.T) {
 	test.Parallel()
-	const cgoTypes, harness = "/cache/7f1483-d", "/project/testdata/main.go"
+	const cgoTypes = "/cache/7f1483-d"
+	const harness = "/project/testdata/main.go"
 	account := New()
 	account.WrittenByCgo(cgoTypes)
 	account.PlacedNotOurs(harness)

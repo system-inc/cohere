@@ -1,3 +1,7 @@
+//go:build unix
+
+// The stand-in Go child here is a /bin/sh script, as go_language_test.go's are, so the file builds on Unix.
+
 package driver
 
 import (

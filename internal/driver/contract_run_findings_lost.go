@@ -84,7 +84,8 @@ func (run *contractRun) findingsNotAccountedFor() string {
 //	4 findings lost: cohere-go/asmdecl in a_arm64.s (2), cohere-go/printf in b.go and 1 more
 //	1 finding counted twice: cohere-go/printf in b.go
 func findingsLostSegments(unaccounted []contract.UnaccountedFindings) []string {
-	var lost, twice []contract.UnaccountedFindings
+	var lost []contract.UnaccountedFindings
+	var twice []contract.UnaccountedFindings
 	for _, each := range unaccounted {
 		if each.Count < 0 {
 			each.Count = -each.Count

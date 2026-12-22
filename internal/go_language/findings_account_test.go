@@ -203,7 +203,7 @@ func TestAFindingTheHostMakesInAPlacedFileIsWrittenByItsPlacedBuild(test *testin
 // This holds what the run says while such a finding is lost (#w2xpvh4). Once cgo's positions are read back to the file
 // they came from, the finding is written at native.go's own line and this test turns round: the run then names nothing
 // as lost, and is complete.
-func TestAFindingInAFileThatImportsCIsNamedAsLost(test *testing.T) {
+func TestAFindingInAFileWithCgoIsNamedAsLost(test *testing.T) {
 	test.Parallel()
 	cgo_testing.RequireTranslation(test)
 	root := copyFixture(test, filepath.Join("testdata", "cgo"))
