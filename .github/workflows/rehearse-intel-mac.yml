@@ -1,0 +1,109 @@
+# A rehearsal of release.yml's darwin-x64 build on GitHub's Intel Mac, on a branch alone and never merged (#rgqvfkz).
+#
+# GitHub's Apple silicon Macs run short, and a release waits or fails on them, while its Intel ones have not. This
+# answers whether the x64 package builds there, how long it takes, and whether what it builds passes the proofs
+# release.yml runs on it. It publishes nothing and uploads nothing. It holds no secret, so its binaries are unsigned:
+# signing and notarization are the one part of the leg it does not rehearse. It writes no cache, since the repository's
+# caches are what releases start from; the second staging, over the first one's scratch, stands in for a warm build.
+name: rehearse-intel-mac
+
+on:
+    push:
+        branches: [rehearse/intel-mac-rgqvfkz]
+
+permissions:
+    contents: read
+
+jobs:
+    darwin-x64:
+        runs-on: macos-26-intel
+        timeout-minutes: 90
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            - name: Pick the version and the Go it is built with
+              id: plan
+              run: |
+                  picked=$(bash .github/scripts/release-version.sh)
+                  version=0.2.${picked%%$'\t'*}-rehearsal.1
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "go-version=$(bash .github/scripts/release-go-version.sh "$version")" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Name the machine
+              run: |
+                  echo "image ${ImageVersion:-unnamed}, $(uname -m), $(sysctl -n hw.ncpu) cores, $(($(sysctl -n hw.memsize) / 1073741824)) GiB"
+                  sw_vers
+                  xcodebuild -version
+                  swift --version
+                  go version
+
+            - name: Stage the x64 package cold, its Swift contract checked here
+              run: |
+                  go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output dist --only darwin/amd64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --report "$RUNNER_TEMP/steward-release-cold.json"
+
+            - name: Stage it again over the same scratch, as a warm release would
+              run: |
+                  go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output "$RUNNER_TEMP/warm" --only darwin/amd64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --report "$RUNNER_TEMP/steward-release-warm.json"
+
+            - name: Compare its minimum macOS and architectures with the package npm serves
+              run: |
+                  mkdir -p "$RUNNER_TEMP/served"
+                  npm pack --silent --pack-destination "$RUNNER_TEMP/served" @system-inc/cohere-darwin-x64@latest
+                  tar -xzf "$RUNNER_TEMP"/served/*.tgz -C "$RUNNER_TEMP/served"
+                  different=0
+                  for binary in cohere cohere-swift; do
+                      for from in "$RUNNER_TEMP/served/package" dist/cohere-darwin-x64; do
+                          file=$from/bin/$binary
+                          echo "$file: $(lipo -archs "$file"), $(wc -c < "$file") bytes"
+                          vtool -show-build "$file" | grep -E 'platform|minos|sdk'
+                      done
+                      served=$(vtool -show-build "$RUNNER_TEMP/served/package/bin/$binary" | awk '/minos/ {print $2}')
+                      built=$(vtool -show-build "dist/cohere-darwin-x64/bin/$binary" | awk '/minos/ {print $2}')
+                      if [ "$served" != "$built" ]; then
+                          echo "FAIL $binary needs macOS $built, and the one npm serves needs $served"
+                          different=1
+                      else
+                          echo "PASS $binary needs macOS $built, as the one npm serves does"
+                      fi
+                  done
+                  exit "$different"
+
+            - name: Prove the binary runs, and names its version, Go and profile
+              run: |
+                  ./dist/cohere-darwin-x64/bin/cohere --version
+                  ./dist/cohere-darwin-x64/bin/cohere --version | head -1 | grep -Fq "${{ steps.plan.outputs.version }}"
+                  ./dist/cohere-darwin-x64/bin/cohere --version | grep -E "^ +go:" | grep -Fq "go${{ steps.plan.outputs.go-version }}"
+                  profile=$(shasum -a 256 command/cohere/default.pgo | cut -c 1-12)
+                  ./dist/cohere-darwin-x64/bin/cohere --version | grep -E "^ +profile:" | grep -Fq "sha256 $profile"
+
+            - name: Prove the x64 cohere-swift names this commit, from a clean tree
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-x64
+
+            - name: Prove the x64 package's Go engine natively, and its system store
+              run: bash .github/scripts/check-go-engine.sh darwin-x64
+
+            - name: Prove the x64 package checks Swift natively, every phase, with no checkout on the machine
+              run: |
+                  script=$(mktemp)
+                  cp .github/scripts/check-swift-packages.sh "$script"
+                  bash "$script" "$GITHUB_WORKSPACE" darwin-x64:--no-fix
