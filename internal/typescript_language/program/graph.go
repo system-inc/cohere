@@ -336,7 +336,7 @@ func (graph *Graph) ReadUnchanged(path string, text string) bool {
 	if current, statted := statIdentity(path); !statted || current != identity {
 		return false
 	}
-	return !startsWithByteOrderMark(path)
+	return !StartsWithByteOrderMark(path)
 }
 
 // SourceFiles is every file in the program, third-party declarations included.

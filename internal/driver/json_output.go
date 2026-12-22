@@ -16,7 +16,7 @@ import (
 // line, and the summary is the last line, so a reader can stream the findings and still know the run
 // ended by seeing it.
 //
-//	{"kind":"finding","path":"/repo/a.ts","line":3,"column":7,"severity":"error","rule":"nexus/...","messageId":"...","message":"..."}
+//	{"kind":"finding","path":"/repo/a.ts","line":3,"column":7,"severity":"error","rule":"nexus/...","messageId":"...","message":"...","suggestions":[]}
 //	{"kind":"fixed","path":"/repo/b.ts","rules":["prefer-const"]}
 //	{"kind":"formatted","path":"/repo/c.ts"}
 //	{"kind":"crash","path":"/repo/d.ts","rule":"react-hooks/purity","cause":"..."}
@@ -30,14 +30,21 @@ import (
 // a field removed or renamed or a meaning changed, raises it; a new optional field does not.
 const outputSchemaVersion = 1
 
-// findingJson is one finding's line: the finding's own fields beside its kind.
+// findingJson is one finding's line: the finding's own fields beside its kind, and what its rule offered.
 type findingJson struct {
 	Kind string `json:"kind"`
 	runFinding
+	// Suggestions are the repairs the rule offered and no run applies, always written, `[]` for none. Last in the line,
+	// so a reader that takes the first `message` or `messageId` it meets takes the finding's.
+	Suggestions []findingSuggestion `json:"suggestions"`
 }
 
-func findingAsJson(finding runFinding) findingJson {
-	return findingJson{Kind: "finding", runFinding: finding}
+func findingAsJson(finding runFinding, suggestions []findingSuggestion) findingJson {
+	return findingJson{
+		Kind:        "finding",
+		runFinding:  finding,
+		Suggestions: append([]findingSuggestion{}, suggestions...),
+	}
 }
 
 // changedFileJson is one file the run rewrote, by fixing or by formatting.

@@ -693,7 +693,7 @@ func (run *contractRun) acceptFinding(record *contractFindingRecord) error {
 			MessageId: messageId,
 			Message:   singleLineDescription(record.Message),
 		},
-		contractSuggestions(record.Suggestions),
+		contractSuggestions(record, run.language.DropsByteOrderMark),
 		contractFindingLine(record)+"\n")
 	return nil
 }

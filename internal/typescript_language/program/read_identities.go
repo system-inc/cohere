@@ -26,12 +26,12 @@ func (identities *readIdentities) identity(path string) (fileIdentity, bool) {
 }
 
 /*
- * startsWithByteOrderMark reports whether the file's first bytes are one of the marks typescript-go's decodeBytes
+ * StartsWithByteOrderMark reports whether the file's first bytes are one of the marks typescript-go's decodeBytes
  * acts on (internal/vfs/internal/internal.go, copied as decodeLikeDisk): FF FE or FE FF, whose UTF-16 it decodes,
  * or EF BB BF, which it drops. Any other file it returns byte for byte. A file that can't be opened or read
- * counts as marked, so the caller reads the disk.
+ * counts as marked, so a caller holding a copy of it reads the disk.
  */
-func startsWithByteOrderMark(path string) bool {
+func StartsWithByteOrderMark(path string) bool {
 	file, openError := os.Open(path)
 	if openError != nil {
 		return true

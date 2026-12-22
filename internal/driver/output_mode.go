@@ -70,7 +70,7 @@ func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFi
 }
 
 // printFindingOffering is printFinding for a finding whose rule may offer suggestions, which the text views print on
-// lines of their own under it (suggestionLines).
+// lines of their own under it (suggestionLines) and `--json` holds in the finding's line.
 //
 // Mutates: invocation the run remembers the suggestions it printed
 func printFindingOffering(
@@ -85,7 +85,7 @@ func printFindingOffering(
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
 	case outputJson:
-		writeJsonLine(invocation, out, findingAsJson(finding))
+		writeJsonLine(invocation, out, findingAsJson(finding, suggestions))
 	default:
 		fmt.Fprintln(out, findingLine(finding, invocation.output.Style))
 	}

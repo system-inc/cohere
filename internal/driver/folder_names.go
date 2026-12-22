@@ -429,6 +429,8 @@ type folderFindingRecord struct {
 	Rule      string `json:"rule"`
 	MessageId string `json:"messageId"`
 	Message   string `json:"message"`
+	// Suggestions is always `[]`, since the folder check offers no repair, and written so every finding has the field.
+	Suggestions []findingSuggestion `json:"suggestions"`
 }
 
 // printFolderFindings prints each folder finding in the run's view, at the folder's absolute path, or the file's for
@@ -449,12 +451,13 @@ func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found 
 		switch invocation.output.Mode {
 		case outputJson:
 			writeJsonLine(invocation, out, folderFindingRecord{
-				Kind:      "finding",
-				Path:      absolute,
-				Severity:  severity,
-				Rule:      finding.Rule,
-				MessageId: finding.MessageId,
-				Message:   finding.Message,
+				Kind:        "finding",
+				Path:        absolute,
+				Severity:    severity,
+				Rule:        finding.Rule,
+				MessageId:   finding.MessageId,
+				Message:     finding.Message,
+				Suggestions: []findingSuggestion{},
 			})
 		case outputVerbose:
 			fmt.Fprintf(out, "%s - %s %s: %s\n", shown, severity, finding.Rule, finding.Message)

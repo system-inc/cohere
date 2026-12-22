@@ -93,7 +93,12 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 		object schemaObject
 		value  any
 	}{
-		"finding":                {schema.Defs["finding"], findingJson{}},
+		"finding":             {schema.Defs["finding"], findingJson{}},
+		"finding.suggestions": {*schema.Defs["finding"].Properties["suggestions"].Items, findingSuggestion{}},
+		"finding.suggestions.edits": {
+			*schema.Defs["finding"].Properties["suggestions"].Items.Properties["edits"].Items,
+			contract.Edit{},
+		},
 		"changedFile":            {schema.Defs["changedFile"], changedFileJson{}},
 		"programBuild":           {schema.Defs["programBuild"], programBuildJson{}},
 		"summary":                {summary, summaryJson{}},

@@ -269,9 +269,13 @@ reports on the files it could.
 - `severity` is `error` or `warning`. Both are findings: both count toward the exit code. The
   severity is kept so the line can say which one the compiler called it.
 - `fixes` hold edits as `{"start":<byte>,"end":<byte>,"text":"…"}`, using 0-based UTF-8 byte
-  offsets into the file as the child read it. The child applies fixes itself, in its own fix phase.
+  offsets into the file as the child read it, so cohere-swift's, whose reader drops a leading byte order mark, count from
+  after one, and cohere-go's count the mark. The child applies fixes itself, in its own fix phase.
   Fixes in a record describe what a `--no-fix` run withheld; they are never instructions for the driver.
-- `suggestions` are `{"message":"…","fixes":[…]}`: repairs offered and never applied.
+- `suggestions` are `{"message":"…","fixes":[…]}`: repairs offered and never applied, by the child or the driver. Every
+  edit is in the finding's own `file`. cohere-go leaves out a suggestion that reaches into another file, and a naming
+  rule's rename, whose one edit would leave every use of the old name behind. Some of cohere-swift's rules offer them
+  too, `cohere-swift/sorted-first-last` among them.
 
 Rendered, one finding per line. Newlines in `message` are collapsed to spaces, as
 `singleLineDescription` does:
@@ -287,6 +291,23 @@ The compiler line is the TypeScript shape `file:line:col - error TS2322: message
 diagnostics have no number, so the compiler's warning group takes the place of the code, written
 the way swiftc writes it, `[#Group]`. A compiler finding with no group has no bracket. For compiler
 findings, `rule` holds the group name without the `#`, or `""`.
+
+The driver shows each suggestion and says it was not applied. In the text views it is a line under the finding, once in a
+project for each rule and message:
+
+```
+  · suggestion, not applied: Remove self-assignment
+```
+
+Under `--json` every finding, a TypeScript one included, ends in `suggestions`, `[]` for none:
+
+```json
+"suggestions": [{ "message": "Remove self-assignment", "edits": [{ "start": 75, "end": 88, "text": "" }] }]
+```
+
+There `edits` count from the file's first byte whichever child or rule measured them: the driver adds the three bytes of
+a dropped mark. Every edit is in the finding's own `path`. A suggestion has a `messageId` where its rule gives one, as
+TypeScript's do and Go's and Swift's don't. A replayed run gives back the same suggestions.
 
 ### `unused` and `unusedCoverage`, only under `--unused`
 

@@ -22,8 +22,9 @@ pass either need the new name (#g93b5p1).
 A finding whose rule offers a repair it will not make, since the repair changes what the code means, says so on a line
 under it, `· suggestion, not applied:` and the rule's words, in the default view and under `--verbose`. A rule offering
 the same words for many findings says them under the first in each project, and one offering its finding's own words
-adds no line. No run applies a suggestion, and the exit code, the counts and every line printed before are as they were
-(#9b24swe).
+adds no line. Under `--json` every finding now has `suggestions`, `[]` for none, each with its message and its edits, as
+0-based UTF-8 byte offsets from the file's first byte, the end exclusive. No run applies a suggestion, and the exit
+code, the counts and every line of the text views printed before are as they were (#9b24swe).
 
 `cohere --fix [--format] --stdin-files` answers many editor saves in one process. Standard input is a header, `CHSTDIN` and
 a version byte, then records of the working directory, the path and the text of one `--stdin-filepath` save, each field
