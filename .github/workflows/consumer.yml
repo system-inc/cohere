@@ -4,16 +4,16 @@
 # that fails loudly, and @system-inc/cohere arrives from npm the way it reaches anyone else, through npm and
 # through pnpm. That is the difference from release.yml's darwin-x64 and clean-machine jobs, which install
 # the packages a run staged: this proves what the registry actually serves, after it serves it (#303yeg1).
-# It is also the only install of the darwin-arm64 package on a Mac (#2416z7n).
+# It is also the only install of the darwin-arm64 package on a Mac (#2416z7n). consumer-install.yml holds the steps.
 #
 # Each leg builds a small TypeScript project, settles it with one bare `cohere`, the way a consumer's tree
 # is settled before it is committed, and then gates it with `cohere --no-fix`, which must pass. A type
 # error and an unformatted file are then each planted in a copy, and the gate must fail on each by name.
 #
 # release.yml starts this as a run of its own after every publish, so the next release never waits on it. One job
-# waits for the registry to serve every tarball, then the seven legs install while another holds the version's cached
+# waits for the registry to serve every tarball, then the eight legs install while another holds the version's cached
 # runs to its cold ones (#c06p59e), and the last job puts a warning on the release's GitHub page when any of them
-# failed. It can also be run for any published version:
+# failed, or a note when Apple silicon's install got no runner. It can also be run for any published version:
 #
 #     gh workflow run consumer.yml -f version=0.1.0
 name: consumer
@@ -76,143 +76,32 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                runner: [ubuntu-latest, ubuntu-24.04-arm, macos-26, windows-latest]
+                runner: [ubuntu-latest, ubuntu-24.04-arm, macos-26-intel, windows-latest]
                 manager: [npm, pnpm]
-                # One macOS leg, npm's (#2416z7n). GitHub runs at most five macOS jobs at once across the
+                # One macOS leg here, npm's (#2416z7n). GitHub runs at most five macOS jobs at once across the
                 # organization, and the next release's Mac builds wait behind these. pnpm resolves cohere's
                 # platform package by the same os and cpu fields on every platform, and runs it through the
                 # same launcher, so its macOS leg proved nothing its Linux and Windows legs don't.
                 exclude:
-                    - runner: macos-26
+                    - runner: macos-26-intel
                       manager: pnpm
-        runs-on: ${{ matrix.runner }}
-        timeout-minutes: 20
-        defaults:
-            run:
-                shell: bash
+        uses: ./.github/workflows/consumer-install.yml
+        with:
+            version: ${{ inputs.version }}
+            runner: ${{ matrix.runner }}
+            manager: ${{ matrix.manager }}
 
-        steps:
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-
-            - name: Replace Go with one that fails loudly
-              # The runner images ship Go. If cohere ever ran it, a consumer without Go would see that
-              # failure, so this one fails the gate naming it instead of passing on a toolchain no consumer
-              # was asked to have.
-              run: |
-                  nogo="$RUNNER_TEMP/no-go"
-                  mkdir -p "$nogo"
-                  printf '#!/bin/sh\necho "cohere ran go ($*), which a consumer'"'"'s machine need not have" >&2\nexit 97\n' > "$nogo/go"
-                  cp "$nogo/go" "$nogo/go.exe" 2> /dev/null || true
-                  chmod 755 "$nogo/go"
-                  echo "$nogo" >> "$GITHUB_PATH"
-
-            - name: Check this runner sees every tarball
-              # The registry job saw every tarball served; this runner's view of the registry can lag it briefly.
-              env:
-                  VERSION: ${{ inputs.version }}
-              run: |
-                  for _ in $(seq 1 12); do
-                      waiting=""
-                      if packages=$(npm view "@system-inc/cohere@$VERSION" optionalDependencies --json 2> /dev/null) &&
-                          names=$(printf '%s' "$packages" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.keys(JSON.parse(s)).join(" ")))') &&
-                          [ -n "$names" ]; then
-                          for name in @system-inc/cohere $names; do
-                              tarball=$(npm view "$name@$VERSION" dist.tarball 2> /dev/null || true)
-                              if [ -z "$tarball" ] || ! curl --fail --silent --location --output /dev/null "$tarball"; then
-                                  waiting="$waiting $name"
-                              fi
-                          done
-                      else
-                          waiting=" @system-inc/cohere"
-                      fi
-                      if [ -z "$waiting" ]; then
-                          echo "the registry serves every tarball of @system-inc/cohere@$VERSION"
-                          exit 0
-                      fi
-                      echo "waiting on$waiting"
-                      sleep 10
-                  done
-                  echo "@system-inc/cohere@$VERSION's tarballs are not all served on this runner after two minutes:$waiting"
-                  exit 1
-
-            - name: Install cohere the way a consumer does, and gate a project with it
-              env:
-                  MANAGER: ${{ matrix.manager }}
-                  VERSION: ${{ inputs.version }}
-              run: |
-                  if go version 2> /dev/null; then
-                      echo "a working go is still first on PATH, so this would not prove cohere needs none"
-                      exit 1
-                  fi
-
-                  project="$RUNNER_TEMP/consumer"
-                  mkdir -p "$project/source"
-                  cd "$project"
-                  printf '{ "name": "consumer", "private": true }\n' > package.json
-                  printf '{ "compilerOptions": { "strict": true, "noEmit": true, "target": "ES2022", "module": "esnext", "moduleResolution": "bundler" }, "include": ["source"] }\n' > tsconfig.json
-                  printf 'node_modules\n.cache/\n' > .gitignore
-                  printf 'export function total(values: number[]): number {\n    return values.reduce((sum, value) => sum + value, 0);\n}\n' > source/Total.ts
-
-                  if [ "$MANAGER" = "pnpm" ]; then
-                      npm install --global pnpm@10 > /dev/null
-                      pnpm add --save-dev "@system-inc/cohere@$VERSION"
-                      cohere() { pnpm exec cohere "$@"; }
-                  else
-                      npm install --save-dev --no-audit --no-fund "@system-inc/cohere@$VERSION"
-                      cohere() { npx --no-install cohere "$@"; }
-                  fi
-
-                  failures=0
-                  fail() {
-                      echo "FAIL $1"
-                      failures=$((failures + 1))
-                  }
-
-                  cohere --version | tee version.log
-                  if ! grep -Fq "$VERSION" version.log; then
-                      fail "--version does not name $VERSION"
-                  fi
-
-                  # Settled once, as a consumer's committed tree is, then gated.
-                  cohere > settle.log 2>&1 || true
-                  if cohere --no-fix > gate.log 2>&1; then
-                      echo "ok   a settled project passes the gate"
-                  else
-                      fail "a settled project failed the gate"
-                      cat gate.log
-                  fi
-
-                  # A type error fails the gate and names its file.
-                  cp -R "$project" "$RUNNER_TEMP/typed"
-                  printf 'export const broken: number = "text";\n' > "$RUNNER_TEMP/typed/source/Broken.ts"
-                  if (cd "$RUNNER_TEMP/typed" && cohere --no-fix) > typed.log 2>&1; then
-                      fail "the gate passed a type error"
-                  elif grep -Fq "Broken.ts" typed.log; then
-                      echo "ok   a type error fails the gate, by name"
-                  else
-                      fail "the gate failed without naming Broken.ts"
-                      cat typed.log
-                  fi
-
-                  # An unformatted file fails the gate and names its file.
-                  cp -R "$project" "$RUNNER_TEMP/unformatted"
-                  printf 'export const ugly   =   1\n' > "$RUNNER_TEMP/unformatted/source/Ugly.ts"
-                  if (cd "$RUNNER_TEMP/unformatted" && cohere --no-fix) > unformatted.log 2>&1; then
-                      fail "the gate passed an unformatted file"
-                  elif grep -Fq "Ugly.ts" unformatted.log; then
-                      echo "ok   an unformatted file fails the gate, by name"
-                  else
-                      fail "the gate failed without naming Ugly.ts"
-                      cat unformatted.log
-                  fi
-
-                  if [ "$failures" -gt 0 ]; then
-                      echo "$failures checks failed with $MANAGER on ${{ matrix.runner }}"
-                      exit 1
-                  fi
-                  echo "every check passed with $MANAGER on ${{ matrix.runner }}"
+    # The darwin-arm64 package's install, apart from the others, since GitHub's Apple silicon Macs run short and end a
+    # job no runner takes after 15 minutes: 28 releases warned that an install had failed when this one had never
+    # started, and their verification was skipped with it (#tzzyj3b). Only the verdict waits for it. When it got no
+    # runner the release says so in a note, and release-retry.yml runs it again until it has an answer.
+    installed-on-apple-silicon:
+        needs: registry-serves
+        uses: ./.github/workflows/consumer-install.yml
+        with:
+            version: ${{ inputs.version }}
+            runner: macos-26
+            manager: npm
 
     # The published cohere over small projects, each with one edit an earlier cache got wrong or might have: a cached run
     # after the edit must say what a cold one says (command/cohere-cache-proof). The cases are the ones the release was
@@ -330,13 +219,24 @@ jobs:
     # An install that fails after the packages are on npm is said on the release itself, where a reader looks
     # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A run whose
     # installs all pass takes off every warning an earlier run for its version put there, so a failure that was npm's
-    # and passed on a rerun never stands on the release (#s0vc0je). install-warning.sh writes and clears them.
+    # and passed on a rerun never stands on the release (#s0vc0je). An install GitHub gave no Mac failed nothing, so it
+    # is a note saying what isn't checked yet, never a warning (#tzzyj3b). install-warning.sh writes and clears both.
     verdict:
-        needs: [registry-serves, installed-from-npm, cached-runs-hold, verified-as-the-readme-says]
+        needs:
+            [
+                registry-serves,
+                installed-from-npm,
+                installed-on-apple-silicon,
+                cached-runs-hold,
+                verified-as-the-readme-says,
+            ]
         if: ${{ always() }}
         runs-on: ubuntu-latest
         timeout-minutes: 5
+        # actions and checks: read for whether Apple silicon's install got a runner.
         permissions:
+            actions: read
+            checks: read
             contents: write
         steps:
             - uses: actions/checkout@v4
@@ -351,15 +251,28 @@ jobs:
                   INSTALLED: ${{ needs.installed-from-npm.result }}
                   VERIFIED: ${{ needs.verified-as-the-readme-says.result }}
                   CACHED: ${{ needs.cached-runs-hold.result }}
+                  APPLE_SILICON: ${{ needs.installed-on-apple-silicon.result }}
                   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
                   bash .github/scripts/install-warning.sh check
+                  if [ "$APPLE_SILICON" != "success" ] &&
+                      bash .github/scripts/install-warning.sh never-ran "$GITHUB_RUN_ID" installed-on-apple-silicon; then
+                      APPLE_SILICON="not run, no runner was free"
+                  fi
                   if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ] &&
                       [ "$CACHED" = "success" ]; then
-                      echo "every check of $VERSION from npm passed"
-                      bash .github/scripts/install-warning.sh clear "$VERSION"
-                      exit 0
+                      if [ "$APPLE_SILICON" = "success" ]; then
+                          echo "every check of $VERSION from npm passed"
+                          bash .github/scripts/install-warning.sh clear "$VERSION"
+                          exit 0
+                      fi
+                      if [ "$APPLE_SILICON" = "not run, no runner was free" ]; then
+                          echo "every check of $VERSION that ran passed, and Apple silicon's got no runner"
+                          bash .github/scripts/install-warning.sh note "$VERSION" "$RUN"
+                          exit 0
+                      fi
                   fi
-                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$VERIFIED" "$CACHED"
+                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$APPLE_SILICON" \
+                      "$VERIFIED" "$CACHED"
                   echo "the install check of $VERSION from npm did not pass, and the release says so"
                   exit 1

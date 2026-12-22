@@ -1,15 +1,22 @@
 #!/bin/bash
 # Puts a warning on a release's page when a check of what npm serves of it failed, an install or its cached runs held
-# to cold ones, and takes it off when a later run for the same version passes.
+# to cold ones, or a note when the install on Apple silicon got no runner, and takes both off when a later run for the
+# same version passes.
 #
-#     install-warning.sh add <version> <run> <registry> <installs> <verification> <cached>   prepends the warning
-#     install-warning.sh clear <version>                                                    takes every such warning off
-#     install-warning.sh check                                                              the clearing's cases
+#     install-warning.sh add <version> <run> <registry> <installs> <apple silicon> <verification> <cached>
+#                                               prepends the warning
+#     install-warning.sh note <version> <run>   leaves one note that Apple silicon isn't checked yet, and no warning
+#     install-warning.sh clear <version>        takes every such warning and note off
+#     install-warning.sh never-ran <run> <job>  exits 0 when GitHub gave the run's job no runner, and 1 otherwise
+#     install-warning.sh check                  the cases of all of these
 #
 # A failed run warns on the release, where a reader looks (#83nngqe). A failure can be npm's, not the release's:
 # 0.2.1115's verification went red on a key npm hadn't served yet, and a rerun passed every job, but the warning
 # stood until someone took it off by hand (#s0vc0je). So a passing run clears the warnings this script wrote for its
 # version, each one whole, and leaves the rest of the notes as they are, a warning a person wrote among them.
+#
+# A job GitHub gives no runner failed nothing: 28 releases warned of an install that had never started, and the few
+# warnings that meant something looked the same (#tzzyj3b). So that is a note, which says what isn't checked yet.
 set -euo pipefail
 
 # warning_opening and warning_lead are the first two lines of every warning this script writes; clear removes exactly
@@ -23,6 +30,12 @@ warning_lead_of_installs() {
     echo "> Installing $1 from npm and gating a project with it did not pass on every runner"
 }
 
+# note_opening and note_lead are a note's first two lines, as the warning's are.
+note_opening="> [!NOTE]"
+note_lead() {
+    echo "> $1 is not checked on Apple silicon yet"
+}
+
 # read_notes prints the release's notes. Replaced in check.
 read_notes() {
     gh release view "v$1" --repo "$GITHUB_REPOSITORY" --json body --jq .body
@@ -34,11 +47,11 @@ write_notes() {
 }
 
 add() {
-    local version=$1 run=$2 registry=$3 installs=$4 verification=$5 cached=$6 notes
+    local version=$1 run=$2 registry=$3 installs=$4 apple_silicon=$5 verification=$6 cached=$7 notes
     notes=$(mktemp)
     {
         echo "$warning_opening"
-        echo "$(warning_lead "$version") (registry $registry, installs $installs, verification $verification, cached runs held to cold ones $cached): $run"
+        echo "$(warning_lead "$version") (registry $registry, installs $installs, Apple silicon $apple_silicon, verification $verification, cached runs held to cold ones $cached): $run"
         echo
         read_notes "$version"
     } > "$notes"
@@ -46,18 +59,55 @@ add() {
     rm -f "$notes"
 }
 
-# without_warnings prints notes read on standard input with every warning this script wrote for the version removed:
-# each block of the opening line, a line starting with either lead, and the blank line after them.
+# note leaves the release with one note that Apple silicon isn't checked, in place of any warning or note this script
+# left before: every check that ran passed.
+note() {
+    local version=$1 run=$2 notes
+    notes=$(mktemp)
+    {
+        echo "$note_opening"
+        echo "$(note_lead "$version"): GitHub had no Mac free to install it on, and it is tried again until one is. Every other check passed: $run"
+        echo
+        read_notes "$version" | without_warnings "$version"
+    } > "$notes"
+    write_notes "$version" "$notes"
+    rm -f "$notes"
+}
+
+# jobs_of prints the run's latest jobs whose names open with $2: each one's id and how many steps it ran. Replaced in
+# check.
+jobs_of() {
+    gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=latest&per_page=100" \
+        --jq ".jobs[] | select(.name | startswith(\"$2\")) | [.id, (.steps | length)] | @tsv"
+}
+
+# notices_of prints what GitHub annotated the job with. Replaced in check.
+notices_of() {
+    gh api "repos/$GITHUB_REPOSITORY/check-runs/$1/annotations" --jq '.[].message'
+}
+
+# never_ran holds when the run has the job, it ran no step, and GitHub's own notice says no runner took it, which is
+# how release-retry.sh tells the same thing. A job that was skipped, or that ran and failed, carries no such notice.
+never_ran() {
+    local job="" steps
+    read -r job steps < <(jobs_of "$1" "$2") || true
+    [ -n "$job" ] && [ "$steps" -eq 0 ] && notices_of "$job" | grep -q "was not acquired by Runner"
+}
+
+# without_warnings prints notes read on standard input with every warning and note this script wrote for the version
+# removed: each block of an opening line, a line starting with its lead, and the blank line after them.
 without_warnings() {
     local version=$1
     awk -v opening="$warning_opening" -v lead="$(warning_lead "$version")" \
-        -v installs="$(warning_lead_of_installs "$version")" '
+        -v installs="$(warning_lead_of_installs "$version")" \
+        -v note_opening="$note_opening" -v note_lead="$(note_lead "$version")" '
         { lines[NR] = $0 }
         END {
             line = 1
             while (line <= NR) {
-                if (lines[line] == opening && line < NR &&
-                    (index(lines[line + 1], lead) == 1 || index(lines[line + 1], installs) == 1)) {
+                if (line < NR && ((lines[line] == opening &&
+                    (index(lines[line + 1], lead) == 1 || index(lines[line + 1], installs) == 1)) ||
+                    (lines[line] == note_opening && index(lines[line + 1], note_lead) == 1))) {
                     line += 2
                     if (line <= NR && lines[line] == "") {
                         line++
@@ -77,24 +127,26 @@ clear_warnings() {
     read_notes "$version" > "$notes"
     without_warnings "$version" < "$notes" > "$cleared"
     if cmp -s "$notes" "$cleared"; then
-        echo "the release v$version carries no install warning, so its notes are left as they are"
+        echo "the release v$version carries no install warning or note, so its text is left as it is"
     else
         write_notes "$version" "$cleared"
-        echo "every check of $version from npm passed, so the earlier warnings are off its release"
+        echo "every check of $version from npm passed, so the earlier warnings and notes are off its release"
     fi
     rm -f "$notes" "$cleared"
 }
 
-# check_case clears a release whose notes are $1, with \n for each line break, and prints what the notes become, or
-# "unwritten" when clear left them alone.
+# check_case clears a release whose notes are $1, with \n for each line break, or runs the command after $1 on it, and
+# prints what the notes become, or "unwritten" when they were left alone.
 check_case() {
-    local scratch
+    local scratch before=$1
+    shift
+    [ $# -gt 0 ] || set -- clear_warnings 0.2.9
     scratch=$(mktemp -d)
     (
-        printf '%b' "$1" > "$scratch/notes"
+        printf '%b' "$before" > "$scratch/notes"
         read_notes() { cat "$scratch/notes"; }
         write_notes() { cp "$2" "$scratch/written"; }
-        clear_warnings 0.2.9 > /dev/null
+        "$@" > /dev/null
         if [ -f "$scratch/written" ]; then
             cat "$scratch/written"
         else
@@ -106,15 +158,17 @@ check_case() {
 }
 
 check() {
-    local failed=0 warning installs other notes got
+    local failed=0 warning installs other notes note wanted got
     warning="> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs success, verification failure): https://example.invalid/runs/1\n\n"
     other="> [!WARNING]\n> What npm serves of 0.2.8 did not pass every check (a run of another version)\n\n"
     notes="## What changed\n\n- a fix\n"
 
     expect() {
-        got=$(check_case "$2")
-        if [ "$got" != "$(printf '%b' "$3")" ]; then
-            echo "install-warning: $1 became:" >&2
+        local name=$1 before=$2 after=$3
+        shift 3
+        got=$(check_case "$before" "$@")
+        if [ "$got" != "$(printf '%b' "$after")" ]; then
+            echo "install-warning: $name became:" >&2
             printf '%s\n' "$got" | sed 's/^/    /' >&2
             failed=1
         fi
@@ -128,24 +182,65 @@ check() {
     expect "another version's warning is kept" "$other$notes" "unwritten"
     expect "a person's own warning is kept" "> [!WARNING]\n> Read this before upgrading.\n\n$notes" "unwritten"
     expect "a warning after the notes is cleared too" "$notes\n$warning" "$notes\n"
+
+    note="> [!NOTE]\n> 0.2.9 is not checked on Apple silicon yet: GitHub had no Mac free to install it on, and it is tried again until one is. Every other check passed: https://example.invalid/runs/2\n\n"
+    expect "a note is cleared" "$note$notes" "$notes"
+    expect "a person's own note is kept" "> [!NOTE]\n> Read this before upgrading.\n\n$notes" "unwritten"
+    expect "a release with no note gains one" "$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
+    expect "a second note takes the first one's place" "$note$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
+    expect "a note takes a warning's place" "$warning$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
+    expect "another version's warning stands beside a note" "$other$notes" "$note$other$notes" note 0.2.9 https://example.invalid/runs/2
+
+    # expect_ran holds never_ran, over a job of $3's steps annotated with $4, to $2.
+    expect_ran() {
+        got=ran
+        if (
+            jobs_of() { printf '%b' "$row"; }
+            notices_of() { echo "$notice"; }
+            row=$3 notice=$4
+            never_ran 1 installed-on-apple-silicon
+        ); then
+            got=never
+        fi
+        if [ "$got" != "$2" ]; then
+            echo "install-warning: $1 read as $got, want $2" >&2
+            failed=1
+        fi
+    }
+    notice="The job was not acquired by Runner of type hosted even after multiple attempts"
+    expect_ran "a job no runner took" never "7\t0\n" "$notice"
+    expect_ran "a job that ran and failed" ran "7\t4\n" "Process completed with exit code 1."
+    expect_ran "a job cancelled before it started" ran "7\t0\n" "The run was canceled by @someone."
+    expect_ran "a run with no such job" ran "" "$notice"
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
-    echo "install-warning: every case clears as it must"
+    echo "install-warning: every case reads and clears as it must"
+}
+
+usage() {
+    echo "usage: install-warning.sh add <version> <run> <registry> <installs> <apple silicon> <verification> <cached> |" \
+        "note <version> <run> | clear <version> | never-ran <run> <job> | check" >&2
+    exit 2
 }
 
 case ${1:-} in
     add)
-        [ $# -eq 7 ] || { echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification> <cached>" >&2; exit 2; }
-        add "$2" "$3" "$4" "$5" "$6" "$7"
+        [ $# -eq 8 ] || usage
+        add "$2" "$3" "$4" "$5" "$6" "$7" "$8"
+        ;;
+    note)
+        [ $# -eq 3 ] || usage
+        note "$2" "$3"
+        ;;
+    never-ran)
+        [ $# -eq 3 ] || usage
+        never_ran "$2" "$3"
         ;;
     clear)
-        [ $# -eq 2 ] || { echo "usage: install-warning.sh clear <version>" >&2; exit 2; }
+        [ $# -eq 2 ] || usage
         clear_warnings "$2"
         ;;
     check) check ;;
-    *)
-        echo "usage: install-warning.sh add <version> <run> <registry> <installs> <verification> <cached> | clear <version> | check" >&2
-        exit 2
-        ;;
+    *) usage ;;
 esac
