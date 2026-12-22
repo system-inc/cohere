@@ -14,5 +14,9 @@
             }
         ]
     },
+    "clean": {
+        "file": "Component.ts",
+        "source": "class Component {}\nComponent.defaultProps = sharedDefaults;\n"
+    },
     "assertedMessageIds": ["propsNotSorted"]
 }
