@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -15,6 +16,13 @@ type instantCapabilityJudgment struct {
 	program rule.Program
 	// members are the members asked about so far, each by name, and whether the program's Instant has it.
 	members map[string]bool
+}
+
+// instantReplacement is the edit that writes a call of Instant's member over a Date made outside it, joined with the
+// import `Instant` needs.
+type instantReplacement struct {
+	edit   rule.Fix
+	member string
 }
 
 // checkNew reports `new Date(value)` given one argument or more, but one that is provably no instant; `new Date()`
@@ -47,8 +55,8 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
-		judgment.report(node, instantMade, judgment.replacedWith(node,
-			judgment.instantCall(instantFromRfc3339DateTime, argument)), "")
+		judgment.report(node, instantMade, judgment.replacedWith(node, instantFromRfc3339DateTime,
+			judgment.capability.ruleContext.NodeText(argument)), "")
 	case ast.KindNumericLiteral:
 		value, numeric := numericLiteralValue(argument.Text())
 		if !numeric || math.IsInf(value, 0) || math.IsNaN(value) {
@@ -59,8 +67,8 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
-		judgment.report(node, instantMade, judgment.replacedWith(node,
-			judgment.instantCall(instantFromMillisecondsSinceUnixEpoch, argument)), "")
+		judgment.report(node, instantMade, judgment.replacedWith(node, instantFromMillisecondsSinceUnixEpoch,
+			judgment.capability.ruleContext.NodeText(argument)), "")
 	case ast.KindCallExpression:
 		if !judgment.isDateMember(argument, "UTC") {
 			judgment.report(node, instantMade, nil, "")
@@ -139,8 +147,7 @@ func (judgment *instantCapabilityJudgment) reportUtc(node *ast.Node, utcCall *as
 		judgment.report(node, instantMade, nil, missing)
 		return
 	}
-	judgment.report(node, instantMade, judgment.replacedWith(node, instantCapabilityName+"."+
-		instantFromRfc3339DateTime+"('"+text+"')"), "")
+	judgment.report(node, instantMade, judgment.replacedWith(node, instantFromRfc3339DateTime, "'"+text+"'"), "")
 }
 
 // checkCall reports `Date.parse(text)` and `Date.UTC(parts...)`. A `Date.UTC` that is all a `new Date` is given is
@@ -196,7 +203,8 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 		judgment.report(node, instantMade, nil, "no fix: the call's edits overlap")
 		return
 	}
-	judgment.report(node, instantMade, &fix, "")
+	judgment.report(node, instantMade,
+		&instantReplacement{edit: fix, member: instantToMillisecondsSinceUnixEpoch}, "")
 }
 
 // isDateMember says whether a call is of member on the global Date, written `Date.member(...)` or through
@@ -228,20 +236,18 @@ func (judgment *instantCapabilityJudgment) isAllANewDateIsGiven(node *ast.Node) 
 	return judgment.capability.isGlobal(ast.SkipParentheses(expression.Expression), "Date")
 }
 
-// instantCall is Instant's member called with a literal as it is written, so its quotes, escapes and digits stay as
-// they were.
-func (judgment *instantCapabilityJudgment) instantCall(member string, literal *ast.Node) string {
-	return instantCapabilityName + "." + member + "(" + judgment.capability.ruleContext.NodeText(literal) + ")"
-}
-
-// replacedWith is node rewritten as replacement joined with the import `Instant` needs, and nil where the capability
-// offers no fix, which it notes.
-func (judgment *instantCapabilityJudgment) replacedWith(node *ast.Node, replacement string) *rule.Fix {
-	fix, fixable := judgment.capability.fix(node, replacement)
+// replacedWith is node rewritten as a call of Instant's member given argument, a literal's own text, so its quotes,
+// escapes and digits stay as they were, and nil where the capability offers no fix, which it notes.
+func (judgment *instantCapabilityJudgment) replacedWith(
+	node *ast.Node,
+	member string,
+	argument string,
+) *instantReplacement {
+	edit, fixable := judgment.capability.fix(node, instantCapabilityName+"."+member+"("+argument+")")
 	if !fixable {
 		return nil
 	}
-	return &fix
+	return &instantReplacement{edit: edit, member: member}
 }
 
 // missingMember is the note for the first of members the program's Instant has no property for, read of Instant's type
@@ -260,27 +266,40 @@ func (judgment *instantCapabilityJudgment) missingMember(members ...string) stri
 	return ""
 }
 
-// instantHas says whether the type of the value the program's Instant module exports as `Instant` has member.
+// instantHas says whether the program's Instant has member.
 func (judgment *instantCapabilityJudgment) instantHas(member string) bool {
-	typeChecker := judgment.capability.ruleContext.TypeChecker
-	instantType := moduleFilesExportType(typeChecker, judgment.capability.moduleFiles, instantCapabilityName, nil)
-	return instantType != nil && typeChecker.GetPropertyOfType(instantType, member) != nil
+	instantType := judgment.instantType()
+	return instantType != nil &&
+		judgment.capability.ruleContext.TypeChecker.GetPropertyOfType(instantType, member) != nil
 }
 
-// report reports one Date made outside Instant on node with its message, and its fix where it has one, or the note
-// that says why it has none where refusal names one.
-func (judgment *instantCapabilityJudgment) report(node *ast.Node, made instantMaking, fix *rule.Fix, refusal string) {
+// instantType is the type of the value the program's Instant module exports as `Instant`.
+func (judgment *instantCapabilityJudgment) instantType() *checker.Type {
+	return moduleFilesExportType(judgment.capability.ruleContext.TypeChecker, judgment.capability.moduleFiles,
+		instantCapabilityName, nil)
+}
+
+// report reports one Date made outside Instant on node with its message, and its replacement where it has one, a fix
+// or a suggestion by the type its member returns (reportReplacement), or the note that says why it has none where
+// refusal names one.
+func (judgment *instantCapabilityJudgment) report(
+	node *ast.Node,
+	made instantMaking,
+	replacement *instantReplacement,
+	refusal string,
+) {
 	ruleContext := judgment.capability.ruleContext
 	message := rule.Message{
 		Id:          made.id,
 		Description: instantTexts[made.id].Render(map[string]string{"module": instantCapabilityModule}),
 	}
-	if fix == nil {
+	if replacement == nil {
 		if refusal != "" {
 			ruleContext.Note(refusal)
 		}
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	ruleContext.ReportNodeWithFixes(node, message, *fix)
+	reportReplacement(ruleContext, node, message, replacement.edit, instantCapabilityName+"."+replacement.member,
+		memberReturnTypes(ruleContext.TypeChecker, judgment.instantType(), replacement.member), instantReplacementTexts)
 }

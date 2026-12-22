@@ -11376,7 +11376,7 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["instant", "wallClock"],
-            "fixKind": "fix",
+            "fixKind": "both",
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
