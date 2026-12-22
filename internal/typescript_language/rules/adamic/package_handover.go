@@ -1,0 +1,227 @@
+package adamic
+
+import (
+	"slices"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
+// flowPackage is an installed package, by its name and the directory it is installed in.
+type flowPackage struct {
+	name      string
+	directory string
+}
+
+// packageTaking is one package declaration and the way the program takes a value from it.
+type packageTaking struct {
+	declaration *ast.Node
+	way         packageTakingWay
+}
+
+// packageTakingWay is a way a program takes a value from what a package declares.
+type packageTakingWay int
+
+const (
+	// packageValueRead is a read of a property or of a value the package exports.
+	packageValueRead packageTakingWay = iota
+	// packageResultTaken is a call's result.
+	packageResultTaken
+	// packageCallbackGiven is a callback given to a parameter or a property, passed what the package calls it with.
+	packageCallbackGiven
+)
+
+/*
+ * packageHandover reads where a program takes a value the default library types from an installed package's
+ * declaration (Adamic's third ruling on #bhn8acw, item 4). A package can hand over a class of its own under such a
+ * type, `defaults(): ResponseInit` returning a Carrier, and no site of the program names the class. The default
+ * library is no package's dependency, so this is the one road by which a package's class reaches a library type that
+ * no site of the program writes: the type taken admits every accessor class of that package and of each package it
+ * depends on (flowAdmissions.handedOver).
+ *
+ * A program takes such a value three ways, each read from what the package declares: a call's result, by the called
+ * signature's return type; a read of a property or of a value the package exports, by its declared type; and a
+ * callback's parameter, by the type of the parameter, property or JSX attribute the callback is given to. A function
+ * assigned over one a package declares, `globalThis.fetch = stub`, is such a callback, since the package may call it.
+ * A type parameter of the package's own is passed over, since what stands for it is what the program gave.
+ */
+type packageHandover struct {
+	names *flowTypeNames
+	// packages is each file's installed package, and the zero package for any other file.
+	packages map[*ast.SourceFile]flowPackage
+	// seen is each package declaration already read, by the way the program takes a value from it.
+	seen map[packageTaking]bool
+	// taken is the default library's types the program takes from each package, by the files read so far.
+	taken map[flowPackage][]flowKey
+}
+
+// newPackageHandover reads through names, with nothing taken yet.
+func newPackageHandover(names *flowTypeNames) *packageHandover {
+	return &packageHandover{
+		names:    names,
+		packages: map[*ast.SourceFile]flowPackage{},
+		seen:     map[packageTaking]bool{},
+		taken:    map[flowPackage][]flowKey{},
+	}
+}
+
+// read adds what node takes from a package. A call's and a JSX element's signature is resolved before anything inside
+// it is read (flowReading.sitesOf), so no callback's parameter is typed before inference.
+func (handover *packageHandover) read(node *ast.Node) {
+	typeChecker := handover.names.typeChecker
+	switch node.Kind {
+	case ast.KindCallExpression, ast.KindNewExpression, ast.KindTaggedTemplateExpression, ast.KindDecorator:
+		signature := typeChecker.GetResolvedSignature(node)
+		if signature == nil || !ast.IsFunctionLike(signature.Declaration()) {
+			return
+		}
+		declaration := signature.Declaration()
+		if from, installed := handover.packageOf(declaration); installed {
+			handover.take(from, packageTaking{declaration, packageResultTaken}, func() []flowKey {
+				return handover.libraryKeys(typeChecker.GetReturnTypeOfSignature(
+					checker.CheckerGetSignatureFromDeclaration(typeChecker, declaration)))
+			})
+			for _, parameter := range declaration.Parameters() {
+				handover.takeCallback(from, parameter)
+			}
+		}
+	case ast.KindIdentifier:
+		if !ast.IsExpression(node) || !ast.IsExpressionNode(node) {
+			return
+		}
+		symbol := typeChecker.GetSymbolAtLocation(node)
+		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+			symbol = checker.SkipAlias(symbol, typeChecker)
+		}
+		handover.takeValue(symbol)
+	case ast.KindPropertyAccessExpression:
+		handover.takeValue(typeChecker.GetSymbolAtLocation(node.AsPropertyAccessExpression().Name()))
+	case ast.KindElementAccessExpression:
+		if argument := node.AsElementAccessExpression().ArgumentExpression; argument != nil &&
+			ast.IsStringLiteralLike(argument) {
+			handover.takeValue(typeChecker.GetSymbolAtLocation(argument))
+		}
+	case ast.KindBindingElement:
+		if node.Parent == nil || node.Parent.Kind != ast.KindObjectBindingPattern {
+			return
+		}
+		name := node.AsBindingElement().PropertyName
+		if name == nil {
+			name = node.Name()
+		}
+		if key := ast.GetPropertyNameForPropertyNameNode(name); key != ast.InternalSymbolNameMissing {
+			handover.takeValue(typeChecker.GetPropertyOfType(typeChecker.GetTypeAtLocation(node.Parent), key))
+		}
+	}
+}
+
+// takeValue adds what reading the value symbol names takes, when a package declares it.
+func (handover *packageHandover) takeValue(symbol *ast.Symbol) {
+	if symbol == nil || symbol.Flags()&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty|ast.SymbolFlagsAccessor) == 0 {
+		return
+	}
+	for _, declaration := range symbol.Declarations() {
+		if from, installed := handover.packageOf(declaration); installed {
+			handover.take(from, packageTaking{declaration, packageValueRead}, func() []flowKey {
+				return handover.libraryKeys(handover.declaredType(declaration))
+			})
+		}
+	}
+}
+
+// takeCallbackOf adds what a callback given to the property symbol names is passed, when a package declares it.
+func (handover *packageHandover) takeCallbackOf(symbol *ast.Symbol) {
+	if symbol == nil {
+		return
+	}
+	for _, declaration := range symbol.Declarations() {
+		if from, installed := handover.packageOf(declaration); installed {
+			handover.takeCallback(from, declaration)
+		}
+	}
+}
+
+// takeCallback adds what a callback given to a parameter or property from declares, slot, is passed: the type of each
+// parameter of each call signature the slot's declared type has.
+func (handover *packageHandover) takeCallback(from flowPackage, slot *ast.Node) {
+	handover.take(from, packageTaking{slot, packageCallbackGiven}, func() []flowKey {
+		typeChecker := handover.names.typeChecker
+		var keys []flowKey
+		handover.names.eachObject(handover.declaredType(slot), func(object *checker.Type, _ bool) {
+			for _, signature := range typeChecker.GetSignaturesOfType(object, checker.SignatureKindCall) {
+				for _, parameter := range signature.Parameters() {
+					keys = append(keys, handover.libraryKeys(typeChecker.GetTypeOfSymbol(parameter))...)
+				}
+			}
+		})
+		return keys
+	})
+}
+
+// take adds the default library's types keysOf gives for one taking to what is taken from a package, each read once.
+func (handover *packageHandover) take(from flowPackage, taking packageTaking, keysOf func() []flowKey) {
+	if handover.seen[taking] {
+		return
+	}
+	handover.seen[taking] = true
+	for _, key := range keysOf() {
+		if !slices.Contains(handover.taken[from], key) {
+			handover.taken[from] = append(handover.taken[from], key)
+		}
+	}
+}
+
+// declaredType is the type a declaration gives its value, with any type parameter still in place.
+func (handover *packageHandover) declaredType(declaration *ast.Node) *checker.Type {
+	symbol := handover.names.typeChecker.GetSymbolOfDeclaration(declaration)
+	if symbol == nil {
+		return nil
+	}
+	return handover.names.typeChecker.GetTypeOfSymbol(symbol)
+}
+
+// libraryKeys names each type the default library declares that a package's declared type is or holds: a union or
+// intersection member and a type argument, a package's own generic type's included, since the value it holds is read
+// out of it under a type parameter. The package's own type parameters are passed over.
+func (handover *packageHandover) libraryKeys(declared *checker.Type) []flowKey {
+	names := handover.names
+	var keys []flowKey
+	var walk func(current *checker.Type, depth int)
+	walk = func(current *checker.Type, depth int) {
+		if current == nil || depth > flowTypeDepth {
+			return
+		}
+		switch {
+		case current.Flags()&checker.TypeFlagsUnionOrIntersection != 0:
+			for _, member := range current.Types() {
+				walk(member, depth+1)
+			}
+		case current.Flags()&checker.TypeFlagsObject != 0:
+			arguments := names.containerArguments(current)
+			if len(arguments) == 0 && names.declaredByLibrary(flowTypeSymbol(current)) {
+				keys = append(keys, names.keyOf(current, 0))
+			} else if len(arguments) == 0 {
+				arguments = names.heldArguments(current)
+			}
+			for _, argument := range arguments {
+				walk(argument, depth+1)
+			}
+		}
+	}
+	walk(declared, 0)
+	return keys
+}
+
+// packageOf is the installed package declaring declaration, and whether one does.
+func (handover *packageHandover) packageOf(declaration *ast.Node) (flowPackage, bool) {
+	file := ast.GetSourceFileOfNode(declaration)
+	from, known := handover.packages[file]
+	if !known {
+		if !rule.IsSourceFileDefaultLibrary(handover.names.program, file) {
+			from.name, from.directory, _ = rule.InstalledPackageOf(handover.names.program, file)
+		}
+		handover.packages[file] = from
+	}
+	return from, from.name != ""
+}
