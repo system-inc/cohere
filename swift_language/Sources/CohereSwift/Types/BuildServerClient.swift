@@ -217,10 +217,16 @@ final class BuildServerClient {
         Self.startReading(outputPipe.fileHandleForReading, into: inbox)
     }
 
-    /* The command that starts the server, `/usr/bin/env` its runner. Apart from starting it, so a test can read the list. */
+    /*
+     The command that starts the server, `/usr/bin/env` its runner. Apart from starting it, so a test can read the list.
+
+     The build system is always named: the server is Swift Build's, and SwiftPM 6.3 defaults to the native one, where
+     the server exits at once with "Build server requires --build-system swiftbuild" and nothing is checked (#4cvjh1a).
+     SwiftPM 6.4 defaults to Swift Build and takes the option all the same.
+     */
     static func launchArguments(_ configuration: Configuration) throws(InstalledResolvedSet.Failure) -> [String] {
         var arguments = ["swift", "package", "--package-path", configuration.packageRoot.path]
-        arguments += ["--scratch-path", configuration.scratchPath.path]
+        arguments += ["--scratch-path", configuration.scratchPath.path, "--build-system", "swiftbuild"]
         if let triple = configuration.triple {
             arguments += ["--triple", triple]
         }
