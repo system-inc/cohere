@@ -41,22 +41,22 @@ func TestPortMatchesOriginalFindingForFinding(test *testing.T) {
 }
 
 // illTypedLoadErrors are the errors the illtyped fixture loads with, each one it is written for: the type checker
-// refusing each address its Untyped takes, of a map's element as the cgo tool rewrites the map, of a call's result,
-// and of a name never declared.
+// refusing each address its Untyped takes, of a map's element, of a call's result, and of a name never declared, each
+// in the words of the file as written though the cgo tool rewrites the call that takes it.
 var illTypedLoadErrors = []parity.LoadError{
 	{
 		Position: "illtyped/illtyped.go:15:25",
-		Message: `invalid operation: cannot take address of (*_cgoIndex0)["key"] (map index expression of type ` +
+		Message: `invalid operation: cannot take address of table["key"] (map index expression of type ` +
 			`[]int)`,
 	},
 	{
 		Position: "illtyped/illtyped.go:16:10",
-		Message: `invalid operation: cannot take address of (*_cgoIndex0)["key"] (map index expression of type ` +
+		Message: `invalid operation: cannot take address of table["key"] (map index expression of type ` +
 			`[]int)`,
 	},
 	{
 		Position: "illtyped/illtyped.go:18:25",
-		Message:  `invalid operation: cannot take address of (*_cgoIndex0)["key"] (map index expression of type int)`,
+		Message:  `invalid operation: cannot take address of numbers["key"] (map index expression of type int)`,
 	},
 	{
 		Position: "illtyped/illtyped.go:19:25",
@@ -69,7 +69,7 @@ var illTypedLoadErrors = []parity.LoadError{
 	{Position: "illtyped/illtyped.go:21:25", Message: "undefined: undeclared"},
 	{
 		Position: "illtyped/illtyped.go:23:52",
-		Message: `invalid operation: cannot take address of (*_cgoIndex1)["key"] (map index expression of type ` +
+		Message: `invalid operation: cannot take address of table["key"] (map index expression of type ` +
 			`[]int)`,
 	},
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/types/typeutil"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // errorTable is the spec's override table, matched before the default.
@@ -171,7 +173,8 @@ func FunctionErrorName(function *types.Func, words Vocabulary) (string, string) 
 	if IsQualifiedCall(function) {
 		return QualifiedErrorName(function, words)
 	}
-	return defaultErrorName(function.Name(), words)
+	// A function of C's is named by the cgo tool, `_C2func_check`, and its error by what its author calls, `C.check`.
+	return defaultErrorName(cgo_translation.AuthorsName(function.Name()), words)
 }
 
 // functionWords are trailing words a function value's name may carry that say only that it is a function.

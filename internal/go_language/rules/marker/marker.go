@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/rules/positions"
 )
 
@@ -130,7 +131,8 @@ func findCommentLines(table *positions.Table, file *ast.File) *commentLines {
 				code[line].last = position
 			}
 		}
-		return true
+		// What the cgo tool made of a name of C's ends where the name does, and the identifier inside it past that.
+		return !cgo_translation.IsNameOfC(node)
 	})
 	for _, group := range file.Comments {
 		startLine := table.Line(group.Pos())

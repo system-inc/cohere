@@ -4,6 +4,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // Overlap is a load's graph as it stands before any package is type-checked, every package's imports known (see
@@ -29,6 +30,9 @@ type Overlap struct {
 
 	// Rewritten is Loaded.Rewritten as the load fills it, which holds a package's rewritten files once Ready closes.
 	Rewritten *Rewritten
+
+	// Translations is Loaded.Translations as the load fills it, which holds a package's once Ready closes.
+	Translations *cgo_translation.Translations
 
 	// FolderPackages is Loaded.FolderPackages, whole before any package is checked, so it may be read at once.
 	FolderPackages *FolderPackages

@@ -17,6 +17,7 @@ import (
 	"golang.org/x/tools/go/types/objectpath"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/check/checker"
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
@@ -51,8 +52,10 @@ import (
 // of, so a restored file of our own generator's would read as a third party's (#fbvjw2m). At 19, the project's store
 // keeps each executable identity's entries in a directory of its own, and export data and listings in directories
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
-// written before it a clean miss, whose files the store's sweep removes.
-const CacheFormatVersion = "go-language-cache-19"
+// written before it a clean miss, whose files the store's sweep removes. At 20, what an entry holds of a file that
+// imports "C" is placed in the file as its author wrote it, where an entry of 19 names the cgo tool's translation in
+// the build cache, and a finding of the tool's making says so (Finding.WrittenByCgo, #w2xpvh4).
+const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.
@@ -323,6 +326,7 @@ func factTypeName(factType reflect.Type) string {
 func encodeEntry(
 	known *cacheAnalyzers,
 	ruleOf map[*analysis.Analyzer]rule.Rule,
+	translations *cgo_translation.Translations,
 	saved *packages.Package,
 	actions []*checker.Action,
 	withheld load.PackageWithheld,
@@ -332,6 +336,11 @@ func encodeEntry(
 	gathered func(action *checker.Action) ([]Finding, bool),
 	writesExportData bool,
 ) (encodedEntry, error) {
+	if unplaced := translations.UnplacedAmong(saved.CompiledGoFiles); len(unplaced) > 0 {
+		// The run says why its findings have no place, which an entry restored without that word would not.
+		return encodedEntry{}, fmt.Errorf("storing %s: %w: cgo's translation of %s keeps the tool's positions",
+			saved.ID, errorUnstorable, unplaced[0].Written)
+	}
 	entry := cacheEntry{
 		Version:        CacheFormatVersion,
 		Withheld:       withheld,
@@ -361,7 +370,8 @@ func encodeEntry(
 				stored.Findings = found
 			} else {
 				for _, diagnostic := range action.Diagnostics {
-					stored.Findings = append(stored.Findings, newFinding(actionRule, action.Package.Fset, diagnostic))
+					stored.Findings = append(stored.Findings,
+						newFinding(actionRule, action.Package.Fset, translations, diagnostic))
 				}
 			}
 		}

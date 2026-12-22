@@ -19,6 +19,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 	"github.com/system-inc/cohere/internal/go_language/type_expansion"
@@ -74,6 +75,9 @@ type loader struct {
 	// of each it rewrote, which every reader of the load's files is given (see Rewritten).
 	cgoOutputs map[string]*listedPackage
 	rewritten  *Rewritten
+
+	// translations are the cgo files whose translations took their positions as they were parsed (parseTranslation).
+	translations *cgo_translation.Translations
 
 	// restored are the packages the findings cache holds, whose types come from their export data (see Restorer).
 	restored map[*packages.Package]*Restored
@@ -508,6 +512,7 @@ func (loader *loader) claim(files []string) *claim {
 // follow the claim's order, and the files others took come first, whatever order the reads and parses finish in.
 func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []error) {
 	contents := make([][]byte, len(taken.files))
+	written := make([]writtenFile, len(taken.files))
 	readErrors := make([]error, len(taken.files))
 	var reads sync.WaitGroup
 	for index, file := range taken.files {
@@ -521,6 +526,7 @@ func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []
 			// The file is counted here, once, as filesParsed counts it, and its parse below adds CPU alone.
 			loader.timing.Parse(loader.timing.Measure(func() {
 				contents[index], readErrors[index] = loader.readFile(file)
+				written[index] = loader.readWritten(file, contents[index])
 			}), 1)
 		})
 	}
@@ -531,10 +537,15 @@ func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []
 		}
 	}
 	placeholders := make([]*token.File, len(taken.files))
+	writtenPlaceholders := make([]*token.File, len(taken.files))
 	loader.parsedLock.Lock()
 	for index, file := range taken.files {
 		if taken.claimed[index] && readErrors[index] == nil {
 			placeholders[index] = loader.fileSet.AddFile(file, -1, len(contents[index]))
+			if written[index].isRead {
+				writtenPlaceholders[index] = loader.fileSet.AddFile(written[index].path, -1,
+					len(written[index].contents))
+			}
 		}
 	}
 	loader.parsedLock.Unlock()
@@ -558,6 +569,11 @@ func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []
 				loader.timeline("parse.first")
 			}
 			loader.timing.Parse(loader.timing.Measure(func() {
+				if written[index].isRead {
+					parse.file, parse.parseError = loader.parseTranslation(taken.files[index], contents[index],
+						placeholders[index], written[index], writtenPlaceholders[index])
+					return
+				}
 				parse.file, parse.parseError = loader.parseInto(
 					taken.files[index],
 					contents[index],
@@ -599,16 +615,92 @@ func (loader *loader) readFile(file string) ([]byte, error) {
 	return contents, readError
 }
 
-// parseInto parses one file's contents in the mode go/packages parses in, into the range placeholder reserved for it
-// in the file set. The parse runs in a file set of its own, whose next base is the reservation's: go/token gives the
-// first file of a new set base 1 and the file after one of size n the base after it plus n plus 1, so a first file of
-// size base-2 leaves the next at exactly base, and a base of 1 needs none. The parsed file then takes the
-// placeholder's place.
+// writtenFile is a cgo file as its author wrote it, read beside its translation, and false where the file parsed is no
+// translation or this could not be read.
+type writtenFile struct {
+	path     string
+	contents []byte
+	isRead   bool
+}
+
+// readWritten reads the file that file, holding contents, is the cgo tool's translation of. One that cannot be read
+// leaves the translation its own positions, which translations says.
+func (loader *loader) readWritten(file string, contents []byte) writtenFile {
+	listedPackage := loader.cgoOutputs[file]
+	if listedPackage == nil {
+		return writtenFile{}
+	}
+	path, isTranslation := translatedFile(contents, listedPackage)
+	if !isTranslation {
+		return writtenFile{}
+	}
+	read, readError := loader.readFile(path)
+	if readError != nil {
+		loader.translations.Refuse(file, path, "it could not be read: "+readError.Error())
+		return writtenFile{}
+	}
+	return writtenFile{path: path, contents: read, isRead: true}
+}
+
+// parseTranslation parses the cgo tool's translation at file and the file it translates, each as parseInto would into
+// its own placeholder, and gives the translation's syntax the positions and comments of the file as written
+// (cgo_translation.Reposition), so every reader of the package from here on reads its author's file. The file set then
+// holds the file as written alone. A translation that is not read as that file keeps its own positions and its own
+// file, the other leaving the set in its place, and translations says why.
+func (loader *loader) parseTranslation(
+	file string,
+	contents []byte,
+	placeholder *token.File,
+	written writtenFile,
+	writtenPlaceholder *token.File,
+) (*ast.File, error) {
+	author, authorsFile, authorsError := parseReserved(written.path, written.contents, writtenPlaceholder)
+	syntax, parsed, parseError := parseReserved(file, contents, placeholder)
+	if parsed == nil {
+		return nil, parseError
+	}
+	switch {
+	case parseError != nil:
+		loader.translations.Refuse(file, written.path, "its translation does not parse: "+parseError.Error())
+	case authorsError != nil:
+		loader.translations.Refuse(file, written.path, "it does not parse: "+authorsError.Error())
+	case loader.translations.Place(syntax, file, author, authorsFile):
+		loader.fileSet.RemoveFile(placeholder)
+		loader.replace(writtenPlaceholder, authorsFile)
+		return syntax, nil
+	}
+	loader.fileSet.RemoveFile(writtenPlaceholder)
+	loader.replace(placeholder, parsed)
+	return syntax, parseError
+}
+
+// parseInto parses one file's contents into the range placeholder reserved for it in the file set (parseReserved), and
+// puts the parsed file in the placeholder's place.
+func (loader *loader) parseInto(file string, contents []byte, placeholder *token.File) (*ast.File, error) {
+	syntax, parsed, parseError := parseReserved(file, contents, placeholder)
+	if parsed == nil {
+		return nil, parseError
+	}
+	loader.replace(placeholder, parsed)
+	return syntax, parseError
+}
+
+// replace puts parsed in the file set in placeholder's place.
 //
 // Between the removal and the add the range belongs to no file, which no reader can see: no position in it exists
 // until the parse that returns here is published, by the file's done, and every other file the set adds, as export
 // data's, takes a base past every reservation, since removing a file never lowers the set's next base.
-func (loader *loader) parseInto(file string, contents []byte, placeholder *token.File) (*ast.File, error) {
+func (loader *loader) replace(placeholder *token.File, parsed *token.File) {
+	loader.fileSet.RemoveFile(placeholder)
+	loader.fileSet.AddExistingFiles(parsed)
+}
+
+// parseReserved parses one file's contents in the mode go/packages parses in, at the range placeholder reserved for it
+// in the file set, and returns its syntax, its file, nil when it took another range, and its error. The parse runs in a
+// file set of its own, whose next base is the reservation's: go/token gives the first file of a new set base 1 and the
+// file after one of size n the base after it plus n plus 1, so a first file of size base-2 leaves the next at exactly
+// base, and a base of 1 needs none.
+func parseReserved(file string, contents []byte, placeholder *token.File) (*ast.File, *token.File, error) {
 	own := token.NewFileSet()
 	if placeholder.Base() >= 2 {
 		own.AddFile("", -1, placeholder.Base()-2)
@@ -616,12 +708,10 @@ func (loader *loader) parseInto(file string, contents []byte, placeholder *token
 	syntax, parseError := parser.ParseFile(own, file, contents, parser.AllErrors|parser.ParseComments)
 	parsed := own.File(token.Pos(placeholder.Base()))
 	if parsed == nil || parsed.Base() != placeholder.Base() || parsed.Size() != placeholder.Size() {
-		return nil, fmt.Errorf("parsing %s: its file did not take the range reserved for it, base %d", file,
+		return nil, nil, fmt.Errorf("parsing %s: its file did not take the range reserved for it, base %d", file,
 			placeholder.Base())
 	}
-	loader.fileSet.RemoveFile(placeholder)
-	loader.fileSet.AddExistingFiles(parsed)
-	return syntax, parseError
+	return syntax, parsed, parseError
 }
 
 // check type-checks one package from syntax, whose imports are checked, as go/packages' loadPackage does, so its
@@ -867,6 +957,7 @@ func newLoader(
 		held:          held,
 		cgoOutputs:    cgoOutputsOf(built),
 		rewritten:     newRewritten(),
+		translations:  cgo_translation.NewTranslations(),
 		analyzed:      map[*packages.Package]bool{},
 		testFunctions: map[*packages.Package][]Diagnostic{},
 		diagnosed:     make(chan struct{}),
