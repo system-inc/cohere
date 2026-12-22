@@ -112,6 +112,7 @@ func (pipeline *pipeline) otherBuilds(loaded *load.Loaded, pass *lintPass) []bui
 		compiled:   compiledFiles(loaded.Roots, ours),
 		analyzed:   analyzed,
 		said:       pipeline.saidOf(loaded.Packages, ours),
+		leftOut:    pipeline.described.leftOutJudgedIn(loaded.Packages),
 		result:     pass.result,
 		typeErrors: loaded.Diagnostics,
 		inputs:     loaded.Inputs,
@@ -934,6 +935,7 @@ func (pipeline *pipeline) extraBuildRun(
 		run.analyzed[each.ID] = true
 	}
 	run.said = pipeline.saidOf(loaded.Packages, ours)
+	run.leftOut = pipeline.described.leftOutJudgedIn(loaded.Packages)
 	run.untouchedFiles = compiledFiles(loaded.Untouched, ours)
 	run.result = result
 	pipeline.systemCache.failedAt(session)

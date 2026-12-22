@@ -219,6 +219,24 @@ func (described *describedProject) foreignJudgedIn(analyzed []*packages.Package)
 	return slices.Sorted(maps.Keys(judged))
 }
 
+// leftOutJudgedIn are the Go and assembly files in scope that a build leaves out of the packages the rules analyze
+// (hasFileInScope), each once, in order: those only the rules that read such files judged there
+// (rules.JudgesLeftOutFiles).
+func (described *describedProject) leftOutJudgedIn(analyzed []*packages.Package) []string {
+	judged := map[string]bool{}
+	for _, each := range analyzed {
+		if !described.hasFileInScope(each) {
+			continue
+		}
+		for _, file := range each.IgnoredFiles {
+			if described.inAnyBuildsScope(file) {
+				judged[file] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(judged))
+}
+
 // readableWithAssembly are the files of the host's build whose //cohere:ignore comments the run reads: readable, and
 // the assembly in scope, in order.
 func (described *describedProject) readableWithAssembly() []string {

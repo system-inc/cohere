@@ -28,6 +28,9 @@ type buildRun struct {
 	// beside one, whose build lines it judged (saidOf), by path: the files it has a say on, which the merge reads, made
 	// where the load is known.
 	said map[string]bool
+	// leftOut is every Go and assembly file in scope the build leaves out of a package it analyzed, in order, which it
+	// judged by the rules that read such files alone (leftOutJudgedIn). It has no say on one.
+	leftOut []string
 	// untouchedFiles are an extra build's alone: every file of ours its walk left untouched, compiled into a package
 	// restored from the host's run unjudged and never analyzed (load.Loaded.Untouched), on which the build has no say,
 	// so the host's findings stand there, and which the host checked.

@@ -1232,13 +1232,15 @@ analyzes every package its load holds, through a findings cache of its own keyed
 counts and the crashes above are the merge of every build's: a finding stands if any build that compiled its file
 and analyzed its package reports it, but for a rule whose findings stand only where every such build reports them
 (U1000, and each staticcheck check whose documentation says so), and a `//cohere:ignore` is unused only if it is
-unused in every such build. `findingsAdded` counts the findings that stand which this build reported and the host's
-did not, and `findingsDropped` those it reported that the merge left out. A run of one build writes no `builds`, so
-its record reads as it always has. A file no build compiles stays a named gap, in the summary's `gaps.unchecked`,
-and its exclusion reason in the project record says why no build compiles it rather than which constraint the
-host's build fails: `no target platform compiles it: !linux && !darwin` for a file whose constraint only rules out
-the platforms the project's files name, which a target in the settings' go block can check (#ntamp9e), `only
-another architecture than the host's ...`, or `a program of its own, ...` (#rkw4xcn).
+unused in every such build. `buildtag` and `directive` also judge the files a build leaves out, so each build applies
+the `//cohere:ignore` comments of those too, for these two rules alone: in a file no build compiles, a comment naming
+another rule is neither used nor unused, since that rule never ran there (#kvngxvc). `findingsAdded` counts the
+findings that stand which this build reported and the host's did not, and `findingsDropped` those it reported that the
+merge left out. A run of one build writes no `builds`, so its record reads as it always has. A file no build compiles
+stays a named gap, in the summary's `gaps.unchecked`, and its exclusion reason in the project record says why no build
+compiles it rather than which constraint the host's build fails: `no target platform compiles it: !linux && !darwin` for
+a file whose constraint only rules out the platforms the project's files name, which a target in the settings' go block
+can check (#ntamp9e), `only another architecture than the host's ...`, or `a program of its own, ...` (#rkw4xcn).
 
 A type error only another build finds is a finding of that build, so the lint phase writes it as a compiler finding
 record, after the types phase has ended, and the lint record counts it in `typeErrors` (#rw6tg3a), additive within
