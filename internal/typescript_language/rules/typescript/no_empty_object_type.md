@@ -60,6 +60,14 @@ reports. Only the marker itself: an empty interface extending `DeclarationInterf
 reports as any empty interface with a supertype does, unless `allowInterfaces: 'with-single-extends'`
 lets it stand. The fixture is `TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty` (#9epwj86).
 
+## The transport outcome marker's own declaration
+
+Nexus's third empty marker is `export interface TransportOutcomeInterface {}`, carried by the type of what a
+transport's request came back as, which `nexus/consistency-no-answer-in-outcome-name` reads. It holds no
+member so that no value holds or sends anything for it. Its declaration is left alone by the same identity,
+and an empty interface extending it reports. The fixture is
+`TestNoEmptyObjectTypeLetsTheTransportOutcomeMarkerStayEmpty` (#yj78rfq).
+
 ## Where our sets differ from upstream's default
 
 `cohere:system-inc/structure` and `cohere:system-inc/base` set `allowInterfaces:
