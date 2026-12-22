@@ -32,7 +32,11 @@ func ContextualReading(typeChecker *checker.Checker, contextual *checker.Type) *
 // intersection, at any depth, each read through ContextualReading first, so a key one alternative declares is found
 // in that alternative even where the checker's union of them has no such property. The rules that ask whose a
 // literal's key is read the key's declaration off these: the shared ownership judgment and the repeat and record
-// questions the boolean and time-unit rules ask. A type that reads as nothing gives no alternative.
+// questions the boolean and time-unit rules ask. A type that reads as nothing gives no alternative, and neither does a
+// primitive, nor an intersection holding one, as a branded `string & { brand }` is: an object literal is never one, and
+// the checker never types a literal's key by a primitive's members (getTypeOfPropertyOfContextualType reads structured
+// types alone), so `{ at }` returned as `ReportInterface | string` fills the interface's `at`, never lib's
+// `String.prototype.at`.
 func ContextualAlternatives(typeChecker *checker.Checker, contextual *checker.Type) []*checker.Type {
 	return contextualAlternatives(
 		typeChecker,
@@ -65,6 +69,9 @@ func contextualAlternatives(
 	if read != contextual {
 		return contextualAlternatives(typeChecker, read, split, seen)
 	}
+	if isPrimitiveAlternative(contextual) {
+		return nil
+	}
 	if contextual.Flags()&split == 0 {
 		return []*checker.Type{contextual}
 	}
@@ -73,4 +80,20 @@ func contextualAlternatives(
 		alternatives = append(alternatives, contextualAlternatives(typeChecker, member, split, seen)...)
 	}
 	return alternatives
+}
+
+// isPrimitiveAlternative reports a primitive, or an intersection holding one, as a branded `string & { brand }` is.
+func isPrimitiveAlternative(contextual *checker.Type) bool {
+	if contextual.Flags()&checker.TypeFlagsPrimitive != 0 {
+		return true
+	}
+	if contextual.Flags()&checker.TypeFlagsIntersection == 0 {
+		return false
+	}
+	for _, member := range contextual.Types() {
+		if member.Flags()&checker.TypeFlagsPrimitive != 0 {
+			return true
+		}
+	}
+	return false
 }

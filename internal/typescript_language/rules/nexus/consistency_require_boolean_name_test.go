@@ -693,6 +693,15 @@ export function seen(rows: { id: string; reader: string }[]): Map<string, SeenIn
 			want: []string{"stateQuestion at"},
 		},
 		{
+			// The same tuple keyed by a list, whose Array.prototype.at is an object's member, not a primitive's.
+			name: "a callback's tuple whose literal meets a list's member of its name",
+			source: `export interface SeenInterface { by: string; at: boolean }
+export function seen(rows: { tags: string[]; reader: string }[]): Map<string[], SeenInterface> {
+    return new Map(rows.map(function(row) { return [row.tags, { by: row.reader, at: true }]; }));
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
 			name: "two External members",
 			source: `interface ChargeExternalInterface { paid: boolean }
 interface InvoiceExternalInterface { paid: boolean }
@@ -707,6 +716,53 @@ interface DrawerStateInterface { open: boolean }
 export function show(value: PanelStateInterface | DrawerStateInterface): void { void value; }
 show({ open: true });`,
 			want: []string{"stateQuestion open", "stateQuestion open"},
+		},
+	})
+}
+
+// An object literal is never a primitive, so a primitive alternative of its contextual type, a branded one among them,
+// gives its keys nothing: `{ at }` returned as `RecordInterface | string` fills the interface's `at`, judged once at
+// the interface, and a key only the primitive's wrapper names, `String.prototype.at` or `Number.prototype.toFixed`, is
+// the literal's own (loom's J-ts2pfzz, #wh61c47). Number has no `length`, so a number's row names a member it has.
+func TestConsistencyRequireBooleanNameReadsNoPrimitiveAlternative(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a literal returned as our interface or a string",
+			source: `interface RequeueRecordInterface { head: string; at: boolean }
+export function recordOf(text: string): RequeueRecordInterface | string {
+    const at = text.length > 0;
+    return { head: text, at };
+}
+export function eventOf(text: string): RequeueRecordInterface | null | string {
+    return text === '' ? null : { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a literal returned as our interface or a branded string",
+			source: `interface RequeueRecordInterface { head: string; at: boolean }
+type AddressType = string & { readonly brand: 'Address' };
+export function recordOf(text: string): RequeueRecordInterface | AddressType {
+    return { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a key only a string's members name",
+			source: `interface RequeueRecordInterface { head: string }
+export function recordOf(text: string): RequeueRecordInterface | string {
+    return { head: text, at: true };
+}`,
+			want: []string{"stateQuestion at"},
+		},
+		{
+			name: "a key only a number's members name",
+			source: `interface SizeInterface { label: string }
+export function sizeOf(text: string): SizeInterface | number {
+    return text === '' ? 0 : { label: text, toFixed: true };
+}`,
+			want: []string{"stateQuestion toFixed"},
 		},
 	})
 }

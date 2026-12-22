@@ -609,9 +609,10 @@ func abbreviatedContextDeclaresProperty(
 // either. An intersection is one alternative, its members combined into one property, owned outside when any member's
 // declaration is, as abbreviatedCombinedContract reads a type that restates a contract's member. An alternative the
 // checker couldn't resolve gives no owner, and neither does a property only literal itself declares, as the
-// checker's inference from the literal does: a tuple a callback returns, `[row.id, { at: row.seenAt }]`, is
+// checker's inference from the literal does: a tuple a callback returns, `[row.tags, { at: row.seenAt }]`, is
 // contextually typed by the union of its own elements' types, so its key `at` meets the literal's own property beside
-// lib's `String.prototype.at`, and the literal is no owner of its own key.
+// lib's `Array.prototype.at`, and the literal is no owner of its own key. A primitive element, `[row.id, ...]`, offers
+// nothing at all, since ContextualUnionAlternatives drops a primitive.
 func abbreviatedContextOwnersDisagree(
 	ruleContext rule.Context,
 	contextual *checker.Type,
