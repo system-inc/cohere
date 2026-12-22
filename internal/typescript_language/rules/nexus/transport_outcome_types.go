@@ -7,24 +7,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// platformResponseName is the one platform type that is a request's outcome and can carry no marker of ours, the
-// interface lib's DOM declares for what `fetch` resolves to.
-const platformResponseName = "Response"
-
 // transportOutcomeTypes is whether a type is what a transport's request came back as, read through one checker for one
 // rule's walk of one file.
 //
 // A type says so itself, by carrying Nexus's TransportOutcomeInterface (type_checking.TransportOutcomeMarker), so no
-// type is named here but the platform's Response, decided by the default library's declaration of it. A type is one
-// when it is either of those two, when an interface or a class reaches one through its base types or a class through
-// what it implements, when any member of an intersection is one, and when every member of a union is one, undefined and
-// null set aside. A Promise is what it resolves to, an array or a tuple its elements, and a type parameter its
-// constraint.
+// type is named here. A type is one when it is the marker, when an interface or a class reaches it through its base
+// types or a class through what it implements, when any member of an intersection is one, and when every member of a
+// union is one, undefined and null set aside. A Promise is what it resolves to, an array or a tuple its elements, and
+// a type parameter its constraint.
 //
 // The marker is found on the type, never by asking whether the program's Nexus exports it: a program whose Nexus has
-// none has no type carrying it, so nothing there is marked and only the platform's Response is an outcome.
+// none has no type carrying it, so nothing there is an outcome.
 type transportOutcomeTypes struct {
-	program     rule.Program
 	typeChecker *checker.Checker
 	markers     *type_checking.ContractMarkers
 
@@ -32,11 +26,9 @@ type transportOutcomeTypes struct {
 	judged map[*checker.Type]bool
 }
 
-// newTransportOutcomeTypes is a reader for the file a rule is running on. program is the rule's own, handed in by name
-// so each rule declares what this reads of it: which declarations are the default library's.
-func newTransportOutcomeTypes(ruleContext rule.Context, program rule.Program) *transportOutcomeTypes {
+// newTransportOutcomeTypes is a reader for the file a rule is running on.
+func newTransportOutcomeTypes(ruleContext rule.Context) *transportOutcomeTypes {
 	return &transportOutcomeTypes{
-		program:     program,
 		typeChecker: ruleContext.TypeChecker,
 		markers:     type_checking.NewContractMarkers(ruleContext.TypeChecker),
 		judged:      map[*checker.Type]bool{},
@@ -81,14 +73,13 @@ func (types *transportOutcomeTypes) readOutcome(valueType *checker.Type) bool {
 	return types.isOutcome(checker.CheckerGetAwaitedType(types.typeChecker, valueType))
 }
 
-// isDeclaredOutcome is whether an interface or a class is declared as an outcome: the marker, the platform's Response,
-// or one that reaches either through what it extends or implements.
+// isDeclaredOutcome is whether an interface or a class is declared as an outcome: the marker, or one that reaches it
+// through what it extends or implements.
 func (types *transportOutcomeTypes) isDeclaredOutcome(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	if types.markers.IsDeclaredBy(symbol, type_checking.TransportOutcomeMarker) ||
-		(symbol.Name() == platformResponseName && rule.IsSymbolFromDefaultLibrary(types.program, symbol)) {
+	if types.markers.IsDeclaredBy(symbol, type_checking.TransportOutcomeMarker) {
 		return true
 	}
 	declaredType := checker.CheckerGetDeclaredTypeOfSymbol(types.typeChecker, symbol)

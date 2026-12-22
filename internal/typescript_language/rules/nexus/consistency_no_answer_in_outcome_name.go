@@ -26,14 +26,17 @@ var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered
 //	valid:   const answer = sent.value                    (a success's output, a form's answer)
 //	valid:   interface TicketInterface { answer: string }
 //	valid:   function answerWith(time: string): Promise<ApiOutcomeType>    (a function says what it does)
+//	valid:   const answer = await fetch(url)               (the platform's Response)
 //	invalid: const answer = await order.request()
-//	invalid: const answered = await fetch(url)
 //	invalid: outcomes.every((answer) => answer.outcome === 'Success')
 //	invalid: interface CallInterface { lastAnswer?: HttpServerResponseInterface }
 //
 // The word alone can't say which meaning a name has, so the type decides (transportOutcomeTypes): the value's type
-// carries Nexus's TransportOutcomeInterface, or is the platform's Response. A union that is an outcome only in some of
-// its members is neither, and what an outcome holds, `sent.value`, is not marked, so it is named for what it is.
+// carries Nexus's TransportOutcomeInterface. A union that is an outcome only in some of its members is none, and what
+// an outcome holds, `sent.value`, is not marked, so it is named for what it is.
+//
+// The platform's Response is not judged. It carries no marker of ours, and what a project calls one is its own word. A
+// type of ours that extends it is judged when it carries the marker.
 //
 // What is judged is a declaration of our own that holds a value: a variable, a parameter, a renaming or array binding,
 // a property, a private field, an accessor and a key of an object literal. A destructured `{ answer }` takes the
@@ -66,7 +69,7 @@ var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
-		outcomeTypes := newTransportOutcomeTypes(ruleContext, ruleContext.Program)
+		outcomeTypes := newTransportOutcomeTypes(ruleContext)
 		judge := func(node *ast.Node) {
 			// Cheapest first: nearly every name stops at its words, so most declarations cost the checker nothing.
 			name := declaredNameText(node)

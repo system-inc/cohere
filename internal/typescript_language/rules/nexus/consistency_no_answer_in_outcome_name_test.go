@@ -22,22 +22,25 @@ export declare function submitForm(text: string): Promise<ApiOutcomeType<FormAns
 export declare function serve(path: string): ServerResponseInterface;
 `
 
-// answerNameConfiguration gives a row's program lib's DOM, whose Response is the platform's.
+// answerNameConfiguration gives a row's program lib's DOM, which declares the platform's Response.
 const answerNameConfiguration = `{ "compilerOptions": { "strict": true, "target": "ES2022", ` +
 	`"lib": ["ES2022", "DOM"], "types": [] }, "include": ["**/*.ts"] }`
 
 // answerNameFixture is the program every row runs in: the outcomes above, and a library that declares names of its own
-// over the platform's Response.
+// over an outcome it marks.
 func answerNameFixture(source string) map[string]string {
 	return map[string]string{
 		"subject.ts":    source,
 		"tsconfig.json": answerNameConfiguration,
-		"node_modules/call-kit/index.d.ts": `export interface CallOptionsInterface {
-    lastAnswer?: Response;
+		"node_modules/call-kit/index.d.ts": `export interface TransportOutcomeInterface {}
+export interface SentInterface extends TransportOutcomeInterface { status: number }
+export interface CallOptionsInterface {
+    lastAnswer?: SentInterface;
 }
+export declare function send(url: string): SentInterface;
 export declare function call(url: string, options?: CallOptionsInterface): void;
 export interface CallerInterface {
-    answered: Response;
+    answered: SentInterface;
 }
 `,
 		"outcomes.ts": answerNameOutcomes,
@@ -176,15 +179,6 @@ export const ANSWER_OF_SERVER = serve('/');`,
 				"valueNamedAnswer ANSWER_OF_SERVER",
 			},
 		},
-		{
-			name: "the platform's Response, and a type of ours that extends it",
-			source: `export class CachedResponse extends Response { age = 0; }
-export async function read(cachedAnswer: CachedResponse): Promise<boolean> {
-    const answer = await fetch('/');
-    return answer.ok && cachedAnswer.ok;
-}`,
-			want: []string{"valueNamedAnswer cachedAnswer", "valueNamedAnswer answer"},
-		},
 	})
 }
 
@@ -217,10 +211,21 @@ export const answerClass = PageResponse;`,
 			want: []string{"valueNamedAnswer answer", "valueNamedAnswer errorAnswer"},
 		},
 		{
+			name: "a type of ours that extends the platform's Response and carries the marker",
+			source: `import type { TransportOutcomeInterface } from './outcomes';
+export interface PageResponseInterface extends Response, TransportOutcomeInterface { path: string }
+export class CachedResponse extends Response implements TransportOutcomeInterface { age = 0; }
+export declare const pageAnswer: PageResponseInterface;
+export const cachedAnswer = new CachedResponse();`,
+			want: []string{"valueNamedAnswer pageAnswer", "valueNamedAnswer cachedAnswer"},
+		},
+		{
 			name: "any member of an intersection, and every member of a union",
-			source: `import type { FormAnswerInterface, ServerResponseInterface } from './outcomes';
+			source: `import type { FormAnswerInterface } from './outcomes';
+import type { ServerResponseInterface, StreamResponseInterface } from './outcomes';
 export declare const signedAnswer: ServerResponseInterface & { signature: string };
-export declare const eitherAnswer: ServerResponseInterface | Response;
+export declare const eitherAnswer: ServerResponseInterface | StreamResponseInterface;
+export declare const answerOrFetched: ServerResponseInterface | Response;
 export declare const answerOrResponse: ServerResponseInterface | FormAnswerInterface;
 export declare const answerOrText: string | ServerResponseInterface;`,
 			want: []string{"valueNamedAnswer signedAnswer", "valueNamedAnswer eitherAnswer"},
@@ -257,9 +262,9 @@ export function read<Sent extends ServerResponseInterface, Other>(answer: Sent, 
 		},
 		{
 			name: "an array, a tuple and a Promise, held in each other",
-			source: `import type { ServerResponseInterface } from './outcomes';
+			source: `import type { ServerResponseInterface, StreamResponseInterface } from './outcomes';
 export declare const answers: readonly ServerResponseInterface[];
-export declare const answerPair: [ServerResponseInterface, Response];
+export declare const answerPair: [ServerResponseInterface, StreamResponseInterface];
 export declare const pendingAnswers: Promise<Promise<ServerResponseInterface>[]>;
 export declare const answerWithPath: [ServerResponseInterface, string];
 export declare const answersByPath: Map<string, ServerResponseInterface>;`,
@@ -354,6 +359,16 @@ export const answerer = serve('/');`,
 			want: []string{},
 		},
 		{
+			// It's the platform's type, and what a project calls one is its own word.
+			name: "the platform's Response, and a type of ours that extends it with no marker",
+			source: `export class CachedResponse extends Response { age = 0; }
+export async function read(cachedAnswer: CachedResponse, answers: Response[]): Promise<boolean> {
+    const answer = await fetch('/');
+    return answer.ok && cachedAnswer.ok && answers.length > 0;
+}`,
+			want: []string{},
+		},
+		{
 			name: "any, unknown and a let with no type at its declaration",
 			source: `import { serve } from './outcomes';
 export declare const answer: any;
@@ -370,12 +385,10 @@ export class Answer implements ServerResponseInterface { status = 200; }`,
 			want: []string{},
 		},
 		{
-			name: "a same-named interface that is no marker, and a Response of our own",
+			name: "a same-named interface that is no marker",
 			source: `export interface TransportOutcomeInterface { outcome: string }
 export interface SentInterface extends TransportOutcomeInterface { path: string }
-interface Response { text: string }
-export declare const answer: SentInterface;
-export declare const formAnswer: Response;`,
+export declare const answer: SentInterface;`,
 			want: []string{},
 		},
 	})
@@ -386,16 +399,18 @@ func TestConsistencyNoAnswerInOutcomeNameLeavesNamesDeclaredElsewhere(test *test
 	test.Parallel()
 	runAnswerNameCases(test, []answerNameCase{
 		{
-			name: "a library's options passed, and its members implemented",
-			source: `import { call, type CallerInterface } from 'call-kit';
-call('/', { lastAnswer: new Response() });
-export class Caller implements CallerInterface { answered = new Response(); }`,
-			want: []string{},
+			name: "a library's options passed, and its members implemented, beside a name of our own",
+			source: `import { call, send, type CallerInterface } from 'call-kit';
+call('/', { lastAnswer: send('/') });
+export class Caller implements CallerInterface { answered = send('/'); }
+export const sentAnswer = send('/');`,
+			want: []string{"valueNamedAnswer sentAnswer"},
 		},
 		{
 			name: "an External type's members, and its keys",
-			source: `export interface CallExternalInterface { answer: Response }
-export const call: CallExternalInterface = { answer: new Response() };`,
+			source: `import { serve, type ServerResponseInterface } from './outcomes';
+export interface CallExternalInterface { answer: ServerResponseInterface }
+export const call: CallExternalInterface = { answer: serve('/') };`,
 			want: []string{},
 		},
 		{
@@ -425,25 +440,6 @@ export const byQuestion: Record<string, ServerResponseInterface> = { firstAnswer
 			want: []string{},
 		},
 	})
-}
-
-// A program whose Nexus declares no marker is judged by the platform's Response alone, with no gate to pass.
-func TestConsistencyNoAnswerInOutcomeNameJudgesResponseWithNoMarker(test *testing.T) {
-	test.Parallel()
-	files := map[string]string{
-		"subject.ts": `import type { SentInterface } from './outcomes';
-export async function read(sentAnswer: SentInterface): Promise<boolean> {
-    const answer = await fetch('/');
-    return answer.ok && sentAnswer.status === 200;
-}`,
-		"outcomes.ts":   `export interface SentInterface { status: number }`,
-		"tsconfig.json": answerNameConfiguration,
-	}
-	result := rule_testing.RunTypedFiles(test, ConsistencyNoAnswerInOutcomeName, files, "subject.ts")
-	rule_testing.ExpectFindings(test, result, "valueNamedAnswer")
-	if text := result.Diagnostics[0].Message.Description; !strings.HasPrefix(text, "\"answer\" holds") {
-		test.Errorf("reported %q, want the name holding the Response", text)
-	}
 }
 
 // The message names the name and offers both words, and offers no edit, since which word fits is the author's to say.
