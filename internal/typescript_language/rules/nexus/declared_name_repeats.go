@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // The rules that judge a name by what its declaration holds, nexus/consistency-require-boolean-name and
@@ -49,17 +50,21 @@ func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
 // relations a load names, a selection over a schema's fields, each spelled where the schema is. Inferences from the
 // literal itself are left out, so a generic call's own argument is typed by its parameter's constraint, never by
 // itself. A key a contextual type gives only through an index signature is no repeat of a declaration, and is
-// namesRecordEntry's.
+// namesRecordEntry's. A key the alternatives declaring it give two owners, an outside contract and the project, is
+// no repeat either: which declaration it repeats is the question, so it fails closed and is judged here
+// (abbreviatedContextOwnersDisagree).
 func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *ast.Node) bool {
 	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
-	return contextHasProperty(ruleContext, contextual, declaredNameText(name))
+	return contextHasProperty(ruleContext, contextual, declaredNameText(name)) &&
+		!abbreviatedContextOwnersDisagree(ruleContext, contextual, declaredNameText(name), member.Parent)
 }
 
 // namesRecordEntry reports a key, node, of an object literal whose contextual type, or an alternative of it, gives it
 // only through a string or template index signature: `Record<string, boolean>`, GraphQL variables typed
 // `Record<string, unknown>`, a table of topics or of test cases. Such a key names an entry, so `{ Account: false }`
 // isn't asked to read `isAccount` (#pvndexe). It is asked after repeatsJudgedDeclaration, so a key any alternative
-// declares as a member has already gone to that declaration, and only a key nothing declares reaches here. The
+// declares as a member has already gone to that declaration, and only a key nothing declares reaches here, or one
+// whose declaring alternatives disagree about its owner, which a member declares and so names no entry. The
 // judgment is these rules' alone and is no part of the shared ownership: the word rules still judge a record key's
 // spelling, since a spelling is ours wherever we write it.
 func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
@@ -68,49 +73,38 @@ func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
 		return false
 	}
 	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
-	return contextIndexGives(ruleContext, contextual, declaredNameText(node))
+	return !contextHasProperty(ruleContext, contextual, declaredNameText(node)) &&
+		contextIndexGives(ruleContext, contextual, declaredNameText(node))
 }
 
-// contextIndexGives reports whether contextualType, or any alternative of it, has an index signature that applies to a
-// key named name, as the checker decides it (getApplicableIndexInfo). A type parameter is read as its constraint, as
-// the checker reads it, and any and unknown give no key.
+// contextIndexGives reports whether any alternative of contextualType (type_checking.ContextualAlternatives) has an
+// index signature that applies to a key named name, as the checker decides it (getApplicableIndexInfo). Any and
+// unknown give no key.
 func contextIndexGives(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
-	if contextualType == nil {
-		return false
-	}
-	if contextualType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
-		for _, part := range contextualType.Types() {
-			if contextIndexGives(ruleContext, part, name) {
-				return true
-			}
+	for _, alternative := range type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextualType) {
+		if checker.CheckerGetApplicableIndexInfo(
+			ruleContext.TypeChecker,
+			alternative,
+			ruleContext.TypeChecker.GetStringLiteralType(name),
+		) != nil {
+			return true
 		}
-		return false
 	}
-	return checker.CheckerGetApplicableIndexInfo(
-		ruleContext.TypeChecker,
-		contextualType,
-		ruleContext.TypeChecker.GetStringLiteralType(name),
-	) != nil
+	return false
 }
 
-// contextHasProperty reports whether contextualType, or any alternative of it, has a property named name. A type
-// parameter is read as its constraint (the checker's getPropertyOfType reads its apparent type), so a key follows a
-// member the constraint declares. A contextual type the checker couldn't resolve never reaches here: the ownership
-// judgment already leaves its keys, since its declaration may give the name once it exists
-// (abbreviatedContextDeclaresProperty).
+// contextHasProperty reports whether any alternative of contextualType (type_checking.ContextualAlternatives) has a
+// property named name: a member of a union's or an intersection's member, of a type parameter's constraint, or of
+// what a `NoInfer` wraps, as Assert.has's shape is typed. A contextual type the checker couldn't resolve never
+// reaches here: the ownership judgment already leaves its keys, since its declaration may give the name once it
+// exists (abbreviatedContextDeclaresProperty).
 func contextHasProperty(ruleContext rule.Context, contextualType *checker.Type, name string) bool {
-	if contextualType == nil {
-		return false
-	}
-	if contextualType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
-		for _, part := range contextualType.Types() {
-			if contextHasProperty(ruleContext, part, name) {
-				return true
-			}
+	for _, alternative := range type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextualType) {
+		if ruleContext.TypeChecker.GetPropertyOfType(alternative, name) != nil {
+			return true
 		}
-		return false
 	}
-	return ruleContext.TypeChecker.GetPropertyOfType(contextualType, name) != nil
+	return false
 }
 
 // redeclaresInheritedMember reports whether owner, a class or an interface, inherits a member of name's spelling from

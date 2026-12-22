@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -477,6 +478,10 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 			return true
 		}
 		contextual := ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsIgnoreNodeInferences)
+		// Alternatives that disagree about whose the key is leave it ours, whatever either one says alone.
+		if abbreviatedContextOwnersDisagree(ruleContext, contextual, name.Text(), owner) {
+			return true
+		}
 		if abbreviatedExternalContextKey(ruleContext, contextual, name.Text()) {
 			return false
 		}
@@ -565,9 +570,10 @@ func abbreviatedInheritedContract(
 	return false
 }
 
-// A contextual type may be a union whose alternatives do not share the property. A named
-// declaration in any alternative still owns that spelling; a synthetic index/mapped property
-// without a declaration of this name does not. Inferred self-context is not an earlier declaration.
+// A contextual type may be a union whose alternatives do not share the property, read as
+// type_checking.ContextualAlternatives reads it, so `NoInfer<Value | Matcher>` offers Value's members. A named
+// declaration in any alternative still owns that spelling; a synthetic index/mapped property without a declaration of
+// this name does not. Inferred self-context is not an earlier declaration.
 func abbreviatedContextDeclaresProperty(
 	ruleContext rule.Context,
 	contextual *checker.Type,
@@ -578,28 +584,73 @@ func abbreviatedContextDeclaresProperty(
 	if rule.IsUnresolvedType(contextual) {
 		return true
 	}
-	if contextual == nil {
-		return false
-	}
-	if contextual.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
-		for _, part := range contextual.Types() {
-			if abbreviatedContextDeclaresProperty(ruleContext, part, name, literal) {
+	for _, alternative := range type_checking.ContextualAlternatives(ruleContext.TypeChecker, contextual) {
+		if rule.IsUnresolvedType(alternative) {
+			return true
+		}
+		symbol := ruleContext.TypeChecker.GetPropertyOfType(alternative, name)
+		if symbol == nil {
+			continue
+		}
+		for _, declaration := range symbol.Declarations() {
+			key := declaration.Name()
+			if abbreviatedPropertyMember(key) == declaration && declaration.Parent != literal {
 				return true
 			}
 		}
-		return false
-	}
-	symbol := ruleContext.TypeChecker.GetPropertyOfType(contextual, name)
-	if symbol == nil {
-		return false
-	}
-	for _, declaration := range symbol.Declarations() {
-		key := declaration.Name()
-		if abbreviatedPropertyMember(key) == declaration && declaration.Parent != literal {
-			return true
-		}
 	}
 	return false
+}
+
+// abbreviatedContextOwnersDisagree reports a key the union alternatives declaring it
+// (type_checking.ContextualUnionAlternatives) give two owners: one an outside contract's, a dependency's or an
+// External type's, and one the project's own. Which declaration the key fills is then the question, and the answer
+// decides whether its spelling is ours, so the key fails closed and is judged as the literal's own rather than left to
+// either. An intersection is one alternative, its members combined into one property, owned outside when any member's
+// declaration is, as abbreviatedCombinedContract reads a type that restates a contract's member. An alternative the
+// checker couldn't resolve gives no owner, and neither does a property only literal itself declares, as the
+// checker's inference from the literal does: a tuple a callback returns, `[row.id, { at: row.seenAt }]`, is
+// contextually typed by the union of its own elements' types, so its key `at` meets the literal's own property beside
+// lib's `String.prototype.at`, and the literal is no owner of its own key.
+func abbreviatedContextOwnersDisagree(
+	ruleContext rule.Context,
+	contextual *checker.Type,
+	name string,
+	literal *ast.Node,
+) bool {
+	outside := false
+	ours := false
+	for _, alternative := range type_checking.ContextualUnionAlternatives(ruleContext.TypeChecker, contextual) {
+		if rule.IsUnresolvedType(alternative) {
+			continue
+		}
+		symbol := ruleContext.TypeChecker.GetPropertyOfType(alternative, name)
+		if symbol == nil || abbreviatedDeclaredOnlyBy(symbol, literal) {
+			continue
+		}
+		if rule.IsDeclaredByAContract(ruleContext.Program, symbol) ||
+			abbreviatedExternalContextKey(ruleContext, alternative, name) {
+			outside = true
+		} else {
+			ours = true
+		}
+	}
+	return outside && ours
+}
+
+// abbreviatedDeclaredOnlyBy reports a property every declaration of which is a member of literal, as a property the
+// checker infers from the literal itself is, which no earlier declaration gives.
+func abbreviatedDeclaredOnlyBy(symbol *ast.Symbol, literal *ast.Node) bool {
+	declarations := symbol.Declarations()
+	if len(declarations) == 0 {
+		return false
+	}
+	for _, declaration := range declarations {
+		if declaration.Parent != literal {
+			return false
+		}
+	}
+	return true
 }
 
 // abbreviatedUnderUnresolvedContract reports whether literal, an object literal with no contextual type or only
@@ -662,6 +713,11 @@ func abbreviatedExternalContextKey(ruleContext rule.Context, contextual *checker
 	if alias := contextual.Alias(); alias != nil && alias.Symbol() != nil &&
 		rule.IsExternalContractName(alias.Symbol().Name()) {
 		return true
+	}
+	// A `NoInfer` or a type parameter is read as what it stands for, one step at a time, so an alias at each step is
+	// asked before the step below it is split.
+	if read := type_checking.ContextualReading(ruleContext.TypeChecker, contextual); read != contextual {
+		return abbreviatedExternalContextKey(ruleContext, read, name)
 	}
 	if contextual.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
 		for _, alternative := range contextual.Types() {
