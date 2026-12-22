@@ -131,11 +131,12 @@ func TestTheMeasurementsReadersSayALinePastTheirBuffer(test *testing.T) {
 	commit := strings.Repeat("0123456789", 4)
 	cut := []byte(performanceSameBinaryMarker + "\n" + pastTheBuffer() + "\n")
 	// No reference tag: the read refuses before it names any row.
-	if _, refusal := readPerformance(cut, commit, "", nil); !strings.Contains(refusal,
+	if _, refusal := readPerformance("the box", cut, commit, "", nil); !strings.Contains(refusal,
 		"measurement output couldn't be read whole") {
 		test.Errorf("a measurement read in part refuses with %q, want the read as its cause", refusal)
 	}
-	if same, _, refusal := sameBinaryAsMain(cut, commit, strings.Repeat("a", 64), nil); same || refusal != "" {
+	if same, _, refusal := sameBinaryAsMain("the box", cut, commit, strings.Repeat("a", 64),
+		nil); same || refusal != "" {
 		test.Errorf("a same-binary read cut short says same %t, refusal %q, want neither", same, refusal)
 	}
 	summary := `{"kind":"summary","label":"apps","verdict":"pass","seconds":2}`

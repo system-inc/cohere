@@ -248,13 +248,12 @@ func previousPerformance(test *testing.T, commit string, machine string, wall pe
 	user performanceSpread) performanceFile {
 	test.Helper()
 	reference := measuredReference(test)
-	measurement, problem := readPerformance([]byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}),
-		"COMMIT", commit)), commit, reference.Tag, nil)
+	measurement, problem := readPerformance(machine, []byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800,
+		9900}), "COMMIT", commit)), commit, reference.Tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
 	file := performanceFileOf(measurement, commit, "", reference, time.Unix(0, 0))
-	file.Machine.Name = machine
 	if machine != performanceBox {
 		file.Machine.Cpu, file.Machine.Cores = "Apple M1", 8
 	}
@@ -305,11 +304,12 @@ func uncountedPerformance(test *testing.T, record performanceFile) performanceFi
 	return uncounted
 }
 
-// checkMeasuredRecord checks that record is the stand-in Shackler's measurement of commit, whose first parent is
-// parent, its reference copied at the commit reference: its numbers as medians with their ranges, her load before and
-// after, what others used of her during it, that she was held quiet, the build, the timeline's areas, what each row
-// checked and the reference's tag and commit.
-func checkMeasuredRecord(test *testing.T, record performanceFile, commit string, parent string, reference string) {
+// checkMeasuredRecord checks that record is the measurement shacklerSays says, taken on box, of commit, whose first
+// parent is parent, its reference copied at the commit reference: its numbers as medians with their ranges, the box's
+// name, its load before and after, what others used of it during it, that it was held quiet, the build, the timeline's
+// areas, what each row checked and the reference's tag and commit.
+func checkMeasuredRecord(test *testing.T, record performanceFile, box string, commit string, parent string,
+	reference string) {
 	test.Helper()
 	if record.Checks == nil {
 		test.Fatalf("the record holds no checks: %+v", record)
@@ -343,7 +343,7 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 			Commit: reference}},
 		{"timeline", record.Checks.Timeline.Root,
 			performanceTimeline{Listing: 812, Handover: 5100, Builds: 6201, Run: 9700}},
-		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: "Shackler",
+		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: box,
 			Cpu: "Apple M2 Max", Cores: 12, LoadBefore: []float64{0.89, 0.91, 1.28},
 			LoadAfter: []float64{1.1, 0.95, 1.27}, HeldQuiet: true})},
 		{"tools", record.Tools, performanceTools{Cohere: shortCommit(commit) +
@@ -500,6 +500,35 @@ func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
 	}
 	if !strings.Contains(output, noBaselineNote) {
 		test.Errorf("the measurement read a baseline it was never handed:\n%s", output)
+	}
+}
+
+// `steward measure` measures on Shackler whatever box it is run on: with the runner's variable naming Sun1, as in a
+// shell a job of hers left behind, it still asks for Shackler's claim, runs its script in her gap, and names her in its
+// lines and its record, never Sun1.
+func TestTheMeasureVerbNamesShacklerWhateverBoxRunsIt(test *testing.T) {
+	test.Parallel()
+	fixture := newPerformanceFixture(test, true)
+	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
+		shacklerSays([]int64{9900, 9700, 9800}))
+	commit, output, calls, measureError := fixture.measuring(integrateJobBoxVariable + "=Sun1")
+	if measureError != nil {
+		test.Fatalf("the measurement failed (%v):\n%s", measureError, output)
+	}
+	asked := strings.Split(calls, "\n")
+	if !slices.Contains(asked, "loom gap --box Shackler") || !slices.ContainsFunc(asked, func(call string) bool {
+		return strings.HasPrefix(call, "loom gap --box Shackler --within 30m -- ssh Shackler ")
+	}) {
+		test.Errorf("ahra wasn't asked for Shackler's claim and then her gap:\n%s", calls)
+	}
+	for _, want := range []string{"steward: Shackler measured " + shortCommit(commit) + " in ",
+		`"name": "Shackler"`} {
+		if !strings.Contains(output, want) {
+			test.Errorf("the measurement doesn't say %q:\n%s", want, output)
+		}
+	}
+	if strings.Contains(output, "Sun1") || strings.Contains(calls, "Sun1") {
+		test.Errorf("a measurement on Shackler names Sun1, asking %q:\n%s", calls, output)
 	}
 }
 
@@ -706,8 +735,8 @@ func TestAMeasurementsWaitIsASetting(test *testing.T) {
 func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	test.Parallel()
 	reference := measuredReference(test)
-	measurement, problem := readPerformance([]byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}),
-		"COMMIT", performancePreviousCommit)), performancePreviousCommit, reference.Tag, nil)
+	measurement, problem := readPerformance(performanceBox, []byte(strings.ReplaceAll(shacklerSays([]int64{9700, 9800,
+		9900}), "COMMIT", performancePreviousCommit)), performancePreviousCommit, reference.Tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
@@ -795,6 +824,34 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	} {
 		if said := spreadCompared(row.now, row.before); said != row.want {
 			test.Errorf("%+v against %+v reads %q, want %q", row.now, row.before, said, row.want)
+		}
+	}
+}
+
+// A record may name Shackler and hold Sun1's cpu and cores, as an integrate job's did while every measurement was named
+// Shackler's. Read as a baseline it is another machine, by its name on Sun1 and by its cpu and cores on Shackler, so
+// neither Mac compares its numbers with it, though it measured the very same binary.
+func TestARecordNamingShacklerWithSun1sCoresIsAnotherMachineOnEither(test *testing.T) {
+	test.Parallel()
+	machine := func(name string, cpu string, cores int) performanceFile {
+		record := sameBinaryPerformance(previousPerformance(test, performancePreviousCommit, name,
+			performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000)))
+		record.Machine.Cpu, record.Machine.Cores = cpu, cores
+		return record
+	}
+	misnamed := machine("Shackler", "Apple M4 Pro", 14)
+	for _, row := range []struct {
+		name    string
+		current performanceFile
+		want    string
+	}{
+		{"on Sun1", machine("Sun1", "Apple M4 Pro", 14), "measured on Sun1 (Apple M4 Pro, 14 cores), and main's at " +
+			"11111111 on Shackler (Apple M4 Pro, 14 cores): another machine, so not compared"},
+		{"on Shackler", machine("Shackler", "Apple M3 Max", 16), "measured on Shackler (Apple M3 Max, 16 cores), and " +
+			"main's at 11111111 on Shackler (Apple M4 Pro, 14 cores): another machine, so not compared"},
+	} {
+		if note := performanceNote(row.current, performanceBaseline{record: misnamed, found: true}); note != row.want {
+			test.Errorf("%s: the note reads\n%s\nwant\n%s", row.name, note, row.want)
 		}
 	}
 }
@@ -938,7 +995,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		// gives no report would otherwise wait to the bound.
 		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
 		output, bashError := bash.CombinedOutput()
-		measurement, problem := readPerformance(output, commit, tag, bashError)
+		measurement, problem := readPerformance(performanceBox, output, commit, tag, bashError)
 		return output, measurement, problem
 	}
 	read := func(extra ...string) ([]byte, performanceMeasurement, string) {
@@ -1159,7 +1216,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	same.Dir, same.Stdin = test.TempDir(), strings.NewReader(script)
 	same.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"})
 	output, sameError := same.CombinedOutput()
-	isSame, platform, problem := sameBinaryAsMain(output, commit, mainBinary, sameError)
+	isSame, platform, problem := sameBinaryAsMain(performanceBox, output, commit, mainBinary, sameError)
 	if !isSame || platform != "darwin/arm64" || problem != "" || len(readMaybeMissing(test, runs)) != ranBefore {
 		test.Errorf("handed main's binary, the script read as the same binary %t on %q (%s), cohere running after "+
 			"it %t:\n%s", isSame, platform, problem, len(readMaybeMissing(test, runs)) != ranBefore, output)

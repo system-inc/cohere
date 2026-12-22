@@ -160,8 +160,8 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				{
 					Name:  "Measure",
 					Phase: report.PhaseMeasure,
-					Description: "cohere measured on Shackler against main's last landed record, last, so a red pays " +
-						"nothing for a number, and the landing's lines made",
+					Description: "cohere measured on the job's own box against main's last landed record, last, so " +
+						"a red pays nothing for a number, and the landing's lines made",
 					Run: job.measureStep,
 				},
 			},

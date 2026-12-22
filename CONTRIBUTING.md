@@ -117,7 +117,7 @@ running finishes at its width, and `steward status` names it as running inside t
 window, run `steward quiet wait`. Broadcasts could not hold the machine: a Circle's hands never hear one, and
 three times on 2026-11-11 a hand ran heavy work inside a hold, so its pairs were rerun.
 
-Work reaches main through a pull request in GitHub's merge queue, judged by `steward verify` on Shackler
+Work reaches main through a pull request in GitHub's merge queue, judged by `steward verify` on Shackler or Sun1
 (#etpnnw1). For each merge the queue makes, Loom runs an integrate job through its door, `go tool steward verify`,
 which go builds from go.mod's tool line in the tree it judges, so a change is judged by its own steward (#yz8zhmj,
 #2eac2mg), and one job runs at a time. What it judges the runner says in the steward contract's variables:
@@ -168,7 +168,7 @@ or its test is gone.
 
 Every landing measures itself (`performance.go`, #6wnsnq2), and a measurement never holds a landing back (Kirk's
 ruling, agreed on #mqnd074): one that fails is recorded skipped, and the landing lands with no record. Before any
-test, the integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` copies
+test, the integrate job runs the measurement's script on its own Mac, Shackler or Sun1, which under `~/scratch/system_cohere_tools/performance` copies
 the root at the merge and, once, the reference, the tag `steward/Measure.jsonc` names peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
