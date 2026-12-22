@@ -14,12 +14,12 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// A warm run's type diagnostics are a cold run's, through every kind of edit: one inside a body, which
-// re-checks only the edited file; one to an export, which must re-check the files importing it; and a type
-// error in the edited file itself, each introduced and then removed (#zqsdzbq).
+// A warm run's type diagnostics are a cold run's, through every kind of edit: a comment, which
+// re-checks only the edited file; one to a body or an export, which must re-check the files importing it; and a
+// type error in the edited file itself, each introduced and then removed (#zqsdzbq).
 //
-// b.ts imports a.ts and five other files import nothing, so a body edit to a.ts leaves the other six
-// replayable, and an export edit leaves only the five. Enough of them that re-checking a.ts and b.ts is
+// b.ts imports a.ts and five other files import nothing, so a comment in a.ts leaves the other six
+// replayable, and any other edit leaves only the five. Enough of them that re-checking a.ts and b.ts is
 // under half the project, where the full check would take over.
 func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 	test.Parallel()
@@ -63,11 +63,12 @@ func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 		wantErrors   int
 		mostReplayed int
 	}{
-		{"a body edit", "export function value(): number {\n    return 2;\n}\n", 0, 6},
+		{"a comment", "// a note\n" + original, 0, 6},
+		{"a body edit", "export function value(): number {\n    return 2;\n}\n", 0, 5},
 		{"an export edit its importer cannot take", "export function value(): string {\n    return 'two';\n}\n", 1, 5},
 		{"the export edit undone", original, 0, 5},
-		{"a type error in the edited file", "export function value(): number {\n    return 'one';\n}\n", 1, 6},
-		{"the type error removed", original, 0, 6},
+		{"a type error in the edited file", "export function value(): number {\n    return 'one';\n}\n", 1, 5},
+		{"the type error removed", original, 0, 5},
 	} {
 		write("source/a.ts", step.aTs)
 		warm, cold := run(), run("--no-cache")

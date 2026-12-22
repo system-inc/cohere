@@ -14,8 +14,8 @@ import (
 // computed no shapes. A digest reads its own file's bytes, which both hold, and other files only through the checker:
 // where an import resolves, and the types that decide whether an operator's operands are numbers. Those are what the
 // signature fingerprint already vouches for when the types section replays a file's diagnostics. Once a file's
-// declaration signature has graduated (Graph.GraduateSignatures), an edit inside its functions' bodies re-hashes no
-// file that imports it; until then its shape is its bytes, and its importers are hashed again, as the types section
+// declaration signature has graduated (Graph.GraduateSignatures), a plain comment in it re-hashes no file that
+// imports it; until then its shape is its bytes, and its importers are hashed again, as the types section
 // checks them again.
 type DuplicatesSection struct {
 	Key     string

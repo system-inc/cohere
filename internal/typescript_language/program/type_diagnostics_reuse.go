@@ -16,17 +16,16 @@ import (
 //
 // A file's semantic diagnostics are a function of its own text and of the types it can see: its import
 // closure and everything global. SignatureFingerprints hashes exactly that: the file's own bytes, every
-// file in its closure by its shape (its declaration output and its syntax with function bodies cut out),
-// where its imports resolved, and the global component, bytes and all (installed declarations, scripts,
-// anything that augments the global scope). An edit inside an imported function's body moves the
-// importer's diagnostics only through the function's inferred type, which is part of its declaration
-// output, so it moves the importer's key too. That is the same bar the compiler's own incremental builder
-// holds a file's signature to.
+// file in its closure by its shape (its declaration output and all its syntax but plain comments and spacing),
+// where its imports resolved, how each file is a module, the order the program loaded them in, and the global
+// component, bytes and all (installed declarations, scripts, anything that augments the global scope). The
+// compiler's own incremental builder keys an importer on the declaration output alone, which leaves out what a
+// type carries from inside a body or behind a private member (#qbqfw0w).
 //
 // # What is never replayed
 //
-// A file whose diagnostics carry related information or a chain located in another file: a body edit there
-// can move the position without moving the shape. A diagnostic whose text the compiler repopulates from
+// A file whose diagnostics carry related information or a chain located in another file: a comment there can
+// move the position without moving the shape. A diagnostic whose text the compiler repopulates from
 // program state. And everything, whenever the run that recorded the section saw a global diagnostic: those
 // are produced as a side effect of checking files, so a run that skipped the files could not reproduce
 // them. Syntactic and bind diagnostics are not cached at all; they are cheap and every run computes them.

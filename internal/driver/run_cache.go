@@ -1473,7 +1473,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 // every run says why.
 //
 // The slot keeps no shapesGraph: nothing holds a runtime's program once it is checked (checkRuntimeTypes), so its
-// shapes are never graduated, and a body edit re-checks the edited file's importers in that runtime.
+// shapes are never graduated, and any edit re-checks the edited file's importers in that runtime.
 //
 // Mutates: graph the runtime's program is what checks, so the shapes its types section is keyed on are set on it
 //

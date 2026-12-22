@@ -16,11 +16,12 @@ import (
 // this is what makes the claim checked rather than trusted.
 //
 // A shape-keyed rule's findings on a file replay while the shapes of the files it imports are unchanged:
-// their declaration output and their text with function bodies cut out (program.SignatureEntry). A rule
-// that reaches an imported declaration through the checker (a symbol's declarations, a signature's
-// declaration) and then descends into it (a body, its children, its statements) reads what no shape covers,
-// and keyed on shapes it would replay a finding after the body it read had changed: zero findings, forever,
-// indistinguishable from a clean tree.
+// all their text but its plain comments and spacing (program.SignatureEntry). A rule that reaches an imported
+// declaration through the checker (a symbol's declarations, a signature's declaration) and then reads the text
+// under it reads what no shape covers, and keyed on shapes it would replay a finding after the comment it read
+// had changed: zero findings, forever, indistinguishable from a clean tree. The scan refuses a rule that descends
+// into the declaration at all (a body, its children, its statements), which is more than that: a shape holds
+// every node.
 //
 // So this loads the rule packages with their types, and for each rule file follows every function the
 // file refers to, across packages and through helpers, to a fixed point. A rule that can reach both an
@@ -36,7 +37,7 @@ import (
 // more than a rule: from its own body, through everything it calls, it may reach no descent accessor and no
 // initializer at all. Its declaration reads are what it is trusted for; a body read added to it would
 // otherwise reach every rule that calls it unseen. The shapeReaders are not held to this: reading another
-// file's headers is their job, and each panics on a read inside a body cut instead.
+// file's nodes is their job, and none reads its text.
 //
 // A rule that reaches the program's other files directly (rule.Program's ReadsOtherFiles methods) may not
 // claim Shapes either: no shape covers a file read whole.
@@ -160,15 +161,15 @@ var ownFileDeclarationReaders = map[string]bool{
 // shapeReaders read other files' declarations, and only what a shape covers, and hand back no syntax at
 // all, so the scan does not follow into them either. Each holds that two ways, neither of them this scan's
 // trust: TestShapeReadersHandBackNoSyntax checks that no result can carry a node, a symbol or any other
-// compiler value a caller could descend from, and each reader panics if it reads into a function body in
-// another file, which its own tests drive both ways (#9bjjk4a):
+// compiler value a caller could descend from, and none of them reads another file's text or positions, by
+// reading it (#9bjjk4a):
 //
 //   - rule.ExportNameIn follows imports and re-exports through other files' export syntax to the export
 //     of a module an expression names, the React compiler lowering's callee origin;
 //   - rule.ImportBindingOf reads how a name is bound in its own file, the lowering's global loads;
-//   - rule.IsReactPragmaBinding checks the identifier's home and each foreign header against the
-//     exact cut ranges shared with SignatureEntry.Syntax. The scan also requires ctx.SourceFile as
-//     its home argument. Wrong-file, cut-region and cache-invalidation tests hold both boundaries.
+//   - rule.IsReactPragmaBinding checks that the identifier is in its home file, and reads how each declaration
+//     of it takes its binding. The scan also requires ctx.SourceFile as its home argument. Wrong-file and
+//     cache-invalidation tests hold both.
 var shapeReaders = map[string]bool{
 	"rule.IsReactPragmaBinding": true,
 	"rule.ExportNameIn":         true,

@@ -18,10 +18,10 @@ import (
 // a rule keyed on its imports' shapes may ask this (#9bjjk4a). Two things hold that, rather than care:
 //
 //   - it hands back a string, never a node, so no caller can descend from its answer into another file;
-//   - before it reads any node of a file other than expression's own, it requires that node to sit outside
-//     every function body, by the syntax hash's own definition of one, and panics naming the node
-//     otherwise. The walk contains the panic to the rule, names it, and does not cache the file, so a later
-//     edit that widened these reads is loud on its first run instead of a stale verdict forever.
+//   - before it reads any node of a file other than expression's own, it requires that node to sit outside every
+//     function body, where no export is written, and panics naming the node otherwise. The walk contains the panic to
+//     the rule, names it, and does not cache the file, so a later edit that widened these reads is loud on its first
+//     run instead of a stale verdict forever.
 func ExportNameIn(typeChecker *checker.Checker, expression *ast.Node, module string) string {
 	if typeChecker == nil || expression == nil {
 		return ""
@@ -69,11 +69,11 @@ func (resolver *exportOriginResolver) requireShape(node *ast.Node) {
 			if sourceFile != nil {
 				fileName = sourceFile.FileName().AsString()
 			}
-			// Invariant: the shape fingerprint covers the home file and every declaration outside a function
-			// body, so a read inside another file's body would serve a stale cached finding; the walk turns this
-			// panic into a crashed file that is never cached.
+			// Invariant: a module's exports are written outside every function body, so a read inside another file's
+			// has left the chain of exports it was following; the walk turns this panic into a crashed file that is
+			// never cached.
 			panic(fmt.Sprintf(
-				"rule.ExportNameIn read a %s at %s:%d, inside a function body in another file, which the shape fingerprint does not cover",
+				"rule.ExportNameIn read a %s at %s:%d, inside a function body in another file, where no export is written",
 				node.Kind,
 				fileName,
 				node.Pos(),

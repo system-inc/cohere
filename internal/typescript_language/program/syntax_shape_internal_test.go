@@ -3,6 +3,7 @@ package program
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +31,7 @@ func syntaxOf(test *testing.T, text string) string {
 	}
 	for _, sourceFile := range graph.ProjectFiles() {
 		if filepath.Base(sourceFile.FileName().AsString()) == "lib.ts" {
-			return elidedBodiesVersion(sourceFile)
+			return syntaxVersion(sourceFile)
 		}
 	}
 	test.Fatal("lib.ts is not in the program")
@@ -51,8 +52,8 @@ func TestTheSyntaxShapeIgnoresPlainCommentsAndKeepsWhatCanBeRead(test *testing.T
 		"a block comment appended":     base + "/* note */\n",
 		"a comment between exports":    "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\n// between\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
 		"a comment inside a parameter": "/** The value. */\nexport function value(a: /* the input */ string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
+		"a comment inside a body":      strings.Replace(base, "return a;", "/* a note */ return a;", 1),
 		"blank lines and indentation":  "\n\n/** The value. */\nexport function value(a: string):  string {\n  return a;\n}\n\nexport const pattern = /a\\/\\/b/;\n  export const url = \"http://x\";\n",
-		"an edit inside the body":      "/** The value. */\nexport function value(a: string): string {\n  return a + \"\";\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
 	}
 	for name, text := range same {
 		if got := syntaxOf(test, text); got != original {
@@ -60,13 +61,22 @@ func TestTheSyntaxShapeIgnoresPlainCommentsAndKeepsWhatCanBeRead(test *testing.T
 		}
 	}
 
+	lineSeparator, paragraphSeparator := "\u2028", "\u2029"
 	moved := map[string]string{
-		"the JSDoc edited":            "/** The old value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
-		"a directive added":           "/// <reference lib=\"dom\" />\n" + base,
-		"a pragma added":              "// @ts-nocheck\n" + base,
-		"a regular expression edited": "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/c/;\nexport const url = \"http://x\";\n",
-		"a string holding // edited":  "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://y\";\n",
-		"a parameter renamed":         "/** The value. */\nexport function value(b: string): string {\n  return b;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
+		"a doc comment moved to the line above": strings.Replace(base, "*/\nexport function", "*/ export function", 1),
+		"a comment a line separator ends": strings.Replace(
+			base, "return a;", "return // a note"+lineSeparator+"a;", 1),
+		"a comment that holds a paragraph separator": strings.Replace(
+			base, "return a;", "return /*"+paragraphSeparator+"*/ a;", 1),
+		"a pragma on a comment's later line": "/* a note\n * @jsx h */\n" + base,
+		"a comment that ends a statement":    strings.Replace(base, "return a;", "return /*\n*/ a;", 1),
+		"the JSDoc edited":                   "/** The old value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
+		"a directive added":                  "/// <reference lib=\"dom\" />\n" + base,
+		"a pragma added":                     "// @ts-nocheck\n" + base,
+		"a regular expression edited":        "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/c/;\nexport const url = \"http://x\";\n",
+		"a string holding // edited":         "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://y\";\n",
+		"a parameter renamed":                "/** The value. */\nexport function value(b: string): string {\n  return b;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
+		"an edit inside a body":              "/** The value. */\nexport function value(a: string): string {\n  return a + \"\";\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
 		// Trivia appearing where there was none is a change: the separator says the tokens were apart.
 		"a comment where there was no space": "/** The value. */\nexport function value(/* the input */a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
 		"two tokens a space apart joined":    "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\nexport type T = typeof url;\n",
@@ -75,5 +85,24 @@ func TestTheSyntaxShapeIgnoresPlainCommentsAndKeepsWhatCanBeRead(test *testing.T
 		if got := syntaxOf(test, text); got == original {
 			test.Errorf("%s left the syntax shape unmoved", name)
 		}
+	}
+}
+
+// A doc comment belongs to the declaration after it when a line break comes before it, so where the breaks beside one
+// fall is in the syntax: before it, after it, both or neither are four shapes.
+func TestTheSyntaxShapeHoldsWhichSideOfADocCommentALineBreakIsOn(test *testing.T) {
+	test.Parallel()
+	seen := map[string]string{}
+	for name, comment := range map[string]string{
+		"before":  "\n/** Gone. */ ",
+		"after":   " /** Gone. */\n",
+		"both":    "\n/** Gone. */\n",
+		"neither": " /** Gone. */ ",
+	} {
+		syntax := syntaxOf(test, "export interface Held { first: 1;"+comment+"second: 2 }\n")
+		if other, found := seen[syntax]; found {
+			test.Errorf("a line break %s the comment has the shape of one %s it", name, other)
+		}
+		seen[syntax] = name
 	}
 }
