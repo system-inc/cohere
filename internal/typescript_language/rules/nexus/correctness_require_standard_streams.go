@@ -6,7 +6,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // standardStreamsLogModule is the module nexus's log lives in, as every file imports it.
@@ -15,22 +14,13 @@ const standardStreamsLogModule = "@nexus/source/log/Log"
 // standardStreamsLogName is the object the module exports as nexus's Log, and the name every fix calls through.
 const standardStreamsLogName = "Log"
 
-// The levels of the log, each the member a fix calls for one of the console's methods. A program is judged only when
-// its Log has all four, so a project whose Log lacks one is never told to call it.
+// The levels of the log, each the member a fix calls for one of the console's methods.
 const (
 	standardStreamsLogError       = "error"
 	standardStreamsLogWarning     = "warning"
 	standardStreamsLogInformation = "information"
 	standardStreamsLogDebug       = "debug"
 )
-
-// standardStreamsLogMembers are the members the log must have, every level a fix calls.
-var standardStreamsLogMembers = []string{
-	standardStreamsLogError,
-	standardStreamsLogWarning,
-	standardStreamsLogInformation,
-	standardStreamsLogDebug,
-}
 
 // standardStreamsGlobal is the global whose writes the rule reports.
 const standardStreamsGlobal = "console"
@@ -44,9 +34,15 @@ var standardStreamsLevels = map[string]string{
 	"warn":  standardStreamsLogWarning,
 }
 
-// standardStreamsLogText is the rule's message, a write the log takes at its level, whose wording lives in
-// `policy/messages/typescript/correctness-require-standard-streams.json`.
-var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standard-streams", "log")
+// standardStreamsLogMessages are the rule's message, a write the log takes at its level, by that level, the member it
+// names, whose wording lives in `policy/messages/typescript/correctness-require-standard-streams.json`.
+var standardStreamsLogMessages = func() map[string]capabilityMessage {
+	messages := map[string]capabilityMessage{}
+	for _, level := range standardStreamsLevels {
+		messages[level] = newCapabilityMessage("nexus/correctness-require-standard-streams", "log", []string{level})
+	}
+	return messages
+}()
 
 // CorrectnessRequireStandardStreams reports code that writes to the machine's own console rather than the log its run
 // was handed. nexus gives every reach into the world a capability, an object code calls in place of the platform, so a
@@ -104,9 +100,9 @@ var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standar
 // # Which programs
 //
 // Only one whose nexus has the log: its `paths` map `@nexus/source/log/Log` to a file in the program that exports
-// `Log`, a value whose type has `error`, `warning`, `information` and `debug`, read through the checker by name, so a
-// project on an older nexus is never told to call what its nexus doesn't have. Those files, and everything they import,
-// are the rule's program fingerprint.
+// `Log` as a value, read through the checker by name, whatever its members are. Where `Log` lacks the level a write
+// goes to, the finding stays, names no member and has no fix, so no project is told to call what its nexus doesn't
+// have. Those files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -142,7 +138,6 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 				ruleContext.Program,
 				standardStreamsLogModule,
 				standardStreamsLogName,
-				standardStreamsLogMembers,
 			),
 		}
 		return rule.Listeners{

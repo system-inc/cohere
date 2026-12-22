@@ -6,7 +6,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // workingDirectoryCapabilityModule is the module nexus's process lives in, as every file imports it.
@@ -26,42 +25,28 @@ const (
 	workingDirectoryCapabilityChangeDirectory = "changeWorkingDirectory"
 )
 
-// workingDirectoryCapabilityMembers are the members a program's Process must have to be judged, since every fix calls
-// one of them.
-var workingDirectoryCapabilityMembers = []string{
-	workingDirectoryCapabilityDirectory,
-	workingDirectoryCapabilityChangeDirectory,
-}
-
 // workingDirectoryReach is one way code reaches the machine's working directory, as the rule reports it: its
-// message, and the text that replaces what the fix rewrites.
+// message, whose wording lives in `policy/messages/typescript/correctness-require-working-directory.json`, and the
+// text that replaces what the fix rewrites.
 type workingDirectoryReach struct {
-	id          string
+	message     capabilityMessage
 	replacement string
 }
 
-// The reaches the rule reports, each by its message. A read is rewritten whole; a change has its callee rewritten,
-// so its arguments stay as written.
+// The reaches the rule reports. A read is rewritten whole; a change has its callee rewritten, so its arguments stay
+// as written.
 var (
 	workingDirectoryRead = workingDirectoryReach{
-		id:          "workingDirectory",
+		message: newCapabilityMessage("nexus/correctness-require-working-directory", "workingDirectory",
+			[]string{workingDirectoryCapabilityDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityDirectory + "()",
 	}
 	workingDirectoryChange = workingDirectoryReach{
-		id:          "changeWorkingDirectory",
+		message: newCapabilityMessage("nexus/correctness-require-working-directory", "changeWorkingDirectory",
+			[]string{workingDirectoryCapabilityChangeDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityChangeDirectory,
 	}
 )
-
-// workingDirectoryTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-working-directory.json`.
-var workingDirectoryTexts = func() map[string]policy.MessageHandle {
-	texts := map[string]policy.MessageHandle{}
-	for _, reach := range []workingDirectoryReach{workingDirectoryRead, workingDirectoryChange} {
-		texts[reach.id] = policy.MessageOf("nexus/correctness-require-working-directory", reach.id)
-	}
-	return texts
-}()
 
 // CorrectnessRequireWorkingDirectory reports code that reaches the machine's own working directory rather than the
 // process its run was handed. nexus gives every reach into the world a capability, an object code calls in place of the
@@ -101,9 +86,10 @@ var workingDirectoryTexts = func() map[string]policy.MessageHandle {
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/system/Process` to a file in the program that
-// exports `Process`, a value whose type has `workingDirectory` and `changeWorkingDirectory`, read through the checker
-// by name, so a project on an older nexus, one whose Process exports plain functions alone among them, is never told to
-// call what its nexus doesn't have. Those files, and everything they import, are the rule's program fingerprint.
+// exports `Process` as a value, read through the checker by name, whatever its members are. A project whose Process
+// exports plain functions alone has no capability to be told of. Where `Process` lacks the member a fix calls, the
+// finding stays, names no member and has no fix, so no project is told to call what its nexus doesn't have. Those
+// files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -147,7 +133,6 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 				ruleContext.Program,
 				workingDirectoryCapabilityModule,
 				workingDirectoryCapabilityName,
-				workingDirectoryCapabilityMembers,
 			),
 			isLoadedByConfiguration: func() bool {
 				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)

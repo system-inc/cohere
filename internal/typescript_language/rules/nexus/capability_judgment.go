@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -22,6 +23,10 @@ import (
 // global, for platform calls that reach nothing of the world but are written in one module of nexus.
 // nexus/correctness-require-process-end shares all of it but the fix, since ending through Process makes the caller
 // wait on it.
+//
+// A program is judged on the export alone, whatever members the capability has, so a member nexus renames never quiets
+// a rule. A rule asks after a member only to word a message or write a fix (hasMembers), and where the program's
+// capability lacks one, the finding stays, names no member and has no fix.
 
 // nexusEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
@@ -43,11 +48,9 @@ func isAdapterOrEnvironmentFile(ruleContext rule.Context, fromRoot string) bool 
 // first read of a name the capability stands in for, since most files have none.
 type capabilityJudgment struct {
 	ruleContext rule.Context
-	// module is the capability's module, as every file imports it, name the object it exports the capability as, and
-	// members the members that object must have for the program to be judged, since every fix calls one of them.
-	module  string
-	name    string
-	members []string
+	// module is the capability's module, as every file imports it, and name the object it exports the capability as.
+	module string
+	name   string
 	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
 	// they don't map it.
 	modulePaths []string
@@ -55,30 +58,28 @@ type capabilityJudgment struct {
 	moduleFiles []*ast.SourceFile
 	// caseSensitive is whether the program's host tells file names apart by case.
 	caseSensitive bool
-	// programRead and hasCapability are whether the program was read yet, and whether its module exports the capability
-	// with every member.
-	programRead   bool
-	hasCapability bool
+	// programRead is whether the program was read yet, and capabilityType the type of the capability its module
+	// exports, nil when it exports none.
+	programRead    bool
+	capabilityType *checker.Type
 	// globals are the global symbols asked about so far.
 	globals *globalSymbols
 }
 
-// newCapabilityJudgment is a file's judgment for the capability module exports as name, judged only where that export
-// has every one of members. program is the rule's own, handed in by name so each rule declares what this reads of it:
-// its `paths`, a compiler option, and the files the module's name maps to.
+// newCapabilityJudgment is a file's judgment for the capability module exports as name, judged wherever it does.
+// program is the rule's own, handed in by name so each rule declares what this reads of it: its `paths`, a compiler
+// option, and the files the module's name maps to.
 func newCapabilityJudgment(
 	ruleContext rule.Context,
 	program rule.Program,
 	module string,
 	name string,
-	members []string,
 ) *capabilityJudgment {
 	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)
 	return &capabilityJudgment{
 		ruleContext:   ruleContext,
 		module:        module,
 		name:          name,
-		members:       members,
 		modulePaths:   modulePaths,
 		moduleFiles:   mapped_module.Files(program, modulePaths),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
@@ -99,21 +100,88 @@ func (judgment *capabilityJudgment) isGlobal(expression *ast.Node, name string) 
 }
 
 // programHasCapability says whether the program's nexus has the capability, read once for the file: one of the files
-// the module's name maps to exports the capability's name as a value whose type has every member a fix calls, read
-// through the checker by name. A nexus that exports the capability's calls as plain functions alone has no capability
-// object to call.
+// the module's name maps to exports the capability's name as a value, read through the checker by name, whatever its
+// members are. A nexus that exports the capability's calls as plain functions alone has no capability object to call.
 func (judgment *capabilityJudgment) programHasCapability() bool {
-	if judgment.programRead {
-		return judgment.hasCapability
+	if !judgment.programRead {
+		judgment.programRead = true
+		judgment.capabilityType = moduleFilesExportType(
+			judgment.ruleContext.TypeChecker,
+			judgment.moduleFiles,
+			judgment.name,
+			nil,
+		)
 	}
-	judgment.programRead = true
-	judgment.hasCapability = moduleFilesExport(
-		judgment.ruleContext.TypeChecker,
-		judgment.moduleFiles,
-		judgment.name,
-		judgment.members,
-	)
-	return judgment.hasCapability
+	return judgment.capabilityType != nil
+}
+
+// hasMembers says whether the program's capability has every one of members, read through the checker by name. It is
+// the one lookup by which a message names a member or a fix calls one, and says nothing of whether the program is
+// judged.
+func (judgment *capabilityJudgment) hasMembers(members ...string) bool {
+	if !judgment.programHasCapability() {
+		return false
+	}
+	for _, member := range members {
+		if judgment.ruleContext.TypeChecker.GetPropertyOfType(judgment.capabilityType, member) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// memberAnswerHas says whether what a member of the program's capability answers has a member of its own, as
+// `Clock.now()` answers an instant with `toDate`: the member is a function each of whose signatures returns a type with
+// answerMember, itself a function, so it is read off what the call answers and never by its name alone.
+func (judgment *capabilityJudgment) memberAnswerHas(member string, answerMember string) bool {
+	if !judgment.programHasCapability() {
+		return false
+	}
+	answerTypes := memberReturnTypes(judgment.ruleContext.TypeChecker, judgment.capabilityType, member)
+	for _, answerType := range answerTypes {
+		if len(memberReturnTypes(judgment.ruleContext.TypeChecker, answerType, answerMember)) == 0 {
+			return false
+		}
+	}
+	return len(answerTypes) > 0
+}
+
+// memberSignatures are the call signatures of a member of the program's capability, none where it has no such member or
+// one that can't be called.
+func (judgment *capabilityJudgment) memberSignatures(member string) []*checker.Signature {
+	if !judgment.hasMembers(member) {
+		return nil
+	}
+	typeChecker := judgment.ruleContext.TypeChecker
+	memberType := typeChecker.GetTypeOfSymbol(typeChecker.GetPropertyOfType(judgment.capabilityType, member))
+	return typeChecker.GetSignaturesOfType(memberType, checker.SignatureKindCall)
+}
+
+// report reports a finding on node, worded with the members its message names where the program's capability has every
+// one, and otherwise naming none, with no fix, so no fix calls a member the capability lacks.
+func (judgment *capabilityJudgment) report(node *ast.Node, finding capabilityFinding) {
+	if !judgment.hasMembers(finding.message.members...) {
+		if finding.replaced != nil {
+			judgment.ruleContext.Note("no fix: " + judgment.name + " lacks the member the fix calls")
+		}
+		message := finding.message.render(capabilityMessageNone, judgment.module, finding.values)
+		judgment.ruleContext.ReportNode(node, message)
+		return
+	}
+	values := map[string]string{}
+	maps.Copy(values, finding.values)
+	maps.Copy(values, finding.memberValues)
+	message := finding.message.render(capabilityMessageMember, judgment.module, values)
+	if finding.replaced == nil {
+		judgment.ruleContext.ReportNode(node, message)
+		return
+	}
+	fix, fixable := judgment.fix(finding.replaced, finding.replacement)
+	if !fixable {
+		judgment.ruleContext.ReportNode(node, message)
+		return
+	}
+	judgment.ruleContext.ReportNodeWithFixes(node, message, fix)
 }
 
 // moduleFilesExport says whether one of a module's files exports name as a value whose type has every one of members,

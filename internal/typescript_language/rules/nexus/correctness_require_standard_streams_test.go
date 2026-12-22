@@ -391,17 +391,6 @@ func TestCorrectnessRequireStandardStreamsStaysSilent(test *testing.T) {
 	}
 }
 
-// standardStreamsLogWithout is a Log with every level but missing.
-func standardStreamsLogWithout(missing string) string {
-	members := []string{}
-	for _, level := range standardStreamsLogMembers {
-		if level != missing {
-			members = append(members, "    "+level+": (...values: unknown[]): number => values.length,\n")
-		}
-	}
-	return "export const Log = {\n" + strings.Join(members, "") + "};\n"
-}
-
 // standardStreamsStandardOutputFile and standardStreamsStandardOutputFixture are nexus's StandardOutput, the capability
 // with both its methods, which a program may have with no Log.
 const (
@@ -424,27 +413,20 @@ type standardStreamsProgramCase struct {
 	judged     bool
 }
 
-// standardStreamsProgramCases are a program with the log, with none, with a module that exports no `Log`, with nexus's
-// StandardOutput and no log, and with a log that lacks a level, once for each.
+// standardStreamsProgramCases are a program with the log, with none, with a module that exports no `Log`, and with
+// nexus's StandardOutput and no log.
 func standardStreamsProgramCases() []standardStreamsProgramCase {
-	cases := []standardStreamsProgramCase{
+	return []standardStreamsProgramCase{
 		{"the log", standardStreamsLogFixture, nil, true},
 		{"no Log mapped", "", nil, false},
 		{"a Log module that exports no Log", "export const logVersion = 1;\n", nil, false},
 		{"a StandardOutput and no Log", "",
 			map[string]string{standardStreamsStandardOutputFile: standardStreamsStandardOutputFixture}, false},
 	}
-	for _, missing := range standardStreamsLogMembers {
-		cases = append(cases, standardStreamsProgramCase{
-			"a Log with no " + missing, standardStreamsLogWithout(missing), nil, false,
-		})
-	}
-	return cases
 }
 
-// TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheLog: a program whose nexus lacks the log, or has one
-// that lacks a level a fix calls, has nowhere to send a write, so none of its files is judged, and nexus's
-// StandardOutput is no stand-in for it.
+// TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheLog: a program whose nexus lacks the log has nowhere to
+// send a write, so none of its files is judged, and nexus's StandardOutput is no stand-in for it.
 func TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheLog(test *testing.T) {
 	test.Parallel()
 	for _, programCase := range standardStreamsProgramCases() {

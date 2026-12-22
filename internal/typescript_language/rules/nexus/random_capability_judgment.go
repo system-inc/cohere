@@ -1,9 +1,6 @@
 package nexus
 
-import (
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
-)
+import "github.com/microsoft/TypeScript/tsc/shim/ast"
 
 // randomCapabilityJudgment is one file's state: nexus's Random, read of the program on the first draw of a
 // random-shaped name, since most files have none.
@@ -37,19 +34,9 @@ func (judgment *randomCapabilityJudgment) checkCall(node *ast.Node) {
 // report reports one draw from the machine's random on node, with its fix where it has one: the draw rewritten as the
 // same draw from the random in effect, joined with the import `Random` needs. `getRandomValues` has none.
 func (judgment *randomCapabilityJudgment) report(node *ast.Node, draw randomDraw) {
-	ruleContext := judgment.capability.ruleContext
-	message := rule.Message{
-		Id:          draw.id,
-		Description: randomTexts[draw.id].Render(map[string]string{"module": randomCapabilityModule}),
+	finding := capabilityFinding{message: draw.message, replacement: draw.replacement}
+	if draw.replacement != "" {
+		finding.replaced = node
 	}
-	if draw.replacement == "" {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	fix, fixable := judgment.capability.fix(node, draw.replacement)
-	if !fixable {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	ruleContext.ReportNodeWithFixes(node, message, fix)
+	judgment.capability.report(node, finding)
 }

@@ -866,15 +866,9 @@ func TestCorrectnessRequireClockTellsAnAdapterWhereverTheProjectSits(test *testi
 		rule.Given[rule.NoOptions]{}, false)
 }
 
-// clockCapabilityWithoutNowAsDate is the fixture's Clock missing `nowAsDate`, one member a fix calls.
-var clockCapabilityWithoutNowAsDate = strings.NewReplacer(
-	"    readonly nowAsDate: () => Date;\n", "",
-	"    nowAsDate: () => new Date(clockInEffect.nowInMilliseconds()),\n", "",
-).Replace(clockCapabilityFixture)
-
 // TestCorrectnessRequireClockJudgesOnlyAProgramWithTheCapability: a program whose nexus has no Clock module, a Clock
-// module that exports no `Clock`, one that exports the clock's reads as plain functions alone, a `Clock` missing one
-// member, or a `Clock` that is a type alone has no capability to send a read through, so none of its files is judged.
+// module that exports no `Clock`, one that exports the clock's reads as plain functions alone, or a `Clock` that is a
+// type alone has no capability to send a read through, so none of its files is judged.
 func TestCorrectnessRequireClockJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function stamp(): number {\n    return Date.now() + new Date().getTime();\n}\n"
@@ -888,7 +882,6 @@ func TestCorrectnessRequireClockJudgesOnlyAProgramWithTheCapability(test *testin
 			"export function currentClock(): { nowInMilliseconds(): number } {\n" +
 				"    return { nowInMilliseconds: () => 0 };\n}\n" +
 				"export function currentDate(): Date {\n    return new Date(0);\n}\n"},
-		{"a Clock without one member", clockCapabilityWithoutNowAsDate},
 		{"a Clock that is a type alone",
 			"export interface Clock {\n    readonly nowInMilliseconds: () => number;\n" +
 				"    readonly elapsedInMilliseconds: () => number;\n    readonly nowAsDate: () => Date;\n" +
@@ -907,6 +900,175 @@ func TestCorrectnessRequireClockJudgesOnlyAProgramWithTheCapability(test *testin
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
 			rule_testing.ExpectClean(test, result)
 		})
+	}
+}
+
+// clockAnsweringFixture is a nexus's Clock whose readings answer an instant and a Duration: the lines of its members
+// that read the time, which name the two types as HeldInstant and HeldDuration, and the members of each of those. Its
+// waits are a Duration's fields, and its option is `holdProcess`.
+func clockAnsweringFixture(readings string, instantMembers string, durationMembers string) string {
+	return "export interface HeldInstant {\n" + instantMembers + "}\n" +
+		"export interface HeldDuration {\n" + durationMembers + "}\n" +
+		"export interface DurationFieldsInterface {\n    readonly seconds?: number;\n" +
+		"    readonly milliseconds?: number;\n}\nexport interface ClockOptionsInterface {\n" +
+		"    readonly holdProcess?: boolean;\n}\nexport declare const Clock: {\n" + readings +
+		"    readonly schedule: (work: () => void, delay: DurationFieldsInterface, options?: ClockOptionsInterface) " +
+		"=> void;\n    readonly scheduleRepeating: (\n        work: () => void,\n" +
+		"        interval: DurationFieldsInterface,\n        options?: ClockOptionsInterface,\n    ) => void;\n};\n"
+}
+
+// The members of the two types a Clock answers, and the readings that answer them, each by the name one nexus gives it.
+const (
+	clockReadsNow               = "    readonly now: () => HeldInstant;\n"
+	clockReadsInstant           = "    readonly instant: () => HeldInstant;\n"
+	clockReadsElapsed           = "    readonly elapsed: () => HeldDuration;\n"
+	clockReadsMonotonicDuration = "    readonly monotonicDuration: () => HeldDuration;\n"
+	clockReadsMilliseconds      = "    readonly nowInMilliseconds: () => number;\n" +
+		"    readonly elapsedInMilliseconds: () => number;\n"
+	clockInstantMilliseconds  = "    readonly toMillisecondsSinceUnixEpoch: () => number;\n"
+	clockInstantDate          = "    readonly toDate: () => Date;\n"
+	clockDurationMilliseconds = "    readonly toMilliseconds: () => number;\n"
+	clockDurationUnits        = "    readonly total: (unit: 'Millisecond' | 'Second') => number;\n"
+)
+
+// clockSpelling is one nexus's Clock, and the call that answers each of the three reads there, empty where none does.
+type clockSpelling struct {
+	name           string
+	clock          string
+	dateNow        string
+	newDate        string
+	performanceNow string
+	// becomes is what a read's type turns into by the finding's id, written `before` to `after`, for each read whose
+	// rewrite is a suggestion since the answer has another type.
+	becomes map[string][2]string
+}
+
+// clockSpellings are each Clock a nexus has had or may have: with only `now`, with only `instant`, with both, with
+// neither beside the millisecond readings, and with no member the rule knows for a read.
+func clockSpellings() []clockSpelling {
+	return []clockSpelling{
+		{name: "only now, and total",
+			clock: clockAnsweringFixture(clockReadsNow+clockReadsElapsed+clockReadsMilliseconds,
+				clockInstantMilliseconds+clockInstantDate, clockDurationUnits),
+			dateNow: "Clock.now().toMillisecondsSinceUnixEpoch()", newDate: "Clock.now().toDate()",
+			performanceNow: "Clock.elapsed().total('Millisecond')"},
+		{name: "only instant, and toMilliseconds",
+			clock: clockAnsweringFixture(clockReadsInstant+clockReadsElapsed,
+				clockInstantMilliseconds+clockInstantDate, clockDurationMilliseconds),
+			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.instant().toDate()",
+			performanceNow: "Clock.elapsed().toMilliseconds()"},
+		{name: "instant, monotonicDuration, and no Date",
+			clock: clockAnsweringFixture(clockReadsInstant+clockReadsMonotonicDuration, clockInstantMilliseconds,
+				clockDurationMilliseconds),
+			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.instant()",
+			performanceNow: "Clock.monotonicDuration().toMilliseconds()",
+			becomes:        map[string][2]string{"newDate": {"Date", "HeldInstant"}}},
+		{name: "readings of other types",
+			clock: clockAnsweringFixture(clockReadsInstant+"    readonly nowAsDate: () => any;\n"+
+				"    readonly elapsedInMilliseconds: () => bigint;\n",
+				"    readonly toMillisecondsSinceUnixEpoch: () => number | undefined;\n", ""),
+			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.nowAsDate()",
+			performanceNow: "Clock.elapsedInMilliseconds()",
+			becomes: map[string][2]string{"dateNow": {"number", "number | undefined"}, "newDate": {"Date", "any"},
+				"performanceNow": {"number", "bigint"}}},
+		{name: "every name at once",
+			clock: clockAnsweringFixture(clockReadsNow+clockReadsInstant+clockReadsElapsed+
+				clockReadsMonotonicDuration+clockReadsMilliseconds+"    readonly nowAsDate: () => Date;\n",
+				clockInstantMilliseconds+clockInstantDate, clockDurationMilliseconds+clockDurationUnits),
+			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.instant().toDate()",
+			performanceNow: "Clock.monotonicDuration().toMilliseconds()"},
+		{name: "a now that answers a number, beside the millisecond readings",
+			clock: clockAnsweringFixture("    readonly now: () => number;\n    readonly nowAsDate: () => Date;\n"+
+				clockReadsMilliseconds, "", ""),
+			dateNow: "Clock.nowInMilliseconds()", newDate: "Clock.nowAsDate()",
+			performanceNow: "Clock.elapsedInMilliseconds()"},
+		{name: "none of the readings", clock: clockAnsweringFixture("", "", "")},
+		{name: "readings held as values, with nothing to call",
+			clock: clockAnsweringFixture(clockReadsInstant+"    readonly nowInMilliseconds: number;\n"+
+				"    readonly nowAsDate: Date;\n    readonly elapsedInMilliseconds: number;\n",
+				"    readonly toMillisecondsSinceUnixEpoch: number;\n    readonly toDate: Date;\n", "")},
+		{name: "readings whose answers lack what a read needs",
+			clock: clockAnsweringFixture(clockReadsNow+clockReadsInstant+clockReadsElapsed, "", "")},
+	}
+}
+
+// TestCorrectnessRequireClockAsksTheClockAProgramHas: on each Clock, every read is reported, and is fixed to the
+// reading that Clock has, named in the message, with a program that type-checks. A read nothing answers names no member
+// and has no fix, and one answered by a value of another type, an instant for a Date among them, has a suggestion in
+// place of a fix, which names the type before and after.
+func TestCorrectnessRequireClockAsksTheClockAProgramHas(test *testing.T) {
+	test.Parallel()
+	for _, spelling := range clockSpellings() {
+		for _, readCase := range []struct {
+			wantId string
+			read   string
+			answer string
+		}{
+			{"dateNow", "Date.now()", spelling.dateNow},
+			{"newDate", "new Date()", spelling.newDate},
+			{"performanceNow", "performance.now()", spelling.performanceNow},
+		} {
+			test.Run(spelling.name+"/"+readCase.wantId, func(test *testing.T) {
+				test.Parallel()
+				source := "export const read = " + readCase.read + ";\n"
+				files := clockFiles(clockSubject, source, map[string]string{clockCapabilityFile: spelling.clock})
+				result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
+				rule_testing.ExpectFindings(test, result, readCase.wantId)
+				finding := result.Diagnostics[0]
+				if readCase.answer == "" {
+					expectNoMemberNamed(test, finding, clockCapabilityName)
+					return
+				}
+				if !strings.Contains(finding.Message.Description, "`"+readCase.answer+"`") {
+					test.Fatalf("the message %q doesn't name %q", finding.Message.Description, readCase.answer)
+				}
+				fixed := clockImport + "export const read = " + readCase.answer + ";\n"
+				if types, isSuggested := spelling.becomes[readCase.wantId]; isSuggested {
+					if len(finding.Fixes) != 0 || len(finding.Suggestions) != 1 {
+						test.Fatalf("want one suggestion and no fix, got %d and %d", len(finding.Suggestions),
+							len(finding.Fixes))
+					}
+					wantMessage := "Write `" + readCase.answer + "` here. The value becomes `" + types[1] +
+						"` where it was `" + types[0] + "`, so what reads it must change too."
+					if finding.Suggestions[0].Message.Description != wantMessage {
+						test.Fatalf("the suggestion says %q, want %q", finding.Suggestions[0].Message.Description,
+							wantMessage)
+					}
+					suggested := result.SourceFile.Text()
+					edit := finding.Suggestions[0].Fixes[0]
+					suggested = suggested[:edit.Range.Pos()] + edit.Text + suggested[edit.Range.End():]
+					if suggested != fixed {
+						test.Fatalf("the suggestion writes:\n%s\nwant:\n%s", suggested, fixed)
+					}
+				} else {
+					rule_testing.ExpectFixedSource(test, result, fixed)
+				}
+				expectFixedProgramTypeChecks(test, files, clockSubject, fixed)
+			})
+		}
+	}
+}
+
+// TestCorrectnessRequireClockWritesAWaitAsTheClockTakesIt: where Clock's waits are a Duration's fields, each timer's
+// message writes one, with the process option by the name this Clock gives it.
+func TestCorrectnessRequireClockWritesAWaitAsTheClockTakesIt(test *testing.T) {
+	test.Parallel()
+	source := "setTimeout(() => undefined, 1);\nsetInterval(() => undefined, 1);\nexport {};\n"
+	files := clockFiles(clockSubject, source, map[string]string{clockCapabilityFile: clockAnsweringFixture("", "", "")})
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
+	rule_testing.ExpectFindings(test, result, "timeout", "interval")
+	wants := [][]string{
+		{"`Clock.schedule(work, { milliseconds: delayInMilliseconds })`",
+			"`Clock.schedule(work, { milliseconds: delayInMilliseconds }, { holdProcess: false })`"},
+		{"`Clock.scheduleRepeating(work, { milliseconds: intervalInMilliseconds })`", "`holdProcess: false`"},
+	}
+	for index, parts := range wants {
+		description := result.Diagnostics[index].Message.Description
+		for _, part := range parts {
+			if !strings.Contains(description, part) {
+				test.Fatalf("the message %q doesn't say %q", description, part)
+			}
+		}
 	}
 }
 

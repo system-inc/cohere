@@ -6,7 +6,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // processEndCapabilityModule is the module nexus's process lives in, as every file imports it.
@@ -21,15 +20,13 @@ const (
 	processEndExit   = "exit"
 )
 
-// processEndCapabilityMembers are the members a program's Process must have to be judged: the two ways to end the
-// process that the message names, so a project on an older nexus is never told to call what its nexus doesn't have.
-var processEndCapabilityMembers = []string{"end", "exitWithError"}
-
-// processEndExitId is the rule's one message, and processEndExitText its wording, which lives in
-// `policy/messages/typescript/correctness-require-process-end.json`.
-const processEndExitId = "exit"
-
-var processEndExitText = policy.MessageOf("nexus/correctness-require-process-end", processEndExitId)
+// processEndExitMessage is the rule's one message, naming the two ways nexus's Process ends the process, whose wording
+// lives in `policy/messages/typescript/correctness-require-process-end.json`.
+var processEndExitMessage = newCapabilityMessage(
+	"nexus/correctness-require-process-end",
+	"exit",
+	[]string{"end", "exitWithError"},
+)
 
 // CorrectnessRequireProcessEnd reports code that ends the machine's process itself rather than ending through the
 // process its run was handed. nexus gives every reach into the world a capability, an object code calls in place of the
@@ -66,9 +63,10 @@ var processEndExitText = policy.MessageOf("nexus/correctness-require-process-end
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/system/Process` to a file in the program that
-// exports `Process`, a value whose type has `end` and `exitWithError`, read through the checker by name, so a project
-// on an older nexus, one whose Process exports plain functions alone, is never told to call what its nexus doesn't
-// have. Those files, and everything they import, are the rule's program fingerprint.
+// exports `Process` as a value, read through the checker by name, whatever its members are. A project whose Process
+// exports plain functions alone has no capability to be told of. Where `Process` lacks `end` or `exitWithError`, the
+// finding stays and names neither, so no project is told to call what its nexus doesn't have. Those files, and
+// everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -105,7 +103,6 @@ var CorrectnessRequireProcessEnd = rule.Rule[rule.NoOptions]{
 			ruleContext.Program,
 			processEndCapabilityModule,
 			processEndCapabilityName,
-			processEndCapabilityMembers,
 		)
 		if mapped_module.IsFile(
 			capability.modulePaths,

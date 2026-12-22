@@ -1,9 +1,6 @@
 package nexus
 
-import (
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
-)
+import "github.com/microsoft/TypeScript/tsc/shim/ast"
 
 // processEndCapabilityJudgment is one file's state: nexus's Process, read of the program on the first call of a
 // `process`-shaped receiver, since most files have none.
@@ -21,9 +18,5 @@ func (judgment *processEndCapabilityJudgment) checkCall(node *ast.Node) {
 	if !judgment.capability.isGlobal(ast.SkipParentheses(callee.Expression()), processEndGlobal) {
 		return
 	}
-	ruleContext := judgment.capability.ruleContext
-	ruleContext.ReportNode(node, rule.Message{
-		Id:          processEndExitId,
-		Description: processEndExitText.Render(map[string]string{"module": processEndCapabilityModule}),
-	})
+	judgment.capability.report(node, capabilityFinding{message: processEndExitMessage})
 }

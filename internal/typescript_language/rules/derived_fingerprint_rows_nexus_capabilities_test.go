@@ -17,9 +17,9 @@ const (
 	fingerprintRowExportsBoth    = "export { Instant, type InstantType } from './InstantValue';\n"
 )
 
-// capabilityFingerprintRow is the row of a rule that judges only a program whose nexus module exports a capability
-// with every one of members: the capability's type is declared in a file the module imports, and the edit gives that
-// type its last member.
+// capabilityFingerprintRow is the row of a rule that sends a reach to a capability a nexus module exports, and names
+// the member that stands in for it only where the capability has it: the capability's type is declared in a file the
+// module imports, and the edit gives that type its last member, the one the source's reach is sent to.
 func capabilityFingerprintRow(
 	ruleName string,
 	module string,
@@ -80,24 +80,38 @@ func withCapability(module string, capability string, members []string, files ma
 // of nexus's modules, where the program's nexus has it.
 var nexusCapabilityFingerprintRows = []fingerprintRow{
 	capabilityFingerprintRow("nexus/correctness-require-clock", "time/Clock", "Clock",
-		"export const started = Date.now();\n", "nowInMilliseconds", "elapsedInMilliseconds",
-		"nowAsDate", "schedule", "scheduleRepeating"),
+		"export const started = Date.now();\n", "elapsedInMilliseconds", "nowAsDate", "schedule",
+		"scheduleRepeating", "nowInMilliseconds"),
+	{
+		// The rule names `Clock.instant()` only where what it answers has the member that gives the milliseconds.
+		rule: "nexus/correctness-require-clock",
+		data: "the type Clock's reading answers, in another file",
+		files: map[string]string{
+			"libraries/nexus/source/time/Clock.ts": "import type { Instant } from './Instant';\n" +
+				"export declare const Clock: { instant(): Instant };\n",
+			fingerprintRowInstant: "export interface Instant { readonly nanoseconds: bigint }\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "export const started = Date.now();\n",
+		edit: writing(fingerprintRowInstant, "export interface Instant { readonly nanoseconds: bigint;\n"+
+			"  toMillisecondsSinceUnixEpoch(): number }\n"),
+	},
 	capabilityFingerprintRow("nexus/correctness-require-environment-variable", "environment/EnvironmentVariables",
-		"EnvironmentVariables", "export const home = process.env.HOME;\n", "get", "all", "set"),
+		"EnvironmentVariables", "export const home = process.env.HOME;\n", "all", "set", "get"),
 	capabilityFingerprintRow("nexus/correctness-require-process-end", "system/Process", "Process",
 		"export const stop = (): never => process.exit(1);\n", "end", "exitWithError"),
 	capabilityFingerprintRow("nexus/correctness-require-random", "security/Random", "Random",
-		"export const drawn = Math.random();\n", "fraction", "uuid"),
+		"export const drawn = Math.random();\n", "uuid", "fraction"),
 	capabilityFingerprintRow("nexus/correctness-require-standard-streams", "log/Log", "Log",
-		"console.log('started');\nexport {};\n", "error", "warning", "information", "debug"),
+		"console.log('started');\nexport {};\n", "error", "warning", "debug", "information"),
 	capabilityFingerprintRow("nexus/correctness-require-working-directory", "system/Process", "Process",
-		"export const directory = process.cwd();\n", "workingDirectory", "changeWorkingDirectory"),
+		"export const directory = process.cwd();\n", "changeWorkingDirectory", "workingDirectory"),
 	{
 		rule: "nexus/correctness-require-random",
 		data: "the file Random is re-exported from",
 		files: map[string]string{
 			"libraries/nexus/source/security/Random.ts":       "export { Random } from './RandomSource';\n",
-			"libraries/nexus/source/security/RandomSource.ts": "export declare const Random: { fraction(): void };\n",
+			"libraries/nexus/source/security/RandomSource.ts": "export declare const Random: { uuid(): void };\n",
 		},
 		judged: "source/orders/Orders.ts",
 		source: "export const drawn = Math.random();\n",
@@ -112,7 +126,7 @@ var nexusCapabilityFingerprintRows = []fingerprintRow{
 				"'../../../../outside/Middle';\nexport declare const Random: RandomInterface;\n",
 			"outside/Middle.ts": "export type { RandomInterface } from " +
 				"'../libraries/nexus/source/security/RandomInterface';\n",
-			"libraries/nexus/source/security/RandomInterface.ts": "export interface RandomInterface { fraction(): void }\n",
+			"libraries/nexus/source/security/RandomInterface.ts": "export interface RandomInterface { uuid(): void }\n",
 		},
 		judged: "source/orders/Orders.ts",
 		source: "export const drawn = Math.random();\n",
