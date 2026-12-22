@@ -79,13 +79,38 @@ func orderFixture() map[string]string {
 	return files
 }
 
-// Under one slot, held until every package's read waits for it, the chain's root is granted its parse before any
-// leaf is, though every leaf started before it: the chain's root has the longest path to the end of the graph.
+// Every package's read, and then every package's parse, asks for its slot at its package's priority: with every read
+// waiting before the one slot the load may use is given back, the chain's three heaviest links are read first and in
+// order, and with every parse waiting so, they are parsed first and in order, though every leaf started before them.
+// link3 ties the leaves at a priority of 1. Each kind has a load of its own, whose slots are kept until all of that
+// kind wait, so what is granted first is the pool's to say and never the scheduler's (#rp09s5m).
 func TestTheLoadParsesTheLongestPathFirst(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	writeListingFiles(test, directory, orderFixture())
 	workspace := directory + "/order"
+	chainFirst := []string{"link0", "link1", "link2"}
+	for name, work := range map[string]slotWork{"read": slotWorkRead, "parse": slotWorkParse} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			granted := grantedOnceAllWait(test, workspace, work)
+			if len(granted) != orderLeaves+orderChain || !slices.Equal(granted[:len(chainFirst)], chainFirst) {
+				test.Fatalf("the slots for each %s were granted to %v, want all %d packages, %v first", name, granted,
+					orderLeaves+orderChain, chainFirst)
+			}
+		})
+	}
+}
+
+// grantedOnceAllWait loads the order fixture at workspace on one slot, given to the load only once every package waits
+// for one to do work, a read or a parse, and returns the packages in the order they were granted it for that work.
+//
+// The pool has a slot for every package, and the test keeps all but one of them until the load ends. For the reads it
+// takes them before the load starts. For the parses the reads have them first, each kept until every read has its own
+// and the test waits for all of them at a priority above any of the load's, so each slot a read gives back goes to the
+// test and no parse has one until every parse waits.
+func grantedOnceAllWait(test *testing.T, workspace string, work slotWork) []string {
+	test.Helper()
 	goEnvironment := goEnvironmentOf(test, workspace, []string{"GOWORK=off"})
 	listed, listError := list(goEnvironment, []string{"./..."}, nil, nil, nil, nil, nil)
 	if listError != nil {
@@ -100,52 +125,79 @@ func TestTheLoadParsesTheLongestPathFirst(test *testing.T) {
 	if len(reachable) != orderLeaves+orderChain {
 		test.Fatalf("want %d packages reachable, got %d", orderLeaves+orderChain, len(reachable))
 	}
-	typeChecker.slots = bounded.NewPool(1)
-	var grantedLock sync.Mutex
-	var parsed []string
-	var read []string
-	typeChecker.observeGrant = func(identifier string, work slotWork) {
-		grantedLock.Lock()
-		defer grantedLock.Unlock()
-		switch work {
-		case slotWorkParse:
-			parsed = append(parsed, strings.TrimPrefix(identifier, "example.com/order/"))
-		case slotWorkRead:
-			read = append(read, strings.TrimPrefix(identifier, "example.com/order/"))
+	slots := bounded.NewPool(len(reachable))
+	typeChecker.slots = slots
+
+	// Each slot the test keeps is taken and given back by one goroutine: the first once giveOne closes, the rest once
+	// the load has ended.
+	giveOne := make(chan struct{})
+	loaded := make(chan struct{})
+	var taken sync.WaitGroup
+	var kept sync.WaitGroup
+	keepEverySlot := func() {
+		for index := range len(reachable) {
+			taken.Add(1)
+			kept.Go(func() {
+				slots.Acquire(bounded.PriorityScale + 1)
+				defer slots.Release()
+				taken.Done()
+				if index == 0 {
+					<-giveOne
+				} else {
+					<-loaded
+				}
+			})
 		}
 	}
-	typeChecker.slots.Acquire(0)
-	loaded := make(chan struct{})
-	go func() {
+
+	var grantedLock sync.Mutex
+	var granted []string
+	var reads sync.WaitGroup
+	readsMayEnd := make(chan struct{})
+	typeChecker.observeGrant = func(identifier string, grantedWork slotWork) {
+		if grantedWork == work {
+			grantedLock.Lock()
+			granted = append(granted, strings.TrimPrefix(identifier, "example.com/order/"))
+			grantedLock.Unlock()
+		}
+		if work == slotWorkParse && grantedWork == slotWorkRead {
+			reads.Done()
+			<-readsMayEnd
+		}
+	}
+	load := func() {
 		defer close(loaded)
 		typeChecker.load(reachable)
-	}()
-	// Every package has one file, whose read is the first slot it asks for.
-	for typeChecker.slots.Waiters() < len(reachable) {
-		runtime.Gosched()
 	}
-	typeChecker.slots.Release()
+	if work == slotWorkParse {
+		// Every package has one file, so one read, and a slot for it.
+		reads.Add(len(reachable))
+		go load()
+		reads.Wait()
+		keepEverySlot()
+		waitForWaiters(slots, len(reachable))
+		close(readsMayEnd)
+		taken.Wait()
+	} else {
+		keepEverySlot()
+		taken.Wait()
+		go load()
+	}
+	waitForWaiters(slots, len(reachable))
+	close(giveOne)
 	<-loaded
+	kept.Wait()
 	for _, current := range reachable {
 		if len(current.loaded.Errors) > 0 {
 			test.Fatalf("%s: %v", current.loaded.ID, current.loaded.Errors)
 		}
 	}
-	// The reads waiting together go by priority, so the chain's three heaviest links come first and in order, whatever
-	// order the sixteen arrived in; granted by arrival, that order is one of 3,360, so the check fails then in all but
-	// a sliver of runs, where the parse order below is checked too. link3 ties the leaves at a priority of 1.
-	chainFirst := []string{"link0", "link1", "link2"}
-	if len(read) < len(chainFirst) || !slices.Equal(read[:len(chainFirst)], chainFirst) {
-		test.Fatalf("the reads were granted %v, want %v first", read, chainFirst)
-	}
-	root := slices.Index(parsed, "link0")
-	if root < 0 {
-		test.Fatalf("link0 was never granted a parse, the parses granted were %v", parsed)
-	}
-	for _, identifier := range parsed[:root] {
-		if strings.HasPrefix(identifier, "leaf") {
-			test.Fatalf("%s was granted its parse before link0, the root of the chain: parses granted %v", identifier,
-				parsed)
-		}
+	return granted
+}
+
+// waitForWaiters returns once count askers wait for one of slots.
+func waitForWaiters(slots *bounded.Pool, count int) {
+	for slots.Waiters() < count {
+		runtime.Gosched()
 	}
 }
