@@ -639,6 +639,70 @@ func TestARuntimesTypesKeyTellsItsSectionFromAnyOtherProgramsUnderOneTsconfig(te
 	}
 }
 
+// The types key holds the tsconfig of each project the root's references, at any depth, and what each extends: the
+// compiler reads a referenced project's files by its options, so an edit to them changes a verdict no fingerprint of a
+// file sees (#b10vhyg).
+func TestTheTypesKeyHoldsEveryReferencedProjectsOptions(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	files := map[string]string{
+		"tsconfig.json":       `{"compilerOptions": {"noEmit": true}, "files": ["a.ts"], "references": [{"path": "./near"}]}`,
+		"a.ts":                "export const a = 1;\n",
+		"near/tsconfig.json":  `{"extends": "../shared.json", "files": ["b.ts"], "references": [{"path": "../far"}]}`,
+		"near/b.ts":           "export const b = 1;\n",
+		"far/tsconfig.json":   `{"compilerOptions": {"composite": true}, "files": ["c.ts"]}`,
+		"far/c.ts":            "export const c = 1;\n",
+		"shared.json":         `{"compilerOptions": {"composite": true}}`,
+		"elsewhere/base.json": `{}`,
+	}
+	write := func(name string, contents string) {
+		test.Helper()
+		path := filepath.Join(root, name)
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	for name, contents := range files {
+		write(name, contents)
+	}
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	configuration := filepath.Join(root, "tsconfig.json")
+	key := func() [32]byte {
+		test.Helper()
+		graph, buildError := program.Build(program.Options{ConfigurationFileName: configuration, CurrentDirectory: root})
+		if buildError != nil {
+			test.Fatal(buildError)
+		}
+		typesKey, keyError := typesCacheKey(&cohereInvocation{executable: executable}, graph, root, configuration)
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return typesKey
+	}
+	before := key()
+	if key() != before {
+		test.Fatal("the key moves with nothing edited, so a moved key proves nothing")
+	}
+	for name, moves := range map[string]bool{
+		"near/tsconfig.json":  true,
+		"far/tsconfig.json":   true,
+		"shared.json":         true,
+		"elsewhere/base.json": false,
+	} {
+		write(name, files[name]+"\n")
+		if moved := key() != before; moved != moves {
+			test.Errorf("an edit to %s moved the types key: %v, want %v", name, moved, moves)
+		}
+		write(name, files[name])
+	}
+}
+
 // typeErrorLine is one type error as a `--verbose` run prints it, in tsc's shape.
 var typeErrorLine = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - error TS\d+: .*$`)
 

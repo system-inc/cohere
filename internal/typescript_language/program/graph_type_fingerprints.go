@@ -164,6 +164,11 @@ func closureOver(
 // it resolved to nothing, and answers the files the program holds for them. Sorted, so the order the compiler resolved
 // in cannot move the hash.
 //
+// First the file's module format: the `type` of the package.json it is under, the format the compiler took from it, and
+// which package.json that is. No text of the program holds it, and the checker reads it of the file and of each file
+// it imports: whether a top-level `await` is allowed, whether a `require` may reach it, and what a default import of
+// it is (#b10vhyg).
+//
 // Each holds whether the compiler called its target an installed package's (IsExternalLibraryImport), which rules
 // read through the file's own resolution. The compiler decides it from the target's absolute path, any folder
 // named node_modules in it counting, so under a root inside one every import reads as installed. The target is
@@ -172,8 +177,11 @@ func closureOver(
 func (graph *Graph) resolutionsOf(path tspath.PathKey) ([sha256.Size]byte, []tspath.PathKey) {
 	modules := graph.Program.GetResolvedModules()[path]
 	references := graph.Program.GetResolvedTypeReferenceDirectives()[path]
-	lines := make([]string, 0, len(modules)+len(references))
+	lines := make([]string, 0, 1+len(modules)+len(references))
 	toward := make([]tspath.PathKey, 0, len(modules)+len(references))
+	format := graph.Program.GetSourceFileMetaData(path)
+	lines = append(lines, fmt.Sprintf("format\x00%s\x00%d\x00%s", format.PackageJsonType, format.ImpliedNodeFormat,
+		graph.Anchor.Stable(format.PackageJsonDirectory.AsString())))
 	for key, resolution := range modules {
 		target, external := "", false
 		if resolution != nil {

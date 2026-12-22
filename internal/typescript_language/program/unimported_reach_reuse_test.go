@@ -19,6 +19,21 @@ import (
 type reachRow struct {
 	files  map[string]string
 	edited string
+
+	// words are what `TYPE` turns between, "number" and "string" when empty.
+	words [2]string
+
+	// typesOnly is set for a row whose edit changes a type error and no finding of the lint rule's.
+	typesOnly bool
+}
+
+// turns are a row's edits, each both ways: a stale replay hides a new finding one way and keeps a dead one the other.
+func (row reachRow) turns() [][2]string {
+	words := row.words
+	if words[0] == "" {
+		words = [2]string{"number", "string"}
+	}
+	return [][2]string{words, {words[1], words[0]}}
 }
 
 // kindByGlobal and kindByImport end each row's chain: `value` is of the type the row edits, negated for the lint rule
@@ -30,6 +45,10 @@ const (
 	boxConsumer = "import type { Box } from \"./lib\";\n" +
 		"export function use(box: Box): number {\n  void -box.value;\n  return box.value;\n}\n"
 )
+
+// nodeConfiguration is minimalConfiguration under Node's module rules, where a file's format decides what it may do.
+const nodeConfiguration = `{"compilerOptions": {"target": "ES2022", "module": "node16", "moduleResolution": "node16",
+	"strict": true, "noEmit": true}, "include": ["./*.ts"]}`
 
 // keysModule exports the edited type, for the rows whose chain starts at a project file nothing else touches.
 const keysModule = "export type Kind = TYPE;\n"
@@ -67,7 +86,34 @@ func reachRows() map[string]reachRow {
 		return reachRow{edited: "node_modules/pkg/package.json", files: files}
 	}
 
+	formats := [2]string{"module", "commonjs"}
+
 	return map[string]reachRow{
+		// No text and no resolution moves, only a module format, which a package.json's `type` decides (#b10vhyg).
+		"a file's own module format": {edited: "package.json", words: formats, typesOnly: true, files: map[string]string{
+			"tsconfig.json": nodeConfiguration,
+			"package.json":  "{\"type\": \"TYPE\"}\n",
+			"consumer.ts":   "export const awaited = await Promise.resolve(1);\n",
+		}},
+		"an imported file's module format": {
+			edited: "inner/package.json", words: formats, typesOnly: true, files: map[string]string{
+				"tsconfig.json":      nodeConfiguration,
+				"package.json":       "{\"type\": \"commonjs\"}\n",
+				"inner/package.json": "{\"type\": \"TYPE\"}\n",
+				"inner/keys.ts":      "export const key = 1;\n",
+				"consumer.ts":        "import { key } from \"./inner/keys.js\";\nexport const used = key;\n",
+			}},
+		"an installed package's module format": {
+			edited: "node_modules/pkg/package.json", words: formats, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"module\"}\n",
+				"node_modules/pkg/package.json": "{\"name\": \"pkg\", \"version\": \"1.0.0\", \"type\": \"TYPE\", " +
+					"\"main\": \"index.js\", \"types\": \"index.d.ts\"}\n",
+				"node_modules/pkg/index.d.ts": "declare const value: number;\nexport default value;\n",
+				"consumer.ts": "import value from \"pkg\";\n" +
+					"export function use(): number {\n  void -value;\n  return value;\n}\n",
+			}},
+
 		// A file that reaches everyone, and what it imports (#jxw8act).
 		"a global's type is imported": {edited: "keys.ts", files: map[string]string{
 			"keys.ts":     keysModule,
@@ -203,20 +249,20 @@ func editReachRow(test *testing.T, root string, row reachRow, typeText string) {
 	}
 }
 
-// reachTurns edit each row both ways: a stale replay hides a new finding one way and keeps a dead one the other.
-var reachTurns = [][2]string{{"number", "string"}, {"string", "number"}}
-
 // A type can reach a file through one it never imports: a global or a module augmentation, whatever those import, or a
 // module the tsconfig doesn't name. Its type-aware findings are judged again when that type changes, rather than
 // replayed, whether the rule is keyed on contents or on shapes.
 func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 	test.Parallel()
 	for name, row := range reachRows() {
+		if row.typesOnly {
+			continue
+		}
 		for reachName, reach := range map[string]rule.TypeReach{
 			"contents": rule.TypeReachContents,
 			"shapes":   rule.TypeReachShapes,
 		} {
-			for _, turn := range reachTurns {
+			for _, turn := range row.turns() {
 				test.Run(name+"/"+reachName+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
 					test.Parallel()
 					root := writeReachRow(test, row, turn[0])
@@ -247,58 +293,84 @@ func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 // The same rows for the type check, whose replay would hide a type error the edit makes.
 func TestATypeCheckSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 	test.Parallel()
-	key := sha256.Sum256([]byte("compiler options"))
-	backgroundContext := context.Background()
 	for name, row := range reachRows() {
-		for _, turn := range reachTurns {
+		for _, turn := range row.turns() {
 			test.Run(name+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
 				test.Parallel()
 				root := writeReachRow(test, row, turn[0])
-				build := func(previous map[string]program.SignatureEntry) *program.Graph {
-					test.Helper()
-					graph, buildError := program.Build(program.Options{
-						ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
-						CurrentDirectory:      root,
-					})
-					if buildError != nil {
-						test.Fatalf("build: %v", buildError)
-					}
-					baseline := previous
-					if baseline == nil {
-						baseline = program.RecordedRealSignatures(graph)
-					}
-					graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
-					return graph
-				}
-
-				recording := build(nil)
-				reuse := program.NewTypeDiagnosticsReuse(nil, key)
-				before := recording.AllDiagnosticParts(backgroundContext)
-				recording.RecordFull(backgroundContext, reuse, before)
-				reuse.FinishGlobals(true)
-				unedited := program.NewTypeDiagnosticsReuse(reuse.Recorded(), key)
-				if _, reused := build(recording.Shapes).CheckReusing(backgroundContext, unedited); !reused ||
-					unedited.Replayed() != len(recording.ProjectFiles()) {
-					test.Fatal("control: the unedited tree did not replay whole, so this proves nothing about a replay")
-				}
-
-				editReachRow(test, root, row, turn[1])
-				cold := renderedFully(build(recording.Shapes).AllDiagnosticParts(backgroundContext).All())
-				if slices.Equal(renderedFully(before.All()), cold) {
-					test.Fatalf("the edit changed no type error, so a replay would prove nothing: %v", cold)
-				}
-				parts, reused := build(recording.Shapes).CheckReusing(
-					backgroundContext,
-					program.NewTypeDiagnosticsReuse(reuse.Recorded(), key),
-				)
-				// An edit that reaches every file replays none, and the command then checks them all.
-				if !reused {
-					return
-				}
-				if cached := renderedFully(parts.All()); !slices.Equal(cached, cold) {
-					test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
-				}
+				requireTypeCheckReplaysTheTruth(test, root, func() { editReachRow(test, root, row, turn[1]) })
 			})
 		}
+	}
+}
+
+// An import that must write its extension names the file it may have meant, which the checker finds on disk: a file
+// added beside the importer changes the words of an error in a file whose key it doesn't move (#b10vhyg).
+func TestATypeCheckNamesAFileAddedForAnImportThatNeedsItsExtension(test *testing.T) {
+	test.Parallel()
+	row := reachRow{edited: "late.ts", files: map[string]string{
+		"tsconfig.json": nodeConfiguration,
+		"package.json":  "{\"type\": \"module\"}\n",
+		"consumer.ts":   "import { late } from \"./late\";\nexport const used: unknown = late;\n",
+	}}
+	root := writeReachRow(test, row, "")
+	requireTypeCheckReplaysTheTruth(test, root, func() {
+		late := []byte("export const late = 1;\n")
+		if writeError := os.WriteFile(filepath.Join(root, "late.ts"), late, 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	})
+}
+
+// requireTypeCheckReplaysTheTruth records a check of the project at root, runs edit, and holds a check that replays
+// the record to what a check of every file says. The edit has to change that, and the record has to replay whole
+// before it, or neither proves anything.
+func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) {
+	test.Helper()
+	key := sha256.Sum256([]byte("compiler options"))
+	backgroundContext := context.Background()
+	build := func(previous map[string]program.SignatureEntry) *program.Graph {
+		test.Helper()
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+		})
+		if buildError != nil {
+			test.Fatalf("build: %v", buildError)
+		}
+		baseline := previous
+		if baseline == nil {
+			baseline = program.RecordedRealSignatures(graph)
+		}
+		graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
+		return graph
+	}
+
+	recording := build(nil)
+	reuse := program.NewTypeDiagnosticsReuse(nil, key)
+	before := recording.AllDiagnosticParts(backgroundContext)
+	recording.RecordFull(backgroundContext, reuse, before)
+	reuse.FinishGlobals(true)
+	unedited := program.NewTypeDiagnosticsReuse(reuse.Recorded(), key)
+	if _, reused := build(recording.Shapes).CheckReusing(backgroundContext, unedited); !reused ||
+		unedited.Replayed() < len(recording.ProjectFiles())-1 {
+		test.Fatal("control: the unedited tree did not replay, so this proves nothing about a replay")
+	}
+
+	edit()
+	cold := renderedFully(build(recording.Shapes).AllDiagnosticParts(backgroundContext).All())
+	if slices.Equal(renderedFully(before.All()), cold) {
+		test.Fatalf("the edit changed no type error, so a replay would prove nothing: %v", cold)
+	}
+	parts, reused := build(recording.Shapes).CheckReusing(
+		backgroundContext,
+		program.NewTypeDiagnosticsReuse(reuse.Recorded(), key),
+	)
+	// An edit that reaches every file replays none, and the command then checks them all.
+	if !reused {
+		return
+	}
+	if cached := renderedFully(parts.All()); !slices.Equal(cached, cold) {
+		test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
 	}
 }
