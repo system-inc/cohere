@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -41,6 +42,11 @@ declare global {
     };
 }
 `
+
+// environmentVariableNodeGlobalsOutsideNext are the same globals with no `NODE_ENV` required, as they are in a program
+// with no Next, where `process.env` whole and nexus's read-only view of the variables are each assignable to the other.
+var environmentVariableNodeGlobalsOutsideNext = strings.Replace(environmentVariableNodeGlobals,
+	"; readonly NODE_ENV: 'development' | 'production' | 'test'", "", 1)
 
 // environmentVariableCapabilityFixture stands in for nexus's EnvironmentVariables: the variables in effect behind it,
 // and the `EnvironmentVariables` object code calls for one of them, all of them, and the setter.
@@ -195,6 +201,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 		test.Run(fixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := environmentVariableFiles(fixedCase.subject, fixedCase.source)
+			files["types/node-globals.d.ts"] = environmentVariableNodeGlobalsOutsideNext
 			result := rule_testing.RunTypedFiles(
 				test,
 				CorrectnessRequireEnvironmentVariable,
@@ -214,7 +221,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function copy(): string | undefined {\n    process.env.FIRST = process.env.SECOND ?? '';\n" +
-		"    return process.env.FIRST;\n}\n"
+		"    return process.env.THIRD;\n}\n"
 	files := environmentVariableFiles(environmentVariableSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
@@ -231,7 +238,7 @@ func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(
 	want := environmentVariableImport +
 		"export function copy(): string | undefined {\n" +
 		"    EnvironmentVariables.set('FIRST', EnvironmentVariables.get('SECOND') ?? '');\n" +
-		"    return EnvironmentVariables.get('FIRST');\n}\n"
+		"    return EnvironmentVariables.get('THIRD');\n}\n"
 	fixed := fixedThroughTheFixPass(
 		test,
 		CorrectnessRequireEnvironmentVariable,

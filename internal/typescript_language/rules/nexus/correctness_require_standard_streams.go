@@ -34,6 +34,10 @@ var standardStreamsLevels = map[string]string{
 	"warn":  standardStreamsLogWarning,
 }
 
+// standardStreamsReplacementTexts are the messages of a rewrite the rule suggests, since the log's call isn't shown to
+// have the type of the console's.
+var standardStreamsReplacementTexts = newReplacementTexts("nexus/correctness-require-standard-streams")
+
 // standardStreamsLogMessages are the rule's message, a write the log takes at its level, by that level, the member it
 // names, whose wording lives in `policy/messages/typescript/correctness-require-standard-streams.json`.
 var standardStreamsLogMessages = func() map[string]capabilityMessage {
@@ -77,7 +81,8 @@ var standardStreamsLogMessages = func() map[string]capabilityMessage {
 // `Log.debug`, `console.warn` `Log.warning` and `console.error` `Log.error`. The callee alone is rewritten, so each
 // argument keeps its text exactly: the log takes any values as the console does, and nexus's LogNodeAdapter routes
 // each level to the stream the console writes it to, so the code prints what it printed until a run hands in another
-// log.
+// log. It is a fix only where the log's call answers nothing, as the console's does, by the checker, and otherwise the
+// same edit is a suggestion that names both types (reportReplacement).
 //
 // No write is sent to nexus's `StandardOutput` or `StandardError`. They are for a program that means to speak on its
 // streams, its output a reader parses or its refusal on standard error, and a console call is a line of the log, so
@@ -118,8 +123,10 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its import closure is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// capability is a read of that other file, so its import closure is the program fingerprint. Whether a write's type
+	// holds `any` stops at the types the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: standardStreamsCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.

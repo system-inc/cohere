@@ -28,5 +28,6 @@
         "setEnvironmentVariable",
         "writeEnvironmentVariables"
     ],
-    "assertsFix": true
+    "assertsFix": true,
+    "assertsSuggestion": true
 }

@@ -3,12 +3,15 @@ package nexus
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // clockCapabilityJudgment is one file's state: nexus's Clock, read of the program on the first read of a clock-shaped
 // name, since most files have none.
 type clockCapabilityJudgment struct {
 	capability *capabilityJudgment
+	// stopWatch is nexus's StopWatch, which a message names only where the program has it.
+	stopWatch *capabilityJudgment
 }
 
 // checkCall reports `Date.now()`, `performance.now()`, and a call of `setTimeout` or `setInterval`.
@@ -70,8 +73,8 @@ func (judgment *clockCapabilityJudgment) answerTypes(answer clockAnswer) []*chec
 
 // report reports one read of the clock on node, with the read rewritten as its reading on the clock in effect, joined
 // with the import `Clock` needs: a fix where the reading has the type the read had, and a suggestion everywhere else,
-// an instant in place of a Date among them (reportReplacement). A read the program's Clock can't answer names no
-// member and has neither.
+// an instant in place of a Date among them (reportReplacement). A reading nexus keeps for its own timing is a
+// suggestion whatever its type. A read the program's Clock can't answer names no member and has neither.
 func (judgment *clockCapabilityJudgment) report(node *ast.Node, read clockRead) {
 	ruleContext := judgment.capability.ruleContext
 	answer, answered := judgment.answerTo(read)
@@ -80,18 +83,34 @@ func (judgment *clockCapabilityJudgment) report(node *ast.Node, read clockRead) 
 		ruleContext.ReportNode(node, read.message.render(capabilityMessageNone, clockCapabilityModule, nil))
 		return
 	}
-	way := capabilityMessageMember
-	if answer.isInstant {
+	way, values := capabilityMessageMember, map[string]string{"call": answer.call()}
+	switch {
+	case answer.isInstant:
 		way = clockMessageInstant
+	case answer.isReserved && judgment.stopWatch.programHasCapability():
+		way = clockMessageStopWatch
+		values["stopWatchModule"] = clockStopWatchModule
+	case answer.isReserved:
+		way = clockMessageReserved
 	}
-	message := read.message.render(way, clockCapabilityModule, map[string]string{"call": answer.call()})
+	message := read.message.render(way, clockCapabilityModule, values)
 	edit, writable := judgment.capability.fix(node, answer.call())
 	if !writable {
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	reportReplacement(ruleContext, node, message, edit, answer.call(), judgment.answerTypes(answer),
-		clockReplacementTexts)
+	if answer.isReserved {
+		ruleContext.ReportNodeWithSuggestions(node, message, rule.Suggestion{
+			Message: rule.Message{
+				Id:          clockReservedReading.Id,
+				Description: clockReservedReading.Render(map[string]string{"call": answer.call()}),
+			},
+			Fixes: []rule.Fix{edit},
+		})
+		return
+	}
+	reportReplacement(ruleContext, judgment.capability.program, node, message, edit, answer.call(),
+		judgment.answerTypes(answer), clockReplacementTexts)
 }
 
 // The option of nexus's Clock for a wait that shouldn't hold the process open, by each name a nexus gives it.

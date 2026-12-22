@@ -25,6 +25,12 @@
         },
         "randomUuid": {
             "text": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. <<randomUuidInstead>>"
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         }
     }
 }

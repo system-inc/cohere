@@ -275,10 +275,14 @@ func TestACapabilityRuleWithOneMemberMissingLosesOnlyThatFix(test *testing.T) {
 	log := func(levels ...string) string {
 		members := ""
 		for _, level := range levels {
-			members += "    " + level + ": (...values: unknown[]): number => values.length,\n"
+			members += "    " + level + ": (...values: unknown[]): void => void values,\n"
 		}
 		return "export const Log = {\n" + members + "};\n"
 	}
+	// The members of EnvironmentVariables, each answering what the reach it stands in for has.
+	get := "get: (name: string): string | undefined => name"
+	all := "all: (): Record<string, string | undefined> => ({})"
+	set := "set: (name: string, value: string | undefined): void => void [name, value]"
 	for _, missingCase := range []struct {
 		name       string
 		rule       string
@@ -295,17 +299,17 @@ func TestACapabilityRuleWithOneMemberMissingLosesOnlyThatFix(test *testing.T) {
 		{"a Process with no changeWorkingDirectory", "nexus/correctness-require-working-directory",
 			"export const Process = { workingDirectory: (): string => '/' };\n", []int{1}},
 		{"a Process with no workingDirectory", "nexus/correctness-require-working-directory",
-			"export const Process = { changeWorkingDirectory: (to: string): string => to };\n", []int{0}},
+			"export const Process = { changeWorkingDirectory: (to: string): void => void to };\n", []int{0}},
 		{"a Process with no end", "nexus/correctness-require-process-end",
 			"export const Process = { exitWithError: (message: string): string => message };\n", []int{0}},
 		{"a Process with no exitWithError", "nexus/correctness-require-process-end",
 			"export const Process = { end: (exitCode: number): number => exitCode };\n", []int{0}},
 		{"an EnvironmentVariables with no get", "nexus/correctness-require-environment-variable",
-			"export const EnvironmentVariables = { all: (): number => 0, set: (): number => 0 };\n", []int{0, 4, 5}},
+			"export const EnvironmentVariables = { " + all + ", " + set + " };\n", []int{0, 4, 5}},
 		{"an EnvironmentVariables with no all", "nexus/correctness-require-environment-variable",
-			"export const EnvironmentVariables = { get: (): number => 0, set: (): number => 0 };\n", []int{3}},
+			"export const EnvironmentVariables = { " + get + ", " + set + " };\n", []int{3}},
 		{"an EnvironmentVariables with no set", "nexus/correctness-require-environment-variable",
-			"export const EnvironmentVariables = { get: (): number => 0, all: (): number => 0 };\n", []int{1, 2, 6}},
+			"export const EnvironmentVariables = { " + get + ", " + all + " };\n", []int{1, 2, 6}},
 		{"a Log with no information", "nexus/correctness-require-standard-streams",
 			log("error", "warning", "debug"), []int{0, 3}},
 		{"a Log with no error", "nexus/correctness-require-standard-streams",

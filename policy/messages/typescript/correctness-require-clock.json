@@ -18,7 +18,9 @@
         },
         "performanceNowInstead": {
             "member": "Use `{{call}}` from '{{module}}', which measures how long has passed on the clock the work was handed and never moves backward.",
-            "none": "Measure on the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix."
+            "none": "Measure on the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix.",
+            "reserved": "The clock the work was handed answers one reading with `{{call}}` from '{{module}}'. Nexus keeps that for its own timing, since one reading alone means nothing, so the rewrite is a suggestion.",
+            "stopWatch": "To measure how long work takes, use `StopWatch` from '{{stopWatchModule}}', which times it on the clock the work was handed. A single reading, `{{call}}` from '{{module}}', is for StopWatch, Deadline and the clocks, since one alone means nothing, so the rewrite to it is a suggestion."
         },
         "timeoutInstead": {
             "member": "Schedule it on the clock the work was handed: `Clock.schedule(work, {{wait}})` from '{{module}}' runs work once, and `Clock.schedule(work, {{wait}}, { {{option}}: false })` runs it on a wait that doesn't hold the process open. It answers a timer to `cancel` where `setTimeout` answers one for `clearTimeout`, and whether the wait holds the process open is the caller's call, so there is no fix.",
@@ -37,6 +39,9 @@
         },
         "performanceNow": {
             "text": "`performance.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. <<performanceNowInstead>>"
+        },
+        "reservedReading": {
+            "text": "Write `{{call}}` here, where a single reading is what the code needs. One reading means nothing alone: how long work took is the difference of two."
         },
         "timeout": {
             "text": "`setTimeout` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. <<timeoutInstead>>"

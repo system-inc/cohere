@@ -9,6 +9,9 @@ type clockAnswer struct {
 	// isInstant is whether the instant itself is the answer, for code to hold in place of the Date the platform gives.
 	// answerMember then only tells that the member answers an instant, and isn't called.
 	isInstant bool
+	// isReserved is whether nexus keeps the member for its own timing, StopWatch, Deadline and the clocks, since one
+	// reading alone means nothing. The rewrite is then a suggestion, whatever type the reading has.
+	isReserved bool
 }
 
 // call is how code asks the clock in effect this way, `Clock.instant().toMillisecondsSinceUnixEpoch()`.

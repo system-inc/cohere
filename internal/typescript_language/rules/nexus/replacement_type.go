@@ -21,11 +21,21 @@ type replacementTexts struct {
 	hasUnreadType policy.MessageHandle
 }
 
+// newReplacementTexts are a rule's two messages, each by the id every rule's message file gives it.
+func newReplacementTexts(ruleName string) replacementTexts {
+	return replacementTexts{
+		changesType:   policy.MessageOf(ruleName, "typeChange"),
+		hasUnreadType: policy.MessageOf(ruleName, "unreadType"),
+	}
+}
+
 // reportReplacement reports node with message and the edit that writes call, a call returning one of returnTypes, over
 // it: as a fix where each of them keeps the type node has, and as a suggestion saying what the type becomes where one
-// doesn't, or where there are none, a type that couldn't be read.
+// doesn't, or where there are none, a type that couldn't be read. program is the rule's own, handed in by name so each
+// rule declares what keepsType reads of it.
 func reportReplacement(
 	ruleContext rule.Context,
+	program rule.Program,
 	node *ast.Node,
 	message rule.Message,
 	edit rule.Fix,
@@ -44,7 +54,7 @@ func reportReplacement(
 		})
 	}
 	for _, returnType := range returnTypes {
-		if !keepsType(typeChecker, replacedType, returnType) {
+		if !keepsType(typeChecker, program, replacedType, returnType) {
 			suggest(texts.changesType, map[string]string{
 				"after": type_checking.StableTypeText(typeChecker, returnType),
 			})
@@ -60,11 +70,20 @@ func reportReplacement(
 
 // keepsType says whether a value of the type after stands wherever one of the type before stood and reads the same
 // there: each is assignable to the other. Assignable one way alone, a class extending Date for a Date or a
-// `Date | null` for one, the value gained or lost something a reader can tell. `any`, which an unresolved type is
-// too, and `unknown` prove nothing: `any` is assignable both ways to nearly everything.
-func keepsType(typeChecker *checker.Checker, before *checker.Type, after *checker.Type) bool {
+// `Date | null` for one, the value gained or lost something a reader can tell. `unknown` proves nothing, and neither
+// does `any`, which an unresolved type is too, alone or held inside a type, `Promise<any>` for a `Promise<number>`:
+// `any` is assignable both ways to nearly everything.
+//
+// Whether a type holds one stops at the types the default library declares (type_checking.HoldsAny), so a rule asking
+// declares ReadsDefaultLibrary.
+func keepsType(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	before *checker.Type,
+	after *checker.Type,
+) bool {
 	for _, each := range []*checker.Type{before, after} {
-		if each == nil || type_checking.IsTypeAnyType(each) || type_checking.IsTypeUnknownType(each) {
+		if each == nil || type_checking.IsTypeUnknownType(each) || type_checking.HoldsAny(typeChecker, program, each) {
 			return false
 		}
 	}

@@ -96,6 +96,20 @@ var nexusCapabilityFingerprintRows = []fingerprintRow{
 		edit: writing(fingerprintRowInstant, "export interface Instant { readonly nanoseconds: bigint;\n"+
 			"  toMillisecondsSinceUnixEpoch(): number }\n"),
 	},
+	{
+		// The judged file's own Clock leaves the finding with no rewrite, so the file is cached.
+		rule: "nexus/correctness-require-clock",
+		data: "whether the StopWatch module exports it",
+		files: map[string]string{
+			"types/globals.d.ts": "declare const performance: { now(): number };\n",
+			"libraries/nexus/source/time/Clock.ts": "export declare const Clock: " +
+				"{ monotonicDuration(): { toMilliseconds(): number } };\n",
+			"libraries/nexus/source/time/StopWatch.ts": "export {};\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "const Clock = 1;\nexport const begun = [performance.now(), Clock];\n",
+		edit:   writing("libraries/nexus/source/time/StopWatch.ts", "export class StopWatch {}\n"),
+	},
 	capabilityFingerprintRow("nexus/correctness-require-environment-variable", "environment/EnvironmentVariables",
 		"EnvironmentVariables", "export const home = process.env.HOME;\n", "all", "set", "get"),
 	capabilityFingerprintRow("nexus/correctness-require-process-end", "system/Process", "Process",

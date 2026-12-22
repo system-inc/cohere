@@ -59,6 +59,8 @@ func (judgment *standardStreamsCapabilityJudgment) report(node *ast.Node, callee
 		memberValues: map[string]string{"call": replacement, "level": level},
 		replaced:     replaced,
 		replacement:  replacement,
+		called:       level,
+		texts:        standardStreamsReplacementTexts,
 	})
 }
 

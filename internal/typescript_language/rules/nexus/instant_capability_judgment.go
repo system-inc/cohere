@@ -300,6 +300,7 @@ func (judgment *instantCapabilityJudgment) report(
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	reportReplacement(ruleContext, node, message, replacement.edit, instantCapabilityName+"."+replacement.member,
+	reportReplacement(ruleContext, judgment.program, node, message, replacement.edit,
+		instantCapabilityName+"."+replacement.member,
 		memberReturnTypes(ruleContext.TypeChecker, judgment.instantType(), replacement.member), instantReplacementTexts)
 }
