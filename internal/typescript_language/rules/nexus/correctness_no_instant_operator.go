@@ -9,8 +9,8 @@ import (
 // instantOperatorRule is the rule's name, which its messages are filed under.
 const instantOperatorRule = "nexus/correctness-no-instant-operator"
 
-// The rule's messages by id: two instants ordered, subtracted, or compared for equality by an operator. Equality has
-// an id of its own, so a census weighs it apart from the others.
+// The rule's messages by id: two time values ordered, subtracted or added, or compared for equality by an operator.
+// Equality has an id of its own, so a census weighs it apart from the others.
 const (
 	instantOrderId      = "orderByOperator"
 	instantDifferenceId = "differenceByOperator"
@@ -25,93 +25,142 @@ var instantOperatorTexts = map[string]policy.MessageHandle{
 	instantIdentityId:   policy.MessageOf(instantOperatorRule, instantIdentityId),
 }
 
-// instantSameMoment is the member the identity message names for asking whether two instants are one moment, by
-// whether the program's Instant has `equals`.
-var instantSameMoment = map[bool]policy.MessageOption{
-	true:  instantOperatorTexts[instantIdentityId].Option("sameInstant", "equals"),
-	false: instantOperatorTexts[instantIdentityId].Option("sameInstant", "compare"),
+// The options of the messages' phrases: how an operator orders two values, by whether each turns into a number or, as a
+// class with no `valueOf` does, into text; what `-` and `+` answer; what equality asks; and whether the values are
+// Dates to take in first.
+var (
+	instantOrderByNumber    = instantOperatorTexts[instantOrderId].Option("order", "number")
+	instantOrderByText      = instantOperatorTexts[instantOrderId].Option("order", "text")
+	instantDifferenceNumber = instantOperatorTexts[instantDifferenceId].Option("answer", "number")
+	instantDifferenceNaN    = instantOperatorTexts[instantDifferenceId].Option("answer", "notANumber")
+	instantSumText          = instantOperatorTexts[instantDifferenceId].Option("answer", "text")
+	instantIdentityHeld     = instantOperatorTexts[instantIdentityId].Option("identity", "held")
+	instantIdentityObject   = instantOperatorTexts[instantIdentityId].Option("identity", "object")
+
+	// instantOperatorUse is each message's `use` phrase, by whether the two values are Dates.
+	instantOperatorUse = map[string]map[bool]policy.MessageOption{
+		instantOrderId:      instantOperatorUseOf(instantOrderId),
+		instantDifferenceId: instantOperatorUseOf(instantDifferenceId),
+		instantIdentityId:   instantOperatorUseOf(instantIdentityId),
+	}
+)
+
+// instantOperatorUseOf is a message's `use` phrase, by whether the two values are Dates.
+func instantOperatorUseOf(id string) map[bool]policy.MessageOption {
+	return map[bool]policy.MessageOption{
+		true:  instantOperatorTexts[id].Option("use", "dates"),
+		false: instantOperatorTexts[id].Option("use", "values"),
+	}
 }
 
-// instantEqualsMember is Instant's member for asking whether two instants are one moment, which the identity message
-// names where the program's Instant has it.
-const instantEqualsMember = "equals"
+// The members the messages name, each only where every class of the two values has it.
+const (
+	timeMemberEquals   = "equals"
+	timeMemberCompare  = "compare"
+	timeMemberIsBefore = "isBefore"
+	timeMemberIsAfter  = "isAfter"
+	timeMemberAdd      = "add"
+	timeMemberSubtract = "subtract"
+)
 
-// instantOperatorIds are the operators the rule reports between two instants, each by the message it reports with.
+// instantOperatorIds are the operators the rule reports between two time values, each by the message it reports with.
 var instantOperatorIds = map[ast.Kind]string{
 	ast.KindLessThanToken:                instantOrderId,
 	ast.KindGreaterThanToken:             instantOrderId,
 	ast.KindLessThanEqualsToken:          instantOrderId,
 	ast.KindGreaterThanEqualsToken:       instantOrderId,
 	ast.KindMinusToken:                   instantDifferenceId,
+	ast.KindPlusToken:                    instantDifferenceId,
 	ast.KindEqualsEqualsEqualsToken:      instantIdentityId,
 	ast.KindExclamationEqualsEqualsToken: instantIdentityId,
 	ast.KindEqualsEqualsToken:            instantIdentityId,
 	ast.KindExclamationEqualsToken:       instantIdentityId,
 }
 
-// CorrectnessNoInstantOperator reports two instants ordered, subtracted or compared for equality by an operator. `<`
-// and `>` order two Dates by the numbers they turn into, a unit the line leaves unsaid, `-` answers a count in that
-// unsaid unit, and `===` asks of two Dates whether they are one object, so two Dates of the same moment read as
-// different. Instant says what each asks: `Instant.compare` for a sort, `Instant.isBefore` and `Instant.isAfter` for
-// which comes first, and `Instant.equals` for the same moment, from `@nexus/source/time/Instant`.
+// CorrectnessNoInstantOperator reports two time values compared, subtracted or added by an operator. nexus's five time
+// classes, Instant, Duration, CalendarDate, CalendarMonth and CalendarDateTime, hold their value privately and turn
+// into no number, so `<` orders two of them by the text `[object Object]`, `-` answers NaN, and `===` asks whether they
+// are one object, so two of the same value read as different. Two Dates order by the numbers they turn into, a unit the
+// line leaves unsaid, and compare by object too. Each class says what each asks: `equals` for the same value,
+// `compare` for a sort, and `isBefore` and `isAfter` for which comes first.
 //
 //	invalid: if (expiresAt < now) { ... }
 //	invalid: events.sort((left, right) => left.occurredAt - right.occurredAt);
 //	invalid: const isRenewal = renewedAt === expiresAt;
-//	invalid: const isLater = order.shippedAt >= order.placedAt;
-//	valid:   if (Instant.isBefore(expiresAt, now)) { ... }
-//	valid:   events.sort((left, right) => Instant.compare(left.occurredAt, right.occurredAt));
+//	invalid: const isSameDay = order.placedOn === order.shippedOn;
+//	valid:   if (expiresAt.isBefore(now)) { ... }
+//	valid:   events.sort((left, right) => left.occurredAt.compare(right.occurredAt));
+//	valid:   const isRenewal = renewedAt.equals(expiresAt);
 //	valid:   const isMissing = renewedAt === null;
 //	valid:   const isLate = elapsedInMilliseconds > limitInMilliseconds;
 //
 // # What it reports
 //
-// A binary `<`, `>`, `<=`, `>=`, `-`, `===`, `!==`, `==` or `!=` whose two operands are both instants: values whose
-// type is nexus's `InstantType`, where the program's Instant module exports one, or the global `Date`, known by the
-// symbol the checker resolves, which the default library declares. `null` and `undefined` are taken off each type
-// first, so a `Date | null` compared with a Date is reported, and an instant compared with `null` itself is not. A
-// union is an instant when every member is, a type parameter when its constraint is, an intersection when one of its
-// parts is, and a class or an interface when it is Date or extends it. A sort comparator that subtracts two instants
-// is reported by its `-`.
+// A binary `<`, `>`, `<=`, `>=`, `-`, `+`, `===`, `!==`, `==` or `!=` whose two operands are time values that may be of
+// one kind: one of the five classes, known by the class nexus's module exports, the `InstantType` of a nexus whose
+// Instant is no class, or the global `Date`, known by the symbol the checker resolves, which the default library
+// declares. `null` and `undefined` are taken off each type first, so an `Instant | null` compared with an Instant is
+// reported, and one compared with `null` itself is not. A union is a time value when every member is, a type parameter
+// when its constraint is, an intersection when one of its parts is, and a class or an interface when it is Date or
+// extends it. A sort comparator that subtracts two instants is reported by its `-`.
 //
-// An instant against a number is left alone: the number came from an instant by hand somewhere, a `getTime()` that
+// `-` and `+` between two of a class are refused by TypeScript too, whose error says an operand must be a number. The
+// rule reports them so the line also names the member that does what was meant. `+` between two Dates is left to
+// TypeScript, and between two of the marked bigints to nexus/correctness-no-unitless-instant-number.
+//
+// # What it leaves alone
+//
+// Two time values of different kinds, an Instant and a CalendarDate or a Date and an Instant: TypeScript refuses every
+// one of these operators between them (TS2365, TS2367, TS2362), and no member compares the two, so there is nothing to
+// name.
+//
+// A time value against a number: the number came from an instant by hand somewhere, a `getTime()` that
 // nexus/correctness-no-unitless-instant-number reports, and an `InstantType` under any other arithmetic is that rule's
-// too, which leaves `-` between two instants to this one. Equality is reported under its own message, so a census
-// weighs it apart, and its message names `Instant.equals` where the program's Instant has it, and
-// `Instant.compare(left, right) === 0` where it doesn't.
+// too, which leaves `-` between two instants to this one.
+//
+// # The message
+//
+// It names the members every class of the two values has, read of the class through the checker, so a Duration, which
+// has no `isBefore`, is sent to `compare`, and `equals` gives way to `compare(...) === 0` on a class without it. Two
+// Dates are sent to Instant's members, with the `Instant.fromDate` that takes each in where Instant has one. On a nexus
+// whose Instant is an object of functions, the members are its own, `Instant.isBefore(left, right)`.
 //
 // # No fix
 //
-// The members take nexus's `InstantType`, and two Dates compared today would be handed to a member that doesn't take
-// them. Which member an order means, before or after, inclusive or not, is the caller's to say.
+// Which member an order means, before or after, inclusive or not, is the caller's to say, and an equality moved to
+// `equals` asks a different question than the one the line asked.
 //
 // # Which programs
 //
-// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
-// a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its members
-// are named, and the messages name the members as they are today. Those files, and everything they import, are the
-// rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one declared in
-// another file and exported through Instant's module is judged too.
+// Each class is judged in a program whose `paths` map its nexus module to a file in the program that exports it:
+// `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth` and `CalendarDateTime` beside it, and Instant at
+// `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`. A Date is judged in a program whose nexus has the
+// Instant class, or an Instant module exporting a value named `Instant` and a type named `InstantType`. The gate asks
+// nothing of any class's members. Those files, and everything they import, are the rule's program fingerprint. A class
+// is read as its module exports it, so one declared in another file and exported through the module is judged too.
+//
+// An Instant module that exports neither is a nexus the rule can't read, never one with no instants: a note says
+// Instant isn't judged, and each file is counted as skipped where the program has none of the other classes either.
 //
 // # Which files
 //
-// Every file, tests and `tests` folders among them, but nexus's Instant module itself, where two instants are compared
-// as the members' own work. The module is told by the name the program's `paths` give its file, the module's whole
-// name, never by a folder's name, so Instant's siblings and a project's own `Instant.ts` are judged.
+// Every file, tests and `tests` folders among them, but the modules that declare the classes, where two values are
+// compared as the members' own work: nexus's Instant modules whole, and each other class's module for that class alone.
+// A module is told by the name the program's `paths` give its file, the module's whole name, never by a folder's name,
+// so Instant's siblings and a project's own `Instant.ts` are judged.
 var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-instant-operator",
 
-	// An instant is known by its type, and `Date` by the symbol its name resolves to.
+	// A time value is known by its type, and `Date` by the symbol its name resolves to.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and what it exports is a read
-	// of that other file, so its import closure is the program fingerprint. Date is the default library's.
+	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
+	// read of those other files, so their import closure is the program fingerprint. Date is the default library's.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
-	ProgramFingerprint: instantCapabilityFingerprint,
+	ProgramFingerprint: timeClassFingerprint,
 
-	// nexus's Instant module is declined by the name its file is imported by.
+	// nexus's Instant modules are declined by the names their files are imported by.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -119,10 +168,13 @@ var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		program := ruleContext.Program
-		if isInstantHome(program, ruleContext.SourceFile.FileName().AsString()) {
+		if isModuleFile(program, instantModules, ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
-		judgment := newInstantValueJudgment(ruleContext, program)
+		judgment := newTimeValueJudgment(ruleContext, program, timeKindsOfClasses)
+		if !judgment.judgesProgram() {
+			return nil
+		}
 		return rule.Listeners{
 			ast.KindBinaryExpression: func(node *ast.Node) {
 				instantOperatorCheck(judgment, node)
@@ -131,28 +183,104 @@ var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// instantOperatorCheck reports a binary expression of one of the rule's operators whose two operands are instants. The
-// operator is read first, so the checker is asked about no other expression.
-func instantOperatorCheck(judgment *instantValueJudgment, node *ast.Node) {
+// instantOperatorCheck reports a binary expression of one of the rule's operators whose two operands are time values
+// that may be of one kind. The operator is read first, so the checker is asked about no other expression.
+func instantOperatorCheck(judgment *timeValueJudgment, node *ast.Node) {
 	expression := node.AsBinaryExpression()
-	id, reported := instantOperatorIds[expression.OperatorToken.Kind]
-	if !reported || !judgment.isInstant(expression.Left) || !judgment.isInstant(expression.Right) {
+	operator := expression.OperatorToken.Kind
+	id, reported := instantOperatorIds[operator]
+	if !reported {
+		return
+	}
+	kinds := judgment.kindsOf(expression.Left)
+	if kinds == 0 {
+		return
+	}
+	kinds &= judgment.kindsOf(expression.Right)
+	areClasses := kinds&timeKindsOfClasses != 0
+	if kinds == 0 || operator == ast.KindPlusToken && !areClasses {
 		return
 	}
 	ruleContext := judgment.capability.ruleContext
-	values := map[string]string{
-		"operator": ruleContext.NodeText(expression.OperatorToken),
-		"module":   instantCapabilityModule,
-	}
-	var options []policy.MessageOption
-	switch id {
-	case instantDifferenceId:
-		delete(values, "operator")
-	case instantIdentityId:
-		options = append(options, instantSameMoment[judgment.instantHasMember(instantEqualsMember)])
-	}
+	members, module := instantOperatorMembers(judgment, kinds, operator)
+	areDatesToTakeIn := kinds == timeKindDate && judgment.instantHas(noDateFromDate)
 	ruleContext.ReportNode(node, rule.Message{
-		Id:          id,
-		Description: instantOperatorTexts[id].Render(values, options...),
+		Id: id,
+		Description: instantOperatorTexts[id].Render(map[string]string{
+			"operator": ruleContext.NodeText(expression.OperatorToken),
+			"values":   instantOperatorValues(judgment, kinds),
+			"members":  members,
+			"module":   module,
+		}, instantOperatorSays(operator, areClasses), instantOperatorUse[id][areDatesToTakeIn]),
 	})
+}
+
+// instantOperatorSays is what an operator does with two time values, as its message says it: areClasses is whether they
+// are of nexus's classes, which turn into text or NaN where a Date or a marked bigint turns into its number.
+func instantOperatorSays(operator ast.Kind, areClasses bool) policy.MessageOption {
+	switch instantOperatorIds[operator] {
+	case instantOrderId:
+		if areClasses {
+			return instantOrderByText
+		}
+		return instantOrderByNumber
+	case instantIdentityId:
+		if areClasses {
+			return instantIdentityObject
+		}
+		return instantIdentityHeld
+	}
+	switch {
+	case operator == ast.KindPlusToken:
+		return instantSumText
+	case areClasses:
+		return instantDifferenceNaN
+	}
+	return instantDifferenceNumber
+}
+
+// instantOperatorValues is what the message calls two values of kinds: "Dates", "instants", "`Duration` values".
+func instantOperatorValues(judgment *timeValueJudgment, kinds timeKinds) string {
+	switch {
+	case kinds == timeKindDate:
+		return "Dates"
+	case kinds&timeKindsOfClasses == 0:
+		return "instants"
+	case kinds&timeKindDate != 0:
+		return "time values"
+	}
+	names, _ := judgment.namesOf(kinds)
+	return eitherOf(names) + " values"
+}
+
+// instantOperatorMembers is the members the message names for an operator between two values of kinds, each one every
+// class among them has, and the module of the first class. Dates and marked bigints are sent to Instant's.
+func instantOperatorMembers(judgment *timeValueJudgment, kinds timeKinds, operator ast.Kind) (string, string) {
+	wanted := []string{timeMemberIsBefore, timeMemberIsAfter, timeMemberCompare}
+	switch {
+	case instantOperatorIds[operator] == instantIdentityId:
+		wanted = []string{timeMemberEquals}
+	case kinds == timeKindDuration && operator == ast.KindPlusToken:
+		wanted = []string{timeMemberAdd}
+	case kinds == timeKindDuration && operator == ast.KindMinusToken:
+		wanted = []string{timeMemberSubtract}
+	}
+	ways := []string{}
+	for _, member := range wanted {
+		if way, has := judgment.memberOfEvery(kinds, member, "left", "right"); has {
+			ways = append(ways, way)
+		}
+	}
+	names, module := judgment.namesOf(kinds)
+	if len(ways) > 0 {
+		return eitherOf(ways), module
+	}
+	if way, has := judgment.memberOfEvery(kinds, timeMemberCompare, "left", "right"); has {
+		// Asked for equality of a class with no `equals`, or for a sum of one with no `add`.
+		if instantOperatorIds[operator] == instantIdentityId {
+			way += " === 0"
+		}
+		return eitherOf([]string{way}), module
+	}
+	return "a member of " + eitherOf(names), module
 }

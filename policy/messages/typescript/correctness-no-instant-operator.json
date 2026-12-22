@@ -3,20 +3,33 @@
         "TypeScript": "nexus/correctness-no-instant-operator"
     },
     "phrases": {
-        "sameInstant": {
-            "equals": "`Instant.equals(left, right)`",
-            "compare": "`Instant.compare(left, right) === 0`"
+        "order": {
+            "number": "by the numbers they turn into, a unit this line leaves unsaid",
+            "text": "by the text each turns into, `[object Object]` for every one, so the answer says nothing of either value"
+        },
+        "answer": {
+            "number": "a number in a unit nothing at this line names, and a sort comparator that subtracts them orders them the same unsaid way",
+            "notANumber": "NaN, since a time value turns into no number",
+            "text": "the text `[object Object][object Object]`, since a time value turns into no number"
+        },
+        "identity": {
+            "held": "answers by how an instant is held: of two Dates it asks whether they are one object, so two Dates of the same moment read as different",
+            "object": "asks whether they are one object, so two of the same value read as different"
+        },
+        "use": {
+            "values": "Use",
+            "dates": "Take each Date in with `Instant.fromDate(...)`, then use"
         }
     },
     "messages": {
         "orderByOperator": {
-            "text": "`{{operator}}` orders two instants by the numbers they turn into, which an instant leaves unsaid. Ask Instant which comes first: `Instant.isBefore(left, right)`, `Instant.isAfter(left, right)`, or `Instant.compare(left, right)` for a sort, from '{{module}}'."
+            "text": "`{{operator}}` orders two {{values}} <<order>>. <<use>> {{members}} from '{{module}}' to order them."
         },
         "differenceByOperator": {
-            "text": "`-` between two instants answers a number in a unit nothing at this line names, and a sort comparator that subtracts them orders them the same unsaid way. Sort with `Instant.compare(left, right)`, and ask which comes first with `Instant.isBefore(left, right)` or `Instant.isAfter(left, right)`, from '{{module}}'."
+            "text": "`{{operator}}` between two {{values}} answers <<answer>>. <<use>> {{members}} from '{{module}}'."
         },
         "identityComparison": {
-            "text": "`{{operator}}` between two instants answers by how an instant is held: of two Dates it asks whether they are one object, so two Dates of the same moment read as different. Ask whether they are the same moment with <<sameInstant>> from '{{module}}'."
+            "text": "`{{operator}}` between two {{values}} <<identity>>. <<use>> {{members}} from '{{module}}' to ask whether they are the same."
         }
     }
 }

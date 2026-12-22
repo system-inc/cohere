@@ -11169,7 +11169,7 @@
             "origin": "own",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["instantArithmetic", "unitlessNumber"],
+            "messageIds": ["instantArithmetic", "instantNotANumber", "unitlessNumber"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

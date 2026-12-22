@@ -6,23 +6,23 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
 )
 
 // instantCapabilityJudgment is one file's state: nexus's Instant, read of the program on the first `Date`-shaped name,
-// since most files have none, and which members it has, each asked on the first fix that writes it.
+// since most files have none.
 type instantCapabilityJudgment struct {
 	capability *capabilityJudgment
 	// program is the rule's own, handed in by name: whether a value is the default library's is a read of it.
 	program rule.Program
-	// members are the members asked about so far, each by name, and whether the program's Instant has it.
-	members map[string]bool
 }
 
-// instantReplacement is the edit that writes a call of Instant's member over a Date made outside it, joined with the
-// import `Instant` needs.
+// instantReplacement is the edit that writes a call through Instant over a Date made outside it, joined with the import
+// `Instant` needs: the call as a message names it, and the types it may return, read off the Instant it reaches.
 type instantReplacement struct {
-	edit   rule.Fix
-	member string
+	edit        rule.Fix
+	call        string
+	returnTypes []*checker.Type
 }
 
 // checkNew reports `new Date(value)` given one argument or more, but one that is provably no instant; `new Date()`
@@ -51,7 +51,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: text that isn't RFC 3339 naming its zone")
 			return
 		}
-		if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
+		if missing := judgment.missingMember(node, instantFromRfc3339DateTime); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -63,7 +63,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: a number that names no instant")
 			return
 		}
-		if missing := judgment.missingMember(instantFromMillisecondsSinceUnixEpoch); missing != "" {
+		if missing := judgment.missingMember(node, instantFromMillisecondsSinceUnixEpoch); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -143,7 +143,7 @@ func (judgment *instantCapabilityJudgment) reportUtc(node *ast.Node, utcCall *as
 		judgment.report(node, instantWallClock, nil, refusal)
 		return
 	}
-	if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
+	if missing := judgment.missingMember(node, instantFromRfc3339DateTime); missing != "" {
 		judgment.report(node, instantMade, nil, missing)
 		return
 	}
@@ -164,10 +164,10 @@ func (judgment *instantCapabilityJudgment) checkCall(node *ast.Node) {
 	}
 }
 
-// reportParse reports `Date.parse(text)`, fixed to
-// `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime(text))` where the text is a literal naming its
-// zone and Instant has both members. The callee is rewritten and the text wrapped where it stands, so it stays as it
-// was written.
+// reportParse reports `Date.parse(text)`, fixed where the text is a literal naming its zone and the program's Instant
+// has both members: to `Instant.fromRfc3339DateTime(text).toMillisecondsSinceUnixEpoch()` where the instant it answers
+// has the second, and to `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime(text))` where Instant does.
+// The callee is rewritten and the text left where it stands, so it stays as it was written.
 func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 	call := node.AsCallExpression()
 	if call.Arguments == nil || len(call.Arguments.Nodes) != 1 ||
@@ -179,32 +179,44 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 		judgment.report(node, instantMade, nil, "no fix: text that isn't RFC 3339 naming its zone")
 		return
 	}
-	missing := judgment.missingMember(instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime)
-	if missing != "" {
-		judgment.report(node, instantMade, nil, missing)
-		return
-	}
 	ruleContext := judgment.capability.ruleContext
-	calleeFix, fixable := judgment.capability.fix(
-		ast.SkipParentheses(call.Expression),
-		instantCapabilityName+"."+instantToMillisecondsSinceUnixEpoch,
-	)
+	instantType := judgment.capability.capabilityTypeAt(node)
+	made := instantCapabilityName + "." + instantFromRfc3339DateTime
+	callee := made
+	edits := []rule.Fix{ruleContext.InsertAfter(node, "."+instantToMillisecondsSinceUnixEpoch+"()")}
+	replacement := &instantReplacement{
+		call: made + "(...)." + instantToMillisecondsSinceUnixEpoch,
+		returnTypes: chainedReturnTypes(ruleContext.TypeChecker, instantType, instantFromRfc3339DateTime,
+			instantToMillisecondsSinceUnixEpoch),
+	}
+	if len(replacement.returnTypes) == 0 {
+		missing := judgment.missingMember(node, instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime)
+		if missing != "" {
+			judgment.report(node, instantMade, nil, missing)
+			return
+		}
+		callee = instantCapabilityName + "." + instantToMillisecondsSinceUnixEpoch
+		edits = []rule.Fix{
+			ruleContext.InsertBefore(call.Arguments.Nodes[0], made+"("),
+			ruleContext.InsertAfter(call.Arguments.Nodes[0], ")"),
+		}
+		replacement.call = callee
+		replacement.returnTypes = memberReturnTypes(ruleContext.TypeChecker, instantType,
+			instantToMillisecondsSinceUnixEpoch)
+	}
+	calleeFix, fixable := judgment.capability.fix(ast.SkipParentheses(call.Expression), callee)
 	if !fixable {
 		// fix noted why.
 		judgment.report(node, instantMade, nil, "")
 		return
 	}
-	fix, merged := ruleContext.MergeFixes([]rule.Fix{
-		calleeFix,
-		ruleContext.InsertBefore(call.Arguments.Nodes[0], instantCapabilityName+"."+instantFromRfc3339DateTime+"("),
-		ruleContext.InsertAfter(call.Arguments.Nodes[0], ")"),
-	})
+	fix, merged := ruleContext.MergeFixes(append([]rule.Fix{calleeFix}, edits...))
 	if !merged {
 		judgment.report(node, instantMade, nil, "no fix: the call's edits overlap")
 		return
 	}
-	judgment.report(node, instantMade,
-		&instantReplacement{edit: fix, member: instantToMillisecondsSinceUnixEpoch}, "")
+	replacement.edit = fix
+	judgment.report(node, instantMade, replacement, "")
 }
 
 // isDateMember says whether a call is of member on the global Date, written `Date.member(...)` or through
@@ -247,41 +259,29 @@ func (judgment *instantCapabilityJudgment) replacedWith(
 	if !fixable {
 		return nil
 	}
-	return &instantReplacement{edit: edit, member: member}
+	return &instantReplacement{
+		edit: edit,
+		call: instantCapabilityName + "." + member,
+		returnTypes: memberReturnTypes(judgment.capability.ruleContext.TypeChecker,
+			judgment.capability.capabilityTypeAt(node), member),
+	}
 }
 
-// missingMember is the note for the first of members the program's Instant has no property for, read of Instant's type
-// through the checker by name, and empty when it has every one. Each member is asked once for the file.
-func (judgment *instantCapabilityJudgment) missingMember(members ...string) string {
+// missingMember is the note for the first of members Instant has no property for, as a fix at node would call it
+// (capabilityTypeAt), read of its type through the checker by name, and empty when it has every one.
+func (judgment *instantCapabilityJudgment) missingMember(node *ast.Node, members ...string) string {
+	instantType := judgment.capability.capabilityTypeAt(node)
 	for _, member := range members {
-		has, asked := judgment.members[member]
-		if !asked {
-			has = judgment.instantHas(member)
-			judgment.members[member] = has
-		}
-		if !has {
+		if judgment.capability.ruleContext.TypeChecker.GetPropertyOfType(instantType, member) == nil {
 			return "no fix: Instant has no " + member
 		}
 	}
 	return ""
 }
 
-// instantHas says whether the program's Instant has member.
-func (judgment *instantCapabilityJudgment) instantHas(member string) bool {
-	instantType := judgment.instantType()
-	return instantType != nil &&
-		judgment.capability.ruleContext.TypeChecker.GetPropertyOfType(instantType, member) != nil
-}
-
-// instantType is the type of the value the program's Instant module exports as `Instant`.
-func (judgment *instantCapabilityJudgment) instantType() *checker.Type {
-	return moduleFilesExportType(judgment.capability.ruleContext.TypeChecker, judgment.capability.moduleFiles,
-		instantCapabilityName, nil)
-}
-
 // report reports one Date made outside Instant on node with its message, and its replacement where it has one, a fix
-// or a suggestion by the type its member returns (reportReplacement), or the note that says why it has none where
-// refusal names one.
+// or a suggestion by the type its call returns (reportReplacement), or the note that says why it has none where refusal
+// names one.
 func (judgment *instantCapabilityJudgment) report(
 	node *ast.Node,
 	made instantMaking,
@@ -289,9 +289,16 @@ func (judgment *instantCapabilityJudgment) report(
 	refusal string,
 ) {
 	ruleContext := judgment.capability.ruleContext
+	options := []policy.MessageOption{}
+	if made == instantMade {
+		// The program was read before anything is reported, so its Instant's type is known.
+		hasParse := ruleContext.TypeChecker.GetPropertyOfType(judgment.capability.capabilityType, instantParse) != nil
+		options = append(options, instantOtherWays[hasParse])
+	}
 	message := rule.Message{
-		Id:          made.id,
-		Description: instantTexts[made.id].Render(map[string]string{"module": instantCapabilityModule}),
+		Id: made.id,
+		Description: instantTexts[made.id].Render(map[string]string{"module": judgment.capability.module},
+			options...),
 	}
 	if replacement == nil {
 		if refusal != "" {
@@ -300,7 +307,6 @@ func (judgment *instantCapabilityJudgment) report(
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	reportReplacement(ruleContext, judgment.program, node, message, replacement.edit,
-		instantCapabilityName+"."+replacement.member,
-		memberReturnTypes(ruleContext.TypeChecker, judgment.instantType(), replacement.member), instantReplacementTexts)
+	reportReplacement(ruleContext, judgment.program, node, message, replacement.edit, replacement.call,
+		replacement.returnTypes, instantReplacementTexts)
 }

@@ -561,3 +561,126 @@ func TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsMember(test *testing.T) {
 		})
 	}
 }
+
+// noDateClassFiles is noDateFiles with a shape's nexus in place of the bigint one.
+func noDateClassFiles(shape timeClassShape, subject string, source string) map[string]string {
+	files := noDateFiles(subject, source, nil)
+	delete(files, instantCapabilityFile)
+	for name, contents := range shape.files {
+		files[name] = contents
+	}
+	files[subject] = source
+	return files
+}
+
+// noDateClassHeader is noDateHeader's imports and values with Instant the class, from the module the shape has it in.
+func noDateClassHeader(shape timeClassShape) string {
+	return "import { Instant } from '" + shape.module + "';\n" +
+		"import { formatDay, readUpload } from 'calendarish';\n" +
+		"declare const at: Instant;\nexport const used = [Instant, formatDay, readUpload, at];\n"
+}
+
+// TestCorrectnessNoDateJudgesTheInstantClass: on every shape of nexus whose class makes a Date, each use of Date is
+// reported, a library's Date given to `Instant.fromDate` and an `instant.toDate()` given to a library are edges, one
+// kept is reported, and the class's own member is looked for on the instant.
+func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
+	test.Parallel()
+	for _, shape := range timeClassShapes() {
+		if shape.makesNoDate {
+			continue
+		}
+		for _, classCase := range []noDateCase{
+			{name: "Date as a type and a value",
+				source:  "export type Stamp = Date;\nexport const made = new Date(0);\n",
+				wantIds: []string{noDateType, noDateValue}},
+			{name: "a library's Date held", source: "export const day = readUpload().uploaded;\n",
+				wantIds: []string{noDateHeld}},
+			{name: "a library's Date taken in",
+				source: "export const uploadedAt = Instant.fromDate(readUpload().uploaded);\n"},
+			{name: "an instant's Date given to a library", source: "export const label = formatDay(at.toDate());\n"},
+			{name: "an instant's Date kept", source: "export const day = at.toDate();\n",
+				wantIds: []string{noDateToDateKept}},
+			{name: "a look-alike toDate given to a library",
+				source: "class Own {\n    toDate(): ReturnType<typeof at.toDate> {\n" +
+					"        throw new Error('none');\n    }\n}\nexport const label = formatDay(new Own().toDate());\n",
+				wantIds: []string{noDateHeld}},
+		} {
+			test.Run(shape.name+"/"+classCase.name, func(test *testing.T) {
+				test.Parallel()
+				files := noDateClassFiles(shape, noDateSubject, noDateClassHeader(shape)+classCase.source)
+				result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
+				if len(classCase.wantIds) == 0 {
+					rule_testing.ExpectClean(test, result)
+					return
+				}
+				rule_testing.ExpectFindings(test, result, classCase.wantIds...)
+				for _, diagnostic := range result.Diagnostics {
+					expectMessage(test, diagnostic.Message.Description,
+						[]string{"`Instant`", "`instant.toDate()`", "'" + shape.module + "'"},
+						[]string{"InstantType", "Instant.toDate"})
+				}
+			})
+		}
+	}
+}
+
+// TestCorrectnessNoDateKeepsTheFunctionsEdges: beside the class, nexus's functions at `@nexus/source/time/Instant` are
+// still the way in and out for a file that calls them.
+func TestCorrectnessNoDateKeepsTheFunctionsEdges(test *testing.T) {
+	test.Parallel()
+	shape := timeClassShapes()[0]
+	shape.module = instantCapabilityModule
+	source := "import { Instant, type InstantType } from '@nexus/source/time/Instant';\n" +
+		"import { formatDay, readUpload } from 'calendarish';\n" +
+		"export const uploadedAt: InstantType = Instant.fromDate(readUpload().uploaded);\n" +
+		"export const label = formatDay(Instant.toDate(uploadedAt));\n"
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoDate,
+		noDateClassFiles(shape, noDateSubject, source), noDateSubject))
+}
+
+// TestCorrectnessNoDateLeavesTheClassesHomes: each module the class may live in and each one's own test are left alone
+// on every shape of nexus, and a file beside them is judged.
+func TestCorrectnessNoDateLeavesTheClassesHomes(test *testing.T) {
+	test.Parallel()
+	made := "export const invalid = new Date(Number.NaN);\n"
+	for _, shape := range timeClassShapes() {
+		home := instantClassFile
+		if shape.module == instantCapabilityModule {
+			home = instantCapabilityFile
+		}
+		for _, homeCase := range []struct {
+			subject  string
+			source   string
+			reported bool
+		}{
+			{home, instantClassFixture + made, false},
+			{"libraries/nexus/source/time/value/tests/Instant.Test.ts", made, false},
+			{"libraries/nexus/source/time/tests/Instant.Test.ts", made, false},
+			{"libraries/nexus/source/time/value/InstantHelpers.ts", made, true},
+			{"libraries/nexus/source/time/value/tests/InstantOther.Test.ts", made, true},
+			{durationClassFile, durationClassFixture + made, true},
+		} {
+			test.Run(shape.name+"/"+homeCase.subject, func(test *testing.T) {
+				test.Parallel()
+				files := noDateClassFiles(shape, homeCase.subject, homeCase.source)
+				result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, homeCase.subject)
+				if homeCase.reported {
+					rule_testing.ExpectFindings(test, result, noDateValue)
+					return
+				}
+				rule_testing.ExpectClean(test, result)
+			})
+		}
+	}
+}
+
+// TestCorrectnessNoDateReadsNothingWithoutNexusTime: a program with no nexus time module holds no instant to put in a
+// Date's place, whatever class of its own it calls Instant.
+func TestCorrectnessNoDateReadsNothingWithoutNexusTime(test *testing.T) {
+	test.Parallel()
+	files := noDateFiles(noDateSubject, "import { Instant } from '../world/Instant';\n"+
+		"export const made = [new Date(0), Instant.fromDate(new Date(0))];\nexport type Stamp = Date;\n",
+		map[string]string{"source/world/Instant.ts": instantClassFixture})
+	delete(files, instantCapabilityFile)
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject))
+}

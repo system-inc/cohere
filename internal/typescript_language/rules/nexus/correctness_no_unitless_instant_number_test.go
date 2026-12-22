@@ -231,3 +231,120 @@ func TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber(test 
 		instantGateCases(instantArithmeticSource("    total = held / count + -held;\n"),
 			[]string{unitlessInstantArithmeticId, unitlessInstantArithmeticId}))
 }
+
+// TestCorrectnessNoUnitlessInstantNumberJudgesTheInstantClass: the four forms that make a number of an Instant of
+// nexus's class and that TypeScript lets through are reported on every shape of nexus, and so is a number read off a
+// Date there. `valueOf`, an Instant joined to text, another class and a program's own Instant are left alone.
+func TestCorrectnessNoUnitlessInstantNumberJudgesTheInstantClass(test *testing.T) {
+	test.Parallel()
+	reads := func(valueType string, expression string) string {
+		return "export const read = (value: " + valueType + "): unknown => " + expression + ";\n"
+	}
+	notANumber := []string{unitlessInstantNaNId}
+	runTimeClassCases(test, CorrectnessNoUnitlessInstantNumber, []timeClassCase{
+		{name: "Number of an Instant", source: reads("Instant", "Number(value)"), wantIds: notANumber},
+		{name: "globalThis.Number of an Instant", source: reads("Instant", "globalThis.Number(value)"),
+			wantIds: notANumber},
+		{name: "unary plus on an Instant", source: reads("Instant", "+value"), wantIds: notANumber},
+		{name: "unary minus on an Instant", source: reads("Instant", "-value"), wantIds: notANumber},
+		{name: "a bitwise not of an Instant", source: reads("Instant", "~value"), wantIds: notANumber},
+		{name: "Number of an Instant or null", source: reads("Instant | null", "Number(value)"),
+			wantIds: notANumber},
+		{name: "Number of an Instant or a Date", source: reads("Instant | Date", "Number(value)"),
+			wantIds: notANumber},
+		{name: "each number read off a Date",
+			source: reads("Date", "[value.getTime(), value.valueOf(), +value, Number(value)]"),
+			wantIds: []string{unitlessInstantNumberId, unitlessInstantNumberId, unitlessInstantNumberId,
+				unitlessInstantNumberId}},
+
+		{name: "valueOf on an Instant", source: reads("Instant", "value.valueOf()")},
+		{name: "an Instant joined to text", source: reads("Instant", "'at ' + value")},
+		{name: "an Instant or a number", source: reads("Instant | number", "Number(value)")},
+		{name: "a Duration", source: reads("Duration", "[Number(value), +value]")},
+		{name: "the class itself", source: reads("typeof Instant", "Number(value)")},
+		{name: "an Instant's members",
+			source: reads("Instant", "[value.toMillisecondsSinceUnixEpoch(), value.toSecondsSinceUnixEpoch()]")},
+		{name: "a program's own class named Instant", source: "export function own(): unknown {\n" +
+			"    class Instant {\n        readonly at = 0;\n    }\n    return [Number(new Instant()), +new Instant()];\n}\n"},
+	})
+}
+
+// TestCorrectnessNoUnitlessInstantNumberLeavesTheRestToTypeScript: every other arithmetic or bitwise operator given an
+// Instant of nexus's class is a type error and is left to it, and the forms the rule reports are none, so each form is
+// said once.
+func TestCorrectnessNoUnitlessInstantNumberLeavesTheRestToTypeScript(test *testing.T) {
+	test.Parallel()
+	shape := timeClassShapes()[1]
+	header := shape.timeClassImports() + "declare let instant: Instant;\ndeclare let count: number;\n"
+	refusedForms := []string{"instant++", "instant--", "++instant", "--instant", "count + instant", "count += instant"}
+	for _, operator := range []string{"-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"} {
+		refusedForms = append(refusedForms, "instant "+operator+" count", "count "+operator+" instant",
+			"count "+operator+"= instant")
+	}
+	reportedForms := []string{"Number(instant)", "+instant", "-instant", "~instant"}
+	refused := refusedStatements(test, shape, header, append(append([]string{}, refusedForms...), reportedForms...))
+	for _, form := range refusedForms {
+		if !refused[form] {
+			test.Errorf("TypeScript lets %q through, and the rule is silent on it", form)
+		}
+		result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber,
+			shape.program(instantSubject, header+form+";\n"), instantSubject)
+		if len(result.Diagnostics) != 0 {
+			test.Errorf("%q is a type error and is reported again", form)
+		}
+	}
+	for _, form := range reportedForms {
+		if refused[form] {
+			test.Errorf("TypeScript refuses %q, so the rule says it a second time", form)
+		}
+	}
+}
+
+// TestCorrectnessNoUnitlessInstantNumberNamesTheClassesMembers: the message says an Instant turns into NaN and names
+// the members the class has, called on the instant, with the module this program has it in.
+func TestCorrectnessNoUnitlessInstantNumberNamesTheClassesMembers(test *testing.T) {
+	test.Parallel()
+	for _, shape := range timeClassShapes() {
+		home := instantClassFile
+		if shape.module == instantCapabilityModule {
+			home = instantCapabilityFile
+		}
+		source := shape.timeClassImports() +
+			"export const read = (at: Instant, date: Date): number[] => [~at, date.getTime()];\n"
+		files := shape.program(instantSubject, source)
+		result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
+		rule_testing.ExpectFindings(test, result, unitlessInstantNaNId, unitlessInstantNumberId)
+		members := []string{"`instant.toMillisecondsSinceUnixEpoch()`", "`instant.toSecondsSinceUnixEpoch()`",
+			"'" + shape.module + "'"}
+		expectMessage(test, result.Diagnostics[0].Message.Description,
+			append([]string{"Unary `~`", "NaN"}, members...), nil)
+		expectMessage(test, result.Diagnostics[1].Message.Description,
+			append([]string{"`getTime()` reads"}, members...), []string{"NaN"})
+
+		files[home] = withoutMember(instantClassFixture, "toSecondsSinceUnixEpoch")
+		result = rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
+		rule_testing.ExpectFindings(test, result, unitlessInstantNaNId, unitlessInstantNumberId)
+		expectMessage(test, result.Diagnostics[0].Message.Description, members[:1],
+			[]string{"toSecondsSinceUnixEpoch"})
+	}
+}
+
+// TestCorrectnessNoUnitlessInstantNumberReadsNothingWithoutNexusTime: a program with no nexus time module is not
+// judged, whatever class of its own it calls Instant, and Instant's modules are left alone.
+func TestCorrectnessNoUnitlessInstantNumberReadsNothingWithoutNexusTime(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"tsconfig.json":           instantTsconfig,
+		"source/world/Instant.ts": instantClassFixture,
+		instantSubject: "import { Instant } from '../world/Instant';\n" +
+			"export const read = (at: Instant, date: Date): number[] => [Number(at), +at, date.getTime()];\n",
+	}
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files,
+		instantSubject))
+	for _, home := range []string{instantClassFile, instantCapabilityFile} {
+		files = timeClassShapes()[0].program(home,
+			instantClassFixture+"export const read = (at: Instant, date: Date): number[] => [+at, date.getTime()];\n")
+		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files,
+			home))
+	}
+}
