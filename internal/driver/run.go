@@ -241,9 +241,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// path leaves on stdout, with nothing written to disk. See stdin.go.
 	stdinFilePath := commandLine.String("stdin-filepath", "",
 		"with --fix, read one file's text from stdin and print what --fix (and --format, if named) would write for the file at this path, writing nothing to disk")
-	// A profile of a cold run: a profiled run is never one the run cache replays, since only a bare run
-	// or `--no-fix` is. cohere-go child writes its own beside it, the child's name before the extension
-	// (contractProfilePath), since a Go run's work is the child's (#r33n96f).
+	// A profiled run is never one the run cache replays whole, which would leave nothing to profile, and otherwise does
+	// the work the same run without the flag does, its cached findings and types replayed (see runCacheMeasures), so a
+	// profile of a cold run is one given `--no-cache` too. The cohere-go child writes its own beside it, the child's
+	// name before the extension (contractProfilePath), since a Go run's work is the child's (#r33n96f).
 	// The backquoted word is the argument's name in the help, which is how the flag package spells one.
 	profilePath := commandLine.String("profile", "",
 		"write a Go CPU profile of the run to `file`, for go tool pprof, and cohere-go's beside it, named go")

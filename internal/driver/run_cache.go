@@ -117,6 +117,10 @@ func recordRunSummary(invocation *cohereInvocation, summary runSummary) {
 // the run's own clock, and a replay would print when another run's phases began and ended as this one's (#3v2zp7g).
 // Each is refused by name in runCacheAdmits, and a test holds each out.
 //
+// `--profile` is no run the cache replays or records whole either, since a replay would leave nothing to profile. But
+// a profile is taken to see the work a run without the flag does, so a TypeScript run given one still reads and records
+// its findings, types and shapes as that run would (see runCacheMeasures).
+//
 // `--no-cache` is refused by name rather than left to the argument shape. Most flags make a run
 // ineligible, but the promise that flag makes, nothing read and nothing written, should not rest on which
 // arguments happen to be admitted next.
@@ -145,6 +149,47 @@ func askRunCache(invocation *cohereInvocation) bool {
 		invocation.runCacheRefused = runCacheRefusal(runCacheJudgedArguments(invocation))
 	}
 	return false
+}
+
+// runCacheMeasures reports whether this run profiles one the run cache serves: its command line is one runCacheAdmits
+// once `--profile` is taken off it. Such a run begins a session under the unprofiled run's key, so what it checks,
+// replays from the findings and misses on is what that run would, and never replays or records a run whole
+// (beginRunCacheSession). Without this a profile of a warm run walked every file through every rule and said nothing,
+// so it showed work no run being waited for does (#nxxaehc).
+//
+// Asked by a TypeScript run alone. A Go or a Swift run's session holds only the run whole, and what its child keeps
+// between runs is the child's, which is given its own `--profile`.
+func runCacheMeasures(invocation *cohereInvocation) bool {
+	if invocation.cacheOff {
+		return false
+	}
+	arguments, profiled := withoutProfile(invocation.commandArguments())
+	return profiled && runCacheAdmits(
+		runCacheArguments(arguments, invocation.environmentValue(projectKindVariable) != ""),
+	)
+}
+
+// withoutProfile is a command line with every `--profile <file>` taken off, either way it is spelled, and whether it
+// had one. The value of another flag is kept as it is, whatever it reads.
+func withoutProfile(arguments []string) (unprofiled []string, profiled bool) {
+	unprofiled = make([]string, 0, len(arguments))
+	for index := 0; index < len(arguments); index++ {
+		argument := arguments[index]
+		switch {
+		case argument == "--profile" && index+1 < len(arguments):
+			profiled = true
+			index++
+		case strings.HasPrefix(argument, "--profile="):
+			profiled = true
+		case index+1 < len(arguments) && (argument == "--directory" || argument == "--tsconfig" ||
+			argument == "--lint-configuration" || argument == "--cache-directory"):
+			index++
+			unprofiled = append(unprofiled, argument, arguments[index])
+		default:
+			unprofiled = append(unprofiled, argument)
+		}
+	}
+	return unprofiled, profiled
 }
 
 // runCacheJudgedArguments is the command line the run cache judges for invocation (runCacheArguments).
@@ -228,7 +273,7 @@ func runCacheRefusal(arguments []string) string {
 // one. It returns the recorder the graph build should report its inputs to, or nil when this run is not
 // eligible, and the replay, after which the run ends with the replay's code.
 func beginRunCache(invocation *cohereInvocation, location projectLocation) (*program.InputRecorder, runCacheReplay) {
-	if !askRunCache(invocation) {
+	if !runCacheMeasures(invocation) && !askRunCache(invocation) {
 		return nil, runCacheReplay{}
 	}
 	// No format scope is in the key. Without a formatter (`--no-format`) the scope is a constant. With one,
@@ -284,6 +329,8 @@ type runCacheReplay struct {
 // teed. sections are the parts of the table beyond the run that the child's walk reuses, read only on a miss, since
 // a replay needs nothing else. The session is nil when none began, and then nothing is recorded.
 //
+// A profiled run is keyed as the run it profiles, which it never replays and is never recorded as (runCacheMeasures).
+//
 // Mutates: invocation the recording and the stats its check took are the run's, read by everything after
 func beginRunCacheSession(
 	invocation *cohereInvocation,
@@ -304,10 +351,11 @@ func beginRunCacheSession(
 		// Whether this project's run scans the submodules for the root of several it is one of: a record made
 		// without the scan holds none of its listings, so a run that scans must never replay it.
 		"submodule-scan="+invocation.environmentValue(submoduleScanVariable))
+	arguments, profiled := withoutProfile(invocation.commandArguments())
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOfRunning(
 		invocation.executable,
 		invocation.runningExecutable,
-		invocation.commandArguments(),
+		arguments,
 		anchor.Resolved(),
 		labeled...,
 	)
@@ -330,7 +378,7 @@ func beginRunCacheSession(
 	// A child of discovery's is named by the child too. A Go workspace and the format project at one root are
 	// given the same arguments, and they share this directory's table, so one name would hold whichever
 	// recorded last and each would miss the other's run every time.
-	invocationArguments := invocation.commandArguments()
+	invocationArguments := arguments
 	if kind := invocation.environmentValue(projectKindVariable); kind != "" {
 		invocationArguments = append(slices.Clone(invocationArguments), projectKindVariable+"="+kind)
 	}
@@ -346,7 +394,7 @@ func beginRunCacheSession(
 	// than statting each file again (#kdee854). See program.StatSnapshot.
 	invocation.runCacheCheckStats = program.NewStatSnapshot()
 	checked := stored.CheckNoting(key, invocation.runCacheCheckStats)
-	if checked == nil {
+	if checked == nil && !profiled {
 		release()
 		return nil, runCacheReplay{replayed: true, exitCode: replayRunCache(invocation, stored, anchor)}
 	}
@@ -384,6 +432,12 @@ func beginRunCacheSession(
 		// See startRunCacheClock: before discovery reads anything, after the cache directory exists.
 		readSince:      invocation.runCacheClock,
 		clockUnstamped: invocation.runCacheClockUnstamped,
+	}
+	if profiled {
+		session.declined = "a profiled run is never recorded whole"
+		if checked == nil {
+			session.missed = "no input has changed, and a run given --profile is never replayed whole"
+		}
 	}
 	if startError := session.stdout.start(
 		&invocation.streams.outputFile,

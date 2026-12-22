@@ -416,7 +416,7 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 | `--single-threaded` | use one type checker instead of several                                              |
 | `--timing`          | report what building the graph cost and the CPU each rule cost, most expensive first |
 | `--timeline`        | in a Go project, report when each phase and each build began and ended               |
-| `--profile FILE`    | write a Go CPU profile of the run to `FILE`                                          |
+| `--profile FILE`    | write a Go CPU profile of the run to `FILE`; add `--no-cache` to profile a cold run  |
 | `--cache-dump`      | print what this project's cache holds, and exit                                      |
 
 ## How It Works
