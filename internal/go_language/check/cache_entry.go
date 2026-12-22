@@ -310,6 +310,11 @@ type restoredPackage struct {
 	types    *load.Restored
 	files    []storedFile
 
+	// counts are what each analysis that found anything counted (storedAnalysis.Made and Moved), and nil when none did,
+	// so a run counts a package it restores by what was found there and not by every rule it asks, most of which found
+	// nothing. That each rule asked is in analyses is the gather's to check, never read from an absence here.
+	counts map[*analysis.Analyzer]restoredCounts
+
 	// output is the entry's Output, and hasOutput whether it had one.
 	output    cache.Key
 	hasOutput bool
@@ -356,13 +361,17 @@ type encodedEntry struct {
 // restoredAnalysis is a storedAnalysis decoded.
 type restoredAnalysis struct {
 	findings     []Finding
-	made         []storedMade
-	moved        []storedMove
 	objectFacts  []pathFact
 	packageFacts []analysis.Fact
 
 	// report is a report analyzer's result, decoded into its ResultType, nil for any other analyzer.
 	report any
+}
+
+// restoredCounts are a storedAnalysis's Made and Moved.
+type restoredCounts struct {
+	made  []storedMade
+	moved []storedMove
 }
 
 // pathFact is a decoded fact about the object at an objectpath of its package.
@@ -807,6 +816,12 @@ func restoredOf(
 			return nil, fmt.Errorf("reading the entry of %s: %w", restoring.ID, restoreError)
 		}
 		restored.analyses[analyzer] = analysisRestored
+		if len(stored.Made)+len(stored.Moved) > 0 {
+			if restored.counts == nil {
+				restored.counts = map[*analysis.Analyzer]restoredCounts{}
+			}
+			restored.counts[analyzer] = restoredCounts{made: stored.Made, moved: stored.Moved}
+		}
 	}
 	return restored, nil
 }
@@ -827,7 +842,7 @@ func decodeAnalysis(
 	analyzer *analysis.Analyzer,
 	stored storedAnalysis,
 ) (restoredAnalysis, error) {
-	restored := restoredAnalysis{findings: stored.Findings, made: stored.Made, moved: stored.Moved}
+	restored := restoredAnalysis{findings: stored.Findings}
 	if known.reports[analyzer] {
 		report, reportError := decodeReport(analyzer, stored.Report)
 		if reportError != nil {

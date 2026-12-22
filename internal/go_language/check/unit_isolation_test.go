@@ -234,7 +234,7 @@ func runIsolatedWith(
 			}
 			checked, placeError := newFinding(registered, action.Package.Fset, placing, diagnostic)
 			if placeError != nil {
-				test.Fatal(placeError)
+				return nil, placeError
 			}
 			run.checked[action.Package] = append(run.checked[action.Package], checked)
 			finding := isolationFinding{rule: registered.Name, at: at, end: at.offset, message: diagnostic.Message}

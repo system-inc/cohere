@@ -43,22 +43,27 @@ func madeFindings(
 				account.Translated(file.Translation, file.Name)
 			}
 		}
-		restored := gathering[packageIndex].restored
-		countRestored := account.Made
-		if session.takenFromHost(analyzedPackage) {
-			countRestored = account.Taken
+		if restored := gathering[packageIndex].restored; restored != nil {
+			countRestored := account.Made
+			if session.takenFromHost(analyzedPackage) {
+				countRestored = account.Taken
+			}
+			for analyzer, counts := range restored.counts {
+				counted, isAsked := ruleOf[analyzer]
+				if !isAsked {
+					continue
+				}
+				for _, made := range counts.made {
+					countRestored(counted.Name, made.File, made.Count)
+				}
+				for _, move := range counts.moved {
+					account.Moved(counted.Name, move.From, move.To, move.Count)
+				}
+			}
+			continue
 		}
 		for analyzerIndex, analyzer := range analyzers {
 			ruleName := ruleOf[analyzer].Name
-			if restored != nil {
-				for _, made := range restored.analyses[analyzer].made {
-					countRestored(ruleName, made.File, made.Count)
-				}
-				for _, move := range restored.analyses[analyzer].moved {
-					account.Moved(ruleName, move.From, move.To, move.Count)
-				}
-				continue
-			}
 			action := rootsOf[analyzerIndex][packageIndex]
 			if action == nil {
 				// The gather refuses the run, which has no account then, as it does over an entry that lacks the rule.
