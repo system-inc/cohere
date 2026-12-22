@@ -27,6 +27,44 @@ func fingerprintRowHolderMarkedFrom(specifier string) string {
 		"export interface Holder { readonly facts: ExactType<{ a: number }>; readonly label: string }\n"
 }
 
+// The files the brand rows share: a brand written out, the mint of a mapped one, and the alias it maps with, whose keys
+// come from KeyType.
+const (
+	fingerprintRowWritesBrand = "export type EmailAddressType = string & { readonly EmailAddress: undefined };\n" +
+		"export const emailAddressFrom = (text: string) => text as unknown as EmailAddressType;\n"
+	fingerprintRowMintsMapped = "import type { ValidatedType } from './Validated';\n" +
+		"export type EmailAddressType = ValidatedType<string, 'EmailAddress'>;\n" +
+		"export const emailAddressFrom = (text: string) => text as unknown as EmailAddressType;\n"
+	fingerprintRowMapsKeys = "export type ValidatedType<Base, Key extends KeyType> = Base & {\n" +
+		"    readonly [K in Key]: undefined;\n};\n"
+	fingerprintRowMapsTwoKeys = "export type ValidatedType<Base, Key extends 'EmailAddress' | 'Junk'> = Base & {\n" +
+		"    readonly [K in Key]: undefined;\n};\n"
+	fingerprintRowOwnsEmail = "export type MineType = ValidatedType<string, 'EmailAddress'>;\n"
+)
+
+// castFingerprintRow is a row of adamic/no-unchecked-cast judging EmailAddress.ts, which mints a brand.
+func castFingerprintRow(
+	data string,
+	files map[string]string,
+	source string,
+	edited string,
+	after string,
+) fingerprintRow {
+	return fingerprintRow{
+		rule:   "adamic/no-unchecked-cast",
+		data:   data,
+		files:  files,
+		judged: "source/EmailAddress.ts",
+		source: source,
+		edit:   writing(edited, after),
+	}
+}
+
+// exactConstGuards are the rules an exact const is trusted under, which must be on for every file.
+var exactConstGuards = []string{
+	"adamic/no-optional-widening", "adamic/no-hidden-key-write", "adamic/invariant-mutable",
+}
+
 // holderFingerprintRow is a row of adamic/single-spread, which judges by the names of every property a holder of an
 // exact one has, its supertype's among them: base is the files beside Markers.ts and Holder.ts, or in their place, and
 // edited the file whose edit makes Holder an exact holder with `label`.
@@ -138,4 +176,92 @@ var adamicFingerprintRows = []fingerprintRow{
 			"source/Make.ts": "export function make() {\n    return { id: '1' };\n}\n",
 		},
 		"source/Make.ts", "export function make() {\n    return { id: '1', label: 'one' };\n}\n"),
+	holderFingerprintRow("whether any file declares the marker",
+		map[string]string{
+			"source/Markers.ts": "export type OtherType<T> = T;\n",
+			"source/Holder.ts":  fingerprintRowHolderMarkedFrom("./Markers"),
+		},
+		"source/Markers.ts", "export type ExactType<T> = T;\n"),
+	{
+		rule: "adamic/single-spread",
+		data: "the initializer of an imported const, two files away",
+		files: map[string]string{
+			"source/Lib.ts":  "export { Second } from './Deep';\n",
+			"source/Deep.ts": "export const Second = { b: 2 };\n",
+		},
+		judged: "source/Consumer.ts",
+		source: "import { Second } from './Lib';\ndeclare const base: { z: number };\n" +
+			"export const both = { ...base, ...Second };\n",
+		alsoOn: exactConstGuards,
+		edit: writing("source/Deep.ts",
+			"declare const key: string;\nexport const Second = { [key]: 2 };\n"),
+		movesTypes: true,
+	},
+	castFingerprintRow("the keys a mapped brand admits, read from a const's value two files away",
+		map[string]string{
+			"source/Validated.ts": "import type { KeyType } from './Keys';\n" + fingerprintRowMapsKeys,
+			"source/Keys.ts":      "export type { KeyType } from './Names';\n",
+			"source/Names.ts":     "const names = ['Slug'] as const;\nexport type KeyType = (typeof names)[number];\n",
+		},
+		fingerprintRowWritesBrand, "source/Names.ts",
+		"const names = ['Slug', 'EmailAddress'] as const;\nexport type KeyType = (typeof names)[number];\n"),
+	castFingerprintRow("the keys a mapped brand admits, inferred from a function's body",
+		map[string]string{
+			"source/Validated.ts": "import type { KeyType } from './Names';\n" + fingerprintRowMapsKeys,
+			"source/Names.ts": "function names() {\n    return ['Slug'] as const;\n}\n" +
+				"export type KeyType = ReturnType<typeof names>[number];\n",
+		},
+		fingerprintRowWritesBrand, "source/Names.ts",
+		"function names() {\n    return ['Slug', 'EmailAddress'] as const;\n}\n"+
+			"export type KeyType = ReturnType<typeof names>[number];\n"),
+	castFingerprintRow("a second module that owns a mapped brand's key",
+		map[string]string{"source/Validated.ts": fingerprintRowMapsTwoKeys},
+		fingerprintRowMintsMapped, "source/Second.ts",
+		"import type { ValidatedType } from './Validated';\n"+fingerprintRowOwnsEmail),
+	castFingerprintRow("a barrel between a second owner and the mapped alias",
+		map[string]string{
+			"source/Validated.ts": fingerprintRowMapsTwoKeys,
+			"source/Barrel.ts":    "export type ValidatedType<Base, Key> = Base & { readonly validation?: Key };\n",
+			"source/Second.ts":    "import type { ValidatedType } from './Barrel';\n" + fingerprintRowOwnsEmail,
+		},
+		fingerprintRowMintsMapped, "source/Barrel.ts", "export type { ValidatedType } from './Validated';\n"),
+	castFingerprintRow("whether one owner's module reaches another's",
+		map[string]string{
+			"source/Validated.ts": fingerprintRowMapsTwoKeys,
+			"source/Larger.ts": "import type { ValidatedType } from './Validated';\nimport './Middle';\n" +
+				"export type LargerType = ValidatedType<string, 'EmailAddress' | 'Junk'>;\n",
+			"source/Middle.ts": "import './EmailAddress';\nexport {};\n",
+		},
+		fingerprintRowMintsMapped, "source/Middle.ts", "export {};\n"),
+	movingTypes(castFingerprintRow("a file a global constraint's declaration imports",
+		map[string]string{
+			"source/Validated.ts": "export type MappedType = 1;\n" + fingerprintRowMapsKeys,
+			"source/Globals.ts": "import type { LocalName } from './LocalName';\n" +
+				"declare global { type KeyType = LocalName }\n",
+			"source/LocalName.ts": "export type LocalName = 'Slug';\n",
+		},
+		fingerprintRowWritesBrand, "source/LocalName.ts", "export type LocalName = 'Slug' | 'EmailAddress';\n")),
+	movingTypes(castFingerprintRow("a module augmentation adding a key a mapped brand admits",
+		map[string]string{
+			"source/Names.ts": "export interface Names { Slug: true }\n",
+			"source/Validated.ts": "import type { Names } from './Names';\ntype KeyType = keyof Names;\n" +
+				fingerprintRowMapsKeys,
+			"source/Augment.ts": "import './Names';\n" +
+				"declare module './Names' { interface Names { Phone: true } }\n",
+		},
+		fingerprintRowWritesBrand, "source/Augment.ts",
+		"import './Names';\ndeclare module './Names' { interface Names { EmailAddress: true } }\n")),
+	{
+		rule: "adamic/no-unchecked-cast",
+		data: "the type of the value cast, two files away",
+		files: map[string]string{
+			"source/Barrel.ts": "export { load } from './Load';\n",
+			"source/Load.ts":   "export declare function load(): { id: string; name: string };\n",
+		},
+		judged:     "source/User.ts",
+		source:     "import { load } from './Barrel';\nexport const user = load() as { id: string };\n",
+		option:     `{"runtimeChecksEmitted": false}`,
+		edit:       writing("source/Load.ts", "export declare function load(): { id: string } | number;\n"),
+		movesTypes: true,
+	},
 }

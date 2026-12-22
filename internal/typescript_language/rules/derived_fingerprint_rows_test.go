@@ -157,13 +157,19 @@ func withoutFiles(pattern string) string {
 // cached, so where the rule offers one its rows go from no finding to one.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
+	adamicWideningFingerprintRows,
+	baseFingerprintRows,
 	nextFingerprintRows,
 	nexusCapabilityFingerprintRows,
 	nexusEntryFingerprintRows,
 	nexusFolderFingerprintRows,
+	nexusImportFingerprintRows,
 	nexusInstantFingerprintRows,
 	nexusLocalizationFingerprintRows,
 	nexusSchemaFingerprintRows,
+	nexusTestMaterialFingerprintRows,
+	nexusWorkerFingerprintRows,
+	reactCompilerFingerprintRows,
 	structureFingerprintRows,
 )
 
