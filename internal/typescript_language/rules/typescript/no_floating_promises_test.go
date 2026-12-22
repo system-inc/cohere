@@ -590,8 +590,8 @@ func TestNoFloatingPromisesMessagesReadAsUpstreamWrote(test *testing.T) {
 		"floatingUselessRejectionHandlerVoid": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator. A rejection handler that is not a function will be ignored.",
 		"floatingPromiseArray":                "An array of Promises may be unintentional. Consider handling the promises' fulfillment or rejection with Promise.all or similar.",
 		"floatingPromiseArrayVoid":            "An array of Promises may be unintentional. Consider handling the promises' fulfillment or rejection with Promise.all or similar, or explicitly marking the expression as ignored with the `void` operator.",
-		"floatingFixAwait":                    "Add await operator.",
-		"floatingFixVoid":                     "Add void operator to ignore.",
+		"floatingFixAwait":                    "Add `await`.",
+		"floatingFixVoid":                     "Add `void` to say the promise is deliberately not awaited.",
 	}
 	got := []rule.Message{
 		buildFloatingMessage(),

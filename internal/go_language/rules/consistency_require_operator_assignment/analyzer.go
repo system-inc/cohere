@@ -191,7 +191,7 @@ func compoundFix(file *ast.File, assignment *ast.AssignStmt, operation *ast.Bina
 	if operation.End() != right.End() {
 		edits = append(edits, analysis.TextEdit{Pos: operation.End(), End: right.End()})
 	}
-	return []analysis.SuggestedFix{{Message: "Write it with " + compound, TextEdits: edits}}
+	return []analysis.SuggestedFix{{Message: "Write the assignment with `" + compound + "`", TextEdits: edits}}
 }
 
 // report flags assignment, naming its target as the source spells it, with fixes when there are any.

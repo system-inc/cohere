@@ -416,7 +416,7 @@ func noMeaninglessVoidOperatorFiringRows() []noMeaninglessVoidOperatorRow {
 					wantMessage:               "void operator shouldn't be used on never; it should convey that a return value is being ignored",
 					wantRepair:                "Suggestion",
 					wantSuggestion:            "declare function fail(): never;\nfail();\n",
-					wantSuggestionDescription: "Remove 'void'",
+					wantSuggestionDescription: "Remove `void`.",
 				},
 			},
 		},

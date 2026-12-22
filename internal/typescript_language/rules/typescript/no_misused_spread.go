@@ -667,14 +667,14 @@ func buildNoPromiseSpreadInObjectMessage() rule.Message {
 func buildAddAwaitMessage() rule.Message {
 	return rule.Message{
 		Id:          "addAwait",
-		Description: "Add await operator.",
+		Description: "Add `await`.",
 	}
 }
 
 func buildReplaceMapSpreadInObjectMessage() rule.Message {
 	return rule.Message{
 		Id:          "replaceMapSpreadInObject",
-		Description: "Replace map spread in object with `Object.fromEntries()`",
+		Description: "Use `Object.fromEntries()` on the Map.",
 	}
 }
 

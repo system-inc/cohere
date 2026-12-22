@@ -743,7 +743,7 @@ func unicodeFlagSuggestionForLiteral(node *ast.Node, text string, flags string) 
 		Message: rule.Message{
 			Id: "suggestUnicodeFlag",
 			Description: "Add the u flag so the class matches the character rather than its parts. " +
-				"The flag changes how the whole pattern parses, so this is offered rather than applied.",
+				"The flag changes how the whole pattern parses.",
 		},
 		Fixes: []rule.Fix{{
 			Range: core.NewTextRange(node.End(), node.End()),

@@ -235,8 +235,7 @@ func preferNullishCoalescingDescribe(operator string, replacement string, kind s
 
 // preferNullishCoalescingSuggestion renders the suggestion text, which also varies per arm.
 func preferNullishCoalescingSuggestion(replacement string) string {
-	return "Fix to nullish coalescing operator (`" + replacement + "`). Only null and undefined " +
-		"will take the right-hand branch."
+	return "Write `" + replacement + "`, which takes the right-hand side only for null and undefined."
 }
 
 // PreferNullishCoalescing asks for `??` where `||` is guarding against null or undefined.

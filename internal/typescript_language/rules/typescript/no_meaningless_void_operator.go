@@ -301,6 +301,6 @@ func buildMeaninglessVoidOperatorMessage(typeName string) rule.Message {
 func buildRemoveVoidMessage() rule.Message {
 	return rule.Message{
 		Id:          "removeVoid",
-		Description: "Remove 'void'",
+		Description: "Remove `void`.",
 	}
 }

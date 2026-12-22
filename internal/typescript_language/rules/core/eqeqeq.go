@@ -246,8 +246,7 @@ func reportEqeqeq(ruleContext rule.Context, node *ast.Node, binary *ast.BinaryEx
 		Message: rule.Message{
 			Id: "replaceOperator",
 			Description: fmt.Sprintf("Use `%s` instead of `%s`. This changes what the "+
-				"comparison answers wherever the operands can differ in type, so it is offered "+
-				"rather than applied.", expected, actual),
+				"comparison answers wherever the operands can differ in type.", expected, actual),
 		},
 		Fixes: []rule.Fix{rule.ReplaceRange(operatorRange, expected)},
 	})

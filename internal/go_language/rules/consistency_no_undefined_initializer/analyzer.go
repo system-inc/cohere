@@ -161,7 +161,7 @@ func report(context *rule.Context, file *ast.File, spec *ast.ValueSpec) {
 	}
 	if !holdsComment(file, removalStart, removalEnd) {
 		diagnostic.SuggestedFixes = []analysis.SuggestedFix{{
-			Message:   "Drop = " + initializer,
+			Message:   "Remove `= " + initializer + "`",
 			TextEdits: []analysis.TextEdit{{Pos: removalStart, End: removalEnd}},
 		}}
 	}
