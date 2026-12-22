@@ -128,14 +128,17 @@ func restNamedBefore(elements []*ast.Node) ([]string, bool) {
 
 // writtenKeys is the keys an object literal's members or a JSX element's attributes write, for the ones after a spread,
 // which are the copy's own whatever the source held (Adamic's ruling of 2026-12-22 on #bhn8acw). A computed key counts
-// when its type is one literal, and an attribute when its name is plain. A spread writes none here, since its own
-// source may lack the member, nor does `__proto__: value`.
+// when its type is one literal, and an attribute when its name is plain, `key` apart, which React takes for itself and
+// never hands on. A spread writes none here, since its own source may lack the member, nor does `__proto__: value`.
 func (copies *prototypeMemberCopies) writtenKeys(members []*ast.Node) []string {
 	var keys []string
 	for _, member := range members {
 		name := member.Name()
 		if name == nil || member.Kind == ast.KindSpreadAssignment || name.Kind == ast.KindJsxNamespacedName ||
 			writesPrototype(member) {
+			continue
+		}
+		if member.Kind == ast.KindJsxAttribute && name.Text() == "key" {
 			continue
 		}
 		if name.Kind == ast.KindComputedPropertyName {
