@@ -62,12 +62,27 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 		) bool {
 			return ast.GetCombinedModifierFlags(node)&ast.ModifierFlagsAmbient != 0
 		}
-		var runtimeUses map[*ast.Symbol]bool
+		// A declaration only its own file can name is judged by that file's uses, and any other by every file's, since
+		// resolving the whole program's names for one private brand cost more than the rest of a replayed run
+		// (#vjfs45f). The two sets are kept apart, so neither declaration is judged by the other's reading.
+		var published map[string]bool
+		var fileUses map[*ast.Symbol]bool
+		var programUses map[*ast.Symbol]bool
 		usedAtRuntime := func(node *ast.Node) bool {
-			if runtimeUses == nil {
-				runtimeUses = ambientRuntimeUses(ruleContext)
+			if published == nil {
+				published = ambientPublishedNames(file)
 			}
-			return runtimeUses[ambientCanonicalSymbol(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(node))]
+			symbol := ambientCanonicalSymbol(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(node))
+			if ruleContext.Program == nil || ambientNamedOnlyInItsFile(file, node, published) {
+				if fileUses == nil {
+					fileUses = ambientRuntimeUses(ruleContext, []*ast.SourceFile{file})
+				}
+				return fileUses[symbol]
+			}
+			if programUses == nil {
+				programUses = ambientRuntimeUses(ruleContext, ruleContext.Program.SourceFiles())
+			}
+			return programUses[symbol]
 		}
 		reportDeclaration := func(node *ast.Node) {
 			if declared(node) && node.Name() != nil && ruleContext.TypeChecker != nil && usedAtRuntime(node.Name()) {
@@ -365,11 +380,46 @@ func ambientCanonicalSymbol(ruleContext rule.Context, symbol *ast.Symbol) *ast.S
 	return resolved
 }
 
-// Scan real expression uses across the program, including import aliases. Skip
+// ambientNamedOnlyInItsFile is whether no other file can name the declaration name belongs to, so its file holds every
+// use of it: the file is a module, whose names no other file sees unless it exports them; the binder gave the
+// declaration no exported symbol, its own or one a merged declaration of the same name exports; and nothing publishes
+// the name under an alias (ambientPublishedNames). A name the binder gave no symbol is left to the whole program.
+func ambientNamedOnlyInItsFile(file *ast.SourceFile, name *ast.Node, published map[string]bool) bool {
+	symbol := name.Parent.Symbol()
+	return ast.IsExternalModule(file) &&
+		symbol != nil && symbol.Parent() == nil && symbol.ExportSymbol() == nil &&
+		!published[symbol.Name()]
+}
+
+// ambientPublishedNames is every name file writes where an alias of it can leave the file: in an export clause of its
+// own names, `export { x }` or `export type { x }`, in `export default x` or `export = x`, and in an import alias,
+// `export import a = x`. Each is read wherever it is written, since a namespace the file exports can hold one. A name
+// written there only in passing counts too, which costs that declaration the whole program's walk and no finding.
+func ambientPublishedNames(file *ast.SourceFile) map[string]bool {
+	published := map[string]bool{}
+	var walk func(node *ast.Node, inAlias bool)
+	walk = func(node *ast.Node, inAlias bool) {
+		if inAlias && node.Kind == ast.KindIdentifier {
+			published[node.Text()] = true
+		}
+		publishes := inAlias ||
+			node.Kind == ast.KindExportDeclaration && node.AsExportDeclaration().ModuleSpecifier == nil ||
+			node.Kind == ast.KindExportAssignment ||
+			node.Kind == ast.KindImportEqualsDeclaration
+		node.ForEachChild(func(child *ast.Node) bool {
+			walk(child, publishes)
+			return false
+		})
+	}
+	walk(file.AsNode(), false)
+	return published
+}
+
+// Scan real expression uses across files, including import aliases. Skip
 // erased subtrees as a whole: a computed key in an interface is syntactically an
 // expression but is not evaluated. Declaration names and type queries are not
 // reads, and an ambient class's extends clause is likewise erased.
-func ambientRuntimeUses(ruleContext rule.Context) map[*ast.Symbol]bool {
+func ambientRuntimeUses(ruleContext rule.Context, files []*ast.SourceFile) map[*ast.Symbol]bool {
 	uses := map[*ast.Symbol]bool{}
 	if ruleContext.TypeChecker == nil {
 		return uses
@@ -427,12 +477,8 @@ func ambientRuntimeUses(ruleContext rule.Context) map[*ast.Symbol]bool {
 		}
 		walk(file.AsNode())
 	}
-	if ruleContext.Program != nil {
-		for _, file := range ruleContext.Program.SourceFiles() {
-			visit(file)
-		}
-	} else {
-		visit(ruleContext.SourceFile)
+	for _, file := range files {
+		visit(file)
 	}
 	return uses
 }

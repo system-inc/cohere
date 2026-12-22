@@ -586,3 +586,225 @@ func TestNoAmbientDeclarationsFindsEveryDeclare(test *testing.T) {
 		})
 	}
 }
+
+// ambientFilesProbe is a Program that notes whether the rule asked for every file.
+type ambientFilesProbe struct {
+	rule.Program
+
+	readEveryFile *bool
+}
+
+func (probe ambientFilesProbe) SourceFiles() []*ast.SourceFile {
+	*probe.readEveryFile = true
+	return probe.Program.SourceFiles()
+}
+
+// A declaration only its own file can name is judged by that file, and any other by every file. Each row's findings
+// are what it reports beside its other file, and alone what it reports without it, so a row whose two differ reports
+// because another file uses the declaration, and is lost if the rule takes that declaration for its file's own. An
+// alias that publishes a name, `export default x` among them, is no use of it until a file imports it.
+func TestNoAmbientDeclarationsReadsEveryFileThatCanNameADeclaration(test *testing.T) {
+	test.Parallel()
+	const nothing = "export {};"
+	const aliased = "declare function x(): number; declare namespace x { const y: number; } "
+	for _, row := range []struct {
+		name string
+		// subject is Case.ts unless it says otherwise.
+		subject string
+		source  string
+		other   string
+		options string
+
+		findings  []string
+		alone     []string
+		everyFile bool
+	}{
+		{
+			name:   "exported, imported by name",
+			source: "export declare const x: number;", other: "import { x } from './Case'; x.toFixed();",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "exported, through a namespace import",
+			source: "export declare const x: number;", other: "import * as c from './Case'; c.x.toFixed();",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "exported, through import()",
+			source: "export declare const x: number;",
+			other:  "export const p = import('./Case').then((c) => c.x.toFixed());", findings: []string{"x"},
+			everyFile: true,
+		},
+		{
+			name:   "exported from a namespace",
+			source: "export namespace N { export declare const x: number; }",
+			other:  "import { N } from './Case'; N.x.toFixed();", findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "a script's, which every file sees",
+			source: "declare const x: number;", other: "export {}; x.toFixed();",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:     "merged with an exported interface",
+			source:   "declare const x: x; export interface x { y: number }",
+			other:    "import { x } from './Case'; export type T = x;",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by export type",
+			source: "declare const x: number; export type { x };",
+			other:  "import { x } from './Case'; export type T = typeof x;", findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by export type under another name",
+			source: "declare const x: number; export type { x as y };",
+			other:  "import { y } from './Case'; export type T = typeof y;", findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by an export clause in an exported namespace",
+			source: "declare const x: number; export declare namespace N { export { x }; }",
+			other:  "import { N } from './Case'; N.x.toFixed();", findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by export default",
+			source: "declare const x: number; export default x;", other: "import d from './Case'; d.toFixed();",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by export =",
+			source: "declare const x: number; export = x;", other: "import d = require('./Case'); d.toFixed();",
+			options: `, "module": "commonjs"`, findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by an import alias",
+			source: aliased + "export import a = x;", other: "import { a } from './Case'; a().toFixed();",
+			findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "named by an import alias in an exported namespace",
+			source: aliased + "export namespace N { export import a = x; }",
+			other:  "import { N } from './Case'; N.a().toFixed();", findings: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "its file's own beside an exported one, both used",
+			source: "declare const x: number; export declare const y: number; x.toFixed();",
+			other:  "import { y } from './Case'; y.toFixed();", findings: []string{"x", "y"}, alone: []string{"x"},
+			everyFile: true,
+		},
+		{
+			name:   "its file's own beside an exported one, the exported one used",
+			source: "declare const x: number; export declare const y: number;",
+			other:  "import { y } from './Case'; y.toFixed();", findings: []string{"y"}, everyFile: true,
+		},
+		{
+			name: "its file's own, beside another module's export of the name",
+			source: "declare const x: number; export { x } from './Other'; " +
+				"export const o = { y: x };",
+			other: "export const x = 1;", findings: []string{"x"}, alone: []string{"x"},
+		},
+		{
+			name:     "its file's own, in a value export default holds",
+			source:   "declare const x: number; export default { y: x };",
+			other:    "import d from './Case'; d.y.toFixed();",
+			findings: []string{"x"}, alone: []string{"x"}, everyFile: true,
+		},
+		{
+			name:   "its file's own, in a namespace",
+			source: "export namespace N { declare const x: number; x.toFixed(); }", other: nothing,
+			findings: []string{"x"}, alone: []string{"x"},
+		},
+		{
+			name:   "its file's own, read as a type",
+			source: "declare class X { y: number } export type T = X;",
+			other:  "import type { T } from './Case'; export const f = (t: T) => t.y;",
+		},
+		{
+			name:   "its file's own, read by typeof",
+			source: "declare const x: number; export type T = typeof x;",
+			other:  "import type { T } from './Case'; export const f = (t: T) => t;",
+		},
+		{
+			name:   "its file's own, in a shorthand property",
+			source: "declare const x: number; export const o = { x };", other: nothing,
+			findings: []string{"x"}, alone: []string{"x"},
+		},
+		{
+			name: "its file's own, as a JSX tag", subject: "Case.tsx",
+			source: "declare function Tag(): JSX.Element; export const o = <Tag />;", other: nothing,
+			findings: []string{"Tag"}, alone: []string{"Tag"},
+		},
+		{
+			name:   "a module only because the options force it, used",
+			source: "declare const x: number; x.toFixed();", other: nothing,
+			options: `, "moduleDetection": "force"`, findings: []string{"x"}, alone: []string{"x"},
+		},
+		{
+			name:   "a module only because the options force it, beside another file's x",
+			source: "declare const x: number;", other: "const x = 1; x.toFixed();",
+			options: `, "moduleDetection": "force"`,
+		},
+		{
+			name: "its file's own overloads, each reported",
+			source: "declare function f(a: number): number; declare function f(a: string): string; " +
+				"export const o = f(1);",
+			other: nothing, findings: []string{"f", "f"}, alone: []string{"f", "f"},
+		},
+		{
+			name:   "merged with an interface of its file, used",
+			source: "declare const x: x; interface x { y: number } export const o = x.y;", other: nothing,
+			findings: []string{"x"}, alone: []string{"x"},
+		},
+		{
+			name:   "merged with an interface of its file, read as a type",
+			source: "declare const x: x; interface x { y: number } export type T = x;", other: nothing,
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			subject := row.subject
+			if subject == "" {
+				subject = "Case.ts"
+			}
+			run := func(other string) ([]string, bool) {
+				files := map[string]string{
+					subject:    row.source,
+					"Other.ts": other,
+					"Jsx.d.ts": "declare namespace JSX { interface Element {} interface IntrinsicElements {} }",
+					"tsconfig.json": `{ "compilerOptions": { "strict": true, "noEmit": true, "module": "esnext", ` +
+						`"moduleResolution": "bundler", "target": "es2024", "lib": ["es2024"], "types": [], ` +
+						`"jsx": "preserve"` + row.options + ` }, "include": ["**/*"] }`,
+				}
+				if other != nothing || row.other == nothing {
+					ambientCheckTypes(test, files)
+				}
+				everyFile := false
+				probe := NoAmbientDeclarations
+				probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+					ruleContext.Program = ambientFilesProbe{Program: ruleContext.Program, readEveryFile: &everyFile}
+					return NoAmbientDeclarations.Run(ruleContext, options)
+				}
+				return spans(files[subject], rule_testing.RunTypedFiles(test, probe, files, subject)), everyFile
+			}
+			findings, everyFile := run(row.other)
+			if !slices.Equal(findings, row.findings) {
+				test.Errorf("reports %q, want %q", findings, row.findings)
+			}
+			if everyFile != row.everyFile {
+				test.Errorf("read every file: %v, want %v", everyFile, row.everyFile)
+			}
+			if alone, _ := run(nothing); !slices.Equal(alone, row.alone) {
+				test.Errorf("reports %q without its other file, want %q", alone, row.alone)
+			}
+		})
+	}
+}
+
+// A `declare` binding pattern has no symbol of its own, so the whole program judges it, and it reports nothing.
+func TestNoAmbientDeclarationsLeavesABindingPattern(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{"Case.ts": "declare const { limit }: { limit: number };\nexport const read = limit;\n"}
+	ambientCheckTypes(test, files)
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
+		ambientSetup(test, files)))
+}
