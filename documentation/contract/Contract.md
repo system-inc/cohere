@@ -829,6 +829,7 @@ measurement, so the run cache never replays it and never records it.
         "<goroot>/src/fmt/print.go"
     ],
     "directories": ["/…", "/…/p"],
+    "probed": ["/…/.git"],
     "absent": ["/…/Cohere.jsonc", "/…/staticcheck.conf", "/go.work"],
     "trackedIgnored": [{ "index": "/…/.git/index", "root": "/…", "scope": "" }]
 }
@@ -845,16 +846,20 @@ cannot observe them. cohere-go's record names:
   standard library's and the module cache's too, the project's census, every module's go.mod, each module root's
   go.sum and `vendor/modules.txt`, the go.work in use and its go.work.sum, PATH's `go`, the `bin/go`, `VERSION` and
   `go.env` of the toolchain that ran (one in the module cache when `GOTOOLCHAIN` switched), the go env file, the
-  settings file, a staticcheck.conf at or above an analyzed package, the ignore files the census reads, and at a
-  go.work root the git index its gitlinks come from. A file in the build cache is never one: go writes it during
-  the run, and its bytes follow from what is named.
+  settings file, a staticcheck.conf at or above an analyzed package, the ignore files, exclude file and git index of each
+  repository a module of the root lies in, and the files read to tell whether a generated file's generator is one of
+  ours. A file in the build cache is never one: go writes it during the run, and its bytes follow from what is named.
 - `directories` are the directories whose listing decides which packages or files exist: every directory under a
   module root, or a local replacement's, that `./...` could reach, and the package and embedded directories among
   them. None is above a module root, in the build cache, or below a directory whose name starts with `.`, such as
   `.cache`, since a listing the run writes into would never let one replay. The standard library's and the module
   cache's directories are the toolchain's and pinned versions', which the files above stand for.
+- `probed` (#954wsqn) are the directories the run only asked about, a repository's `.git` and a directory a link was
+  followed to among them. The verdict depends on each being there and on nothing in it, so the driver holds one to
+  being the same directory still and never to its listing, which every git command moves.
 - `absent` are paths whose absence the run depends on: a go.work in each directory above a module root while none
-  is in use, and each of the files above that is not there. An ancestor is only ever named this way, as a path.
+  is in use, and each of the files above that is not there. An ancestor is only ever named this way, as a path. One in
+  a directory `directories` names is left out, since its appearing moves that listing.
 
 cohere-swift's record (`RunInputs.swift` says why each is enough) names:
 
@@ -889,8 +894,8 @@ named (internal/driver/swift_run_cache.go), since a replay asks neither.
 `trackedIgnored` (#m1daxxk) names each git index among `files` that the run read only for what it decides of a walk:
 which paths its ignore rules exclude are tracked, and which are gitlinks. Each entry is the index, the root of the
 repository it belongs to, and the directory the run walked, relative to that root and slash separated, `""` for the
-root. cohere-go names its census's index, scoped to the root below the repository. cohere-swift names the
-index its file set read whole (#jem2gsa), scoped to the nearest directory holding every path the file set asked it
+root. cohere-go names the index of each repository a module of the root lies in, scoped to the nearest directory
+holding every module there. cohere-swift names the index its file set read whole (#jem2gsa), scoped to the nearest directory holding every path the file set asked it
 about, the package's root and each target source, local and path packages' among them, so `""` when they lie in
 different subtrees of the repository: a scope too wide only costs a miss, and one too narrow is a stale replay. Both
 read the repository's rules alone, case sensitively (#jgk8ppa), a worktree's shared `info/exclude` among them, as

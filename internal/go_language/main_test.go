@@ -1214,7 +1214,8 @@ func inputsInside(line string, root string) string {
 		return kept
 	}
 	record = contract.InputsRecord{
-		Files: keep(record.Files), Directories: keep(record.Directories), Absent: keep(record.Absent),
+		Files: keep(record.Files), Directories: keep(record.Directories), Probed: keep(record.Probed),
+		Absent: keep(record.Absent),
 	}
 	var written bytes.Buffer
 	writer := contract.NewWriter(&written)

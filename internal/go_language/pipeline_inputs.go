@@ -6,28 +6,28 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/settings"
+	"github.com/system-inc/cohere/internal/go_language/staticcheck_configuration"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // inputsRecord is the run's inputs record (contract.InputsRecord says what it is for and the rule it holds): what
-// the load read, which load.Inputs names, and what describing the project read before it to decide which files are
-// ours and which rules run. That is the root's go.work and go.mod, the settings file, the settings the
-// ignorePatterns came from with every file they extend and each Cohere.ts looked for on the way there, each file of
-// ours that could not be read (named as a file, so a replay that cannot read it either runs cold), and what the
-// census reads git's
-// ignore rules from: the nearest repository at or above the root, so each directory above the root and below it
-// has no `.git`; that repository's `.git` when it is a file, a worktree's or a submodule's pointer to its git
-// directory; its info/exclude, a worktree's being the one in the common directory it shares; and a `.gitignore` in
-// each directory from the repository down to the root and in each directory the load names inside the repository.
-// git's global excludes file is not one: the census never reads it (see package gitignore). The census also reads
-// the repository's index, since a path git tracks is never ignored, and at a go.work root for its gitlinks too, so
-// the index is named, there or absent, and when there, named again under TrackedIgnored with the repository and the
-// root below it, so the driver keys it on what it decides for the census rather than on bytes git rewrites on
-// every `git status` (#m1daxxk).
+// the load read, which load.Inputs names, and what the run read around it to decide which files are ours, which rules
+// run and which generated files are judged.
+//
+// Reading the workspace, taking its census and looking for a generated file's generator name what they ask the disk as
+// they ask it (describedProject.diskReads), so nothing here lists it again: the root's go.work and go.mod, every
+// directory a module's walk listed, at its real path, and for each repository a module lies in, not the root's alone,
+// its ignore files, its info/exclude, its index and every `.git` looked for on the way to it. git's global excludes
+// file is not one: the census never reads it (see package gitignore). An index is named again under TrackedIgnored with
+// the repository and the directory walked, so the driver keys it on what it decides for the census rather than on
+// bytes git rewrites on every `git status` (#m1daxxk).
+//
+// Beside them are the settings file, the settings the ignorePatterns came from with every file they extend and each
+// Cohere.ts looked for on the way there, and each file of ours that could not be read, named as a file, so a replay
+// that cannot read it either runs cold.
 //
 // The rules read more: staticcheck's config analyzer reads a staticcheck.conf in each analyzed package's directory
 // and every directory above it, to the filesystem's root, so each is named, there or absent.
@@ -43,6 +43,20 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	files := map[string]bool{}
 	absent := map[string]bool{}
 	directories := map[string]bool{}
+	asked := pipeline.described.diskReads.Named()
+	for _, file := range asked.Files {
+		files[file] = true
+	}
+	for _, path := range asked.Absent {
+		absent[path] = true
+	}
+	for _, directory := range asked.Directories {
+		// go writes the build cache during the run, so a listing in one inside a module would never replay, as the
+		// load's own directories leave it out (load.Inputs).
+		if !staticcheck_configuration.InBuildCache(filepath.Join(directory, "entry")) {
+			directories[directory] = true
+		}
+	}
 	// In a run of every build each build's load is named beside the host's (#e4b08k7): another build reads files the
 	// host's never does, the standard library's and a module's that only its platform builds among them, and its
 	// verdict is the run's as much as the host's is, so a replay keyed on the host's load alone would serve a stale
@@ -68,9 +82,6 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 		absent[cleaned] = true
 	}
 
-	root := pipeline.described.workspace.Root
-	fileOrAbsent(filepath.Join(root, "go.work"))
-	fileOrAbsent(filepath.Join(root, "go.mod"))
 	if pipeline.request.lintConfiguration != "" {
 		fileOrAbsent(pipeline.request.lintConfiguration)
 	} else {
@@ -118,58 +129,6 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 		}
 	}
 
-	// The directories the census's ignore rules are read down through, from the root up to the repository's.
-	var above []string
-	repository := ""
-	var trackedIgnored []contract.TrackedIgnoredScope
-	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
-		above = append(above, directory)
-		marker := filepath.Join(directory, ".git")
-		information, statError := os.Lstat(marker)
-		if statError == nil {
-			repository = directory
-			if !information.IsDir() {
-				files[marker] = true
-			}
-			if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-				fileOrAbsent(excludePath)
-			}
-			index := filepath.Clean(gitignore.IndexFile(marker, information.IsDir()))
-			fileOrAbsent(index)
-			// The census asks the index only which of the files below the root the ignore rules exclude are tracked,
-			// and a go.work root which of its paths are gitlinks, so the index is keyed on that, below the root.
-			scope, relativeError := filepath.Rel(directory, filepath.Clean(root))
-			if files[index] && relativeError == nil {
-				if scope == "." {
-					scope = ""
-				}
-				trackedIgnored = append(trackedIgnored,
-					contract.TrackedIgnoredScope{Index: index, Root: directory, Scope: filepath.ToSlash(scope)})
-			}
-			break
-		}
-		absent[marker] = true
-		if filepath.Dir(directory) == directory {
-			break
-		}
-	}
-	if repository != "" {
-		for _, directory := range above {
-			fileOrAbsent(filepath.Join(directory, ".gitignore"))
-		}
-		for _, directory := range slices.Sorted(maps.Keys(directories)) {
-			// A `.gitignore` appearing here changes the directory's listing, which is named already, so only one
-			// that is there is named, as a file.
-			if !insideScope(directory, []string{repository}) {
-				continue
-			}
-			ignoreFile := filepath.Join(directory, ".gitignore")
-			if _, statError := os.Lstat(ignoreFile); statError == nil {
-				files[ignoreFile] = true
-			}
-		}
-	}
-
 	analyzedDirectories := map[string]bool{}
 	for _, analyzed := range loaded.Packages {
 		if analyzed.Dir != "" {
@@ -201,9 +160,29 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 		}
 	}
 
+	// A path in a directory whose listing is named needs no entry of its own to be absent: its appearing moves the
+	// listing. One in a directory only probed keeps its own, since nothing there watches the listing.
+	maps.DeleteFunc(absent, func(path string, _ bool) bool { return directories[filepath.Dir(path)] })
+	trackedIgnored := make([]contract.TrackedIgnoredScope, 0, len(asked.IndexWalks))
+	for _, walk := range asked.IndexWalks {
+		scope, relativeError := filepath.Rel(walk.Repository, walk.Directory)
+		if relativeError != nil {
+			// Keyed on its bytes, as an index not named here is.
+			continue
+		}
+		if scope == "." {
+			scope = ""
+		}
+		trackedIgnored = append(trackedIgnored,
+			contract.TrackedIgnoredScope{Index: walk.Index, Root: walk.Repository, Scope: filepath.ToSlash(scope)})
+	}
+
 	return contract.InputsRecord{
-		Files:          slices.Sorted(maps.Keys(files)),
-		Directories:    slices.Sorted(maps.Keys(directories)),
+		Files:       slices.Sorted(maps.Keys(files)),
+		Directories: slices.Sorted(maps.Keys(directories)),
+		Probed: slices.DeleteFunc(asked.Probed, func(directory string) bool {
+			return directories[directory]
+		}),
 		Absent:         slices.Sorted(maps.Keys(absent)),
 		TrackedIgnored: trackedIgnored,
 	}

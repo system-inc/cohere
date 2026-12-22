@@ -51,8 +51,8 @@ func AddBuildCache(directory string) {
 	buildCaches.directories[filepath.Clean(directory)] = true
 }
 
-// isInBuildCache reports whether file, an absolute name, is inside one of the build caches.
-func isInBuildCache(file string) bool {
+// InBuildCache reports whether file, an absolute name, is inside one of the build caches.
+func InBuildCache(file string) bool {
 	buildCaches.mutex.Lock()
 	defer buildCaches.mutex.Unlock()
 	for directory := range buildCaches.directories {
@@ -71,7 +71,7 @@ func Directory(files []string) string {
 	// From honnef.co/go/tools@v0.8.1 config/config.go, Dir, with the user's cache directory replaced by the build
 	// caches.
 	for _, file := range files {
-		if isInBuildCache(file) {
+		if InBuildCache(file) {
 			// A file in the build cache, as a cgo output, which lives nowhere near the package's staticcheck.conf.
 			continue
 		}

@@ -11,10 +11,11 @@ import (
 	"fmt"
 	"hash"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/disk_reads"
 )
 
 // Why a matcher read no tracked paths from the repository's index, each wrapped in an error naming the file. A
@@ -40,6 +41,12 @@ var (
 	// refuse.
 	ErrorMalformedIndex = errors.New("is not an index git writes")
 )
+
+// unnamedReads asks the disk and names nothing, for the reads here no run's inputs hold. A repository's config is one:
+// it is read for the object format alone, which sizes the index's entries, and an index written under one format is no
+// index under the other, so the format cannot change what an index says while the index stays as it is. Named, the
+// config would cost a run at every branch given an upstream.
+var unnamedReads *disk_reads.Reads
 
 // indexSignature opens every index: "dircache".
 var indexSignature = []byte("DIRC")
@@ -97,7 +104,7 @@ func (index *trackedIndex) tracks(relativePath string) bool {
 // pointer that cannot be read gives `.git/index` below the file, which is never there, as git cannot read such a
 // repository either.
 func IndexFile(marker string, isDirectory bool) string {
-	gitDirectory, gitDirectoryError := gitDirectoryOf(marker, isDirectory)
+	gitDirectory, gitDirectoryError := gitDirectoryOf(nil, marker, isDirectory)
 	if gitDirectoryError != nil {
 		return filepath.Join(marker, "index")
 	}
@@ -107,11 +114,11 @@ func IndexFile(marker string, isDirectory bool) string {
 // gitDirectoryOf is the git directory of the repository whose `.git` is marker: marker itself when it is a
 // directory, and the directory its `gitdir:` line names, relative to marker's own directory or absolute, when it is
 // a file.
-func gitDirectoryOf(marker string, isDirectory bool) (string, error) {
+func gitDirectoryOf(reads *disk_reads.Reads, marker string, isDirectory bool) (string, error) {
 	if isDirectory {
 		return marker, nil
 	}
-	contents, readError := os.ReadFile(marker)
+	contents, readError := reads.ReadFile(marker)
 	if readError != nil {
 		return "", fmt.Errorf("gitignore: reading %s: %w", marker, readError)
 	}
@@ -132,11 +139,11 @@ func gitDirectoryOf(marker string, isDirectory bool) (string, error) {
 // `.git`, a repository with no index yet, or an index this reader does not read.
 func TrackedPaths(repositoryRoot string) ([]string, error) {
 	marker := filepath.Join(repositoryRoot, ".git")
-	information, statError := os.Stat(marker)
+	information, statError := unnamedReads.Stat(marker)
 	if statError != nil {
 		return nil, fmt.Errorf("%w: %s holds no .git", ErrorNoIndex, repositoryRoot)
 	}
-	index, _, readError := readRepositoryIndex(marker, information.IsDir())
+	index, _, readError := readRepositoryIndex(unnamedReads, marker, information.IsDir())
 	if readError != nil {
 		return nil, readError
 	}
@@ -145,8 +152,10 @@ func TrackedPaths(repositoryRoot string) ([]string, error) {
 
 // readRepositoryIndex reads the index of the repository whose `.git` is marker, and the file it read or looked for.
 // Every error is a reason to fall back to the ignore files alone, and wraps one of the Err values above.
-func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string, error) {
-	gitDirectory, gitDirectoryError := gitDirectoryOf(marker, isDirectory)
+func readRepositoryIndex(
+	reads *disk_reads.Reads, marker string, isDirectory bool,
+) (*trackedIndex, string, error) {
+	gitDirectory, gitDirectoryError := gitDirectoryOf(reads, marker, isDirectory)
 	if gitDirectoryError != nil {
 		return nil, filepath.Join(marker, "index"), fmt.Errorf("%w: %w", ErrorNoIndex, gitDirectoryError)
 	}
@@ -155,7 +164,7 @@ func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string
 	if objectFormatError != nil {
 		return nil, indexPath, objectFormatError
 	}
-	contents, readError := os.ReadFile(indexPath)
+	contents, readError := reads.ReadFile(indexPath)
 	if errors.Is(readError, fs.ErrNotExist) {
 		return nil, indexPath, fmt.Errorf("%w: %s does not exist, so nothing is tracked yet", ErrorNoIndex, indexPath)
 	}
@@ -176,8 +185,8 @@ func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string
 // whole tree readers, #tbhxvrw): a key that held the whole config would move with a remote or a worktree setting the
 // reader never sees. An error wraps ErrNoIndex and says the config couldn't be read.
 func ObjectFormat(gitDirectory string) (string, error) {
-	configurationPath := filepath.Join(commonDirectoryOf(gitDirectory), "config")
-	configuration, readError := os.ReadFile(configurationPath)
+	configurationPath := filepath.Join(commonDirectoryOf(unnamedReads, gitDirectory), "config")
+	configuration, readError := unnamedReads.ReadFile(configurationPath)
 	if errors.Is(readError, fs.ErrNotExist) {
 		return "sha1", nil
 	}
@@ -205,15 +214,15 @@ func objectFormatOf(gitDirectory string) (int, error) {
 		return sha256.Size, nil
 	default:
 		return 0, fmt.Errorf("%w: %s names the object format %q, which git writes no index in", ErrorNoIndex,
-			filepath.Join(commonDirectoryOf(gitDirectory), "config"), format)
+			filepath.Join(commonDirectoryOf(unnamedReads, gitDirectory), "config"), format)
 	}
 }
 
 // commonDirectoryOf is the directory a git directory shares with its repository's other worktrees, where the config
 // and info/exclude live: the one its `commondir` file names, relative to it or absolute, and the git directory itself
 // when it has none, as a clone's and a submodule's have none.
-func commonDirectoryOf(gitDirectory string) string {
-	pointer, readError := os.ReadFile(filepath.Join(gitDirectory, "commondir"))
+func commonDirectoryOf(reads *disk_reads.Reads, gitDirectory string) string {
+	pointer, readError := reads.ReadFile(filepath.Join(gitDirectory, "commondir"))
 	if readError != nil {
 		return gitDirectory
 	}

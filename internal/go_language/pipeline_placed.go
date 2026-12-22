@@ -205,11 +205,12 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	}
 	enabled, _ := pipeline.enabledRules()
 	result, checkError := check.Run(analyzed, enabled, check.Options{
-		Root:     pipeline.described.workspace.Root,
-		Pool:     pipeline.workPool(),
-		Platform: platformOf(pipeline.described.goEnvironment),
-		ReadFile: pipeline.sourceReader(nil, loaded.Rewritten),
-		Counted:  func(file string) bool { return ours[file] },
+		Root:      pipeline.described.workspace.Root,
+		DiskReads: pipeline.described.diskReads,
+		Pool:      pipeline.workPool(),
+		Platform:  platformOf(pipeline.described.goEnvironment),
+		ReadFile:  pipeline.sourceReader(nil, loaded.Rewritten),
+		Counted:   func(file string) bool { return ours[file] },
 	})
 	if checkError != nil {
 		failed(fmt.Sprintf("its rules could not run: %v", checkError))

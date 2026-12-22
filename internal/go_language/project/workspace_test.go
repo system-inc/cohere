@@ -227,7 +227,7 @@ func TestReplacedDirectoriesReadTheBytesAlreadyRead(test *testing.T) {
 	root := test.TempDir()
 	goMod := []byte("module example.com/root/listed\n\ngo 1.25\n\n" +
 		"replace example.com/vendored => ../third_party/vendored\n")
-	replaced, replacedError := replacedDirectories(root, "listed", goMod)
+	replaced, replacedError := replacedDirectories(nil, root, "listed", goMod)
 	if replacedError != nil {
 		test.Fatalf("reading the replaces from bytes already read failed: %v", replacedError)
 	}

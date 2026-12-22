@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/system-inc/cohere/internal/gitignore"
@@ -50,6 +51,10 @@ type runCacheSession struct {
 	// extraDirectories is every directory a format walk listed, so a file added, removed or renamed in one
 	// moves an input. See declareFormatWalk.
 	extraDirectories []string
+
+	// extraProbed is every directory a child only asked about, recorded for its existence alone
+	// (RunCacheInput.ExistenceOnly).
+	extraProbed []string
 
 	// extraAbsent is every file a format walk looked for and did not find, an ignore file a directory
 	// does not have, so one appearing moves an input. See declareFormatWalk.
@@ -105,7 +110,8 @@ func (session *runCacheSession) record(exitCode int) *program.RunCache {
 		return nil
 	}
 	present, absent, probed := session.recorder.Inputs()
-	files := append(present, session.extraFiles...)
+	files := slices.Concat(present, session.extraFiles, session.extraProbed)
+	probed = append(probed, session.extraProbed...)
 	absent = append(absent, session.extraAbsent...)
 	// Taken before the record, which refuses a run whose index changed after readSince, so each digest is of the
 	// bytes the run read and the record holds.

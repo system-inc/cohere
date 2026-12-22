@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
@@ -65,6 +66,10 @@ type describedProject struct {
 
 	// record is the project record.
 	record contract.ProjectRecord
+
+	// diskReads is what reading the workspace, taking its census and looking for a generated file's generator asked the
+	// disk through, which the inputs record names. Nil, as a test's hand-made project has it, names nothing.
+	diskReads *disk_reads.Reads
 
 	// ignoreReads are the settings files read to decide which files the ignorePatterns leave out, and each one looked
 	// for and not found, which the inputs record names (project.IgnoresFor).
