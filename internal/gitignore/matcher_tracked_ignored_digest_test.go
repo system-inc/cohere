@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
 // What a repository's index decides for a walk, digested, is what a run cache keys the index on (#m1daxxk): the
@@ -383,5 +385,29 @@ func TestAWorktreeReadsItsRepositorysSharedExclude(test *testing.T) {
 	placeIndex(test, gitDirectory, readDigestRecording(test, "worktree-forced-secret.index"))
 	if inWorktree.digest("") == before {
 		test.Error("tracking a file only the shared exclude lists keeps the worktree's digest")
+	}
+}
+
+// A walk outside the repository has no digest: no entry of the index lies there, so one taken would stay the same
+// whatever the index came to hold, and a caller keyed on it would never notice an index that moved.
+func TestAWalkOutsideTheRepositoryHasNoDigest(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{".gitignore": "made.go\n", "made.go": "package made\n"})
+	if writeError := git_index_testing.Write(filepath.Join(root, ".git"), "made.go"); writeError != nil {
+		test.Fatal(writeError)
+	}
+	matcher, newError := New(root)
+	if newError != nil {
+		test.Fatal(newError)
+	}
+	if _, digestError := matcher.TrackedIgnoredDigest(""); digestError != nil {
+		test.Fatalf("the repository's own walk has no digest: %v", digestError)
+	}
+	for _, scope := range []string{"..", "../sibling", "inner/../.."} {
+		if digest, digestError := matcher.TrackedIgnoredDigest(scope); !errors.Is(digestError,
+			ErrorNoTrackedIgnoredDigest) {
+			test.Errorf("the walk of %q has the digest %q, %v, want none", scope, digest, digestError)
+		}
 	}
 }

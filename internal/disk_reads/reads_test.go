@@ -158,6 +158,14 @@ func TestAnIndexIsHeldToEveryWalkItWasReadFor(test *testing.T) {
 			test.Errorf("read for %s and %s, the index is held to %+v, want %+v", walk.first, walk.second, got, want)
 		}
 	}
+	// Two repositories read one index, and a third walk of the first does not bring its scope back.
+	shared := New()
+	for _, repository := range []string{"first", "second", "first"} {
+		shared.NameIndex(index, filepath.Join(root, repository), filepath.Join(root, repository))
+	}
+	if named := shared.Named(); len(named.IndexWalks) != 0 || !reflect.DeepEqual(named.Files, []string{index}) {
+		test.Errorf("an index two repositories read is named %+v, want it held to its bytes alone", named)
+	}
 	missing := New()
 	missing.NameIndex(filepath.Join(root, "missing"), root, root)
 	if named := missing.Named(); len(named.IndexWalks) != 0 || len(named.Absent) != 1 {

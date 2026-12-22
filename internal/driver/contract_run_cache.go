@@ -118,8 +118,9 @@ func contractInputsUnreplayable(
 	for _, directory := range inputs.Directories {
 		for _, root := range roots {
 			if directory != root && pathWithin(root, directory) {
-				return fmt.Sprintf("%s listed %s, a directory above the root %s whose listing moves "+
-					"with everything beside the project, so no later run could replay it", program, directory, root)
+				return fmt.Sprintf("the project reaches above its root, as a go.work that uses `..` does: the run "+
+					"listed %s, a directory above the root %s whose listing moves with everything beside the project, "+
+					"so no later run could replay it", directory, root)
 			}
 		}
 	}
