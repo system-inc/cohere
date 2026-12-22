@@ -284,3 +284,28 @@ func TestTheCAboveAnImportOfCIsLeftAlone(test *testing.T) {
 		test.Errorf("the run wrote native.go as\n%s", written)
 	}
 }
+
+// A rule that leaves generated files alone judges a file that imports "C", whose cgo translation opens with a generated
+// header, as its author's own: vet's sibling staticcheck names a function nothing uses and a value compared with
+// itself. A function only C calls is used, though its name is nobody's in Go.
+func TestARuleThatSkipsGeneratedFilesJudgesAFileImportingC(test *testing.T) {
+	test.Parallel()
+	native := "// Package native calls C.\npackage native\n\n// extern void report(int value);\nimport \"C\"\n\n" +
+		"// Same is always true, since a value is itself.\nfunc Same(value int) bool {\n" +
+		"\treturn C.int(value) == 1 || value == value\n}\n\n" +
+		"//export report\nfunc report(value C.int) {\n\tSame(int(value))\n}\n\n" +
+		"func forgotten() {\n\tC.report(1)\n}\n"
+	root := cgoModule(test, native, nil)
+	_, stream := runOverRaw(test, root, exitFindings, "--no-fix", "--no-cache", "--host-build-only")
+	found := cgoFindings(test, stream)
+	for _, want := range []string{"native.go:9:30 cohere-go/SA4000", "native.go:17:6 cohere-go/U1000"} {
+		if !slices.Contains(found, want) {
+			test.Errorf("the run found %q, want %q among them", found, want)
+		}
+	}
+	for _, each := range found {
+		if strings.HasPrefix(each, "native.go:13:") && strings.HasSuffix(each, "U1000") {
+			test.Errorf("the run calls a function C calls unused: %q", each)
+		}
+	}
+}

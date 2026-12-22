@@ -42,7 +42,7 @@ func NewPlacing(readFile func(filename string) ([]byte, error)) *Placing {
 // a file that is no translation each is where it is, with no `//line` directive read.
 //
 // Text of the file's author is told from the tool's by reading both files: start is the author's when the token there
-// is the token the directives say was written there (sameText). A name the tool gave C's, a parenthesis it put around
+// is the token the directives say was written there (sameText), or when the rest of the line is (fromLineEnd). A name the tool gave C's, a parenthesis it put around
 // one, and each word of a function literal it wrote stand where the author wrote `C.name`, so none of them passes.
 //
 // An error is a file that could not be read, or one whose bytes are not the ones its positions are of.
@@ -64,16 +64,22 @@ func (placing *Placing) Place(
 	if tokenFile.Offset(start) == 0 {
 		return token.Position{Filename: original, Line: 1, Column: 1}, token.Position{}, true, nil
 	}
-	startsAt, isWritten := read.offsetOf(tokenFile.PositionFor(start, true))
+	claimed := tokenFile.PositionFor(start, true)
+	startsAt, isWritten := read.offsetOf(claimed)
 	if !isWritten || !sameText(read.contents, tokenFile.Offset(start), read.written, startsAt.Offset) {
-		return token.Position{}, token.Position{}, false, nil
+		if startsAt, isWritten = read.fromLineEnd(tokenFile.Offset(start), claimed.Line); !isWritten {
+			return token.Position{}, token.Position{}, false, nil
+		}
 	}
 	if !end.IsValid() || fileSet.File(end) != tokenFile {
 		return startsAt, token.Position{}, true, nil
 	}
-	// The tool writes where each piece it moved ended, so an end is where its directives say. One past the line it
-	// names, or before the start, is in the tool's text, and the finding has only its start.
-	endsAt, isWritten = read.offsetOf(tokenFile.PositionFor(end, true))
+	// An end is where the rest of its line says, or, before more of the tool's text, where its directives do. One that
+	// is neither, or is before the start, is in the tool's text, and the finding has only its start.
+	claimed = tokenFile.PositionFor(end, true)
+	if endsAt, isWritten = read.fromLineEnd(tokenFile.Offset(end), claimed.Line); !isWritten {
+		endsAt, isWritten = read.offsetOf(claimed)
+	}
 	if !isWritten || endsAt.Offset < startsAt.Offset {
 		return startsAt, token.Position{}, true, nil
 	}
@@ -112,12 +118,34 @@ func (read *translation) offsetOf(claimed token.Position) (token.Position, bool)
 	if claimed.Filename != read.original || claimed.Line < 1 || claimed.Line > len(read.lines) || claimed.Column < 1 {
 		return token.Position{}, false
 	}
-	lineEnd := len(read.written)
-	if claimed.Line < len(read.lines) {
-		lineEnd = read.lines[claimed.Line] - 1
-	}
 	claimed.Offset = read.lines[claimed.Line-1] + claimed.Column - 1
-	return claimed, claimed.Offset <= lineEnd
+	return claimed, claimed.Offset <= read.lineEnd(claimed.Line)
+}
+
+// lineEnd is the offset of the newline that ends line of the file as written, or of the file's end on its last.
+func (read *translation) lineEnd(line int) int {
+	if line < len(read.lines) {
+		return read.lines[line] - 1
+	}
+	return len(read.written)
+}
+
+// fromLineEnd is where offset of the translation is in line of the file as written, measured from the line's end, and
+// whether the rest of the line is the same in both. After a call it wrapped in a function literal the tool writes no
+// directive, so nothing says what column the text after the call was written at, though that text is the author's to
+// the line's end.
+func (read *translation) fromLineEnd(offset int, line int) (token.Position, bool) {
+	if line < 1 || line > len(read.lines) {
+		return token.Position{}, false
+	}
+	rest, _, _ := bytes.Cut(read.contents[offset:], []byte("\n"))
+	lineStart := read.lines[line-1]
+	written := read.written[lineStart:read.lineEnd(line)]
+	if !bytes.HasSuffix(written, rest) {
+		return token.Position{}, false
+	}
+	column := len(written) - len(rest)
+	return token.Position{Filename: read.original, Offset: lineStart + column, Line: line, Column: column + 1}, true
 }
 
 // sameText is whether the token at translatedAt of a translation is the one at writtenAt of the file as written. Two

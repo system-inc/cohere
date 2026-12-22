@@ -213,6 +213,10 @@ func TestARangeEndsWhereTheAuthorsTextDoes(test *testing.T) {
 		test.Fatalf("the third declaration is a %T", file.Decls[2])
 	}
 	returned := absolute.Body.List[0]
+	released, isFunction := file.Decls[3].(*ast.FuncDecl)
+	if !isFunction {
+		test.Fatalf("the fourth declaration is a %T", file.Decls[3])
+	}
 	for _, each := range []struct {
 		name       string
 		start, end token.Pos
@@ -222,6 +226,8 @@ func TestARangeEndsWhereTheAuthorsTextDoes(test *testing.T) {
 		{"a statement holding C names", returned.Pos(), returned.End(), "9:32 9:67"},
 		{"one with no end", returned.Pos(), token.NoPos, "9:32 0:0"},
 		{"one ending in another file", returned.Pos(), other.End(), "9:32 0:0"},
+		{"a call the tool wrapped", released.Body.Lbrace, released.Body.List[0].End(), "11:43 11:60"},
+		{"a statement after it", released.Body.List[1].Pos(), released.Body.List[1].End(), "11:62 11:73"},
 	} {
 		start, end, isPlaced, placeError := placing.Place(fileSet, each.start, each.end)
 		if placeError != nil || !isPlaced {
