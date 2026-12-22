@@ -3,6 +3,7 @@
 package program
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -309,6 +310,74 @@ func TestTheContentPackAppendsAndCompacts(test *testing.T) {
 	}
 	if read, hits, _, _ := fixture.run("a.ts", "b.ts", "c.ts"); hits != 3 || read["a.ts"] != strings.Repeat("f", 1000) {
 		test.Fatalf("after compacting, served %d with a.ts %q...", hits, read["a.ts"][:5])
+	}
+}
+
+// A file is kept only when it last changed before the pack's clock. One changed in the clock's own tick, or since, may
+// be written again under the same stat, so it is read from disk and left for the next run to keep (#gg48fqt).
+func TestAFileChangedAtThePacksClockIsNotKept(test *testing.T) {
+	test.Parallel()
+	for _, clock := range []struct {
+		name       string
+		afterwards int64
+		served     bool
+	}{
+		{"the file changed since the clock", -1, false},
+		{"the file changed in the clock's tick", 0, false},
+		{"the file changed before the clock", 1, true},
+	} {
+		test.Run(clock.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newPackFixture(test)
+			fixture.write("a.ts", "export const a = 1;\n")
+			identity, statted := statIdentity(fixture.path("a.ts"))
+			if !statted {
+				test.Fatal("a file just written could not be statted")
+			}
+			pack, openContentPackError := OpenContentPack(fixture.cache)
+			if openContentPackError != nil {
+				test.Fatal(openContentPackError)
+			}
+			pack.clockNanoseconds = identity.changedNanoseconds + clock.afterwards
+			path := tspath.RootedFilePath(fixture.path("a.ts"))
+			if contents, ok := pack.wrap(osvfs.FS()).ReadFile(path); !ok || contents != "export const a = 1;\n" {
+				test.Fatalf("the file read as %q (%v)", contents, ok)
+			}
+			if saveError := pack.Save(); saveError != nil {
+				test.Fatal(saveError)
+			}
+			if _, hits, _, _ := fixture.run("a.ts"); (hits == 1) != clock.served {
+				test.Errorf("the next run was served %d files, want the file kept: %v", hits, clock.served)
+			}
+		})
+	}
+}
+
+// A file written, read and written again at the same size, as fast as a run's own fix phase could, is served as the
+// disk holds it. On Linux both writes usually fall in one tick of the clock files are stamped from, so their stats are
+// equal and nothing but the pack's own clock can tell them apart; elsewhere the stamps differ and this holds without
+// it.
+func TestAFileWrittenAgainInTheTickItWasReadInIsServedAsTheDiskHoldsIt(test *testing.T) {
+	test.Parallel()
+	fixture := newPackFixture(test)
+	path := tspath.RootedFilePath(fixture.path("a.ts"))
+	for round := range 50 {
+		pack, openContentPackError := OpenContentPack(fixture.cache)
+		if openContentPackError != nil {
+			test.Fatal(openContentPackError)
+		}
+		fixture.write("a.ts", fmt.Sprintf("export const a = 'read %02d';\n", round))
+		if _, ok := pack.wrap(osvfs.FS()).ReadFile(path); !ok {
+			test.Fatal("the file could not be read")
+		}
+		want := fmt.Sprintf("export const a = 'kept %02d';\n", round)
+		fixture.write("a.ts", want)
+		if saveError := pack.Save(); saveError != nil {
+			test.Fatal(saveError)
+		}
+		if read, _, _, _ := fixture.run("a.ts"); read["a.ts"] != want {
+			test.Fatalf("round %d: the next run was served %q, and the disk holds %q", round, read["a.ts"], want)
+		}
 	}
 }
 

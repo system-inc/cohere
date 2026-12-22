@@ -37,6 +37,15 @@ import (
 // stat is taken before the read, never after, so a file that changes while it is read leaves an entry
 // keyed older than its bytes, which the next run's stat cannot match.
 //
+// That leaves two versions of a file that a stat cannot tell apart. Linux stamps a file from a clock that moves every
+// 4 to 10ms, so a file written, read and written again at the same size within one tick is the same in all five, and
+// the first version would be served until the file changed again. cohere's own fix phase can do that, writing a file,
+// reading it in the rebuilt graph and writing it once more. So a file read is kept only when it last changed before a
+// clock the filesystem gave when the pack was opened (FilesystemClock): anything written to it since carries a later
+// change time. A file changed since is read from disk again by the next run, which then keeps it. The clock is that of
+// the filesystem the pack is on, and every local filesystem takes its time from the same kernel; a file on another
+// machine's, over a network, is stamped by that machine, whose clock running behind this one's would narrow the guard.
+//
 // # Why a damaged pack costs a read, never a byte
 //
 // Every entry carries a CRC-32C of its bytes, checked before it is served, and its bounds are checked
@@ -70,7 +79,10 @@ import (
 const (
 	contentPackIndexName = "contents.index"
 	contentPackMagic     = "COHERECP"
-	contentPackVersion   = 1
+
+	// contentPackVersion is the index's format, and what its entries promise. 2: each last changed before its pack
+	// opened, where a format 1 entry could hold a file's text from earlier in the tick its stat names (#gg48fqt).
+	contentPackVersion = 2
 )
 
 // castagnoli is CRC-32C, which arm64 and amd64 compute in hardware.
@@ -111,6 +123,10 @@ type ContentPack struct {
 	mapped   []byte
 	entries  map[string]contentPackEntry
 
+	// clockNanoseconds is the filesystem's time when the pack was opened, before this run read anything through it, or
+	// 0 when none could be taken, and then nothing read is kept. See the package comment.
+	clockNanoseconds int64
+
 	mutex  sync.Mutex
 	used   map[string]bool
 	added  map[string]addedContent
@@ -122,8 +138,10 @@ type ContentPack struct {
 	damaged int
 }
 
-// OpenContentPack reads the pack kept in directory. It always returns a usable pack: one with nothing in
-// it when there is none yet, and when there is one it cannot trust, alongside an error saying why.
+// OpenContentPack reads the pack kept in directory, making the directory when there is none, and takes the clock what
+// this run reads is judged by. It always returns a usable pack: one with nothing in it when there is none yet, one with
+// nothing in it when there is one it cannot trust, and one that keeps nothing when no clock could be taken, the last
+// two alongside an error saying why.
 func OpenContentPack(directory string) (*ContentPack, error) {
 	pack := &ContentPack{
 		directory: directory,
@@ -131,29 +149,50 @@ func OpenContentPack(directory string) (*ContentPack, error) {
 		used:      map[string]bool{},
 		added:     map[string]addedContent{},
 	}
+	clock, clockError := openingClock(directory)
+	if clockError != nil {
+		clockError = fmt.Errorf("nothing this run reads is kept in the content pack: %w", clockError)
+	} else {
+		pack.clockNanoseconds = clock.UnixNano()
+	}
+	return pack, errors.Join(pack.readKept(), clockError)
+}
+
+// openingClock is the filesystem's time in directory, which it makes first when there is none, as a project's first
+// run has none.
+func openingClock(directory string) (time.Time, error) {
+	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
+		return time.Time{}, createDirectoryError
+	}
+	return FilesystemClock(directory)
+}
+
+// readKept reads what earlier runs kept into a pack just made, or says why it can't be trusted and leaves it empty.
+func (pack *ContentPack) readKept() error {
+	directory := pack.directory
 	index, readError := os.ReadFile(filepath.Join(directory, contentPackIndexName))
 	if errors.Is(readError, os.ErrNotExist) {
-		return pack, nil
+		return nil
 	}
 	if readError != nil {
-		return pack, fmt.Errorf("the content pack's index could not be read: %w", readError)
+		return fmt.Errorf("the content pack's index could not be read: %w", readError)
 	}
 	dataName, entries, parseContentPackIndexError := parseContentPackIndex(index)
 	if parseContentPackIndexError != nil {
-		return pack, fmt.Errorf(
-			"the content pack's index is damaged (%w), so every file is read from disk and a new pack is written",
+		return fmt.Errorf(
+			"the content pack's index can't be used (%w), so every file is read from disk and a new pack is written",
 			parseContentPackIndexError,
 		)
 	}
 	mapped := mapFile(filepath.Join(directory, dataName))
 	if mapped == nil && len(entries) > 0 {
-		return pack, fmt.Errorf(
+		return fmt.Errorf(
 			"the content pack's data file %s could not be mapped, so every file is read from disk and a new pack is written",
 			dataName,
 		)
 	}
 	pack.dataName, pack.mapped, pack.entries = dataName, mapped, entries
-	return pack, nil
+	return nil
 }
 
 // TrustStats has the pack validate entries against snapshot's stats where it holds one, rather than statting
@@ -240,12 +279,13 @@ func (pack *ContentPack) readIdentity(path string) (fileIdentity, bool) {
 	return fileIdentity{}, false
 }
 
-// noteRead records a file read from disk, keepable when it was statted before the read and read whole.
+// noteRead records a file read from disk, keepable when it was statted before the read and read whole. It is kept only
+// when it last changed before the pack's clock too, since only then does any later write to it show in its stat.
 func (pack *ContentPack) noteRead(path string, identity fileIdentity, keepable bool, contents string) {
 	pack.mutex.Lock()
 	defer pack.mutex.Unlock()
 	pack.misses++
-	if keepable {
+	if keepable && identity.changedNanoseconds < pack.clockNanoseconds {
 		pack.added[path] = addedContent{identity: identity, contents: contents}
 	}
 }
