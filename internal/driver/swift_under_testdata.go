@@ -15,9 +15,8 @@ import (
 // countSwiftUnderTestdata is how many `.swift` files sit below a directory named testdata under root, after the
 // ignore rules of the repository root is in and the root's ignorePatterns, the list discovery's census reads, so a
 // file the project calls not its own (a vendored submodule's fixtures) is never counted: the files discovery never
-// enters, so its census does not count them and
-// no engine, cohere-swift included, checks them. It is taken only where a run refuses for want of a Swift engine, to
-// say what the census's count leaves out, and never on a normal run.
+// enters, so its census does not count them and no engine, cohere-swift included, checks them. It is taken only where a
+// run refuses for want of a Swift engine, to say what the census's count leaves out, and never on a normal run.
 //
 // A directory holding its own `.git` is a repository of its own and is not entered, as in discovery's walk, and the
 // directories no walk of the tree's enters (neverDescended) are skipped, testdata itself being the one this walk is
@@ -40,7 +39,7 @@ func countSwiftUnderTestdata(root string, ignorePatterns []string) (int, error) 
 			return 0, enterError
 		}
 	}
-	return countSwiftIn(root, ".", ".", scope, ignorePatterns, false)
+	return countSwiftIn(root, ".", prefix, scope, ignorePatterns, false)
 }
 
 // countSwiftIn counts the `.swift` files below directory, relative to root, that lie under a testdata directory.
