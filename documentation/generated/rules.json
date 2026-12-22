@@ -9930,7 +9930,7 @@
             "origin": "own",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["optionPlain", "refusedWord", "stateQuestion"],
+            "messageIds": ["fieldQuestion", "instructionPlain", "optionPlain", "refusedWord", "stateQuestion"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

@@ -6,8 +6,14 @@
         "stateQuestion": {
             "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
         },
+        "fieldQuestion": {
+            "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. Its type comes from a schema field: if the field says what to do, mark it `.instruction()` and name it plainly."
+        },
         "optionPlain": {
             "text": "Boolean \"{{name}}\" is an option of {{owner}}, a setting the caller hands in, so it names its behavior plainly, without \"{{word}}\", as `{ recursive: true }` and `{ once: true }` do."
+        },
+        "instructionPlain": {
+            "text": "Boolean \"{{name}}\" comes from a schema field marked `.instruction()`, a thing the caller hands in that says what to do, so it names its behavior plainly, without \"{{word}}\", as `pause` and `notifyUser` do."
         },
         "refusedWord": {
             "text": "Boolean \"{{name}}\" says \"{{word}}\", which no boolean name says: state reads as a question with is, has or can, and an option names its behavior plainly."
