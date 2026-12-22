@@ -12,8 +12,10 @@
 # Not sandbox-exec: SwiftPM sandboxes manifest compilation itself, sandboxes do not nest, and the run
 # would fail for a reason that has nothing to do with the package.
 #
-# The flag is the run: `--no-fix` runs every phase and must cover a file in types and in lint. `--lint`
-# must cover one in lint. An x64 package on Apple silicon runs under Rosetta, so a cohere-swift built for the
+# The flag is the run: `--no-fix` runs every phase, and the Swift compiler has to have run: the sample is clean, so its
+# types read 0 diagnostics with no file left unchecked, and a copy with a type error planted has that error reported
+# where it is. A run whose compiler never starts reports that as one diagnostic over one file and exits 1, as a run with
+# findings does, so a count of files alone can't tell them apart. `--lint` must cover a file in lint. An x64 package on Apple silicon runs under Rosetta, so a cohere-swift built for the
 # wrong Mac is executed, not only inspected. It can only lint there: the types phase loads the
 # toolchain's libclang, and Xcode on Apple silicon ships it for arm64 only.
 set -euo pipefail
@@ -68,9 +70,22 @@ for run in "$@"; do
         echo "$platform $flag: the lint phase covered no file"
         exit 1
     fi
-    if [ "$flag" = --no-fix ] && ! grep -Eq '^types: [0-9]+ diagnostics over [1-9][0-9]* files' "$gate/$platform.log"; then
-        echo "$platform $flag: the types phase covered no file"
-        exit 1
+    if [ "$flag" = --no-fix ]; then
+        if ! grep -Eq '^types: 0 diagnostics over [1-9][0-9]* files' "$gate/$platform.log" ||
+            grep -Fq "did not check everything" "$gate/$platform.log"; then
+            echo "$platform $flag: the types phase did not compile the sample, which is clean"
+            exit 1
+        fi
+        cp -R "$gate/Sample" "$gate/Broken-$platform"
+        printf 'public let broken: Int = "text"\n' > "$gate/Broken-$platform/Sources/Sample/Broken.swift"
+        ${launch[@]+"${launch[@]}"} "$gate/cohere-$platform/bin/cohere" "$flag" --verbose \
+            --directory "$gate/Broken-$platform" > "$gate/$platform-broken.log" 2>&1 || true
+        if ! grep -Eq "Broken\.swift:1:[0-9]+ - .*cannot convert value of type 'String'" "$gate/$platform-broken.log"; then
+            cat "$gate/$platform-broken.log"
+            echo "$platform $flag: the compiler did not report the type error planted in Broken.swift"
+            exit 1
+        fi
+        echo "$platform $flag: the compiler ran, and reported the planted type error"
     fi
     echo "$platform $flag: checked the sample with no checkout readable"
 done
