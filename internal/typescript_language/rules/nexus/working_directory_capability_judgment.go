@@ -51,5 +51,7 @@ func (judgment *workingDirectoryCapabilityJudgment) report(
 		message:     reach.message,
 		replaced:    replaced,
 		replacement: reach.replacement,
+		called:      reach.called,
+		texts:       workingDirectoryReplacementTexts,
 	})
 }

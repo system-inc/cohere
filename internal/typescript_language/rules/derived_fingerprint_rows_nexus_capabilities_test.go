@@ -216,6 +216,20 @@ var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities
 			"  toMillisecondsSinceUnixEpoch(): number }\n"),
 	},
 	{
+		// The judged file's own Clock leaves the finding with no rewrite, so the file is cached.
+		rule: "nexus/correctness-require-clock",
+		data: "whether the StopWatch module exports it",
+		files: map[string]string{
+			"types/globals.d.ts": "declare const performance: { now(): number };\n",
+			"libraries/nexus/source/time/Clock.ts": "export declare const Clock: " +
+				"{ monotonicDuration(): { toMilliseconds(): number } };\n",
+			"libraries/nexus/source/time/StopWatch.ts": "export {};\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "const Clock = 1;\nexport const begun = [performance.now(), Clock];\n",
+		edit:   writing("libraries/nexus/source/time/StopWatch.ts", "export class StopWatch {}\n"),
+	},
+	{
 		rule: "nexus/correctness-require-random",
 		data: "the file Random is re-exported from",
 		files: map[string]string{

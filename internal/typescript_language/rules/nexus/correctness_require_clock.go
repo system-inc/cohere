@@ -35,6 +35,23 @@ const (
 // clockMessageInstant is the way the message for `new Date()` is said where the clock answers an instant alone.
 const clockMessageInstant = "instant"
 
+// clockStopWatchModule is the module nexus's StopWatch lives in, as every file imports it, and clockStopWatchName the
+// class it exports, which measures how long work takes on the clock in effect.
+const (
+	clockStopWatchModule = "@nexus/source/time/StopWatch"
+	clockStopWatchName   = "StopWatch"
+)
+
+// The ways the message for `performance.now()` is said where the clock answers it with a reading nexus keeps for its
+// own timing: sending the reader to StopWatch where the program has it, and naming no such class where it doesn't.
+const (
+	clockMessageStopWatch = "stopWatch"
+	clockMessageReserved  = "reserved"
+)
+
+// clockReservedReading is the message of the rewrite suggested to such a reading.
+var clockReservedReading = policy.MessageOf("nexus/correctness-require-clock", "reservedReading")
+
 // clockRead is one way code reads the machine's clock, as the rule reports it: its message, whose wording lives in
 // `policy/messages/typescript/correctness-require-clock.json`, and each way a nexus's Clock answers it, the first the
 // program's Clock has being the one written.
@@ -50,10 +67,7 @@ func newClockMessage(id string, members []string, otherWays ...string) capabilit
 
 // clockReplacementTexts are the messages of a rewrite the rule suggests, since the reading it writes isn't shown to
 // have the type of the read it replaces.
-var clockReplacementTexts = replacementTexts{
-	changesType:   policy.MessageOf("nexus/correctness-require-clock", "typeChange"),
-	hasUnreadType: policy.MessageOf("nexus/correctness-require-clock", "unreadType"),
-}
+var clockReplacementTexts = newReplacementTexts("nexus/correctness-require-clock")
 
 // The reads the clock answers. A Clock that answers the time more than one way is asked by the name that stays, then by
 // the ones it is leaving. A `new Date()` is answered with a Date wherever there is one, and only then with the instant.
@@ -76,9 +90,9 @@ var (
 		},
 	}
 	clockPerformanceNow = clockRead{
-		message: newClockMessage("performanceNow", nil),
+		message: newClockMessage("performanceNow", nil, clockMessageStopWatch, clockMessageReserved),
 		answers: []clockAnswer{
-			{member: clockCapabilityMonotonicDuration, answerMember: clockDurationToMilliseconds},
+			{member: clockCapabilityMonotonicDuration, answerMember: clockDurationToMilliseconds, isReserved: true},
 			{member: clockCapabilityElapsed, answerMember: clockDurationToMilliseconds},
 			{member: clockCapabilityElapsed, answerMember: clockDurationTotal, arguments: "'Millisecond'"},
 			{member: "elapsedInMilliseconds"},
@@ -113,7 +127,7 @@ var (
 //
 //	invalid: const startedAt = Date.now();         fix: Clock.instant().toMillisecondsSinceUnixEpoch()
 //	invalid: const today = new Date();             suggestion: Clock.instant()
-//	invalid: const begun = performance.now();      fix: Clock.monotonicDuration().toMilliseconds()
+//	invalid: const begun = performance.now();      suggestion: Clock.monotonicDuration().toMilliseconds()
 //	invalid: setTimeout(retry, 1000);              no fix
 //	invalid: setInterval(poll, 1000);              no fix
 //	valid:   const startedAt = Clock.instant();
@@ -149,6 +163,12 @@ var (
 // else the same edit is a suggestion for a person to choose, and its message names the type before and after: a Date
 // that becomes an instant, and a reading typed `any`, which proves nothing.
 //
+// `Clock.monotonicDuration()` is never written on its own, whatever its type. Nexus keeps it for StopWatch, Deadline
+// and the clocks, since one reading alone means nothing: how long work took is the difference of two. So the rewrite
+// is a suggestion, and the message sends the reader to StopWatch first, named only where a file of the program is
+// `@nexus/source/time/StopWatch` and exports it. The older `Clock.elapsed()` and `Clock.elapsedInMilliseconds()` are
+// for any caller, so those rewrites are fixes.
+//
 // The fix writes the import of `Clock` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import. A file that imports `Clock` type-only, `import type { Clock }` or
 // `import { type Clock }`, can't call it, so the fix makes that import a value import instead
@@ -175,8 +195,8 @@ var (
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/time/Clock` to a file in the program that
 // exports `Clock` as a value, read through the checker by name, whatever its members are. A project whose Clock exports
 // plain functions alone has no capability to be told of. Where `Clock` has no way to answer a read, the finding stays,
-// names no member and has no fix, so no project is told to call what its nexus doesn't have. Those files, and
-// everything they import, are the rule's program fingerprint.
+// names no member and has no fix, so no project is told to call what its nexus doesn't have. Those files, StopWatch's,
+// and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -186,7 +206,9 @@ var (
 // folder, where the environments that hand every run the real clock are built. An adapter is told by what the file
 // exports, read through the checker (adapter_interface.IsNexusAdapterFile), never by its name: a nexus file named
 // `FooAdapter.ts` that fills no adapter interface is judged, and `ClockNative.ts` exporting a class that implements
-// ClockAdapterInterface is not.
+// ClockAdapterInterface is not. An adapter's own test, one named for the adapter it imports,
+// `ClockNativeAdapter.Test.ts`, is left alone too, since it holds the adapter against the platform call it wraps
+// (adapter_interface.IsNexusAdapterTestFile).
 var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-clock",
 
@@ -194,8 +216,10 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its import closure is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// capability is a read of that other file, so its import closure is the program fingerprint. Whether a reading's
+	// type holds `any` stops at the types the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: clockCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
@@ -215,6 +239,12 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 				clockCapabilityModule,
 				clockCapabilityName,
 			),
+			stopWatch: newCapabilityJudgment(
+				ruleContext,
+				ruleContext.Program,
+				clockStopWatchModule,
+				clockStopWatchName,
+			),
 		}
 		return rule.Listeners{
 			ast.KindCallExpression: judgment.checkCall,
@@ -223,8 +253,8 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// clockCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything
-// those files import.
+// clockCapabilityFingerprint is the rule's program fingerprint: each file Clock's and StopWatch's modules map to, and
+// everything those files import.
 func clockCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, []string{clockCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program, []string{clockCapabilityModule, clockStopWatchModule})
 }

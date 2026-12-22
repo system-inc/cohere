@@ -46,12 +46,15 @@ func (message capabilityMessage) render(way string, module string, values map[st
 }
 
 // capabilityFinding is what a capability rule says of one reach: its message, what that says beside the module either
-// way, what it says only where it names its members, and the fix, replaced rewritten as replacement, where replaced is
-// nil for a finding with none.
+// way, what it says only where it names its members, and the rewrite, replaced rewritten as replacement, where replaced
+// is nil for a finding with none. called is the member that rewrite calls, whose return type decides whether it is a
+// fix, and texts what it says as a suggestion where it isn't.
 type capabilityFinding struct {
 	message      capabilityMessage
 	values       map[string]string
 	memberValues map[string]string
 	replaced     *ast.Node
 	replacement  string
+	called       string
+	texts        replacementTexts
 }

@@ -26,12 +26,17 @@ const (
 )
 
 // workingDirectoryReach is one way code reaches the machine's working directory, as the rule reports it: its
-// message, whose wording lives in `policy/messages/typescript/correctness-require-working-directory.json`, and the
-// text that replaces what the fix rewrites.
+// message, whose wording lives in `policy/messages/typescript/correctness-require-working-directory.json`, the text
+// that replaces what the fix rewrites, and the member that text calls.
 type workingDirectoryReach struct {
 	message     capabilityMessage
 	replacement string
+	called      string
 }
+
+// workingDirectoryReplacementTexts are the messages of a rewrite the rule suggests, since the call it writes isn't
+// shown to have the type of the call it replaces.
+var workingDirectoryReplacementTexts = newReplacementTexts("nexus/correctness-require-working-directory")
 
 // The reaches the rule reports. A read is rewritten whole; a change has its callee rewritten, so its arguments stay
 // as written.
@@ -40,11 +45,13 @@ var (
 		message: newCapabilityMessage("nexus/correctness-require-working-directory", "workingDirectory",
 			[]string{workingDirectoryCapabilityDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityDirectory + "()",
+		called:      workingDirectoryCapabilityDirectory,
 	}
 	workingDirectoryChange = workingDirectoryReach{
 		message: newCapabilityMessage("nexus/correctness-require-working-directory", "changeWorkingDirectory",
 			[]string{workingDirectoryCapabilityChangeDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityChangeDirectory,
+		called:      workingDirectoryCapabilityChangeDirectory,
 	}
 )
 
@@ -75,7 +82,8 @@ var (
 // `process.cwd()` becomes `Process.workingDirectory()`, and `process.chdir` becomes `Process.changeWorkingDirectory`,
 // its callee alone rewritten so the directory it is given, and anything written among its arguments, stays as written.
 // Each reaches the process in effect, which is the machine's own outside every run, so the code does what it did until
-// a run hands in another process.
+// a run hands in another process. Each is a fix only where the checker proves the call's type stays, and otherwise the
+// same edit is a suggestion that names both types (reportReplacement).
 //
 // The fix writes the import of `Process` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
@@ -113,8 +121,10 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// capability is a read of that other file, so its import closure is the program fingerprint. Whether the file is
-	// one next.config loads is where next.config's imports resolve, this file's own when it is next.config.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// one next.config loads is where next.config's imports resolve, this file's own when it is next.config. Whether a
+	// call's type holds `any` stops at the types the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: workingDirectoryCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.

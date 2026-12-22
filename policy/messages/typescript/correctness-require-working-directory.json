@@ -16,6 +16,12 @@
         "changeWorkingDirectory": {
             "text": "`process.chdir` moves the machine's own process, so a test or a simulation that hands this work a process of its own is never moved, and every other test sharing the machine's process is moved instead. <<changeWorkingDirectoryInstead>>"
         },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
+        },
         "workingDirectory": {
             "text": "`process.cwd()` reads the machine's own working directory, so a test or a simulation that hands this work a process standing in a directory of its own is ignored here, and a relative path resolves against wherever the machine was started. <<workingDirectoryInstead>>"
         }

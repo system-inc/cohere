@@ -22,12 +22,16 @@ const (
 )
 
 // randomDraw is one way code draws from the machine's random, as the rule reports it: its message, whose wording lives
-// in `policy/messages/typescript/correctness-require-random.json`, and the call that replaces it, empty where there is
-// none.
+// in `policy/messages/typescript/correctness-require-random.json`, and the member whose call replaces it, empty where
+// there is none.
 type randomDraw struct {
-	message     capabilityMessage
-	replacement string
+	message capabilityMessage
+	called  string
 }
+
+// randomReplacementTexts are the messages of a rewrite the rule suggests, since the draw it writes isn't shown to have
+// the type of the draw it replaces.
+var randomReplacementTexts = newReplacementTexts("nexus/correctness-require-random")
 
 // The draws the rule reports. `crypto.getRandomValues(...)` has no fix: which of the draws `Random` offers fits the
 // array it fills is the caller's judgment.
@@ -35,12 +39,12 @@ var (
 	randomMathRandom = randomDraw{
 		message: newCapabilityMessage("nexus/correctness-require-random", "mathRandom",
 			[]string{randomCapabilityFraction}),
-		replacement: randomCapabilityName + "." + randomCapabilityFraction + "()",
+		called: randomCapabilityFraction,
 	}
 	randomCryptoRandomUuid = randomDraw{
 		message: newCapabilityMessage("nexus/correctness-require-random", "randomUuid",
 			[]string{randomCapabilityUuid}),
-		replacement: randomCapabilityName + "." + randomCapabilityUuid + "()",
+		called: randomCapabilityUuid,
 	}
 	randomGetRandomValues = randomDraw{
 		message: newCapabilityMessage("nexus/correctness-require-random", "getRandomValues",
@@ -56,7 +60,7 @@ var (
 // can't be drawn again.
 //
 //	invalid: const jitter = Math.random() * 100;            fix: Random.fraction() * 100
-//	invalid: const identifier = crypto.randomUUID();        fix: Random.uuid()
+//	invalid: const identifier = crypto.randomUUID();        suggestion: Random.uuid()
 //	invalid: crypto.getRandomValues(bytes);                 no fix
 //	valid:   const jitter = Random.fraction() * 100;
 //	valid:   const keyMaterial = Random.bytes(32, RandomNativeAdapter.fillBytes);
@@ -76,6 +80,10 @@ var (
 // `crypto.randomUUID()` becomes `Random.uuid()`, a version 4 UUID in the same lowercase form. Each draws from the
 // random in effect, which is the machine's own cryptographic source outside every run, so the code does what it did
 // until a run hands in another random.
+//
+// Each is a fix, applied with nobody reading it, only where the checker proves the draw's type stays, and otherwise the
+// same edit is a suggestion that names both types (reportReplacement). `crypto.randomUUID()` answers a type of its own,
+// a string of five parts, where `Random.uuid()` answers a `string`, so that rewrite is a suggestion.
 //
 // The fix writes the import of `Random` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
@@ -110,8 +118,10 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its import closure is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// capability is a read of that other file, so its import closure is the program fingerprint. Whether a draw's type
+	// holds `any` stops at the types the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: randomCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.

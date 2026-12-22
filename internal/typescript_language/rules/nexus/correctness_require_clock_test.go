@@ -941,7 +941,13 @@ type clockSpelling struct {
 	// becomes is what a read's type turns into by the finding's id, written `before` to `after`, for each read whose
 	// rewrite is a suggestion since the answer has another type.
 	becomes map[string][2]string
+	// isReserved is whether performanceNow is a reading nexus keeps for its own timing, so its rewrite is a suggestion
+	// though the type stays.
+	isReserved bool
 }
+
+// clockStopWatchFile is where the fixture's `paths` map `@nexus/source/time/StopWatch`.
+const clockStopWatchFile = "libraries/nexus/source/time/StopWatch.ts"
 
 // clockSpellings are each Clock a nexus has had or may have: with only `now`, with only `instant`, with both, with
 // neither beside the millisecond readings, and with no member the rule knows for a read.
@@ -962,7 +968,7 @@ func clockSpellings() []clockSpelling {
 				clockDurationMilliseconds),
 			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.instant()",
 			performanceNow: "Clock.monotonicDuration().toMilliseconds()",
-			becomes:        map[string][2]string{"newDate": {"Date", "HeldInstant"}}},
+			becomes:        map[string][2]string{"newDate": {"Date", "HeldInstant"}}, isReserved: true},
 		{name: "readings of other types",
 			clock: clockAnsweringFixture(clockReadsInstant+"    readonly nowAsDate: () => any;\n"+
 				"    readonly elapsedInMilliseconds: () => bigint;\n",
@@ -976,7 +982,7 @@ func clockSpellings() []clockSpelling {
 				clockReadsMonotonicDuration+clockReadsMilliseconds+"    readonly nowAsDate: () => Date;\n",
 				clockInstantMilliseconds+clockInstantDate, clockDurationMilliseconds+clockDurationUnits),
 			dateNow: "Clock.instant().toMillisecondsSinceUnixEpoch()", newDate: "Clock.instant().toDate()",
-			performanceNow: "Clock.monotonicDuration().toMilliseconds()"},
+			performanceNow: "Clock.monotonicDuration().toMilliseconds()", isReserved: true},
 		{name: "a now that answers a number, beside the millisecond readings",
 			clock: clockAnsweringFixture("    readonly now: () => number;\n    readonly nowAsDate: () => Date;\n"+
 				clockReadsMilliseconds, "", ""),
@@ -1023,13 +1029,19 @@ func TestCorrectnessRequireClockAsksTheClockAProgramHas(test *testing.T) {
 					test.Fatalf("the message %q doesn't name %q", finding.Message.Description, readCase.answer)
 				}
 				fixed := clockImport + "export const read = " + readCase.answer + ";\n"
-				if types, isSuggested := spelling.becomes[readCase.wantId]; isSuggested {
+				types, isRetyped := spelling.becomes[readCase.wantId]
+				isReserved := spelling.isReserved && readCase.wantId == "performanceNow"
+				if isRetyped || isReserved {
 					if len(finding.Fixes) != 0 || len(finding.Suggestions) != 1 {
 						test.Fatalf("want one suggestion and no fix, got %d and %d", len(finding.Suggestions),
 							len(finding.Fixes))
 					}
 					wantMessage := "Write `" + readCase.answer + "` here. The value becomes `" + types[1] +
 						"` where it was `" + types[0] + "`, so what reads it must change too."
+					if isReserved {
+						wantMessage = "Write `" + readCase.answer + "` here, where a single reading is what the " +
+							"code needs. One reading means nothing alone: how long work took is the difference of two."
+					}
 					if finding.Suggestions[0].Message.Description != wantMessage {
 						test.Fatalf("the suggestion says %q, want %q", finding.Suggestions[0].Message.Description,
 							wantMessage)
@@ -1046,6 +1058,54 @@ func TestCorrectnessRequireClockAsksTheClockAProgramHas(test *testing.T) {
 				expectFixedProgramTypeChecks(test, files, clockSubject, fixed)
 			})
 		}
+	}
+}
+
+// TestCorrectnessRequireClockSendsAMeasureToStopWatch: where the clock answers `performance.now()` with a reading
+// nexus keeps for its own timing, the fix pass leaves the file alone, and the message names StopWatch and its module
+// only where the program's StopWatch module exports it. An older Clock, whose reading any caller may take, is still
+// fixed, with StopWatch beside it or not, and its message names no StopWatch.
+func TestCorrectnessRequireClockSendsAMeasureToStopWatch(test *testing.T) {
+	test.Parallel()
+	source := "export const begun = performance.now();\n"
+	reserved := clockAnsweringFixture(clockReadsMonotonicDuration, "", clockDurationMilliseconds)
+	exported := "export class StopWatch {}\n"
+	for _, row := range []struct {
+		name             string
+		clock            string
+		stopWatch        string
+		isStopWatchNamed bool
+		fixed            string
+	}{
+		{"with StopWatch", reserved, exported, true, ""},
+		{"with no StopWatch module", reserved, "", false, ""},
+		{"with a StopWatch module that exports none", reserved, "export const lap = 0;\n", false, ""},
+		{"with StopWatch as a type alone", reserved, "export interface StopWatch {}\n", false, ""},
+		{"an older Clock with StopWatch", clockCapabilityFixture, exported, false, "Clock.elapsedInMilliseconds()"},
+		{"an older Clock with none", clockCapabilityFixture, "", false, "Clock.elapsedInMilliseconds()"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			others := map[string]string{clockCapabilityFile: row.clock}
+			if row.stopWatch != "" {
+				others[clockStopWatchFile] = row.stopWatch
+			}
+			files := clockFiles(clockSubject, source, others)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
+			rule_testing.ExpectFindings(test, result, "performanceNow")
+			description := result.Diagnostics[0].Message.Description
+			if named := strings.Contains(description, "`StopWatch` from '@nexus/source/time/StopWatch'"); named !=
+				row.isStopWatchNamed || strings.Contains(description, "StopWatch") != row.isStopWatchNamed {
+				test.Fatalf("want StopWatch named %t, got %q", row.isStopWatchNamed, description)
+			}
+			want := source
+			if row.fixed != "" {
+				want = clockImport + "export const begun = " + row.fixed + ";\n"
+			}
+			if fixed := fixedThroughTheFixPass(test, CorrectnessRequireClock, files, clockSubject); fixed != want {
+				test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
+			}
+		})
 	}
 }
 

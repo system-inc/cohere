@@ -48,6 +48,8 @@ func isAdapterOrEnvironmentFile(ruleContext rule.Context, fromRoot string) bool 
 // first read of a name the capability stands in for, since most files have none.
 type capabilityJudgment struct {
 	ruleContext rule.Context
+	// program is the rule's own, asked whether a type is the default library's.
+	program rule.Program
 	// module is the capability's module, as every file imports it, and name the object it exports the capability as.
 	module string
 	name   string
@@ -68,7 +70,7 @@ type capabilityJudgment struct {
 
 // newCapabilityJudgment is a file's judgment for the capability module exports as name, judged wherever it does.
 // program is the rule's own, handed in by name so each rule declares what this reads of it: its `paths`, a compiler
-// option, and the files the module's name maps to.
+// option, the files the module's name maps to, and, for a rewrite, which types the default library declares.
 func newCapabilityJudgment(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -78,6 +80,7 @@ func newCapabilityJudgment(
 	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)
 	return &capabilityJudgment{
 		ruleContext:   ruleContext,
+		program:       program,
 		module:        module,
 		name:          name,
 		modulePaths:   modulePaths,
@@ -158,7 +161,9 @@ func (judgment *capabilityJudgment) memberSignatures(member string) []*checker.S
 }
 
 // report reports a finding on node, worded with the members its message names where the program's capability has every
-// one, and otherwise naming none, with no fix, so no fix calls a member the capability lacks.
+// one, and otherwise naming none, with no fix, so no fix calls a member the capability lacks. The rewrite is a fix
+// where the checker proves the value's type stays or the reach is an assignment nothing reads the value of, and a
+// suggestion everywhere else (reportReplacement).
 func (judgment *capabilityJudgment) report(node *ast.Node, finding capabilityFinding) {
 	if !judgment.hasMembers(finding.message.members...) {
 		if finding.replaced != nil {
@@ -181,7 +186,20 @@ func (judgment *capabilityJudgment) report(node *ast.Node, finding capabilityFin
 		judgment.ruleContext.ReportNode(node, message)
 		return
 	}
-	judgment.ruleContext.ReportNodeWithFixes(node, message, fix)
+	if isAssignmentStatement(node) {
+		judgment.ruleContext.ReportNodeWithFixes(node, message, fix)
+		return
+	}
+	reportReplacement(judgment.ruleContext, judgment.program, node, message, fix, judgment.name+"."+finding.called,
+		memberReturnTypes(judgment.ruleContext.TypeChecker, judgment.capabilityType, finding.called), finding.texts)
+}
+
+// isAssignmentStatement says whether a node is an assignment written as a statement, `process.env.MODE = 'quiet';`. Its
+// value is the one assigned, which nothing reads, so the setter that stands in for it needs no such type. A call
+// written as a statement is no such case: one that answers a promise in place of nothing would no longer be waited for.
+func isAssignmentStatement(node *ast.Node) bool {
+	return node.Kind == ast.KindBinaryExpression &&
+		ast.WalkUpParenthesizedExpressions(node.Parent).Kind == ast.KindExpressionStatement
 }
 
 // moduleFilesExport says whether one of a module's files exports name as a value whose type has every one of members,

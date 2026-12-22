@@ -11,6 +11,12 @@
     "messages": {
         "log": {
             "text": "`{{console}}` writes to the machine's own console, so a test or a simulation that hands this work a log of its own never sees the line, and the line reaches a reader with no level to keep it apart. A level kept apart is how a Worker's tail reads an error as an error and a warning as a warning. <<logInstead>>"
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         }
     }
 }

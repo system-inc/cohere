@@ -21,5 +21,6 @@
         "source": "export const epoch = new Date(0);\n"
     },
     "assertedMessageIds": ["dateNow", "interval", "newDate", "performanceNow", "timeout"],
-    "assertsFix": true
+    "assertsFix": true,
+    "assertsSuggestion": true
 }

@@ -37,6 +37,10 @@ func newEnvironmentVariableMessage(id string, member string) capabilityMessage {
 	return newCapabilityMessage("nexus/correctness-require-environment-variable", id, []string{member})
 }
 
+// environmentVariableReplacementTexts are the messages of a rewrite the rule suggests, since the call it writes isn't
+// shown to have the type of the reach it replaces.
+var environmentVariableReplacementTexts = newReplacementTexts("nexus/correctness-require-environment-variable")
+
 // The reaches the rule reports, each its message. A read of one variable, a read of all of them, and an assignment of
 // one written as a statement are fixed; a variable read more than once in one scope, a delete and a write of the whole
 // object are not.
@@ -115,6 +119,12 @@ var (
 // `EnvironmentVariables.set('NAME', value);`. Each reaches the variables in effect, which are the machine's own outside
 // every run in Node, so the code does what it did until a run hands in others.
 //
+// A read's rewrite is a fix, applied with nobody reading it, only where the checker proves its type stays, and
+// otherwise the same edit is a suggestion that names both types (reportReplacement). A Next program's `process.env`
+// always has `NODE_ENV`, which `EnvironmentVariables.all()` doesn't promise, so the object read whole is a suggestion
+// there. So is a variable read after it was assigned, which TypeScript has narrowed to the assigned value's type. An
+// assignment written as a statement has a value nothing reads, so its rewrite is a fix.
+//
 // The fix writes the import of `EnvironmentVariables` when the file has none (namedImportEdit), joined with the
 // replacement into one fix so a call never lands without its import, as nexus/correctness-require-clock writes its own.
 // It offers no fix where `EnvironmentVariables` already means something else at the use, where a comment sits inside
@@ -170,8 +180,10 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// capability is a read of that other file, so its import closure is the program fingerprint, with whether any file
 	// imports `next`, which decides the Next names. Whether the file is one next.config loads is where next.config's
-	// imports resolve, this file's own when it is next.config.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// imports resolve, this file's own when it is next.config. Whether a reach's type holds `any` stops at the types
+	// the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.

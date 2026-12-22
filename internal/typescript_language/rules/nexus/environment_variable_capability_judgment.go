@@ -438,5 +438,12 @@ func (judgment *environmentVariableCapabilityJudgment) report(
 	replaced *ast.Node,
 	replacement string,
 ) {
-	judgment.capability.report(node, capabilityFinding{message: reach, replaced: replaced, replacement: replacement})
+	judgment.capability.report(node, capabilityFinding{
+		message:     reach,
+		replaced:    replaced,
+		replacement: replacement,
+		// Each reach's message names one member, the one its rewrite calls (newEnvironmentVariableMessage).
+		called: reach.members[0],
+		texts:  environmentVariableReplacementTexts,
+	})
 }
