@@ -6,7 +6,7 @@ import (
 )
 
 // IsReactPragmaBinding recognizes the existing React pragma import/initializer forms, without following aliases. It
-// may read a declaration in another file: a shape holds every node of its file (program.SignatureEntry), so a rule
+// may read a declaration in another file: a shape holds every node of its file (program.FileShape), so a rule
 // keyed on shapes runs again when one changes, and nothing here reads a file's comments or raw text.
 //
 // The identifier must belong to home. Only a bool leaves here, and each symbol's answer is kept for the file.

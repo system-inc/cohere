@@ -50,7 +50,7 @@ func TestARuleQuestionThatRaisesAnErrorNeverReachesTheTypeVerdict(test *testing.
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
 		}
-		graph.Shapes, _ = graph.Signatures(backgroundContext, program.RecordedRealSignatures(graph))
+		graph.Shapes, _ = graph.FileShapes(nil)
 		return graph
 	}
 	// The reader first, so its question reaches the target before the target's own walk on the one checker.

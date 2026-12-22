@@ -39,7 +39,7 @@ func TestPragmaBindingRejectsWrongFileIdentifier(test *testing.T) {
 }
 
 // A declaration takes its binding from React by what it is written as, wherever it sits: at a module's top level, in a
-// block, or in a function's body, which another file's shape holds as it holds the rest (program.SignatureEntry).
+// block, or in a function's body, which another file's shape holds as it holds the rest (program.FileShape).
 func TestADeclarationInitializedFromReactIsItsPragmaWhereverItSits(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {

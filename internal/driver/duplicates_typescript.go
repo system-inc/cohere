@@ -239,7 +239,7 @@ func hashFileRecovering(
 // fingerprint when the run computed shapes, as one with types does, and its type fingerprint otherwise.
 func duplicatesFingerprints(graph *program.Graph) map[tspath.PathKey][sha256.Size]byte {
 	if graph.Shapes != nil {
-		return graph.SignatureFingerprints(graph.Shapes)
+		return graph.ShapeFingerprints(graph.Shapes)
 	}
 	return graph.TypeFingerprints()
 }

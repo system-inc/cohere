@@ -5,10 +5,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 )
 
 // syntaxOf parses text as lib.ts in a fresh project and returns its syntax hash.
 func syntaxOf(test *testing.T, text string) string {
+	test.Helper()
+	return syntaxVersion(parsedLibrary(test, text))
+}
+
+// parsedLibrary is text parsed as lib.ts in a fresh project.
+func parsedLibrary(test *testing.T, text string) *ast.SourceFile {
 	test.Helper()
 	root := test.TempDir()
 	configuration := `{"compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler", "strict": true, "noEmit": true}}`
@@ -31,11 +39,11 @@ func syntaxOf(test *testing.T, text string) string {
 	}
 	for _, sourceFile := range graph.ProjectFiles() {
 		if filepath.Base(sourceFile.FileName().AsString()) == "lib.ts" {
-			return syntaxVersion(sourceFile)
+			return sourceFile
 		}
 	}
 	test.Fatal("lib.ts is not in the program")
-	return ""
+	return nil
 }
 
 // The syntax half of a shape leaves out what no rule can read off an imported declaration without reading
@@ -52,6 +60,7 @@ func TestTheSyntaxShapeIgnoresPlainCommentsAndKeepsWhatCanBeRead(test *testing.T
 		"a block comment appended":     base + "/* note */\n",
 		"a comment between exports":    "/** The value. */\nexport function value(a: string): string {\n  return a;\n}\n// between\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
 		"a comment inside a parameter": "/** The value. */\nexport function value(a: /* the input */ string): string {\n  return a;\n}\nexport const pattern = /a\\/\\/b/;\nexport const url = \"http://x\";\n",
+		"a comment that cites a task":  base + "// see (#qbqfw0w)\n",
 		"a comment inside a body":      strings.Replace(base, "return a;", "/* a note */ return a;", 1),
 		"blank lines and indentation":  "\n\n/** The value. */\nexport function value(a: string):  string {\n  return a;\n}\n\nexport const pattern = /a\\/\\/b/;\n  export const url = \"http://x\";\n",
 	}
@@ -104,5 +113,24 @@ func TestTheSyntaxShapeHoldsWhichSideOfADocCommentALineBreakIsOn(test *testing.T
 			test.Errorf("a line break %s the comment has the shape of one %s it", name, other)
 		}
 		seen[syntax] = name
+	}
+}
+
+// A file that holds another's reduced text has the same one, so putting it in the other's place is an edit no shape
+// sees.
+func TestAFilesSyntaxTextIsItsOwnSyntaxText(test *testing.T) {
+	test.Parallel()
+	for name, text := range map[string]string{
+		"comments of every kind": "#!/usr/bin/env node\n// plain\n/* @jsx h */ /** Doc. */ export const a = 1; // tail\n\n" +
+			"/// <reference lib=\"dom\" />\nexport function f(/* in */ b: string /* after */) {\n  // body @tag\n" +
+			"  return /* here\n */ b; // last\n  // before the brace\n}\n// end",
+		"text that looks like comments": "export const url = \"http://x\"; export const pattern = /a\\/\\/b/g;\n" +
+			"export const words = `one ${ /* in */ url } // two /* three */`;\n",
+		"nothing but a comment": "// alone\n",
+	} {
+		reduced := SyntaxText(parsedLibrary(test, text))
+		if again := SyntaxText(parsedLibrary(test, reduced)); again != reduced {
+			test.Errorf("%s: reduced once\n%q\nand again\n%q", name, reduced, again)
+		}
 	}
 }

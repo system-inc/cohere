@@ -81,8 +81,8 @@ func spreadWalk(
 	configuration *settings.Configuration,
 	key [sha256.Size]byte,
 	previous *program.LintCache,
-	previousShapes map[string]program.SignatureEntry,
-) (program.Result, *program.LintCache, map[string]program.SignatureEntry) {
+	previousShapes map[string]program.FileShape,
+) (program.Result, *program.LintCache, map[string]program.FileShape) {
 	test.Helper()
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
@@ -95,11 +95,7 @@ func spreadWalk(
 	for _, registered := range registry.All() {
 		graph.RegisteredRuleNames = append(graph.RegisteredRuleNames, registered.Name)
 	}
-	baselineShapes := previousShapes
-	if baselineShapes == nil {
-		baselineShapes = program.RecordedRealSignatures(graph)
-	}
-	shapes, _ := graph.Signatures(context.Background(), baselineShapes)
+	shapes, _ := graph.FileShapes(previousShapes)
 	graph.Shapes = shapes
 	reuse := program.NewFindingsReuse(key, previous, program.PathAnchor{})
 	graph.FindingsReuse = reuse

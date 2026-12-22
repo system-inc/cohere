@@ -3,7 +3,6 @@ package driver
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -241,7 +240,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 	// The root resolved, and the files below it from it, so a run through another spelling of the same
 	// directory has the same key (#547dhjz).
 	anchor := program.NewPathAnchor(location.Root)
-	walkSections := program.CacheTableSections{Findings: true, Signatures: true, Types: true}
+	walkSections := program.CacheTableSections{Findings: true, Shapes: true, Types: true}
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
 		"tsconfig="+anchor.Stable(location.ConfigurationFileName),
@@ -352,10 +351,10 @@ func beginRunCacheSession(
 		return nil, runCacheReplay{replayed: true, exitCode: replayRunCache(invocation, stored, anchor)}
 	}
 	var sectionsError error
-	if sections.Findings || sections.Signatures || sections.Types {
+	if sections.Findings || sections.Shapes || sections.Types {
 		var reused *program.CacheTable
 		reused, sectionsError = program.ReadCacheTable(directory, identity, sections, anchor)
-		table.Findings, table.Signatures, table.Types = reused.Findings, reused.Signatures, reused.Types
+		table.Findings, table.Shapes, table.Types = reused.Findings, reused.Shapes, reused.Types
 	}
 	release()
 	for _, readError := range []error{readCacheTableError, sectionsError} {
@@ -1073,13 +1072,10 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		// does. The table's lock is taken first and held until the table is in place, so a run the caller
 		// starts next waits for this write rather than reading around it. See table_lock.go.
 		release := holdTableLock(session.directory)
-		answered := sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
+		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
 		var recorded *program.RunCache
 		if session.declared && session.declined == "" {
 			recorded = session.record(exitCode)
-		}
-		if answered && session.caches != nil {
-			graduateSignatures(invocation, session.directory, session.caches.shapesGraph, session.caches.shapes)
 		}
 		session.write(recorded)
 		release()
@@ -1087,9 +1083,7 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		// A run nothing records still leaves the types section for the next, after its caller has the answer.
 		invocation.pendingTypes = nil
 		release := holdTableLock(record.directory)
-		if sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode))) {
-			record.computedShapes += graduateSignatures(invocation, record.directory, record.shapesGraph, record.shapes)
-		}
+		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
 		record.write(invocation)
 		release()
 	}
@@ -1105,43 +1099,6 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		release()
 	}
 	invocation.runtimeCaches = nil
-}
-
-// signatureGraduationBudget is how long a run spends giving content-keyed shapes real signatures after its
-// verdict is out. The table's lock is held throughout, so a run started at once waits this long at most.
-var signatureGraduationBudget = time.Second
-
-// graduateSignatures gives the shapes still keyed on content real declaration signatures, for at most
-// signatureGraduationBudget, and returns how many entries changed, the abandoned one included (#9knyr86).
-//
-// Only after the verdict reached the dispatcher, which is what lets the emit's cost go unseen: a run nobody
-// answered early is still a caller's wait. A project with no build info used to keep every shape keyed on
-// content, so a comment in one file re-ran its importers' shape-keyed rules and re-checked their types; on ahra,
-// 3,974 of 3,976 files, and an edit run's types phase of about 250ms against about 50ms once they graduate.
-func graduateSignatures(
-	invocation *cohereInvocation,
-	directory string,
-	graph *program.Graph,
-	shapes map[string]program.SignatureEntry,
-) int {
-	if graph == nil || shapes == nil {
-		return 0
-	}
-	graduated, abandoned := graph.GraduateSignatures(
-		shapes,
-		time.Now().Add(signatureGraduationBudget),
-		signatureGraduationBudget/2,
-	)
-	if abandoned != "" {
-		cacheNote(
-			invocation,
-			directory,
-			fmt.Sprintf("%s's declaration emit ran past %s, so its shape stays keyed on content until its bytes change",
-				abandoned, signatureGraduationBudget/2),
-		)
-		return graduated + 1
-	}
-	return graduated
 }
 
 // cacheNote says something about the cache in directory: on stderr while the caller is still waiting, and to
@@ -1390,14 +1347,10 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	}
 	session.caches.findings = program.NewFindingsReuse(key, session.caches.table.Findings, session.anchor)
 
-	// Shapes cost a declaration emit for each file whose bytes changed, so they are computed only when some
-	// rule is keyed on them. They start from the table's, then from the compiler's own buildinfo, so only
-	// what changed since either is computed.
-	if anyRuleKeyedOnShapes(registry.All()) {
-		shapes, _ := graph.Signatures(context.Background(), graph.SeedSignatures(session.caches.table.Signatures))
-		graph.Shapes = shapes
-		session.caches.shapes, session.caches.shapesGraph = shapes, graph
-	}
+	// The types section is keyed on shapes, and so are some rules. They start from the table's, so only what changed
+	// since is computed.
+	graph.Shapes, _ = graph.FileShapes(session.caches.table.Shapes)
+	session.caches.shapes = graph.Shapes
 	graph.FindingsReuse = session.caches.findings
 	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
 	// miss on it rather than replay it as clean (#drbrp8c).
@@ -1420,22 +1373,22 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 // The rebuild used to leave both off. With no shapes the types section cannot replay, so a run whose fixer
 // rewrote one file full-checked the whole program, 380 to 1,270ms on ahra against 42 to 72ms replayed; with
 // no findings cache, lint walked every rule over every file. Shapes are keyed per file on its bytes
-// (Graph.Signatures), so seeding from the replaced graph's recomputes exactly the rewritten files, and the
+// (Graph.FileShapes), so starting from the replaced graph's recomputes exactly the rewritten files, and the
 // findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
 //
 // Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
 //
-// Mutates: caches the slot's shapes are the rebuilt graph's, so the verdict graduates the ones it describes
+// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
 	if replaced.Shapes == nil {
 		return
 	}
-	shapes, computed := rebuilt.Signatures(context.Background(), replaced.Shapes)
+	shapes, computed := rebuilt.FileShapes(replaced.Shapes)
 	rebuilt.Shapes = shapes
 	// The graph has shapes only when the slot was given them with it, so a slot is here whenever they are.
 	if caches != nil {
-		caches.shapes, caches.shapesGraph = shapes, rebuilt
+		caches.shapes = shapes
 		caches.computedShapes += computed
 	}
 }
@@ -1462,7 +1415,6 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		program.NewPathAnchor(location.Root),
 		typesKey,
 	)
-	caches.shapesGraph = graph
 	invocation.pendingTypes = caches
 }
 
@@ -1471,9 +1423,6 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 // program's table alone. Nil under `--no-cache`, and when the key or the directory can't be had, so the runtime checks
 // cold and writes nothing; either of those is noted, as a table that can't be written is, so a runtime that is cold on
 // every run says why.
-//
-// The slot keeps no shapesGraph: nothing holds a runtime's program once it is checked (checkRuntimeTypes), so its
-// shapes are never graduated, and any edit re-checks the edited file's importers in that runtime.
 //
 // Mutates: graph the runtime's program is what checks, so the shapes its types section is keyed on are set on it
 //
@@ -1527,7 +1476,7 @@ func readTypesSlot(
 	table, _ := program.ReadCacheTable(
 		directory,
 		cacheTableIdentity(invocation),
-		program.CacheTableSections{Signatures: true, Types: true, Findings: invocation.runCache != nil},
+		program.CacheTableSections{Shapes: true, Types: true, Findings: invocation.runCache != nil},
 		anchor,
 	)
 	release()
@@ -1537,22 +1486,9 @@ func readTypesSlot(
 		table:     table,
 		types:     program.NewTypeDiagnosticsReuse(table.Types, key),
 	}
-	caches.shapes, caches.computedShapes = graph.Signatures(
-		context.Background(),
-		graph.SeedSignatures(table.Signatures),
-	)
+	caches.shapes, caches.computedShapes = graph.FileShapes(table.Shapes)
 	graph.Shapes = caches.shapes
 	return caches
-}
-
-// anyRuleKeyedOnShapes reports whether any rule declares rule.TypeReachShapes.
-func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
-	for _, subject := range rules {
-		if subject.TypeReach == rule.TypeReachShapes {
-			return true
-		}
-	}
-	return false
 }
 
 // findingsCacheKey covers everything a cacheable rule's answer depends on that every file reads alike, beyond its own

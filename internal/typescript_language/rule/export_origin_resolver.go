@@ -14,7 +14,7 @@ import (
 //
 // It reads other files, and only their shapes: the module export tables the checker builds, top-level
 // import and export specifiers, `export *` statements, and the initializers of top-level consts. All of
-// that sits outside every function body, so the shape fingerprint (program.SignatureEntry) covers it, and
+// that sits outside every function body, so the shape fingerprint (program.FileShape) covers it, and
 // a rule keyed on its imports' shapes may ask this (#9bjjk4a). Two things hold that, rather than care:
 //
 //   - it hands back a string, never a node, so no caller can descend from its answer into another file;

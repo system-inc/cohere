@@ -15,8 +15,8 @@ import (
 // # Why the shape fingerprint is the right key
 //
 // A file's semantic diagnostics are a function of its own text and of the types it can see: its import
-// closure and everything global. SignatureFingerprints hashes exactly that: the file's own bytes, every
-// file in its closure by its shape (its declaration output and all its syntax but plain comments and spacing),
+// closure and everything global. ShapeFingerprints hashes exactly that: the file's own bytes, every
+// file in its closure by its shape (all its syntax but plain comments and spacing),
 // where its imports resolved, how each file is a module, the order the program loaded them in, and the global
 // component, bytes and all (installed declarations, scripts, anything that augments the global scope). The
 // compiler's own incremental builder keys an importer on the declaration output alone, which leaves out what a

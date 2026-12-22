@@ -31,7 +31,7 @@ func TestARetiredGraphRecordsNothing(test *testing.T) {
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
 		}
-		graph.Shapes, _ = graph.Signatures(backgroundContext, program.RecordedRealSignatures(graph))
+		graph.Shapes, _ = graph.FileShapes(nil)
 		return graph
 	}
 	key := sha256.Sum256([]byte("compiler options"))

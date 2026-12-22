@@ -257,10 +257,10 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	current := &CacheTable{
-		Runs:       map[string]*RunCache{"": {Key: "bare"}, "--no-fix": {Key: "no-fix"}},
-		Findings:   &LintCache{Version: lintCacheVersion, Entries: []LintCacheEntry{{Path: "/a.ts"}}},
-		Signatures: map[string]SignatureEntry{"/a.ts": {Version: "1"}},
-		Types:      &TypesSection{Version: typesSectionVersion},
+		Runs:     map[string]*RunCache{"": {Key: "bare"}, "--no-fix": {Key: "no-fix"}},
+		Findings: &LintCache{Version: lintCacheVersion, Entries: []LintCacheEntry{{Path: "/a.ts"}}},
+		Shapes:   map[string]FileShape{"/a.ts": {Version: "1"}},
+		Types:    &TypesSection{Version: typesSectionVersion},
 	}
 	if writeCacheTableError := WriteCacheTable(
 		directory,
@@ -278,22 +278,22 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 		header.Identity = other
 		return header
 	}
-	writeRaw(test, directory, cacheTableFile(cacheTableSignaturesSection),
+	writeRaw(test, directory, cacheTableFile(cacheTableShapesSection),
 		encodeRaw(
 			test,
-			otherHeader(cacheTableSignaturesSection),
-			map[string]SignatureEntry{"/a.ts": {Version: "stale"}},
+			otherHeader(cacheTableShapesSection),
+			map[string]FileShape{"/a.ts": {Version: "stale"}},
 		))
 	writeRaw(test, directory, cacheTableFile(cacheTableFormatSection),
 		encodeRaw(test, otherHeader(cacheTableFormatSection), &FormatSection{Key: "formatter"}))
 
 	table, readCacheTableError := ReadCacheTable(directory, internalTestIdentity, EveryCacheTableSection, PathAnchor{})
 	if !errors.Is(readCacheTableError, ErrorCacheTablePartlyKept) ||
-		!strings.Contains(readCacheTableError.Error(), cacheTableFile(cacheTableSignaturesSection)) {
+		!strings.Contains(readCacheTableError.Error(), cacheTableFile(cacheTableShapesSection)) {
 		test.Fatalf("the planted file was not reported as another commit's: %v", readCacheTableError)
 	}
-	if table.Signatures != nil {
-		test.Error("another commit's signatures were used")
+	if table.Shapes != nil {
+		test.Error("another commit's shapes were used")
 	}
 	if table.Formatted == nil || table.Formatted.Key != "formatter" {
 		test.Error("another commit's format record was not kept for its key to decide")
@@ -325,18 +325,20 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 	}
 }
 
-// The single file the table was before format 8 is removed on sight and never read: a table.gob of any
-// content is gone after a read, and the read reports nothing found.
-func TestTheSingleFileTableIsRemovedUnread(test *testing.T) {
+// A file the table no longer has is removed on sight and never read, whatever it holds: the single file it was before
+// format 8, and the one of declaration signatures it had until format 20.
+func TestARetiredFileOfTheTableIsRemovedUnread(test *testing.T) {
 	test.Parallel()
-	directory := test.TempDir()
-	writeRaw(test, directory, legacyCacheTableFile, []byte("whatever an older cohere wrote"))
-	_, readCacheTableError := ReadCacheTable(directory, internalTestIdentity, EveryCacheTableSection, PathAnchor{})
-	if !errors.Is(readCacheTableError, os.ErrNotExist) {
-		test.Errorf("reading a directory holding only table.gob: %v", readCacheTableError)
-	}
-	if _, statError := os.Stat(filepath.Join(directory, legacyCacheTableFile)); !errors.Is(statError, os.ErrNotExist) {
-		test.Errorf("table.gob is still there: %v", statError)
+	for _, retired := range retiredCacheTableFiles {
+		directory := test.TempDir()
+		writeRaw(test, directory, retired, []byte("whatever an older cohere wrote"))
+		_, readCacheTableError := ReadCacheTable(directory, internalTestIdentity, EveryCacheTableSection, PathAnchor{})
+		if !errors.Is(readCacheTableError, os.ErrNotExist) {
+			test.Errorf("reading a directory holding only %s: %v", retired, readCacheTableError)
+		}
+		if _, statError := os.Stat(filepath.Join(directory, retired)); !errors.Is(statError, os.ErrNotExist) {
+			test.Errorf("%s is still there: %v", retired, statError)
+		}
 	}
 }
 
@@ -364,6 +366,7 @@ var pinnedCacheTableShapes = map[int]string{
 	17: "b5dda13c3c6edad32c8ac143baee8efdd93d17b67e334e315a4d0c028db6311d",
 	18: "9850c27a78c420aef1021f468d9dc9aace03efe8237bc76c7d5aa81d22f9ce2f",
 	19: "f1eea86cf7fcb176d111b563a7467a69d09f5904c09791c815641a2b4a377be1",
+	20: "4fcbd4b113e2363c950921d899cad37769b1470fb50c29535b7adf27b3631dc7",
 }
 
 func TestCacheTableShapeIsPinnedToItsVersion(test *testing.T) {

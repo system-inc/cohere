@@ -438,7 +438,7 @@ func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) 
 	test.Helper()
 	key := sha256.Sum256([]byte("compiler options"))
 	backgroundContext := context.Background()
-	build := func(previous map[string]program.SignatureEntry) *program.Graph {
+	build := func(previous map[string]program.FileShape) *program.Graph {
 		test.Helper()
 		graph, buildError := program.Build(program.Options{
 			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
@@ -447,11 +447,7 @@ func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) 
 		if buildError != nil {
 			test.Fatalf("build: %v", buildError)
 		}
-		baseline := previous
-		if baseline == nil {
-			baseline = program.RecordedRealSignatures(graph)
-		}
-		graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
+		graph.Shapes, _ = graph.FileShapes(previous)
 		return graph
 	}
 

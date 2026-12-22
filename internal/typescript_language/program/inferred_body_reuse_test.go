@@ -284,9 +284,6 @@ func TestAShapeKeyedRuleSeesWhatAnInferredTypeCarriesOutOfABody(test *testing.T)
 			rules := []rule.Entry{rule_testing.EntryOf(test, handedOutRule())}
 			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
 			path := filepath.Join(root, names[name])
-			if shape := shapes[path]; shape.Signature == shape.Version {
-				test.Fatal("the library has no signature of its own, so its content is its key and nothing is proven")
-			}
 			edited := strings.ReplaceAll(row.library, "EDIT", row.after) + "\n"
 			if writeError := os.WriteFile(path, []byte(edited), 0o644); writeError != nil {
 				test.Fatal(writeError)

@@ -187,8 +187,8 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 		table.Findings, table.Types = session.caches.recorded()
 		sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
 		if session.caches.shapes != nil {
-			table.Signatures = session.caches.shapes
-			sections.Signatures = true
+			table.Shapes = session.caches.shapes
+			sections.Shapes = true
 		}
 	}
 	if writeCacheTableError := program.WriteCacheTable(
