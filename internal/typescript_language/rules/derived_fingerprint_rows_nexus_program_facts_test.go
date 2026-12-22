@@ -14,8 +14,8 @@ const (
 		"export const Clock = chosen('one');\n"
 )
 
-// clockFingerprintRow is a row of a clock the judged file never imports, which it is reported for not reading once
-// Clock.ts's own type holds the capability's members.
+// clockFingerprintRow is a row of a clock the judged file never imports. The edit gives Clock.ts's own type the member
+// that reads the time, so the finding on the judged file comes to name that member and to carry a fix.
 func clockFingerprintRow(data string, files map[string]string, edited string, after string) fingerprintRow {
 	return fingerprintRow{
 		rule:   "nexus/correctness-require-clock",
