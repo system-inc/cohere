@@ -50,6 +50,8 @@ func TestAWalkEndsAsItsCachedRunsDo(test *testing.T) {
 			[]string{"on the second cached run, cached only: ", "1 cached runs differ", "0 explained"}},
 		{standInNoting, []string{"clean", "broken"}, 1,
 			[]string{"stderr cached only: note: something was not checked here", "0 explained"}},
+		{standInForgetting, []string{"clean", "broken"}, 1,
+			[]string{"stderr cold only: note: something was not checked here", "0 explained"}},
 		{standInOrderedSecond, []string{"clean", "broken"}, 1,
 			[]string{"on the second cached run, cached only: ", "1 cached runs differ", "0 explained"}},
 		{standInCounting, []string{"clean", "broken"}, 1, []string{`summary "" gaps: cached 1, cold 0`, "0 explained"}},
@@ -334,6 +336,7 @@ func TestAWalkThatNeverReachesLintProvesNothing(test *testing.T) {
 	}{
 		{"each road reached it", []step{{Road: roadInstalled, Account: proves}, {Road: roadBare, Account: proves}},
 			false, 0},
+		{"no step was taken", nil, false, 2},
 		{"no road reached it", []step{{Road: roadInstalled, Account: stopped}}, false, 2},
 		{"it ran and replayed nothing", []step{{Road: roadInstalled, Account: proves},
 			{Road: roadBare, Account: account{LintReached: true}}}, false, 2},

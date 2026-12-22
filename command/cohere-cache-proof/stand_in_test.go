@@ -42,6 +42,8 @@ const (
 	standInMiswriting = "Miswriting"
 	// standInNoting says a line on stderr when it is cached, and no cold run does.
 	standInNoting = "Noting"
+	// standInForgetting says a line on stderr when it is cold, and no cached run does.
+	standInForgetting = "Forgetting"
 	// standInOrderedSecond words its first cached answer as a cold run on two checkers does, and its second as none
 	// does.
 	standInOrderedSecond = "OrderedSecond"
@@ -97,7 +99,7 @@ func standIn(behavior string, arguments []string) int {
 	if behavior == standInFailing && said == "broken" {
 		return standIn(standInSilent, arguments)
 	}
-	if behavior == standInNoting && !isCold {
+	if behavior == standInNoting && !isCold || behavior == standInForgetting && isCold {
 		standInSays(os.Stderr, "note: something was not checked here\n")
 	}
 	if count := os.Getenv(checkersVariable); count != "" {
