@@ -1,0 +1,35 @@
+`package.json` now names `workers` as its workers folder, so the unchanged import from it in `CommerceService.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: {
+        '@next/next/no-html-link-for-pages': 'error',
+        'adamic/no-optional-widening': [
+            'error',
+            { uncheckedMembers: [{ package: 'sqlish', version: '1.0.0', declaration: 'Wrapper.omitParens' }] },
+        ],
+        'adamic/no-unchecked-cast': 'error',
+        'base/boundary-no-module-worker-import': 'error',
+        'nexus/consistency-require-constant-casing': 'error',
+        'nexus/correctness-no-node-global-on-workerd': 'error',
+        'nexus/correctness-require-environment-variable': 'error',
+        'nexus/localization-no-untranslated-value': 'error',
+        'structure/boundary-no-project-theme-value': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- before/libraries/base/source/foundation/base/BaseWorkerRuntime.ts --
+export class BaseWorkerRuntime {}
+-- before/package.json --
+{"name":"planted","base":{"workersFolder":"jobs"}}
+-- before/source/modules/commerce/CommerceService.ts --
+import { ApiWorker } from '@project/workers/api/ApiWorker';
+
+export const worker = new ApiWorker();
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve","paths":{"@base/*":["./libraries/base/*"],"@project/*":["./*"]}},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+-- before/workers/api/ApiWorker.ts --
+export class ApiWorker {}
+-- after/package.json --
+{"name":"planted","base":{"workersFolder":"workers"}}

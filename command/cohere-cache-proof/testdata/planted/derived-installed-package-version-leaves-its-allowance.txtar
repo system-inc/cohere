@@ -1,0 +1,61 @@
+The installed `sqlish` is no longer the version the settings excuse, so the unchanged call in `Orders.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: {
+        '@next/next/no-html-link-for-pages': 'error',
+        'adamic/no-optional-widening': [
+            'error',
+            { uncheckedMembers: [{ package: 'sqlish', version: '1.0.0', declaration: 'Wrapper.omitParens' }] },
+        ],
+        'adamic/no-unchecked-cast': 'error',
+        'base/boundary-no-module-worker-import': 'error',
+        'nexus/consistency-require-constant-casing': 'error',
+        'nexus/correctness-no-node-global-on-workerd': 'error',
+        'nexus/correctness-require-environment-variable': 'error',
+        'nexus/localization-no-untranslated-value': 'error',
+        'structure/boundary-no-project-theme-value': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- before/node_modules/host/index.d.ts --
+export type HostedType = typeof import('sqlish');
+-- before/node_modules/host/node_modules/sqlish/index.d.ts --
+export interface Wrapper {
+    getText(): string;
+    omitParens?(): boolean;
+}
+export declare class Fragment {
+    getText(): string;
+}
+export declare const fragment: Fragment;
+export declare function join(part: Wrapper): void;
+-- before/node_modules/host/node_modules/sqlish/package.json --
+{"name":"sqlish","version":"2.0.0","types":"index.d.ts"}
+-- before/node_modules/host/package.json --
+{"name":"host","version":"1.0.0","types":"index.d.ts"}
+-- before/node_modules/sqlish/index.d.ts --
+export interface Wrapper {
+    getText(): string;
+    omitParens?(): boolean;
+}
+export declare class Fragment {
+    getText(): string;
+}
+export declare const fragment: Fragment;
+export declare function join(part: Wrapper): void;
+-- before/node_modules/sqlish/package.json --
+{"name":"sqlish","version":"1.0.0","types":"index.d.ts"}
+-- before/source/Host.ts --
+export type { HostedType } from 'host';
+-- before/source/Orders.ts --
+import { fragment, join } from 'sqlish';
+
+join(fragment);
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+-- after/node_modules/host/node_modules/sqlish/package.json --
+{"name":"sqlish","version":"1.0.0","types":"index.d.ts"}
+-- after/node_modules/sqlish/package.json --
+{"name":"sqlish","version":"2.0.0","types":"index.d.ts"}
