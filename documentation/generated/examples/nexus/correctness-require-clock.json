@@ -10,11 +10,11 @@
                 "endLine": 1,
                 "endColumn": 31,
                 "messageId": "dateNow",
-                "message": "`Date.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Read the clock the work was handed instead: `Clock.now().toMillisecondsSinceUnixEpoch()` from '@nexus/source/time/Clock', which is the machine's own clock outside every run.",
+                "message": "`Date.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Read the clock the work was handed instead: `Clock.instant().toMillisecondsSinceUnixEpoch()` from '@nexus/source/time/Clock', which is the machine's own clock outside every run.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\nexport const read = Clock.now().toMillisecondsSinceUnixEpoch();\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\nexport const read = Clock.instant().toMillisecondsSinceUnixEpoch();\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",
