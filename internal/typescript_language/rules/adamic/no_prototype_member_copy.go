@@ -68,8 +68,12 @@ var (
  *   - an object literal with no `__proto__: value` member, whose methods and getters are its own enumerable properties;
  *   - a spread or rest copy, which is such a literal or binds one: a const's rest, or a parameter's rest nothing
  *     writes;
- *   - a call to lib's `Object.getOwnPropertyDescriptor`, `getOwnPropertyDescriptors`, `fromEntries` or `groupBy`, or a
- *     `structuredClone` (lib's, or an installed package's global), whose result has only own properties;
+ *   - a call to lib's `Object.getOwnPropertyDescriptor`, `getOwnPropertyDescriptors`, `fromEntries` or `groupBy`, whose
+ *     result has only own properties;
+ *   - a `structuredClone` (lib's, or an installed package's global) whose own type has no method lib declares. A clone
+ *     of a Map is a Map, so a copy of one is judged like any other, a program's class that extends Map among them. It
+ *     is never an instance of one of the program's own classes, so none is named: `structuredClone(data)` of a class
+ *     with a getter has lost the getter already, at the clone and not at its copy;
  *   - a function's first parameter, its props, when every reference renders it: a JSX tag name, an argument to React's
  *     `memo`, `forwardRef` or `lazy` whose result is used the same way, an import, an export or a type's `typeof`, at
  *     least one of them rendering it and none calling it (plain_references.go). Never a field of the props;
@@ -101,7 +105,12 @@ var (
  * value a site carries whole, `{ inner: Lazy }` into `{ inner: Style }`, which only a literal field's own site names. A
  * road through a tuple's element, `[Lazy]` into `[Style]`, and a narrowed name read inside a conditional rather than
  * written where the value goes. A package's class seen through a type its package declares and carried on to a type of
- * the program's own, or handed to a method a program's class implements for the package.
+ * the program's own, handed to a method a program's class implements for the package, or taken from the package by a
+ * destructuring assignment or by a read whose key is not written out. A package that calls a global with an instance of
+ * its own class while the program has a function of its own in that global's place, `globalThis.fetch = stub`. A clone
+ * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
+ * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
+ * which shows none of Map's methods.
  *
  * # No fix
  *
@@ -111,8 +120,8 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 	Name: "adamic/no-prototype-member-copy",
 	// The checker types every source and resolves lib's `Object.assign`, `Object.fromEntries` and `structuredClone`,
 	// whose default-library declarations the compiler options' `lib` answers, and an installed package's
-	// `structuredClone` by the module resolution. The accessor classes are read from every file of the program, which
-	// the fingerprint names.
+	// `structuredClone`, classes and types by the module resolution. The accessor classes are read from every file of
+	// the program, which the fingerprint names.
 	NeedsTypeChecker: true,
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,

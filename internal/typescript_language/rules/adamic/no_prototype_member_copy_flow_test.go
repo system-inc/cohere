@@ -146,6 +146,25 @@ func TestAPackagesClassReachesWhatItsPackageNames(test *testing.T) {
 			},
 			reported: true,
 		},
+		// The copy at the root loads first and depends on nothing; the one lazy-lib holds depends on style-lib.
+		"a type a dependency installed twice depends on, by its second copy": {
+			files: map[string]string{
+				"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts", ` +
+					`"dependencies": { "middle": "2.0.0" } }`,
+				"node_modules/lazy-lib/index.d.ts": "export type { Middle } from 'middle';\n" + lazyLibrary,
+				"node_modules/lazy-lib/node_modules/middle/package.json": `{ "name": "middle", ` +
+					`"version": "2.0.0", "types": "index.d.ts", "dependencies": { "style-lib": "1.0.0" } }`,
+				"node_modules/lazy-lib/node_modules/middle/index.d.ts": "export type Middle = 'second';\n",
+				"node_modules/middle/package.json": `{ "name": "middle", "version": "1.0.0", ` +
+					`"types": "index.d.ts" }`,
+				"node_modules/middle/index.d.ts":      "export type Middle = 'first';\n",
+				"node_modules/style-lib/package.json": `{ "name": "style-lib", "types": "index.d.ts" }`,
+				"node_modules/style-lib/index.d.ts":   shape,
+				"Case.ts": "import type { Middle } from 'middle';\n" +
+					"export type Kept = Middle;\n" + copying,
+			},
+			reported: true,
+		},
 		"a package whose manifest can't be read": {
 			files: map[string]string{
 				"node_modules/lazy-lib/package.json":  `{ "name": "lazy-lib", "types": "index.d.ts", `,
