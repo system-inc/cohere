@@ -371,7 +371,7 @@ func TestABracketOfTheToolsIsNotTheAuthorsBesideIt(test *testing.T) {
 
 // A message names C's names as the author does, whatever kind of name each is, and leaves alone a name of the author's
 // own that only looks like one, and the names the tool gives nothing of C's.
-func TestAMessageSpellsTheNamesOfCAsTheAuthorDoes(test *testing.T) {
+func TestAMessageSpellsCgoNamesAsTheAuthorDoes(test *testing.T) {
 	test.Parallel()
 	for message, want := range map[string]string{
 		"the zero value of `_Ctype_jobject`":      "the zero value of `C.jobject`",

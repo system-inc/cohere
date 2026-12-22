@@ -264,6 +264,9 @@ func TestADuplicateInACgoFileIsNamedAtItsOwnLine(test *testing.T) {
 	if want := []string{"native.go:10 ReleaseOne", "native.go:22 ReleaseTwo"}; !slices.Equal(named, want) {
 		test.Errorf("the report groups %q, want %q", named, want)
 	}
+	if report.Functions != 2 {
+		test.Errorf("the report read %d functions, want the author's two and none of the tool's", report.Functions)
+	}
 }
 
 // The C above an import of "C" is C: no rule reads it as our prose or our lines, and a run that writes leaves each of
