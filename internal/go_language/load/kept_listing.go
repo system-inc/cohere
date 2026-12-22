@@ -23,9 +23,13 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/timing"
 )
 
-// listingFormatVersion is hashed into every listing's key, so a listing kept in another shape is never read. 2 is 1's
-// shape under the package's name, go-language where 1 said go-engine (#9gjmwgs), so a listing kept before it misses.
-const listingFormatVersion = "go-language-listing-2"
+// listingFormatVersion is hashed into every listing's key, so a listing kept in another shape is never read. A listing
+// is checked against the files it names itself (storedList), and every executable shares the store, so the version
+// moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
+// less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
+// go-language where 1 said go-engine (#9gjmwgs), and 3 is 2's naming every file go chooses versions by
+// (readModuleGraph, #hpz25fs).
+const listingFormatVersion = "go-language-listing-3"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -170,8 +174,14 @@ var listingEnvironment = []string{
 // environment go list runs with, `GOFLAGS` with its -pgo=off, so the key is the one a go env of its own asked there
 // made (see GoEnvironment.value).
 func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]byte {
+	return listingKeyUnder(listingFormatVersion, goEnvironment, patterns)
+}
+
+// listingKeyUnder is listingKey under formatVersion, listingFormatVersion but where a test keeps a listing as an earlier
+// cohere kept it.
+func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, patterns []string) [sha256.Size]byte {
 	digest := sha256.New()
-	writeParts(digest, []string{listingFormatVersion, goEnvironment.workspace})
+	writeParts(digest, []string{formatVersion, goEnvironment.workspace})
 	for _, name := range listingEnvironment {
 		value := goEnvironment.value(name)
 		// What go list answers never depends on the flags VerdictFlags leaves out, -p among them, which steward's
