@@ -1,0 +1,101 @@
+package rules
+
+// nexusShapesClaimRows are the nexus plugin's rows.
+var nexusShapesClaimRows = []shapesClaimRow{
+	// The member is read off the interface that declares it, so a class of the project's own with the same method is
+	// not a date.
+	{
+		rule: "nexus/consistency-no-iso-string-date-cut",
+		files: map[string]string{
+			"Order.ts": "// What a customer placed.\nexport interface Order {\n\tplacedAt: Date;\n}\n",
+			"Caller.ts": "import type { Order } from './Order';\ndeclare const order: Order;\n" +
+				"export const day = order.placedAt.toISOString().slice(0, 10);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "declare class Moment {\n\ttoISOString(): string;\n}\n" +
+				"export interface Order {\n\tplacedAt: Moment;\n}\n",
+		},
+	},
+	// A class is an adapter when a class it extends implements an adapter interface.
+	{
+		rule: "nexus/consistency-require-adapter-name",
+		files: map[string]string{
+			"source/time/Clock.ts": "export const shop = 'corner';\n// What tells the time.\n" +
+				"export interface ClockAdapterInterface {\n\treadonly nowInMilliseconds: () => number;\n}\n" +
+				"export abstract class ClockTemplate implements ClockAdapterInterface {\n" +
+				"\tabstract readonly nowInMilliseconds: () => number;\n}\n",
+			"source/orders/Orders.ts": "import { ClockTemplate } from '../time/Clock';\n" +
+				"export class StoppedWatch extends ClockTemplate {\n\treadonly nowInMilliseconds = (): number => 0;\n" +
+				"}\n",
+		},
+		judged: "source/orders/Orders.ts",
+		edited: map[string]string{
+			"source/time/Clock.ts": "export const shop = 'corner';\nexport abstract class ClockTemplate {\n" +
+				"\tabstract readonly nowInMilliseconds: () => number;\n}\n",
+		},
+	},
+	// A method the project also declares may do more than the library's, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-discarded-pure-result",
+		files: map[string]string{
+			"Customer.ts": "// Who placed the order.\nexport const customer: string = ' Ada ';\n",
+			"Caller.ts":   "import { customer } from './Customer';\ncustomer.trim();\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Customer.ts": "export const customer: string = ' Ada ';\n" +
+				"declare global {\n\tinterface String {\n\t\ttrim(): string;\n\t}\n}\n",
+		},
+	},
+	// The method is Node's by the interface that holds it and the module around that.
+	{
+		rule: "nexus/correctness-no-mock-on-module-namespace",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the test uses.\n" +
+				"declare module \"node:test\" {\n\tinterface MockTracker {\n" +
+				"\t\tmethod(object: object, methodName: string, implementation?: Function): void;\n\t}\n" +
+				"\texport const mock: MockTracker;\n}\n" +
+				"declare module \"node:fs\" {\n\texport function readFileSync(path: string): string;\n}\n",
+			"Orders.test.ts": "import { mock } from 'node:test';\nimport * as NodeFileSystem from 'node:fs';\n" +
+				"mock.method(NodeFileSystem, 'readFileSync', () => 'order');\n",
+		},
+		judged: "Orders.test.ts",
+		edited: map[string]string{
+			"Node.d.ts": "declare module \"node:test\" {\n\tinterface Recorder {\n" +
+				"\t\tmethod(object: object, methodName: string, implementation?: Function): void;\n\t}\n" +
+				"\texport const mock: Recorder;\n}\n" +
+				"declare module \"node:fs\" {\n\texport function readFileSync(path: string): string;\n}\n",
+		},
+	},
+	// The function is a shell's by the module its declaration sits in.
+	{
+		rule: "nexus/security-no-interpolated-shell-command",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\n" +
+				"declare module \"node:child_process\" {\n\texport function execSync(command: string): string;\n}\n",
+			"Caller.ts": "import { execSync } from 'node:child_process';\n" +
+				"export function print(label: string): string {\n\treturn execSync(`lp ${label}`);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Node.d.ts": "declare module \"printer\" {\n\texport function execSync(command: string): string;\n}\n" +
+				"declare module \"node:child_process\" {\n\texport { execSync } from \"printer\";\n}\n",
+		},
+	},
+	// A value is safe when the `const` it names was escaped, and a script's `const` is in another file.
+	{
+		rule: "nexus/security-no-interpolated-sql-string",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Customer.ts": "// A name that can't close the string it is written in.\n" +
+				"declare const customer: string;\n" +
+				`const escapedName = customer.replaceAll('\\', '\\\\').replaceAll("'", "''");` + "\n",
+			"Query.ts": "export const query = `SELECT id FROM Customer WHERE name = '${escapedName}'`;\n",
+		},
+		judged: "Query.ts",
+		edited: map[string]string{
+			"Customer.ts": "declare const customer: string;\nconst escapedName = customer.trim();\n",
+		},
+	},
+}

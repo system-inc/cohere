@@ -122,13 +122,11 @@ var SortDefaultProperties = rule.Rule[SortDefaultPropsOptions]{
 
 			case ast.KindIdentifier:
 				// `C.defaultProps = someObject`. Upstream resolves the name and reads the
-				// initializer of its first definition; the checker answers the same question, and
-				// the loop over declarations rather than an index is the standing hazard here.
+				// initializer of its first definition, in a scope manager that holds one file, so
+				// only this file's declarations are asked. The keys are compared by this file's
+				// text, which another file's offsets would cut anywhere.
 				symbol := ruleContext.TypeChecker.GetSymbolAtLocation(value)
-				if symbol == nil {
-					return
-				}
-				for _, declaration := range symbol.Declarations() {
+				for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 					if initializer := sortDefaultPropsInitializerOf(declaration); initializer != nil &&
 						initializer.Kind == ast.KindObjectLiteralExpression {
 						sortDefaultPropsReportUnsorted(ruleContext, settings, initializer)

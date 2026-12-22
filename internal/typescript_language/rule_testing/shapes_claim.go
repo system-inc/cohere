@@ -1,0 +1,188 @@
+package rule_testing
+
+import (
+	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+)
+
+// shapesClaimBreach says how a rule's findings on a fixture changed when no file's shape did, or nothing when
+// they held.
+//
+// A rule that claims TypeReachShapes has its findings replayed while the shapes of the files it imports are
+// unchanged, and a shape leaves out plain comments, spacing and where anything sits. So a finding that turns on
+// one of those in another file is stale on a cached run. The fixture is run three times more, each a program a
+// cached run would take for the first:
+//
+//   - every other file is reduced to exactly what its shape holds (program.SyntaxText), so a rule reading
+//     another file's plain comments or spacing answers differently;
+//   - every other file gets a plain comment above it, longer than the whole fixture, so everything in them
+//     sits further down than anything in the subject;
+//   - the subject gets that comment instead, so everything in it sits further down than anything in them.
+//
+// A rule that compares places across files answers one of the last two differently, whichever way round the
+// fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back, all but
+// a place at the file's very start, where a rule reports on the file as a whole and which no comment moves.
+//
+// An edit that does move a file's shape proves nothing, since a cached run would judge the subject again. A comment
+// moves a declaration file's, whose shape is its whole text, and reducing a file moves one that holds a doc comment
+// something plain stood beside, whose column is part of it. Such a file is left as written.
+//
+// One comparison gets past all three. A node's Pos is where the comment ahead of it starts, so a declaration that
+// opens its file has Pos 0 whatever comment is put above it. A fixture that means to catch a comparison starts the
+// other file with another statement.
+func shapesClaimBreach(
+	files map[string]string,
+	subjectFileName string,
+	written fixtureRun,
+	run func(files map[string]string) fixtureRun,
+) string {
+	comment := movingComment(files)
+	others := map[string]string{}
+	for name, text := range files {
+		if name != subjectFileName && takesAComment(name, text) {
+			others[name] = text
+		}
+	}
+	if len(others) == 0 {
+		return ""
+	}
+
+	writtenShapes, syntaxOf := shapesOf(written), syntaxTexts(written)
+	runWithOthers := func(edit func(name string, text string) string) fixtureRun {
+		edited := maps.Clone(files)
+		for name, text := range others {
+			edited[name] = edit(name, text)
+		}
+		editedRun := run(edited)
+		editedShapes, isShapeMoved := shapesOf(editedRun), false
+		for name, text := range others {
+			if editedShapes[filepath.ToSlash(name)] != writtenShapes[filepath.ToSlash(name)] {
+				edited[name], isShapeMoved = text, true
+			}
+		}
+		if isShapeMoved {
+			return run(edited)
+		}
+		return editedRun
+	}
+
+	want := findingLines(written, 0)
+	reduced := runWithOthers(func(name string, text string) string {
+		if syntax, isInProgram := syntaxOf[filepath.ToSlash(name)]; isInProgram {
+			return syntax
+		}
+		return text
+	})
+	if got := findingLines(reduced, 0); got != want {
+		return fmt.Sprintf("it reads another file's plain comments or spacing: reducing the other files to what "+
+			"their shapes hold changed what it found.\nas written:\n%s\nreduced:\n%s", want, got)
+	}
+	moved := runWithOthers(func(_ string, text string) string { return comment + text })
+	if got := findingLines(moved, 0); got != want {
+		return fmt.Sprintf("it reads where something sits in another file, or that file's text: a plain comment "+
+			"above the other files changed what it found.\nas written:\n%s\nwith the comment:\n%s", want, got)
+	}
+	// A subject that can't open with a comment has only the first two to be judged by.
+	if !takesAComment(subjectFileName, files[subjectFileName]) {
+		return ""
+	}
+	subjectMoved := maps.Clone(files)
+	subjectMoved[subjectFileName] = comment + files[subjectFileName]
+	if got := findingLines(run(subjectMoved), len(comment)); got != want {
+		return fmt.Sprintf("it compares where things sit in this file with where they sit in another: moving this "+
+			"file down by a comment changed what it found.\nas written:\n%s\nwith the comment, moved back:\n%s",
+			want, got)
+	}
+	return ""
+}
+
+// shapesOf is the shape of each file of a run's program, by the name the fixture gives it.
+func shapesOf(run fixtureRun) map[string]string {
+	shapes := map[string]string{}
+	computed, _ := run.graph.FileShapes(nil)
+	for fileName, shape := range computed {
+		shapes[fixtureName(run, fileName)] = shape.Syntax
+	}
+	return shapes
+}
+
+// syntaxTexts is each file of a run's program reduced to what its shape holds, by the name the fixture gives it. It
+// reads what binding a file writes, so it is called once the run's checker has bound them all.
+func syntaxTexts(run fixtureRun) map[string]string {
+	texts := map[string]string{}
+	for _, sourceFile := range run.graph.ProjectFiles() {
+		texts[fixtureName(run, sourceFile.FileName().AsString())] = program.SyntaxText(sourceFile)
+	}
+	return texts
+}
+
+// fixtureName is a program's file named as the fixture names it, from its own folder.
+func fixtureName(run fixtureRun, fileName string) string {
+	return strings.TrimPrefix(filepath.ToSlash(fileName), run.directory+"/")
+}
+
+// movingComment is a plain comment longer than every file of the fixture together. It holds no `@`, since a
+// shape keeps a comment that holds one.
+func movingComment(files map[string]string) string {
+	longest := 0
+	for _, text := range files {
+		longest += len(text)
+	}
+	line := "A plain comment, which no shape holds.\n"
+	return "/*\n" + strings.Repeat(line, longest/len(line)+1) + "*/\n"
+}
+
+// takesAComment reports whether a fixture file is code that may open with a comment: not JSON, and not a
+// script whose first line names its interpreter, which has to stay first.
+func takesAComment(name string, source string) bool {
+	switch filepath.Ext(source_name.TreatedAs(name)) {
+	case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs":
+		return !strings.HasPrefix(text.TrimWhitespace(source), "#!")
+	}
+	return false
+}
+
+// findingLines writes out everything a run said, a line for each finding, edit and note, with every place
+// moved back by movedBy, but for the file's start, which stays where it is. The fixture's folder is named for its
+// contents, so a message naming it is written without it.
+func findingLines(run fixtureRun, movedBy int) string {
+	var lines strings.Builder
+	message := func(message rule.Message) string {
+		return message.Id + ": " + strings.ReplaceAll(message.Description, run.directory+"/", "")
+	}
+	place := func(position int) int {
+		if position == 0 {
+			return 0
+		}
+		return position - movedBy
+	}
+	edits := func(fixes []rule.Fix) {
+		for _, fix := range fixes {
+			fmt.Fprintf(&lines, "    edit %d-%d: %q\n", place(fix.Range.Pos()), place(fix.Range.End()), fix.Text)
+		}
+	}
+	for _, diagnostic := range run.result.Diagnostics {
+		fmt.Fprintf(&lines, "  %d-%d %s\n",
+			place(diagnostic.Range.Pos()), place(diagnostic.Range.End()), message(diagnostic.Message))
+		edits(diagnostic.Fixes)
+		for _, suggestion := range diagnostic.Suggestions {
+			fmt.Fprintf(&lines, "    suggestion %s\n", message(suggestion.Message))
+			edits(suggestion.Fixes)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(run.result.Notes)) {
+		fmt.Fprintf(&lines, "  note %s: %d\n", key, run.result.Notes[key])
+	}
+	if lines.Len() == 0 {
+		return "  nothing\n"
+	}
+	return lines.String()
+}
