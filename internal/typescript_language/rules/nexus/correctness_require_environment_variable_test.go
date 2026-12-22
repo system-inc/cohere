@@ -639,9 +639,9 @@ func TestCorrectnessRequireEnvironmentVariableFixesAWriteOfABuildsName(test *tes
 	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, want)
 }
 
-// environmentVariableFingerprintOf is the rule's program fingerprint over a program built as build says, read through
-// the Program the walk hands the rule, viewed under its own reads.
-func environmentVariableFingerprintOf(test *testing.T, build environmentVariableBuild) [sha256.Size]byte {
+// environmentVariableFingerprintOf is the rule's program fingerprint over a program of files, read through the Program
+// the walk hands the rule, viewed under its own reads.
+func environmentVariableFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {
 	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := CorrectnessRequireEnvironmentVariable
@@ -652,7 +652,6 @@ func environmentVariableFingerprintOf(test *testing.T, build environmentVariable
 		fingerprint = CorrectnessRequireEnvironmentVariable.ProgramFingerprint(ruleContext.Program, options)
 		return nil
 	}
-	files := environmentVariableBuildFiles(build, "export const mode = process.env.NEXT_PUBLIC_SITE_URL;\n")
 	rule_testing.RunTypedFiles(test, probe, files, environmentVariableSubject)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
@@ -662,14 +661,21 @@ func environmentVariableFingerprintOf(test *testing.T, build environmentVariable
 
 // TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNext: whether another file imports `next`
 // decides a NEXT_PUBLIC_ read in a file that never changed, so a file starting or stopping that import moves the
-// fingerprint, and a stale finding never replays.
+// fingerprint, and a stale finding never replays. An installed package's declarations starting to import it decides
+// nothing, and moves nothing.
 func TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNext(test *testing.T) {
 	test.Parallel()
-	plain := environmentVariableFingerprintOf(test, environmentVariableBuild{})
-	if environmentVariableFingerprintOf(test, environmentVariableBuild{next: true}) == plain {
+	filesOf := func(build environmentVariableBuild) map[string]string {
+		return environmentVariableBuildFiles(build, "export const mode = process.env.NEXT_PUBLIC_SITE_URL;\n")
+	}
+	if environmentVariableFingerprintOf(test, filesOf(environmentVariableBuild{next: true})) ==
+		environmentVariableFingerprintOf(test, filesOf(environmentVariableBuild{})) {
 		test.Error("a file importing next left the fingerprint unchanged, so a stale finding would replay")
 	}
-	if environmentVariableFingerprintOf(test, environmentVariableBuild{packageNext: true}) != plain {
+	installed := filesOf(environmentVariableBuild{packageNext: true})
+	importing := environmentVariableFingerprintOf(test, installed)
+	installed["node_modules/charts/index.d.ts"] = "export declare const chartMetadata: { title: string };\n"
+	if environmentVariableFingerprintOf(test, installed) != importing {
 		test.Error("a package's declarations importing next moved the fingerprint, which judges nothing differently")
 	}
 }
