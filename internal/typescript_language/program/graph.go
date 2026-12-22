@@ -897,7 +897,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						designReadsTypes: classes.designReadsTypes,
 						derived:          classes.derived,
 					}
-					keys.derivedFingerprint = derivedKey(
+					keys.derivedFingerprints = derivedKeys(
 						classes,
 						graph.programFingerprints(selection, programFingerprints),
 						keys.typeFingerprint,
@@ -916,7 +916,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 							classIf(hits.typed, keys.typed),
 							classIf(hits.shaped, keys.shaped),
 							classIf(hits.design, keys.design),
-							classIf(hits.derived, keys.derived),
+							hits.derivedReplays,
 						} {
 							for _, name := range names {
 								replays[name] = true

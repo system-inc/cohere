@@ -58,10 +58,10 @@ func (selection *ruleSelection) classNames() *ruleClassNames {
 			derived:      ruleNames(derived),
 			derivedRules: derived,
 		}
-		for _, subject := range derived {
-			if subject.NeedsTypeChecker || subject.ProgramReads&rule.ReadsModuleResolution != 0 {
-				selection.classes.derivedReadsTypes = true
-			}
+		selection.classes.derivedReadsTypes = make([]bool, len(derived))
+		for index, subject := range derived {
+			selection.classes.derivedReadsTypes[index] = subject.NeedsTypeChecker ||
+				subject.ProgramReads&rule.ReadsModuleResolution != 0
 		}
 		for _, subject := range design {
 			if subject.NeedsTypeChecker || subject.ProgramReads&rule.ReadsModuleResolution != 0 {

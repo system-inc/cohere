@@ -125,14 +125,15 @@ type LintCacheEntry struct {
 	// they cannot be replayed under any.
 	DesignFingerprint [sha256.Size]byte
 
-	// DerivedRules is the rules applied to this file that declare rule.ProgramFingerprint. Their findings replay
-	// while DerivedFingerprint matches.
+	// DerivedRules is the rules applied to this file that declare rule.ProgramFingerprint. Each rule's findings
+	// replay while its own fingerprint in DerivedFingerprints matches, so a rule whose program data moved runs again
+	// alone (#b9t0ryq).
 	DerivedRules []string
 
-	// DerivedFingerprint hashes each DerivedRules rule's name and program fingerprint, and the file's type
-	// fingerprint when any of them reads types, as they were when DerivedRules' findings were produced. Zero
-	// when one had no fingerprint that run, which no lookup matches.
-	DerivedFingerprint [sha256.Size]byte
+	// DerivedFingerprints is each DerivedRules rule's key, in its order: its name and program fingerprint, and the
+	// file's type fingerprint when the rule reads types, as they were when its findings were produced. Zero for a
+	// rule that had no fingerprint that run, which no lookup matches.
+	DerivedFingerprints [][sha256.Size]byte
 
 	// Listening is the subset of Rules and TypedRules that registered a listener on this file. A replay
 	// counts them as listening, which is what keeps the coverage line identical to a walked run's.
@@ -260,6 +261,9 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 
 // lintCacheVersion is bumped whenever the format's meaning changes.
 //
+// 11: a derived rule's findings are keyed on its own fingerprint, one per rule, where version 10 keyed every derived
+// rule of the file on one fingerprint over all of them.
+//
 // 10: a file whose directives silenced something or went unused has an entry, which carries what its cacheable
 // rules' findings the directives withheld. A version 9 cache has no such file, and none of its entries says
 // whether its file has directives.
@@ -287,7 +291,7 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 // The encoding itself is no longer this version's business. The cache is the findings section of the
 // cache table (cache_table.go), encoded with gob behind the table's header, so a change to the encoded
 // shape moves cacheTableVersion. This one moves when what an entry means changes.
-const lintCacheVersion = 10
+const lintCacheVersion = 11
 
 // Lookup returns a file's cached entry, and whether the cache had a usable answer.
 //
@@ -505,8 +509,8 @@ func (cache *LintCache) wire() *lintCacheWire {
 			DesignRules:       intern(entry.DesignRules),
 			DesignFingerprint: entry.DesignFingerprint,
 
-			DerivedRules:       intern(entry.DerivedRules),
-			DerivedFingerprint: entry.DerivedFingerprint,
+			DerivedRules:        intern(entry.DerivedRules),
+			DerivedFingerprints: entry.DerivedFingerprints,
 
 			Notes: wireNotes(entry.Notes),
 

@@ -53,7 +53,7 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 
 			DesignFingerprint: stored.DesignFingerprint,
 
-			DerivedFingerprint: stored.DerivedFingerprint,
+			DerivedFingerprints: stored.DerivedFingerprints,
 
 			Notes: ruleNotes(stored.Notes),
 

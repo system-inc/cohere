@@ -44,8 +44,9 @@ type Result struct {
 	// stylesheet the design system read changed or the last run's could not be keyed.
 	DesignSystemRerun int
 
-	// DerivedRerun is how many of the replayed files ran their derived rules again, because a rule's program
-	// fingerprint moved, or the file's type fingerprint did under a derived rule that reads types.
+	// DerivedRerun is how many of the replayed files ran one or more of their derived rules again, because the rule's
+	// program fingerprint moved, or the file's type fingerprint did under a derived rule that reads types. The others
+	// of the file replayed (derivedKeys).
 	DerivedRerun int
 
 	// FilesOnForeignCheckers is how many files were walked on a checker other than the one that owns them:
@@ -392,9 +393,9 @@ type ruleClassNames struct {
 	design  []string
 	derived []string
 
-	// derivedReadsTypes is whether any derived rule reads types, which puts the type fingerprint in the derived
-	// key. See derivedKey.
-	derivedReadsTypes bool
+	// derivedReadsTypes is whether each derived rule, in derived's order, reads types, which puts the file's type
+	// fingerprint in that rule's key. See derivedKeys.
+	derivedReadsTypes []bool
 
 	// designReadsTypes is whether any design-system rule reads types, which makes the design-system rules replay
 	// only while the file's type fingerprint holds too. See FindingsReuse.lookup.
@@ -467,31 +468,33 @@ type programFingerprintEntry struct {
 	usable      bool
 }
 
-// derivedKey is a file's key for its derived rules: each one's name and program fingerprint, in the order they
-// apply, and the file's type fingerprint when any of them reads types. Zero when a derived rule has no
-// fingerprint this run, which no lookup matches, and when no derived rule applies.
-func derivedKey(
+// derivedKeys is a file's key for each of its derived rules, in the order they apply: the rule's name and program
+// fingerprint, and the file's type fingerprint when the rule reads types. Each rule is keyed alone, so a rule whose
+// program data moved runs again by itself while the file's other derived rules replay: one rule's fingerprint over
+// half of api's files moved on any edit there, and keyed together it ran all 44 derived rules again on every file
+// (#b9t0ryq). A rule with no fingerprint this run has a zero key, which no lookup matches.
+func derivedKeys(
 	classes *ruleClassNames,
 	programFingerprints map[string][sha256.Size]byte,
 	typeFingerprint [sha256.Size]byte,
-) [sha256.Size]byte {
+) [][sha256.Size]byte {
 	if len(classes.derived) == 0 {
-		return [sha256.Size]byte{}
+		return nil
 	}
-	hash := sha256.New()
-	for _, name := range classes.derived {
+	keys := make([][sha256.Size]byte, len(classes.derived))
+	for index, name := range classes.derived {
 		fingerprint, found := programFingerprints[name]
 		if !found {
-			return [sha256.Size]byte{}
+			continue
 		}
+		hash := sha256.New()
 		hash.Write([]byte(name))
 		hash.Write([]byte{0})
 		hash.Write(fingerprint[:])
+		if classes.derivedReadsTypes[index] {
+			hash.Write(typeFingerprint[:])
+		}
+		copy(keys[index][:], hash.Sum(nil))
 	}
-	if classes.derivedReadsTypes {
-		hash.Write(typeFingerprint[:])
-	}
-	var key [sha256.Size]byte
-	copy(key[:], hash.Sum(nil))
-	return key
+	return keys
 }
