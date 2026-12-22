@@ -555,8 +555,9 @@ func withheldBy(withheld []LintCacheWithheld, names map[string]bool) []LintCache
 // refreshClasses is an entry whose pure part was replayed and one or more of whose keyed classes just ran
 // again: the old findings, listening and notes of every class that replayed, and the fresh ones of every class
 // that ran, under this run's fingerprints. Refused, like any recording, when a fresh finding carries a fix or a
-// suggestion, or a rule's pattern ran out of time on the file (patternTimedOut). Refused, the file has no entry
-// in the cache this run leaves, so the next run walks it whole.
+// suggestion, or a rule's pattern ran out of time on the file (patternTimedOut). Refused, the entry the walk
+// was served from stays (lookup), whose keys are those of the findings it holds, so the next run replays what
+// still holds of it and runs the rest again.
 //
 // A design-system class that ran takes a zero fingerprint, settled to this run's design system in Recorded.
 //

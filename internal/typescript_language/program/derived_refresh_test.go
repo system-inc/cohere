@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -228,5 +230,47 @@ func TestATableHoldsAListOfDerivedFingerprintsOnce(test *testing.T) {
 	if one, many := sizeWith(1), sizeWith(45); many-one > 45*200 {
 		test.Errorf("1,000 entries of 45 fingerprints take %d bytes more than of one, so the list is not shared",
 			many-one)
+	}
+}
+
+// Two files' lists of derived fingerprints that agree at both ends and differ between are kept apart, since a file
+// that read back another's keys would replay findings its own rules no longer stand by.
+func TestATableKeepsListsOfDerivedFingerprintsThatDifferInTheMiddleApart(test *testing.T) {
+	test.Parallel()
+	names := []string{"rule-0", "rule-1", "rule-2", "rule-3", "rule-4"}
+	keysWithMiddle := func(middle string) [][sha256.Size]byte {
+		keys := make([][sha256.Size]byte, len(names))
+		for index, name := range names {
+			keys[index] = sha256.Sum256([]byte(name))
+		}
+		keys[2] = sha256.Sum256([]byte(middle))
+		return keys
+	}
+	written := map[string][][sha256.Size]byte{"one.ts": keysWithMiddle("one"), "other.ts": keysWithMiddle("other")}
+	table := program.NewCacheTable()
+	table.Findings = &program.LintCache{}
+	for _, path := range slices.Sorted(maps.Keys(written)) {
+		table.Findings.Entries = append(table.Findings.Entries, program.LintCacheEntry{
+			Path: path, DerivedRules: names, DerivedFingerprints: written[path],
+		})
+	}
+	directory := test.TempDir()
+	sections := program.CacheTableSections{Findings: true}
+	if writeError := program.WriteCacheTable(
+		directory, table, testIdentity, sections, program.PathAnchor{},
+	); writeError != nil {
+		test.Fatal(writeError)
+	}
+	read, readError := program.ReadCacheTable(directory, testIdentity, sections, program.PathAnchor{})
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if len(read.Findings.Entries) != len(written) {
+		test.Fatalf("read back %d entries, want %d", len(read.Findings.Entries), len(written))
+	}
+	for _, entry := range read.Findings.Entries {
+		if !slices.Equal(entry.DerivedFingerprints, written[entry.Path]) {
+			test.Errorf("%s read back another file's fingerprints", entry.Path)
+		}
 	}
 }
