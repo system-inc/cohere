@@ -1,0 +1,149 @@
+# A rehearsal of release.yml's darwin-arm64 package cross-built on GitHub's Intel Mac, on a branch alone and never
+# merged (#rgqvfkz).
+#
+# GitHub's Apple silicon Macs run short, and a release fails when its arm64 build gets none. This answers whether the
+# arm64 package builds on an Intel Mac, how long it takes, and which of release.yml's proofs then need Apple silicon.
+# `cross-build` holds what an Intel Mac can do. `on-apple-silicon` runs the rest over what it built, and may get no
+# runner, which is an answer too. It publishes nothing, writes no cache, and holds no secret, so its binaries are
+# unsigned, and the one thing it uploads is that unsigned package, for a day, to hand it to the second job.
+name: rehearse-arm64-on-intel
+
+on:
+    push:
+        branches: [rehearse/arm64-on-intel-rgqvfkz]
+
+permissions:
+    contents: read
+
+jobs:
+    cross-build:
+        runs-on: macos-26-intel
+        timeout-minutes: 90
+        outputs:
+            version: ${{ steps.plan.outputs.version }}
+            go-version: ${{ steps.plan.outputs.go-version }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            - name: Pick the version and the Go it is built with
+              id: plan
+              run: |
+                  picked=$(bash .github/scripts/release-version.sh)
+                  version=0.2.${picked%%$'\t'*}-rehearsal.1
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "go-version=$(bash .github/scripts/release-go-version.sh "$version")" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Name the machine
+              run: |
+                  echo "image ${ImageVersion:-unnamed}, $(uname -m), $(sysctl -n hw.ncpu) cores"
+                  xcodebuild -version
+                  swift --version
+
+            - name: Stage the arm64 package cold, its Swift contract left to Apple silicon
+              run: |
+                  go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output dist --only darwin/arm64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --defer-swift-contract --report "$RUNNER_TEMP/steward-release.json"
+
+            - name: Compare its architecture, minimum macOS and arm64 level with the package npm serves
+              run: |
+                  mkdir -p "$RUNNER_TEMP/served"
+                  npm pack --silent --pack-destination "$RUNNER_TEMP/served" @system-inc/cohere-darwin-arm64@latest
+                  tar -xzf "$RUNNER_TEMP"/served/*.tgz -C "$RUNNER_TEMP/served"
+                  different=0
+                  for binary in cohere cohere-swift; do
+                      served=$RUNNER_TEMP/served/package/bin/$binary
+                      built=dist/cohere-darwin-arm64/bin/$binary
+                      for read in "lipo -archs" "vtool -show-build"; do
+                          before=$($read "$served" | grep -v '^/' | grep -v ':$' | grep -E 'arm64|x86_64|platform|minos')
+                          after=$($read "$built" | grep -v '^/' | grep -v ':$' | grep -E 'arm64|x86_64|platform|minos')
+                          if [ -n "$after" ] && [ "$before" = "$after" ]; then
+                              echo "PASS $binary, $read: $(echo "$after" | tr -s ' \n' ' ')"
+                          else
+                              echo "FAIL $binary, $read: npm serves \"$before\", and this built \"$after\""
+                              different=1
+                          fi
+                      done
+                      echo "$binary: $(wc -c < "$served") bytes on npm, $(wc -c < "$built") here"
+                  done
+                  go version -m dist/cohere-darwin-arm64/bin/cohere | grep -E 'GOARCH|GOARM64|-pgo'
+                  go version -m dist/cohere-darwin-arm64/bin/cohere | grep -Fq 'GOARM64=v8.4' || different=1
+                  exit "$different"
+
+            - name: Pack the package for Apple silicon
+              run: tar -cf rehearsal-darwin-arm64.tar dist
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: rehearsal-darwin-arm64-unsigned
+                  path: rehearsal-darwin-arm64.tar
+                  retention-days: 1
+
+    on-apple-silicon:
+        needs: cross-build
+        runs-on: macos-26
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.cross-build.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: rehearsal-darwin-arm64-unsigned
+                  path: ${{ runner.temp }}
+
+            - name: Unpack the package
+              run: tar -xf "$RUNNER_TEMP/rehearsal-darwin-arm64.tar"
+
+            - name: Prove the binary runs, and names its version, Go and profile
+              run: |
+                  ./dist/cohere-darwin-arm64/bin/cohere --version | tee version.log
+                  head -1 version.log | grep -Fq "${{ needs.cross-build.outputs.version }}"
+                  grep -E "^ +go:" version.log | grep -Fq "go${{ needs.cross-build.outputs.go-version }}"
+                  grep -E "^ +profile:" version.log | grep -Fq "sha256 $(shasum -a 256 command/cohere/default.pgo | cut -c 1-12)"
+                  rm version.log
+
+            - name: Prove cohere-swift names this commit, from a clean tree
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64
+
+            - name: Prove the package's Go engine natively, and its system store
+              run: bash .github/scripts/check-go-engine.sh darwin-arm64
+
+            - name: Prove the pair speaks one Swift contract
+              run: |
+                  go run ./command/steward release --stage swift-contract \
+                      --version "${{ needs.cross-build.outputs.version }}" --output dist --only darwin/arm64 \
+                      --report "$RUNNER_TEMP/steward-release.json"
+
+            - name: Prove the package checks Swift natively, every phase, with no checkout on the machine
+              run: |
+                  script=$(mktemp)
+                  cp .github/scripts/check-swift-packages.sh "$script"
+                  bash "$script" "$GITHUB_WORKSPACE" darwin-arm64:--no-fix
