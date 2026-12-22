@@ -26,13 +26,14 @@ type plainFunction struct {
 	clonesPlain bool
 }
 
-// prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its checker and program, each
-// accessor class's instance type at its constraints, each class and source type's assignability, each function's
+// prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its context, checker and program,
+// each accessor class's instance type at its constraints, each class and source type's assignability, each function's
 // plainness, each declaration's references, each function's rendering, each record's reads and each type's name, all
 // kept for the file, and the declarations and functions plainOrigin is judging further out. A declaration is added
 // while its value is judged and taken back out after, so only a true cycle ends as unproven. clonesPlain is whether
 // that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves.
 type prototypeMemberCopies struct {
+	ruleContext rule.Context
 	typeChecker *checker.Checker
 	program     rule.Program
 	names       *flowTypeNames
@@ -50,8 +51,10 @@ type prototypeMemberCopies struct {
 }
 
 // newPrototypeMemberCopies is a file's judgment with nothing kept yet.
-func newPrototypeMemberCopies(typeChecker *checker.Checker, program rule.Program) *prototypeMemberCopies {
+func newPrototypeMemberCopies(ruleContext rule.Context) *prototypeMemberCopies {
+	typeChecker, program := ruleContext.TypeChecker, ruleContext.Program
 	copies := &prototypeMemberCopies{
+		ruleContext: ruleContext,
 		typeChecker: typeChecker,
 		program:     program,
 		names:       newFlowTypeNames(typeChecker, program),
@@ -285,7 +288,7 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 				classes[class] = true
 			}
 		}
-		copies.flow = flowAdmissionsOf(copies.program, copies.typeChecker, classes)
+		copies.flow = flowAdmissionsOf(copies.ruleContext, classes)
 	}
 	keys := copies.names.keysOf(part)
 	for _, class := range copies.byName[name] {
