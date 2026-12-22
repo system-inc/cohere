@@ -101,6 +101,10 @@ func readAnswer(root string, exitCode int, output []byte, errorOutput []byte) (a
 	}
 	read.account.LintReached = read.account.LintReached && read.account.linted > 0
 	for line := range strings.Lines(string(errorOutput)) {
+		if strings.HasPrefix(line, "cohere: ") && strings.Contains(line, slowFileNotice) {
+			read.account.SlowFiles++
+			continue
+		}
 		read.errorLines = append(read.errorLines, strings.TrimRight(line, "\r\n"))
 	}
 	return read, nil

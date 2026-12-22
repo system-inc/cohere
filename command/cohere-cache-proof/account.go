@@ -15,6 +15,8 @@ type account struct {
 	// LintReached is whether lint ran in every project that has one, and in one at least. A type error stops a run
 	// before lint, so a tree with one proves only the type check's cache.
 	LintReached bool `json:"lintReached"`
+	// SlowFiles is how many times the run said on stderr that a file was taking long (slowFileNotice).
+	SlowFiles int `json:"slowFiles,omitempty"`
 	// linted is how many projects' lint ran, or was answered whole from the run cache.
 	linted int
 }
@@ -39,6 +41,11 @@ var accountFields = map[string]string{
 	"goVersionsDiffer":            "how a Go run listed its packages, absent from a replay, which lists none",
 	"headersUnshared":             "how a Go run read its files' headers, absent from a replay",
 }
+
+// slowFileNotice is in the line cohere prints on stderr when one file has spent 30 seconds in the fix phase by the
+// clock. A busy machine draws it on one run and not on the next of the same tree (www at load 112, Dec 22), so it says
+// how a run went and not what it decided. It is counted (account.SlowFiles) and said, and not compared.
+const slowFileNotice = " is still being fixed and formatted after "
 
 // buildAccountFields are the fields of each build a Go run checked that say how it went, each with why, as
 // accountFields are the summary's. What a build compiled, added, dropped or left unlinted is compared.
