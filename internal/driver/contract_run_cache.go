@@ -148,6 +148,9 @@ func contractRunUnrecordable(run *contractRun, exitCode int) string {
 		return "the run ended without a summary"
 	case !*run.summary.Complete:
 		return "the run did not check everything, and a run that fell short is checked again rather than replayed"
+	// The child may call such a run complete, not knowing it gave no account.
+	case run.findingsNotAccountedFor() != "":
+		return "the run did not account for its findings, and one that fell short is checked again rather than replayed"
 	case run.filesRewritten > 0:
 		return fmt.Sprintf("the fix phase rewrote %s, so the tree it read is not the tree on disk",
 			counted(run.filesRewritten, "file", "files"))

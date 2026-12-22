@@ -196,8 +196,9 @@ func (listeners *listeners) ruleAnalyzer(
 				return nil, outcome.Crash
 			}
 			// The rule's own finding inside a standing declaration is the host's to report (#e4rd5dw).
-			for _, diagnostic := range rule.OutsideStanding(pass.Fset, outcome.StandingFiles, outcome.Diagnostics) {
-				pass.Report(diagnostic)
+			// Each was counted as the listener reported it (see newListenerRun), so it is replayed here, not made.
+			for _, diagnostic := range rule.OutsideStanding(pass, outcome.StandingFiles, outcome.Diagnostics) {
+				rule.Replay(pass, diagnostic)
 			}
 			// After the walk's own, the host's findings on the files the rule inherited, as its own, then the host's
 			// inside the standing declarations of the files it is confined on.

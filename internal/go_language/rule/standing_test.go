@@ -243,7 +243,7 @@ func TestARulesOwnFindingIsDroppedFromASpansStartThroughItsEnd(test *testing.T) 
 		{Pos: token.Pos(other.Base() + 10), Message: "in another file"},
 	}
 	kept := []string{}
-	for _, finding := range OutsideStanding(pass.Fset, spans, findings) {
+	for _, finding := range OutsideStanding(pass, spans, findings) {
 		kept = append(kept, finding.Message)
 	}
 	expected := []string{"before the doc comment", "past the end", "before the method", "past the method's end",
@@ -251,7 +251,7 @@ func TestARulesOwnFindingIsDroppedFromASpansStartThroughItsEnd(test *testing.T) 
 	if !slices.Equal(kept, expected) {
 		test.Errorf("outside the standing spans the rule kept %q, want %q", kept, expected)
 	}
-	if unconfined := OutsideStanding(pass.Fset, nil, findings); len(unconfined) != len(findings) {
+	if unconfined := OutsideStanding(pass, nil, findings); len(unconfined) != len(findings) {
 		test.Errorf("a rule confined on no file kept %d of its %d findings, want every one", len(unconfined),
 			len(findings))
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/copied"
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/fact_resolver"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 )
@@ -54,7 +55,11 @@ import (
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
 // written before it a clean miss, whose files the store's sweep removes. At 20, a finding in a file that imports "C"
 // and the file itself are named as its author wrote it, where an entry of 19 names the cgo tool's translation in the
-// build cache, and a file holds its translation's name beside its own (storedFile.Translation, #w2xpvh4).
+// build cache, and a file holds its translation's name beside its own (storedFile.Translation, #w2xpvh4). And an
+// analysis holds how many findings its run made in each file, and how many of them it moved to the file as written,
+// beside the findings (storedAnalysis.Made and Moved, #p34jyy2), and a file whether the tool wrote it of its own
+// (storedFile.WrittenByCgo), of which an entry of 19 has none, so every finding restored from one would read as counted
+// out and never in.
 const CacheFormatVersion = "go-language-cache-20"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
@@ -163,24 +168,83 @@ type storedRead struct {
 // storedFile is one file of a package Analyze was given: its name as the syntax names it, or, of the cgo tool's
 // translation, the name of the file it translates, with its own as Translation, the nodes of one ast.Inspect over it,
 // whether it is generated or a copy of upstream source, and, of a generated file, what its header says wrote it
-// (generatorWords), which the run judges ours or another party's (ownGenerators).
+// (generatorWords), which the run judges ours or another party's (ownGenerators). WrittenByCgo is whether the tool made
+// the file of its own rather than translate one of the package's (writtenByCgo).
 type storedFile struct {
-	Name        string
-	Translation string
-	Nodes       int
-	Generated   bool
-	Generator   string
-	Copied      bool
+	Name         string
+	Translation  string
+	Nodes        int
+	Generated    bool
+	Generator    string
+	Copied       bool
+	WrittenByCgo bool
 }
 
 // storedAnalysis is one analyzer on one package: its findings, as newFinding makes them before the dedupe and the
 // withholding, and the facts the package itself exported that an importer inherits. For a report analyzer (see
 // Options.Report), Report is its result, gob-encoded, where the others hold nothing.
+//
+// Made is how many findings the analysis made in each file, as its rule reported them rather than as Findings holds
+// them, sorted by file, so a finding lost before the entry was written, or while it was written, read or decoded, is
+// named by every run that restores it (madeFindings). A finding in the cgo tool's translation of a file is made there,
+// where its rule reported it, and held in Findings in the file as written, and Moved is how many of them went from
+// which to which, counted from the findings as they were placed. So Made less what moved out of a file, with what moved
+// into it, is what Findings holds there, and a run that restores the entry counts all three as the run that wrote it.
 type storedAnalysis struct {
 	Findings     []Finding
+	Made         []storedMade
+	Moved        []storedMove
 	ObjectFacts  []storedObjectFact
 	PackageFacts []storedFact
 	Report       []byte
+}
+
+// storedMade is how many findings one analysis made in one file. An entry holds them as a list, never a map, for
+// cacheEntry.Analyzers' reason.
+type storedMade struct {
+	File  string
+	Count int
+}
+
+// storedMove is how many findings one analysis made in one file and placed in another (newFinding).
+type storedMove struct {
+	From  string
+	To    string
+	Count int
+}
+
+// storedMovesOf is each move among found, an analysis's findings as newFinding placed them, sorted by the file moved
+// from and then to.
+func storedMovesOf(found []Finding) []storedMove {
+	var moves []storedMove
+	for _, finding := range found {
+		if finding.movedFrom == "" {
+			continue
+		}
+		index := slices.IndexFunc(moves, func(each storedMove) bool {
+			return each.From == finding.movedFrom && each.To == finding.File
+		})
+		if index < 0 {
+			index = len(moves)
+			moves = append(moves, storedMove{From: finding.movedFrom, To: finding.File})
+		}
+		moves[index].Count++
+	}
+	slices.SortFunc(moves, func(left storedMove, right storedMove) int {
+		return cmp.Or(cmp.Compare(left.From, right.From), cmp.Compare(left.To, right.To))
+	})
+	return moves
+}
+
+// storedMadeOf is what tally counts, as an entry holds it: the findings an extra build took from the host's run counted
+// with those the rule made, since a run that restores the entry has them all from it. A package some body of which
+// stands is never stored (CacheSession.markStood), so none was replaced.
+func storedMadeOf(tally findings_account.Tally) []storedMade {
+	var made []storedMade
+	for _, file := range tally.Files() {
+		made = append(made, storedMade{File: file, Count: tally.Made[file] + tally.Taken[file]})
+	}
+	return made
 }
 
 // storedSlotAnalysis is one analyzer's analysis as an entry holds it, under the analyzer's slot.
@@ -246,6 +310,11 @@ type restoredPackage struct {
 	types    *load.Restored
 	files    []storedFile
 
+	// counts are what each analysis that found anything counted (storedAnalysis.Made and Moved), and nil when none did,
+	// so a run counts a package it restores by what was found there and not by every rule it asks, most of which found
+	// nothing. That each rule asked is in analyses is the gather's to check, never read from an absence here.
+	counts map[*analysis.Analyzer]restoredCounts
+
 	// output is the entry's Output, and hasOutput whether it had one.
 	output    cache.Key
 	hasOutput bool
@@ -297,6 +366,12 @@ type restoredAnalysis struct {
 
 	// report is a report analyzer's result, decoded into its ResultType, nil for any other analyzer.
 	report any
+}
+
+// restoredCounts are a storedAnalysis's Made and Moved.
+type restoredCounts struct {
+	made  []storedMade
+	moved []storedMove
 }
 
 // pathFact is a decoded fact about the object at an objectpath of its package.
@@ -373,6 +448,9 @@ func encodeEntry(
 				}
 				stored.Findings = placed
 			}
+		}
+		if _, isRule := ruleOf[action.Analyzer]; isRule {
+			stored.Made, stored.Moved = storedMadeOf(action.Tally()), storedMovesOf(stored.Findings)
 		}
 		if known.reports[action.Analyzer] {
 			var report bytes.Buffer
@@ -581,6 +659,8 @@ func storedFiles(saved *packages.Package) []storedFile {
 			Generated: ast.IsGenerated(file),
 			Generator: generatorWords(file),
 			Copied:    copied.IsCopied(file),
+
+			WrittenByCgo: writtenByCgo(saved, file),
 		}
 		if original, isTranslation := cgo_translation.OriginalOf(saved.Fset.File(file.FileStart)); isTranslation {
 			stored.Name, stored.Translation = original, stored.Name
@@ -588,6 +668,23 @@ func storedFiles(saved *packages.Package) []storedFile {
 		files = append(files, stored)
 	}
 	return files
+}
+
+// cgoGenerator is what cgo's header says wrote a file, as generatorWords reads it.
+const cgoGenerator = "by cmd/cgo;"
+
+// writtenByCgo is whether cgo made file, one of saved's, of its own: `_cgo_gotypes.go`, as cgo names it, which declares
+// what its translations of the package's files call. go names each output of cgo by its contents' hash in the build
+// cache, so the name says nothing, and the file is read instead: it is none of the package's files as written, its
+// header says cgo wrote it, and no `//line` directive ahead of its package clause places the clause in another file.
+// cgo_translation speaks of translations and never of this file. The last of the three keeps a translation it did not
+// know for one, whose header then stays, from being taken for cgo's own and its author's findings explained away.
+func writtenByCgo(saved *packages.Package, file *ast.File) bool {
+	if generatorWords(file) != cgoGenerator {
+		return false
+	}
+	parsed := saved.Fset.PositionFor(file.Package, false).Filename
+	return !slices.Contains(saved.GoFiles, parsed) && saved.Fset.Position(file.Package).Filename == parsed
 }
 
 // encodeFact is one fact as an entry holds it.
@@ -719,6 +816,12 @@ func restoredOf(
 			return nil, fmt.Errorf("reading the entry of %s: %w", restoring.ID, restoreError)
 		}
 		restored.analyses[analyzer] = analysisRestored
+		if len(stored.Made)+len(stored.Moved) > 0 {
+			if restored.counts == nil {
+				restored.counts = map[*analysis.Analyzer]restoredCounts{}
+			}
+			restored.counts[analyzer] = restoredCounts{made: stored.Made, moved: stored.Moved}
+		}
 	}
 	return restored, nil
 }

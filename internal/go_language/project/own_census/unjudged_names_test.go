@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
@@ -64,12 +65,28 @@ var controlContents = map[string]string{
 }
 
 // censusAnswer is what the census test makes of a root: the workspace and census project reads, and the builds and
-// unbuilt files BuildsFor reads from them.
+// unbuilt files BuildsFor reads from them. The census is what it says and not how it was taken (exportedCensus), and
+// leftOut is what it says of a path when asked, "" for one it leaves in: each file it counts, and a C header of the
+// same name beside it, which it counts nowhere (project.Census.LeftOut).
 type censusAnswer struct {
 	workspace project.Workspace
 	census    project.Census
+	leftOut   map[string]string
 	builds    []project.Build
 	unbuilt   []project.Unbuilt
+}
+
+// exportedCensus is census with every field it exports, one added later among them, and none it keeps to itself: what
+// it keeps is each folder it walked, a folder whose names it judges nothing by included, which moves no answer.
+func exportedCensus(census project.Census) project.Census {
+	exported := project.Census{}
+	from, to := reflect.ValueOf(census), reflect.ValueOf(&exported).Elem()
+	for index := range from.NumField() {
+		if from.Type().Field(index).IsExported() {
+			to.Field(index).Set(from.Field(index))
+		}
+	}
+	return exported
 }
 
 // censusAt is the censusAnswer of the root, under the host hostAt reads and ports of the host's platform and
@@ -95,7 +112,14 @@ func censusAt(test *testing.T, root string) (censusAnswer, error) {
 	if buildsError != nil {
 		return censusAnswer{}, buildsError
 	}
-	return censusAnswer{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}, nil
+	leftOut := map[string]string{}
+	for _, file := range census.Files {
+		for _, path := range []string{file, strings.TrimSuffix(file, ".go") + ".h"} {
+			leftOut[path], _ = census.LeftOut(path)
+		}
+	}
+	return censusAnswer{workspace: workspace, census: exportedCensus(census), leftOut: leftOut, builds: builds,
+		unbuilt: unbuilt}, nil
 }
 
 // writeFiles writes each of files below root, by its slash path, making its directories, or says why it couldn't.
@@ -131,11 +155,12 @@ func writeCensusFixture(root string) error {
 
 // The census's walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it
 // keeps but one (whole_tree_readers' NamesJudged, #83fbr26). A folder of names NamesJudged matches none of, planted
-// beside the repository's module, leaves the workspace, the census's files, those that are ours and those it excludes,
-// and the builds and unbuilt files read from them as they were. So the key, which a folder like it moves no part of,
-// replays an answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves
-// that answer (gotest.PlantUnjudgedNames), each read in place before and after its planting, since the answer holds
-// the fixture's root, so a walk that comes to pass one of those names by is red here, by its control's name.
+// beside the repository's module, leaves the workspace, all the census exports, its files, those that are ours, those
+// it excludes and its assembly, what it says of a path when asked, and the builds and unbuilt files read from them as
+// they were. So the key, which a folder like it moves no part of, replays an answer the folder could not have changed.
+// Each of judgedControls, planted beside the folder alone, moves that answer (gotest.PlantUnjudgedNames), each read in
+// place before and after its planting, since the answer holds the fixture's root, so a walk that comes to pass one of
+// those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
 	fixtures := test.TempDir()
@@ -152,8 +177,9 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 			if reflect.DeepEqual(with, without) {
 				return ""
 			}
-			return fmt.Sprintf("ours %v, excluded %v, builds %v, without it %v, %v and %v", with.census.Ours,
-				with.census.Excluded, with.builds, without.census.Ours, without.census.Excluded, without.builds)
+			return fmt.Sprintf("ours %v, excluded %v, left out %v, builds %v, without it %v, %v, %v and %v",
+				with.census.Ours, with.census.Excluded, with.leftOut, with.builds, without.census.Ours,
+				without.census.Excluded, without.leftOut, without.builds)
 		},
 		Unjudged: unjudgedFolder,
 		Controls: judgedControls,

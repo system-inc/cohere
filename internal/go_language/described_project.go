@@ -7,6 +7,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -110,6 +111,17 @@ type describedProject struct {
 	// (project.CheckedByPlaced). No build of the workspace reads them, and no writer of the run writes one: they are
 	// apart from constrainedInScope, which the workspace's builds, their merge and the rename read.
 	placedInScope map[string]bool
+
+	// placedUnchecked are the placed files no build checks, each named so by the project record with why
+	// (project.NotCheckedPlaced): its module is missing, or its own constraints leave it out under its package's tags.
+	placedUnchecked map[string]bool
+
+	// exclusions is why each file of the census that is not ours is left out, by its path, in the census's words.
+	exclusions map[string]string
+
+	// insidePaths is whether a file lies inside the paths the run names, as every file does in one that names none. Nil
+	// only in a description a test makes by hand, which names none.
+	insidePaths func(file string) bool
 
 	// placedInPaths are the placed files of ours inside the paths, whether a placed build checks them or not, in the
 	// census's order. gofmt reads them as it reads every file of ours (formatCandidates, #wb98e07).
@@ -216,6 +228,53 @@ func (described *describedProject) hasFileInScope(analyzed *packages.Package) bo
 // translation of it (check's storedFile).
 func (described *describedProject) countedAsWalked(file string) bool {
 	return described.inHostScope(file)
+}
+
+// inCensus reports whether the project's census lists file, Go or assembly, ours or left out.
+func (described *describedProject) inCensus(file string) bool {
+	// The census's files are sorted (project.TakeCensus).
+	_, isGo := slices.BinarySearch(described.census.Files, file)
+	return isGo || described.census.Assembly.Holds(file)
+}
+
+// reasonOutOfScope is what the project says of file that makes a finding in it not the run's to write, and
+// findings_account.Unexplained where it says nothing, when a run that drops the finding has lost it. It answers for any
+// path: one the census lists by why it's left out, and any other, as a C header beside a package's Go files, by the
+// same matchers and the same named paths (project.Census.LeftOut, insidePaths). A header of ours inside the paths is
+// one nothing speaks for.
+func (described *describedProject) reasonOutOfScope(file string) findings_account.Reason {
+	exclusion, isExcluded := described.exclusions[file]
+	isListed := described.inCensus(file)
+	if !isListed {
+		exclusion, isExcluded = described.census.LeftOut(file)
+	}
+	if isExcluded {
+		switch exclusion {
+		case project.IgnoredByGit:
+			return findings_account.IgnoredByGit
+		case project.InRepositoryOfItsOwn:
+			return findings_account.InRepositoryOfItsOwn
+		}
+		if _, isIgnored := project.IgnoredKindOf(exclusion); isIgnored {
+			return findings_account.IgnoredBySettings
+		}
+		return findings_account.Unexplained
+	}
+	// A path the census doesn't list is only outside the paths named when it's below the root they narrow: one in the
+	// build cache is outside every run's.
+	if (isListed || insideScope(file, []string{described.workspace.Root})) && described.insidePaths != nil &&
+		!described.insidePaths(file) {
+		return findings_account.OutsideNamedPaths
+	}
+	switch {
+	case described.constrainedFrom(file):
+		return findings_account.LeftOutByConstraints
+	case described.placedInScope[file]:
+		return findings_account.CheckedWherePlaced
+	case described.placedUnchecked[file]:
+		return findings_account.PlacedUnchecked
+	}
+	return findings_account.Unexplained
 }
 
 // container is what the root is called in the run's words: a workspace when it holds a go.work, and otherwise a
