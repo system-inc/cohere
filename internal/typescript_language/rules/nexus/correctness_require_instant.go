@@ -53,10 +53,7 @@ var instantTexts = func() map[string]policy.MessageHandle {
 
 // instantReplacementTexts are the messages of a rewrite the rule suggests, since the value it writes isn't shown to
 // have the type of the value it replaces.
-var instantReplacementTexts = replacementTexts{
-	changesType:   policy.MessageOf("nexus/correctness-require-instant", "typeChange"),
-	hasUnreadType: policy.MessageOf("nexus/correctness-require-instant", "unreadType"),
-}
+var instantReplacementTexts = newReplacementTexts("nexus/correctness-require-instant")
 
 // CorrectnessRequireInstant reports a Date made from a value anywhere but nexus's Instant. A Date made from text reads
 // that text as the platform's parser guesses, a zone-less time as the host's wall clock, and a Date made from parts
@@ -181,13 +178,12 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		judgment := &instantCapabilityJudgment{
-			// No members: the program is judged on the export alone, and each fix asks after the member it writes.
+			// The program is judged on the export alone, and each fix asks after the member it writes.
 			capability: newCapabilityJudgment(
 				ruleContext,
 				program,
 				instantCapabilityModule,
 				instantCapabilityName,
-				nil,
 			),
 			program: program,
 			members: map[string]bool{},

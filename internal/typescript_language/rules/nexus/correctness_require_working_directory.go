@@ -6,7 +6,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // workingDirectoryCapabilityModule is the module nexus's process lives in, as every file imports it.
@@ -26,42 +25,35 @@ const (
 	workingDirectoryCapabilityChangeDirectory = "changeWorkingDirectory"
 )
 
-// workingDirectoryCapabilityMembers are the members a program's Process must have to be judged, since every fix calls
-// one of them.
-var workingDirectoryCapabilityMembers = []string{
-	workingDirectoryCapabilityDirectory,
-	workingDirectoryCapabilityChangeDirectory,
-}
-
 // workingDirectoryReach is one way code reaches the machine's working directory, as the rule reports it: its
-// message, and the text that replaces what the fix rewrites.
+// message, whose wording lives in `policy/messages/typescript/correctness-require-working-directory.json`, the text
+// that replaces what the fix rewrites, and the member that text calls.
 type workingDirectoryReach struct {
-	id          string
+	message     capabilityMessage
 	replacement string
+	called      string
 }
 
-// The reaches the rule reports, each by its message. A read is rewritten whole; a change has its callee rewritten,
-// so its arguments stay as written.
+// workingDirectoryReplacementTexts are the messages of a rewrite the rule suggests, since the call it writes isn't
+// shown to have the type of the call it replaces.
+var workingDirectoryReplacementTexts = newReplacementTexts("nexus/correctness-require-working-directory")
+
+// The reaches the rule reports. A read is rewritten whole; a change has its callee rewritten, so its arguments stay
+// as written.
 var (
 	workingDirectoryRead = workingDirectoryReach{
-		id:          "workingDirectory",
+		message: newCapabilityMessage("nexus/correctness-require-working-directory", "workingDirectory",
+			[]string{workingDirectoryCapabilityDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityDirectory + "()",
+		called:      workingDirectoryCapabilityDirectory,
 	}
 	workingDirectoryChange = workingDirectoryReach{
-		id:          "changeWorkingDirectory",
+		message: newCapabilityMessage("nexus/correctness-require-working-directory", "changeWorkingDirectory",
+			[]string{workingDirectoryCapabilityChangeDirectory}),
 		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityChangeDirectory,
+		called:      workingDirectoryCapabilityChangeDirectory,
 	}
 )
-
-// workingDirectoryTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-working-directory.json`.
-var workingDirectoryTexts = func() map[string]policy.MessageHandle {
-	texts := map[string]policy.MessageHandle{}
-	for _, reach := range []workingDirectoryReach{workingDirectoryRead, workingDirectoryChange} {
-		texts[reach.id] = policy.MessageOf("nexus/correctness-require-working-directory", reach.id)
-	}
-	return texts
-}()
 
 // CorrectnessRequireWorkingDirectory reports code that reaches the machine's own working directory rather than the
 // process its run was handed. nexus gives every reach into the world a capability, an object code calls in place of the
@@ -90,7 +82,8 @@ var workingDirectoryTexts = func() map[string]policy.MessageHandle {
 // `process.cwd()` becomes `Process.workingDirectory()`, and `process.chdir` becomes `Process.changeWorkingDirectory`,
 // its callee alone rewritten so the directory it is given, and anything written among its arguments, stays as written.
 // Each reaches the process in effect, which is the machine's own outside every run, so the code does what it did until
-// a run hands in another process.
+// a run hands in another process. Each is a fix only where the checker proves the call's type stays, and otherwise the
+// same edit is a suggestion that names both types (reportReplacement).
 //
 // The fix writes the import of `Process` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
@@ -101,9 +94,10 @@ var workingDirectoryTexts = func() map[string]policy.MessageHandle {
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/system/Process` to a file in the program that
-// exports `Process`, a value whose type has `workingDirectory` and `changeWorkingDirectory`, read through the checker
-// by name, so a project on an older nexus, one whose Process exports plain functions alone among them, is never told to
-// call what its nexus doesn't have. Those files, and everything they import, are the rule's program fingerprint.
+// exports `Process` as a value, read through the checker by name, whatever its members are. A project whose Process
+// exports plain functions alone has no capability to be told of. Where `Process` lacks the member a fix calls, the
+// finding stays, names no member and has no fix, so no project is told to call what its nexus doesn't have. Those
+// files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -127,8 +121,10 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// capability is a read of that other file, so its import closure is the program fingerprint. Whether the file is
-	// one next.config loads is where next.config's imports resolve, this file's own when it is next.config.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// one next.config loads is where next.config's imports resolve, this file's own when it is next.config. Whether a
+	// call's type holds `any` stops at the types the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: workingDirectoryCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
@@ -147,7 +143,6 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 				ruleContext.Program,
 				workingDirectoryCapabilityModule,
 				workingDirectoryCapabilityName,
-				workingDirectoryCapabilityMembers,
 			),
 			isLoadedByConfiguration: func() bool {
 				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)

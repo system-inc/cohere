@@ -2,21 +2,55 @@
     "rules": {
         "TypeScript": "nexus/correctness-require-clock"
     },
+    "phrases": {
+        "dateNowInstead": {
+            "member": "Read the clock the work was handed instead: `{{call}}` from '{{module}}', which is the machine's own clock outside every run.",
+            "none": "Read the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix."
+        },
+        "intervalInstead": {
+            "member": "Use `Clock.scheduleRepeating(work, {{wait}})` from '{{module}}', which runs work every interval on the clock the work was handed, and takes `{{option}}: false` for a wait that shouldn't hold the process open. It answers a timer to `cancel` where `setInterval` answers one for `clearInterval`, and whether the wait holds the process open is the caller's call, so there is no fix.",
+            "none": "Run it on the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix."
+        },
+        "newDateInstead": {
+            "instant": "Use `{{call}}` from '{{module}}', the time now on the clock the work was handed, which is the machine's own outside every run, and hold the instant it answers. Code that held a Date holds an instant then, so the rewrite is a suggestion.",
+            "member": "Use `{{call}}` from '{{module}}', the time now on the clock the work was handed, which is the machine's own outside every run.",
+            "none": "Read the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix."
+        },
+        "performanceNowInstead": {
+            "member": "Use `{{call}}` from '{{module}}', which measures how long has passed on the clock the work was handed and never moves backward.",
+            "none": "Measure on the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix.",
+            "reserved": "The clock the work was handed answers one reading with `{{call}}` from '{{module}}'. Nexus keeps that for its own timing, since one reading alone means nothing, so the rewrite is a suggestion.",
+            "stopWatch": "To measure how long work takes, use `StopWatch` from '{{stopWatchModule}}', which times it on the clock the work was handed. A single reading, `{{call}}` from '{{module}}', is for StopWatch, Deadline and the clocks, since one alone means nothing, so the rewrite to it is a suggestion."
+        },
+        "timeoutInstead": {
+            "member": "Schedule it on the clock the work was handed: `Clock.schedule(work, {{wait}})` from '{{module}}' runs work once, and `Clock.schedule(work, {{wait}}, { {{option}}: false })` runs it on a wait that doesn't hold the process open. It answers a timer to `cancel` where `setTimeout` answers one for `clearTimeout`, and whether the wait holds the process open is the caller's call, so there is no fix.",
+            "none": "Schedule it on the clock the work was handed instead, `Clock` from '{{module}}'. This program's `Clock` has no member this rule knows for it, so there is no fix."
+        }
+    },
     "messages": {
         "dateNow": {
-            "text": "`Date.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Read the clock the work was handed instead: `Clock.nowInMilliseconds()` from '{{module}}', which is the machine's own clock outside every run."
+            "text": "`Date.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. <<dateNowInstead>>"
         },
         "interval": {
-            "text": "`setInterval` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. Use `Clock.scheduleRepeating(work, intervalInMilliseconds)` from '{{module}}', which runs work every interval on the clock the work was handed, and takes `holdsProcess: false` for a wait that shouldn't hold the process open. It answers a timer to `cancel` where `setInterval` answers one for `clearInterval`, and whether the wait holds the process open is the caller's call, so there is no fix."
+            "text": "`setInterval` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. <<intervalInstead>>"
         },
         "newDate": {
-            "text": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `Clock.nowAsDate()` from '{{module}}', the time now on the clock the work was handed, which is the machine's own outside every run. A `new Date(value)` converts a value and reads no clock."
+            "text": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. <<newDateInstead>> A `new Date(value)` converts a value and reads no clock."
         },
         "performanceNow": {
-            "text": "`performance.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `Clock.elapsedInMilliseconds()` from '{{module}}', which measures how long has passed on the clock the work was handed and never moves backward."
+            "text": "`performance.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. <<performanceNowInstead>>"
+        },
+        "reservedReading": {
+            "text": "Write `{{call}}` here, where a single reading is what the code needs. One reading means nothing alone: how long work took is the difference of two."
         },
         "timeout": {
-            "text": "`setTimeout` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. Schedule it on the clock the work was handed: `Clock.schedule(work, delayInMilliseconds)` from '{{module}}' runs work once, and `Clock.schedule(work, delayInMilliseconds, { holdsProcess: false })` runs it on a wait that doesn't hold the process open. It answers a timer to `cancel` where `setTimeout` answers one for `clearTimeout`, and whether the wait holds the process open is the caller's call, so there is no fix."
+            "text": "`setTimeout` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. <<timeoutInstead>>"
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         }
     }
 }

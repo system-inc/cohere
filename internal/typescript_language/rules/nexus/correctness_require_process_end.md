@@ -15,8 +15,9 @@ stderr, then exits through the process in effect, and `Process.exitWithError(mes
 the same way. A raw `process.exit` ends the machine's process at once, so output still queued for a pipe is cut off
 with exit status 0, the children are left running, and a test that runs the work ends its runner with it.
 
-The rule judges a program only where that module exports `Process` with `end` and `exitWithError`, so a project on an
-older nexus, whose Process refuses through a plain function, is told nothing. It judges every file, tests among them,
+The rule judges a program only where that module exports `Process`, so a project on an older nexus, whose Process
+refuses through a plain function, is told nothing. A `Process` without `end` or `exitWithError` is still judged, and
+the finding then names neither. It judges every file, tests among them,
 but nexus's adapters (ProcessNativeAdapter holds the one raw exit every ending reaches), its `source/environment`
 folder, and Process's own module. The doc comment on `CorrectnessRequireProcessEnd` holds every form it reports and
 every one it leaves alone.

@@ -43,6 +43,11 @@ declare global {
 }
 `
 
+// environmentVariableNodeGlobalsOutsideNext are the same globals with no `NODE_ENV` required, as they are in a program
+// with no Next, where `process.env` whole and nexus's read-only view of the variables are each assignable to the other.
+var environmentVariableNodeGlobalsOutsideNext = strings.Replace(environmentVariableNodeGlobals,
+	"; readonly NODE_ENV: 'development' | 'production' | 'test'", "", 1)
+
 // environmentVariableCapabilityFixture stands in for nexus's EnvironmentVariables: the variables in effect behind it,
 // and the `EnvironmentVariables` object code calls for one of them, all of them, and the setter.
 const environmentVariableCapabilityFixture = `
@@ -196,6 +201,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 		test.Run(fixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := environmentVariableFiles(fixedCase.subject, fixedCase.source)
+			files["types/node-globals.d.ts"] = environmentVariableNodeGlobalsOutsideNext
 			result := rule_testing.RunTypedFiles(
 				test,
 				CorrectnessRequireEnvironmentVariable,
@@ -215,7 +221,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function copy(): string | undefined {\n    process.env.FIRST = process.env.SECOND ?? '';\n" +
-		"    return process.env.FIRST;\n}\n"
+		"    return process.env.THIRD;\n}\n"
 	files := environmentVariableFiles(environmentVariableSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
@@ -232,7 +238,7 @@ func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(
 	want := environmentVariableImport +
 		"export function copy(): string | undefined {\n" +
 		"    EnvironmentVariables.set('FIRST', EnvironmentVariables.get('SECOND') ?? '');\n" +
-		"    return EnvironmentVariables.get('FIRST');\n}\n"
+		"    return EnvironmentVariables.get('THIRD');\n}\n"
 	fixed := fixedThroughTheFixPass(
 		test,
 		CorrectnessRequireEnvironmentVariable,
@@ -404,8 +410,7 @@ func TestCorrectnessRequireEnvironmentVariableStaysSilent(test *testing.T) {
 // TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability: the program with the capability is
 // judged, as the baseline. A program whose nexus has no EnvironmentVariables module, an older nexus whose variables
 // are still members of Process, a module that exports no `EnvironmentVariables`, one that exports plain functions
-// alone, an `EnvironmentVariables` missing one member, or one that is a type alone has no capability to send a reach
-// through, so none of its files is judged.
+// alone, or one that is a type alone has no capability to send a reach through, so none of its files is judged.
 func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function swap(): string | undefined {\n    process.env.MODE = 'quiet';\n" +
@@ -420,12 +425,6 @@ func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapabilit
 	plainFunctions := "export function get(name: string): string | undefined {\n    return name;\n}\n" +
 		"export function all(): Record<string, string | undefined> {\n    return {};\n}\n" +
 		"export function set(name: string, value: string | undefined): void {\n    void name;\n    void value;\n}\n"
-	get := "    get: (name: string): string | undefined => name,\n"
-	all := "    all: (): Record<string, string | undefined> => ({}),\n"
-	set := "    set: (name: string, value: string | undefined): void => void [name, value],\n"
-	capability := func(members string) string {
-		return "export const EnvironmentVariables = {\n" + members + "};\n"
-	}
 	cases := []struct {
 		name       string
 		capability string
@@ -435,11 +434,6 @@ func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapabilit
 		{"an older nexus whose variables are members of Process", "", environmentVariableProcessFixture},
 		{"a module that exports no EnvironmentVariables", "export const variablesVersion = 1;\n", ""},
 		{"a module that exports plain functions alone", plainFunctions, ""},
-		{"an EnvironmentVariables missing get", capability(all + set), ""},
-		{"an EnvironmentVariables missing all", capability(get + set), ""},
-		{"an EnvironmentVariables missing set", capability(get + all), ""},
-		{"an EnvironmentVariables with Process's member names", strings.Replace(
-			environmentVariableProcessFixture, "export const Process", "export const EnvironmentVariables", 1), ""},
 		{"an EnvironmentVariables that is a type alone",
 			"export interface EnvironmentVariables {\n    readonly get: (name: string) => string | undefined;\n" +
 				"    readonly all: () => Record<string, string | undefined>;\n" +

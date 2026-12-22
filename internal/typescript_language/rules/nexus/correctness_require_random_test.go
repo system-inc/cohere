@@ -118,12 +118,6 @@ func randomFixedCases() []randomFixedCase {
 		{"globalThis.Math.random()", randomSubject,
 			"export function jitter(): number {\n    return globalThis.Math.random() * 100;\n}\n", "mathRandom",
 			jitterFixed},
-		{"crypto.randomUUID()", randomSubject,
-			"export function name(): string {\n    return crypto.randomUUID();\n}\n", "randomUuid",
-			randomImport + "export function name(): string {\n    return Random.uuid();\n}\n"},
-		{"globalThis.crypto.randomUUID()", randomSubject,
-			"export function name(): string {\n    return globalThis.crypto.randomUUID();\n}\n", "randomUuid",
-			randomImport + "export function name(): string {\n    return Random.uuid();\n}\n"},
 		{"a test", "source/orders/Orders.Test.ts", jitter, "mathRandom", jitterFixed},
 		{"nexus's own source", "libraries/nexus/source/numbers/Jitter.ts", jitter, "mathRandom", jitterFixed},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", jitter,
@@ -176,12 +170,25 @@ func TestCorrectnessRequireRandomWritesTheImportOnceForTwoFindings(test *testing
 	expectFixedProgramTypeChecks(test, files, randomSubject, fixed)
 }
 
+// randomNodeGlobals declares Node's `crypto` as `@types/node` does, a global declared from a module.
+const randomNodeGlobals = `
+export {};
+declare global {
+    var crypto: {
+        randomUUID(): string;
+        getRandomValues<Values extends Uint8Array<ArrayBuffer>>(values: Values): Values;
+    };
+}
+`
+
 // TestCorrectnessRequireRandomImportsRandomOnceForEveryDraw: a file drawing both ways ends with one import of `Random`,
-// which every draw calls through.
+// which every draw calls through. Its `crypto.randomUUID()` answers a plain string, as `Random.uuid()` does, so both
+// rewrites are fixes.
 func TestCorrectnessRequireRandomImportsRandomOnceForEveryDraw(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
-	files := randomFiles(randomSubject, source, nil)
+	files := randomFiles(randomSubject, source, map[string]string{"types/node-globals.d.ts": randomNodeGlobals})
+	files["tsconfig.json"] = strings.Replace(randomTsconfig, `["ES2022", "DOM"]`, `["ES2022"]`, 1)
 	want := randomImport +
 		"export function draws(): [string, number] {\n    return [Random.uuid(), Random.fraction()];\n}\n"
 	fixed := fixedThroughTheFixPass(test, CorrectnessRequireRandom, files, randomSubject)
@@ -386,15 +393,9 @@ func TestCorrectnessRequireRandomStaysSilent(test *testing.T) {
 	}
 }
 
-// randomCapabilityWithoutUuid is the fixture's Random missing `uuid`, one member a fix calls.
-var randomCapabilityWithoutUuid = strings.NewReplacer(
-	"    readonly uuid: () => string;\n", "",
-	"    uuid: () => Array.from(Random.bytes(16)).join('-'),\n", "",
-).Replace(randomCapabilityFixture)
-
 // TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability: a program whose nexus has no Random module, a Random
-// module that exports no `Random`, one that exports the draws as plain functions alone, a `Random` missing one member,
-// or a `Random` that is a type alone has no capability to send a draw through, so none of its files is judged.
+// module that exports no `Random`, one that exports the draws as plain functions alone, or a `Random` that is a type
+// alone has no capability to send a draw through, so none of its files is judged.
 func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
@@ -407,7 +408,6 @@ func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability(test *testi
 		{"a Random that exports plain functions alone",
 			"export function randomFraction(): number {\n    return 0;\n}\n" +
 				"export function randomUuid(): string {\n    return '';\n}\n"},
-		{"a Random without one member", randomCapabilityWithoutUuid},
 		{"a Random that is a type alone",
 			"export interface Random {\n    readonly fraction: () => number;\n    readonly uuid: () => string;\n}\n"},
 	}
@@ -425,17 +425,6 @@ func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability(test *testi
 		})
 	}
 }
-
-// randomNodeGlobals declares Node's `crypto` as `@types/node` does, a global declared from a module.
-const randomNodeGlobals = `
-export {};
-declare global {
-    var crypto: {
-        randomUUID(): string;
-        getRandomValues<Values extends Uint8Array<ArrayBuffer>>(values: Values): Values;
-    };
-}
-`
 
 // TestCorrectnessRequireRandomReadsNodesGlobals: Node's `crypto`, which `@types/node` declares from a module
 // inside `declare global`, is the global too, `getRandomValues` reported with no fix and `randomUUID()` fixed.

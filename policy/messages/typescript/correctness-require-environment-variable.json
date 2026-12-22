@@ -2,24 +2,56 @@
     "rules": {
         "TypeScript": "nexus/correctness-require-environment-variable"
     },
+    "phrases": {
+        "deleteEnvironmentVariableInstead": {
+            "member": "Use `EnvironmentVariables.set(name, undefined)` from '{{module}}', which removes it from the variables the work was handed, the machine's own outside every run.",
+            "none": "Remove it from the variables the work was handed instead, `EnvironmentVariables` from '{{module}}'. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        },
+        "environmentVariableInstead": {
+            "member": "Use `EnvironmentVariables.get(name)` from '{{module}}', a variable of those the work was handed, which are the machine's own outside every run.",
+            "none": "Read the variables the work was handed instead, `EnvironmentVariables` from '{{module}}'. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        },
+        "environmentVariablesInstead": {
+            "member": "Use `EnvironmentVariables.all()` from '{{module}}', every variable the work was handed, which are the machine's own outside every run. It is read-only; copy it to change it.",
+            "none": "Read the variables the work was handed instead, `EnvironmentVariables` from '{{module}}'. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        },
+        "repeatedEnvironmentVariableInstead": {
+            "member": "Read it once into a local with `EnvironmentVariables.get(name)` from '{{module}}', then test and use the local. Where to put the local is the caller's to spell, so there is no fix.",
+            "none": "Read it once into a local, from the variables the work was handed, `EnvironmentVariables` from '{{module}}', then test and use the local. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        },
+        "setEnvironmentVariableInstead": {
+            "member": "Use `EnvironmentVariables.set(name, value)` from '{{module}}', which sets it on the variables the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix.",
+            "none": "Set it on the variables the work was handed instead, `EnvironmentVariables` from '{{module}}'. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        },
+        "writeEnvironmentVariablesInstead": {
+            "member": "Set each variable through `EnvironmentVariables.set(name, value)` from '{{module}}', and remove one with `EnvironmentVariables.set(name, undefined)`, each on the variables the work was handed. Which variables change is the caller's to spell, so there is no fix.",
+            "none": "Set each variable on those the work was handed instead, `EnvironmentVariables` from '{{module}}'. This program's `EnvironmentVariables` has no member this rule knows for it, so there is no fix."
+        }
+    },
     "messages": {
         "deleteEnvironmentVariable": {
-            "text": "`delete process.env.NAME` removes a variable from the machine's own process, so a test or a simulation that hands this work variables of its own keeps it, and every other test sharing the machine's process loses it instead. Use `EnvironmentVariables.set(name, undefined)` from '{{module}}', which removes it from the variables the work was handed, the machine's own outside every run."
+            "text": "`delete process.env.NAME` removes a variable from the machine's own process, so a test or a simulation that hands this work variables of its own keeps it, and every other test sharing the machine's process loses it instead. <<deleteEnvironmentVariableInstead>>"
         },
         "environmentVariable": {
-            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a Cloudflare Worker, which has no process, has nothing there to read. Use `EnvironmentVariables.get(name)` from '{{module}}', a variable of those the work was handed, which are the machine's own outside every run."
+            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a Cloudflare Worker, which has no process, has nothing there to read. <<environmentVariableInstead>>"
         },
         "environmentVariables": {
-            "text": "`process.env` used whole is the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a program started from it inherits the machine's. Use `EnvironmentVariables.all()` from '{{module}}', every variable the work was handed, which are the machine's own outside every run. It is read-only; copy it to change it."
+            "text": "`process.env` used whole is the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a program started from it inherits the machine's. <<environmentVariablesInstead>>"
         },
         "repeatedEnvironmentVariable": {
-            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a Cloudflare Worker, which has no process, has nothing there to read. This variable is read more than once here, and TypeScript narrows a second `process.env` read by the guard that tested the first but never a call's result, so rewriting each read would leave the guarded use possibly undefined. Read it once into a local with `EnvironmentVariables.get(name)` from '{{module}}', then test and use the local. Where to put the local is the caller's to spell, so there is no fix."
+            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a Cloudflare Worker, which has no process, has nothing there to read. This variable is read more than once here, and TypeScript narrows a second `process.env` read by the guard that tested the first but never a call's result, so rewriting each read would leave the guarded use possibly undefined. <<repeatedEnvironmentVariableInstead>>"
         },
         "setEnvironmentVariable": {
-            "text": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. Use `EnvironmentVariables.set(name, value)` from '{{module}}', which sets it on the variables the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix."
+            "text": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. <<setEnvironmentVariableInstead>>"
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         },
         "writeEnvironmentVariables": {
-            "text": "Writing `process.env` whole changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. Set each variable through `EnvironmentVariables.set(name, value)` from '{{module}}', and remove one with `EnvironmentVariables.set(name, undefined)`, each on the variables the work was handed. Which variables change is the caller's to spell, so there is no fix."
+            "text": "Writing `process.env` whole changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. <<writeEnvironmentVariablesInstead>>"
         }
     }
 }

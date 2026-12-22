@@ -410,9 +410,8 @@ const workingDirectoryPlainFunctions = "export function processWorkingDirectory(
 	"export function changeProcessWorkingDirectory(directory: string): void {\n    void directory;\n}\n"
 
 // TestCorrectnessRequireWorkingDirectoryJudgesOnlyAProgramWithTheCapability: a program whose nexus has no Process
-// module, a Process module that exports no `Process`, one that exports the reaches as plain functions alone, a
-// `Process` missing one member, or a `Process` that is a type alone has no capability to send a reach through, so none
-// of its files is judged.
+// module, a Process module that exports no `Process`, one that exports the reaches as plain functions alone, or a
+// `Process` that is a type alone has no capability to send a reach through, so none of its files is judged.
 func TestCorrectnessRequireWorkingDirectoryJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function moved(directory: string): string {\n    process.chdir(directory);\n" +
@@ -424,7 +423,6 @@ func TestCorrectnessRequireWorkingDirectoryJudgesOnlyAProgramWithTheCapability(t
 		{"no Process mapped", ""},
 		{"a Process module that exports no Process", "export const processVersion = 1;\n"},
 		{"a Process that exports plain functions alone", workingDirectoryPlainFunctions},
-		{"a Process without one member", "export const Process = {\n    workingDirectory: (): string => '/',\n};\n"},
 		{"a Process that is a type alone",
 			"export interface Process {\n    readonly workingDirectory: () => string;\n" +
 				"    readonly changeWorkingDirectory: (directory: string) => void;\n}\n"},

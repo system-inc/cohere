@@ -8,7 +8,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // environmentVariableCapabilityModule is the module nexus's environment variables live in, as every file imports it.
@@ -30,48 +29,35 @@ const (
 	environmentVariableCapabilitySet = "set"
 )
 
-// environmentVariableCapabilityMembers are the members a program's EnvironmentVariables must have to be judged, since
-// every fix calls one of them.
-var environmentVariableCapabilityMembers = []string{
-	environmentVariableCapabilityGet,
-	environmentVariableCapabilityAll,
-	environmentVariableCapabilitySet,
+// newEnvironmentVariableMessage is one way code reaches the machine's environment variables, as the rule reports it:
+// its message by id, whose wording lives in
+// `policy/messages/typescript/correctness-require-environment-variable.json`, naming the one member that stands in for
+// the reach.
+func newEnvironmentVariableMessage(id string, member string) capabilityMessage {
+	return newCapabilityMessage("nexus/correctness-require-environment-variable", id, []string{member})
 }
 
-// environmentVariableReach is one way code reaches the machine's environment variables, as the rule reports it,
-// by its message.
-type environmentVariableReach struct {
-	id string
-}
+// environmentVariableReplacementTexts are the messages of a rewrite the rule suggests, since the call it writes isn't
+// shown to have the type of the reach it replaces.
+var environmentVariableReplacementTexts = newReplacementTexts("nexus/correctness-require-environment-variable")
 
-// The reaches the rule reports, each by its message. A read of one variable, a read of all of them, and an
-// assignment of one written as a statement are fixed; a variable read more than once in one scope, a delete and a
-// write of the whole object are not.
+// The reaches the rule reports, each its message. A read of one variable, a read of all of them, and an assignment of
+// one written as a statement are fixed; a variable read more than once in one scope, a delete and a write of the whole
+// object are not.
 var (
-	environmentVariableRead      = environmentVariableReach{id: "environmentVariable"}
-	environmentVariableReadAgain = environmentVariableReach{id: "repeatedEnvironmentVariable"}
-	environmentVariableReadAll   = environmentVariableReach{id: "environmentVariables"}
-	environmentVariableSet       = environmentVariableReach{id: "setEnvironmentVariable"}
-	environmentVariableDelete    = environmentVariableReach{id: "deleteEnvironmentVariable"}
-	environmentVariableWriteAll  = environmentVariableReach{id: "writeEnvironmentVariables"}
+	environmentVariableRead = newEnvironmentVariableMessage("environmentVariable",
+		environmentVariableCapabilityGet)
+	environmentVariableReadAgain = newEnvironmentVariableMessage("repeatedEnvironmentVariable",
+		environmentVariableCapabilityGet)
+	environmentVariableReadAll = newEnvironmentVariableMessage("environmentVariables",
+		environmentVariableCapabilityAll)
+	environmentVariableSet = newEnvironmentVariableMessage("setEnvironmentVariable",
+		environmentVariableCapabilitySet)
+	environmentVariableDelete = newEnvironmentVariableMessage("deleteEnvironmentVariable",
+		environmentVariableCapabilitySet)
+	environmentVariableWriteAll = newEnvironmentVariableMessage("writeEnvironmentVariables",
+		environmentVariableCapabilitySet)
 )
-
-// environmentVariableTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-environment-variable.json`.
-var environmentVariableTexts = func() map[string]policy.MessageHandle {
-	texts := map[string]policy.MessageHandle{}
-	for _, reach := range []environmentVariableReach{
-		environmentVariableRead,
-		environmentVariableReadAgain,
-		environmentVariableReadAll,
-		environmentVariableSet,
-		environmentVariableDelete,
-		environmentVariableWriteAll,
-	} {
-		texts[reach.id] = policy.MessageOf("nexus/correctness-require-environment-variable", reach.id)
-	}
-	return texts
-}()
 
 // CorrectnessRequireEnvironmentVariable reports code that reaches the machine's own environment variables rather than
 // those its run was handed. nexus gives every reach into the world a capability, an object code calls in place of the
@@ -133,6 +119,12 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // `EnvironmentVariables.set('NAME', value);`. Each reaches the variables in effect, which are the machine's own outside
 // every run in Node, so the code does what it did until a run hands in others.
 //
+// A read's rewrite is a fix, applied with nobody reading it, only where the checker proves its type stays, and
+// otherwise the same edit is a suggestion that names both types (reportReplacement). A Next program's `process.env`
+// always has `NODE_ENV`, which `EnvironmentVariables.all()` doesn't promise, so the object read whole is a suggestion
+// there. So is a variable read after it was assigned, which TypeScript has narrowed to the assigned value's type. An
+// assignment written as a statement has a value nothing reads, so its rewrite is a fix.
+//
 // The fix writes the import of `EnvironmentVariables` when the file has none (namedImportEdit), joined with the
 // replacement into one fix so a call never lands without its import, as nexus/correctness-require-clock writes its own.
 // It offers no fix where `EnvironmentVariables` already means something else at the use, where a comment sits inside
@@ -159,9 +151,11 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/environment/EnvironmentVariables` to a file
-// in the program that exports `EnvironmentVariables`, a value whose type has `get`, `all` and `set`, read through the
-// checker by name, so a project on an older nexus, whose variables are still members of Process, is never told to call
-// what its nexus doesn't have. Those files, and everything they import, are the rule's program fingerprint.
+// in the program that exports `EnvironmentVariables` as a value, read through the checker by name, whatever its members
+// are. A project whose variables are still members of Process has no capability to be told of. Where
+// `EnvironmentVariables` lacks the member a message names or a fix calls, the finding stays, names no member and has no
+// fix, so no project is told to call what its nexus doesn't have. Those files, and everything they import, are the
+// rule's program fingerprint.
 //
 // # Which files
 //
@@ -186,8 +180,10 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// capability is a read of that other file, so its import closure is the program fingerprint, with whether any file
 	// imports `next`, which decides the Next names. Whether the file is one next.config loads is where next.config's
-	// imports resolve, this file's own when it is next.config.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// imports resolve, this file's own when it is next.config. Whether a reach's type holds `any` stops at the types
+	// the default library declares.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
@@ -213,7 +209,6 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 				ruleContext.Program,
 				environmentVariableCapabilityModule,
 				environmentVariableCapabilityName,
-				environmentVariableCapabilityMembers,
 			),
 			isLoadedByConfiguration: func() bool {
 				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)

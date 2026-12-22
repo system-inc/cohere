@@ -2,15 +2,35 @@
     "rules": {
         "TypeScript": "nexus/correctness-require-random"
     },
+    "phrases": {
+        "getRandomValuesInstead": {
+            "member": "Draw through the random the work was handed instead: `Random.bytes(length)` from '{{module}}' answers new bytes, and `Random.fillBytes(bytes)` or `Random.fillWords(words)` fills an array in place. A key, a nonce or anything else an attacker must not guess draws from `RandomNativeAdapter.fillBytes` directly. Which fits the array and the secret is the caller's call, so there is no fix.",
+            "none": "Draw through the random the work was handed instead, `Random` from '{{module}}'. This program's `Random` lacks a member this rule knows for it, so there is no fix."
+        },
+        "mathRandomInstead": {
+            "member": "Use `Random.fraction()` from '{{module}}', a number from 0 up to but not including 1 drawn from the random the work was handed, which is the machine's own outside every run.",
+            "none": "Draw through the random the work was handed instead, `Random` from '{{module}}'. This program's `Random` has no member this rule knows for it, so there is no fix."
+        },
+        "randomUuidInstead": {
+            "member": "Use `Random.uuid()` from '{{module}}', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run.",
+            "none": "Draw through the random the work was handed instead, `Random` from '{{module}}'. This program's `Random` has no member this rule knows for it, so there is no fix."
+        }
+    },
     "messages": {
         "getRandomValues": {
-            "text": "`crypto.getRandomValues` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Draw through the random the work was handed instead: `Random.bytes(length)` from '{{module}}' answers new bytes, and `Random.fillBytes(bytes)` or `Random.fillWords(words)` fills an array in place. A key, a nonce or anything else an attacker must not guess draws from `RandomNativeAdapter.fillBytes` directly. Which fits the array and the secret is the caller's call, so there is no fix."
+            "text": "`crypto.getRandomValues` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. <<getRandomValuesInstead>>"
         },
         "mathRandom": {
-            "text": "`Math.random()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `Random.fraction()` from '{{module}}', a number from 0 up to but not including 1 drawn from the random the work was handed, which is the machine's own outside every run."
+            "text": "`Math.random()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. <<mathRandomInstead>>"
         },
         "randomUuid": {
-            "text": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `Random.uuid()` from '{{module}}', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run."
+            "text": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. <<randomUuidInstead>>"
+        },
+        "typeChange": {
+            "text": "Write `{{call}}` here. The value becomes `{{after}}` where it was `{{before}}`, so what reads it must change too."
+        },
+        "unreadType": {
+            "text": "Write `{{call}}` here. What type it returns can't be read, so check that what reads this value, a `{{before}}` until now, can take what it returns."
         }
     }
 }

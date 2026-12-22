@@ -434,23 +434,16 @@ func (judgment *environmentVariableCapabilityJudgment) fileQuote() string {
 // needs. A nil replaced has no fix.
 func (judgment *environmentVariableCapabilityJudgment) report(
 	node *ast.Node,
-	reach environmentVariableReach,
+	reach capabilityMessage,
 	replaced *ast.Node,
 	replacement string,
 ) {
-	ruleContext := judgment.capability.ruleContext
-	description := environmentVariableTexts[reach.id].Render(
-		map[string]string{"module": environmentVariableCapabilityModule},
-	)
-	message := rule.Message{Id: reach.id, Description: description}
-	if replaced == nil {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	fix, fixable := judgment.capability.fix(replaced, replacement)
-	if !fixable {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	ruleContext.ReportNodeWithFixes(node, message, fix)
+	judgment.capability.report(node, capabilityFinding{
+		message:     reach,
+		replaced:    replaced,
+		replacement: replacement,
+		// Each reach's message names one member, the one its rewrite calls (newEnvironmentVariableMessage).
+		called: reach.members[0],
+		texts:  environmentVariableReplacementTexts,
+	})
 }

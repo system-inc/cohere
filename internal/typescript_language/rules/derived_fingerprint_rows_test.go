@@ -154,7 +154,7 @@ func withoutFiles(pattern string) string {
 }
 
 // fingerprintRows are every row, each plugin's in a file of its own. A file whose finding carries a fix is never
-// cached, so where the rule offers one its rows go from no finding to one.
+// cached, so where the rule offers one its rows start from no finding, or from a finding that carries none.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
 	adamicWideningFingerprintRows,

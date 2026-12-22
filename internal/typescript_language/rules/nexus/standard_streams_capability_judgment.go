@@ -46,29 +46,22 @@ func (judgment *standardStreamsCapabilityJudgment) checkCall(node *ast.Node) {
 // level, joined with the import the log's name needs. The arguments are never touched, so each keeps its text exactly.
 func (judgment *standardStreamsCapabilityJudgment) report(node *ast.Node, callee *ast.Node, level string) {
 	replacement := standardStreamsLogName + "." + level
-	message := rule.Message{
-		Id: standardStreamsLogText.Id,
-		Description: standardStreamsLogText.Render(map[string]string{
-			"console": standardStreamsGlobal + "." + callee.Name().Text(),
-			"call":    replacement,
-			"level":   level,
-			"module":  standardStreamsLogModule,
-		}),
-	}
-	ruleContext := judgment.log.ruleContext
+	replaced := callee
 	if judgment.isUnderConsoleDirective(node) {
 		// The directive says the call is meant to reach the console, a logger's own capture path among them, where
 		// the log would wrap what it is handed again. It speaks to that other rule, so this finding stays.
-		ruleContext.Note("no fix: a directive for another console rule covers the call")
-		ruleContext.ReportNode(node, message)
-		return
+		judgment.log.ruleContext.Note("no fix: a directive for another console rule covers the call")
+		replaced = nil
 	}
-	fix, fixable := judgment.log.fix(callee, replacement)
-	if !fixable {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	ruleContext.ReportNodeWithFixes(node, message, fix)
+	judgment.log.report(node, capabilityFinding{
+		message:      standardStreamsLogMessages[level],
+		values:       map[string]string{"console": standardStreamsGlobal + "." + callee.Name().Text()},
+		memberValues: map[string]string{"call": replacement, "level": level},
+		replaced:     replaced,
+		replacement:  replacement,
+		called:       level,
+		texts:        standardStreamsReplacementTexts,
+	})
 }
 
 // isUnderConsoleDirective says whether a disable directive naming one of StandardStreamsConsoleRules covers the line

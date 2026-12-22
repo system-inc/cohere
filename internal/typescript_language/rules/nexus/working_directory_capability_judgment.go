@@ -1,9 +1,6 @@
 package nexus
 
-import (
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
-)
+import "github.com/microsoft/TypeScript/tsc/shim/ast"
 
 // workingDirectoryCapabilityJudgment is one file's state: nexus's Process, read of the program on the first call of a
 // `process`-shaped name, since most files have none, and whether next.config loads the file, asked on its first reach.
@@ -43,7 +40,6 @@ func (judgment *workingDirectoryCapabilityJudgment) report(
 	replaced *ast.Node,
 	reach workingDirectoryReach,
 ) {
-	ruleContext := judgment.capability.ruleContext
 	if !judgment.configurationRead {
 		judgment.loadedByConfiguration = judgment.isLoadedByConfiguration()
 		judgment.configurationRead = true
@@ -51,12 +47,11 @@ func (judgment *workingDirectoryCapabilityJudgment) report(
 	if judgment.loadedByConfiguration {
 		return
 	}
-	description := workingDirectoryTexts[reach.id].Render(map[string]string{"module": workingDirectoryCapabilityModule})
-	message := rule.Message{Id: reach.id, Description: description}
-	fix, fixable := judgment.capability.fix(replaced, reach.replacement)
-	if !fixable {
-		ruleContext.ReportNode(node, message)
-		return
-	}
-	ruleContext.ReportNodeWithFixes(node, message, fix)
+	judgment.capability.report(node, capabilityFinding{
+		message:     reach.message,
+		replaced:    replaced,
+		replacement: reach.replacement,
+		called:      reach.called,
+		texts:       workingDirectoryReplacementTexts,
+	})
 }
