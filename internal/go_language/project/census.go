@@ -108,7 +108,7 @@ func (census Census) InAModule(path string) bool {
 }
 
 // moduleOf is the walk of the module path lies in, nil below none: the deepest, since the walk of a module around it
-// never enters it, and so judges nothing there.
+// never enters it, and so knows none of the repositories of their own below it.
 func (census Census) moduleOf(path string) *moduleWalk {
 	var deepest *moduleWalk
 	for _, walk := range census.walks {

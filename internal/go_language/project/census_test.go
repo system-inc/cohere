@@ -137,7 +137,8 @@ func TestTheCensusLeavesOutAnyPathInARepositoryOfItsOwn(test *testing.T) {
 }
 
 // A path in a module nested in another the go.work uses is judged by its own module's walk, the only one that entered
-// its directory: a header git ignores there is left out, and one git doesn't is not.
+// it: a header below a repository of its own there is left out for that, which the walk of the module around it never
+// learned of, one git ignores is left out for that, and any other is not.
 func TestTheCensusJudgesAPathByItsOwnModule(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
@@ -149,6 +150,9 @@ func TestTheCensusJudgesAPathByItsOwnModule(test *testing.T) {
 		"nested/go.mod":    "module example.com/nested\n\ngo 1.25\n",
 		"nested/nested.go": "package nested\n",
 		"nested/ignored.h": "\n",
+
+		"nested/clone/.git/HEAD": "ref: refs/heads/main\n",
+		"nested/clone/clone.go":  "package clone\n",
 	}); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -163,7 +167,9 @@ func TestTheCensusJudgesAPathByItsOwnModule(test *testing.T) {
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
-	for name, want := range map[string]string{"nested/ignored.h": IgnoredByGit, "nested/ours.h": ""} {
+	for name, want := range map[string]string{
+		"nested/clone/clone.h": InRepositoryOfItsOwn, "nested/ignored.h": IgnoredByGit, "nested/ours.h": "",
+	} {
 		if reason, _ := census.LeftOut(filepath.Join(root, filepath.FromSlash(name))); reason != want {
 			test.Errorf("%s is left out as %q, want %q", name, reason, want)
 		}

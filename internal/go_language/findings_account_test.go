@@ -135,11 +135,27 @@ func TestEveryBuildsFindingsAreAccountedFor(test *testing.T) {
 		}
 		requireNothingLost(test, ran, stream)
 	}
-	// The other build of a module whose code no build tells apart but one file takes what the host found in it, and
-	// stores it with what it made itself, so the run that restores its entry counts both.
+	// The other build of a module whose code no build tells apart but one file takes what the host found in it.
 	otherBuilds := copyFixture(test, filepath.Join("testdata", "other-builds"))
-	for _, extra := range [][]string{{"--no-fix", "--no-cache"}, {"--no-fix"}, {"--no-fix"}} {
-		ran, stream := runOverRaw(test, otherBuilds, exitFindings, extra...)
+	ran, stream := runOverRaw(test, otherBuilds, exitFindings, "--no-fix", "--no-cache")
+	requireNothingLost(test, ran, stream)
+}
+
+// An extra build that takes the host's findings on the files both compile stores them in its entry beside the one it
+// made in a file of its own, and stores how many of both, so the next run, which restores the entry whole, has as many
+// in as out.
+func TestAStoredEntryCountsWhatItsBuildTookFromTheHost(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, syntaxInheritFixture)
+	registered := append(rules.All(), plantedProbe(&enteredFiles{entered: map[string]int{}}))
+	for _, each := range []struct {
+		name  string
+		taken int
+	}{{name: "cold", taken: 2}, {name: "warm", taken: 0}} {
+		ran, stream, _ := runOverRegistered(test, root, exitFindings, registered, nil, "--no-fix")
+		if took := windowsRun(test, ran).inheritedFindings; took != each.taken {
+			test.Fatalf("windows took %d findings from the host in the %s run, want %d", took, each.name, each.taken)
+		}
 		requireNothingLost(test, ran, stream)
 	}
 }
