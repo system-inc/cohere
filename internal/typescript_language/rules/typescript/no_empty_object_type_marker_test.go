@@ -242,3 +242,41 @@ func TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty(test *testing.T) {
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithOptions(test, NoEmptyObjectType, declarationFiles,
 		emptyObjectFile, NoEmptyObjectTypeOptions{AllowInterfaces: "with-single-extends", AllowObjectTypes: "never"}))
 }
+
+// TestNoEmptyObjectTypeLetsTheTransportOutcomeMarkerStayEmpty: Nexus's TransportOutcomeInterface, which the type of
+// what a transport's request came back as carries, is an empty interface by design, so its own declaration is not
+// reported, decided by identity as the other markers' are. In another shape, not exported or merged with a declaration
+// that adds a member, it is no marker and reports, and so does an empty interface extending it (#yj78rfq).
+func TestNoEmptyObjectTypeLetsTheTransportOutcomeMarkerStayEmpty(test *testing.T) {
+	test.Parallel()
+
+	const marker = "export interface TransportOutcomeInterface {}\n"
+	cases := []struct {
+		name     string
+		source   string
+		findings []string
+	}{
+		{"the marker and the alias that holds a union in it",
+			marker + "export type TransportOutcomeType<Value> = Value & TransportOutcomeInterface;\n", nil},
+		{"not exported", "interface TransportOutcomeInterface {}\nexport type { TransportOutcomeInterface };\n",
+			[]string{"noEmptyInterface"}},
+		{"merged with a declaration that adds a member",
+			marker + "export interface TransportOutcomeInterface {\n    extra: string;\n}\n",
+			[]string{"noEmptyInterface"}},
+		{"an empty interface extending the marker",
+			marker + "export interface FrameInterface extends TransportOutcomeInterface {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, NoEmptyObjectType,
+				map[string]string{emptyObjectFile: testCase.source}, emptyObjectFile)
+			if len(testCase.findings) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.findings...)
+		})
+	}
+}
