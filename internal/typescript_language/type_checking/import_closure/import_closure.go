@@ -7,22 +7,23 @@
 // could leave out where each import resolved.
 //
 // The walk follows what the compiler resolved each import to: an import and a re-export, one written for types alone, a
-// type's `import('./a')`, a dynamic import, a `require`, a JSON module, an installed declaration file, and the JSX
-// runtime a TSX file imports without writing it. It goes on out of every file it reaches, one the tsconfig doesn't name
-// among them. It doesn't follow a `/// <reference>` or look for a file that augments one it reached. What those bring
-// into a type is declared globally or in a `declare module`, with no import to follow, and the type fingerprint folds
-// every file declaring so into the key of each rule that reads types (program.Graph.TypeFingerprints). So a rule asking
-// for a closure, here or through mapped_module, declares NeedsTypeChecker, and the guard
-// TestARuleReadingAnImportClosureReadsTypes refuses one that doesn't.
+// type's `import('./a')`, a dynamic import, a `require`, a JSON module, an installed declaration file, the JSX runtime
+// a TSX file imports without writing it, a module the file augments and a `/// <reference types>`. It goes on out of
+// every file it reaches, one the tsconfig doesn't name among them. It doesn't follow a `/// <reference path>` or look
+// for a file that augments one it reached. What those bring into a type is declared globally or in a `declare module`,
+// with no import to follow, and the type fingerprint folds every file declaring so into the key of each rule that reads
+// types (program.Graph.TypeFingerprints). So a rule asking for a closure, here or through mapped_module, declares
+// NeedsTypeChecker, and the guard TestARuleReadingAnImportClosureReadsTypes refuses one that doesn't.
 //
-// The hash does not hold a module format, the `type` of the package.json a file is under. Flipping one can change what
-// a default import of the file is, and so a mapped module's type, for a judged file whose type fingerprint holds still
-// (#d7vh72f).
+// The hash holds what no text does as well, from the place the type fingerprint reads it (package program_facts): each
+// file's module format and how its imports resolved, and the order the program loaded the closure's files in, to each
+// other and to every file whose types all files see. Each can change a mapped module's type for a judged file that
+// never imports it and whose own type fingerprint holds still (#d7vh72f).
 //
 // It sits on type_checking's shelf because rule packages in three namespaces reach it, and a rule package imports only
-// leaf packages (TestRulePackagesStayLeaves). It imports package rule alone of ours, so package program can import it.
-// A caller declares ReadsModuleResolution and ReadsOtherFiles, since the file a rule was handed may be among those the
-// walk enters, and ReadsCompilerOptions to name files from the root.
+// leaf packages (TestRulePackagesStayLeaves). It imports packages rule and program_facts alone of ours, so package
+// program can import it. A caller declares ReadsModuleResolution and ReadsOtherFiles, since the file a rule was handed
+// may be among those the walk enters, and ReadsCompilerOptions to name files from the root.
 package import_closure
 
 import (
@@ -32,37 +33,45 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
-// importingFile is one file as the walk reads it: the files its imports resolve to, and a hash of its path, its text
-// and what each import resolved to.
+// importingFile is one file as the walk reads it: the files its imports resolve to, and a hash of its module format and
+// how each import resolved.
 type importingFile struct {
-	imported []*ast.SourceFile
-	sum      [sha256.Size]byte
+	imported    []*ast.SourceFile
+	resolutions [sha256.Size]byte
 }
 
-// importingFiles holds what the walk read of one program's files, and the closure of each file Reaches was asked about.
-// Many rules' fingerprints ask for closures that overlap, so each file is resolved and hashed once per program.
+// importingFiles holds what the walk read of one program's files, the closure of each file Reaches was asked about, the
+// hash of each file Fingerprint was asked about, and the order the program loaded its files in. Many rules'
+// fingerprints ask for closures that overlap, so each file is resolved and hashed once per program.
 var importingFiles struct {
 	sync.Mutex
 	program  rule.ProgramIdentity
 	byFile   map[*ast.SourceFile]*importingFile
 	closures map[*ast.SourceFile]map[*ast.SourceFile]bool
+	sums     map[*ast.SourceFile][sha256.Size]byte
+	order    *program_facts.LoadOrder
 }
 
 // Fingerprint is a hash of everything roots' import closure holds, the roots among it whether or not any file imports
-// them: each file's path from the root, its text, and what each of its imports resolved to, the file and whether the
-// compiler calls it an installed package's, or nothing. So an import that starts to resolve elsewhere moves it with
-// every text unchanged. The order of roots doesn't move it.
+// them: each file's path from the root, its text, its module format and how each of its imports resolved
+// (program_facts.FileResolutions), and the order the program loaded them in. So an import that starts to resolve
+// elsewhere moves it with every text unchanged. The order of roots doesn't move it.
 func Fingerprint(program rule.Program, roots []*ast.SourceFile) [sha256.Size]byte {
 	importingFiles.Lock()
 	defer importingFiles.Unlock()
 	forgetOtherPrograms(program)
 	files := closureOf(program, roots)
+	order := loadOrderOf(program)
+	held := order.NewFileSet()
 	sums := make([][sha256.Size]byte, 0, len(files))
 	for file := range files {
-		sums = append(sums, readImports(program, file).sum)
+		sums = append(sums, sumOf(program, file))
+		held.Add(order.Place(file.PathKey()))
 	}
 	slices.SortFunc(sums, func(left [sha256.Size]byte, right [sha256.Size]byte) int {
 		return bytes.Compare(left[:], right[:])
@@ -71,6 +80,8 @@ func Fingerprint(program rule.Program, roots []*ast.SourceFile) [sha256.Size]byt
 	for _, sum := range sums {
 		hash.Write(sum[:])
 	}
+	loaded := order.Of(held)
+	hash.Write(loaded[:])
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
@@ -117,6 +128,8 @@ func forgetOtherPrograms(program rule.Program) {
 		importingFiles.program = program.Identity()
 		importingFiles.byFile = map[*ast.SourceFile]*importingFile{}
 		importingFiles.closures = map[*ast.SourceFile]map[*ast.SourceFile]bool{}
+		importingFiles.sums = map[*ast.SourceFile][sha256.Size]byte{}
+		importingFiles.order = nil
 	}
 }
 
@@ -125,31 +138,51 @@ func readImports(program rule.Program, file *ast.SourceFile) *importingFile {
 	if read, found := importingFiles.byFile[file]; found {
 		return read
 	}
-	read := &importingFile{}
+	resolutions, imported := program.FileResolutions(file)
+	read := &importingFile{imported: imported, resolutions: resolutions}
+	importingFiles.byFile[file] = read
+	return read
+}
+
+// sumOf is a hash of file's path, its text and what readImports read of it, made once per program. The caller holds
+// importingFiles' lock.
+func sumOf(program rule.Program, file *ast.SourceFile) [sha256.Size]byte {
+	if sum, found := importingFiles.sums[file]; found {
+		return sum
+	}
 	hash := sha256.New()
 	hash.Write([]byte(rule.FingerprintPath(program, file.FileName().AsString())))
 	hash.Write([]byte{0})
 	text := sha256.Sum256([]byte(file.Text()))
 	hash.Write(text[:])
-	specifiers := file.Imports()
-	if runtime := program.JsxRuntimeSpecifier(file); runtime != nil {
-		specifiers = append(slices.Clone(specifiers), runtime)
+	resolutions := readImports(program, file).resolutions
+	hash.Write(resolutions[:])
+	var sum [sha256.Size]byte
+	copy(sum[:], hash.Sum(nil))
+	importingFiles.sums[file] = sum
+	return sum
+}
+
+// loadOrderOf is the order program loaded its files in, read once per program. The files every file sees the types of
+// are those whose declarations the compiler merges beyond their imports, and what they import. The caller holds
+// importingFiles' lock.
+func loadOrderOf(program rule.Program) *program_facts.LoadOrder {
+	if importingFiles.order != nil {
+		return importingFiles.order
 	}
-	for _, specifier := range specifiers {
-		resolved := program.ResolveModule(file, specifier)
-		if resolved.IsResolved() {
-			hash.Write([]byte(rule.FingerprintPath(program, resolved.ResolvedFileName)))
-			// Whether a target is an installed package's turns on where the tree sits, which its name leaves out.
-			if resolved.IsExternalLibraryImport {
-				hash.Write([]byte{1})
-			}
-			if target := program.GetSourceFileForResolvedModule(resolved.ResolvedFileName); target != nil {
-				read.imported = append(read.imported, target)
-			}
+	files := program.SourceFiles()
+	var beyond []*ast.SourceFile
+	for _, file := range files {
+		if program_facts.DeclaresBeyondItsImports(file) {
+			beyond = append(beyond, file)
 		}
-		hash.Write([]byte{0})
 	}
-	copy(read.sum[:], hash.Sum(nil))
-	importingFiles.byFile[file] = read
-	return read
+	shared := map[tspath.PathKey]bool{}
+	for file := range closureOf(program, beyond) {
+		shared[file.PathKey()] = true
+	}
+	importingFiles.order = program_facts.NewLoadOrder(files, shared, func(file *ast.SourceFile) string {
+		return rule.FingerprintPath(program, file.FileName().AsString())
+	})
+	return importingFiles.order
 }

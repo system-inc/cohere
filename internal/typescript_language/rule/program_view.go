@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -9,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
 type programView struct {
@@ -98,15 +100,25 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 	}
 }
 
-func (view *programView) JsxRuntimeSpecifier(file *ast.SourceFile) *ast.StringLiteralLike {
-	// Which files import which is a read of the file asked about, as ResolveModule's is.
-	if view.sourceFile == nil || file.FileName() != view.sourceFile.FileName() {
-		view.require(ReadsOtherFiles, "JsxRuntimeSpecifier on another file")
-	} else {
-		view.require(ReadsModuleResolution, "JsxRuntimeSpecifier")
+func (view *programView) FileResolutions(file *ast.SourceFile) ([sha256.Size]byte, []*ast.SourceFile) {
+	view.require(ReadsOtherFiles, "FileResolutions")
+	if view.sourceFile != nil && file.FileName() == view.sourceFile.FileName() {
+		view.require(ReadsModuleResolution, "FileResolutions on the rule's own file")
 	}
-	_, specifier := view.program.GetJSXRuntimeImportSpecifier(file.PathKey())
-	return specifier
+	directory := view.program.GetCurrentDirectory().AsString()
+	caseSensitive := view.program.UseCaseSensitiveFileNames()
+	sum, paths := program_facts.FileResolutions(view.program, file.PathKey(), func(path string) string {
+		if path == "" {
+			// A file under no package.json, or an import that resolved to nothing.
+			return ""
+		}
+		return fingerprintPathIn(directory, path, caseSensitive)
+	})
+	files := make([]*ast.SourceFile, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, view.program.GetSourceFileByPath(path))
+	}
+	return sum, files
 }
 
 func (view *programView) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {

@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"crypto/sha256"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -53,13 +54,15 @@ type Program interface {
 
 	// ReadsModuleResolution for the file the rule was handed, ReadsOtherFiles for any other.
 	ResolveModule(file ast.HasFileName, specifier *ast.StringLiteralLike) ResolvedModule
-	// JsxRuntimeSpecifier is the import of its JSX runtime the compiler gives a file that writes none, for
-	// ResolveModule to resolve, or nil for a file that has none.
-	JsxRuntimeSpecifier(file *ast.SourceFile) *ast.StringLiteralLike
 
 	// ReadsModuleResolution: whether the compiler found file by searching node_modules, an installed
 	// package's rather than one the program names or reaches by path.
 	IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool
+
+	// ReadsOtherFiles, and ReadsModuleResolution too for the file the rule was handed: a hash of file's module format
+	// and of how everything it imports resolved (program_facts.FileResolutions), and the files the program holds for
+	// those. The hash names each path as FingerprintPath does.
+	FileResolutions(file *ast.SourceFile) ([sha256.Size]byte, []*ast.SourceFile)
 
 	// ReadsOtherFiles.
 	GetSourceFileForResolvedModule(fileName string) *ast.SourceFile
@@ -126,8 +129,12 @@ func ViewProgramUnder(program Program, subject Traits) Program {
 // ASCII directory takes the slice, since ToFileNameLowerCase treats a few other characters specially.
 // A directory spelled otherwise takes tspath's answer, and a path that answer places outside is named whole.
 func FingerprintPath(program Program, path string) string {
-	directory := program.GetCurrentDirectory()
-	inside, relative := fingerprintPathFrom(directory, path, program.UseCaseSensitiveFileNames())
+	return fingerprintPathIn(program.GetCurrentDirectory(), path, program.UseCaseSensitiveFileNames())
+}
+
+// fingerprintPathIn is FingerprintPath in a program whose current directory is directory.
+func fingerprintPathIn(directory string, path string, caseSensitive bool) string {
+	inside, relative := fingerprintPathFrom(directory, path, caseSensitive)
 	switch {
 	case inside:
 		return relative
