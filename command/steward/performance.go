@@ -22,26 +22,27 @@ import (
 )
 
 // Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".
-// After the gate passes and before the landing is made, cohere-go is run on Shackler, the quiet Mac of ours that holds
-// numbers of record, and what it measured is a record, the JSON performanceFile, read against the baseline, main's last
-// landed record. The record lives beside main, never in its tree (#6v8r4nn, Kirk's ruling): the integrate job prints
-// it on its last lines (landingLines), Loom keeps it by main's commit, and Loom hands the next job its baseline in
-// performanceBaselineVariable. Until #6v8r4nn it was spliced into the landing's tree as Performance.jsonc.
+// After the gate passes and before the landing is made, cohere-go is run on the Mac the integrate job runs on, Shackler
+// or Sun1, and what it measured is a record naming that Mac, the JSON performanceFile, read against the baseline,
+// main's last landed record. The record lives beside main, never in its tree (#6v8r4nn, Kirk's ruling): the integrate
+// job prints it on its last lines (landingLines), Loom keeps it by main's commit, and Loom hands the next job its
+// baseline in performanceBaselineVariable. Until #6v8r4nn it was spliced into the landing's tree as Performance.jsonc.
 //
 // Rulings that keep it honest (@system_cohere, on #6wnsnq2):
 //
 //   - Every landing is measured, and a measurement never holds one back (Kirk's ruling, agreed by Loom on #mqnd074,
-//     steward-go#24). The integrate job measures on Shackler herself, where Loom runs one job at a time; `steward
-//     measure` claims her through the gap claim every org uses, so its window and a pair's never overlap. While she
-//     is held, it waits, reading her claim every performanceAgain and saying whose claim it waits behind and since
-//     when, and refuses once performanceWaitVariable's wait has passed, naming the holder. A measurement that runs
-//     and fails says so in the box's words, and the landing lands without a record (landUnmeasured).
+//     steward-go#24). The integrate job measures on the box it runs on (integrateJobBox), where Loom runs one job at a
+//     time; `steward measure` measures on Shackler (performanceBox), and claims her through the gap claim every org
+//     uses, so its window and a pair's never overlap. While she is held, it waits, reading her claim every
+//     performanceAgain and saying whose claim it waits behind and since when, and refuses once
+//     performanceWaitVariable's wait has passed, naming the holder. A measurement that runs and fails says so in the
+//     box's words, and the landing lands without a record (landUnmeasured).
 //   - What was gated is what lands, byte for byte: the tree that lands is the gated tree, the record outside it.
 //   - The comparison is honest: a number is "moved" only when its new minimum to maximum range doesn't overlap the
 //     old one, and "level" otherwise; another machine, another build or another shape of measurement is a line of its
 //     own, never a comparison.
-//   - The record says that the box was held quiet, and her load before and after. Held is not quiet: a measurement
-//     whose settle gave up on her busy cores, during whose runs other processes used more than a quarter of her
+//   - The record says that the box was held quiet, and its load before and after. Held is not quiet: a measurement
+//     whose settle gave up on the box's busy cores, during whose runs other processes used more than a quarter of its
 //     cores, or, with nothing sampled, whose one-minute load before or after passes a quarter of them
 //     (performanceBusy), records no numbers, its record saying why it skipped them, and the landing says why and that
 //     a later landing measures (#6ex523f).
@@ -58,25 +59,27 @@ import (
 // refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
 
-// performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record (#rr818c8).
+// performanceBox is the Mac `steward measure` claims and measures on: Shackler, who holds numbers of record (#rr818c8).
+// An integrate job measures on the box it runs on (integrateJobBox), which may be another, so what the two roads share
+// is handed the box's name and never reads this one.
 const performanceBox = "Shackler"
 
-// performanceWaitVariable is how long a landing waits in line for Shackler while another holds her, as Go writes a
-// duration. Unset, it is performanceWaitDefault, as long as a Mac's claim may stand: codebase's pairs claim her in
-// slices of at most 15 minutes, so a waiting landing waits one slice at most, and the bound is the backstop.
+// performanceWaitVariable is how long `steward measure` waits in line for Shackler while another holds her, as Go
+// writes a duration. Unset, it is performanceWaitDefault, as long as a Mac's claim may stand: codebase's pairs claim
+// her in slices of at most 15 minutes, so a waiting measurement waits one slice at most, and the bound is the backstop.
 const (
 	performanceWaitVariable = "COHERE_DEV_PERFORMANCE_WAIT"
 	performanceWaitDefault  = 2 * time.Hour
 )
 
-// performanceAgain is how long a landing waits, while Shackler is held, before it reads her claim again.
+// performanceAgain is how long `steward measure` waits, while Shackler is held, before it reads her claim again.
 const performanceAgain = time.Minute
 
 // performanceGapBound is the measurement's gap's --within. Its runs take about 30 seconds, and a build on a cold cache
 // or a mirror that lags take minutes, so half an hour leaves them room while a run that hangs still gives her back.
 const performanceGapBound = "30m"
 
-// performanceScratch is the directory the measurement works in on Shackler, under the gate's scratch in loom's home.
+// performanceScratch is the directory the measurement works in on the box, under the gate's scratch in loom's home.
 const performanceScratch = macBoxScratch + "/performance"
 
 // The reference is the fixed tree every landing also times beside the root, so the binary's speed reads apart from the
@@ -85,7 +88,7 @@ const performanceScratch = macBoxScratch + "/performance"
 // (Kirk's ruling on #9kjfv3w). steward/Measure.jsonc names it, its tag and the commit the tag peels to, which the tag
 // is resolved against and never trusted for (performanceReferenceIn), and Loom's runner reads the same file at the
 // base, so steward and Loom read one reference and a refresh moves both. performanceReferenceTree is its name in the
-// script's rows and its directory under the script's scratch, copied once on Shackler and kept. Where it holds
+// script's rows and its directory under the script's scratch, copied once on each box and kept. Where it holds
 // TypeScript is read from its own `.gitmodules`, as the merge's is.
 const performanceReferenceTree = "reference"
 
@@ -134,16 +137,16 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 // writes schema 2.
 const performanceSchema = 4
 
-// performanceSettleBlock waits, before the measurement's runs, for Shackler's busy cores to settle at or under a
-// quarter of her cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds it to), for at
+// performanceSettleBlock waits, before the measurement's runs, for the box's busy cores to settle at or under a
+// quarter of its cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds it to), for at
 // most settleMost seconds, 180 unless set, and says its wait as the phase settle and the last idle share it read as
-// her cpu before. Each look is one cpuSample, iostat's report over cpuInterval seconds, so a look is its own pause; a
+// the cpu before. Each look is one cpuSample, iostat's report over cpuInterval seconds, so a look is its own pause; a
 // sample that doesn't read, from a box whose iostat gives no report, waits settlePause, 5 unless set, before the next,
-// so it never spins. It waited on her one-minute load until J-3sh86rd, which spent 77.4 s here: the script's own 46 s
+// so it never spins. It never waits on the one-minute load, on which J-3sh86rd spent 77.4 s here: the script's own 46 s
 // build leaves that average near 16, and it decays over about a minute, so it took some 80 s to fall to 4 whatever
-// was running, the instrument's lag rather than her load. Her idle share over two seconds says what runs now. A box
-// still busy at the bound is measured all the same, and says `settle gave up after <seconds> s, busy <cores> of
-// <cores>`, its last look's busy cores or unread, which marks her record unsettled (performanceBusy): the samples
+// was running, the instrument's lag rather than the box's load. The idle share over two seconds says what runs now. A
+// box still busy at the bound is measured all the same, and says `settle gave up after <seconds> s, busy <cores> of
+// <cores>`, its last look's busy cores or unread, which marks its record unsettled (performanceBusy): the samples
 // across the runs average what others used, and a load that stops a little into the runs averages under the bound
 // while the cold rows ran on a busy box (the Go Square's must on #239).
 const performanceSettleBlock = `settleCores=$(sysctl -n hw.ncpu)
@@ -175,7 +178,7 @@ const performanceCpuSampleLine = `cpuSample() {
   LC_ALL=C iostat -n 0 -c 2 -w "${cpuInterval:-2}" 2>/dev/null </dev/null | tail -n 1
 }`
 
-// performanceScript is what Shackler runs, from the steward that runs it rather than from the tree it measures, so
+// performanceScript is what the box runs, from the steward that runs it rather than from the tree it measures, so
 // no branch can change how it is measured, naming the reference by referenceTag, the tag Measure.jsonc names, which
 // its reader holds to one word (measuresettings.MeasureReference). Its arguments are the commit, the commit the tag
 // peels to, resolved in Go (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm
@@ -184,7 +187,7 @@ const performanceCpuSampleLine = `cpuSample() {
 // It works only under
 // performanceScratch:
 //
-//   - It waits for her mirror to hold the commit (macBoxMirrorReads).
+//   - It waits for the box's mirror to hold the commit (macBoxMirrorReads).
 //   - It copies the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
 //     at its pin, as #h38e6y7's kit copies them: clones sharing the mirrors' objects, kept across landings. A tree
 //     whose compiler was copied to another path is cloned afresh rather than moved, and each act at the compiler's
@@ -195,12 +198,12 @@ const performanceCpuSampleLine = `cpuSample() {
 //     `GOMODCACHE` names one, read with `GOPROXY=off` and `GOSUMDB=off`, and otherwise a cache of the measurement's
 //     own, filled from the proxy. A binary that is main's, by the sha256 it was handed, says
 //     performanceSameBinaryMarker and stops.
-//   - It waits for her CPU to settle (performanceSettleBlock), saying when it gave up on her, says her load before,
+//   - It waits for the box's CPU to settle (performanceSettleBlock), saying when it gave up, says its load before,
 //     makes an empty system store for this binary, and runs cohere each time with the kit's clean environment under
 //     /usr/bin/time -l: at the root two untimed fills and the cold rounds, at the reference two fills and its rounds,
 //     at the root one untimed warm run and the warm rounds, and one timeline run. Each run says what it checked in
 //     cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
-//     it says the timeline's record, her idle share sampled across the runs, and her load after.
+//     it says the timeline's record, the box's idle share sampled across the runs, and its load after.
 //
 // Each phase says its milliseconds, so what costs what can be read.
 func performanceScript(referenceTag string) string {
@@ -342,11 +345,11 @@ say "binary $binary"
 if [ -n "$mainBinary" ] && [ "$binary" = "$mainBinary" ]; then echo "` + performanceSameBinaryMarker + `"; exit 0; fi
 say "machine $(sysctl -n hw.ncpu) $(sysctl -n machdep.cpu.brand_string)"
 say "go $(go env GOVERSION)"
-# Her load as gap's own quiet lines read it, and the busiest processes beside it.
+# The box's load as gap's own quiet lines read it, and the busiest processes beside it.
 loadNow() {
   LC_ALL=C sysctl -n vm.loadavg 2>/dev/null </dev/null | tr -d '{}' | awk 'NF == 3 { print $1 " " $2 " " $3 }'
 }
-# One sample of her whole CPU, which the settle waits on and the sampler takes across the runs.
+# One sample of the whole box's CPU, which the settle waits on and the sampler takes across the runs.
 ` + performanceCpuSampleLine + `
 ` + performanceSettleBlock + `say "load before $(loadNow)"
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
@@ -424,7 +427,7 @@ rounds() {
   phase "$roundsMode-$(named "$roundsTree")"
 }
 # The whole box's idle share over the runs, from cpuSample every cpuInterval seconds, 2 unless set, so the record can
-# say what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of her
+# say what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of the
 # busy share is someone else's. The sampler stops itself once the stop file is there, so nothing is signalled, and any
 # end of the script, a refusal's included, writes it.
 rm -f cpu.samples cpu.stop
@@ -516,30 +519,31 @@ type performanceChecks struct {
 	Timeline performanceTimelineRows `json:"timeline"`
 }
 
-// performanceMachine is the box measured on, her cores and her load before and after, and whether she was held quiet,
-// which a measurement taken inside her gap claim and under performanceBusy's bound is. A record that measured nothing
-// says what it knows of her and leaves the rest out: one that built the baseline's binary names her alone, since the
-// script stops before it reads her, and one whose box wasn't quiet says her load, and never that she was held quiet.
+// performanceMachine is the box measured on by name, the one the integrate job ran on or `steward measure`'s, its cores
+// and its load before and after, and whether it was held quiet, which a measurement taken where nothing else is let
+// run, in an integrate job or inside a gap claim, and under performanceBusy's bound is. A record that measured nothing
+// says what it knows of the box and leaves the rest out: one that built the baseline's binary names it alone, since the
+// script stops before it reads it, and one whose box wasn't quiet says its load, and never that it was held quiet.
 type performanceMachine struct {
 	Name       string    `json:"name"`
 	Cpu        string    `json:"cpu,omitempty"`
 	Cores      int       `json:"cores,omitempty"`
 	LoadBefore []float64 `json:"loadBefore,omitempty"`
 	LoadAfter  []float64 `json:"loadAfter,omitempty"`
-	// OthersCores is how many of her cores processes beside the measurement used, on average, while its runs ran
+	// OthersCores is how many of the box's cores processes beside the measurement used, on average, while its runs ran
 	// (performanceOthersCores), nil in a record whose script sampled none, as every record from before it did.
 	OthersCores *float64 `json:"othersCores,omitempty"`
-	// Unsampled says her script sampled her and iostat gave no report, so nothing is known of what ran during the
+	// Unsampled says the script sampled the box and iostat gave no report, so nothing is known of what ran during the
 	// measurement: a record from before the samples says neither, and is read as it was measured.
 	Unsampled bool `json:"unsampled,omitempty"`
-	// Unsettled is the settle's give-up (performanceSettleBlock), nil when her CPU settled before the runs, as in
+	// Unsettled is the settle's give-up (performanceSettleBlock), nil when the CPU settled before the runs, as in
 	// every record from before the settle said so.
 	Unsettled *performanceUnsettled `json:"unsettled,omitempty"`
 	HeldQuiet bool                  `json:"heldQuiet,omitempty"`
 }
 
-// performanceUnsettled is a settle that reached its bound with her still busy: the seconds it waited, and how many of
-// her cores were busy at its last look, nil when that look's sample didn't read.
+// performanceUnsettled is a settle that reached its bound with the box still busy: the seconds it waited, and how many
+// of its cores were busy at its last look, nil when that look's sample didn't read.
 type performanceUnsettled struct {
 	Seconds   int      `json:"seconds"`
 	BusyCores *float64 `json:"busyCores,omitempty"`
@@ -594,17 +598,18 @@ type performanceRun struct {
 	filesWalked, findingsSummarized int
 }
 
-// performanceMeasurement is everything the script said.
+// performanceMeasurement is everything the script said, and box, the name of the box it ran on, which it never says.
 type performanceMeasurement struct {
+	box                                      string
 	commit, platform, cpu, goVersion, binary string
 	cores                                    int
 	loadBefore, loadAfter                    []float64
-	// cpuInterval is the seconds each of cpuIdle's samples spans, and cpuIdle each sample's idle share of all her
+	// cpuInterval is the seconds each of cpuIdle's samples spans, and cpuIdle each sample's idle share of all the box's
 	// cores, in percent, as iostat says it, across the runs.
 	cpuInterval float64
 	cpuIdle     []float64
 	cpuSaid     bool
-	// unsettled is the settle's give-up, nil when she settled.
+	// unsettled is the settle's give-up, nil when the box settled.
 	unsettled *performanceUnsettled
 	// phases are the script's phases, each as the job's account says it, "build 12.3s", the build's with the cache it
 	// built on, buildCache, as "build 12.3s on the measurement's kept Go cache".
@@ -690,33 +695,34 @@ type performanceTaken struct {
 	reference   performanceReferenceRecord
 }
 
-// landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent: the
-// record of what the script said, its note read against baseline, the sentence said of it, and an exit code, 0
-// unless the measurement failed, said, which the landing then carries no record of. A measurement that records no
-// numbers, since the script said the binary it built is the baseline's, mainBinary, or since its box wasn't quiet, is
-// a skipped record, its sentence saying why.
+// landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent, on box:
+// the record of what the script said, naming box, its note read against baseline, the sentence said of it, and an exit
+// code, 0 unless the measurement failed, said, which the landing then carries no record of. A measurement that records
+// no numbers, since the script said the binary it built is the baseline's, mainBinary, or since box wasn't quiet, is a
+// skipped record, its sentence saying why.
 func landMeasurement(
+	box string,
 	gating string,
 	parent string,
 	baseline performanceBaseline,
 	taken performanceTaken,
 ) (performanceFile, string, int) {
 	if taken.unavailable != "" {
-		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", performanceBox, taken.unavailable)
+		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", box, taken.unavailable)
 		return performanceFile{}, "", 1
 	}
 	refused := func(problem string) (performanceFile, string, int) {
-		fmt.Fprintf(streams.Errors, "steward: %s's measurement failed: %s\n", performanceBox, problem)
+		fmt.Fprintf(streams.Errors, "steward: %s's measurement failed: %s\n", box, problem)
 		return performanceFile{}, "", 1
 	}
 	if taken.mainBinary != "" {
-		same, platform, problem := sameBinaryAsMain(taken.output, gating, taken.mainBinary, taken.runError)
+		same, platform, problem := sameBinaryAsMain(box, taken.output, gating, taken.mainBinary, taken.runError)
 		if problem != "" {
 			return refused(problem)
 		}
 		if same {
-			// The script stops once it has said its binary, before it reads her machine or her Go, so the record
-			// names her and the build alone.
+			// The script stops once it has said its binary, before it reads the box's machine or its Go, so the record
+			// names the box and the build alone.
 			record := performanceFile{
 				Schema:     performanceSchema,
 				Commit:     gating,
@@ -724,42 +730,48 @@ func landMeasurement(
 				MeasuredAt: time.Now().UTC().Format(time.RFC3339),
 				Skipped: fmt.Sprintf("the same binary as %s's record (sha256 %s)",
 					shortCommit(baseline.record.Commit), taken.mainBinary[:min(12, len(taken.mainBinary))]),
-				Machine: performanceMachine{Name: performanceBox},
+				Machine: performanceMachine{Name: box},
 				Tools:   performanceTools{Cohere: performanceBuilt(gating, platform), Binary: taken.mainBinary},
 				Against: baselineAgainst(baseline),
 			}
-			said := fmt.Sprintf("Not measured: %s built %s in %s, %s, so not measured.", performanceBox,
-				shortCommit(gating), time.Since(taken.started).Round(time.Second), record.Skipped)
+			said := fmt.Sprintf("Not measured: %s built %s in %s, %s, so not measured.", box, shortCommit(gating),
+				time.Since(taken.started).Round(time.Second), record.Skipped)
 			fmt.Fprintf(streams.Errors, "steward: %s\n", said)
 			return record, said, 0
 		}
 	}
-	measurement, problem := readPerformance(taken.output, gating, taken.reference.Tag, taken.runError)
+	measurement, problem := readPerformance(box, taken.output, gating, taken.reference.Tag, taken.runError)
 	if problem != "" {
 		return refused(problem)
 	}
 	record := performanceFileOf(measurement, gating, parent, taken.reference, time.Now())
 	record.Against = baselineAgainst(baseline)
 	if busy := performanceBusy(record.Machine); busy != "" {
-		// A loaded box's numbers are its load's as much as cohere's, so the record keeps her machine and her load,
-		// which say why, and none of the numbers, and never says she was held quiet.
+		// A loaded box's numbers are its load's as much as cohere's, so the record keeps its machine and its load,
+		// which say why, and none of the numbers, and never says it was held quiet.
 		record.Measured, record.Checks, record.Machine.HeldQuiet = false, nil, false
-		record.Skipped = performanceBox + " wasn't quiet, " + busy
+		record.Skipped = box + " wasn't quiet, " + busy
 		said := fmt.Sprintf("Not measured: %s, so %s's record holds no numbers, and a later landing measures.",
 			record.Skipped, shortCommit(gating))
 		fmt.Fprintf(streams.Errors, "steward: %s\n", said)
 		return record, said, 0
 	}
-	fmt.Fprintf(streams.Errors, "steward: %s measured %s in %s: %s\n", performanceBox, shortCommit(gating),
+	fmt.Fprintf(streams.Errors, "steward: %s measured %s in %s: %s\n", box, shortCommit(gating),
 		time.Since(taken.started).Round(time.Second), strings.Join(measurement.phases, ", "))
 	record.Note = performanceNote(record, baseline)
-	return record, fmt.Sprintf("Measured on %s: %s.", performanceBox, record.Note), 0
+	return record, fmt.Sprintf("Measured on %s: %s.", box, record.Note), 0
 }
 
-// sameBinaryAsMain reads whether the script, handed mainBinary, said the binary it built at commit is main's
-// (performanceSameBinaryMarker), and stopped there, and the platform it said it tested on. A script that said so of
-// another commit or another digest, or said so and then ended badly, is why it refuses the landing instead.
-func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError error) (bool, string, string) {
+// sameBinaryAsMain reads whether the script, run on box and handed mainBinary, said the binary it built at commit is
+// main's (performanceSameBinaryMarker), and stopped there, and the platform it said it tested on. A script that said so
+// of another commit or another digest, or said so and then ended badly, is why it refuses the landing instead.
+func sameBinaryAsMain(
+	box string,
+	output []byte,
+	commit string,
+	mainBinary string,
+	runError error,
+) (bool, string, string) {
 	tested, platform, binary, same := "", "", "", false
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -784,41 +796,41 @@ func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError 
 	case !same:
 		return false, "", ""
 	case runError != nil:
-		return false, "", fmt.Sprintf("%s said the binary is main's, and then ended %s (%s)", performanceBox,
+		return false, "", fmt.Sprintf("%s said the binary is main's, and then ended %s (%s)", box,
 			describeEnd(runError), lastWords(output, describeEnd(runError)))
 	case tested != commit || binary != mainBinary:
 		return false, "", fmt.Sprintf("%s said the binary is main's, having built %q at %q, and main's is %s at %s",
-			performanceBox, binary, tested, mainBinary, shortCommit(commit))
+			box, binary, tested, mainBinary, shortCommit(commit))
 	}
 	return true, strings.TrimSpace(platform), ""
 }
 
 // performanceQuietShare is the share of a box's cores other processes may use while the measurement runs, with the box
-// still read as quiet, the share her busy cores settle to before it, and, in a record with no samples, the share her
+// still read as quiet, the share its busy cores settle to before it, and, in a record with no samples, the share its
 // one-minute load may reach before and after: a quarter. Held means only that the box was claimed for the
-// measurement, never that she was quiet: on Nov 26 Shackler measured main's record at a one-minute load of 12.6 and
+// measurement, never that it was quiet: on Nov 26 Shackler measured main's record at a one-minute load of 12.6 and
 // J-ge4cc9w's at 8.8 (17 over fifteen minutes), both held, and J-ge4cc9w's cold reference row read 3280 ms against the
 // record's 2050.
 const performanceQuietShare = 0.25
 
-// performanceBusy is why machine wasn't quiet, empty when she was. A loaded box's numbers are its load's as much as
+// performanceBusy is why machine wasn't quiet, empty when it was. A loaded box's numbers are its load's as much as
 // cohere's, so no record holds them, never as main's (system_cohere's ruling, #6ex523f). A record whose runs were
-// sampled is judged by what other processes used of her cores while the runs ran (OthersCores) alone, over
-// performanceQuietShare of her cores: that quiet is what the numbers depend on. Her one-minute load lags what runs by
-// about a minute, so read before it is mostly the measurement's own build, as it read about 16 on her 16 cores after
-// J-3sh86rd's 46 s build, and read after it is mostly the measurement's own runs, five cold runs across her cores, so
+// sampled is judged by what other processes used of its cores while the runs ran (OthersCores) alone, over
+// performanceQuietShare of its cores: that quiet is what the numbers depend on. The one-minute load lags what runs by
+// about a minute, so read before it is mostly the measurement's own build, as it read about 16 on 16 cores after
+// J-3sh86rd's 46 s build, and read after it is mostly the measurement's own runs, five cold runs across its cores, so
 // judging by it refused nearly every measurement on a box nothing else ran on (#114's J-003q17n: 3.84 before and 8.82
 // after on 16 cores, #s7esk3t). A record whose script sampled nothing, as every record from before the samples, is
 // read by its load before and after instead, as it was measured, and one whose sampler gave no report is too, saying
 // so, so a sampler that can't run never reads as a loaded box (the Go Square's must). A record whose settle gave up
-// with her busy cores read is busy whatever its samples say, since others that ease off a little into the runs
+// with its busy cores read is busy whatever its samples say, since others that ease off a little into the runs
 // average under the bound across them while the cold rows ran on a busy box (the Go Square's must on #239). One whose
-// settle gave up with no sample read is judged by her load before as well, which is read once the settle's wait,
+// settle gave up with no sample read is judged by its load before as well, which is read once the settle's wait,
 // three minutes at most, has let the build's load decay. It reads a measurement's machine
 // before its record keeps any numbers, and a baseline's as its record says it, so a baseline taken on a loaded box, as
 // the seed a7867bf3 was at 12.57 on 16 cores, is never compared against nor its binary trusted. A machine whose record
 // says no load before, or no cores, or neither samples nor a load after, can't be read as quiet, so that is why: every
-// whole record says her load before, which readPerformance refuses a measurement without.
+// whole record says its load before, which readPerformance refuses a measurement without.
 func performanceBusy(machine performanceMachine) string {
 	if machine.Cores <= 0 ||
 		len(machine.LoadBefore) == 0 ||
@@ -882,8 +894,8 @@ func cpuSamplesOf(rest string) (float64, []float64) {
 	return interval, idle
 }
 
-// performanceOthersCores is how many of her cores processes beside the measurement used on average while its runs
-// ran: her busy core-seconds over the samples, each sample's busy share of her cores across its seconds, less the
+// performanceOthersCores is how many of the box's cores processes beside the measurement used on average while its runs
+// ran: its busy core-seconds over the samples, each sample's busy share of its cores across its seconds, less the
 // runs' own user and system time as /usr/bin/time said it, over the samples' seconds, to two places, and never under
 // none, since iostat's whole percents can read a little under the runs' own. It is nil when nothing was sampled.
 func performanceOthersCores(measurement performanceMeasurement) *float64 {
@@ -971,7 +983,7 @@ func measure(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", performanceBox, unavailable)
 		return 1
 	}
-	measurement, problem := readPerformance(output, commit, reference.tag, runError)
+	measurement, problem := readPerformance(performanceBox, output, commit, reference.tag, runError)
 	if problem != "" {
 		fmt.Fprintf(streams.Errors, "steward: %s's measurement refused: %s\n%s\n", performanceBox, problem,
 			lastWords(output, describeEnd(runError)))
@@ -1149,24 +1161,25 @@ func performanceArguments(
 	return arguments
 }
 
-// readPerformance reads what the script printed in output, about commit, its reference named by referenceTag, its gap
-// having ended with runError, and returns the measurement, or why it refuses the landing: the box refused, in her
-// words; the run ended badly without refusing; it said another commit or left something out; or a run exited badly or
-// found something where the gate found nothing.
+// readPerformance reads what the script printed in output, run on box about commit, its reference named by
+// referenceTag, the script or its gap having ended with runError, and returns the measurement, or why it refuses the
+// landing: the box refused, in its words; the run ended badly without refusing; it said another commit or left
+// something out; or a run exited badly or found something where the gate found nothing. Each refusal names box.
 func readPerformance(
+	box string,
 	output []byte,
 	commit string,
 	referenceTag string,
 	runError error,
 ) (performanceMeasurement, string) {
-	measurement := performanceMeasurement{}
+	measurement := performanceMeasurement{box: box}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	// The timeline's record is one line holding every stamp of the run.
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(terminalColor.ReplaceAllString(scanner.Text(), ""))
 		if why, isRefusal := strings.CutPrefix(line, performanceRefusedMarker); isRefusal {
-			return performanceMeasurement{}, performanceBox + " refused to measure it: " + strings.TrimSpace(why)
+			return performanceMeasurement{}, box + " refused to measure it: " + strings.TrimSpace(why)
 		}
 		said, isOurs := strings.CutPrefix(line, performanceMarker)
 		if !isOurs {
@@ -1189,7 +1202,7 @@ func readPerformance(
 			when, figures, _ := strings.Cut(rest, " ")
 			load, loadProblem := loadOf(figures)
 			if loadProblem != "" {
-				return performanceMeasurement{}, fmt.Sprintf("%s's load %s read %q: %s", performanceBox, when,
+				return performanceMeasurement{}, fmt.Sprintf("%s's load %s read %q: %s", box, when,
 					figures, loadProblem)
 			}
 			if when == "before" {
@@ -1206,7 +1219,7 @@ func readPerformance(
 			measurement.cpuSaid = true
 			measurement.cpuInterval, measurement.cpuIdle = cpuSamplesOf(rest)
 		case "settle":
-			unsettled, unsettledProblem := performanceUnsettledOf(rest)
+			unsettled, unsettledProblem := performanceUnsettledOf(box, rest)
 			if unsettledProblem != "" {
 				return performanceMeasurement{}, unsettledProblem
 			}
@@ -1224,7 +1237,7 @@ func readPerformance(
 			}
 			measurement.phases = append(measurement.phases, phase)
 		case "run":
-			run, runProblem := performanceRunOf(rest)
+			run, runProblem := performanceRunOf(box, rest)
 			if runProblem != "" {
 				return performanceMeasurement{}, runProblem
 			}
@@ -1234,7 +1247,7 @@ func readPerformance(
 			var finding contract.FindingRecord
 			if len(fields) != 4 || json.Unmarshal([]byte(fields[3]), &finding) != nil {
 				return performanceMeasurement{}, fmt.Sprintf("%s's finding line %q doesn't read as a run and a "+
-					"finding record", performanceBox, rest)
+					"finding record", box, rest)
 			}
 			if measurement.findings == nil {
 				measurement.findings = map[string][]contract.FindingRecord{}
@@ -1244,7 +1257,7 @@ func readPerformance(
 		case "timeline":
 			record := contract.TimelineRecord{}
 			if decodeError := json.Unmarshal([]byte(rest), &record); decodeError != nil {
-				return performanceMeasurement{}, fmt.Sprintf("%s's timeline record didn't read: %v", performanceBox,
+				return performanceMeasurement{}, fmt.Sprintf("%s's timeline record didn't read: %v", box,
 					decodeError)
 			}
 			measurement.timeline = &record
@@ -1254,33 +1267,33 @@ func readPerformance(
 	// missing; the read itself is the cause (#1wvvhvz).
 	if scanError := scanner.Err(); scanError != nil {
 		return performanceMeasurement{}, fmt.Sprintf("%s's measurement output couldn't be read whole: %v",
-			performanceBox, scanError)
+			box, scanError)
 	}
 	switch {
 	case runError != nil:
-		return performanceMeasurement{}, fmt.Sprintf("%s's measurement ended %s (%s)", performanceBox,
+		return performanceMeasurement{}, fmt.Sprintf("%s's measurement ended %s (%s)", box,
 			describeEnd(runError), lastWords(output, describeEnd(runError)))
 	case measurement.commit != commit:
-		return performanceMeasurement{}, fmt.Sprintf("%s measured %q, not %s (%s)", performanceBox,
+		return performanceMeasurement{}, fmt.Sprintf("%s measured %q, not %s (%s)", box,
 			measurement.commit, shortCommit(commit), lastWords(output, describeEnd(runError)))
 	case measurement.platform == "" || measurement.cpu == "" || measurement.cores <= 0 ||
 		measurement.goVersion == "":
-		return performanceMeasurement{}, performanceBox + "'s measurement never said her platform, her cpu and cores " +
+		return performanceMeasurement{}, box + "'s measurement never said her platform, her cpu and cores " +
 			"or her Go"
 	case !sha256Pattern.MatchString(measurement.binary):
 		return performanceMeasurement{}, fmt.Sprintf("%s's measurement said the binary's digest as %q, not a sha256",
-			performanceBox, measurement.binary)
+			box, measurement.binary)
 	case measurement.loadBefore == nil || measurement.loadAfter == nil:
-		return performanceMeasurement{}, performanceBox + "'s measurement never said her load before and after"
+		return performanceMeasurement{}, box + "'s measurement never said her load before and after"
 	case measurement.timeline == nil:
-		return performanceMeasurement{}, performanceBox + "'s timeline run printed no timeline record"
+		return performanceMeasurement{}, box + "'s timeline run printed no timeline record"
 	}
 	for _, run := range measurement.runs {
 		// cohere's summary counts the finding records it wrote, so a count of the lines that differs means the
 		// stream was cut or read wrong, and what the run checked can't be said.
 		if run.findingsPrinted != run.findingsSummarized {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, printed %d findings and its "+
-				"summary counts %d", performanceBox, run.mode, performanceTreeNamed(run.tree, referenceTag), run.round,
+				"summary counts %d", box, run.mode, performanceTreeNamed(run.tree, referenceTag), run.round,
 				run.findingsPrinted, run.findingsSummarized)
 		}
 		clean := run.exit == 0 && run.findingsPrinted == 0
@@ -1292,7 +1305,7 @@ func readPerformance(
 		}
 		if !clean {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
-				"and a measured run at the root ends 0 with none, as the gate's did%s", performanceBox, run.mode,
+				"and a measured run at the root ends 0 with none, as the gate's did%s", box, run.mode,
 				performanceTreeNamed(run.tree, referenceTag), run.round, run.exit, run.findingsPrinted,
 				performanceFindingsSaidOf(run, measurement.findings[performanceRunKey(run.mode, run.tree, run.round)]))
 		}
@@ -1309,7 +1322,7 @@ func readPerformance(
 		timed := timedRuns(measurement.runs, row.mode, row.tree)
 		if len(timed) != row.rounds {
 			return performanceMeasurement{}, fmt.Sprintf("%s's measurement timed the %s row at %s %d times, not %d",
-				performanceBox, row.mode, performanceTreeNamed(row.tree, referenceTag), len(timed), row.rounds)
+				box, row.mode, performanceTreeNamed(row.tree, referenceTag), len(timed), row.rounds)
 		}
 		// The gate decides what is correct, but a row whose rounds checked different things measures nothing: its
 		// median is of runs that did different work.
@@ -1317,7 +1330,7 @@ func readPerformance(
 			if run.filesWalked != timed[0].filesWalked || run.findingsPrinted != timed[0].findingsPrinted {
 				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s checked %d files and %d findings in "+
 					"round %s, and %d files and %d findings in round %s, so its rounds measured different things",
-					performanceBox, row.mode, performanceTreeNamed(row.tree, referenceTag), timed[0].filesWalked,
+					box, row.mode, performanceTreeNamed(row.tree, referenceTag), timed[0].filesWalked,
 					timed[0].findingsPrinted, timed[0].round, run.filesWalked, run.findingsPrinted, run.round)
 			}
 		}
@@ -1334,9 +1347,9 @@ func performanceTreeNamed(tree string, referenceTag string) string {
 	return tree
 }
 
-// performanceRunOf reads a run's line after its kind, `<mode> <tree> <round> <wall> <user> <system> <exit> <findings>
-// <filesWalked> <summaryFindings>`, or says why it doesn't read.
-func performanceRunOf(rest string) (performanceRun, string) {
+// performanceRunOf reads a run's line after its kind, said on box, `<mode> <tree> <round> <wall> <user> <system> <exit>
+// <findings> <filesWalked> <summaryFindings>`, or says why it doesn't read.
+func performanceRunOf(box string, rest string) (performanceRun, string) {
 	fields := strings.Fields(rest)
 	numbers := []int64{}
 	for _, field := range fields[min(3, len(fields)):] {
@@ -1348,19 +1361,19 @@ func performanceRunOf(rest string) (performanceRun, string) {
 	}
 	if len(fields) != 10 || len(numbers) != 7 {
 		return performanceRun{}, fmt.Sprintf("%s's run line %q doesn't read as a row, a round, three times, an exit, "+
-			"a count of findings, the files walked and the summary's findings", performanceBox, rest)
+			"a count of findings, the files walked and the summary's findings", box, rest)
 	}
 	return performanceRun{mode: fields[0], tree: fields[1], round: fields[2], wall: numbers[0], user: numbers[1],
 		system: numbers[2], exit: int(numbers[3]), findingsPrinted: int(numbers[4]), filesWalked: int(numbers[5]),
 		findingsSummarized: int(numbers[6])}, ""
 }
 
-// performanceUnsettledOf reads the settle's give-up after its kind, `gave up after <seconds> s, busy <cores> of
-// <cores>`, its busy cores `unread` when its last sample didn't read, or says why it doesn't read. A give-up that
-// doesn't read refuses, as a load that doesn't read does, since dropping it would read her as settled.
-func performanceUnsettledOf(rest string) (*performanceUnsettled, string) {
+// performanceUnsettledOf reads the settle's give-up after its kind, said on box, `gave up after <seconds> s, busy
+// <cores> of <cores>`, its busy cores `unread` when its last sample didn't read, or says why it doesn't read. A give-up
+// that doesn't read refuses, as a load that doesn't read does, since dropping it would read the box as settled.
+func performanceUnsettledOf(box string, rest string) (*performanceUnsettled, string) {
 	problem := fmt.Sprintf("%s's settle line %q doesn't read as a give-up, its seconds and her busy cores",
-		performanceBox, rest)
+		box, rest)
 	fields := strings.Fields(rest)
 	if len(fields) != 9 || strings.Join(fields[:3], " ") != "gave up after" || fields[4] != "s," ||
 		fields[5] != "busy" || fields[7] != "of" {
@@ -1450,9 +1463,9 @@ func spreadOf(values []int64) performanceSpread {
 	return performanceSpread{Median: median, Minimum: sorted[0], Maximum: sorted[len(sorted)-1]}
 }
 
-// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference the tag
-// and the commit it was copied at, measured at measuredAt, its note and the baseline it is read against not yet
-// written.
+// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its machine named by
+// the box the measurement ran on, its reference the tag and the commit it was copied at, measured at measuredAt, its
+// note and the baseline it is read against not yet written.
 func performanceFileOf(
 	measurement performanceMeasurement,
 	commit string,
@@ -1477,7 +1490,7 @@ func performanceFileOf(
 		MeasuredAt: measuredAt.UTC().Format(time.RFC3339),
 		Measured:   true,
 		Machine: performanceMachine{
-			Name:        performanceBox,
+			Name:        measurement.box,
 			Cpu:         measurement.cpu,
 			Cores:       measurement.cores,
 			LoadBefore:  measurement.loadBefore,
@@ -1554,15 +1567,15 @@ func readPerformanceBaseline(setting string) performanceBaseline {
 	return performanceBaseline{record: record, found: true}
 }
 
-// baselineBinary is the sha256 of the binary baseline's record measured, which the integrate job hands its script so
-// a merge that builds it again times nothing, or empty when the record can't stand for that binary's numbers: one
-// that didn't read, measured nothing (a skipped record keeps its own binary, so trusting it would leave that binary
-// with no numbers anywhere), was taken on a box that wasn't quiet, or on another box than performanceBox, whose numbers
-// are never Shackler's.
-func baselineBinary(baseline performanceBaseline) string {
+// baselineBinary is the sha256 of the binary baseline's record measured, which the integrate job running on box hands
+// its script so a merge that builds it again times nothing, or empty when the record can't stand for that binary's
+// numbers there: one that didn't read, measured nothing (a skipped record keeps its own binary, so trusting it would
+// leave that binary with no numbers anywhere), was taken on a box that wasn't quiet, or was taken on another box, whose
+// numbers are never this one's.
+func baselineBinary(box string, baseline performanceBaseline) string {
 	record := baseline.record
 	if baselineAgainst(baseline) == "" || record.Checks == nil || performanceBusy(record.Machine) != "" ||
-		record.Machine.Name != performanceBox || !sha256Pattern.MatchString(record.Tools.Binary) {
+		record.Machine.Name != box || !sha256Pattern.MatchString(record.Tools.Binary) {
 		return ""
 	}
 	return record.Tools.Binary
@@ -1581,7 +1594,7 @@ func baselineAgainst(baseline performanceBaseline) string {
 // moved per row, by wall and by user time. With no baseline it says none was handed, and when the baseline didn't read,
 // it names why. A baseline in another shape is its line first, since another schema may name its numbers otherwise and
 // so read as none. A baseline that measured nothing, a skipped record, has nothing to compare, and one taken on a box
-// that wasn't quiet holds her load's numbers as much as cohere's: each is its line. When the baseline was measured on
+// that wasn't quiet holds its load's numbers as much as cohere's: each is its line. When the baseline was measured on
 // another machine or by another build, that is its line, never a comparison. A row whose files or findings checked
 // differ from the baseline's same row is its own line, never compared, since a row that checked less would read faster.
 // A baseline that records no checked counts, as those written before rows recorded them, is said once, and its times
@@ -1710,7 +1723,7 @@ func driftCompared(now performanceSpread, before performanceSpread) string {
 	return said
 }
 
-// machineNamed is a machine as the note names it: her name, her cpu and her cores.
+// machineNamed is a machine as the note names it: its name, its cpu and its cores.
 func machineNamed(machine performanceMachine) string {
 	return fmt.Sprintf("%s (%s, %d cores)", machine.Name, machine.Cpu, machine.Cores)
 }

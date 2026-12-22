@@ -581,7 +581,7 @@ func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
 // reverses cohere#779's must): the library writes it a MeasurementFailed finding and ends Measure Skipped saying the
 // measurement failed and why, and the job exits 0 with its landing's lines, the merge's own tree, a message saying it
 // wasn't measured and why, and `integrated <tree>`, and no performance line, which Loom reads as no record to keep, and
-// its report line says no measured. The stand-in for Shackler's measurement exits 1, as a measurement that couldn't
+// its report line says no measured. The stand-in for the box's measurement exits 1, as a measurement that couldn't
 // run does.
 func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 	test.Parallel()
@@ -595,7 +595,7 @@ func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 			ran.lastLine, ran.output, ran.errors)
 	}
 	reason := "the measure step refused, as its lines say"
-	if said := "steward: " + performanceBox + "'s measurement failed: "; !strings.Contains(ran.errors, said) {
+	if said := "steward: " + integrateJobBox() + "'s measurement failed: "; !strings.Contains(ran.errors, said) {
 		test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
 	}
 	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")

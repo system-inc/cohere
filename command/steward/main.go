@@ -107,7 +107,7 @@ func runCommandLine() int {
 		if len(os.Args) > 2 && os.Args[2] == fastFlag {
 			return run("verify", os.Args[3:])
 		}
-		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record. Its steps
+		// At the priority it was started with, never niced: its measurement is its box's numbers of record. Its steps
 		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
 	case "describe", "explain":

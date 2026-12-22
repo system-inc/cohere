@@ -180,11 +180,11 @@ func TestTheSettlesCpuLineIsNeverASampleOfTheRuns(test *testing.T) {
 	test.Parallel()
 	said := strings.ReplaceAll(shacklerSays([]int64{9700, 9800, 9900}), "COMMIT", performancePreviousCommit)
 	tag := measuredReference(test).Tag
-	measurement, problem := readPerformance([]byte(said), performancePreviousCommit, tag, nil)
+	measurement, problem := readPerformance(performanceBox, []byte(said), performancePreviousCommit, tag, nil)
 	if problem != "" {
 		test.Fatal(problem)
 	}
-	withSettle, settleProblem := readPerformance([]byte(said+performanceMarker+"cpu before 97\n"),
+	withSettle, settleProblem := readPerformance(performanceBox, []byte(said+performanceMarker+"cpu before 97\n"),
 		performancePreviousCommit, tag, nil)
 	if settleProblem != "" {
 		test.Fatal(settleProblem)
@@ -221,7 +221,8 @@ func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 		// Her load before is the stand-in's quiet 0.89, so a settle that read nothing leaves her judged quiet.
 		{"a settle that read nothing", gaveUp("180 s, busy unread of 12"), &performanceUnsettled{Seconds: 180}, ""},
 	} {
-		measurement, problem := readPerformance([]byte(row.said), performancePreviousCommit, reference.Tag, nil)
+		measurement, problem := readPerformance(performanceBox, []byte(row.said), performancePreviousCommit,
+			reference.Tag, nil)
 		if problem != "" {
 			test.Fatalf("%s: %s", row.name, problem)
 		}
@@ -235,8 +236,8 @@ func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 	}
 	for _, said := range []string{"182 s", "182 s, busy many of 12", "soon s, busy 8.04 of 12",
 		"182 s, busy 13.00 of 12", "182 s, idle 8.04 of 12"} {
-		if _, problem := readPerformance([]byte(gaveUp(said)), performancePreviousCommit, reference.Tag,
-			nil); problem !=
+		if _, problem := readPerformance(performanceBox, []byte(gaveUp(said)), performancePreviousCommit,
+			reference.Tag, nil); problem !=
 			fmt.Sprintf("Shackler's settle line %q doesn't read as a give-up, its seconds and her busy cores",
 				"gave up after "+said) {
 			test.Errorf("a give-up of %q read as %q, want it refused by name", said, problem)
@@ -273,7 +274,7 @@ func TestALandingWhoseSettleGaveUpKeepsNoNumbers(test *testing.T) {
 		var record performanceFile
 		var code int
 		said := capturedErrors(func() {
-			record, _, code = landMeasurement(performancePreviousCommit, performanceFixtureParent,
+			record, _, code = landMeasurement(performanceBox, performancePreviousCommit, performanceFixtureParent,
 				performanceBaseline{}, performanceTaken{output: []byte(row.said), started: time.Now()})
 		})
 		if code != 0 || record.Skipped != row.skipped || record.Measured != (row.skipped == "") ||

@@ -27,9 +27,9 @@ import (
 	"github.com/system-inc/steward-go/source/steward"
 )
 
-// steward verify: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
-// (#etpnnw1, Kirk's design; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with Loom,
-// #hnbb5vr). Loom's runner launches it as `go tool steward`, built from the change's own tree, so a change is
+// steward verify: the one command a Loom integrate job runs on its Mac, Shackler or Sun1, to judge a merge Loom made
+// for main (#etpnnw1, Kirk's design; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with
+// Loom, #hnbb5vr). Loom's runner launches it as `go tool steward`, built from the change's own tree, so a change is
 // judged by its own steward (#yz8zhmj), and Loom runs one at a time. It runs one git throughout, the developer tools'
 // own (integrateJobGit), never macOS's shim. It reads the merge from the history Loom's runner copies for the job,
 // which STEWARD_GIT_REPOSITORY names, and copies the merge's tree under its scratch; the library's FirstParent step
@@ -130,7 +130,8 @@ const integrateJobBoxVariable = "LOOM_JOB_BOX"
 
 // integrateJobBox is the machine an integrate job runs on, which its lines name: integrateJobBoxVariable's, or, where
 // no runner names one, as in a local run, this machine's host name to its first dot. It names the machine alone and
-// keys nothing, since it differs by box; measure's own machine is performanceBox.
+// keys no cache, since it differs by box. The job's measurement is recorded and said as this box's, and only a baseline
+// of this box's vouches for its binary (baselineBinary); `steward measure` measures on performanceBox.
 func integrateJobBox() string {
 	if box := strings.TrimSpace(os.Getenv(integrateJobBoxVariable)); box != "" {
 		return box
@@ -1312,20 +1313,22 @@ var measuredAlso = []string{typescript_submodule.Path, "swift_language"}
 
 // measure measures the merge here, before any test runs (#6ex523f): performanceScript, handed the reference as
 // performanceReferenceIn resolves it and the baseline's binary's sha256 when baselineBinary trusts it, through the
-// integrate job's own bash, read as a landing on the gap reads it, and its record kept on job.record for landingLines
-// to print once the checks pass. A merge that builds the baseline's binary times nothing, and its record says it
-// skipped. A tree with no cohere to measure, which cohere's own never is, has no record.
+// integrate job's own bash, read as a landing on the gap reads it, and its record, named for the box the job runs on
+// (integrateJobBox), kept on job.record for landingLines to print once the checks pass. A merge that builds the
+// baseline's binary times nothing, and its record says it skipped. A tree with no cohere to measure, which cohere's own
+// never is, has no record.
 func (job *integrateJobRun) measure() (string, int) {
 	said, measurable, code := cohereToMeasure(gitOutput, job.repository, job.merge)
 	if !measurable {
 		job.measured = said
 		return said, code
 	}
+	box := integrateJobBox()
 	baseline := readPerformanceBaseline(job.baseline)
 	// Nothing the measured binary is built from changed since main, so it is main's binary, already measured or skipped
 	// on main's own landing, and nothing is built or timed (#0g9pbgt). This reads git alone, so it needs no baseline:
-	// the baseline's own same-binary skip below never fired on Shackler, since none was handed and a record vouches for
-	// its binary only when taken quiet, which she rarely is (J-ttynkm3 timed 115 s for a test-only change).
+	// the baseline's own same-binary skip below needs one handed, taken on this very box and while it was quiet, which
+	// a box rarely is (J-ttynkm3 timed 115 s for a test-only change).
 	if differs := buildInputsDiffer(job.repository, job.merge+"^1", job.merge, measuredSource, measuredAlso,
 		"the measured cohere", true); differs == "" {
 		record := performanceFile{
@@ -1336,7 +1339,7 @@ func (job *integrateJobRun) measure() (string, int) {
 			Skipped: fmt.Sprintf("nothing the measured cohere is built from changed since %s: the packages "+
 				"command/cohere reaches, the module files, %s", shortCommit(job.running), strings.Join(measuredAlso,
 				" and ")),
-			Machine: performanceMachine{Name: performanceBox},
+			Machine: performanceMachine{Name: box},
 			Against: baselineAgainst(baseline),
 		}
 		said := "Not measured: " + record.Skipped + ", so it is main's binary."
@@ -1355,7 +1358,7 @@ func (job *integrateJobRun) measure() (string, int) {
 	}
 	// A baseline whose binary can't be trusted, missing, unread, skipped, loaded or another box's, hands none, so the
 	// script measures, and the note says why it compares with nothing.
-	mainBinary := baselineBinary(baseline)
+	mainBinary := baselineBinary(box, baseline)
 	script, scriptError := withIntegrateJobMirrors(performanceScript(reference.tag), job.mirrors)
 	if scriptError == nil {
 		// The integrate job's own setting, so the script reads the module set Loom installed for the job offline.
@@ -1371,7 +1374,7 @@ func (job *integrateJobRun) measure() (string, int) {
 	started := time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, job.typeScript,
 		reference, mainBinary), os.Environ(), job.errorStream)
-	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
+	record, measured, measureCode := landMeasurement(box, job.merge, job.running, baseline,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary,
 			reference: performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}})
 	if measureCode != 0 {
@@ -1381,7 +1384,7 @@ func (job *integrateJobRun) measure() (string, int) {
 	switch {
 	case record.Measured:
 		job.measuredAs = "Measured"
-	case strings.HasPrefix(record.Skipped, performanceBox+" wasn't quiet"):
+	case strings.HasPrefix(record.Skipped, box+" wasn't quiet"):
 		job.measuredAs = "NotQuiet"
 	default:
 		job.measuredAs = "MainsBinary"

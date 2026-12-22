@@ -484,7 +484,7 @@ func (fixture *integrateJobFixture) checkMergesOwnTree(merge string, said landin
 // tests' Go cache there; either way it reads the integrate job's own mirrors. Every git the job starts is the one it
 // says it found (#5wj23dd): its own reads and its packages', each through the stand-in, and both scripts carry that
 // git's directory first on their path. The job runs on the box the runner names it (#tvpzt0q), Sun1 here, which the
-// gate's account names as where it ran, while the measurement names Shackler, its own machine.
+// gate's account and the measurement both name as where they ran.
 func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 	test.Parallel()
 	for _, kept := range []bool{false, true} {
@@ -590,8 +590,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			if said.record == nil {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
-			checkMeasuredRecord(test, *said.record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
-				fixture.reference)
+			checkMeasuredRecord(test, *said.record, "Sun1", merge, fixture.git(fixture.repository, "rev-parse",
+				"main"), fixture.reference)
 			if kept := fixture.git(fixture.repository, "rev-parse", said.tree+":Performance.jsonc"); kept != planted {
 				test.Errorf("the tested tree's Performance.jsonc is %s, not the %s main held", kept, planted)
 			}
@@ -602,7 +602,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				// order.
 				": go vet, cohere on the tree, 0 findings and no gaps, go test of the module on Sun1 (" +
 					runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, shared uid, ",
-				"Measured on Shackler: " + noBaselineNote + ".",
+				"Measured on Sun1: " + noBaselineNote + ".",
 				"Steps: preflight ",
 			} {
 				if !strings.Contains(said.message, want) {
@@ -660,7 +660,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			merge := fixture.merged()
-			environment := []string{}
+			environment := []string{integrateJobBoxVariable + "=" + performanceBox}
 			if row.setting != "" {
 				environment = append(environment, row.setting)
 			}
@@ -674,8 +674,8 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			record := *said.record
-			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
-				fixture.reference)
+			checkMeasuredRecord(test, record, performanceBox, merge, fixture.git(fixture.repository, "rev-parse",
+				"main"), fixture.reference)
 			if record.Against != row.against || strings.Contains(said.written, `"against"`) != (row.against != "") {
 				test.Errorf("the record was read against %q, want %q:\n%s", record.Against, row.against, said.written)
 			}
@@ -701,7 +701,7 @@ func TestAnIntegrateJobRecordsTheSameBinaryAsSkipped(test *testing.T) {
 	fixture.reply("measure.run", performanceMarker+"tested COMMIT on darwin/arm64\n"+performanceMarker+"binary "+
 		performanceFixtureBinary+"\n"+performanceSameBinaryMarker+"\n")
 	merge := fixture.merged()
-	ran := fixture.integrateJob(merge, baselineSetting(test, baseline))
+	ran := fixture.integrateJob(merge, integrateJobBoxVariable+"="+performanceBox, baselineSetting(test, baseline))
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
@@ -730,7 +730,7 @@ func TestAnIntegrateJobRecordsTheSameBinaryAsSkipped(test *testing.T) {
 // measured, never skipped (#6v8r4nn, the Go Square's review): a record that measured nothing, whether its box was
 // loaded or quiet, since a skipped record keeps its own binary and trusting it would leave that binary with no numbers
 // anywhere; a measured record from a box that wasn't quiet, as the seed a7867bf3 was at 12.57 on 16 cores; and a
-// measured record from another box than Shackler. Each note says why it isn't compared.
+// measured record from another box than Shackler, where these jobs run. Each note says why it isn't compared.
 func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 	test.Parallel()
 	level := sameBinaryPerformance(previousPerformance(test, performancePreviousCommit, performanceBox,
@@ -766,7 +766,8 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			merge := fixture.merged()
-			ran := fixture.integrateJob(merge, baselineSetting(test, row.baseline))
+			ran := fixture.integrateJob(merge, integrateJobBoxVariable+"="+performanceBox,
+				baselineSetting(test, row.baseline))
 			if ran.exit != 0 || ran.integrated == "" {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
@@ -778,8 +779,8 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			record := *said.record
-			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
-				fixture.reference)
+			checkMeasuredRecord(test, record, performanceBox, merge, fixture.git(fixture.repository, "rev-parse",
+				"main"), fixture.reference)
 			if !strings.HasPrefix(record.Note, row.note) {
 				test.Errorf("the note reads\n%s\nwant it to open\n%s", record.Note, row.note)
 			}
@@ -831,7 +832,7 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			environment, against := []string{}, ""
+			environment, against := []string{integrateJobBoxVariable + "=" + performanceBox}, ""
 			if row.baseline {
 				environment = append(environment, baselineSetting(test, previousPerformance(test,
 					performancePreviousCommit, performanceBox, performanceSpreadOf(9850, 9600, 10000),
