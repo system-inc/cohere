@@ -644,6 +644,8 @@ var localizationNoUntranslatedValueFingerprints struct {
 // each file reads its own directory's tables, so every table any locale file could read is in it.
 // Presence is in it as much as content: adding, deleting or renaming either name moves it. The text
 // stands in for a version, since the rule reads the text, so an edit to a comment in en.ts moves it too.
+// A table's name is matched as the program matches a file's: on a disk that ignores case, englishSibling's
+// lookup of en.ts finds an En.ts, and an en.ts in a folder spelled another way, so those are tables here too.
 // Nothing else outside the file reaches a verdict: recognizing locale data reads only the file's own name.
 // The rule takes no options, so none reach it.
 func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
@@ -660,16 +662,18 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 	}
 	var tables []englishTable
 	projectRoot := rule.ProjectRoot(program)
+	caseSensitive := program.UseCaseSensitiveFileNames()
 	for _, sourceFile := range program.SourceFiles() {
 		fileName := imports.NormalizedFileName(sourceFile)
-		lastSlash := strings.LastIndex(fileName, "/")
-		if lastSlash < 0 {
+		looked := rule.PathFromRoot(projectRoot, fileName)
+		if !caseSensitive {
+			looked = strings.ToLower(looked)
+		}
+		baseName := tspath.GetBaseFileName(looked)
+		if baseName != "en.ts" && baseName != "en"+source_name.AdamicExtension {
 			continue
 		}
-		if baseName := fileName[lastSlash+1:]; baseName != "en.ts" && baseName != "en"+source_name.AdamicExtension {
-			continue
-		}
-		if !isTranslationsDirectory(tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, fileName))) {
+		if !isTranslationsDirectory(tspath.GetDirectoryPath(looked)) {
 			continue
 		}
 		tables = append(
