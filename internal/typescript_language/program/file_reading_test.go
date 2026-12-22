@@ -291,7 +291,7 @@ func TestAPanickingReaderEndsNoAskWhileAnotherReads(test *testing.T) {
 	graph := readingGraph(test)
 	owned := ownedFiles(test, graph)
 	panicking := ownerOf(graph, graph.ProjectFiles()[0])
-	panicked, answered := make(chan struct{}), make(chan struct{})
+	begun, panicked, answered := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var panicOnce sync.Once
 	var waitOnce sync.Once
 	var answerOnce sync.Once
@@ -300,10 +300,13 @@ func TestAPanickingReaderEndsNoAskWhileAnotherReads(test *testing.T) {
 	reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 		return func(*ast.SourceFile) {
 			if typeChecker == panicking {
+				// Not before another checker's reader has begun, or there is none for the panic to leave behind.
+				<-begun
 				panicOnce.Do(func() { close(panicked) })
 				panic("the first checker reads nothing")
 			}
 			waitOnce.Do(func() {
+				close(begun)
 				<-panicked
 				// An ask that ended with the panic is answered at once, and one that waits is not answered at all while
 				// this reader runs, so only the wrong answer is ever early and the right one costs the wait.
