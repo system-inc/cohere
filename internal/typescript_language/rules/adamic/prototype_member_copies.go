@@ -20,18 +20,26 @@ type prototypeMemberLoss struct {
 	class  string
 }
 
+// plainFunction is a function whose returns were judged, and whether each `structuredClone` counted as plain then.
+type plainFunction struct {
+	function    *ast.Node
+	clonesPlain bool
+}
+
 // prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its checker and program, each
 // accessor class's instance type at its constraints, each class and source type's assignability, each function's
 // plainness, each declaration's references, each function's rendering, each record's reads and each type's name, all
 // kept for the file, and the declarations and functions plainOrigin is judging further out. A declaration is added
-// while its value is judged and taken back out after, so only a true cycle ends as unproven.
+// while its value is judged and taken back out after, so only a true cycle ends as unproven. clonesPlain is whether
+// that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves.
 type prototypeMemberCopies struct {
 	typeChecker *checker.Checker
 	program     rule.Program
 	names       *flowTypeNames
 	instances   map[*ast.Node]*checker.Type
 	assignable  map[[2]any]bool
-	plain       map[*ast.Node]bool
+	plain       map[plainFunction]bool
+	clonesPlain bool
 	judging     map[*ast.Node]bool
 	references  map[*ast.Node][]*ast.Node
 	rendered    map[*ast.Node]bool
@@ -49,7 +57,7 @@ func newPrototypeMemberCopies(typeChecker *checker.Checker, program rule.Program
 		names:       newFlowTypeNames(typeChecker, program),
 		instances:   map[*ast.Node]*checker.Type{},
 		assignable:  map[[2]any]bool{},
-		plain:       map[*ast.Node]bool{},
+		plain:       map[plainFunction]bool{},
 		judging:     map[*ast.Node]bool{},
 		references:  map[*ast.Node][]*ast.Node{},
 		rendered:    map[*ast.Node]bool{},
@@ -141,13 +149,13 @@ func (copies *prototypeMemberCopies) lostFromType(
 				continue
 			}
 			for member := range type_checking.UnionTypePartsSequence(part) {
-				if lost, found := copies.lostFromPart(member, named); found {
+				if lost, found := copies.lostFromPart(member, origin, named); found {
 					return lost, true
 				}
 			}
 			continue
 		}
-		if lost, found := copies.lostFromPart(part, named); found {
+		if lost, found := copies.lostFromPart(part, origin, named); found {
 			return lost, true
 		}
 	}
@@ -155,8 +163,13 @@ func (copies *prototypeMemberCopies) lostFromType(
 }
 
 // lostFromPart is the first member a copy of a value of one union member, part, may not have, the keys in named left
-// out. `null`, `undefined`, `any`, `unknown`, a primitive and a class's own instance type lose nothing here.
-func (copies *prototypeMemberCopies) lostFromPart(part *checker.Type, named []string) (prototypeMemberLoss, bool) {
+// out. `null`, `undefined`, `any`, `unknown`, a primitive and a class's own instance type lose nothing here, and an
+// origin that is plain or a clone (plainOrCloned) names no class.
+func (copies *prototypeMemberCopies) lostFromPart(
+	part *checker.Type,
+	origin *ast.Node,
+	named []string,
+) (prototypeMemberLoss, bool) {
 	if part.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 || isClassInstance(part) {
 		return prototypeMemberLoss{}, false
 	}
@@ -172,10 +185,22 @@ func (copies *prototypeMemberCopies) lostFromPart(part *checker.Type, named []st
 	}
 	for _, property := range dataMembers {
 		if class := copies.accessorClassAdmitted(part, property.Name()); class != "" {
-			return prototypeMemberLoss{member: property.Name(), class: class}, true
+			return prototypeMemberLoss{member: property.Name(), class: class}, !copies.plainOrCloned(origin)
 		}
 	}
 	return prototypeMemberLoss{}, false
+}
+
+// plainOrCloned is whether every value origin may be is proven plain or a `structuredClone`'s. A clone is never an
+// instance of one of the program's classes, so none is named for one. The platform's own cloneable objects, which a
+// package may declare as classes, aren't judged yet (#d333s8f), so none of a package's is named either.
+func (copies *prototypeMemberCopies) plainOrCloned(origin *ast.Node) bool {
+	if origin == nil {
+		return false
+	}
+	copies.clonesPlain = true
+	defer func() { copies.clonesPlain = false }()
+	return copies.plainOrigin(origin, 0)
 }
 
 // droppedFromCopyType is a member tsc leaves out of a copy's type, as its isSpreadableProperty does: a method or an
@@ -363,8 +388,9 @@ func (copies *prototypeMemberCopies) plainBinding(declaration *ast.Node, depth i
 }
 
 // plainLibraryFunctions are lib's functions whose result is a fresh object of own properties alone, the closed list of
-// Adamic's second ruling on #bhn8acw (origin 3), matched by their default-library declaration (libraryFunction).
-// structuredClone is matched as a sink (privateStateSink), lib's and an installed package's global alike.
+// Adamic's second ruling on #bhn8acw (origin 3), matched by their default-library declaration (libraryFunction). Each
+// makes an ordinary object and defines every property on it. structuredClone is none, since the clone of a Map is a Map
+// (plainClone).
 var plainLibraryFunctions = []string{
 	"ObjectConstructor.getOwnPropertyDescriptor",
 	"ObjectConstructor.getOwnPropertyDescriptors",
@@ -380,15 +406,51 @@ var plainLibraryFunctionNames = []string{
 	"groupBy",
 }
 
-// plainLibraryCall is whether a call is to one of lib's fresh-object functions or to a `structuredClone`.
+// plainLibraryCall is whether a call is to one of lib's fresh-object functions.
 func (copies *prototypeMemberCopies) plainLibraryCall(call *ast.Node) bool {
-	if slices.Contains(plainLibraryFunctions,
-		libraryFunction(copies.typeChecker, copies.program, call.Expression(), plainLibraryFunctionNames)) {
+	return slices.Contains(plainLibraryFunctions,
+		libraryFunction(copies.typeChecker, copies.program, call.Expression(), plainLibraryFunctionNames))
+}
+
+// plainClone is whether a call is a `structuredClone`, lib's or an installed package's global (privateStateSink), whose
+// result is plain by its own type (Adamic's word on #bhn8acw, 2026-12-22). A clone keeps a built-in's prototype and no
+// other, so it is plain unless a part of its type has a method the default library declares, as a Map's, a
+// ReadonlyMap's and a Date's do. A program's class is never a clone's, and its own methods are lost at the clone, not
+// at the copy.
+func (copies *prototypeMemberCopies) plainClone(call *ast.Node) bool {
+	sink, kind, found := privateStateSink(copies.typeChecker, copies.program, call)
+	if !found || kind != privateStateSinkFirst ||
+		(sink != "structuredClone" && !strings.HasSuffix(sink, ".structuredClone")) {
+		return false
+	}
+	if copies.clonesPlain {
 		return true
 	}
-	sink, kind, found := privateStateSink(copies.typeChecker, copies.program, call)
-	return found && kind == privateStateSinkFirst &&
-		(sink == "structuredClone" || strings.HasSuffix(sink, ".structuredClone"))
+	cloned := copies.typeChecker.GetTypeAtLocation(call)
+	return cloned != nil && !copies.holdsLibraryMethod(cloned)
+}
+
+// holdsLibraryMethod is whether a union member of valueType, a type parameter read at its constraint, has a method the
+// default library declares.
+func (copies *prototypeMemberCopies) holdsLibraryMethod(valueType *checker.Type) bool {
+	for part := range type_checking.UnionTypePartsSequence(valueType) {
+		if part.Flags()&checker.TypeFlagsInstantiable != 0 {
+			constraint := checker.CheckerGetBaseConstraintOfType(copies.typeChecker, part)
+			if constraint != nil && copies.holdsLibraryMethod(constraint) {
+				return true
+			}
+			continue
+		}
+		if part.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+			continue
+		}
+		if slices.ContainsFunc(copies.typeChecker.GetPropertiesOfType(part), func(property *ast.Symbol) bool {
+			return copies.callableMember(property) && copies.names.declaredByLibrary(property)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // plainParameter is whether a parameter is plain by its function's references (origins 1 and 6 of Adamic's second
@@ -417,7 +479,7 @@ func (copies *prototypeMemberCopies) plainParameter(parameter *ast.Node, depth i
 // is plain. An answer reached while no other function is judged further out is kept, since one reached inside
 // another's judgment may have stopped at that function.
 func (copies *prototypeMemberCopies) plainCall(call *ast.Node, depth int) bool {
-	if copies.plainLibraryCall(call) {
+	if copies.plainLibraryCall(call) || copies.plainClone(call) {
 		return true
 	}
 	signature := copies.typeChecker.GetResolvedSignature(call)
@@ -444,7 +506,8 @@ func (copies *prototypeMemberCopies) plainCall(call *ast.Node, depth int) bool {
 	if ast.GetFunctionFlags(function)&(ast.FunctionFlagsAsync|ast.FunctionFlagsGenerator) != 0 {
 		return false
 	}
-	if plain, known := copies.plain[function]; known {
+	answered := plainFunction{function: function, clonesPlain: copies.clonesPlain}
+	if plain, known := copies.plain[answered]; known {
 		return plain
 	}
 	outermost := len(copies.judging) == 0
@@ -466,7 +529,7 @@ func (copies *prototypeMemberCopies) plainCall(call *ast.Node, depth int) bool {
 		plain = plain && returned
 	}
 	if plain || outermost {
-		copies.plain[function] = plain
+		copies.plain[answered] = plain
 	}
 	return plain
 }

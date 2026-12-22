@@ -3,6 +3,7 @@ package adamic
 import (
 	"crypto/sha256"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -27,7 +28,9 @@ import (
  * (flow_admissions.go).
  */
 type accessorClassCandidates struct {
-	// classes is every candidate class declaration or expression, in the order the walk met them.
+	// classes is every candidate class declaration or expression, by its file's path and then its place in the file. A
+	// finding names the first one a copy admits, so the order can't be the one the program loaded its files in, which
+	// moves with no file's text and is in no key of the rule's.
 	classes []*ast.Node
 }
 
@@ -60,6 +63,11 @@ func accessorCandidatesOf(program rule.Program) accessorClassCandidates {
 		}
 		sourceFile.AsNode().ForEachChild(visit)
 	}
+	slices.SortStableFunc(candidates.classes, func(one *ast.Node, other *ast.Node) int {
+		return strings.Compare(
+			rule.FingerprintPath(program, ast.GetSourceFileOfNode(one).FileName().AsString()),
+			rule.FingerprintPath(program, ast.GetSourceFileOfNode(other).FileName().AsString()))
+	})
 	cache.program, cache.candidates, cache.made = program.Identity(), candidates, true
 	return candidates
 }
@@ -92,7 +100,7 @@ var accessorClassIndexes struct {
 }
 
 // accessorClassesOf is, for each accessor name, the classes of program whose instance type holds an accessor of that
-// name, its own or inherited, in the order the candidates were met.
+// name, its own or inherited, in the candidates' order.
 func accessorClassesOf(program rule.Program, typeChecker *checker.Checker) map[string][]*ast.Node {
 	candidates := accessorCandidatesOf(program)
 	cache := &accessorClassIndexes
