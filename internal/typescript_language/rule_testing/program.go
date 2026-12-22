@@ -394,6 +394,10 @@ func givenAt[Options any](
 // runTypedFiles is the body every public form shares. bindAt is the rule bound to its options, and the case's
 // docs capture, once the fixture's directory is known. ruleSettings is what the rule is told about other rules, nil
 // for every rule off, as a Context built by hand reads (see Guards).
+//
+// A rule that claims TypeReachShapes is held to it on every fixture of more than one file (see
+// shapesClaimBreach). A setup hook builds its own folder, which can't be built again with a comment added, so
+// those fixtures are run once.
 func runTypedFiles(
 	test *testing.T,
 	bindAt func(directory string) (rule.Bound, *capturedRun),
@@ -403,6 +407,48 @@ func runTypedFiles(
 	form fixtureForm,
 	ruleSettings rule.RuleSettings,
 ) Result {
+	test.Helper()
+
+	run := func(files map[string]string) fixtureRun {
+		test.Helper()
+		return runTypedFilesOnce(test, bindAt, files, subjectFileName, setup, form, ruleSettings)
+	}
+	written := run(files)
+	if setup == nil && written.traits.TypeReach == rule.TypeReachShapes {
+		judged := files
+		if !form.verbatim {
+			// Trimmed as the build trims them, so a comment goes above exactly the text the rule judged.
+			judged = make(map[string]string, len(files))
+			for name, text := range files {
+				judged[name] = FixtureText(text)
+			}
+		}
+		if breach := shapesClaimBreach(judged, subjectFileName, written, run); breach != "" {
+			test.Errorf("%s claims TypeReachShapes, and %s", written.traits.Name, breach)
+		}
+	}
+	return written.result
+}
+
+// fixtureRun is one run of a rule over a fixture: what it said, the rule's traits, and the program it ran in,
+// each of whose files sits under directory.
+type fixtureRun struct {
+	result    Result
+	traits    rule.Traits
+	graph     *program.Graph
+	directory string
+}
+
+// runTypedFilesOnce builds the fixture's program and runs the rule over its subject file.
+func runTypedFilesOnce(
+	test *testing.T,
+	bindAt func(directory string) (rule.Bound, *capturedRun),
+	files map[string]string,
+	subjectFileName string,
+	setup func(directory string),
+	form fixtureForm,
+	ruleSettings rule.RuleSettings,
+) fixtureRun {
 	test.Helper()
 
 	if len(files) == 0 {
@@ -524,11 +570,16 @@ func runTypedFiles(
 
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
-	return Result{
-		Diagnostics: diagnostics,
-		SourceFile:  sourceFile,
-		Notes:       notes,
-		capture:     captured,
+	return fixtureRun{
+		result: Result{
+			Diagnostics: diagnostics,
+			SourceFile:  sourceFile,
+			Notes:       notes,
+			capture:     captured,
+		},
+		traits:    bound.Traits,
+		graph:     graph,
+		directory: filepath.ToSlash(directory),
 	}
 }
 

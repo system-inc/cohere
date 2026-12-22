@@ -2,8 +2,12 @@ package guard
 
 import (
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"go/types"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,6 +88,63 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 				"leave it on Contents", name, scan.reason[name])
 		}
 	}
+	requireShapesClaimRows(test, scan)
+}
+
+// requireShapesClaimRows requires a row in shapesClaimRows of every rule that claims Shapes and can reach another
+// file's declaration (#posgrd1).
+//
+// This scan sees that such a rule reaches the declaration, and not what it does there: whether it reads where the
+// declaration sits, or compares that with a place in its own file, which no shape covers. The rule harness sees that by
+// running the rule, and only on a fixture where its verdict rests on another file, which is what a row is.
+func requireShapesClaimRows(test *testing.T, scan typeReachScan) {
+	test.Helper()
+	if len(scan.readsDeclarationsOnShapes) == 0 {
+		test.Error("no rule on Shapes reaches another file's declaration, which is implausible: the scan is blind")
+	}
+	rows := shapesClaimRowNames(test)
+	for _, name := range slices.Sorted(maps.Keys(scan.readsDeclarationsOnShapes)) {
+		if !rows[name] {
+			test.Errorf("rule %q claims TypeReach Shapes and can reach another file's declaration (%s), and has no "+
+				"row in shapesClaimRows to hold the claim; write one, or read the declaration with "+
+				"rule.DeclarationsIn when only this file's is wanted", name, scan.readsDeclarationsOnShapes[name])
+		}
+	}
+}
+
+// shapesClaimRowNames reads the rules shapesClaimRows names out of its source, since a test file of another package
+// can't be imported.
+func shapesClaimRowNames(test *testing.T) map[string]bool {
+	test.Helper()
+	paths, globError := filepath.Glob("../../typescript_language/rules/shapes_claim_rows*_test.go")
+	if globError != nil {
+		test.Fatal(globError)
+	}
+	names := map[string]bool{}
+	for _, path := range paths {
+		file, parseError := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if parseError != nil {
+			test.Fatal(parseError)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			pair, isPair := node.(*ast.KeyValueExpr)
+			if !isPair {
+				return true
+			}
+			key, isIdentifier := pair.Key.(*ast.Ident)
+			literal, isLiteral := pair.Value.(*ast.BasicLit)
+			if isIdentifier && isLiteral && key.Name == "rule" {
+				if name, unquoteError := strconv.Unquote(literal.Value); unquoteError == nil {
+					names[name] = true
+				}
+			}
+			return true
+		})
+	}
+	if len(names) == 0 {
+		test.Fatal("no row was found in shapesClaimRows, so this checked nothing")
+	}
+	return names
 }
 
 type typeReachScan struct {
@@ -98,6 +159,10 @@ type typeReachScan struct {
 	// readsOtherFiles is each rule that reaches one of rule.Program's ReadsOtherFiles methods, by name, with
 	// its rule file.
 	readsOtherFiles map[string]string
+
+	// readsDeclarationsOnShapes is each rule that claims Shapes and can reach another file's declaration, by name,
+	// with its rule file.
+	readsDeclarationsOnShapes map[string]string
 
 	// trustedReadersReachingBodies is every trusted reader whose body reaches a descent accessor or an
 	// initializer, and missingTrustedReaders every trusted name the loaded packages declare no function for.
@@ -556,6 +621,8 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		mayReadImportedBodies: map[string]bool{},
 		reason:                map[string]string{},
 		readsOtherFiles:       map[string]string{},
+
+		readsDeclarationsOnShapes: map[string]string{},
 	}
 	for name := range ownFileDeclarationReaders {
 		reader, found := trustedBodies[name]
@@ -575,6 +642,10 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		}
 		if claimsShapes {
 			scan.claims = append(scan.claims, name)
+			if reachesDeclaration(entry.file, entry.typeInformation) {
+				scan.readsDeclarationsOnShapes[name] = filepath.Base(filepath.Dir(entry.path)) + "/" +
+					filepath.Base(entry.path)
+			}
 		}
 		if reachesDeclaration(entry.file, entry.typeInformation) && reachesDescent(entry.file, entry.typeInformation) {
 			scan.mayReadImportedBodies[name] = true

@@ -281,12 +281,15 @@ type Rule[Options any] struct {
 	//
 	// Shapes is a claim that the rule never reads an imported file's plain comments or raw text, nor where in that
 	// file a node sits, which a shape does not cover: a comment moves every offset and line below it. Comparing
-	// two nodes of one file by where they sit is safe, since their order holds. The scan does not look for reads
-	// of a position (#qbqfw0w). For the rest, the claim is checked rather than trusted: a scan of every rule and
-	// the helpers it reaches refuses Shapes on any rule that can reach both an imported declaration and what is
-	// inside it, its text included (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads
-	// only an imported body's nodes too, which a shape does cover. Claiming wrongly replays a stale finding; not
-	// claiming costs a re-run.
+	// two nodes of one file by where they sit is safe, since their order holds.
+	//
+	// The claim is checked rather than trusted, twice. A scan of every rule and the helpers it reaches refuses
+	// Shapes on any rule that can reach both an imported declaration and what is inside it, its text included
+	// (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads only an imported body's nodes
+	// too, which a shape does cover. And the rule harness runs a claiming rule's every fixture of more than one
+	// file again with the other files' comments, spacing and places changed, and fails where a finding does
+	// (rule_testing's shapesClaimBreach), which sees the place the scan can't. Claiming wrongly replays a stale
+	// finding; not claiming costs a re-run.
 	TypeReach TypeReach
 
 	// ResolvesReactValueTypes declares that this rule identifies a React value by asking the checker

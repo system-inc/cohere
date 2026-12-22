@@ -99,8 +99,11 @@ var JsxNoUndef = rule.Rule[JsxNoUndefOptions]{
 			if ruleContext.TypeChecker == nil {
 				return
 			}
+			// A `declare global` member declared in this file counts as in scope. That reads as a global, and
+			// it was measured rather than assumed: typescript-eslint's scope manager puts it in the file's own
+			// scopes, so `declare global { var G: any } export {}; <G />;` is clean under the default at 10.8.1.
 			if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(reference); symbol != nil {
-				if !stopsAtModuleScope || jsxNoUndefDeclaredInFile(symbol, ruleContext.SourceFile) {
+				if !stopsAtModuleScope || len(rule.DeclarationsIn(ruleContext.SourceFile, symbol)) > 0 {
 					return
 				}
 			}
@@ -118,21 +121,6 @@ var JsxNoUndef = rule.Rule[JsxNoUndefOptions]{
 type JsxNoUndefOptions struct {
 	// AllowGlobals lets a tag in a module resolve to a global-scope declaration. Off by default.
 	AllowGlobals bool `json:"allowGlobals"`
-}
-
-// jsxNoUndefDeclaredInFile reports whether a symbol has a declaration in this file, which is what
-// upstream's walk reaches when it stops at the module scope.
-//
-// A `declare global` member declared here counts too. That reads as a global, and it was measured
-// rather than assumed: typescript-eslint's scope manager puts it in the file's own scopes, so
-// `declare global { var G: any } export {}; <G />;` is clean under the default at 10.8.1.
-func jsxNoUndefDeclaredInFile(symbol *ast.Symbol, sourceFile *ast.SourceFile) bool {
-	for _, declaration := range symbol.Declarations() {
-		if ast.GetSourceFileOfNode(declaration) == sourceFile {
-			return true
-		}
-	}
-	return false
 }
 
 // resolvableJsxReference returns the identifier a JSX tag name asks scope to resolve, or nil when

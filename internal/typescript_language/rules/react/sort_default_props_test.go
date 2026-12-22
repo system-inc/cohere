@@ -651,3 +651,25 @@ func TestSortDefaultPropsGetDefaultPropsSpelling(test *testing.T) {
 		})
 	}
 }
+
+// TestSortDefaultPropsReadsOneFile covers a defaults object that is a global another script declares. ESLint's
+// scopes hold one file, so the name resolves to nothing there, and its keys sit at another file's offsets,
+// which this file's text can't answer for.
+func TestSortDefaultPropsReadsOneFile(test *testing.T) {
+	test.Parallel()
+	const component = "class Component {}\nComponent.defaultProps = sharedDefaults;"
+	const defaults = "const sharedDefaults = { b: 1, a: 2 };"
+	const scripts = `{
+		"compilerOptions": { "moduleDetection": "auto", "lib": ["ES2022"], "types": [] },
+		"include": ["**/*.ts"]
+	}`
+
+	rule_testing.ExpectFindings(test,
+		rule_testing.RunTyped(test, SortDefaultProperties, "Component.ts", defaults+"\n"+component), "propsNotSorted")
+
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, SortDefaultProperties, map[string]string{
+		"tsconfig.json": scripts,
+		"Defaults.ts":   defaults,
+		"Component.ts":  component,
+	}, "Component.ts"))
+}

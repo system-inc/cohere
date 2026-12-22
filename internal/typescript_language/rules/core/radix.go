@@ -413,18 +413,8 @@ func isDeclaredInSource(ruleContext rule.Context, identifier *ast.Node) bool {
 	if ruleContext.TypeChecker == nil {
 		return false
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil {
-		return false
-	}
 	// Every declaration is checked rather than the first, since a merged symbol can carry a library
 	// declaration ahead of a source one: `declare global { interface Number {...} }` was measured
 	// producing four library declarations followed by one local.
-	for _, declaration := range symbol.Declarations() {
-		file := ast.GetSourceFileOfNode(declaration)
-		if file != nil && !file.IsDeclarationFile {
-			return true
-		}
-	}
-	return false
+	return rule.IsDeclaredInANonDeclarationFile(ruleContext.TypeChecker.GetSymbolAtLocation(identifier))
 }

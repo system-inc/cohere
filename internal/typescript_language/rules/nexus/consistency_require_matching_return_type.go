@@ -571,8 +571,7 @@ func consistencyRequireMatchingReturnTypeIsGlobalUndefined(ruleContext rule.Cont
 	if unwrapped == nil || unwrapped.Kind != ast.KindIdentifier || unwrapped.Text() != "undefined" {
 		return false
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
-	return symbol == nil || len(symbol.Declarations()) == 0
+	return !rule.HasDeclarations(ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped))
 }
 
 // consistencyRequireMatchingReturnTypeText is a node's own text, leading trivia excluded.

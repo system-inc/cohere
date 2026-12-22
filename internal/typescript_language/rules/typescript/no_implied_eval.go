@@ -315,9 +315,7 @@ var NoImpliedEval = rule.Rule[rule.NoOptions]{
 
 			if slices.Contains(evalLikeFunctions, calleeName) && !isFunction(handler) {
 				symbol := ruleContext.TypeChecker.GetSymbolAtLocation(node.Expression())
-				if symbol == nil || !type_checking.Some(symbol.Declarations(), func(declaration *ast.Node) bool {
-					return ast.GetSourceFileOfNode(declaration) == ruleContext.SourceFile
-				}) {
+				if len(rule.DeclarationsIn(ruleContext.SourceFile, symbol)) == 0 {
 					ruleContext.ReportNode(handler, buildNoImpliedEvalErrorMessage())
 				}
 			}
