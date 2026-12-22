@@ -177,8 +177,8 @@ func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]by
 	return listingKeyUnder(listingFormatVersion, goEnvironment, patterns)
 }
 
-// listingKeyUnder is listingKey under formatVersion, listingFormatVersion but where a test keeps a listing as an earlier
-// cohere kept it.
+// listingKeyUnder is listingKey under formatVersion, listingFormatVersion but where a test keeps a listing as an
+// earlier cohere kept it.
 func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, patterns []string) [sha256.Size]byte {
 	digest := sha256.New()
 	writeParts(digest, []string{formatVersion, goEnvironment.workspace})
