@@ -369,24 +369,6 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 	return 0
 }
 
-// unlandedCommits lists, one a line, the commits of the worktree at path whose patch base, origin/main's commit, does
-// not hold: empty when its work has landed. A move, a removal and a retirement all read it, so they agree on what is
-// landed.
-//
-// origin/main is where a pull request lands, so a commit it holds is landed though the checkout of main's own branch
-// never saw it. A commit whose patch origin/main holds counts as landed too, by patch id: a lead brings a hand's unit
-// home by cherry-pick, or cuts a branch again for a long subject, which gives it a new hash, and base..`HEAD` would
-// refuse that hand's worktree for good. A patch that differs at all, a conflict resolved, still counts as unlanded,
-// which keeps the refusal on the safe side.
-//
-// It reads `git log --cherry-pick --right-only base...HEAD`, which marks a commit landed exactly as `git cherry base
-// HEAD` marks one `-`: both drop a commit whose patch id a commit on base's side holds. They differ on a merge: git
-// cherry passes merge commits by, so a worktree whose only commit of its own is a merge, holding a conflict's
-// resolution, would read as landed and be retired, and this lists the merge, which has no patch id, as unlanded.
-func unlandedCommits(path string, base string) (string, error) {
-	return gitOutput(path, "log", "--oneline", "--cherry-pick", "--right-only", base+"...HEAD")
-}
-
 // checkCopiedSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
 // copied submodule checkout (copySubmodules) holds changes or untracked files, or commits no ref holds: the status
 // above leaves submodules out, and a move would carry the submodule to a new pin under them, a removal would take
@@ -890,6 +872,12 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 			putBackSubmodules(mainCheckout, path)
 			return 1
 		}
+	}
+	if clearError := clearEmptyModules(path); clearError != nil {
+		putBackSubmodules(mainCheckout, path)
+		fmt.Fprintf(streams.Errors, "steward: clearing %s's empty folder of submodule repositories: %v\n", path,
+			clearError)
+		return 1
 	}
 	// Read while the worktree's .gitmodules is still there, and after its links went: a pin only this worktree linked
 	// is retired once old enough.

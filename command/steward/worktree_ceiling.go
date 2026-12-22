@@ -225,8 +225,8 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	left := []standingWorktree{}
 	retired := 0
 	for _, worktree := range standing {
-		if retired < worktreeRetiredAtMost && worktree.idle && quietlyLanded(worktree.path, base) &&
-			retireWorktree(mainCheckout, worktree.path, base) == 0 {
+		if retired < worktreeRetiredAtMost && worktree.idle && !knownUnlanded(worktree.path) &&
+			quietlyLanded(worktree.path, base) && retireWorktree(mainCheckout, worktree.path, base) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
 			retired++
@@ -238,13 +238,17 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 }
 
 // quietlyLanded reports whether the worktree at path is clean and holds no commit base doesn't (unlandedCommits),
-// saying nothing, so a worktree that holds work is passed by before retireWorktree would refuse it aloud.
+// saying nothing, so a worktree that holds work is passed by before retireWorktree would refuse it aloud. One that
+// holds commits is kept as unlanded, so the makes after this one pass it by without reading it (knownUnlanded).
 func quietlyLanded(path string, base string) bool {
 	changes, statusError := gitOutput(path, "status", "--porcelain", "--ignore-submodules=all")
 	if statusError != nil || changes != "" {
 		return false
 	}
 	unlanded, unlandedError := unlandedCommits(path, base)
+	if unlandedError == nil && unlanded != "" {
+		markUnlanded(path)
+	}
 	return unlandedError == nil && unlanded == ""
 }
 

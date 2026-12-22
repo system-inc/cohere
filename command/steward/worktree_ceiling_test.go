@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -186,6 +187,109 @@ func TestRetiringTakesACherryPickedWorktreeAndKeepsAnUnlandedOne(test *testing.T
 			standardError)
 	}
 	fixture.standsAfter("unlanded", true, standardError)
+}
+
+// A worktree whose commit landed under another patch, its files on origin/main as it left them, is retired once idle:
+// here cut again together with another commit (#51bjpvt). One that puts a file back as main had it before the worktree
+// left is kept, though main once held that content, and so is one with a single file of two landed.
+func TestRetiringTakesARecutWorktreeAndKeepsOneThatPutsAFileBack(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.withOrigin()
+	fixture.commitOn(fixture.repository, map[string]string{"kept.txt": "as it was\n"}, "tools: the first")
+	fixture.commitOn(fixture.repository, map[string]string{"kept.txt": "as it is\n"}, "tools: the second")
+	fixture.land()
+	fixture.makeNamedWorktrees("recut", "putback", "half")
+	fixture.commitOn(fixture.namedWorktreePath("recut"), map[string]string{"recut.txt": "the work\n"}, "tools: work")
+	fixture.commitOn(fixture.namedWorktreePath("putback"), map[string]string{"kept.txt": "as it was\n"}, "tools: back")
+	fixture.commitOn(fixture.namedWorktreePath("half"), map[string]string{"recut.txt": "the work\n",
+		"unlanded.txt": "more work\n"}, "tools: half")
+	fixture.commitOn(fixture.repository, map[string]string{"recut.txt": "the work\n", "other.txt": "another's\n"},
+		"tools: both together")
+	fixture.land()
+	for _, name := range []string{"recut", "putback", "half"} {
+		fixture.ageWorktree(fixture.namedWorktreePath(name), 3*time.Hour)
+	}
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "new")
+	if code != 0 {
+		test.Fatalf("making the new worktree exited %d:\n%s", code, standardError)
+	}
+	fixture.standsAfter("recut", false, standardError)
+	fixture.standsAfter("putback", true, standardError)
+	fixture.standsAfter("half", true, standardError)
+	_, standardError, code = fixture.namedWorktree(fixture.repository, "remove", "putback")
+	if code != 2 || !strings.Contains(standardError, "tools: back") {
+		test.Errorf("removing the worktree that puts a file back exited %d, want 2 naming its commit:\n%s", code,
+			standardError)
+	}
+}
+
+// A make that finds a worktree's commits unlanded doesn't read it again for a day while its head stands: here its work
+// lands right after, and the next make passes it by. A day on, or once its head moves, a make reads it and retires it.
+func TestAWorktreeFoundUnlandedIsReadAgainADayLaterOrOnceItsHeadMoves(test *testing.T) {
+	test.Parallel()
+	for name, change := range map[string]func(fixture *repositoryFixture, path string){
+		"a day later": func(fixture *repositoryFixture, path string) {
+			marker := filepath.Join(fixture.git(path, "rev-parse", "--absolute-git-dir"), stewardUnlandedMarker)
+			then := time.Now().Add(-worktreeUnlandedFor)
+			if changeTimesError := os.Chtimes(marker, then, then); changeTimesError != nil {
+				fixture.test.Fatal(changeTimesError)
+			}
+		},
+		"its head moved": func(fixture *repositoryFixture, path string) {
+			fixture.git(path, "commit", "-q", "--amend", "-m", fixtureSubject("the same work, said again"))
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newRepositoryFixture(test)
+			fixture.withOrigin()
+			fixture.makeNamedWorktrees("work")
+			work := fixture.namedWorktreePath("work")
+			fixture.commitOn(work, map[string]string{"work.txt": "the work\n"}, "tools: work")
+			made := 0
+			remake := func() string {
+				made++
+				fixture.ageWorktree(work, 3*time.Hour)
+				_, standardError, code := fixture.namedWorktree(fixture.repository, fmt.Sprintf("new%d", made))
+				if code != 0 {
+					test.Fatalf("making a worktree exited %d:\n%s", code, standardError)
+				}
+				return standardError
+			}
+			fixture.standsAfter("work", true, remake())
+			fixture.commitOn(fixture.repository, map[string]string{"work.txt": "the work\n"}, "tools: landed")
+			fixture.land()
+			fixture.standsAfter("work", true, remake())
+			change(fixture, work)
+			fixture.standsAfter("work", false, remake())
+		})
+	}
+}
+
+// A landed worktree whose git directory holds an empty folder of submodule repositories, which git refuses to remove a
+// worktree over, is removed (#51bjpvt). One whose folder holds a repository stays, in git's words.
+func TestRemoveTakesAWorktreeWithAnEmptyFolderOfSubmoduleRepositories(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("empty", "holding")
+	for name, folder := range map[string]string{"empty": "modules", "holding": filepath.Join("modules", "library")} {
+		gitDirectory := fixture.git(fixture.namedWorktreePath(name), "rev-parse", "--absolute-git-dir")
+		if makeError := os.MkdirAll(filepath.Join(gitDirectory, folder), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "empty"); code != 0 {
+		test.Errorf("removing the worktree with an empty folder exited %d:\n%s", code, standardError)
+	}
+	fixture.standsAfter("empty", false, "")
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "holding"); code != 1 ||
+		!strings.Contains(standardError, "containing submodules") {
+		test.Errorf("removing the worktree whose folder holds one exited %d, want 1 in git's words:\n%s", code,
+			standardError)
+	}
+	fixture.standsAfter("holding", true, "")
 }
 
 // agedRegistration sets back by ago the index of the library repository's registration for the worktree of a name's
