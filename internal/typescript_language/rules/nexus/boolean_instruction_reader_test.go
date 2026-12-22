@@ -1,0 +1,568 @@
+package nexus
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// Where the fixture's `paths` map the Nexus modules a boolean field's schema is written with.
+const (
+	instructionInterfaceFile = "libraries/nexus/source/schema/SchemaInterface.ts"
+	instructionBooleanFile   = "libraries/nexus/source/schema/BooleanSchema.ts"
+	instructionObjectFile    = "libraries/nexus/source/schema/ObjectSchema.ts"
+	instructionBuildersFile  = "libraries/nexus/source/schema/Schema.ts"
+)
+
+// instructionInterface is Nexus's SchemaInterface module as far as a type is read through it.
+const instructionInterface = `export interface SchemaInterface<Output, Input = unknown> {
+    readonly typeName: string;
+    readonly decode: (value: unknown) => Output;
+    readonly getDefault: () => Input | undefined;
+    readonly optional: () => SchemaInterface<Output | undefined, Input | undefined>;
+}
+export type SchemaOutputType<Schema> = Schema extends SchemaInterface<infer Output> ? Output : never;
+export type SchemaInputType<Schema> =
+    Schema extends SchemaInterface<infer Output, infer Input>
+        ? Input | (undefined extends Output ? undefined : never)
+        : never;
+`
+
+// instructionBoolean is Nexus's BooleanSchema, each modifier answering the class. A row whose Nexus has no mark cuts
+// the line that declares it.
+const instructionBoolean = `import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+export abstract class BaseSchema<Output, Self> implements SchemaInterface<Output, Output> {
+    readonly typeName = 'base';
+    abstract readonly decode: (value: unknown) => Output;
+    abstract readonly getDefault: () => Output | undefined;
+    abstract readonly optional: () => SchemaInterface<Output | undefined, Output | undefined>;
+    protected abstract make(): Self;
+    default(value: Output): Self { void value; return this.make(); }
+    description(text: string): Self { void text; return this.make(); }
+}
+export class BooleanSchema<Admitted extends null | undefined = never>
+    extends BaseSchema<boolean | Admitted, BooleanSchema<Admitted>> {
+    readonly decode = (value: unknown): boolean | Admitted => value === true;
+    readonly getDefault = (): boolean | Admitted | undefined => undefined;
+    readonly optional = (): BooleanSchema<Admitted | undefined> => new BooleanSchema<Admitted | undefined>();
+    protected make(): BooleanSchema<Admitted> { return new BooleanSchema<Admitted>(); }
+    nullable(): BooleanSchema<Admitted | null> { return new BooleanSchema<Admitted | null>(); }
+    required(): BooleanSchema<never> { return new BooleanSchema<never>(); }
+    instruction(): BooleanSchema<Admitted> { return new BooleanSchema<Admitted>(); }
+}
+`
+
+// instructionObject is Nexus's object schema with the types its keys are read through, copied as Nexus writes them
+// (ObjectSchema.ts and ObjectFieldsBuilds.ts): an output's `as` clauses and the flattening over them, a merge's
+// Omit and Pick, and a partial's fields.
+const instructionObject = `import type { SchemaInputType, SchemaInterface, SchemaOutputType } from '@nexus/source/schema/SchemaInterface';
+export type ObjectFieldsType = Readonly<Record<string, SchemaInterface<unknown>>>;
+type FlattenedObjectType<ObjectType> = { [Key in keyof ObjectType]: ObjectType[Key] };
+export type ObjectSchemaOutputType<Fields extends ObjectFieldsType> = FlattenedObjectType<
+    {
+        [Key in keyof Fields as undefined extends SchemaOutputType<Fields[Key]> ? never : Key]: SchemaOutputType<
+            Fields[Key]
+        >;
+    } & {
+        [Key in keyof Fields as undefined extends SchemaOutputType<Fields[Key]> ? Key : never]?: SchemaOutputType<
+            Fields[Key]
+        >;
+    }
+>;
+export type ObjectSchemaInputType<Fields extends ObjectFieldsType> = FlattenedObjectType<
+    {
+        [Key in keyof Fields as undefined extends SchemaInputType<Fields[Key]> ? never : Key]: SchemaInputType<
+            Fields[Key]
+        >;
+    } & {
+        [Key in keyof Fields as undefined extends SchemaInputType<Fields[Key]> ? Key : never]?: SchemaInputType<
+            Fields[Key]
+        >;
+    }
+>;
+export type PartialObjectFieldsType<Fields extends ObjectFieldsType> = {
+    [Key in keyof Fields]: SchemaInterface<SchemaOutputType<Fields[Key]> | undefined>;
+};
+type RequiredKeysType<ObjectType> = {
+    [Key in keyof ObjectType]-?: object extends Pick<ObjectType, Key> ? never : Key;
+}[keyof ObjectType];
+type OptionalKeysType<ObjectType> = Exclude<keyof ObjectType, RequiredKeysType<ObjectType>>;
+export type MergedFieldsType<Fields, Additional> = Omit<Fields, keyof Additional> &
+    Pick<Additional, RequiredKeysType<Additional>> & {
+        [Key in keyof Pick<Fields, Extract<OptionalKeysType<Additional>, keyof Fields>>]:
+            Fields[Key] | Exclude<Additional[Key], undefined>;
+    } & {
+        [Key in Exclude<OptionalKeysType<Additional>, keyof Fields>]?: Additional[Key];
+    };
+export declare class ObjectSchema<Fields extends ObjectFieldsType>
+    implements SchemaInterface<ObjectSchemaOutputType<Fields>, ObjectSchemaInputType<Fields>> {
+    get fields(): Fields;
+    readonly typeName: string;
+    readonly decode: (value: unknown) => ObjectSchemaOutputType<Fields>;
+    readonly getDefault: () => ObjectSchemaInputType<Fields> | undefined;
+    readonly optional: () => SchemaInterface<
+        ObjectSchemaOutputType<Fields> | undefined, ObjectSchemaInputType<Fields> | undefined>;
+    merge<Additional extends ObjectFieldsType>(fields: Additional): ObjectSchema<MergedFieldsType<Fields, Additional>>;
+    partial(): ObjectSchema<PartialObjectFieldsType<Fields>>;
+}
+`
+
+// instructionBuilders is Nexus's Schema module, the builders a file writes a field with.
+const instructionBuilders = `import { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
+export function boolean(): BooleanSchema { return new BooleanSchema(); }
+export declare function input<Fields extends ObjectFieldsType>(fields: Fields): ObjectSchema<Fields>;
+export declare function entity<Fields extends ObjectFieldsType>(name: string, fields: Fields): ObjectSchema<Fields>;
+`
+
+// instructionHeader is the imports every subject writes a field and its type with.
+const instructionHeader = `import * as Schema from '@nexus/source/schema/Schema';
+import type { SchemaInputType, SchemaOutputType } from '@nexus/source/schema/SchemaInterface';
+`
+
+// instructionFixture is a project that reaches Nexus by its alias, holding the subject after the header, a Fields
+// object of another file, and Nexus's schema modules, their BooleanSchema given.
+func instructionFixture(booleanSchema string, source string) map[string]string {
+	return map[string]string{
+		"subject.ts": instructionHeader + source,
+		"BillingFields.ts": `import * as Schema from '@nexus/source/schema/Schema';
+export const pauseSchema = Schema.boolean().instruction();
+export const BillingFields = {
+    pause: Schema.boolean().instruction(),
+    isPaused: Schema.boolean(),
+};
+`,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], "types": [], ` +
+			`"module": "ESNext", "moduleResolution": "bundler", ` +
+			`"paths": { "@nexus/*": ["./libraries/nexus/*"] } }, "include": ["**/*.ts"] }`,
+		instructionInterfaceFile: instructionInterface,
+		instructionBooleanFile:   booleanSchema,
+		instructionObjectFile:    instructionObject,
+		instructionBuildersFile:  instructionBuilders,
+	}
+}
+
+// expectInstructionReports runs the rule on the subject and asserts its findings, each as its message id and the text
+// of its range.
+func expectInstructionReports(test *testing.T, files map[string]string, want []string) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(test, ConsistencyRequireBooleanName, files, "subject.ts")
+	reported := []string{}
+	for _, diagnostic := range result.Diagnostics {
+		reported = append(reported, diagnostic.Message.Id+" "+
+			strings.TrimSpace(result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]))
+	}
+	if !slices.Equal(reported, want) {
+		test.Fatalf("got %q, want %q", reported, want)
+	}
+	if len(want) == 0 {
+		rule_testing.ExpectClean(test, result)
+		return
+	}
+	wantIds := []string{}
+	for _, finding := range want {
+		wantIds = append(wantIds, strings.Fields(finding)[0])
+	}
+	rule_testing.ExpectFindings(test, result, wantIds...)
+}
+
+// instructionCase is one row: its source after the header, and the findings it gives.
+type instructionCase struct {
+	name   string
+	source string
+	want   []string
+}
+
+// runInstructionCases runs each row against today's Nexus as its own parallel subtest.
+func runInstructionCases(test *testing.T, cases []instructionCase) {
+	test.Helper()
+	for _, row := range cases {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			expectInstructionReports(test, instructionFixture(instructionBoolean, row.source), row.want)
+		})
+	}
+}
+
+// instructionJob is an entity holding an instruction beside state, and the types its rows are read as.
+const instructionJob = `const JobEntitySchema = Schema.entity('Job', {
+    notifyUser: Schema.boolean().instruction().default(true),
+    holdSend: Schema.boolean().optional().instruction().nullable(),
+    isDone: Schema.boolean(),
+});
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+type JobInputType = SchemaInputType<typeof JobEntitySchema>;
+`
+
+// A marked field's key is an option's name, judged where the field is written, whatever follows the mark in its chain
+// and wherever the field is held (#7aaykyw).
+func TestConsistencyRequireBooleanNameReadsAMarkedFieldAsAnOption(test *testing.T) {
+	test.Parallel()
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "a question's name on a marked field, a plain name on one, and state",
+			source: `export const BillingFields = {
+    isPaused: Schema.boolean().instruction(),
+    pause: Schema.boolean().instruction(),
+    isDone: Schema.boolean(),
+};`,
+			want: []string{"instructionPlain isPaused"},
+		},
+		{
+			name: "a refused word on a marked field",
+			source: `export const BillingFields = { shouldPause: Schema.boolean().instruction() };
+export const StateFields = { shouldPause: Schema.boolean() };`,
+			want: []string{"refusedWord shouldPause"},
+		},
+		{
+			name: "modifiers before and after the mark, quoted and in parentheses",
+			source: `export const BillingFields = {
+    isPaused: Schema.boolean().optional().instruction().default(true).nullable(),
+    'hasNotice': (Schema.boolean().instruction()).description('tell them'),
+    canRebill: Schema.boolean()['instruction'](),
+};`,
+			want: []string{"instructionPlain isPaused", "instructionPlain 'hasNotice'", "instructionPlain canRebill"},
+		},
+		{
+			name: "handed to a builder, whose record of schemas gives the key by its index signature",
+			source: `export const PauseInputSchema = Schema.input({
+    isPaused: Schema.boolean().instruction(),
+    pause: Schema.boolean().instruction(),
+});`,
+			want: []string{"instructionPlain isPaused"},
+		},
+		{
+			name: "held in a const of this file, of another, and written as a shorthand",
+			source: `import { pauseSchema } from './BillingFields';
+const isRebilled = Schema.boolean().instruction();
+const isDone = Schema.boolean();
+export const BillingFields = { isRebilled, isDone, isPaused: pauseSchema.optional(), pause: pauseSchema };`,
+			want: []string{"instructionPlain isRebilled", "instructionPlain isPaused"},
+		},
+		{
+			name: "taken from another field under a name chosen here",
+			source: `import { BillingFields } from './BillingFields';
+export const PauseFields = {
+    isHeld: BillingFields.pause.nullable(),
+    canHold: BillingFields['pause'],
+    hold: BillingFields.pause,
+    isStopped: BillingFields.isPaused,
+};`,
+			want: []string{"instructionPlain isHeld", "instructionPlain canHold"},
+		},
+		{
+			name: "taken from a field written as a shorthand",
+			source: `import { pauseSchema } from './BillingFields';
+const HoldFields = { pauseSchema };
+export const PauseFields = { isPaused: HoldFields.pauseSchema, pause: HoldFields.pauseSchema };`,
+			want: []string{"instructionPlain isPaused"},
+		},
+		{
+			name: "taken from another field of its name, judged at that one",
+			source: `const BillingFields = { isPaused: Schema.boolean().instruction() };
+const BillingInputSchema = Schema.input({ isPaused: BillingFields.isPaused.optional() });
+export const PauseInputSchema = Schema.input({ isPaused: BillingInputSchema.fields.isPaused });`,
+			want: []string{"instructionPlain isPaused"},
+		},
+		{
+			name: "marked again where it is taken from a marked field of its name, judged once",
+			source: `const BillingFields = { isPaused: Schema.boolean().instruction() };
+export const PauseInputSchema = Schema.input({ isPaused: BillingFields.isPaused.instruction() });`,
+			want: []string{"instructionPlain isPaused"},
+		},
+		{
+			name: "a question's name chosen again over a plain field between",
+			source: `const BillingFields = { isPaused: Schema.boolean().instruction() };
+const HoldFields = { hold: BillingFields.isPaused };
+export const PauseFields = { isPaused: HoldFields.hold };`,
+			want: []string{"instructionPlain isPaused", "instructionPlain isPaused"},
+		},
+		{
+			name: "marked where it is taken from an unmarked field of its name",
+			source: `import { BillingFields } from './BillingFields';
+export const PauseInputSchema = Schema.input({ isPaused: BillingFields.isPaused.instruction() });`,
+			want: []string{"instructionPlain isPaused"},
+		},
+	})
+}
+
+// A chain with no mark, or one that can't be read to it, and a mark that isn't Nexus's leave the field's key as it was.
+func TestConsistencyRequireBooleanNameLeavesAFieldItCannotReadAsMarked(test *testing.T) {
+	test.Parallel()
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "a helper's schema, a parameter's, a let's, a destructured, a declared and a computed one",
+			source: `import { BillingFields } from './BillingFields';
+import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+function filled(schema: BooleanSchema): BooleanSchema { return schema; }
+let held = Schema.boolean().instruction();
+declare const declared: BooleanSchema;
+const { pause } = BillingFields;
+export function fieldsOf(given: BooleanSchema, name: 'pause' | 'isPaused') {
+    return {
+        isFilled: filled(Schema.boolean().instruction()),
+        isGiven: given,
+        isHeld: held,
+        isPaused: pause,
+        isDeclared: declared,
+        isNamed: BillingFields[name],
+    };
+}`,
+			want: []string{},
+		},
+		{
+			name: "a method of the mark's name on a class of the project's own",
+			source: `class Flag { instruction(): Flag { return this; } }
+export const flags = { isPaused: new Flag().instruction() };`,
+			want: []string{},
+		},
+		{
+			name:   "modifiers and no mark",
+			source: `export const StateFields = { isDone: Schema.boolean().optional().default(false).nullable() };`,
+			want:   []string{},
+		},
+		{
+			name: "a method of the mark's name that answers a boolean's schema, on what is none",
+			source: `import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+class Flags { instruction(): BooleanSchema { return Schema.boolean(); } }
+export const StateFields = { isPaused: new Flags().instruction() };`,
+			want: []string{},
+		},
+		{
+			name: "a computed member whose variable has a marked field's name",
+			source: `import { BillingFields } from './BillingFields';
+export function fieldsOf(pause: 'isPaused') { return { isHeld: BillingFields[pause] }; }`,
+			want: []string{},
+		},
+		{
+			name: "a destructured name whose default is marked, which may hold either",
+			source: `import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+declare const given: { held?: BooleanSchema };
+const { held = Schema.boolean().instruction() } = given;
+export const StateFields = { isHeld: held };`,
+			want: []string{},
+		},
+		{
+			name: "consts that name each other",
+			source: `import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+const first: BooleanSchema = second;
+const second: BooleanSchema = first;
+export const fields = { isPaused: first };`,
+			want: []string{},
+		},
+	})
+}
+
+// A key a schema's type gives follows its field, so it is judged at the field alone, plain or not, and a member of the
+// same literal nothing declares is still the literal's own.
+func TestConsistencyRequireBooleanNameLeavesAKeyToItsMarkedField(test *testing.T) {
+	test.Parallel()
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "a literal of an entity's output, its input, a Pick and a Partial",
+			source: instructionJob + `export const job: JobType = { notifyUser: true, holdSend: null, isDone: false };
+export const given: JobInputType = { notifyUser: true, isDone: false };
+export const picked: Pick<JobType, 'notifyUser'> = { notifyUser: true };
+export const part: Partial<JobType> = { notifyUser: true };`,
+			want: []string{},
+		},
+		{
+			name: "a key under unknown has no field",
+			source: instructionJob + `export const body: unknown = { notifyUser: true };
+export const job = { notifyUser: true } satisfies Partial<JobType>;`,
+			want: []string{"stateQuestion notifyUser"},
+		},
+	})
+}
+
+// A member typed from a marked field is an option: its field's name repeats the field's, and a name of its own is
+// plain. Each way a Fields object reaches the type keeps the field's declaration, which a row proves (#7aaykyw).
+func TestConsistencyRequireBooleanNameFollowsAMemberTypedFromAMarkedField(test *testing.T) {
+	test.Parallel()
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "a getter, a private field and a parameter property, by the field's name and by their own",
+			source: instructionJob + `export class JobRun {
+    #notify: JobType['notifyUser'];
+    constructor(private readonly isHeld: JobType['holdSend'], notify: boolean) { this.#notify = notify; }
+    get notifyUser(): JobType['notifyUser'] { return this.#notify; }
+    get tellUser(): JobType['notifyUser'] | undefined { return this.isHeld ?? undefined; }
+    get isTold(): JobType['notifyUser'] { return this.#notify; }
+}`,
+			want: []string{"instructionPlain isHeld", "instructionPlain isTold"},
+		},
+		{
+			name: "one typed as a bare boolean is state",
+			source: instructionJob + `export class JobRun {
+    constructor(readonly job: JobType) {}
+    get notifyUser(): boolean { return this.job.notifyUser; }
+}`,
+			want: []string{"stateQuestion notifyUser"},
+		},
+		{
+			name: "an alias of the field's type, and the type of the field's own schema",
+			source: `import { BillingFields, pauseSchema } from './BillingFields';
+` + instructionJob + `type NotifyUserType = JobType['notifyUser'];
+type NoticeType = NotifyUserType | null;
+export interface RunInterface {
+    notifyUser: NotifyUserType;
+    readonly tellUser?: NoticeType;
+    isTold: NoticeType;
+    pause: SchemaOutputType<typeof BillingFields.pause>;
+    hold: SchemaOutputType<typeof pauseSchema>;
+    isHeld: SchemaOutputType<typeof pauseSchema>;
+    isNoted: SchemaOutputType<typeof JobEntitySchema.fields.notifyUser>;
+}`,
+			want: []string{"instructionPlain isTold", "instructionPlain isHeld", "instructionPlain isNoted"},
+		},
+		{
+			name: "the output of a schema's type, and aliases that name each other, reach no field",
+			source: `import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+type FirstType = SecondType;
+type SecondType = FirstType;
+export interface RunInterface { isHeld: SchemaOutputType<BooleanSchema>; isLost: FirstType }`,
+			want: []string{},
+		},
+		{
+			name: "a member typed from a member typed from the field",
+			source: instructionJob + `interface NoticeInterface { notifyUser: JobType['notifyUser'] }
+export interface RunInterface { tellUser: NoticeInterface['notifyUser']; isTold: NoticeInterface['notifyUser'] }`,
+			want: []string{"instructionPlain isTold"},
+		},
+		{
+			name: "through a spread, a merge, a merge over a field, a partial, a Pick and an Omit",
+			source: `import { BillingFields } from './BillingFields';
+const SpreadSchema = Schema.input({ ...BillingFields, isDone: Schema.boolean() });
+const MergedSchema = Schema.input({ isDone: Schema.boolean() }).merge(BillingFields);
+const KeptSchema = Schema.input(BillingFields).merge({ isDone: Schema.boolean() });
+const PartialSchema = Schema.input(BillingFields).partial();
+type SpreadType = SchemaOutputType<typeof SpreadSchema>;
+type MergedType = SchemaOutputType<typeof MergedSchema>;
+type KeptType = SchemaOutputType<typeof KeptSchema>;
+type PartialType = SchemaOutputType<typeof PartialSchema>;
+export interface RunInterface {
+    isSpread: SpreadType['pause'];
+    isMerged: MergedType['pause'];
+    isKept: KeptType['pause'];
+    isPartial: PartialType['pause'];
+    isPicked: Pick<SpreadType, 'pause'>['pause'];
+    isLeft: Omit<SpreadType, 'isDone'>['pause'];
+    isReadonly: Readonly<Partial<SpreadType>>['pause'];
+}`,
+			want: []string{
+				"instructionPlain isSpread",
+				"instructionPlain isMerged",
+				"instructionPlain isKept",
+				"instructionPlain isPartial",
+				"instructionPlain isPicked",
+				"instructionPlain isLeft",
+				"instructionPlain isReadonly",
+			},
+		},
+		{
+			name: "a field laid over by an unmarked one is state",
+			source: `import { BillingFields } from './BillingFields';
+const PauseSchema = Schema.input({ ...BillingFields, pause: Schema.boolean() });
+export interface RunInterface { isHeld: SchemaOutputType<typeof PauseSchema>['pause'] }`,
+			want: []string{},
+		},
+		{
+			name: "a union of two schemas' fields, marked in both and in one",
+			source: `const FirstSchema = Schema.input({ pause: Schema.boolean().instruction() });
+const SecondSchema = Schema.input({ pause: Schema.boolean().instruction() });
+const ThirdSchema = Schema.input({ pause: Schema.boolean() });
+type BothType = SchemaOutputType<typeof FirstSchema> | SchemaOutputType<typeof SecondSchema>;
+type OneType = SchemaOutputType<typeof FirstSchema> | SchemaOutputType<typeof ThirdSchema>;
+export interface RunInterface { isHeld: BothType['pause']; isStopped: OneType['pause'] }`,
+			want: []string{"instructionPlain isHeld"},
+		},
+		{
+			name: "a boolean a mapped type says of each field is state",
+			source: `import { BillingFields } from './BillingFields';
+type RefusedType = { [Key in keyof typeof BillingFields]: boolean };
+export interface FormInterface { isPauseRefused: RefusedType['pause'] }`,
+			want: []string{},
+		},
+		{
+			name: "a value a marked schema decodes is no field",
+			source: `import { BillingFields } from './BillingFields';
+const read = { isHeld: BillingFields.pause.decode(true) };
+export interface RunInterface { isStopped: (typeof read)['isHeld'] }`,
+			want: []string{},
+		},
+		{
+			name: "a key a mapped type renames has no declaration to follow",
+			source: instructionJob +
+				"type HeldType = { [Key in keyof JobType as `held${Capitalize<Key>}`]: JobType[Key] };" + `
+export interface RunInterface { isHeld: HeldType['heldNotifyUser'] }`,
+			want: []string{},
+		},
+	})
+}
+
+// A member typed from an unmarked field is state, and where it is asked for a question the message names the mark,
+// the remedy for a field that says what to do.
+func TestConsistencyRequireBooleanNameNamesTheMarkForAnUnmarkedField(test *testing.T) {
+	test.Parallel()
+	source := `const JobEntitySchema = Schema.entity('Job', { notifyUser: Schema.boolean(), isDone: Schema.boolean() });
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+type NotifyUserType = JobType['notifyUser'];
+export interface RunInterface { tellUser: JobType['notifyUser']; notifyUser: NotifyUserType; done: boolean }`
+	runInstructionCases(test, []instructionCase{
+		{
+			name:   "by reference and by an alias, a bare boolean beside them",
+			source: source,
+			want:   []string{"fieldQuestion tellUser", "fieldQuestion notifyUser", "stateQuestion done"},
+		},
+		{
+			name: "a boolean a mapped type says of each field takes no mark",
+			source: `const FormFields = { pause: Schema.boolean() };
+type RefusedType = { [Key in keyof typeof FormFields]: boolean };
+export interface FormInterface { pauseRefused: RefusedType['pause'] }`,
+			want: []string{"stateQuestion pauseRefused"},
+		},
+	})
+	test.Run("the message", func(test *testing.T) {
+		test.Parallel()
+		result := rule_testing.RunTypedFiles(
+			test, ConsistencyRequireBooleanName, instructionFixture(instructionBoolean, source), "subject.ts")
+		if len(result.Diagnostics) == 0 || !strings.Contains(result.Diagnostics[0].Message.Description,
+			"mark it `.instruction()` and name it plainly") {
+			test.Fatalf("the finding at an unmarked field's member names no mark: %+v", result.Diagnostics)
+		}
+	})
+}
+
+// A program whose Nexus has no instruction method, or that reaches no Nexus by its alias, is judged as it was: no
+// field is an option, and no message names a method the program lacks.
+func TestConsistencyRequireBooleanNameReadsNoMarkWithoutNexusMethod(test *testing.T) {
+	test.Parallel()
+	source := `const JobEntitySchema = Schema.entity('Job', { notifyUser: Schema.boolean(), isDone: Schema.boolean() });
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+export interface RunInterface { tellUser: JobType['notifyUser']; isTold: JobType['notifyUser'] }`
+	test.Run("an older Nexus", func(test *testing.T) {
+		test.Parallel()
+		older := strings.Replace(instructionBoolean,
+			"    instruction(): BooleanSchema<Admitted> { return new BooleanSchema<Admitted>(); }\n", "", 1)
+		if older == instructionBoolean {
+			test.Fatal("the older Nexus still declares instruction")
+		}
+		files := instructionFixture(older, source)
+		delete(files, "BillingFields.ts")
+		expectInstructionReports(test, files, []string{"stateQuestion tellUser"})
+	})
+	test.Run("a schema class of the project's own", func(test *testing.T) {
+		test.Parallel()
+		files := instructionFixture(instructionBoolean, "")
+		files["subject.ts"] = strings.ReplaceAll(instructionHeader, "@nexus/", "./local/") +
+			`export const BillingFields = { isPaused: Schema.boolean().instruction() };`
+		for path, text := range files {
+			if local, isNexus := strings.CutPrefix(path, "libraries/nexus/"); isNexus {
+				files["local/"+local] = strings.ReplaceAll(text, "@nexus/source/schema/", "./")
+			}
+		}
+		expectInstructionReports(test, files, []string{})
+	})
+}
