@@ -27,7 +27,8 @@ import (
 //   - the subject gets that comment instead, so everything in it sits further down than anything in them.
 //
 // A rule that compares places across files answers one of the last two differently, whichever way round the
-// fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back.
+// fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back, all but
+// a place at the file's very start, where a rule reports on the file as a whole and which no comment moves.
 //
 // An edit that does move a file's shape proves nothing, since a cached run would judge the subject again. A comment
 // moves a declaration file's, whose shape is its whole text, and reducing a file moves one that holds a doc comment
@@ -149,21 +150,27 @@ func takesAComment(name string, text string) bool {
 }
 
 // findingLines writes out everything a run said, a line for each finding, edit and note, with every place
-// moved back by movedBy. The fixture's folder is named for its contents, so a message naming it is written
-// without it.
+// moved back by movedBy, but for the file's start, which stays where it is. The fixture's folder is named for its
+// contents, so a message naming it is written without it.
 func findingLines(run fixtureRun, movedBy int) string {
 	var lines strings.Builder
 	message := func(message rule.Message) string {
 		return message.Id + ": " + strings.ReplaceAll(message.Description, run.directory+"/", "")
 	}
+	place := func(position int) int {
+		if position == 0 {
+			return 0
+		}
+		return position - movedBy
+	}
 	edits := func(fixes []rule.Fix) {
 		for _, fix := range fixes {
-			fmt.Fprintf(&lines, "    edit %d-%d: %q\n", fix.Range.Pos()-movedBy, fix.Range.End()-movedBy, fix.Text)
+			fmt.Fprintf(&lines, "    edit %d-%d: %q\n", place(fix.Range.Pos()), place(fix.Range.End()), fix.Text)
 		}
 	}
 	for _, diagnostic := range run.result.Diagnostics {
 		fmt.Fprintf(&lines, "  %d-%d %s\n",
-			diagnostic.Range.Pos()-movedBy, diagnostic.Range.End()-movedBy, message(diagnostic.Message))
+			place(diagnostic.Range.Pos()), place(diagnostic.Range.End()), message(diagnostic.Message))
 		edits(diagnostic.Fixes)
 		for _, suggestion := range diagnostic.Suggestions {
 			fmt.Fprintf(&lines, "    suggestion %s\n", message(suggestion.Message))

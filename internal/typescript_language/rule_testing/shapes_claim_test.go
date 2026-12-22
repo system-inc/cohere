@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -106,6 +107,31 @@ func TestARuleReadingAnotherFilesSyntaxKeepsItsClaim(test *testing.T) {
 	}
 	// Run through the door every rule's tests use, which must find it and stay green.
 	ExpectFindings(test, RunTypedFiles(test, probe, files, "Subject.ts"), "imported")
+}
+
+// TestAFindingOnTheWholeFileKeepsItsClaim covers a rule that reports once at the file's start, as one does when a
+// compiler option it needs is off. A comment above the file's code leaves that place where it was.
+func TestAFindingOnTheWholeFileKeepsItsClaim(test *testing.T) {
+	test.Parallel()
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "probe-whole-file",
+		NeedsTypeChecker: true,
+		TypeReach:        rule.TypeReachShapes,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(_ *ast.Node) {
+					ruleContext.ReportRange(core.NewTextRange(0, 0), rule.Message{
+						Id: "file", Description: "Something about the whole file.",
+					})
+				},
+			}
+		},
+	}
+	files := shapesClaimFixture(3, 3)
+	if breach := breachOf(test, probe, files); breach != "" {
+		test.Errorf("expected no breach, got %q", breach)
+	}
+	ExpectFindings(test, RunTypedFiles(test, probe, files, "Subject.ts"), "file")
 }
 
 // TestAFileWhoseShapeTheCheckMovesIsLeftAsWritten holds the check to what a cached run replays. Each probe reads
