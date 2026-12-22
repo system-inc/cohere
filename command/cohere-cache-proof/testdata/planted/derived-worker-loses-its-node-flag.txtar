@@ -1,0 +1,44 @@
+The worker's config drops `nodejs_compat`, so the unchanged `process` read in `Region.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: {
+        '@next/next/no-html-link-for-pages': 'error',
+        'adamic/no-optional-widening': [
+            'error',
+            { uncheckedMembers: [{ package: 'sqlish', version: '1.0.0', declaration: 'Wrapper.omitParens' }] },
+        ],
+        'adamic/no-unchecked-cast': 'error',
+        'base/boundary-no-module-worker-import': 'error',
+        'nexus/consistency-require-constant-casing': 'error',
+        'nexus/correctness-no-node-global-on-workerd': 'error',
+        'nexus/correctness-require-environment-variable': 'error',
+        'nexus/localization-no-untranslated-value': 'error',
+        'structure/boundary-no-project-theme-value': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+-- before/types/globals.d.ts --
+declare const process: { env: Record<string, string | undefined> };
+-- before/workers/orders/OrdersWorkerMain.ts --
+import { start } from './Start';
+
+export default { start };
+-- before/workers/orders/Region.ts --
+export const Region = process.env.REGION;
+-- before/workers/orders/Start.ts --
+import { Region } from './Region';
+
+export const start = () => Region;
+-- before/workers/orders/wrangler.toml --
+name = "orders"
+main = "OrdersWorkerMain.ts"
+compatibility_date = "2026-07-26"
+compatibility_flags = ["nodejs_compat"]
+-- after/workers/orders/wrangler.toml --
+name = "orders"
+main = "OrdersWorkerMain.ts"
+compatibility_date = "2026-07-26"

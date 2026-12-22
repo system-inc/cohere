@@ -1,0 +1,33 @@
+A file now answers the name of nexus's environment variables, so the unchanged `process.env` read in `Orders.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: {
+        '@next/next/no-html-link-for-pages': 'error',
+        'adamic/no-optional-widening': [
+            'error',
+            { uncheckedMembers: [{ package: 'sqlish', version: '1.0.0', declaration: 'Wrapper.omitParens' }] },
+        ],
+        'adamic/no-unchecked-cast': 'error',
+        'base/boundary-no-module-worker-import': 'error',
+        'nexus/consistency-require-constant-casing': 'error',
+        'nexus/correctness-no-node-global-on-workerd': 'error',
+        'nexus/correctness-require-environment-variable': 'error',
+        'nexus/localization-no-untranslated-value': 'error',
+        'structure/boundary-no-project-theme-value': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- before/source/Orders.ts --
+export const home = () => process.env.HOME;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve","paths":{"@nexus/*":["./libraries/nexus/*"]}},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+-- before/types/globals.d.ts --
+declare const process: { env: Record<string, string | undefined> };
+-- after/libraries/nexus/source/environment/EnvironmentVariables.ts --
+export declare const EnvironmentVariables: {
+    all: () => Record<string, string | undefined>;
+    get: (name: string) => string | undefined;
+    set: (name: string, value: string | undefined) => void;
+};
