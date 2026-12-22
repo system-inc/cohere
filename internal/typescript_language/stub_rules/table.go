@@ -348,6 +348,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/correctness-require-process-end"},
 		{Name: "nexus/correctness-require-random"},
 		{Name: "nexus/correctness-require-response-status-check"},
+		{Name: "nexus/correctness-require-schema-serialization"},
 		{Name: "nexus/correctness-require-standard-streams"},
 		{Name: "nexus/correctness-require-used-outcome"},
 		{Name: "nexus/correctness-require-working-directory"},

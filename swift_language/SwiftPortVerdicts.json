@@ -594,6 +594,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-schema-serialization",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Json and its schemas are TypeScript modules Swift code has no copy of. Swift has one step where TypeScript had two: JSONEncoder writes an Encodable value through its own coding keys and JSONDecoder reads one back, checked, so no crossing can leave out the type's half."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-standard-streams",
         "verdict": "NotApplicable",
         "swiftRule": null,

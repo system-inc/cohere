@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-schema-serialization",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "import { Json } from '@nexus/source/serialization/Json';\nimport { OrderSchema, type OrderInterface } from './OrderSchema';\n\nexport function write(value: OrderInterface): unknown {\n    return Json.encode(OrderSchema.encode(value));\n}\n",
+        "findings": [
+            {
+                "line": 5,
+                "column": 12,
+                "endLine": 5,
+                "endColumn": 50,
+                "messageId": "write",
+                "message": "This writes a schema's value as JSON text in two steps, the schema's `encode` and then `Json`. Use the schema's own `serialize`, which does both. It always answers text, and throws for a value JSON has no text for.",
+                "suggestions": 1
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "import { Json } from '@nexus/source/serialization/Json';\nimport { OrderSchema, type OrderInterface } from './OrderSchema';\n\nexport function write(value: OrderInterface): string {\n    return Json.encode(value ?? OrderSchema);\n}\n"
+    },
+    "assertedMessageIds": ["cast", "read", "write"],
+    "assertsFix": true,
+    "assertsSuggestion": true
+}

@@ -90,6 +90,10 @@ func capabilityRows() map[string]capabilityRow {
 			standardStreamsLogName, standardStreamsLogFile,
 			standardStreamsFiles(standardStreamsSubject, standardStreamsEveryWrite), standardStreamsSubject,
 			"log", "log", "log", "log", "log"),
+		"nexus/correctness-require-schema-serialization": capabilityRowOf(
+			CorrectnessRequireSchemaSerialization, schemaSerializationJsonName, schemaSerializationJsonFile,
+			schemaSerializationFiles(schemaSerializationEveryCrossing, nil), schemaSerializationSubject,
+			"write", "read", "cast"),
 		"nexus/correctness-require-instant": capabilityRowOf(CorrectnessRequireInstant, instantCapabilityName,
 			instantCapabilityFile, instantFile(), instantSubject, "instant"),
 		"nexus/correctness-no-instant-operator": capabilityRowOf(CorrectnessNoInstantOperator, instantCapabilityName,

@@ -1441,7 +1441,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 362,
+        "rulesOn": 363,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1667,6 +1667,7 @@
                 "nexus/correctness-require-process-end",
                 "nexus/correctness-require-random",
                 "nexus/correctness-require-response-status-check",
+                "nexus/correctness-require-schema-serialization",
                 "nexus/correctness-require-standard-streams",
                 "nexus/correctness-require-used-outcome",
                 "nexus/correctness-require-working-directory",
@@ -2185,13 +2186,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 453,
+        "rulesOn": 454,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 154,
+            "written": 155,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2254,7 +2255,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 207,
+            "written": 208,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2354,13 +2355,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 500,
+        "rulesOn": 501,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 206,
+            "written": 207,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2457,7 +2458,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 365,
+        "rulesOn": 366,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2668,6 +2669,7 @@
                 "nexus/correctness-require-process-end",
                 "nexus/correctness-require-random",
                 "nexus/correctness-require-response-status-check",
+                "nexus/correctness-require-schema-serialization",
                 "nexus/correctness-require-standard-streams",
                 "nexus/correctness-require-used-outcome",
                 "nexus/correctness-require-working-directory",
@@ -3170,7 +3172,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 192,
+            "written": 193,
             "consumers": [
                 {
                     "chain": "the Structure chain",

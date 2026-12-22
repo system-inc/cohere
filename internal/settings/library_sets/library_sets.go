@@ -471,6 +471,15 @@ var Offs = []Off{
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
 	},
+	{
+		Rule:      "nexus/correctness-require-schema-serialization",
+		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
+		Reason: "Off in Nexus's and Structure's sets until each library's crossings between a schema and JSON text " +
+			"are written with the schema's own `serialize` and `deserialize` (#schtxt1): Nexus holds 5 in its source " +
+			"and 13 in its tests, and Structure 1 in its source and 1 in its tests. #schtxt1 turns it on here once " +
+			"the library reads 0. Phi's nexus-project reads 0 and has it on, and Base holds 3 in its tests, which " +
+			"are its own Cohere.ts's to say.",
+	},
 }
 
 // On is a rule some library sets turn on at error over the union, declared here because it holds the library's own
