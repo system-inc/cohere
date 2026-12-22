@@ -14,7 +14,9 @@
 //
 // Each is a read beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by name
 // is ReadsOtherFiles, so a rule calling Files, Export, ProgramHas or a fingerprint declares both and puts the files it
-// found in its program fingerprint. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions alone.
+// found in its program fingerprint. FilesContentFingerprint follows those files' imports, the file a rule was handed
+// among them, so it is ReadsModuleResolution as well. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions
+// alone.
 //
 // It sits on the shared shelf because rule packages in two namespaces ask it, nexus's and Structure's, and a rule
 // package imports only leaf packages (TestRulePackagesStayLeaves). type_checking's shelf rather than ecmascript's,
@@ -30,6 +32,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 // Extensions are the extensions a file a module's name maps to is written with, Adamic's `.a` among
@@ -79,8 +82,8 @@ func Files(program rule.Program, modulePaths []string) []*ast.SourceFile {
 
 // Export is the declaration one of the files a module's name maps to exports under name, followed through any
 // alias, when it is of the kind flags names, and nil when none is, so a rule compares a symbol with the module's own
-// by identity rather than by its spelling. What a file exports is its text, so a rule asking keeps the files in its
-// program fingerprint by their text (FilesContentFingerprint).
+// by identity rather than by its spelling. What a file exports is its text and what it imports, so a rule asking keeps
+// the files and their import closure in its program fingerprint (FilesContentFingerprint).
 func Export(
 	program rule.Program,
 	typeChecker *checker.Checker,
@@ -197,25 +200,20 @@ func FilesFingerprint(program rule.Program, moduleNames []string) [sha256.Size]b
 	return fingerprint
 }
 
-// FilesContentFingerprint is the program fingerprint of a rule that reads what some modules hold, their
-// exports: for each module's name, the path and text of each file it maps to, so the run after one of those files
-// changes judges every file again. The paths that map it are compiler options, which the findings key already holds.
+// FilesContentFingerprint is the program fingerprint of a rule that reads what some modules export: for each module's
+// name, the path of each file it maps to, and a hash of everything those files' import closure holds
+// (import_closure.Fingerprint). An export's type can be declared in another file, `export const Clock: ClockInterface`
+// say, and that type's members in a third, so an edit to any of them judges every file again. The paths that map a
+// name are compiler options, which the findings key already holds.
 func FilesContentFingerprint(program rule.Program, moduleNames []string) [sha256.Size]byte {
-	hash := sha256.New()
+	var moduleFiles []*ast.SourceFile
 	for _, moduleName := range moduleNames {
-		hash.Write([]byte(moduleName))
-		hash.Write([]byte{0})
 		modulePaths := Paths(program.Options(), program.GetCurrentDirectory(), moduleName)
-		for _, moduleFile := range Files(program, modulePaths) {
-			hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
-			hash.Write([]byte{0})
-			text := sha256.Sum256([]byte(moduleFile.Text()))
-			hash.Write(text[:])
-		}
+		moduleFiles = append(moduleFiles, Files(program, modulePaths)...)
 	}
-	var fingerprint [sha256.Size]byte
-	copy(fingerprint[:], hash.Sum(nil))
-	return fingerprint
+	names := FilesFingerprint(program, moduleNames)
+	closure := import_closure.Fingerprint(program, moduleFiles)
+	return sha256.Sum256(append(names[:], closure[:]...))
 }
 
 // NameOf is the name a file is imported as through the program's `paths`, among the names beginning with namePrefix:

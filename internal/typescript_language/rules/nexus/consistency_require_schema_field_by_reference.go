@@ -128,7 +128,7 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 // Only one whose `paths` map `@nexus/source/schema/Schema` to a file exporting the builders, and
 // `@nexus/source/schema/SchemaInterface` to one exporting the interface `SchemaInterface`, by which a chain is read.
 // Each part is judged only where its builder is exported, and forms only where Structure's modules are mapped. Those
-// files, each by its path and its text, are the rule's program fingerprint.
+// files, and everything they import, are the rule's program fingerprint.
 //
 // # No fix
 //
@@ -140,10 +140,10 @@ var ConsistencyRequireSchemaFieldByReference = rule.Rule[rule.NoOptions]{
 	// Each builder, merge and form entry point is told by its symbol, and a chain's links by their types.
 	NeedsTypeChecker: true,
 
-	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is
-	// a read of those other files, so their text is the program fingerprint. Whether the file is test material reads
-	// its path from the project root and the `tests` folders Next serves as routes, both compiler options.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
+	// read of those other files, so their import closure is the program fingerprint. Whether the file is test material
+	// reads its path from the project root and the `tests` folders Next serves as routes, both compiler options.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: schemaFieldFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -167,7 +167,8 @@ var ConsistencyRequireSchemaFieldByReference = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// schemaFieldFingerprint is the rule's program fingerprint: the path and text of each file the modules' names map to.
+// schemaFieldFingerprint is the rule's program fingerprint: each file the modules' names map to, and everything those
+// files import.
 func schemaFieldFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	moduleNames := []string{schemaFieldModule, schemaInterfaceModule}
 	for _, formFunction := range schemaFieldFormFunctions {

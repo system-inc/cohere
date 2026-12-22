@@ -89,11 +89,10 @@ var instantOperatorIds = map[ast.Kind]string{
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its
-// members are named, and the messages name the members as they are today. Those files, each by its path and its text,
-// are the rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one declared
-// in another file and exported through Instant's module is judged, but an edit to that other file alone moves no
-// fingerprint, a limit nexus/correctness-require-instant's own read of Instant shares.
+// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its members
+// are named, and the messages name the members as they are today. Those files, and everything they import, are the
+// rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one declared in
+// another file and exported through Instant's module is judged too.
 //
 // # Which files
 //
@@ -107,8 +106,9 @@ var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and what it exports is a read
-	// of that other file, so its text is the program fingerprint. Date is the default library's.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles | rule.ReadsDefaultLibrary,
+	// of that other file, so its import closure is the program fingerprint. Date is the default library's.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
 
 	// nexus's Instant module is declined by the name its file is imported by.

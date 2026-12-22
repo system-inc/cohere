@@ -101,7 +101,7 @@ var randomTexts = func() map[string]policy.MessageHandle {
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/security/Random` to a file in the program
 // that exports `Random`, a value whose type has `fraction` and `uuid`, read through the checker by name, so a project
 // on an older nexus, one whose Random exports plain functions alone among them, is never told to call what its nexus
-// doesn't have. Those files, each by its path and its text, are the rule's program fingerprint.
+// doesn't have. Those files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -117,8 +117,8 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// capability is a read of that other file, so its import closure is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: randomCapabilityFingerprint,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
@@ -146,8 +146,8 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// randomCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
-// to.
+// randomCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything
+// those files import.
 func randomCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{randomCapabilityModule})
 }

@@ -162,8 +162,8 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // never from the text. Every file of any other program is declined before a listener runs: the boundary shape names
 // a call that program can't make, as in a project on a Nexus older than the check, which isn't judged.
 //
-// That read is of another file, so the module's files, each by its path and its text, are the rule's program
-// fingerprint, and the findings cache replays a file's verdict only while they hold.
+// That read is of another file, so the module's files, and everything they import, are the rule's program fingerprint,
+// and the findings cache replays a file's verdict only while they hold.
 //
 // # The finding
 //
@@ -188,9 +188,9 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 	// predicate by the signature a call resolves to.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// bug check is a read of that other file, so its text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the bug
+	// check is a read of that other file, so its import closure is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: narrowCatchFingerprint,
 
 	// Test files are declined, so is every file of a program without the bug check, and a file with no catch
@@ -227,8 +227,8 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 	},
 }
 
-// narrowCatchFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
-// to, the files whose exports decide whether any file is judged.
+// narrowCatchFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything those
+// files import, the files whose exports decide whether any file is judged.
 func narrowCatchFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, narrowCatchModules)
 }

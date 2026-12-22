@@ -67,7 +67,7 @@ const apiFunctionBaseDepth = 16
 // # Which programs
 //
 // Only one whose `paths` map `@nexus/source/api/ApiFunction` to a file that exports a class named `ApiFunction`, read
-// through the checker by name and kind. Nothing of the class's members is read. That file, by its path and its text,
+// through the checker by name and kind. Nothing of the class's members is read. That file, and everything it imports,
 // is the rule's program fingerprint.
 //
 // # No fix
@@ -81,9 +81,9 @@ var ConsistencyRequireApiFunctionExportName = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and what it exports is a read
-	// of that other file, so its text is the program fingerprint. A class's declaration and its bases are read through
-	// the checker in the file's import closure, which the findings cache keys on.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// of that other file, so its import closure is the program fingerprint. A class's declaration and its bases are
+	// read through the checker in the file's import closure, which the findings cache keys on.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: apiFunctionExportNameFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -97,8 +97,8 @@ var ConsistencyRequireApiFunctionExportName = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// apiFunctionExportNameFingerprint is the rule's program fingerprint: the path and text of each file the module's
-// name maps to.
+// apiFunctionExportNameFingerprint is the rule's program fingerprint: each file the module's name maps to, and
+// everything those files import.
 func apiFunctionExportNameFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{apiFunctionModule})
 }

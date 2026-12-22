@@ -104,8 +104,8 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
 // of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its
-// members are named. Those files, with Clock's module, whose capability says which adapters are the clock's, each by
-// its path and its text, are the rule's program fingerprint.
+// members are named. Those files, with Clock's module, whose capability says which adapters are the clock's, and
+// everything they import, are the rule's program fingerprint.
 //
 // So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates.
 // cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A project whose Dates Kirk's time
@@ -136,8 +136,8 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// Instant's and Clock's modules are where the program's `paths` map their names, and what they export is a read of
-	// those files, so their text is the program fingerprint. Whether a parameter's declaration is a library's is the
-	// default library's identity and the program's module resolution.
+	// those files, so their import closure is the program fingerprint. Whether a parameter's declaration is a library's
+	// is the default library's identity and the program's module resolution.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles | rule.ReadsDefaultLibrary |
 		rule.ReadsModuleResolution,
 	ProgramFingerprint: noDateFingerprint,
@@ -174,8 +174,8 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// noDateFingerprint is the rule's program fingerprint: the path and text of each file Instant's and Clock's module
-// names map to.
+// noDateFingerprint is the rule's program fingerprint: each file Instant's and Clock's module names map to, and
+// everything those files import.
 func noDateFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{instantCapabilityModule, clockCapabilityModule})
 }

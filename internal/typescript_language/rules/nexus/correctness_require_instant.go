@@ -122,8 +122,8 @@ var instantTexts = func() map[string]policy.MessageHandle {
 //
 // Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
 // a value named `Instant`, read through the checker by name. The gate asks nothing of Instant's members, so a program
-// is judged on every nexus whose Instant module exports it, whatever its members are named. Those files, each by its
-// path and its text, are the rule's program fingerprint.
+// is judged on every nexus whose Instant module exports it, whatever its members are named. Those files, and everything
+// they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -137,10 +137,11 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 	// A Date is known by the symbol its name resolves to, and the fix asks what a name means at the call.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports
-	// Instant is a read of that other file, so its text is the program fingerprint. nexus's time folder is told by
+	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports Instant
+	// is a read of that other file, so its import closure is the program fingerprint. nexus's time folder is told by
 	// the same `paths`. A value left alone as no instant is one the default library declares.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
 
 	// nexus's time folder is declined by the name its files are imported by.
@@ -175,8 +176,8 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// instantCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
-// to.
+// instantCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything
+// those files import.
 func instantCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mapped_module.FilesContentFingerprint(program, []string{instantCapabilityModule})
 }
