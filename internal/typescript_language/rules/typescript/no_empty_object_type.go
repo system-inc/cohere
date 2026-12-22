@@ -192,6 +192,15 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // AugmentationTargetInterface's: every declaration of its symbol is that empty exported interface. Only the marker
 // itself: an empty interface extending DeclarationInterface exempts nothing, and reports as an empty interface with
 // a supertype does under the options in force.
+//
+// # The transport outcome marker: `TransportOutcomeInterface`
+//
+// The third is the marker the type of what a transport's request came back as carries, `export interface
+// TransportOutcomeInterface {}`, which nexus/consistency-no-answer-in-outcome-name reads
+// (type_checking.TransportOutcomeMarker). It is empty so that no value holds or sends anything for it. Its own
+// declaration stands by the same identity as DeclarationInterface's, and an empty interface extending it reports as
+// one extending any other type does. The rule asks for the interface markers as a kind
+// (ContractMarkers.NamesInterfaceMarker) and names none of them, so a marker is added where the markers are defined.
 var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	Name: "@typescript-eslint/no-empty-object-type",
 
@@ -230,8 +239,7 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 }
 
 // checkEmptyInterface reports an interface with no members, unless its extends clause, its name or its
-// AugmentationTargetInterface supertype exempts it, or it is the declaration of AugmentationTargetInterface or
-// DeclarationInterface itself.
+// AugmentationTargetInterface supertype exempts it, or it is the declaration of an interface marker itself.
 func checkEmptyInterface(
 	ruleContext rule.Context,
 	settings NoEmptyObjectTypeOptions,
@@ -258,8 +266,7 @@ func checkEmptyInterface(
 	}
 	// A marker's own declaration, by identity: every declaration of its symbol is the empty marker, so one another
 	// declaration merges members into reports, and without a checker nothing is a marker.
-	if markers.Names(name, type_checking.AugmentationTargetMarker) ||
-		markers.Names(name, type_checking.DeclarationMarker) {
+	if markers.NamesInterfaceMarker(name) {
 		return
 	}
 	if len(extended) == 1 && len(extended[0].TypeArguments()) == 0 &&

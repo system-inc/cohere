@@ -13,9 +13,12 @@ import (
  *
  * Most markers are identity aliases, `type MutatedType<Value> = Value`, which TypeScript sees straight through: the
  * checker erases the alias from every type it produces and keeps no alias symbol for the instantiation. So a marker
- * is read from a type node as written (ContractMarkers.Annotates), never from a type. Two are empty interfaces read
- * from a heritage clause: one an interface extends, `extends AugmentationTargetInterface` (ContractMarkers.Names), and
- * one a class implements, `implements DeclarationInterface` (ContractMarkers.Implements).
+ * is read from a type node as written (ContractMarkers.Annotates), never from a type. Three are empty interfaces. Two
+ * are read from a heritage clause: one an interface extends, `extends AugmentationTargetInterface`
+ * (ContractMarkers.Names), and one a class implements, `implements DeclarationInterface` (ContractMarkers.Implements).
+ * The third is read from the type a value has, since the checker keeps an interface where it erases an alias:
+ * `Value & TransportOutcomeInterface` holds the marker through inference, a Promise and a narrowing
+ * (ContractMarkers.IsDeclaredBy).
  *
  * A marker is recognized by its declaration's name and shape, never by the path of the file declaring it, which stops
  * matching when a folder moves (#krzykxb). The shape (IsContractMarkerDeclaration) is what keeps a same-named
@@ -63,11 +66,21 @@ var (
 	// does; an interface that extends the marker carries nothing, even to a class implementing that interface.
 	DeclarationMarker = ContractMarker{Name: "DeclarationInterface", Interface: true}
 
+	// TransportOutcomeMarker is the empty interface the type of what a transport's request came back as carries: an
+	// interface extends it, and a union holds it in each member's intersection, `Value & TransportOutcomeInterface`.
+	// nexus/consistency-no-answer-in-outcome-name refuses `answer` in the name of a value whose type carries it.
+	TransportOutcomeMarker = ContractMarker{Name: "TransportOutcomeInterface", Interface: true}
+
 	// ExactMarker marks a parameter or a property signature as holding exactly the keys its type names (adamic's
 	// single-spread, which refuses the `@exact` tag it replaced, and no-hidden-key-write). It counts only when written
 	// exactly `export type ExactType<T> = T` (isExactTypeHome).
 	ExactMarker = ContractMarker{Name: "ExactType", Placed: isExactTypeHome}
 )
+
+// interfaceMarkers are the markers above that are empty interfaces, which @typescript-eslint/no-empty-object-type lets
+// stand empty where they are declared (ContractMarkers.NamesInterfaceMarker). A marker added above with Interface set
+// is added here too.
+var interfaceMarkers = []ContractMarker{AugmentationTargetMarker, DeclarationMarker, TransportOutcomeMarker}
 
 // isExactTypeHome is whether an identity alias named ExactType is written exactly `export type ExactType<T> = T`: an
 // exported alias whose one type parameter is named T. Adamic's ruling on #6bjfem3 holds the marker to that one
@@ -220,7 +233,24 @@ func typeReferenceOf(typeNode *ast.Node) *ast.Node {
  * an interface with members or a class, is no longer one, and neither is an alias marker a value shares a name with.
  */
 func (markers *ContractMarkers) Names(name *ast.Node, marker ContractMarker) bool {
+	return markers.IsDeclaredBy(markers.symbolOf(name), marker)
+}
+
+// NamesInterfaceMarker is whether a name resolves, as Names reads it, to the declaration of any marker that is an
+// empty interface, so a rule about empty interfaces asks for the markers as a kind and names none of them.
+func (markers *ContractMarkers) NamesInterfaceMarker(name *ast.Node) bool {
 	symbol := markers.symbolOf(name)
+	for _, marker := range interfaceMarkers {
+		if markers.IsDeclaredBy(symbol, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsDeclaredBy is whether a symbol, past any import alias, is marker's: it has a declaration, and every one of them is
+// marker's own (IsContractMarkerDeclaration). A type's own symbol is asked this way, where no name is written.
+func (markers *ContractMarkers) IsDeclaredBy(symbol *ast.Symbol, marker ContractMarker) bool {
 	if symbol == nil {
 		return false
 	}

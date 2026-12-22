@@ -144,6 +144,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-no-answer-in-outcome-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Judged by the marker Nexus's transport types carry and by the web platform's Response, and the house's Swift has neither."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-boolean-outcome",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-no-boolean-outcome",
