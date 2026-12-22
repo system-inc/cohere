@@ -1026,11 +1026,15 @@ as a clean run:
 
 ```json
 {
-    "made": 14,
-    "taken": 6,
-    "printed": 9,
-    "dropped": { "duplicate": 4, "fromAnotherBuild": 5, "suppressed": 1 },
-    "unaccounted": [{ "rule": "cohere-go/asmdecl", "file": "/…/a_arm64.s", "count": 1 }]
+    "kind": "lint",
+    "findings": 9,
+    "findingsAccount": {
+        "made": 14,
+        "taken": 6,
+        "printed": 9,
+        "dropped": { "duplicate": 4, "fromAnotherBuild": 5, "suppressed": 1 },
+        "unaccounted": [{ "rule": "cohere-go/asmdecl", "file": "/…/a_arm64.s", "count": 1 }]
+    }
 }
 ```
 
@@ -1041,7 +1045,7 @@ by why, `{}` when none:
 
 | Reason                 | The finding is                                                                                                    |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `duplicate`            | one its build holds already, as a package and its test variant each make of a file they share                     |
+| `duplicate`            | one its build holds already, as a rule that reaches one place in two ways makes                                   |
 | `generated`            | one of our own rules' in a file another party's tool generated                                                    |
 | `copied`               | one of our own rules' in a copy of upstream source                                                                |
 | `writtenByCgo`         | in the file cgo writes of its own for a package that imports "C", which no file of the project's is the source of |

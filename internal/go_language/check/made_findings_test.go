@@ -41,9 +41,13 @@ func requireAccounted(test *testing.T, name string, result *Result, wanted findi
 
 // Every finding of every kind of rule is counted where it's made, and every one the gather drops is explained
 // (#p34jyy2): two syntax-only rules, one that walks its files itself and one dispatched, and one that reports each
-// finding twice, over a package and its test variant, which hold two files between them and a third the variant holds
-// alone. That's five files heard and four findings on each, and each finding is kept once, so three for each of three
-// files are. A cold run with the cache, the warm run that restores it and a run without one count alike.
+// finding twice, so four findings on each file, three of them kept. A load hands a run a package's test variant in
+// place of the package, whose every file it holds, so the package's two files and its test file are heard once each:
+// twelve made and three repeated. A cold run with the cache, the warm run that restores it and a run without one count
+// alike.
+//
+// Over every root of the load, the package beside its variant, the two files they share are heard twice, so what the
+// second makes of them is repeated whole: eight more made and eight more repeated, and as many kept.
 func TestEveryFindingARunMakesIsAccountedFor(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -57,8 +61,8 @@ func TestEveryFindingARunMakesIsAccountedFor(test *testing.T) {
 		}
 		return loaded
 	}
-	wanted := findings_account.Settlement{Made: 20, Printed: 9,
-		Dropped: map[findings_account.Reason]int{findings_account.Duplicate: 11}}
+	wanted := findings_account.Settlement{Made: 12, Printed: 9,
+		Dropped: map[findings_account.Reason]int{findings_account.Duplicate: 3}}
 	caching := testCaching(test, rules)
 	requireAccounted(test, "cold", runCached(test, loadAgain().Packages, caching, rules), wanted)
 	warm := runCached(test, loadAgain().Packages, caching, rules)
@@ -71,6 +75,17 @@ func TestEveryFindingARunMakesIsAccountedFor(test *testing.T) {
 		test.Fatalf("running without the cache: %v", runError)
 	}
 	requireAccounted(test, "without the cache", uncached, wanted)
+
+	roots := loadAgain().Roots
+	if len(roots) != 2 {
+		test.Fatalf("the load has the roots %v, want the package and its test variant", roots)
+	}
+	beside, runError := Run(roots, rules, Options{})
+	if runError != nil {
+		test.Fatalf("running over every root: %v", runError)
+	}
+	requireAccounted(test, "over every root", beside, findings_account.Settlement{Made: 20, Printed: 9,
+		Dropped: map[findings_account.Reason]int{findings_account.Duplicate: 11}})
 }
 
 // A finding of one of our own rules in a generated file is counted as dropped for that, beside the count the lint
@@ -158,9 +173,9 @@ func TestWhatARuleReportsOnADependencyIsNotCounted(test *testing.T) {
 }
 
 // What an extra build shows of the host's run is taken, never made, so the host's account alone holds it as made. The
-// package windows's build checks from source inherits both rules' findings on the three files the host compiled, two of
-// them in the test variant too, and makes its own on the file only windows compiles, in both. The package it restores
-// whole from the host, one file no build tells apart, is taken whole.
+// package windows's build checks from source, as its test variant, inherits both rules' findings on the three files the
+// host compiled, and makes its own on the one only windows compiles. The package it restores whole from the host, one
+// file no build tells apart, is taken whole: six taken and two, and two made.
 func TestAFindingTakenFromTheHostIsCountedAsTaken(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -170,11 +185,11 @@ func TestAFindingTakenFromTheHostIsCountedAsTaken(test *testing.T) {
 	rules := inheritRules(&inheritCounts{calls: map[string]map[string]int{}})
 	host := inheritHost(test, root, rules)
 	build := inheritBuildResult(test, root, rules, host, host.Inheritance(rules), true)
-	if !slices.Equal(build.FromHost.Restored, []string{"example.com/inherit/alike"}) {
-		test.Fatalf("want alike alone restored from the host, got %+v", build.FromHost)
+	if !slices.Contains(build.FromHost.Restored, "example.com/inherit/alike") {
+		test.Fatalf("want alike among the packages restored from the host, got %+v", build.FromHost)
 	}
-	requireAccounted(test, "windows", build, findings_account.Settlement{Made: 4, Taken: 12, Printed: 10,
-		Dropped: map[findings_account.Reason]int{findings_account.Duplicate: 6}})
+	requireAccounted(test, "windows", build, findings_account.Settlement{Made: 2, Taken: 8, Printed: 10,
+		Dropped: map[findings_account.Reason]int{}})
 }
 
 // An entry says how many findings its analysis made in each file apart from the findings, so one it no longer holds is
@@ -199,6 +214,52 @@ func TestAFindingAStoredEntryLostIsNamed(test *testing.T) {
 	lost := []findings_account.Unaccounted{{Rule: rules[0].Name, File: fixturePath(root, "base/base.go"), Count: 1}}
 	if settled := settledRun(warm); !slices.Equal(settled.Unaccounted, lost) {
 		test.Errorf("the warm run names %+v, want the finding its entry lost, %+v", settled.Unaccounted, lost)
+	}
+}
+
+// A package restored from an entry that lacks one of the run's rules is refused, naming both, rather than read as one
+// the rule found nothing in: nothing in such an entry says a finding is missing. The session makes an entry short of a
+// rule a miss as it restores (dropShortHits), so the rule is taken out after that, as a break in it would leave the
+// entry.
+func TestARestoredPackageLackingARuleIsRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFiles(test, root, map[string]string{
+		"go.mod":     "module example.com/lacking\n\ngo 1.24\n",
+		"lacking.go": "// Package lacking is restored short of a rule.\npackage lacking\n\nfunc Target() {}\n",
+	})
+	rules := []rule.Rule{ownRule(targetAnalyzer), packageClauseRule}
+	caching := testCaching(test, rules)
+	run := func(afterRestore func(session *CacheSession)) (*Result, error) {
+		session := NewCacheSession(caching, rules)
+		loaded, loadError := load.PackagesCached(root, []string{"./..."}, []string{"GOWORK=off"}, nil,
+			load.Caching{Restorer: session})
+		if loadError != nil || len(loaded.Diagnostics) > 0 {
+			test.Fatalf("loading the module: %v %+v", loadError, loaded)
+		}
+		afterRestore(session)
+		return Run(loaded.Packages, rules, Options{Cache: session, Withheld: loaded.Withheld,
+			Bodiless: loaded.Bodiless})
+	}
+	if _, coldError := run(func(*CacheSession) { /* Nothing is restored yet. */ }); coldError != nil {
+		test.Fatalf("the cold run: %v", coldError)
+	}
+	taken := 0
+	result, runError := run(func(session *CacheSession) {
+		for restoring, restored := range session.hits {
+			if _, isHeld := restored.analyses[targetAnalyzer]; isHeld && restoring.PkgPath == "example.com/lacking" {
+				delete(restored.analyses, targetAnalyzer)
+				taken++
+			}
+		}
+	})
+	if taken != 1 {
+		test.Fatalf("took the rule out of %d restored packages, want the one", taken)
+	}
+	wanted := "reading the analysis of example.com/lacking: the entry it was restored from holds none of analyzer " +
+		"target"
+	if runError == nil || runError.Error() != wanted {
+		test.Errorf("the run ended with %v and %+v, want it refused: %s", runError, result, wanted)
 	}
 }
 

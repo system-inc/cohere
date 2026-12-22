@@ -54,7 +54,7 @@ func madeFindings(
 			}
 			action := rootsOf[analyzerIndex][packageIndex]
 			if action == nil {
-				// The gather refuses the run, which has no account then.
+				// The gather refuses the run, which has no account then, as it does over an entry that lacks the rule.
 				continue
 			}
 			tally := action.Tally()

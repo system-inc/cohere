@@ -675,7 +675,15 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 			gathered := &gathering[packageIndex]
 			var packageFound []Finding
 			if gathered.restored != nil {
-				packageFound = gathered.restored.analyses[analyzer].findings
+				// An entry short of a rule the run asks is a miss before it reaches here (dropShortHits). One that
+				// reached here all the same holds neither the rule's findings nor how many it made, so it would read as
+				// a rule that found nothing, and as an account that adds up.
+				held, isHeld := gathered.restored.analyses[analyzer]
+				if !isHeld {
+					return nil, fmt.Errorf("reading the analysis of %s: the entry it was restored from holds none of "+
+						"analyzer %s", analyzedPackage.ID, analyzer.Name)
+				}
+				packageFound = held.findings
 			} else {
 				action := rootsOf[analyzerIndex][packageIndex]
 				if action == nil {

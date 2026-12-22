@@ -11,7 +11,8 @@ import (
 )
 
 // Account is what became of the findings of one build's rules, or, once each build's is joined into one (Join), of a
-// run's. It's held by rule and file, never by finding, since one tree can hold over a hundred thousand of them. One
+// run's. It's held by rule and file, never by finding, since one tree can hold over a hundred thousand of them. So one
+// finding lost and another counted twice, of one rule in one file, cancel, and the account reads as adding up. One
 // goroutine at a time may use it.
 type Account struct {
 	made    map[place]int

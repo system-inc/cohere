@@ -7,8 +7,9 @@ package findings_account
 // never a way to make a sum come out.
 type Reason string
 
-// Duplicate is a finding the build already holds, the same rule, place and message, as a package and its test variant
-// each make of the files they share. A finding another build of the run holds too is FromAnotherBuild.
+// Duplicate is a finding the build already holds, the same rule, place and message, as a rule that reaches one place in
+// two ways makes, or as two packages that hold one file would each make of it. A finding another build of the run holds
+// too is FromAnotherBuild.
 const Duplicate Reason = "duplicate"
 
 // Generated is one of our own rules' findings in a file another party's tool generated.

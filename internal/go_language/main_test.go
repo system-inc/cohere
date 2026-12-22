@@ -1435,10 +1435,11 @@ func checkStream(test *testing.T, stream string, exitCode int) {
 			NotWritten         []json.RawMessage `json:"notWritten"`
 			FilesWithoutRecord []string          `json:"filesWithoutRecord"`
 			Crashes            []json.RawMessage `json:"crashes"`
-			// FindingsAccount is in a normalized stream only where it can't place a finding (withoutAccountCounts).
-			FindingsAccount json.RawMessage `json:"findingsAccount"`
-			Complete        bool            `json:"complete"`
-			ExitCode        int             `json:"exitCode"`
+			FindingsAccount    struct {
+				Unaccounted []json.RawMessage `json:"unaccounted"`
+			} `json:"findingsAccount"`
+			Complete bool `json:"complete"`
+			ExitCode int  `json:"exitCode"`
 		}
 		if decodeError := json.Unmarshal([]byte(line), &record); decodeError != nil {
 			test.Fatalf("line %d is not a record: %v: %s", index+1, decodeError, line)
@@ -1469,7 +1470,7 @@ func checkStream(test *testing.T, stream string, exitCode int) {
 					findingsInPhase)
 			}
 		case "lint":
-			gap = gap || len(record.Crashes) > 0 || record.FindingsAccount != nil
+			gap = gap || len(record.Crashes) > 0 || len(record.FindingsAccount.Unaccounted) > 0
 			// Another build's type errors come as finding records of the phase beside the findings it counts, as
 			// the driver adds them (#rw6tg3a).
 			if record.Findings+record.TypeErrors != findingsInPhase {
