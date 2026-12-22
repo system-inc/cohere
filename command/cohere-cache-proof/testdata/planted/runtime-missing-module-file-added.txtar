@@ -1,0 +1,32 @@
+In a second runtime with `incremental`, `late.ts` is added, so the error on `./late` in `source/tools/Consumer.ts` should change.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    runtimes: { Node: { configuration: 'tsconfig.node.json', roots: ['source/tools/**'] } },
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/package.json --
+{"type":"module"}
+-- before/source/tools/Consumer.ts --
+import { late } from './late';
+
+export const used: unknown = late;
+-- before/source/tools/ToolFive.ts --
+export const toolFive = 1;
+-- before/source/tools/ToolFour.ts --
+export const toolFour = 1;
+-- before/source/tools/ToolOne.ts --
+export const toolOne = 1;
+-- before/source/tools/ToolSix.ts --
+export const toolSix = 1;
+-- before/source/tools/ToolThree.ts --
+export const toolThree = 1;
+-- before/source/tools/ToolTwo.ts --
+export const toolTwo = 1;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true},"include":["*.ts","source"]}
+-- before/tsconfig.node.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true,"incremental":true},"include":["source"]}
+-- after/source/tools/late.ts --
+export const late = 1;

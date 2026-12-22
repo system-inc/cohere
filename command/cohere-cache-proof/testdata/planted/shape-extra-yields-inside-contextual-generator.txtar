@@ -1,0 +1,12 @@
+Adds two `yield` expressions to a generator passed to `pick`, which can change the type of `made` that `Consumer.ts` reports.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made'];
+-- before/Library.ts --
+interface First { status: string } interface Second { status: string } const external: Second = { status: "" };
+declare function pick<T>(parts: { m(): Generator<T, void, (value: string) => void>; b: () => T }): T;
+export class Holder { private made = pick({ *m(): Generator<First, void, (value: string) => void> {  yield { status: "" }; }, b: () => external }); }
+-- after/Library.ts --
+interface First { status: string } interface Second { status: string } const external: Second = { status: "" };
+declare function pick<T>(parts: { m(): Generator<T, void, (value: string) => void>; b: () => T }): T;
+export class Holder { private made = pick({ *m(): Generator<First, void, (value: string) => void> { yield* []; void (yield external); yield { status: "" }; }, b: () => external }); }

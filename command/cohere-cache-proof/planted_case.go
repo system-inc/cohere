@@ -1,0 +1,389 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"golang.org/x/tools/txtar"
+)
+
+// plantedCases are small projects with one edit each, every one an edit that once replayed a stale answer or was tried
+// in the hunt for one: a type behind a module the tsconfig doesn't name, a package.json's `type`, an import that loads
+// a module earlier, a comment. A case is a txtar file. Its comment's first line says what it plants, and each line
+// after it is a setting, `name: value` (plantedCase). Its files are the project before the edit, `before/<path>`, and
+// what the edit does, `after/<path>` for a file written and `removed/<path>` for one taken away. A name ending in
+// ` -> <target>` is a symbolic link.
+//
+//go:embed testdata/planted/*.txtar
+var plantedCases embed.FS
+
+// plantedCase is one planted project and its edit.
+type plantedCase struct {
+	name string
+	// about is what the case plants, in a sentence.
+	about string
+	// directory is where in the project cohere runs, `in`, the project's root when the case names none.
+	directory string
+	// still is why the edit moves no cold answer, `still`: a control, held to stay one. Every other case's edit must
+	// move it, since a cache that replayed everything would pass a case that doesn't.
+	still string
+	// open is the task of each hole this case shows that isn't closed yet, by the road it shows on: `open: <task> on
+	// <road>`, one line a road, since a hole can show on one road alone. Its difference is said and doesn't fail, and
+	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
+	open map[string]string
+	// shows is what the open hole's difference is made of, `shows`, one part a line (differencePart). Any other part is
+	// a hole of its own behind the known one, and fails.
+	shows []string
+	// language is the language of a case that is no TypeScript project, `language`: it gets none of the files a
+	// TypeScript case is given beside its own.
+	language string
+	// environment is added to every run's, `environment`, one variable a line, `{project}` in it the project's root.
+	environment []string
+	files       []txtar.File
+}
+
+// readPlantedCases reads every case, in name order.
+func readPlantedCases() ([]plantedCase, error) {
+	const folder = "testdata/planted"
+	entries, readError := plantedCases.ReadDir(folder)
+	if readError != nil {
+		return nil, readError
+	}
+	cases := make([]plantedCase, 0, len(entries))
+	for _, entry := range entries {
+		contents, fileError := plantedCases.ReadFile(path.Join(folder, entry.Name()))
+		if fileError != nil {
+			return nil, fileError
+		}
+		read, caseError := readPlantedCase(strings.TrimSuffix(entry.Name(), ".txtar"), contents)
+		if caseError != nil {
+			return nil, caseError
+		}
+		cases = append(cases, read)
+	}
+	return cases, nil
+}
+
+// readPlantedCase reads one case's file, refusing a setting or a file it doesn't know, since a misspelled one would
+// leave the case proving less than it says.
+func readPlantedCase(name string, contents []byte) (plantedCase, error) {
+	archive := txtar.Parse(contents)
+	about, settings, _ := strings.Cut(strings.TrimSpace(string(archive.Comment)), "\n")
+	read := plantedCase{name: name, about: about, files: archive.Files, open: map[string]string{}}
+	if about == "" {
+		return plantedCase{}, fmt.Errorf("%s says nothing of what it plants on its first line", name)
+	}
+	for line := range strings.Lines(settings) {
+		setting, value, _ := strings.Cut(strings.TrimSpace(line), ": ")
+		switch setting {
+		case "in":
+			read.directory = value
+		case "still":
+			read.still = value
+		case "open":
+			task, on, _ := strings.Cut(value, " on ")
+			if !slices.Contains(roadNames, on) {
+				return plantedCase{}, fmt.Errorf("%s marks %q open, and it needs the road it shows on, `<task> on "+
+					"<road>`, one of %s", name, value, strings.Join(roadNames, ", "))
+			}
+			read.open[on] = task
+		case "shows":
+			read.shows = append(read.shows, value)
+		case "language":
+			read.language = value
+		case "environment":
+			read.environment = append(read.environment, value)
+		default:
+			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, language and "+
+				"environment are the ones there are", name, setting)
+		}
+	}
+	if (len(read.open) > 0) != (len(read.shows) > 0) {
+		return plantedCase{}, fmt.Errorf("%s needs open and shows together: a mark that doesn't say what it excuses "+
+			"would excuse anything", name)
+	}
+	edits := 0
+	for _, file := range archive.Files {
+		kind, inside, _ := strings.Cut(file.Name, "/")
+		if !slices.Contains([]string{"before", "after", "removed"}, kind) || !filepath.IsLocal(inside) {
+			return plantedCase{}, fmt.Errorf("%s holds %q, which is no before/, after/ or removed/ path", name,
+				file.Name)
+		}
+		if kind != "before" {
+			edits++
+		}
+	}
+	if edits == 0 {
+		return plantedCase{}, fmt.Errorf("%s plants no edit: it holds no after/ or removed/ file", name)
+	}
+	return read, nil
+}
+
+// unrelatedFiles are the names of the files every case's project holds beside its own. When more than half of a
+// project's files need checking again cohere checks them all, so a case of two files would never replay one.
+var unrelatedFiles = []string{"Apple", "Birch", "Cedar", "Daisy", "Elder", "Fern", "Grass", "Hazel"}
+
+// plantedSettings is the Cohere.ts of a case that names none: one rule that reads types.
+const plantedSettings = `import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
+`
+
+// plantedConfiguration is the tsconfig.json of a case that names none.
+const plantedConfiguration = `{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"allowJs":true,` +
+	`"checkJs":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts","*.js"]}
+`
+
+// layBefore writes the case's project into root as it is before the edit.
+func (planted plantedCase) layBefore(root string) error {
+	if planted.language != "" {
+		return planted.write(root, "before")
+	}
+	project := filepath.Join(root, planted.directory)
+	files := map[string]string{"Cohere.ts": plantedSettings, "tsconfig.json": plantedConfiguration}
+	for _, name := range unrelatedFiles {
+		files["Unrelated"+name+".ts"] = "export const unrelated" + name + " = 1;\n"
+	}
+	for name, text := range files {
+		if writeError := writePlanted(project, name, []byte(text)); writeError != nil {
+			return writeError
+		}
+	}
+	return planted.write(root, "before")
+}
+
+// layAfter makes the edit in root.
+func (planted plantedCase) layAfter(root string) error {
+	for _, file := range planted.files {
+		inside, isRemoved := strings.CutPrefix(file.Name, "removed/")
+		if !isRemoved {
+			continue
+		}
+		if removeError := os.Remove(filepath.Join(root, inside)); removeError != nil {
+			return removeError
+		}
+	}
+	return planted.write(root, "after")
+}
+
+// unrelatedEdit is the edit made before the planted one, to a file nothing imports.
+const unrelatedEdit = "export const unrelatedApple = 2;\n"
+
+// layUnrelated makes the edit that comes before the planted one, to a file nothing imports, in the project under root.
+func (planted plantedCase) layUnrelated(root string) error {
+	if planted.language != "" {
+		return nil
+	}
+	return writePlanted(filepath.Join(root, planted.directory), "UnrelatedApple.ts", []byte(unrelatedEdit))
+}
+
+// layEdited puts the project back as it stands after both edits.
+func (planted plantedCase) layEdited(root string) error {
+	if layError := errors.Join(planted.layBefore(root), planted.layUnrelated(root)); layError != nil {
+		return layError
+	}
+	return planted.layAfter(root)
+}
+
+// write writes each file of the case under kind into root.
+func (planted plantedCase) write(root string, kind string) error {
+	for _, file := range planted.files {
+		inside, isKind := strings.CutPrefix(file.Name, kind+"/")
+		if !isKind {
+			continue
+		}
+		if writeError := writePlanted(root, inside, file.Data); writeError != nil {
+			return writeError
+		}
+	}
+	return nil
+}
+
+// writePlanted writes one file under root, or makes the symbolic link a name with ` -> ` in it says. One that holds the
+// contents already is left alone: writing it again would move its time, and cohere would look at it afresh, which
+// hides a cache that never noticed the planted edit.
+func writePlanted(root string, name string, contents []byte) error {
+	inside, target, isLink := strings.Cut(name, " -> ")
+	place := filepath.Join(root, inside)
+	if makeError := os.MkdirAll(filepath.Dir(place), 0o755); makeError != nil {
+		return makeError
+	}
+	if isLink {
+		if held, readError := os.Readlink(place); readError == nil && held == target {
+			return nil
+		}
+		if removeError := os.Remove(place); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
+			return removeError
+		}
+		return os.Symlink(target, place)
+	}
+	if held, readError := os.ReadFile(place); readError == nil && bytes.Equal(held, contents) {
+		return nil
+	}
+	return os.WriteFile(place, contents, 0o644)
+}
+
+// walkPlanted runs every planted case, jobs at once, each in a folder of its own under work, and returns their steps.
+// Each case's lines are shown together, in the cases' order.
+func walkPlanted(given options, cases []plantedCase, record io.Writer, output io.Writer) ([]step, error) {
+	type ended struct {
+		steps          []step
+		shown, written bytes.Buffer
+		failure        error
+	}
+	results := make([]ended, len(cases))
+	next := make(chan int)
+	var workers sync.WaitGroup
+	for range given.jobs {
+		workers.Go(func() {
+			for index := range next {
+				result := &results[index]
+				result.steps, result.failure = runPlanted(given, cases[index], &result.written, &result.shown)
+			}
+		})
+	}
+	for index := range cases {
+		next <- index
+	}
+	close(next)
+	workers.Wait()
+	steps, failures := []step{}, []error{}
+	for index := range results {
+		result := &results[index]
+		steps = append(steps, result.steps...)
+		_, recordError := record.Write(result.written.Bytes())
+		_, showError := output.Write(result.shown.Bytes())
+		if result.failure != nil {
+			failures = append(failures, fmt.Errorf("the planted case %s: %w", cases[index].name, result.failure))
+		}
+		failures = append(failures, recordError, showError)
+	}
+	return steps, errors.Join(failures...)
+}
+
+// runPlanted lays one case, fills each road's cache, makes the edit and compares. The cache is filled over an edit
+// to a file nothing imports too, so the planted edit meets a cache that has already answered in part.
+func runPlanted(given options, planted plantedCase, record io.Writer, shown io.Writer) ([]step, error) {
+	work := filepath.Join(given.work, "planted", planted.name)
+	project, caches, kept := filepath.Join(work, "project"), filepath.Join(work, "caches"), filepath.Join(work, "kept")
+	for _, folder := range []string{project, caches, kept} {
+		if makeError := os.MkdirAll(folder, 0o755); makeError != nil {
+			return nil, makeError
+		}
+	}
+	if layError := planted.layBefore(project); layError != nil {
+		return nil, layError
+	}
+	root := filepath.Join(project, planted.directory)
+	taken := &walk{root: root, roads: roads(given, caches), kept: kept, record: record, shown: shown,
+		lastCold: map[string]answer{}, restore: func() error { return planted.layBefore(project) },
+		caches: func() ([]string, error) {
+			folders, folderError := laidTree{root: project}.cacheFolders()
+			return append(folders, caches), folderError
+		}}
+	for index := range taken.roads {
+		for _, variable := range planted.environment {
+			taken.roads[index].environment = append(taken.roads[index].environment,
+				strings.ReplaceAll(variable, "{project}", project))
+		}
+	}
+	if settleError := taken.settle(); settleError != nil {
+		return nil, settleError
+	}
+	taken.restore = func() error { return errors.Join(planted.layBefore(project), planted.layUnrelated(project)) }
+	if writeError := planted.layUnrelated(project); writeError != nil {
+		return nil, writeError
+	}
+	for _, each := range taken.roads {
+		settled, runError := taken.runAndRestore(each, modeCached)
+		if runError != nil {
+			return nil, runError
+		}
+		taken.lastCold[each.name] = settled.answer
+	}
+	if editError := planted.layAfter(project); editError != nil {
+		return nil, editError
+	}
+	taken.judge = planted.judge
+	taken.restore = func() error { return planted.layEdited(project) }
+	compareError := taken.compare(planted.name)
+	return taken.steps, compareError
+}
+
+// judge holds a step to what its case says of itself: an edit that moves the cold answer unless it is a control, and
+// a difference only while its hole is open. A road that writes is held to the second alone: it answers with what each
+// rewritten file holds, which every edit to one moves.
+//
+// Mutates: made its outcome and differences become what the case makes of them
+func (planted plantedCase) judge(made *step, by road) {
+	if !by.cold.writes && made.ColdMoved == (planted.still != "") {
+		made.Outcome = outcomeDiffers
+		if planted.still != "" {
+			made.Differences = append(made.Differences, "the case is a control and its edit moved the cold answer")
+		} else {
+			made.Differences = append(made.Differences,
+				"the edit didn't move the cold answer, so the case proves nothing: say why under still, or plant another")
+		}
+		return
+	}
+	open, isOpen := planted.open[by.name]
+	if !isOpen {
+		return
+	}
+	if made.Outcome == outcomeAgrees {
+		made.Outcome = outcomeDiffers
+		made.Differences = []string{"the hole of " + open + " no longer shows: take the case's open mark off"}
+		return
+	}
+	beyond := []string{}
+	for _, line := range made.Differences {
+		if part := differencePart(line); !slices.Contains(planted.shows, part) {
+			beyond = append(beyond, "beyond the hole of "+open+", which the case doesn't say it shows: "+part)
+		}
+	}
+	if len(beyond) > 0 {
+		made.Outcome = outcomeDiffers
+		made.Differences = append(made.Differences, beyond...)
+		return
+	}
+	made.Outcome, made.Explanation = outcomeOpen, "a hole known and not closed yet, "+open
+}
+
+// differencePart is what difference, a line of a step's, is about, in words that hold from machine to machine and
+// release to release: the exit codes, a printed line by its side, kind, rule and place, or a summary's field by name.
+func differencePart(difference string) string {
+	line := strings.TrimPrefix(difference, secondRun)
+	for _, side := range []string{"cached only: ", "cold only: "} {
+		printed, isPrinted := strings.CutPrefix(line, side)
+		if !isPrinted {
+			continue
+		}
+		var record struct {
+			Kind, Rule, Path string
+			Line             int
+		}
+		// A rewritten file's line goes on past its object, so the first value alone is read.
+		if decodeError := json.NewDecoder(strings.NewReader(printed)).Decode(&record); decodeError != nil {
+			return line
+		}
+		return fmt.Sprintf("%s%s %s %s:%d", side, record.Kind, record.Rule, path.Base(record.Path), record.Line)
+	}
+	if rest, isSummary := strings.CutPrefix(line, "summary "); isSummary {
+		field, _, _ := strings.Cut(rest, ": cached ")
+		return "summary " + field
+	}
+	return line
+}

@@ -1,0 +1,16 @@
+`UnrelatedBirch.ts` imports the linked package's `foo.ts` by relative path, which can change what `Consumer.ts` reports for `kit/foo.ts`.
+-- before/Consumer.ts --
+import { foo } from 'kit/foo.ts';
+
+export const used = foo;
+-- before/node_modules/kit -> ../packages/kit --
+-- before/packages/kit/foo.ts --
+export const foo = 1;
+-- before/packages/kit/package.json --
+{"name":"kit","version":"1.0.0","type":"module","exports":{"./*":"./*"}}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","rewriteRelativeImportExtensions":true},"include":["*.ts"]}
+-- after/UnrelatedBirch.ts --
+import { foo } from './packages/kit/foo.ts';
+
+export const unrelatedBirch = foo;

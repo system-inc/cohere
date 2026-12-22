@@ -1,0 +1,73 @@
+The file `-modfile` names replaces `dep` by a version whose `Old` is deprecated, so the call in `a.go` is reported.
+in: dev
+language: Go
+open: #hpz25fs on installed
+open: #hpz25fs on dispatched
+open: #hpz25fs on one checker
+open: #hpz25fs on bare
+shows: exit code: cached 0, cold 1
+shows: cold only: finding cohere-go/SA1019 a.go:7
+shows: summary "" findings
+shows: summary "" verdict
+environment: CGO_ENABLED=0
+environment: GOFLAGS=-modfile={project}/dev/other.mod
+environment: GOENV={project}/go.env
+-- before/dep12/dep.go --
+// Package dep is a dependency.
+package dep
+
+// Old is one.
+func Old() int {
+	return 1
+}
+-- before/dep12/go.mod --
+module example.com/dep
+
+go 1.27
+-- before/dep13/dep.go --
+// Package dep is a dependency.
+package dep
+
+// Old is one.
+//
+// Deprecated: Use New.
+func Old() int {
+	return 1
+}
+-- before/dep13/go.mod --
+module example.com/dep
+
+go 1.27
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/a.go --
+package module
+
+import "example.com/dep"
+
+// Call calls Old.
+func Call() int {
+	return dep.Old()
+}
+-- before/dev/go.mod --
+module example.com/module
+
+go 1.27
+-- before/dev/other.mod --
+module example.com/module
+
+go 1.27
+
+require example.com/dep v1.2.0
+
+replace example.com/dep => ../dep12
+-- after/dev/other.mod --
+module example.com/module
+
+go 1.27
+
+require example.com/dep v1.2.0
+
+replace example.com/dep => ../dep13

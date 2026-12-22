@@ -1,0 +1,10 @@
+Removes a Unicode line separator from a comment after `return`, so `made` becomes a `number` and `Consumer.ts` should report it.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: undefined | void = new Holder()['made'];
+-- before/Library.ts --
+function secret() { return /* a b */ 1; }
+export class Holder { private made = secret(); }
+-- after/Library.ts --
+function secret() { return /* ab */ 1; }
+export class Holder { private made = secret(); }

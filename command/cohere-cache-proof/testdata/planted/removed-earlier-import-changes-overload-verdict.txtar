@@ -1,0 +1,27 @@
+With ambient declaration reports off, `Aardvark.ts` stops importing `zulu` first, which can change the overload `Consumer.ts` gets.
+-- before/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'adamic/no-ambient-declarations': 'off' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+export function choose(flag: boolean): 'text' {
+    const chosen = flag ? mike : zulu;
+    return chosen('one');
+}
+-- before/Mike.ts --
+export declare const mike: { (input: string): 'text'; (input: unknown): 'other' };
+-- before/Zulu.ts --
+export declare const zulu: { (input: unknown): 'other'; (input: string): 'text' };
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Aardvark.ts --
+export const aardvark = 1;

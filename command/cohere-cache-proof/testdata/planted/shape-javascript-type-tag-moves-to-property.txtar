@@ -1,0 +1,24 @@
+In `Library.js`, `@type {any}` moves next to `second`, so the type error on `made` in `Consumer.ts` should clear.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder()['made'];
+-- before/Library.js --
+function secret() {
+    const held = { first: 1, /** @type {any} */
+        second: 1 };
+    return held.second;
+}
+export class Holder {
+    /** @private */
+    made = secret();
+}
+-- after/Library.js --
+function secret() {
+    const held = { first: 1, 
+        /** @type {any} */ second: 1 };
+    return held.second;
+}
+export class Holder {
+    /** @private */
+    made = secret();
+}

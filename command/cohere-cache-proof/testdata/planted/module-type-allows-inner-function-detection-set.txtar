@@ -1,0 +1,20 @@
+With `moduleDetection` set to `auto`, the package becomes `module` and the inner function report in `Script.js` should clear.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-inner-declarations': ['error', 'functions', { blockScopedFunctions: 'allow' }] },
+} satisfies CohereConfigurationInterface;
+-- before/Script.js --
+if (Date.now() > 1) {
+    function inner() {
+        return 1;
+    }
+    inner();
+}
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+-- after/package.json --
+{"type":"module"}

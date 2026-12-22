@@ -1,0 +1,15 @@
+A `helper.ts` is added to the referenced project; `Consumer.ts` does not import it and should see no change.
+-- before/Consumer.ts --
+import { index } from './library/index';
+
+export const used = index;
+-- before/library/dist/index.d.ts --
+export declare const index = 1;
+-- before/library/index.ts --
+export const index = 1;
+-- before/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"],"references":[{"path":"./library"}]}
+-- after/library/helper.ts --
+export const helper = 1;

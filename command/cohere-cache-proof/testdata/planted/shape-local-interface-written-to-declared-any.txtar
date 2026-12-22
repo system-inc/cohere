@@ -1,0 +1,12 @@
+Changes the local interface that `outer` writes onto an `inner` declared as `any`, while `Consumer.ts` reads `outer.inner.held`.
+-- before/Consumer.ts --
+import { outer } from './Library';
+export const other: number = outer.inner.held.value;
+-- before/Library.ts --
+declare const inner: any;
+export function outer(): void { interface Local { value: number } inner.held = null! as Local; }
+export namespace outer { export function inner(): void { return; } }
+-- after/Library.ts --
+declare const inner: any;
+export function outer(): void { interface Local { value: string } inner.held = null! as Local; }
+export namespace outer { export function inner(): void { return; } }

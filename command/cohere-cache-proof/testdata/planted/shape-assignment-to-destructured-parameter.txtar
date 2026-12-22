@@ -1,0 +1,11 @@
+The body assigns the destructured parameter `value`, which can widen the type of `extra` that `Consumer.ts` reads.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+type Extra = Parameters<Holder['make']>[1];
+export const other: Extra = 1;
+-- before/Library.ts --
+type Choice = { kind: "text"; value: string } | { kind: "count"; value: number };
+export class Holder { private make({ kind, value }: Choice, extra = kind === "text" ? value : ""): void {  void extra; } }
+-- after/Library.ts --
+type Choice = { kind: "text"; value: string } | { kind: "count"; value: number };
+export class Holder { private make({ kind, value }: Choice, extra = kind === "text" ? value : ""): void { value = 1; void value; void extra; } }

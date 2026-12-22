@@ -1,0 +1,14 @@
+An immediately called arrow assigns a string instead of a number, so `Consumer.ts` should report that `made` is not a `number`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made'];
+-- before/Library.ts --
+let state = Math.random() as string | number;
+((): void => { state = 1; })();
+const snapshot = state;
+export class Holder { private made = snapshot; }
+-- after/Library.ts --
+let state = Math.random() as string | number;
+((): void => { state = "one"; })();
+const snapshot = state;
+export class Holder { private made = snapshot; }

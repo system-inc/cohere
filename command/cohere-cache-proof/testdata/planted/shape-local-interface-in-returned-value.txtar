@@ -1,0 +1,16 @@
+A local interface and its value change from number to string, so `Consumer.ts` should report the value returned by `make`.
+-- before/Consumer.ts --
+import { make } from './Library';
+export function reveal(): number { return make().value; }
+-- before/Library.ts --
+export function make() {
+    interface LocalInterface { value: number }
+    const made: LocalInterface = { value: 1 };
+    return made;
+}
+-- after/Library.ts --
+export function make() {
+    interface LocalInterface { value: string }
+    const made: LocalInterface = { value: "one" };
+    return made;
+}

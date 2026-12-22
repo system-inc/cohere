@@ -672,8 +672,9 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
 4. **The publish.** npm, through trusted publishing, platform packages first and the dispatcher last; then the tag
    `v0.2.N` on the commit that was built, and the GitHub release carrying `SHA256SUMS` and the generated notes;
    then it starts `consumer.yml` as a run of its own, outside the release's queue: it waits for the registry to
-   serve every tarball, installs the version with npm and pnpm on fresh runners, and puts a warning on the GitHub
-   release if any install fails. A run
+   serve every tarball, installs the version with npm and pnpm on fresh runners, holds its cached runs to cold ones
+   over the planted cases (`command/cohere-cache-proof`), and puts a warning on the GitHub release if any of them
+   fails. A run
    that fails any proof publishes nothing, and the publish refuses a version, a tag or an N another release has
    already taken.
 

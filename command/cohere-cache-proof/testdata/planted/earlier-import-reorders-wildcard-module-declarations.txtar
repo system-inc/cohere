@@ -1,0 +1,28 @@
+`Aardvark.ts` now imports `types/two` first, which can change which `*.one` declaration types `pick` for `Consumer.ts`.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Consumer.ts --
+import { pick } from './thing.one';
+
+export function read(): number {
+    return pick(1);
+}
+-- before/Loader.ts --
+import './types/one';
+import './types/two';
+
+export const loaded = true;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- before/types/one.d.ts --
+declare module '*.one' {
+    export function pick(value: number): number;
+}
+-- before/types/two.d.ts --
+declare module '*.one' {
+    export function pick(value: number): string;
+}
+-- after/Aardvark.ts --
+import './types/two';
+
+export const aardvark = 1;

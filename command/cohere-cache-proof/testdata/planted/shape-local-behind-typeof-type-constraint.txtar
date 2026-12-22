@@ -1,0 +1,8 @@
+A local named by a `typeof` type constraint changes from number to string, so `Consumer.ts` should report its argument to `make`.
+-- before/Consumer.ts --
+import { make } from './Library';
+export const other = make({ value: 1 });
+-- before/Library.ts --
+export function make<T extends typeof local>(input: T): T { const local = { value: 1 }; void local; return input; }
+-- after/Library.ts --
+export function make<T extends typeof local>(input: T): T { const local = { value: "one" }; void local; return input; }

@@ -1,0 +1,18 @@
+Deletes a property of the captured `value` without assigning it, so `Consumer.ts` should still see `made` as a `string`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: string = new Holder()['made'];
+-- before/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export function reset(): void {  }
+export class Holder { private made = reader(); }
+-- after/Library.ts --
+function start(): string | number { return "a"; }
+let value = start();
+if(typeof value !== "string") throw new Error("no");
+const reader = () => value;
+export function reset(): void { delete (value as unknown as { held?: 1 }).held; }
+export class Holder { private made = reader(); }

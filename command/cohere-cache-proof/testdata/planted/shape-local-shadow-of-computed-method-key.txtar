@@ -1,0 +1,10 @@
+Changes a local `key` inside a method whose computed name uses the outer `key`, so `Consumer.ts` should see no change.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder().first();
+-- before/Library.ts --
+const key = "first";
+export class Holder { [key](): number { const key = "first"; return key.length; } }
+-- after/Library.ts --
+const key = "first";
+export class Holder { [key](): number { const key = "second"; return key.length; } }

@@ -1,0 +1,19 @@
+With `moduleDetection` set to `auto`, the package becomes `module` and the `strict` rule should report `'use strict'` in `Script.js`.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'strict': ['error', 'safe'] },
+} satisfies CohereConfigurationInterface;
+-- before/Script.js --
+function plain() {
+    'use strict';
+    return 1;
+}
+plain();
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+-- after/package.json --
+{"type":"module"}

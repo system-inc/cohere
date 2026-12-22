@@ -1,0 +1,14 @@
+An immediately called arrow now throws, so the string branch ends there, `made` narrows to `number` and the `Consumer.ts` error should clear.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made'];
+-- before/Library.ts --
+let state: string | number = Math.random();
+if(Math.random() > 2) { state = "one"; ((): void => {  })(); }
+const snapshot = state;
+export class Holder { private made = snapshot; }
+-- after/Library.ts --
+let state: string | number = Math.random();
+if(Math.random() > 2) { state = "one"; ((): void => { throw new Error("stop"); })(); }
+const snapshot = state;
+export class Holder { private made = snapshot; }

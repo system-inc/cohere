@@ -1,0 +1,8 @@
+A local type behind a `typeof` return annotation turns to `string`, so `Consumer.ts` should report the returned `value`.
+-- before/Consumer.ts --
+import { make } from './Library';
+export function read(): number { return make().value; }
+-- before/Library.ts --
+export function make(): typeof local { interface Local { value: number } const local = null! as Local; return local; }
+-- after/Library.ts --
+export function make(): typeof local { interface Local { value: string } const local = null! as Local; return local; }

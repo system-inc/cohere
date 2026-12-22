@@ -1,0 +1,19 @@
+Adds a long comment line above `Thing`, a class that `Consumer.ts` merges an interface into.
+still: a merge across two files is no longer reported (#mergef1), so nothing is, before the edit or after
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/no-unsafe-declaration-merging': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { Thing } from './Library';
+declare module './Library' {
+    interface Thing { held: number }
+}
+export const other = new Thing().held;
+-- before/Library.ts --
+export class Thing { first = 1; }
+-- after/Library.ts --
+// a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note a long note 
+export class Thing { first = 1; }

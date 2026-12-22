@@ -1,0 +1,9 @@
+Adds `import.meta` in a body, making `Library.ts` a module, so `Consumer.ts` should no longer find the `AmbientShared` type.
+-- before/Consumer.ts --
+export function read(holder: AmbientShared): number { return holder.value; }
+-- before/Library.ts --
+function load(): void {  }
+interface AmbientShared { value: number }
+-- after/Library.ts --
+function load(): void { void import.meta; }
+interface AmbientShared { value: number }

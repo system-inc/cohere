@@ -1,0 +1,8 @@
+A closure in the constructor assigns a string to the captured variable, so `made` widens and `Consumer.ts` should report it.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made'];
+-- before/Library.ts --
+export class Holder { private made; constructor() { let value = Math.random() as string | number; if(typeof value !== "number") throw new Error("no"); const reset = (): void => {  }; const read = () => value; this.made = read(); reset(); } }
+-- after/Library.ts --
+export class Holder { private made; constructor() { let value = Math.random() as string | number; if(typeof value !== "number") throw new Error("no"); const reset = (): void => { value = "one"; }; const read = () => value; this.made = read(); reset(); } }

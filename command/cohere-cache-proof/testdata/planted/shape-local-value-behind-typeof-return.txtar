@@ -1,0 +1,8 @@
+A local value behind a `typeof` return annotation turns to a string, so `Consumer.ts` should report that it is not a `number`.
+-- before/Consumer.ts --
+import { make } from './Library';
+export const other: number = make().value;
+-- before/Library.ts --
+export function make(): typeof local { const local = { value: 1 }; return local; }
+-- after/Library.ts --
+export function make(): typeof local { const local = { value: "one" }; return local; }

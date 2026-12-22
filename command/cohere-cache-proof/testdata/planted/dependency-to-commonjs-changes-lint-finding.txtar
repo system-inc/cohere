@@ -1,0 +1,19 @@
+The dependency becomes `commonjs`, so `value` in `Consumer.ts` is no longer a `number` and the unary minus on it should be reported.
+-- before/Consumer.ts --
+import value from 'pkg';
+
+export function use(): unknown {
+    return -value;
+}
+-- before/node_modules/pkg/index.d.ts --
+declare const value: number;
+export default value;
+export declare const other: string;
+-- before/node_modules/pkg/package.json --
+{"name":"pkg","version":"1.0.0","type":"module","main":"index.js","types":"index.d.ts"}
+-- before/package.json --
+{"type":"module"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+-- after/node_modules/pkg/package.json --
+{"name":"pkg","version":"1.0.0","type":"commonjs","main":"index.js","types":"index.d.ts"}

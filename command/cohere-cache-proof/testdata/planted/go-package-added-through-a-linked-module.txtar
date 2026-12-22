@@ -1,0 +1,45 @@
+A package is added below a module `go.work` uses through a symbolic link, and its `Sprintf` is reported.
+in: dev
+language: Go
+open: #954wsqn on installed
+open: #954wsqn on dispatched
+open: #954wsqn on one checker
+open: #954wsqn on bare
+shows: exit code: cached 0, cold 1
+shows: cold only: finding cohere-go/printf b.go:7
+shows: summary "" filesInScope
+shows: summary "" checked + cached
+shows: summary "" findings
+shows: summary "" verdict
+shows: summary "" gaps
+environment: CGO_ENABLED=0
+environment: GOENV={project}/go.env
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/go.work --
+go 1.27
+
+use ./linked
+-- before/dev/linked -> ../elsewhere --
+-- before/elsewhere/go.mod --
+module example.com/linked
+
+go 1.27
+-- before/elsewhere/group/a/a.go --
+package a
+
+// Answer answers.
+func Answer() int {
+	return 42
+}
+-- after/elsewhere/group/b/b.go --
+package b
+
+import "fmt"
+
+// Added is a fixture.
+func Added() string {
+	return fmt.Sprintf("%d", "text")
+}

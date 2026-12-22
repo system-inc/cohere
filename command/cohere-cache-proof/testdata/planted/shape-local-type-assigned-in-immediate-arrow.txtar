@@ -1,0 +1,12 @@
+The local interface assigned inside an immediately called arrow turns to `string`, so `Consumer.ts` should report the returned `value`.
+-- before/Consumer.ts --
+import { made } from './Library';
+export function read(): number { return made.value; }
+-- before/Library.ts --
+let state;
+((): void => { interface Local { value: number } state = null! as Local; })();
+export const made = state;
+-- after/Library.ts --
+let state;
+((): void => { interface Local { value: string } state = null! as Local; })();
+export const made = state;

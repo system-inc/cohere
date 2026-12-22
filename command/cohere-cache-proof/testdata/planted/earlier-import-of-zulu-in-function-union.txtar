@@ -1,0 +1,25 @@
+`Aardvark.ts` now imports `zulu` first, which can reorder the function union and change the error on the call in `Consumer.ts`.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+export function choose(flag: boolean): unknown {
+    const chosen = flag ? mike : zulu;
+    return chosen({});
+}
+-- before/Mike.ts --
+export function mike(input: { alpha: number }): number {
+    return input.alpha;
+}
+-- before/Zulu.ts --
+export function zulu(input: { beta: string }): string {
+    return input.beta;
+}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;

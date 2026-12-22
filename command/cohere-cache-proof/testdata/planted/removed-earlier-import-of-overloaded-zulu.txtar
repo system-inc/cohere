@@ -1,0 +1,21 @@
+`Aardvark.ts` stops importing `zulu` first, which can change which overload `Consumer.ts` gets when it calls the union.
+-- before/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+export function choose(flag: boolean): 'text' {
+    const chosen = flag ? mike : zulu;
+    return chosen('one');
+}
+-- before/Mike.ts --
+export declare const mike: { (input: string): 'text'; (input: unknown): 'other' };
+-- before/Zulu.ts --
+export declare const zulu: { (input: unknown): 'other'; (input: string): 'text' };
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Aardvark.ts --
+export const aardvark = 1;

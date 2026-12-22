@@ -1,0 +1,22 @@
+A nested function assigns the captured parameter, widening the local interface, so `Consumer.ts` should report the returned `value`.
+-- before/Consumer.ts --
+import { make } from './Library';
+export function read(): string { return make('a').value; }
+-- before/Library.ts --
+export function make(value: string | number) {
+    if(typeof value !== "string") throw new Error("no");
+    const reader = () => value;
+    interface Local { value: ReturnType<typeof reader> }
+    function reset(): void {  }
+    void reset;
+    return null! as Local;
+}
+-- after/Library.ts --
+export function make(value: string | number) {
+    if(typeof value !== "string") throw new Error("no");
+    const reader = () => value;
+    interface Local { value: ReturnType<typeof reader> }
+    function reset(): void { value = 1; }
+    void reset;
+    return null! as Local;
+}

@@ -1,0 +1,31 @@
+`Aardvark.ts` now imports `zulu` first, which can change which overload `Consumer.ts` gets from the union of two JSDoc-typed JavaScript functions.
+-- before/Aardvark.ts --
+export const aardvark = 1;
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'adamic/no-ambient-declarations': 'off' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { mike } from './Mike';
+import { zulu } from './Zulu';
+
+export function choose(flag: boolean): 'text' {
+    const chosen = flag ? mike : zulu;
+    return chosen('one');
+}
+-- before/Mike.js --
+/** @type {{ (input: string): 'text', (input: unknown): 'other' }} */
+const mike = (input) => /** @type {any} */ (input);
+module.exports.mike = mike;
+-- before/Zulu.js --
+/** @type {{ (input: unknown): 'other', (input: string): 'text' }} */
+const zulu = (input) => /** @type {any} */ (input);
+module.exports.zulu = zulu;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","allowJs":true,"checkJs":true},"include":["*.ts"]}
+-- after/Aardvark.ts --
+import { zulu } from './Zulu';
+
+export const aardvark = zulu;

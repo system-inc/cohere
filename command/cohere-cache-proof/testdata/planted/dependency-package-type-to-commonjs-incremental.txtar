@@ -1,0 +1,16 @@
+With `incremental` on, the dependency becomes `commonjs`, so `Consumer.ts` should report that its default import is not a `number`.
+-- before/Consumer.ts --
+import value from 'pkg';
+
+export const used: number = value;
+-- before/node_modules/pkg/index.d.ts --
+declare const value: number;
+export default value;
+-- before/node_modules/pkg/package.json --
+{"name":"pkg","version":"1.0.0","type":"module","main":"index.js","types":"index.d.ts"}
+-- before/package.json --
+{"type":"module"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","incremental":true},"include":["*.ts"]}
+-- after/node_modules/pkg/package.json --
+{"name":"pkg","version":"1.0.0","type":"commonjs","main":"index.js","types":"index.d.ts"}

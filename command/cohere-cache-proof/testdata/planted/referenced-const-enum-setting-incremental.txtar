@@ -1,0 +1,19 @@
+With `incremental` on, the referenced project drops `preserveConstEnums`, so `Consumer.ts` should report its use of the ambient `const enum`.
+-- before/Consumer.ts --
+import { Level } from './library/index';
+
+export const low = Level.Low;
+-- before/library/dist/index.d.ts --
+export declare const enum Level {
+    Low = 1
+}
+-- before/library/index.ts --
+export const enum Level {
+    Low = 1,
+}
+-- before/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":".","preserveConstEnums":true},"include":["*.ts"]}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true,"incremental":true},"include":["*.ts"],"references":[{"path":"./library"}]}
+-- after/library/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}

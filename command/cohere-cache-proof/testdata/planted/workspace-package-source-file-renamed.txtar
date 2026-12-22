@@ -1,0 +1,25 @@
+A workspace package renames `index.ts` to `levels.ts`, so `Consumer.ts` should report the ambient `const enum` from the built declaration.
+-- before/Consumer.ts --
+import { Level } from '@app/levels';
+
+export const low = Level.Low;
+-- before/node_modules/@app/levels -> ../../packages/levels --
+-- before/packages/levels/dist/index.d.ts --
+export declare const enum Level {
+    Low = 1
+}
+-- before/packages/levels/package.json --
+{"name":"@app/levels","version":"1.0.0","type":"module","types":"./dist/index.d.ts","main":"./dist/index.js"}
+-- before/packages/levels/source/index.ts --
+export const enum Level {
+    Low = 1,
+}
+-- before/packages/levels/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"source","preserveConstEnums":true},"include":["source"]}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./packages/levels"}]}
+-- removed/packages/levels/source/index.ts --
+-- after/packages/levels/source/levels.ts --
+export const enum Level {
+    Low = 1,
+}

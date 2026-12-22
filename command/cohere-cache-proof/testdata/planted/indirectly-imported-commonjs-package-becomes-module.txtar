@@ -1,0 +1,19 @@
+The file `inner/package.json` becomes `module`, so `Consumer.ts`, which reaches it through `Middle.ts`, should report `default` as missing.
+-- before/Consumer.ts --
+import { middle } from './Middle.js';
+
+export const used: number = middle.default.value;
+-- before/Middle.ts --
+import keys from './inner/keys.js';
+
+export const middle = keys;
+-- before/inner/keys.ts --
+export default { value: 1 };
+-- before/inner/package.json --
+{"type":"commonjs"}
+-- before/package.json --
+{"type":"module"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+-- after/inner/package.json --
+{"type":"module"}

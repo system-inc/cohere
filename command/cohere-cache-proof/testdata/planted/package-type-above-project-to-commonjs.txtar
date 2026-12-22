@@ -1,0 +1,10 @@
+The `package.json` above the project becomes `commonjs`, so the top-level `await` in `app/Awaiting.ts` should now be an error.
+in: app
+-- before/app/Awaiting.ts --
+export const awaited = await Promise.resolve(1);
+-- before/app/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+-- before/package.json --
+{"type":"module"}
+-- after/package.json --
+{"type":"commonjs"}

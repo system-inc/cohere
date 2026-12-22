@@ -1,0 +1,19 @@
+The package becomes `module` while `strict` is set to `global`, which can change the report on the file-level `'use strict'` in `Script.js`.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'strict': ['error', 'global'] },
+} satisfies CohereConfigurationInterface;
+-- before/Script.js --
+'use strict';
+
+module.exports.pick = function pick() {
+    return 1;
+};
+-- before/package.json --
+{"type":"commonjs"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+-- after/package.json --
+{"type":"module"}

@@ -1,7 +1,7 @@
 # A consumer's CI, installed from the registry: what a repository that adopts cohere runs as its gate.
 #
-# Nothing here comes from this repository. There is no checkout, the runner's Go is replaced by one that
-# fails loudly, and @system-inc/cohere arrives from npm the way it reaches anyone else, through npm and
+# Nothing an install here runs comes from this repository. It has no checkout, its runner's Go is replaced by one
+# that fails loudly, and @system-inc/cohere arrives from npm the way it reaches anyone else, through npm and
 # through pnpm. That is the difference from release.yml's darwin-x64 and clean-machine jobs, which install
 # the packages a run staged: this proves what the registry actually serves, after it serves it (#303yeg1).
 # It is also the only install of the darwin-arm64 package on a Mac (#2416z7n).
@@ -11,8 +11,9 @@
 # error and an unformatted file are then each planted in a copy, and the gate must fail on each by name.
 #
 # release.yml starts this as a run of its own after every publish, so the next release never waits on it. One job
-# waits for the registry to serve every tarball, then the seven legs install, and the last job puts a warning on the
-# release's GitHub page when any of them failed. It can also be run for any published version:
+# waits for the registry to serve every tarball, then the seven legs install while another holds the version's cached
+# runs to its cold ones (#c06p59e), and the last job puts a warning on the release's GitHub page when any of them
+# failed. It can also be run for any published version:
 #
 #     gh workflow run consumer.yml -f version=0.1.0
 name: consumer
@@ -213,6 +214,60 @@ jobs:
                   fi
                   echo "every check passed with $MANAGER on ${{ matrix.runner }}"
 
+    # The published cohere over small projects, each with one edit an earlier cache got wrong or might have: a cached run
+    # after the edit must say what a cold one says (command/cohere-cache-proof). The cases are the ones the release was
+    # cut with, since a case newer than it may plant a hole it still has. On one runner, since what a cache keeps
+    # doesn't depend on the platform.
+    cached-runs-hold:
+        needs: registry-serves
+        runs-on: ubuntu-latest
+        # Every case took under four minutes on a machine of 64 cores, four cases at once as here.
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: v${{ inputs.version }}
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Hold every planted case's cached run to a cold one
+              # GOWORK is off for the build because go.work names the TypeScript submodule, which this job never checks
+              # out. The cases' Go projects read their own go.work, so it is off for nothing else.
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  # This workflow is main's and the cases are the release's, so one cut before the command existed has
+                  # none to hold. It is said, and is no fault of the release.
+                  if [ ! -d command/cohere-cache-proof ]; then
+                      echo "::notice::$VERSION was cut before cohere-cache-proof, so its cached runs were held to nothing"
+                      exit 0
+                  fi
+                  GOWORK=off go build -o "$RUNNER_TEMP/cohere-cache-proof" ./command/cohere-cache-proof
+                  mkdir -p "$RUNNER_TEMP/installed"
+                  cd "$RUNNER_TEMP/installed"
+                  printf '{ "name": "installed", "private": true }\n' > package.json
+                  npm install --save-dev --no-audit --no-fund "@system-inc/cohere@$VERSION"
+                  "$RUNNER_TEMP/cohere-cache-proof" --planted --one-checker --bare --jobs 4 \
+                      --cohere "$PWD/node_modules/.bin/cohere" \
+                      --binary "$PWD/node_modules/@system-inc/cohere-linux-x64/bin/cohere" \
+                      --work "$RUNNER_TEMP/proof"
+
+            - name: Keep what a difference needs to be run again
+              if: ${{ failure() }}
+              uses: actions/upload-artifact@v4
+              with:
+                  name: cached-runs-that-differ
+                  path: |
+                      ${{ runner.temp }}/proof/steps.jsonl
+                      ${{ runner.temp }}/proof/planted/*/kept
+                  if-no-files-found: ignore
+
     # The GitHub release goes public only once npm serves every package and each install above passed. A
     # staged release leaves it a draft for exactly that; a direct one has published it already, and this
     # changes nothing.
@@ -277,7 +332,7 @@ jobs:
     # installs all pass takes off every warning an earlier run for its version put there, so a failure that was npm's
     # and passed on a rerun never stands on the release (#s0vc0je). install-warning.sh writes and clears them.
     verdict:
-        needs: [registry-serves, installed-from-npm, verified-as-the-readme-says]
+        needs: [registry-serves, installed-from-npm, cached-runs-hold, verified-as-the-readme-says]
         if: ${{ always() }}
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -288,21 +343,23 @@ jobs:
               with:
                   sparse-checkout: .github/scripts
 
-            - name: Say on the release whether every install from npm passed
+            - name: Say on the release whether every check of what npm serves passed
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ inputs.version }}
                   SERVED: ${{ needs.registry-serves.result }}
                   INSTALLED: ${{ needs.installed-from-npm.result }}
                   VERIFIED: ${{ needs.verified-as-the-readme-says.result }}
+                  CACHED: ${{ needs.cached-runs-hold.result }}
                   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
                   bash .github/scripts/install-warning.sh check
-                  if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ]; then
-                      echo "every install of $VERSION from npm passed"
+                  if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ] &&
+                      [ "$CACHED" = "success" ]; then
+                      echo "every check of $VERSION from npm passed"
                       bash .github/scripts/install-warning.sh clear "$VERSION"
                       exit 0
                   fi
-                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$VERIFIED"
+                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$VERIFIED" "$CACHED"
                   echo "the install check of $VERSION from npm did not pass, and the release says so"
                   exit 1

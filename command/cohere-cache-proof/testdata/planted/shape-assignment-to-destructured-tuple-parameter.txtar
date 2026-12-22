@@ -1,0 +1,12 @@
+The body assigns a parameter destructured from a tuple, which can widen the `extra` type that `Consumer.ts` reads.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: Parameters<Holder['make']>[1] = 1;
+-- before/Library.ts --
+type Choice = [kind: "text", value: string] | [kind: "count", value: number];
+declare function listen(run: (...choice: Choice) => void): void;
+export class Holder { private made = 1; private make([kind, value]: Choice, extra = kind === "text" ? value : ""): void {  void extra; void this.made; void listen; } }
+-- after/Library.ts --
+type Choice = [kind: "text", value: string] | [kind: "count", value: number];
+declare function listen(run: (...choice: Choice) => void): void;
+export class Holder { private made = 1; private make([kind, value]: Choice, extra = kind === "text" ? value : ""): void { value = 1; void value; void extra; void this.made; void listen; } }

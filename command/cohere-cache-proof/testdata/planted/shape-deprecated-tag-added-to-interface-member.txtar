@@ -1,0 +1,26 @@
+Adds `@deprecated` before `second` in a local interface, so `Consumer.ts` should report reading it.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { '@typescript-eslint/no-deprecated': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import { make } from './Library';
+export const other = make().second;
+-- before/Library.ts --
+export function make() {
+    interface Local {
+        first: 1; 
+        second: 2;
+    }
+    return null! as Local;
+}
+-- after/Library.ts --
+export function make() {
+    interface Local {
+        first: 1; 
+        /** @deprecated gone */ second: 2;
+    }
+    return null! as Local;
+}

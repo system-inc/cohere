@@ -1,0 +1,8 @@
+The constructor assigns a string to the auto accessor `made`, so `Consumer.ts` should report that it is not a `number`.
+-- before/Consumer.ts --
+import { Holder } from './Library';
+export const other: number = new Holder()['made'];
+-- before/Library.ts --
+export class Holder { private accessor made; constructor() { this.made = 1; } }
+-- after/Library.ts --
+export class Holder { private accessor made; constructor() { this.made = "one"; } }

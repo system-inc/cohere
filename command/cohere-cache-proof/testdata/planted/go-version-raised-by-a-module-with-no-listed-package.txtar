@@ -1,0 +1,85 @@
+A tools module of the workspace requires a newer `dep`, whose `Old` is deprecated, so the call in `module/a.go` is reported.
+in: dev
+language: Go
+open: #hpz25fs on installed
+open: #hpz25fs on dispatched
+open: #hpz25fs on one checker
+open: #hpz25fs on bare
+shows: summary "" builds
+environment: CGO_ENABLED=0
+environment: GOENV={project}/go.env
+-- before/dep12/dep.go --
+// Package dep is a dependency.
+package dep
+
+// Old is one.
+func Old() int {
+	return 1
+}
+-- before/dep12/go.mod --
+module example.com/dep
+
+go 1.27
+-- before/dep13/dep.go --
+// Package dep is a dependency.
+package dep
+
+// Old is one.
+//
+// Deprecated: Use New.
+func Old() int {
+	return 1
+}
+-- before/dep13/go.mod --
+module example.com/dep
+
+go 1.27
+-- before/dev/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]} satisfies CohereConfigurationInterface;
+-- before/dev/go.work --
+go 1.27
+
+use (
+	./module
+	./tools
+)
+
+replace (
+	example.com/dep v1.2.0 => ../dep12
+	example.com/dep v1.3.0 => ../dep13
+)
+-- before/dev/module/a.go --
+package module
+
+import "example.com/dep"
+
+// Call calls Old.
+func Call() int {
+	return dep.Old()
+}
+-- before/dev/module/go.mod --
+module example.com/module
+
+go 1.27
+
+require example.com/dep v1.2.0
+-- before/dev/tools/go.mod --
+module example.com/tools
+
+go 1.27
+
+require example.com/dep v1.2.0
+-- before/dev/tools/tools.go --
+//go:build tools
+
+package tools
+
+import _ "example.com/dep"
+-- after/dev/tools/go.mod --
+module example.com/tools
+
+go 1.27
+
+require example.com/dep v1.3.0
