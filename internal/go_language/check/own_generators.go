@@ -4,9 +4,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/disk_reads"
 )
 
 // generatorWords is what a generated file's header says wrote it: the words between `// Code generated ` and
@@ -78,6 +79,10 @@ type ownGenerators struct {
 	root         string
 	resolvedRoot string
 
+	// reads is what every look at the disk goes through, so a recorded run is replayed only while what each found is
+	// unmoved: a generator may lie in a module the run's load never enters (#954wsqn). Nil names nothing.
+	reads *disk_reads.Reads
+
 	// holdsMain is, by directory, whether it holds a main package, read once each run.
 	holdsMain map[string]bool
 
@@ -86,15 +91,15 @@ type ownGenerators struct {
 	holds map[string]bool
 }
 
-// newOwnGenerators is the run's judgment over root.
-func newOwnGenerators(root string) *ownGenerators {
-	own := &ownGenerators{holdsMain: map[string]bool{}, holds: map[string]bool{}}
+// newOwnGenerators is the run's judgment over root, asking the disk through reads.
+func newOwnGenerators(root string, reads *disk_reads.Reads) *ownGenerators {
+	own := &ownGenerators{reads: reads, holdsMain: map[string]bool{}, holds: map[string]bool{}}
 	if root == "" {
 		return own
 	}
 	own.root = filepath.Clean(root)
 	// Unresolved, the root holds nothing judged ours, so every generated file is withheld, as with no root.
-	if resolved, resolveError := filepath.EvalSymlinks(own.root); resolveError == nil {
+	if resolved, resolveError := reads.EvalSymlinks(own.root); resolveError == nil {
 		own.resolvedRoot = resolved
 	}
 	return own
@@ -113,7 +118,9 @@ func (own *ownGenerators) writes(file storedFile) bool {
 	from := filepath.Dir(file.Name)
 	repository := own.repositoryOf(from)
 	for _, directory := range own.candidates(name, from) {
-		if own.repositoryOf(directory) == repository && own.isMainPackage(directory) {
+		// The package first: most candidates are not there, and whose repository one that is not there would be in is
+		// a question about every directory above it, each look an input the run's replay is held to.
+		if own.isMainPackage(directory) && own.repositoryOf(directory) == repository {
 			return true
 		}
 	}
@@ -164,7 +171,7 @@ func (own *ownGenerators) has(path string) bool {
 	if held, read := own.holds[path]; read {
 		return held
 	}
-	_, statError := os.Lstat(path)
+	_, statError := own.reads.Lstat(path)
 	own.holds[path] = statError == nil
 	return statError == nil
 }
@@ -177,7 +184,7 @@ func (own *ownGenerators) relative(directory string) (string, bool) {
 // resolvesInside reports whether path, its symbolic links resolved, is resolvedRoot or below it, false for a path that
 // cannot be resolved.
 func (own *ownGenerators) resolvesInside(path string) bool {
-	resolved, resolveError := filepath.EvalSymlinks(path)
+	resolved, resolveError := own.reads.EvalSymlinks(path)
 	if resolveError != nil {
 		return false
 	}
@@ -218,7 +225,7 @@ func (own *ownGenerators) readMainPackage(directory string) bool {
 			return false
 		}
 	}
-	entries, readError := os.ReadDir(directory)
+	entries, readError := own.reads.ReadDirectory(directory)
 	if readError != nil {
 		return false
 	}
@@ -231,7 +238,11 @@ func (own *ownGenerators) readMainPackage(directory string) bool {
 		if !own.resolvesInside(path) {
 			continue
 		}
-		parsed, parseError := parser.ParseFile(token.NewFileSet(), path, nil, parser.PackageClauseOnly)
+		contents, contentsError := own.reads.ReadFile(path)
+		if contentsError != nil {
+			continue
+		}
+		parsed, parseError := parser.ParseFile(token.NewFileSet(), path, contents, parser.PackageClauseOnly)
 		if parseError == nil && parsed.Name.Name == "main" {
 			return true
 		}

@@ -14,12 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"golang.org/x/mod/modfile"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/gitignore"
 )
 
@@ -50,19 +50,30 @@ type Workspace struct {
 
 	// FromWorkspace is whether Root holds a go.work. Without one Root is a single module.
 	FromWorkspace bool
+
+	// reads is what the workspace was read through and its census is taken through, nil for one whose reads nobody
+	// names (ReadWorkspaceThrough).
+	reads *disk_reads.Reads
 }
 
 // ReadWorkspace reads the modules a root owns. Without a go.work it is the root module alone. A module
 // the go.work does not use is not refused here: cohere-go reads it as a project of its own, and a gate
 // that refuses one calls RefuseUnlistedModules too.
 func ReadWorkspace(root string) (Workspace, error) {
+	return ReadWorkspaceThrough(nil, root)
+}
+
+// ReadWorkspaceThrough is ReadWorkspace, it and the census taken of the workspace (TakeCensus) asking the disk through
+// reads, so a run that may be replayed names every path they looked at. The index git lists the gitlinks from, in a
+// process of its own, is named here for it.
+func ReadWorkspaceThrough(reads *disk_reads.Reads, root string) (Workspace, error) {
 	absoluteRoot, absoluteError := filepath.Abs(root)
 	if absoluteError != nil {
 		return Workspace{}, fmt.Errorf("resolving %s: %w", root, absoluteError)
 	}
-	contents, readError := os.ReadFile(filepath.Join(absoluteRoot, "go.work"))
+	contents, readError := reads.ReadFile(filepath.Join(absoluteRoot, "go.work"))
 	if errors.Is(readError, fs.ErrNotExist) {
-		return Workspace{Root: absoluteRoot, Modules: []Module{{Directory: "."}}}, nil
+		return Workspace{Root: absoluteRoot, Modules: []Module{{Directory: "."}}, reads: reads}, nil
 	}
 	if readError != nil {
 		return Workspace{}, readError
@@ -75,7 +86,8 @@ func ReadWorkspace(root string) (Workspace, error) {
 	// there is one is decided by a `.git` at or above the root, never by reading git's error, so a repository
 	// git cannot read still fails here.
 	var links []string
-	if gitignore.RepositoryOf(absoluteRoot) != "" {
+	if repository := gitignore.RepositoryThrough(reads, absoluteRoot); repository != "" {
+		nameIndex(reads, repository, absoluteRoot)
 		indexLinks, linksError := gitlinks(absoluteRoot)
 		if linksError != nil {
 			return Workspace{}, linksError
@@ -83,7 +95,7 @@ func ReadWorkspace(root string) (Workspace, error) {
 		links = indexLinks
 	}
 
-	covered := Workspace{Root: absoluteRoot, Submodules: links, FromWorkspace: true}
+	covered := Workspace{Root: absoluteRoot, Submodules: links, FromWorkspace: true, reads: reads}
 	// goMods are each module's go.mod as its path was read from, by the module's index, so its replaces are read from
 	// the same bytes rather than the file again: nil for the root module, whose path is never read. Both reads were in
 	// this call, which runs no go command and writes nothing; a go.mod a run's go list rewrites under -mod=mod is
@@ -98,7 +110,7 @@ func ReadWorkspace(root string) (Workspace, error) {
 		module := Module{Directory: directory}
 		var goMod []byte
 		if directory != "." {
-			read, goModError := os.ReadFile(filepath.Join(absoluteRoot, directory, "go.mod"))
+			read, goModError := reads.ReadFile(filepath.Join(absoluteRoot, directory, "go.mod"))
 			if goModError != nil {
 				return Workspace{}, fmt.Errorf("go.work uses %s: %w", directory, goModError)
 			}
@@ -112,7 +124,7 @@ func ReadWorkspace(root string) (Workspace, error) {
 		goMods = append(goMods, goMod)
 	}
 	for index, module := range covered.Modules {
-		replaced, replacedError := replacedDirectories(absoluteRoot, module.Directory, goMods[index])
+		replaced, replacedError := replacedDirectories(reads, absoluteRoot, module.Directory, goMods[index])
 		if replacedError != nil {
 			return Workspace{}, replacedError
 		}
@@ -125,11 +137,13 @@ func ReadWorkspace(root string) (Workspace, error) {
 // relative to root and slash separated. Only a replace by a directory counts: one by a module and version
 // names no directory of the tree, and one that resolves outside root is no module the walk would meet. The go.mod is
 // read from goMod, the bytes the caller already read of it, or from the file when goMod is nil.
-func replacedDirectories(root string, directory string, goMod []byte) ([]string, error) {
+func replacedDirectories(
+	reads *disk_reads.Reads, root string, directory string, goMod []byte,
+) ([]string, error) {
 	path := filepath.Join(root, filepath.FromSlash(directory), "go.mod")
 	contents := goMod
 	if contents == nil {
-		read, readError := os.ReadFile(path)
+		read, readError := reads.ReadFile(path)
 		if readError != nil {
 			return nil, fmt.Errorf("reading the replaces of %s: %w", path, readError)
 		}
@@ -179,7 +193,9 @@ func (workspace Workspace) RefuseUnlistedModules() error {
 		used[directory] = true
 	}
 	var unlisted []string
-	walkError := filepath.WalkDir(workspace.Root, func(path string, entry fs.DirEntry, pathError error) error {
+	walkError := workspace.reads.WalkDirectory(workspace.Root, func(
+		path string, entry fs.DirEntry, pathError error,
+	) error {
 		if pathError != nil {
 			return pathError
 		}

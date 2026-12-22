@@ -50,6 +50,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/disk_reads"
 )
 
 // IgnoreFileName is the per-directory ignore file.
@@ -65,14 +67,19 @@ const ExcludeFile = ".git/info/exclude"
 // path as git check-ignore names it. A pointer that cannot be read gives "", since git cannot read that repository
 // either.
 func ExcludeFileOf(marker string, isDirectory bool) (path string, name string) {
+	return excludeFileOf(nil, marker, isDirectory)
+}
+
+// excludeFileOf is ExcludeFileOf, asking the disk through reads.
+func excludeFileOf(reads *disk_reads.Reads, marker string, isDirectory bool) (path string, name string) {
 	if isDirectory {
 		return filepath.Join(filepath.Dir(marker), filepath.FromSlash(ExcludeFile)), ExcludeFile
 	}
-	gitDirectory, gitDirectoryError := gitDirectoryOf(marker, false)
+	gitDirectory, gitDirectoryError := gitDirectoryOf(reads, marker, false)
 	if gitDirectoryError != nil {
 		return "", ""
 	}
-	path = filepath.Join(commonDirectoryOf(gitDirectory), "info", "exclude")
+	path = filepath.Join(commonDirectoryOf(reads, gitDirectory), "info", "exclude")
 	return path, filepath.ToSlash(path)
 }
 
@@ -89,9 +96,15 @@ var ErrorNestedRepository = errors.New("is a repository of its own")
 // It is "" when there is none. A matcher for a project below its repository's root is New of it, entered into the
 // project's directory, so the `.gitignore` files above the project and the repository's index apply there too.
 func RepositoryOf(start string) string {
+	return RepositoryThrough(nil, start)
+}
+
+// RepositoryThrough is RepositoryOf, asking the disk through reads, so a run that may be replayed names each `.git` it
+// looked for.
+func RepositoryThrough(reads *disk_reads.Reads, start string) string {
 	directory := filepath.Clean(start)
 	for {
-		if _, statError := os.Lstat(filepath.Join(directory, ".git")); statError == nil {
+		if _, statError := reads.Lstat(filepath.Join(directory, ".git")); statError == nil {
 			return directory
 		}
 		parent := filepath.Dir(directory)
@@ -110,29 +123,37 @@ type Listing func(directory string) ([]os.DirEntry, bool)
 // a worktree's info/exclude is the one it shares with its main checkout (ExcludeFileOf). An index it cannot read is a
 // fallback, said by IndexFallback, never an error.
 func New(repositoryRoot string) (*Matcher, error) {
+	return NewThrough(nil, repositoryRoot)
+}
+
+// NewThrough is New, the matcher and every matcher Enter makes from it asking the disk through reads, so a run that may
+// be replayed names each ignore file, `.git` and index they looked for. The index is named by its bytes: a caller that
+// knows which walk it was read for says so beside them, as the inputs record's trackedIgnored does.
+func NewThrough(reads *disk_reads.Reads, repositoryRoot string) (*Matcher, error) {
 	root, absolutePathError := filepath.Abs(repositoryRoot)
 	if absolutePathError != nil {
 		return nil, absolutePathError
 	}
-	matcher := &Matcher{root: root}
+	matcher := &Matcher{root: root, reads: reads}
 
-	rules, readTreeFileError := readTreeFile(root, "")
+	rules, readTreeFileError := readTreeFile(reads, root, "")
 	if readTreeFileError != nil {
 		return nil, readTreeFileError
 	}
 	matcher.files = append(matcher.files, rules)
 
 	marker := filepath.Join(root, ".git")
-	information, statError := os.Stat(marker)
+	information, statError := reads.Stat(marker)
 	if statError != nil {
 		matcher.indexFallback = fmt.Errorf("%w: %s holds no .git", ErrorNoIndex, root)
 		return matcher, nil
 	}
-	matcher.index, matcher.indexFile, matcher.indexFallback = readRepositoryIndex(marker, information.IsDir())
+	matcher.index, matcher.indexFile, matcher.indexFallback = readRepositoryIndex(reads, marker,
+		information.IsDir())
 
-	if excludePath, excludeName := ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
+	if excludePath, excludeName := excludeFileOf(reads, marker, information.IsDir()); excludePath != "" {
 		// info/exclude lives outside the tree, so a symbolic link to it is followed, as git follows it.
-		contents, readError := readIgnoreFile(excludePath, true)
+		contents, readError := readIgnoreFile(reads, excludePath, true)
 		if readError != nil {
 			return nil, readError
 		}
@@ -182,9 +203,10 @@ func lastMatching(rules []rule, relativePath string, baseName string, isDirector
 
 // readTreeFile reads the `.gitignore` of directory, relative to root, returning no rules when it has
 // none.
-func readTreeFile(root string, directory string) ([]rule, error) {
+func readTreeFile(reads *disk_reads.Reads, root string, directory string) ([]rule, error) {
 	relativeFile := joinRelative(directory, IgnoreFileName)
-	contents, readIgnoreFileError := readIgnoreFile(filepath.Join(root, filepath.FromSlash(relativeFile)), false)
+	contents, readIgnoreFileError := readIgnoreFile(reads,
+		filepath.Join(root, filepath.FromSlash(relativeFile)), false)
 	if readIgnoreFileError != nil || contents == nil {
 		return nil, readIgnoreFileError
 	}
@@ -193,8 +215,8 @@ func readTreeFile(root string, directory string) ([]rule, error) {
 
 // readIgnoreFile returns a file's contents, or nil when it does not exist. follow says whether a symbolic
 // link is read through: git follows one for info/exclude and not for a `.gitignore` in the tree.
-func readIgnoreFile(filePath string, follow bool) ([]byte, error) {
-	fileInformation, statError := os.Lstat(filePath)
+func readIgnoreFile(reads *disk_reads.Reads, filePath string, follow bool) ([]byte, error) {
+	fileInformation, statError := reads.Lstat(filePath)
 	if errors.Is(statError, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -208,7 +230,7 @@ func readIgnoreFile(filePath string, follow bool) ([]byte, error) {
 				filePath,
 			)
 		}
-		if fileInformation, statError = os.Stat(filePath); errors.Is(statError, fs.ErrNotExist) {
+		if fileInformation, statError = reads.Stat(filePath); errors.Is(statError, fs.ErrNotExist) {
 			return nil, nil
 		} else if statError != nil {
 			return nil, fmt.Errorf("gitignore: reading %s: %w", filePath, statError)
@@ -223,7 +245,7 @@ func readIgnoreFile(filePath string, follow bool) ([]byte, error) {
 			filePath,
 		)
 	}
-	contents, readError := os.ReadFile(filePath)
+	contents, readError := reads.ReadFile(filePath)
 	if readError != nil {
 		return nil, fmt.Errorf("gitignore: reading %s: %w", filePath, readError)
 	}

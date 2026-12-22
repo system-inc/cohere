@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/go_directories"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -136,12 +136,17 @@ type Exclusion struct {
 // (#en9z6vh).
 // Generated files are counted as ours here: the format and lint phases decide about those. Each `.s` file beside them
 // is judged alike, into Assembly.
+//
+// It asks the disk through what the workspace was read through (ReadWorkspaceThrough), so a run that may be replayed
+// names each directory the walk listed, at its real path, and each ignore file, exclude file, index and `.git` of every
+// repository a module lies in.
 func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census, error) {
+	reads := workspace.reads
 	census := Census{Root: workspace.Root}
 	for _, module := range workspace.Modules {
 		if module.Path == "" {
 			goModPath := filepath.Join(workspace.Root, filepath.FromSlash(module.Directory), "go.mod")
-			goMod, goModError := os.ReadFile(goModPath)
+			goMod, goModError := reads.ReadFile(goModPath)
 			if goModError != nil {
 				return Census{}, fmt.Errorf("reading the module at %s: %w", module.Directory, goModError)
 			}
@@ -150,7 +155,7 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 		census.Modules = append(census.Modules, module)
 	}
 	// An exclusion's source is named from the root's real path, as every ignore file is found at its own.
-	resolvedRoot, rootError := filepath.EvalSymlinks(workspace.Root)
+	resolvedRoot, rootError := reads.EvalSymlinks(workspace.Root)
 	if rootError != nil {
 		return Census{}, fmt.Errorf("resolving the root %s: %w", workspace.Root, rootError)
 	}
@@ -159,21 +164,24 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 
 	for _, module := range workspace.Modules {
 		moduleDirectory := filepath.Join(workspace.Root, filepath.FromSlash(module.Directory))
-		directives, directivesError := ReadIgnoreDirectives(moduleDirectory)
+		directives, directivesError := readIgnoreDirectives(reads, moduleDirectory)
 		if directivesError != nil {
 			return Census{}, directivesError
 		}
 		// A walk never follows a symbolic link, its starting path included, so a module a go.work uses through one is
 		// walked at its real directory, and each file named through the link, as go names it (#hd5bsqh). Go follows a
 		// link at a use and nowhere below it, so neither does the walk.
-		walked, resolveError := filepath.EvalSymlinks(moduleDirectory)
+		walked, resolveError := reads.EvalSymlinks(moduleDirectory)
 		if resolveError != nil {
 			return Census{}, fmt.Errorf("resolving the module at %s: %w", module.Directory, resolveError)
 		}
-		repositoryRoot := gitignore.RepositoryOf(walked)
+		repositoryRoot := gitignore.RepositoryThrough(reads, walked)
+		if repositoryRoot != "" {
+			nameIndex(reads, repositoryRoot, walked)
+		}
 		scopes := repositories[repositoryRoot]
 		if repositoryRoot != "" && scopes == nil {
-			rootMatcher, matcherError := gitignore.New(repositoryRoot)
+			rootMatcher, matcherError := gitignore.NewThrough(reads, repositoryRoot)
 			if matcherError != nil {
 				return Census{}, fmt.Errorf("reading %s's ignore files: %w", repositoryRoot, matcherError)
 			}
@@ -188,7 +196,7 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 				return strings.HasPrefix(walkedPath, repository+string(filepath.Separator))
 			})
 		}
-		walkError := filepath.WalkDir(walked, func(walkedPath string, entry fs.DirEntry, pathError error) error {
+		walkError := reads.WalkDirectory(walked, func(walkedPath string, entry fs.DirEntry, pathError error) error {
 			if pathError != nil {
 				return pathError
 			}
@@ -200,7 +208,7 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 						return relativeError
 					}
 					switch go_directories.RoleOf(filepath.ToSlash(moduleRelative), directives, func(name string) bool {
-						_, statError := os.Lstat(filepath.Join(walkedPath, name))
+						_, statError := reads.Lstat(filepath.Join(walkedPath, name))
 						return statError == nil
 					}) {
 					case go_directories.NotPartOfModule:
@@ -294,8 +302,13 @@ type repositoryScopes struct {
 // reads a go.mod's other directives for the module's path. A module directory with no go.mod ignores
 // nothing.
 func ReadIgnoreDirectives(moduleDirectory string) ([]string, error) {
+	return readIgnoreDirectives(nil, moduleDirectory)
+}
+
+// readIgnoreDirectives is ReadIgnoreDirectives, asking the disk through reads.
+func readIgnoreDirectives(reads *disk_reads.Reads, moduleDirectory string) ([]string, error) {
 	goModPath := filepath.Join(moduleDirectory, "go.mod")
-	contents, readError := os.ReadFile(goModPath)
+	contents, readError := reads.ReadFile(goModPath)
 	if errors.Is(readError, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -311,6 +324,22 @@ func ReadIgnoreDirectives(moduleDirectory string) ([]string, error) {
 		directives = append(directives, ignore.Path)
 	}
 	return directives, nil
+}
+
+// nameIndex names the index of the repository at repositoryRoot as read for a walk of directory, which is all a census
+// and a workspace's gitlinks ask of it, so a replay is held to what the index decides there rather than to its bytes,
+// which git rewrites on every `git status` (gitignore.TrackedIgnoredDigest, #m1daxxk).
+func nameIndex(reads *disk_reads.Reads, repositoryRoot string, directory string) {
+	if reads == nil {
+		return
+	}
+	marker := filepath.Join(repositoryRoot, ".git")
+	// Named already, by the look that found the repository: this asks only whether it is a pointer's file.
+	information, statError := reads.Stat(marker)
+	if statError != nil {
+		return
+	}
+	reads.NameIndex(gitignore.IndexFile(marker, information.IsDir()), repositoryRoot, directory)
 }
 
 // enterScope records the matcher for a directory the walk enters, from its parent's when the walk came

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/packages"
 
+	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
@@ -53,6 +54,10 @@ type Options struct {
 	// as in a run that names no root, every generated file is withheld. The findings cache keeps each file's header
 	// words and never this judgment, so an entry is read alike under any root.
 	Root string
+
+	// DiskReads is what the look for a generated file's generator asks the disk through, for the run's inputs record,
+	// or nil for a run whose reads nobody names.
+	DiskReads *disk_reads.Reads
 
 	// Bodiless is the load's Loaded.Bodiless, or Overlap.Bodiless for a run beside the load, which the cache keeps
 	// with each package it saves, so a run restoring the package answers a question of a function it declares without
@@ -651,7 +656,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		result.FindingsByRule[enabled.Name] = 0
 	}
 	files, restored := analyzedFiles(analyzed, session, record)
-	generated, copies := withheldFiles(files, newOwnGenerators(options.Root))
+	generated, copies := withheldFiles(files, newOwnGenerators(options.Root, options.DiskReads))
 	// known is every file of the load, which a finding's message is read for (see namesForeignFile), made only
 	// once a package whose reads are recorded has a finding.
 	var loadedFiles *knownFiles

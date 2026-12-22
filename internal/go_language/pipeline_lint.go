@@ -345,6 +345,7 @@ func (pipeline *pipeline) lintPackages(
 	options.Cache = session
 	// A generated file our own generator writes is judged, and one another party's tool writes withheld (#fbvjw2m).
 	options.Root = pipeline.described.workspace.Root
+	options.DiskReads = pipeline.described.diskReads
 	// The host's run keeps its packages' entries for the extra builds to restore from, only when there are any.
 	options.KeepForBuilds = session != nil && options.Reads != nil && pipeline.keepsForBuilds()
 	options.Pool = pipeline.workPool()

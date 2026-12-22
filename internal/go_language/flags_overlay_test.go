@@ -103,10 +103,11 @@ func TestAFlagsOverlaysVirtualFilesAreCountedAndJudgedAtTheirRealPaths(test *tes
 			test.Fatal(decodeError)
 		}
 	}
-	// Each virtual name is named absent, so a file written there, which the census refuses, misses a replay.
+	// Each virtual name is watched for, so a file written there, which the census refuses, misses a replay.
 	for virtual := range flagsOverlayFiles(root) {
-		if !slices.Contains(inputs.Absent, virtual) {
-			test.Errorf("the inputs record names %s nowhere as absent: %v", virtual, inputs.Absent)
+		if !watchesForAbsent(inputs, virtual) {
+			test.Errorf("the inputs record would replay once %s appears: absent %q, listed %q", virtual, inputs.Absent,
+				inputs.Directories)
 		}
 	}
 	// greeting.go and the two virtual files.

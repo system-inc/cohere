@@ -16,6 +16,10 @@ type InputsRecord struct {
 	Files []string `json:"files"`
 	// Directories are the directories whose listing decides which packages or files exist.
 	Directories []string `json:"directories"`
+	// Probed are the directories the run only asked about, such as a repository's `.git`: the verdict depends on each
+	// being there and on nothing in it, whose listing moves with every git command. The driver holds one to being the
+	// same directory still.
+	Probed []string `json:"probed"`
 	// Absent are the paths whose absence the run depends on: a file that, once there, would change the load.
 	Absent []string `json:"absent"`
 	// TrackedIgnored names each git index among Files that the run read only for what it decides of a walk: which
@@ -46,6 +50,9 @@ func (record InputsRecord) MarshalJSON() ([]byte, error) {
 	}
 	if declared.Directories == nil {
 		declared.Directories = []string{}
+	}
+	if declared.Probed == nil {
+		declared.Probed = []string{}
 	}
 	if declared.Absent == nil {
 		declared.Absent = []string{}
