@@ -460,6 +460,10 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 			if record.Line != nil {
 				test.Errorf("the folder's record has a line: %s", line)
 			}
+			// The folder check offers no repair, and its record says so as every finding's does.
+			if !strings.HasSuffix(line, `,"suggestions":[]}`) {
+				test.Errorf("the folder's record does not end in an empty list of suggestions: %s", line)
+			}
 		}
 		if record.Kind == "summary" && record.Label == folderCheckLabel {
 			sawSummary = record.Verdict == "fail" && record.Findings == 1

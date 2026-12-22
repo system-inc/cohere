@@ -485,9 +485,11 @@ func buildPreferFindMessage() rule.Message {
 	}
 }
 
+// buildPreferFindSuggestionMessage says the finding's words, which already name what the edit writes, so a text view
+// doesn't repeat them.
 func buildPreferFindSuggestionMessage() rule.Message {
 	return rule.Message{
 		Id:          "preferFindSuggestion",
-		Description: "Use .find(...) instead of .filter(...)[0].",
+		Description: buildPreferFindMessage().Description,
 	}
 }

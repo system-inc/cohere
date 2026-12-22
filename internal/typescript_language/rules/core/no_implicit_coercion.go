@@ -28,11 +28,12 @@ func noImplicitCoercionMessage(recommendation string) rule.Message {
 	}
 }
 
-// noImplicitCoercionSuggestionMessage is upstream's second message, offered rather than applied.
+// noImplicitCoercionSuggestionMessage is upstream's second message, offered rather than applied. The finding already
+// names the call the edit writes, so the suggestion says the finding's words, which a text view doesn't repeat.
 func noImplicitCoercionSuggestionMessage(recommendation string) rule.Message {
 	return rule.Message{
 		Id:          messageNoImplicitCoercionSuggestionId,
-		Description: fmt.Sprintf("Use `%s` instead.", recommendation),
+		Description: noImplicitCoercionMessage(recommendation).Description,
 	}
 }
 

@@ -1253,8 +1253,16 @@ func TestExhaustiveDepsProposesNoAutomaticFix(test *testing.T) {
 			fixes,
 		)
 	}
-	if suggestions := len(result.Diagnostics[0].Suggestions); suggestions != 1 {
-		test.Errorf("the corrected array must still be offered as a suggestion, got %d", suggestions)
+	suggestions := result.Diagnostics[0].Suggestions
+	if len(suggestions) != 1 || len(suggestions[0].Fixes) != 1 {
+		test.Fatalf("the corrected array must still be offered as a suggestion of one edit, got %+v", suggestions)
+	}
+	offered := suggestions[0].Fixes[0]
+	text := result.SourceFile.Text()
+	rewritten := text[:offered.Range.Pos()] + offered.Text + text[offered.Range.End():]
+	want := "function C(props) { useEffect(() => { console.log(props.foo); }, [props.foo]); }\n"
+	if rewritten != want {
+		test.Errorf("the suggestion writes\n%s\nwant\n%s", rewritten, want)
 	}
 }
 

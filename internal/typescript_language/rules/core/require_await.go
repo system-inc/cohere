@@ -124,8 +124,7 @@ func checkRequireAwait(ruleContext rule.Context, node *ast.Node) {
 		Message: rule.Message{
 			Id: "removeAsync",
 			Description: "Remove `async`. This changes the function's return type from a " +
-				"promise to the value itself, so every caller has to stop awaiting it, which " +
-				"is why it is offered rather than applied.",
+				"promise to the value itself, so every caller has to stop awaiting it.",
 		},
 		Fixes: []rule.Fix{rule.ReplaceRange(asyncRange, requireAwaitReplacement(ruleContext, node))},
 	})

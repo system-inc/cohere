@@ -22,6 +22,11 @@ var messageRedundantDoubleNegation = rule.Message{
 		"it. Two operators that cancel read as if they were doing something. Drop them.",
 }
 
+var messageRemoveDoubleNegation = rule.Message{
+	Id:          "removeDoubleNegation",
+	Description: "Remove the `!!`.",
+}
+
 // NoExtraBooleanCast flags a boolean cast in a position that already coerces to boolean.
 //
 //	valid:   var foo = !!bar;

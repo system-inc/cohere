@@ -373,7 +373,7 @@ func TestPreferFindFiresOnUpstreamFailCases(test *testing.T) {
 					test.Fatalf("finding %d: expected one suggestion, got %d", position, len(diagnostic.Suggestions))
 				}
 				suggestion := diagnostic.Suggestions[0]
-				if suggestion.Message.Description != "Use .find(...) instead of .filter(...)[0]." {
+				if suggestion.Message.Description != diagnostic.Message.Description {
 					test.Fatalf("finding %d suggestion text: got %q", position, suggestion.Message.Description)
 				}
 				applied := applyPreferFindSuggestion(test, onDisk, suggestion)

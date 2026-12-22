@@ -523,6 +523,7 @@ func runTypedFiles(
 	}
 
 	expectEachFixParses(test, sourceFile, diagnostics)
+	expectEachSuggestionHasAnEdit(test, diagnostics)
 	return Result{
 		Diagnostics: diagnostics,
 		SourceFile:  sourceFile,

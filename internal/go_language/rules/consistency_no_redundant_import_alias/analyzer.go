@@ -96,7 +96,7 @@ func report(pass *analysis.Pass, file *ast.File, specification *ast.ImportSpec) 
 			"importPath": specification.Path.Value,
 		}),
 		SuggestedFixes: []analysis.SuggestedFix{{
-			Message: "Drop the alias " + specification.Name.Name,
+			Message: "Remove the alias `" + specification.Name.Name + "`",
 			TextEdits: []analysis.TextEdit{{
 				Pos:     specification.Name.Pos(),
 				End:     end,

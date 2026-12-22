@@ -338,7 +338,8 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 - `--phases` puts where the time went first in the footer: 🕸 the graph, 🪄 fixing, 💅 formatting,
   🔷 the type check, 👑 lint.
 - `--json` prints newline-delimited JSON, one object per line, each with a `kind`: `finding`, `fixed`,
-  `formatted`, `crash`, and a `summary` last.
+  `formatted`, `crash`, and a `summary` last. A finding's `suggestions` are the repairs its rule offers and cohere never
+  applies.
   [schema/CohereOutput.schema.json](schema/CohereOutput.schema.json) describes every field. Read `--json`
   rather than the human view, whose layout can change.
 

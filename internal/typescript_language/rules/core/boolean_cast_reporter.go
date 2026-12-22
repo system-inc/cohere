@@ -59,7 +59,7 @@ func (reporter booleanCastReporter) reportDoubleNegation(node *ast.Node) {
 	replacement := reporter.replacementText(argument, parent, reporter.tokenText(argument))
 	reporter.context.ReportNodeWithSuggestions(parent, messageRedundantDoubleNegation,
 		rule.Suggestion{
-			Message: messageRedundantDoubleNegation,
+			Message: messageRemoveDoubleNegation,
 			Fixes:   []rule.Fix{reporter.context.ReplaceNode(parent, replacement)},
 		})
 }

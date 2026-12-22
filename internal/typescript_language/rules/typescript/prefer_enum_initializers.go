@@ -49,7 +49,7 @@ import (
 // quotes, so upstream renders them twice over:
 //
 //	enum D { 'quoted' }   The value of the member ''quoted'' should be explicitly defined.
-//	                      Can be fixed to 'quoted' = ''quoted''
+//	                      Write `'quoted' = ''quoted''`.
 //
 // Measured against the installed 8.x build rather than inferred. Both the doubled message and the
 // syntactically broken third suggestion are upstream's, and both are reproduced: the message is what
@@ -127,7 +127,7 @@ func buildEnumInitializerSuggestion(memberRange core.TextRange, name string, sug
 	return rule.Suggestion{
 		Message: rule.Message{
 			Id:          "defineInitializerSuggestion",
-			Description: "Can be fixed to " + name + " = " + suggested,
+			Description: "Write `" + name + " = " + suggested + "`.",
 		},
 		Fixes: []rule.Fix{rule.ReplaceRange(memberRange, name+" = "+suggested)},
 	}

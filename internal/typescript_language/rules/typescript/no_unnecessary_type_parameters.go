@@ -90,12 +90,12 @@ import (
 // The four reporting mapped-type cases are covered by the test file and the twelve clean ones are
 // recorded there too, marked with what makes each of them clean.
 //
-// # Why this is a suggestion and not a fix
+// # Why the repair is in the message and is no edit
 //
-// Upstream offers `replaceUsagesWithConstraint` as a suggestion rather than a fix, and that is the
-// right line: rewriting every use of the parameter to its constraint and deleting the parameter
-// changes what the signature means to every caller. A human chooses it; the fix pass does not apply
-// it unattended.
+// Upstream offers `replaceUsagesWithConstraint` as a suggestion: every use of the parameter becomes its
+// constraint and the parameter goes. That changes what the signature means to every caller, so it is no
+// fix, and this rule computes no edit for it. A suggestion is an edit someone can make, so the finding
+// says what to do instead.
 //
 // # A member restating a library's is left alone, where upstream reports it
 //
@@ -230,9 +230,7 @@ func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descripto
 			uses = "never used"
 		}
 
-		ruleContext.ReportNodeWithSuggestions(typeParameter,
-			buildSoleTypeParameterMessage(name.Text(), uses, descriptor),
-			rule.Suggestion{Message: buildReplaceUsagesWithConstraintMessage()})
+		ruleContext.ReportNode(typeParameter, buildSoleTypeParameterMessage(name.Text(), uses, descriptor))
 	}
 }
 
@@ -754,17 +752,13 @@ func isTypeReferenceType(subject *checker.Type) bool {
 		checker.ObjectFlagsOfType(subject)&checker.ObjectFlagsReference != 0
 }
 
+// buildSoleTypeParameterMessage is upstream's sentence and then the repair. A parameter with no constraint could be
+// anything, which is `unknown`.
 func buildSoleTypeParameterMessage(name string, uses string, descriptor string) rule.Message {
 	return rule.Message{
-		Id:          "sole",
-		Description: "Type parameter " + name + " is " + uses + " in the " + descriptor + " signature.",
-	}
-}
-
-func buildReplaceUsagesWithConstraintMessage() rule.Message {
-	return rule.Message{
-		Id:          "replaceUsagesWithConstraint",
-		Description: "Replace all usages of type parameter with its constraint.",
+		Id: "sole",
+		Description: "Type parameter " + name + " is " + uses + " in the " + descriptor + " signature. " +
+			"Remove it, and write its constraint, or `unknown` if it has none, wherever it is used.",
 	}
 }
 

@@ -37,14 +37,14 @@ func buildFloatingMessage() rule.Message {
 func buildFloatingFixAwaitMessage() rule.Message {
 	return rule.Message{
 		Id:          "floatingFixAwait",
-		Description: "Add await operator.",
+		Description: "Add `await`.",
 	}
 }
 
 func buildFloatingFixVoidMessage() rule.Message {
 	return rule.Message{
 		Id:          "floatingFixVoid",
-		Description: "Add void operator to ignore.",
+		Description: "Add `void` to say the promise is deliberately not awaited.",
 	}
 }
 

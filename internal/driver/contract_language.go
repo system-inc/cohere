@@ -61,6 +61,10 @@ type contractLanguage struct {
 	// root's build starts from, which only that scratch holds (RunInputs.pinsRead). See contractInputsUnreplayable.
 	NamedScratch string
 
+	// DropsByteOrderMark is whether the child reads a file through a reader that drops a leading byte order mark, so
+	// its offsets count from after one (editsFromFirstByte). Swift's Foundation does; Go's token positions count it.
+	DropsByteOrderMark bool
+
 	// HandedSettings is whether the driver reads the child's settings and hands them over (swiftSettingsArguments), in
 	// place of forwarding `--lint-configuration` for the child to find and read, so a project's settings file is read
 	// one way for every language (#znqn563).
@@ -106,12 +110,13 @@ func (language contractLanguage) checkedElsewhere(reason string) bool {
 // swiftLanguage is the words a Swift run has always printed. A change here changes every Swift run's
 // output, which the release and the renderer's tests read.
 var swiftLanguage = contractLanguage{
-	Name:           "Swift",
-	HandedSettings: true,
-	Container:      "package",
-	FileNoun:       "Swift files",
-	CompilerLabel:  "swiftc",
-	VersionLines:   swiftVersionLines,
+	Name:               "Swift",
+	DropsByteOrderMark: true,
+	HandedSettings:     true,
+	Container:          "package",
+	FileNoun:           "Swift files",
+	CompilerLabel:      "swiftc",
+	VersionLines:       swiftVersionLines,
 	// In swift_language/Sources/CohereSwift/Project/FileSet.swift's words: what git ignores, what is vendored, and the
 	// manifests. A standalone script is checked, alone (#13nbb1s), so it is never excluded. Every other file no
 	// target compiles is a gap, a file of declarations only and a script whose imports name two platforms, and so

@@ -92,6 +92,8 @@ type contractFindingRecord struct {
 	Rule      string `json:"rule"`
 	MessageId string `json:"messageId"`
 	Message   string `json:"message"`
+	// Suggestions are the repairs the child offers and never applies, `[]` when it offers none.
+	Suggestions []contract.Suggestion `json:"suggestions"`
 }
 
 // contractUnusedRecord is one item of the --unused report. It carries a finding's place and words but is
@@ -681,7 +683,7 @@ func (run *contractRun) acceptFinding(record *contractFindingRecord) error {
 	} else {
 		run.invocation.summary.Findings++
 	}
-	printFinding(run.invocation, run.out,
+	printFindingOffering(run.invocation, run.out,
 		runFinding{
 			Path:      record.File,
 			Line:      record.Line,
@@ -691,6 +693,7 @@ func (run *contractRun) acceptFinding(record *contractFindingRecord) error {
 			MessageId: messageId,
 			Message:   singleLineDescription(record.Message),
 		},
+		contractSuggestions(record, run.language.DropsByteOrderMark),
 		contractFindingLine(record)+"\n")
 	return nil
 }

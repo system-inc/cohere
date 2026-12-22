@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"maps"
 	"os"
 	"testing"
 	"time"
@@ -59,6 +60,7 @@ type packageState struct {
 	provenance                 provenance.Provenance
 	started                    time.Time
 	environment                []string
+	suggestionsSaid            map[saidSuggestion]bool
 }
 
 // restorePackageStateAfter snapshots each field of testInvocation a run writes and puts each back when the test
@@ -124,6 +126,8 @@ func capturePackageState() packageState {
 		provenance:                 testInvocation.provenance,
 		started:                    testInvocation.started,
 		environment:                testInvocation.environment,
+		// A copy, since a run adds to the map in place.
+		suggestionsSaid: maps.Clone(testInvocation.suggestionsSaid),
 	}
 }
 
@@ -175,6 +179,7 @@ func (state packageState) restore() {
 	testInvocation.cachesOffReason = state.cachesOffReason
 	testInvocation.provenance = state.provenance
 	testInvocation.started = state.started
+	testInvocation.suggestionsSaid = state.suggestionsSaid
 	testInvocation.environmentLock.Lock()
 	testInvocation.environment = state.environment
 	testInvocation.environmentLock.Unlock()

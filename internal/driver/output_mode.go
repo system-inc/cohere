@@ -66,14 +66,33 @@ func discardedOutput() *bufio.Writer {
 // as `path:line:col severity rule message` in the human view, as a line of JSON under `--json`. Each is shown
 // as it is printed, since what follows a finding is often seconds of work, and a person watches them arrive.
 func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFinding, verboseLine string) {
+	printFindingOffering(invocation, out, finding, nil, verboseLine)
+}
+
+// printFindingOffering is printFinding for a finding whose rule may offer suggestions, which the text views print on
+// lines of their own under it (suggestionLines) and `--json` holds in the finding's line.
+//
+// Mutates: invocation the run remembers the suggestions it printed
+func printFindingOffering(
+	invocation *cohereInvocation,
+	out *bufio.Writer,
+	finding runFinding,
+	suggestions []findingSuggestion,
+	verboseLine string,
+) {
 	invocation.open.add(invocation.workingDirectory, invocation.streams.printedPath(finding.Path))
 	switch invocation.output.Mode {
 	case outputVerbose:
 		fmt.Fprint(out, verboseLine)
 	case outputJson:
-		writeJsonLine(invocation, out, findingAsJson(finding))
+		writeJsonLine(invocation, out, findingAsJson(finding, suggestions))
 	default:
 		fmt.Fprintln(out, findingLine(finding, invocation.output.Style))
+	}
+	if invocation.output.Mode != outputJson {
+		for _, line := range suggestionLines(invocation, finding, suggestions) {
+			fmt.Fprintln(out, line)
+		}
 	}
 	streams.Show(out)
 }

@@ -54,7 +54,7 @@ var messageCaughtErrorShadowed = rule.Message{
 var messageIncludeCause = rule.Message{
 	Id: "includeCause",
 	Description: "Attach the caught error as the `cause` option. This changes what the thrown " +
-		"error carries, so it is offered rather than applied.",
+		"error carries.",
 }
 
 // PreserveCaughtErrorOptions mirrors ESLint's two options. Both default off, which is the Go zero

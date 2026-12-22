@@ -10,8 +10,7 @@
                 "endLine": 1,
                 "endColumn": 18,
                 "messageId": "sole",
-                "message": "Type parameter V is never used in the class signature.",
-                "suggestions": 1
+                "message": "Type parameter V is never used in the class signature. Remove it, and write its constraint, or `unknown` if it has none, wherever it is used."
             }
         ]
     },
@@ -19,6 +18,5 @@
         "file": "/repository/source/TypeParameters.ts",
         "source": "declare class C<V> {}\n"
     },
-    "assertedMessageIds": ["sole"],
-    "assertsSuggestion": true
+    "assertedMessageIds": ["sole"]
 }

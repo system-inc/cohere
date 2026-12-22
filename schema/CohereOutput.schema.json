@@ -73,7 +73,7 @@
             "description": "One finding: a rule's, or a type error, whose rule is its TypeScript code (TS2322).",
             "type": "object",
             "additionalProperties": false,
-            "required": ["kind", "path", "line", "column", "severity", "rule", "message"],
+            "required": ["kind", "path", "line", "column", "severity", "rule", "message", "suggestions"],
             "properties": {
                 "kind": { "const": "finding" },
                 "path": { "type": "string", "description": "The file, as an absolute path." },
@@ -108,6 +108,37 @@
                         "reason": {
                             "type": "string",
                             "description": "What each found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
+                        }
+                    }
+                },
+                "suggestions": {
+                    "type": "array",
+                    "description": "The repairs the rule offered and cohere never applies, since each changes what the code means. Empty for none.",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["message", "edits"],
+                        "properties": {
+                            "messageId": {
+                                "type": "string",
+                                "description": "Which of the rule's messages this is. Absent for Go and Swift, whose suggestions have none."
+                            },
+                            "message": { "type": "string", "description": "What the repair does, on one line." },
+                            "edits": {
+                                "type": "array",
+                                "description": "What the repair writes, all in the finding's own path.",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["start", "end", "text"],
+                                    "description": "Replaces the bytes from start up to end, 0-based UTF-8 offsets from the file's first byte, a byte order mark included. A UTF-16 file's count into its text written as UTF-8.",
+                                    "properties": {
+                                        "start": { "type": "integer", "minimum": 0 },
+                                        "end": { "type": "integer", "minimum": 0 },
+                                        "text": { "type": "string" }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
