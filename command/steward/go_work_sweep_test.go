@@ -492,8 +492,10 @@ func TestTheStatusSaysTheLastGoWorkSweep(test *testing.T) {
 	}
 }
 
-// The real reader places this process: its executable, its working folder, and its start, as process_reading reads
-// it, to within the second Linux's boot time is cut to.
+// The real reader places this process, its executable and its working folder, and the read of every process lists it
+// with that place and its start, as process_reading reads it, to within the second Linux's boot time is cut to. A
+// process can always read its own place, so the first half holds on a machine that hides the others, where the whole
+// read is refused and the sweep removes nothing.
 func TestTheGoWorkSweepReadsThisProcess(test *testing.T) {
 	test.Parallel()
 	executable, executableError := os.Executable()
@@ -507,7 +509,23 @@ func TestTheGoWorkSweepReadsThisProcess(test *testing.T) {
 	if resolveError := errors.Join(executableError, workingFolderError); resolveError != nil {
 		test.Fatal(resolveError)
 	}
+	placedHere := func(own goWorkProcess) {
+		test.Helper()
+		if own.executable != executable || own.workingFolder != workingFolder || own.placeUnread != "" {
+			test.Errorf("this process reads as running from %q in %q (%s), want %q in %q", own.executable,
+				own.workingFolder, own.placeUnread, executable, workingFolder)
+		}
+	}
+	alone, running := placeProcess(accountProcess{id: os.Getpid()})
+	if !running {
+		test.Fatal("this process reads as ended")
+	}
+	placedHere(alone)
+
 	processes, readError := readGoWorkProcesses()
+	if processesHidden(readError) {
+		test.Skipf("this machine hides processes, so the sweep removes nothing here: %v", readError)
+	}
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -515,13 +533,10 @@ func TestTheGoWorkSweepReadsThisProcess(test *testing.T) {
 	if index < 0 {
 		test.Fatalf("this process isn't among the %d read", len(processes))
 	}
-	own := processes[index]
-	if own.executable != executable || own.workingFolder != workingFolder || own.placeUnread != "" {
-		test.Errorf("this process reads as running from %q in %q (%s), want %q in %q", own.executable,
-			own.workingFolder, own.placeUnread, executable, workingFolder)
-	}
-	if apart := own.started.Sub(described.Started).Abs(); apart > 2*time.Second {
-		test.Errorf("this process reads as started at %s, %s from %s", own.started, apart, described.Started)
+	placedHere(processes[index])
+	if apart := processes[index].started.Sub(described.Started).Abs(); apart > 2*time.Second {
+		test.Errorf("this process reads as started at %s, %s from %s", processes[index].started, apart,
+			described.Started)
 	}
 }
 
