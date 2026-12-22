@@ -604,7 +604,7 @@ func (pipeline *pipeline) run() int {
 // would read that the census never counted, the two read one tree, so one of them is wrong: the run says so as cohere's
 // bug and falls short, whatever the listing then finds.
 func (pipeline *pipeline) nothingToList() bool {
-	if len(pipeline.described.census.Ours) > 0 {
+	if len(pipeline.described.census.OursWithAssembly()) > 0 {
 		return false
 	}
 	tracked, witnessError := project.TrackedGoFile(pipeline.described.workspace, pipeline.described.ignores)

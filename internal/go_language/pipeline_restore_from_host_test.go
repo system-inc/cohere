@@ -190,12 +190,13 @@ const restoreIntrinsic = "example.com/restorebodiless/intrinsic"
 
 // An extra build answers a question of a function declared without a body, in a package it restored from the host's
 // run, from the function's types, since the host recorded which of the package's functions have no body, where it once
-// loaded the build again to tell such a function from one whose body it never loaded (#b2t9xmf). Only windows compiles
-// caller's call of doubled, whose purity discarded_pure_call asks, and judging doubled asks whether intrinsic.Raw,
-// which has no body, is pure: the host never asked of Raw, and windows restores intrinsic from it, judged or left
-// untouched by its walk, and is loaded once, and the merge is the one a run checking every package itself writes.
-// Without the record, windows loads again for Raw, one round. With the findings cache on, the host's entry holds
-// intrinsic computed whole, which answers Raw with no record, and the run must still merge alike.
+// loaded the build again to tell such a function from one whose body it never loaded (#b2t9xmf). Only the tagged build
+// compiles caller's call of doubled, whose purity discarded_pure_call asks, and judging doubled asks whether
+// intrinsic.Raw, which has no body, is pure: the host never asked of Raw, and the tagged build restores intrinsic from
+// it, judged or left untouched by its walk, and is loaded once, and the merge is the one a run checking every package
+// itself writes. The build is on the host's own platform, since one on another checks intrinsic itself, for its
+// assembly. Without the record, the build loads again for Raw, one round. With the findings cache on, the host's entry
+// holds intrinsic computed whole, which answers Raw with no record, and the run must still merge alike.
 func TestAnExtraBuildAnswersABodilessFunctionWithoutLoadingAgain(test *testing.T) {
 	test.Parallel()
 
@@ -213,15 +214,18 @@ func TestAnExtraBuildAnswersABodilessFunctionWithoutLoadingAgain(test *testing.T
 		},
 	} {
 		pipeline, on := run()
-		windows := windowsRun(test, pipeline)
-		// Judged and held, or left untouched by the walk (#qbvtkfm), it is restored either way.
-		if !slices.Contains(windows.result.FromHost.Restored, restoreIntrinsic) &&
-			!slices.Contains(windows.result.FromHost.Untouched, restoreIntrinsic) {
-			test.Errorf("%s, windows restored %q and left %q untouched, want %s among them", name,
-				windows.result.FromHost.Restored, windows.result.FromHost.Untouched, restoreIntrinsic)
+		if len(pipeline.buildRuns) != 2 || !slices.Equal(pipeline.buildRuns[1].build.Tags, []string{"cohere_extra"}) {
+			test.Fatalf("%s, the run checked %d builds, want the host's and the tag's", name, len(pipeline.buildRuns))
 		}
-		if rounds := windows.result.Cache; rounds.ReloadRounds != 0 {
-			test.Errorf("%s, windows was loaded again %d times, by %v, want never", name, rounds.ReloadRounds,
+		restored := pipeline.buildRuns[1].result.FromHost
+		// Judged and held, or left untouched by the walk (#qbvtkfm), it is restored either way.
+		if !slices.Contains(restored.Restored, restoreIntrinsic) &&
+			!slices.Contains(restored.Untouched, restoreIntrinsic) {
+			test.Errorf("%s, the tagged build restored %q and left %q untouched, declining by %v, want %s among them",
+				name, restored.Restored, restored.Untouched, restored.DeclinedBy, restoreIntrinsic)
+		}
+		if rounds := pipeline.buildRuns[1].result.Cache; rounds.ReloadRounds != 0 {
+			test.Errorf("%s, the tagged build was loaded again %d times, by %v, want never", name, rounds.ReloadRounds,
 				rounds.ReloadRoundsBy)
 		}
 		if withoutCache(on) != withoutCache(off) {

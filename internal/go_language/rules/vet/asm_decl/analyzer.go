@@ -10,8 +10,9 @@
 // It is translated, not copied, from golang.org/x/tools@v0.53.0 go/analysis/passes/asmdecl/asmdecl.go, whose logic
 // it keeps, its table of architectures and its patterns among it, and whose messages it reports word for word, at
 // the same position, the start of the line. Like the original it takes a file's architecture from its name, from a
-// `// +build` line, or else from go/build's default context, the `GOARCH` the process runs under, so it judges the
-// same files the same way on whatever target the load is for, and it requires no other analyzer. The two differ in
+// `// +build` line, or else from the build it runs in, and it requires no other analyzer. The original reads that build
+// from go/build's default context, the `GOARCH` its process runs under, and the port from its pass (rule.PlatformOf),
+// since one process of cohere-go checks every build. The two differ in
 // one way no finding shows: where the original logs that it cannot tell a file's architecture, the port is silent,
 // since a rule speaks only through its findings, and both then judge none of that file. And they differ in one way
 // the original never reaches: a declaration with a parameter or a result whose size depends on a type parameter, a

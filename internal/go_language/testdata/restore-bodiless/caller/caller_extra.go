@@ -1,3 +1,5 @@
+//go:build cohere_extra
+
 package caller
 
 import "example.com/restorebodiless/intrinsic"

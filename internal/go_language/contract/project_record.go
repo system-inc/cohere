@@ -9,6 +9,9 @@ type ProjectRecord struct {
 	FilesInPackage      int    `json:"filesInPackage"`
 	FilesOurs           int    `json:"filesOurs"`
 	FilesInScope        int    `json:"filesInScope"`
+	// AssemblyInScope is the `.s` files in scope that the host's build compiles, which the counts of Go files above
+	// leave out and the lint record's filesWalked holds. Absent when there are none.
+	AssemblyInScope int `json:"assemblyInScope,omitempty"`
 	// ScopeDescription is printed in the parenthesis of `N in scope (…)`; empty on a whole-project run.
 	ScopeDescription string          `json:"scopeDescription"`
 	Targets          []ProjectTarget `json:"targets"`

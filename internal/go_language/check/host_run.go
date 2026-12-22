@@ -35,6 +35,9 @@ type HostRun struct {
 	// though the host kept no entry of it (restoreFromHost).
 	portables map[string]cache.Key
 
+	// platform is the target of the host's build, which asmdecl and framepointer judged its assembly by.
+	platform rule.Platform
+
 	// keeping is the time the run spent keeping its packages for the extra builds over every load (Keeping).
 	keeping time.Duration
 

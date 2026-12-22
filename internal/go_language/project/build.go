@@ -122,9 +122,13 @@ func (target Build) sameAs(other Build) bool {
 
 // compiles reports whether the build compiles a file: go/build's MatchFile reads its name and constraint lines, and
 // a file that imports "C" is dropped with cgo off, as only go/build's Import drops it (load's exclusionReason reads
-// it alike).
+// it alike). An assembly file is compiled only beside a Go file the build compiles, and one whose constraint go cannot
+// read by none: go fails a load over such a line in a Go file alone.
 func compiles(target Build, read source) (bool, error) {
 	matched, matchError := target.context(read).MatchFile(filepath.Dir(read.file), filepath.Base(read.file))
+	if isAssembly(read.file) {
+		return matchError == nil && matched && compilesAnyOf(target, read.beside), nil
+	}
 	if matchError != nil {
 		return false, fmt.Errorf("reading the build constraints of %s: %w", read.file, matchError)
 	}

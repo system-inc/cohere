@@ -497,15 +497,17 @@ func readBuilds(
 // first record rather than leaving it incomplete, since the settings asked for a check that cannot be made.
 type refusedTarget struct{ error }
 
-// checkingBuild is the first extra build of builds, the host's first, that compiles file, read from contents, which
-// the project record names it checked by. It reports false when none does: no build was read, or the file is one
-// BuildsFor leaves unbuilt, which keeps its constraint reason and stays a gap.
-func checkingBuild(builds []project.Build, file string, contents []byte) (project.Build, bool, error) {
+// checkingBuild is the first extra build of builds, the host's first, that compiles a file, as compiles answers of
+// each, which the project record names it checked by. It reports false when none does: no build was read, or the
+// file is one BuildsFor leaves unbuilt, which keeps its constraint reason and stays a gap.
+func checkingBuild(
+	builds []project.Build, compiles func(extra project.Build) (bool, error),
+) (project.Build, bool, error) {
 	if len(builds) < 2 {
 		return project.Build{}, false, nil
 	}
 	for _, extra := range builds[1:] {
-		compiled, compileError := extra.Compiles(file, contents)
+		compiled, compileError := compiles(extra)
 		if compileError != nil {
 			return project.Build{}, false, compileError
 		}
@@ -835,6 +837,7 @@ func (pipeline *pipeline) extraBuildRun(
 			Withheld:       over.Withheld,
 			Bodiless:       over.Bodiless,
 			FolderPackages: over.FolderPackages,
+			Platform:       rule.Platform{OperatingSystem: extra.OperatingSystem, Architecture: extra.Architecture},
 			// Judged as the host judges its generated files, so the merge reads one judgment of each (#fbvjw2m).
 			Root: pipeline.described.workspace.Root,
 			// Nothing reads the build's syntax after its rules: the merge reads only what the run hands it.
@@ -1014,21 +1017,21 @@ func (pipeline *pipeline) otherBuildsFailed(cause error) {
 	pipeline.incomplete = true
 }
 
-// oursSet is every readable file of ours, as the census and the load account for them.
+// oursSet is every readable file of ours, Go and assembly, as the census accounts for them.
 func (pipeline *pipeline) oursSet() map[string]bool {
-	ours := make(map[string]bool, len(pipeline.described.readableOurs))
-	for _, file := range pipeline.described.readableOurs {
+	ours := make(map[string]bool, len(pipeline.described.readableOurs)+len(pipeline.described.readableAssembly))
+	for _, file := range slices.Concat(pipeline.described.readableOurs, pipeline.described.readableAssembly) {
 		ours[file] = true
 	}
 	return ours
 }
 
 // compiledFiles is every file of ours the packages compile, by path: their GoFiles, as written, rather than their
-// CompiledGoFiles, whose cgo outputs are named per run.
+// CompiledGoFiles, whose cgo outputs are named per run, and the assembly among their OtherFiles.
 func compiledFiles(compiled []*packages.Package, ours map[string]bool) map[string]bool {
 	files := map[string]bool{}
 	for _, each := range compiled {
-		for _, file := range each.GoFiles {
+		for _, file := range slices.Concat(each.GoFiles, each.OtherFiles) {
 			if ours[file] {
 				files[file] = true
 			}
@@ -1207,9 +1210,7 @@ func millisecondsRoundedUp(duration time.Duration) int {
 //
 // Mutates: records gain each build's FilesAlone, NotLinted and NotLintedReason
 func (pipeline *pipeline) recordBuildCoverage(runs []buildRun, records []contract.BuildRecord) {
-	inScope := func(file string) bool {
-		return pipeline.described.inScopeSet[file] || pipeline.described.constrainedInScope[file]
-	}
+	inScope := pipeline.described.inAnyBuildsScope
 	compiledBy := map[string][]int{}
 	for index, run := range runs {
 		for file := range run.compiled {
@@ -1224,7 +1225,7 @@ func (pipeline *pipeline) recordBuildCoverage(runs []buildRun, records []contrac
 		if len(builds) == 1 && linted {
 			records[builds[0]].FilesAlone++
 		}
-		if !linted && pipeline.described.constrainedInScope[file] {
+		if !linted && pipeline.described.constrainedFrom(file) {
 			records[builds[0]].NotLinted = append(records[builds[0]].NotLinted, file)
 		}
 	}

@@ -193,6 +193,10 @@ exactly this record and nothing else.
 - `filesInScope` equals `filesOurs` on a whole-package run. A run narrowed by named paths sets it
   lower and describes the request in `scopeDescription`, which the driver prints in the
   parenthesis of `N in scope (…)`.
+- `assemblyInScope` is cohere-go's alone: the `.s` files in scope that the host's build compiles, which vet's
+  `asmdecl`, `framepointer`, `buildtag` and `directive` judge. The counts above are of Go files and leave them out, the
+  lint record's `filesWalked` holds them, and one left out is in `excluded` with its reason as a Go file is. Absent
+  when there are none. Additive within contract 4 (#s62p0az).
 - `elapsedMilliseconds` is the time spent describing the package. The accounting line bills it as
   the graph, because it is the step nothing can skip.
 - Written on every run that checks anything, since every such run describes the package first.

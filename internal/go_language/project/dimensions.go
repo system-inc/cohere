@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"fmt"
 	"go/build"
 	"go/build/constraint"
@@ -73,6 +74,10 @@ type source struct {
 	// importsC is whether the file imports "C", which go/build's MatchFile keeps with cgo off and only its Import
 	// drops (see compiles).
 	importsC bool
+
+	// beside are, for an assembly file, the Go files of its directory that go compiles with it (besideOf), nil for a Go
+	// file.
+	beside []source
 }
 
 // readSource is file as source, its bytes taken through read: cohere-go's reader of what it read once for the run
@@ -150,8 +155,12 @@ func readingOf(read source, unix []string) reading {
 // `// +build` lines when it has none, as go/build prefers the one to the others. A line that does not parse is
 // left out, since a dimension only proposes a try, and MatchFile reports the line's error itself.
 func constraintsOf(read source) []constraint.Expr {
+	contents := read.contents
+	if isAssembly(read.file) {
+		contents = assemblyHeader(contents)
+	}
 	// Ignored: a header that does not parse still yields the comments read before the error.
-	header, _ := copiedbuild.ParseHeader(read.file, read.contents, parser.PackageClauseOnly|parser.ParseComments)
+	header, _ := copiedbuild.ParseHeader(read.file, contents, parser.PackageClauseOnly|parser.ParseComments)
 	if header == nil {
 		return nil
 	}
@@ -181,6 +190,14 @@ func constraintsOf(read source) []constraint.Expr {
 		return goBuild
 	}
 	return plusBuild
+}
+
+// assemblyHeader is an assembly file's leading comments, all go/build reads of it (copiedbuild.LeadingComments), above
+// a package clause of no meaning, so the Go parser that reads a Go file's constraints reads these.
+func assemblyHeader(contents []byte) []byte {
+	// Ignored: only a reader fails here, and one over bytes held never does.
+	comments, _ := copiedbuild.LeadingComments(bytes.NewReader(contents))
+	return append(slices.Clone(comments), "\npackage assembly\n"...)
 }
 
 // namedTags is every tag an expression names, appended to tags.
@@ -344,13 +361,22 @@ func sortedSet(values []string) []string {
 // packageOf is the package a file's clause names, an external test's `_test` suffix trimmed so it reads as the
 // package it tests, or empty when the clause does not parse.
 func packageOf(read source) string {
-	// Ignored: a clause that does not parse names no package, and the load reports the error itself.
-	header, _ := copiedbuild.ParseHeader(read.file, read.contents, parser.PackageClauseOnly)
-	if header == nil || header.Name == nil {
+	if isAssembly(read.file) {
 		return ""
 	}
+	name := packageClauseOf(read.file, read.contents)
 	if strings.HasSuffix(read.file, "_test.go") {
-		return strings.TrimSuffix(header.Name.Name, "_test")
+		return strings.TrimSuffix(name, "_test")
+	}
+	return name
+}
+
+// packageClauseOf is the name a Go file's package clause gives, empty when it has none that parses.
+func packageClauseOf(file string, contents []byte) string {
+	// Ignored: a clause that does not parse names no package, and the load reports the error itself.
+	header, _ := copiedbuild.ParseHeader(file, contents, parser.PackageClauseOnly)
+	if header == nil || header.Name == nil {
+		return ""
 	}
 	return header.Name.Name
 }

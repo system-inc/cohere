@@ -83,6 +83,18 @@ type describedProject struct {
 	// may write it.
 	constrainedInScope map[string]bool
 
+	// assemblyInScope are the readable `.s` files that are ours and inside the paths and that the host's build
+	// compiles, and assemblyConstrained those its build constraints leave out, which another build may compile. They
+	// are apart from inScope and constrainedInScope, whose files gofmt and the type checker read. readableAssembly are
+	// every readable one of ours, inside the paths or not, as readableOurs are the Go files.
+	assemblyInScope     map[string]bool
+	assemblyConstrained map[string]bool
+	readableAssembly    []string
+
+	// assemblyReads are the files that say which builds compile the project's assembly: each `.s` file of ours and the
+	// Go files beside it, the project's own or not. A build may load none of them, so the inputs record names them.
+	assemblyReads []string
+
 	// placed are the settings' placed packages, resolved (#hkd0np1), and placedFiles each placed file's package by its
 	// path on the disk. A placed file is ours and checked by its placed package's build alone: no build of the
 	// workspace's is read from it (project.BuildsFor), and the project record says so (project.CheckedByPlaced).
@@ -160,14 +172,41 @@ func (described *describedProject) readable() []string {
 	return files
 }
 
+// inHostScope reports whether a finding of the host's build in file is the run's to write: a Go or assembly file in
+// scope that the build compiles.
+func (described *describedProject) inHostScope(file string) bool {
+	return described.inScopeSet[file] || described.assemblyInScope[file]
+}
+
+// constrainedFrom reports whether file is one in scope the host's build constraints leave out, Go or assembly.
+func (described *describedProject) constrainedFrom(file string) bool {
+	return described.constrainedInScope[file] || described.assemblyConstrained[file]
+}
+
+// inAnyBuildsScope reports whether a finding of any build in file is the run's to write: inHostScope, or a file in the
+// paths the host's build constraints leave out, which another build compiles.
+func (described *describedProject) inAnyBuildsScope(file string) bool {
+	return described.inHostScope(file) || described.constrainedFrom(file)
+}
+
+// readableWithAssembly are the files of the host's build whose //cohere:ignore comments the run reads: readable, and
+// the assembly in scope, in order.
+func (described *describedProject) readableWithAssembly() []string {
+	files := described.readable()
+	for file := range described.assemblyInScope {
+		files = append(files, file)
+	}
+	slices.Sort(files)
+	return files
+}
+
 // hasFileInScope reports whether a package to analyze holds a file in scope, under this build or another
-// (constrainedInScope), which is what makes it one the rules analyze. A package with none, every file of it ignored
+// (inAnyBuildsScope), which is what makes it one the rules analyze. A package with none, every file of it ignored
 // by git or outside the paths, is loaded for what imports it and its facts, and never linted, so a file the project
 // record names as excluded is never walked or counted as checked; its findings were dropped already.
 func (described *describedProject) hasFileInScope(analyzed *packages.Package) bool {
-	return slices.ContainsFunc(analyzed.GoFiles, func(file string) bool {
-		return described.inScopeSet[file] || described.constrainedInScope[file]
-	})
+	return slices.ContainsFunc(analyzed.GoFiles, described.inAnyBuildsScope) ||
+		slices.ContainsFunc(analyzed.OtherFiles, described.inAnyBuildsScope)
 }
 
 // countedAsWalked reports whether the lint record counts a file the rules were given as walked: one in scope, or one
@@ -175,9 +214,9 @@ func (described *describedProject) hasFileInScope(analyzed *packages.Package) bo
 // translated from. A package with a file in scope can hold files of the project out of it, one git ignores or one
 // outside the paths, which the rules still read as the package's and which the run did not check.
 func (described *describedProject) countedAsWalked(file string) bool {
-	// The census's files are sorted (project.TakeCensus).
+	// The census's files are sorted (project.TakeCensus). Assembly the run leaves out is the project's too.
 	_, ofProject := slices.BinarySearch(described.census.Files, file)
-	return described.inScopeSet[file] || !ofProject
+	return described.inHostScope(file) || !ofProject && !described.census.Assembly.Holds(file)
 }
 
 // container is what the root is called in the run's words: a workspace when it holds a go.work, and otherwise a

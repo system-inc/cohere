@@ -26,14 +26,11 @@ type buildOutcome struct {
 	typeErrors        []load.Diagnostic
 }
 
-// outcomeOf is run's findings in scope after its own //cohere:ignore comments, with only the readable files run has
-// a say on indexed, so a directive is judged only by the builds that compiled and analyzed its file. In scope is the
-// host's scope or a file in the paths the host's build constraints leave out, which another build compiles. ran are
-// the analyzer rules that ran, the same for every build.
+// outcomeOf is run's findings in scope (inAnyBuildsScope) after its own //cohere:ignore comments, with only the
+// readable files run has a say on indexed, so a directive is judged only by the builds that compiled and analyzed its
+// file. ran are the analyzer rules that ran, the same for every build.
 func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
-	inScope := func(file string) bool {
-		return pipeline.described.inScopeSet[file] || pipeline.described.constrainedInScope[file]
-	}
+	inScope := pipeline.described.inAnyBuildsScope
 	var files []string
 	for file := range run.said {
 		if _, read := pipeline.described.contents[file]; read && inScope(file) {

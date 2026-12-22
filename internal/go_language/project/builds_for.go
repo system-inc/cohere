@@ -59,12 +59,16 @@ func BuildsFor(
 	var named []string
 	// compiledPackages are the packages the host's build compiles in each directory, by name as packageOf reads it.
 	compiledPackages := map[string]map[string]bool{}
+	goFilesBeside := census.GoFilesBeside()
 	for _, file := range census.Ours {
 		read, readError := readSource(file, reader)
 		if readError != nil {
 			// cohere-go names an unreadable file as a gap of its own; no build can say it compiles one.
 			unbuilt = append(unbuilt, Unbuilt{File: file, Reason: readError.Error()})
 			continue
+		}
+		if isAssembly(file) {
+			read.beside = besideOf(readEach(goFilesBeside[filepath.Dir(file)], reader))
 		}
 		named = append(named, positiveOperatingSystems(read)...)
 		compiled, compileError := compiles(host, read)
@@ -208,6 +212,17 @@ func BuildsFor(
 	}
 	slices.SortFunc(unbuilt, func(left Unbuilt, right Unbuilt) int { return strings.Compare(left.File, right.File) })
 	return builds, unbuilt, nil
+}
+
+// readEach is each of files' bytes through reader, by path, less any it cannot give.
+func readEach(files []string, reader func(file string) ([]byte, error)) map[string][]byte {
+	contents := make(map[string][]byte, len(files))
+	for _, file := range files {
+		if read, readError := reader(file); readError == nil {
+			contents[file] = read
+		}
+	}
+	return contents
 }
 
 // listedBuilds is a build under the host's tags on each target the settings list (extraTargets), but the host's own
@@ -643,6 +658,12 @@ func unbuiltReason(
 	programs []program,
 	census Census,
 ) (string, error) {
+	if isAssembly(read.file) {
+		if _, matchError := host.context(read).MatchFile(filepath.Dir(read.file),
+			filepath.Base(read.file)); matchError != nil {
+			return unreadableConstraint, nil
+		}
+	}
 	fileReading := readingOf(read, unixOperatingSystems(ports))
 	// The targets are tried on the host's architecture first, so a file cgo on another `GOOS` builds is named for
 	// that, then in the order an extra build prefers them, so the reason never turns on the order go tool dist list
@@ -721,6 +742,9 @@ func unbuiltReason(
 		if !targeted[named] {
 			return "it names " + named + ", which go tool dist list does not target", nil
 		}
+	}
+	if isAssembly(read.file) {
+		return noGoFileBeside, nil
 	}
 	return "no target go tool dist list names builds it, with or without the tags it names", nil
 }

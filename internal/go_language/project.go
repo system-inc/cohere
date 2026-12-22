@@ -177,22 +177,24 @@ func describeProject(request invocation) (described *describedProject, describeE
 	}
 
 	described = &describedProject{
-		workspace:          workspace,
-		census:             census,
-		ignoreReads:        ignoreReads,
-		ignores:            ignores,
-		manifest:           manifest,
-		inScopeSet:         map[string]bool{},
-		constrainedInScope: map[string]bool{},
-		placedInScope:      map[string]bool{},
-		contents:           map[string][]byte{},
-		children:           children,
-		started:            early,
-		systemCache:        system,
-		shardStamps:        shardStamps,
-		placed:             placed,
-		placedFiles:        placedFiles,
-		flagsOverlay:       flagsOverlay,
+		workspace:           workspace,
+		census:              census,
+		ignoreReads:         ignoreReads,
+		ignores:             ignores,
+		manifest:            manifest,
+		inScopeSet:          map[string]bool{},
+		constrainedInScope:  map[string]bool{},
+		assemblyInScope:     map[string]bool{},
+		assemblyConstrained: map[string]bool{},
+		placedInScope:       map[string]bool{},
+		contents:            map[string][]byte{},
+		children:            children,
+		started:             early,
+		systemCache:         system,
+		shardStamps:         shardStamps,
+		placed:              placed,
+		placedFiles:         placedFiles,
+		flagsOverlay:        flagsOverlay,
 	}
 	described.record = contract.ProjectRecord{
 		Root:             root,
@@ -202,24 +204,40 @@ func describeProject(request invocation) (described *describedProject, describeE
 		Targets:          targets(modules, census.Files),
 		Excluded:         []contract.ExcludedFile{},
 	}
-	for _, exclusion := range census.Excluded {
+	for _, exclusion := range slices.Concat(census.Excluded, census.Assembly.Excluded) {
 		described.record.Excluded = append(described.record.Excluded,
 			contract.ExcludedFile{File: exclusion.File, Reason: exclusion.Reason, Source: exclusion.Source})
 	}
 
+	// Read, held and chosen for alike: an assembly file is read once, and asks for a build that compiles it, as a Go
+	// file does.
+	ours := census.OursWithAssembly()
+	goFilesBeside := census.GoFilesBeside()
+	described.assemblyReads = slices.Clone(census.Assembly.Ours)
+	for _, beside := range goFilesBeside {
+		described.assemblyReads = append(described.assemblyReads, beside...)
+	}
 	// In a run that reads builds, each file's read is held for the builds' selection, which takes it as soon as it is
 	// read (heldReads); a run that reads none makes no slot. Abandoned on the way out: nothing returns between here and
 	// readOurs filling every slot, so it guards a panic alone, which leaves no slot a reader waits on, and a refusal's
 	// join above, deferred first, runs after it.
 	var reads *heldReads
 	if readsBuilds {
-		reads = newHeldReads(census.Ours)
+		reads = newHeldReads(ours)
 		defer reads.abandon()
 		// Started here, beside the reads, rather than beside the census: nothing between them refuses the run, and it
 		// waits on go env and the ports first all the same.
 		// A placed file is its placed package's build's alone, so no build of the workspace is chosen for it.
-		early.startReadingBuilds(workspace, withoutPlaced(census, placedFiles), request.targets, !timed, children,
-			reads.read)
+		choosing := census
+		choosing.Ours = ours
+		early.startReadingBuilds(workspace, withoutPlaced(choosing, placedFiles), request.targets, !timed, children,
+			func(file string) ([]byte, error) {
+				if _, isOurs := slices.BinarySearch(ours, file); isOurs {
+					return reads.read(file)
+				}
+				// A Go file beside our assembly that is not ours, which go compiles all the same.
+				return request.read(file)
+			})
 	}
 	// A go flags overlay's member is in scope where its virtual name is, the place go reads it at, as well as where it
 	// stands.
@@ -232,24 +250,40 @@ func describeProject(request invocation) (described *describedProject, describeE
 	}
 	var readable []string
 	var unread []unreadFile
-	readable, contents, unread = readOurs(census.Ours, reads, request.read, request.switches["single-threaded"])
+	readable, contents, unread = readOurs(ours, reads, request.read, request.switches["single-threaded"])
 	for _, failed := range unread {
+		isAssembly := census.Assembly.Holds(failed.file)
 		// A file nothing could read is ours until something says otherwise; inside the scope it is a gap the run
 		// names, and outside it the load says what it makes of the file.
 		if inScope(failed.file) {
 			described.unreadable = append(described.unreadable,
 				contract.UnreadableRecord{File: failed.file, Error: unreadableSentence(failed.readError)})
-			described.inScope = append(described.inScope, failed.file)
+			if !isAssembly {
+				described.inScope = append(described.inScope, failed.file)
+			}
 		}
-		described.record.FilesOurs++
+		if !isAssembly {
+			described.record.FilesOurs++
+		}
 	}
-	described.readableOurs = readable
+	for _, file := range readable {
+		if census.Assembly.Holds(file) {
+			described.readableAssembly = append(described.readableAssembly, file)
+			continue
+		}
+		described.readableOurs = append(described.readableOurs, file)
+	}
 	// Only the files read are judged, from the bytes just read, every readable file and not only those in scope; a file
 	// the judging had to open and could not would refuse all.
 	goEnvironment, goEnvironmentError := early.hostGoEnvironment()
-	constrained, constraintsError := load.ExcludedByConstraints(readable, goEnvironment, goEnvironmentError)
+	constrained, constraintsError := load.ExcludedByConstraints(described.readableOurs, goEnvironment,
+		goEnvironmentError)
 	if constraintsError != nil {
 		return nil, fmt.Errorf("describing %s: %w", root, constraintsError)
+	}
+	if len(readable) > 0 && goEnvironmentError != nil {
+		// Assembly alone was read, which the constraints of Go files above say nothing of.
+		return nil, fmt.Errorf("describing %s: %w", root, goEnvironmentError)
 	}
 	// A census that judged no file keeps no answer and reads no builds, so each load asks go env for its own, and the
 	// early answer goes unread.
@@ -264,10 +298,38 @@ func describeProject(request invocation) (described *describedProject, describeE
 	for _, excluded := range constrained {
 		constraintReasons[excluded.File] = excluded.Reason
 	}
+	hostBuild := project.Build{}
+	if len(described.readableAssembly) > 0 {
+		hostBuild = project.HostBuild(goEnvironment.Target())
+	}
+	// The Go files beside an assembly file, by path: as they were read where they are ours, from the disk where not.
+	besideContents := func(assembly string) map[string][]byte {
+		beside := map[string][]byte{}
+		for _, file := range goFilesBeside[filepath.Dir(assembly)] {
+			held, isOurs := contents[file]
+			if !isOurs {
+				var besideError error
+				if held, besideError = request.read(file); besideError != nil {
+					continue
+				}
+			}
+			beside[file] = held
+		}
+		return beside
+	}
 	for _, file := range readable {
 		// A generated file stays ours: format.Run skips it, and the driver keeps vet's findings there and withholds
 		// our own rules', so excluding it here would hide the bugs a generator ships.
 		reason, excluded := constraintReasons[file]
+		compilesIn := func(extra project.Build) (bool, error) { return extra.Compiles(file, contents[file]) }
+		if census.Assembly.Holds(file) {
+			beside := besideContents(file)
+			reason = hostBuild.AssemblyLeftOut(file, contents[file], beside)
+			excluded = reason != ""
+			compilesIn = func(extra project.Build) (bool, error) {
+				return extra.AssemblyLeftOut(file, contents[file], beside) == "", nil
+			}
+		}
 		if placedBy, isPlaced := placedFiles[file]; isPlaced {
 			// A file the host's build compiles would be judged twice, once in each module, so it is never placed.
 			if !excluded {
@@ -300,7 +362,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		if excluded {
 			// In a run of every build a file an extra build compiles is checked by it, and said so; one no build
 			// compiles keeps the constraint's reason, a gap, as every such file does under `--host-build-only`.
-			checkedBy, checked, checkedError := checkingBuild(described.builds, file, contents[file])
+			checkedBy, checked, checkedError := checkingBuild(described.builds, compilesIn)
 			if checkedError != nil {
 				return nil, fmt.Errorf("describing %s: %w", root, checkedError)
 			}
@@ -314,9 +376,21 @@ func describeProject(request invocation) (described *describedProject, describeE
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
 			if inScope(file) {
-				described.constrainedInScope[file] = true
+				if census.Assembly.Holds(file) {
+					described.assemblyConstrained[file] = true
+				} else {
+					described.constrainedInScope[file] = true
+				}
 				// Kept for another build that compiles it, whose //cohere:ignore comments here the merge across
 				// builds reads (#72n9mq0); no phase of the host's build reads it.
+				described.contents[file] = contents[file]
+			}
+			continue
+		}
+		// The project record counts Go files, and the lint record the assembly a rule was given beside them.
+		if census.Assembly.Holds(file) {
+			if inScope(file) {
+				described.assemblyInScope[file] = true
 				described.contents[file] = contents[file]
 			}
 			continue
@@ -335,6 +409,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		return cmp.Compare(left.File, right.File)
 	})
 	described.record.FilesInScope = len(described.inScope)
+	described.record.AssemblyInScope = len(described.assemblyInScope)
 	described.record.ElapsedMilliseconds = int(time.Since(started).Milliseconds())
 	return described, nil
 }
