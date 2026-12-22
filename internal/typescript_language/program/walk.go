@@ -453,10 +453,12 @@ func foreignQueue(queues []*walkQueue, homeFiles []*ast.SourceFile, worker int) 
 	return queues[worker]
 }
 
-// programFingerprintKey names one fingerprint: the rule, and its option elements as optionsKey spells them.
+// programFingerprintKey names one fingerprint: the rule, its option elements as optionsKey spells them, and the
+// settings file whose registry decoded them, empty for the run's own (ruleSelection.optionsRegistry).
 type programFingerprintKey struct {
-	rule    string
-	options string
+	rule     string
+	options  string
+	registry string
 }
 
 // programFingerprintEntry is one fingerprint, computed by the first worker to ask while the rest wait on once.

@@ -1357,9 +1357,10 @@ func (graph *Graph) rulesFor(
 // selectRules makes the selection for one resolution.
 func (graph *Graph) selectRules(rules []rule.Entry, resolution settings.Resolved) *ruleSelection {
 	selection := &ruleSelection{
-		applicable:  make([]rule.Entry, 0, len(rules)),
-		options:     map[string]rule.Bound{},
-		optionsKeys: map[string]string{},
+		applicable:      make([]rule.Entry, 0, len(rules)),
+		options:         map[string]rule.Bound{},
+		optionsKeys:     map[string]string{},
+		optionsRegistry: graph.optionsRegistryFor(resolution),
 	}
 	for _, subject := range rules {
 		status, _ := resolution.StatusOf(subject.Name)
@@ -1419,8 +1420,8 @@ func (graph *Graph) Bind(
 	elements []json.RawMessage,
 ) (rule.Bound, error) {
 	registry := graph.RuleOptions
-	if nested, governs := graph.NestedRuleOptions[resolution.SettingsFile]; governs {
-		registry = nested
+	if governing := graph.optionsRegistryFor(resolution); governing != "" {
+		registry = graph.NestedRuleOptions[governing]
 	}
 	bound, decodeError := registry.Decode(subject.Name, elements)
 	if decodeError != nil {
@@ -1430,6 +1431,16 @@ func (graph *Graph) Bind(
 		return subject.Unconfigured, nil
 	}
 	return bound, nil
+}
+
+// optionsRegistryFor is the settings file whose registry decodes the options of a file resolved as resolution: a
+// nested repository's own, which reads its `settings` and resolves relative options against its folder (#r1wsj43),
+// and empty for the run's own, RuleOptions.
+func (graph *Graph) optionsRegistryFor(resolution settings.Resolved) string {
+	if _, governs := graph.NestedRuleOptions[resolution.SettingsFile]; governs {
+		return resolution.SettingsFile
+	}
+	return ""
 }
 
 // assignFilesToWorkers gives each worker the files of one checker, so no two workers ever want the same
@@ -1497,6 +1508,7 @@ func (graph *Graph) programFingerprints(
 			graph,
 			boundIn(selection.options, subject),
 			selection.optionsKeys[subject.Name],
+			selection.optionsRegistry,
 		); usable {
 			fingerprints[subject.Name] = fingerprint
 		}

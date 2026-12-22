@@ -15,10 +15,12 @@ type ruleSelection struct {
 	applicable []rule.Entry
 	options    map[string]rule.Bound
 
-	// optionsKeys is each applicable rule's option elements as the config wrote them, joined, which is
-	// what the walk's program fingerprints are keyed on. One run decodes every option through one registry,
-	// so equal bytes are equal options. See programFingerprintMemo.
-	optionsKeys map[string]string
+	// optionsKeys is each applicable rule's option elements as the config wrote them, joined, and
+	// optionsRegistry the settings file whose registry decoded them, empty for the run's own (Graph.Bind). The walk's
+	// program fingerprints are keyed on both: a nested repository's registry resolves a relative option against its
+	// own folder, so equal bytes under two registries are two options (#54xcjd8). See programFingerprintMemo.
+	optionsKeys     map[string]string
+	optionsRegistry string
 
 	// scopedOff is the rules the configuration turned off here, and unconfigured the rules it never
 	// mentions. Both are counted for every file the selection serves.
