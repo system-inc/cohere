@@ -1,9 +1,6 @@
 A tools module of the workspace requires a newer `dep`, whose `Old` is deprecated, so the call in `module/a.go` is reported.
 in: dev
 language: Go
-open: #jdjyb4q on one checker
-open: #jdjyb4q on bare
-shows: summary "" builds
 environment: CGO_ENABLED=0
 environment: GOENV={project}/go.env
 -- before/dep12/dep.go --

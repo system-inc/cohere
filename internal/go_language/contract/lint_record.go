@@ -113,8 +113,9 @@ type BuildRecord struct {
 	// ` tags `.
 	Target string `json:"target"`
 	Host   bool   `json:"host"`
-	// CompiledFiles counts the files of ours the build compiles, and AnalyzedPackages the packages it analyzed: every
-	// package its load holds, and none for a build whose load found a type error.
+	// CompiledFiles counts the files of ours the build compiles, and AnalyzedPackages the packages of ours it covers,
+	// analyzed here or taken from the host's run (TakenFromHost): every one its load holds, the same number cached and
+	// cold, and none for a build whose load found a type error.
 	CompiledFiles    int `json:"compiledFiles"`
 	AnalyzedPackages int `json:"analyzedPackages"`
 	// FindingsAdded counts the findings that stand which this build kept and the host's did not, and FindingsDropped
@@ -150,6 +151,11 @@ type BuildRecord struct {
 	// as the host's checked files, never as a gap. Each is written only when not 0.
 	Untouched int `json:"untouched,omitempty"`
 	Visited   int `json:"visited,omitempty"`
+
+	// TakenFromHost, additive within contract 3 (#jdjyb4q), is the packages of ours among Untouched, which
+	// AnalyzedPackages counts too. Untouched counts a dependency's as well. It moves with what the caches held, and is
+	// written only when not 0.
+	TakenFromHost int `json:"takenFromHost,omitempty"`
 
 	// WrittenThrough counts the packages an extra build restored from the host's run whose entry it wrote under its
 	// own key once their restore held, with a findings cache to write to, so its next run hits them in its own store

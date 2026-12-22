@@ -490,22 +490,18 @@ func withoutCache(stream string) string {
 // body a build took from the run's decodes (#qqyq61s) normalize leaves out already, as it leaves the system cache's
 // counts (systemCacheCountsPattern).
 var hostRestoreCounts = regexp.MustCompile(
-	`,"(entriesKept|restoredFromHost|untouched|visited|declinedAtLoad|declinedAtCheck|reloadRounds|writtenThrough|` +
+	`,"(entriesKept|restoredFromHost|untouched|takenFromHost|visited|declinedAtLoad|declinedAtCheck|reloadRounds|` +
+		`writtenThrough|` +
 		`checkedFromSource|checkedFromSourceAtGate|inheritedFiles|inheritedFindings|` +
 		`standingDeclarations|standingFindings)":[0-9]+|` +
 		`,"(declinedBy|reloadRoundsBy)":\{[^}]*\}|,"checkedFromSourceRounds":\[[0-9,]*\]`)
 
-// extraAnalyzedPackages is an extra build's record's count of the packages it analyzed, which its walk's untouched
-// packages leave out (#qbvtkfm), so a run that restores counts fewer than one that checks every package.
-var extraAnalyzedPackages = regexp.MustCompile(`("host":false,"compiledFiles":[0-9]+,"analyzedPackages":)[0-9]+`)
-
-// withoutHostRestore is stream with every build record's counts of the restore from the host's run left out, and an
-// extra build's packages analyzed, the one thing a run that restores writes otherwise than one that checks every
-// package of every build.
+// withoutHostRestore is stream with every build record's counts of the restore from the host's run left out, the one
+// thing a run that restores writes otherwise than one that checks every package of every build. The packages each build
+// covers stay in, since every such run covers the same ones (#jdjyb4q).
 func withoutHostRestore(stream string) string {
 	// Each build's packs too (#b2t9xmf), which a warm run reads and a cold one writes.
-	return withoutJsonObject(extraAnalyzedPackages.ReplaceAllString(hostRestoreCounts.ReplaceAllString(stream, ""),
-		"${1}N"), "packs")
+	return withoutJsonObject(hostRestoreCounts.ReplaceAllString(stream, ""), "packs")
 }
 
 // A module whose every file the host builds needs no other build, so a run of every build hands the merge nothing,
@@ -562,10 +558,10 @@ func TestOtherBuildsWriteTheMergedVerdict(test *testing.T) {
 		if pipeline.buildRuns[index].build.OperatingSystem == "windows" {
 			wantAdded = 1
 		}
-		if build.AnalyzedPackages+build.Untouched != len(pipeline.buildRuns[0].analyzed) {
-			test.Errorf("the build %s analyzed %d packages and left %d untouched, want every one of the %d its load "+
-				"holds", pipeline.buildRuns[index].build, build.AnalyzedPackages, build.Untouched,
-				len(pipeline.buildRuns[0].analyzed))
+		if build.AnalyzedPackages != len(pipeline.buildRuns[0].analyzed) || build.TakenFromHost != build.Untouched {
+			test.Errorf("the build %s covers %d packages, %d of them from the host's run, want every one of the %d "+
+				"its load holds and the %d it left untouched", pipeline.buildRuns[index].build,
+				build.AnalyzedPackages, build.TakenFromHost, len(pipeline.buildRuns[0].analyzed), build.Untouched)
 		}
 		if build.FindingsAdded != wantAdded || build.FindingsDropped != 0 {
 			test.Errorf("the build %s added %d and dropped %d, want %d and 0", pipeline.buildRuns[index].build,

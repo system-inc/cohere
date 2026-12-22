@@ -513,7 +513,7 @@ const goBuildsObject = `[` +
 // from the system cache, as a record that counts none says.
 const goBuildsLines = "  lint: the host's build, darwin/arm64 cgo: 412 files compiled, 349 packages analyzed, " +
 	"2 findings dropped by the merge, standard library: none from the system cache\n" +
-	"  lint: build windows/arm64: 1,398 files compiled, 349 packages analyzed, 6 findings added, 1 dropped by the " +
+	"  lint: build windows/arm64: 1,398 files compiled, 349 packages covered, 6 findings added, 1 dropped by the " +
 	"merge, standard library: none from the system cache\n"
 
 // goBuildsJson is goBuildsObject as the `--json` summary writes it.

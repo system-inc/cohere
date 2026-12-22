@@ -53,6 +53,7 @@ var buildAccountFields = map[string]string{
 	"entriesKept":               "what the host kept for the other builds",
 	"restoredFromHost":          "packages restored and not checked",
 	"untouched":                 "packages restored unjudged",
+	"takenFromHost":             "packages restored unjudged",
 	"visited":                   "packages judged for a restore",
 	"declinedAtLoad":            "restores declined",
 	"declinedAtCheck":           "restores declined",
