@@ -1,7 +1,6 @@
 package program
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"runtime"
@@ -54,7 +53,8 @@ func FileVersion(text string) string {
 }
 
 // syntaxDefinition prefixes every syntax syntaxVersion computes, and moves when what it covers does.
-// 4: a comment that holds a `#` and no `@` is a plain one.
+// 4: a line break inside a comment is told from one outside it, code after a JavaScript doc comment stays, and a
+// comment that holds a `#` and no `@` is a plain one.
 // 3: function bodies are in it (#qbqfw0w).
 // 2: whitespace and plain comments outside bodies are left out.
 const syntaxDefinition = "syntax4:"
@@ -106,11 +106,12 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 // (keptTrivia). An edit to a plain comment or to how much spacing there is leaves it unchanged, and an edit to
 // anything else changes it, a line break where there was none included. A file that holds it has the same one.
 //
-// Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs
-// from its full start to its first token, which the parser fixed, so a regular expression or a string
-// holding "//" cannot be mistaken for a comment. Text between JSX tags has no trivia, its spaces and slashes being
-// what it says. Trivia between tokens that start no node, before a closing brace say, is kept, which can only make the
-// shape move more often.
+// Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs from its
+// full start to its first token, which the parser fixed, so a regular expression or a string holding "//" cannot be
+// mistaken for a comment. Text between JSX tags has no trivia, its spaces and slashes being what it says. A node the
+// parser made from a JavaScript file's doc comment sits inside the comment, where what follows it is no trivia of the
+// file's, so it is not visited, nor what it holds. Trivia between tokens that start no node, before a closing brace
+// say, is kept, which can only make the shape move more often.
 func SyntaxText(sourceFile *ast.SourceFile) string {
 	text := sourceFile.Text()
 	var syntax strings.Builder
@@ -119,6 +120,9 @@ func SyntaxText(sourceFile *ast.SourceFile) string {
 	// stretch of trivia is met once here and every later node that starts with it finds it taken.
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
+		if node.Flags&ast.NodeFlagsReparsed != 0 {
+			return false
+		}
 		if start := node.Pos(); start >= kept && node.Kind != ast.KindJsxText {
 			if tokenStart := scanner.SkipTrivia(text, start); tokenStart > start && tokenStart <= len(text) {
 				syntax.WriteString(text[kept:start])
@@ -134,29 +138,54 @@ func SyntaxText(sourceFile *ast.SourceFile) string {
 	return syntax.String()
 }
 
+// The separators a stretch of trivia is reduced to, weakest first. The compiler takes two kinds of line break: any ends
+// a statement where one can, and only a line feed or a carriage return outside a comment gives the comments after it to
+// the token they lead, as a doc comment is given to its declaration. A line separator is the first kind and not the
+// second, so it stands for a break inside a comment too.
+const (
+	triviaSpace         = " "
+	triviaStatementEnd  = "\u2028"
+	triviaLineBreak     = "\n"
+	triviaSeparatorless = ""
+)
+
+// strongerSeparator is whichever of two separators says more, so one stands for all the trivia it replaced.
+func strongerSeparator(first string, second string) string {
+	for _, separator := range []string{triviaLineBreak, triviaStatementEnd, triviaSpace} {
+		if first == separator || second == separator {
+			return separator
+		}
+	}
+	return triviaSeparatorless
+}
+
 // keptTrivia is what a stretch of trivia contributes to the syntax: each comment something can read without the text
 // (isReadableComment), and one separator before, between and after them where the stretch held any spacing or plain
-// comment, so two tokens never run together. A separator is a line break when what it stands for held one, and a
-// space otherwise. A line break can end a statement, and it says which declaration a doc comment beside it belongs to,
-// so each stays on the side of the comment it was on. At the start or the end of the file, with no token on one side,
-// there is none. A stretch holding anything but whitespace and comments, a conflict marker or a shebang, is kept whole.
+// comment, so two tokens never run together. The compiler reads the same from it as from the whole stretch: whether a
+// line breaks before the next token, and which readable comments trail one token and lead the next. At the start or the
+// end of the file, with no token on one side, there is no separator there. A stretch holding anything but whitespace
+// and comments, a conflict marker or a shebang, is kept whole.
 //
 // The stretch is walked here rather than through the scanner's comment ranges, which follow the language's
 // convention that a comment on the same line as the token before it belongs to that token, and so never
 // list it. The stretch is known to be trivia, from the parse, so walking it alone is safe.
 func keptTrivia(text string, start int, end int) string {
 	var trivia strings.Builder
-	separator := ""
+	separator := triviaSeparatorless
 	for position := start; position < end; {
 		comment := ""
 		character, size := utf8.DecodeRuneInString(text[position:end])
 		switch {
+		case character == '\n' || character == '\r':
+			separator = triviaLineBreak
+			position += size
+			continue
 		case isLineBreak(character):
-			separator = "\n"
+			separator = strongerSeparator(separator, triviaStatementEnd)
 			position += size
 			continue
 		case character == ' ' || character == '\t' || character == '\v' || character == '\f':
-			separator = cmp.Or(separator, " ")
+			separator = strongerSeparator(separator, triviaSpace)
 			position += size
 			continue
 		case strings.HasPrefix(text[position:end], "//"):
@@ -179,11 +208,11 @@ func keptTrivia(text string, start int, end int) string {
 				trivia.WriteString(separator)
 			}
 			trivia.WriteString(comment)
-			separator = ""
+			separator = triviaSeparatorless
 		case strings.ContainsFunc(comment, isLineBreak):
-			separator = "\n"
+			separator = strongerSeparator(separator, triviaStatementEnd)
 		default:
-			separator = cmp.Or(separator, " ")
+			separator = strongerSeparator(separator, triviaSpace)
 		}
 		position += len(comment)
 	}

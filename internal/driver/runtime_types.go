@@ -246,8 +246,7 @@ func checkRuntimes(
 		// which lint reads below. A run that only lints is never recorded, and keeps none.
 		var slot *programCaches
 		if baseCheck != nil {
-			// The build parsed beside the base program's check; the slot, whose shapes may take a declaration emit,
-			// and the checking wait for it to end.
+			// The build parsed beside the base program's check; the slot and the checking wait for it to end.
 			baseCheck.wait()
 			checkStart := time.Now()
 			slot = attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)

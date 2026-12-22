@@ -111,7 +111,7 @@ func TestACommentEditLeavesItsImportersShapeFingerprintAlone(test *testing.T) {
 }
 
 // An edit to what a file exports must reach every importer.
-func TestAnExportEditMovesItsImportersSignatureFingerprint(test *testing.T) {
+func TestAnExportEditMovesItsImportersShapeFingerprint(test *testing.T) {
 	test.Parallel()
 	tree := shapeTreeFixture(test)
 	before := tree.state(nil)

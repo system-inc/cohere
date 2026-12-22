@@ -1,12 +1,15 @@
 package program
 
 import (
+	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 )
 
 // syntaxOf parses text as lib.ts in a fresh project and returns its syntax hash.
@@ -18,17 +21,21 @@ func syntaxOf(test *testing.T, text string) string {
 // parsedLibrary is text parsed as lib.ts in a fresh project.
 func parsedLibrary(test *testing.T, text string) *ast.SourceFile {
 	test.Helper()
+	return parsedFile(test, "lib.ts", text)
+}
+
+// parsedFile is text parsed as the one file of a fresh project, by name.
+func parsedFile(test *testing.T, name string, text string) *ast.SourceFile {
+	test.Helper()
 	root := test.TempDir()
-	configuration := `{"compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler", "strict": true, "noEmit": true}}`
-	if writeError := os.WriteFile(
-		filepath.Join(root, "tsconfig.json"),
-		[]byte(configuration),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte(text), 0o644); writeError != nil {
-		test.Fatal(writeError)
+	for file, contents := range map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler",
+			"strict": true, "noEmit": true, "allowJs": true, "checkJs": true}}`,
+		name: text,
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, file), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
 	}
 	graph, buildError := Build(Options{
 		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
@@ -38,15 +45,15 @@ func parsedLibrary(test *testing.T, text string) *ast.SourceFile {
 		test.Fatal(buildError)
 	}
 	for _, sourceFile := range graph.ProjectFiles() {
-		if filepath.Base(sourceFile.FileName().AsString()) == "lib.ts" {
+		if filepath.Base(sourceFile.FileName().AsString()) == name {
 			return sourceFile
 		}
 	}
-	test.Fatal("lib.ts is not in the program")
+	test.Fatalf("%s is not in the program", name)
 	return nil
 }
 
-// The syntax half of a shape leaves out what no rule can read off an imported declaration without reading
+// A shape leaves out what no rule can read off an imported declaration without reading
 // the file's text, plain comments and whitespace, and keeps what a rule or the compiler reads without it:
 // JSDoc, directives, pragmas, and every token, a regular expression or string holding "//" included
 // (#zqsdzbq: a comment appended to a file moved every importer's shape key).
@@ -121,7 +128,8 @@ func TestTheSyntaxShapeHoldsWhichSideOfADocCommentALineBreakIsOn(test *testing.T
 func TestAFilesSyntaxTextIsItsOwnSyntaxText(test *testing.T) {
 	test.Parallel()
 	for name, text := range map[string]string{
-		"comments of every kind": "#!/usr/bin/env node\n// plain\n/* @jsx h */ /** Doc. */ export const a = 1; // tail\n\n" +
+		"comments of every kind": "#!/usr/bin/env node\n// plain\n/* @jsx h */ /** Doc. */ " +
+			"export const a = 1; // tail\n\n" +
 			"/// <reference lib=\"dom\" />\nexport function f(/* in */ b: string /* after */) {\n  // body @tag\n" +
 			"  return /* here\n */ b; // last\n  // before the brace\n}\n// end",
 		"text that looks like comments": "export const url = \"http://x\"; export const pattern = /a\\/\\/b/g;\n" +
@@ -131,6 +139,77 @@ func TestAFilesSyntaxTextIsItsOwnSyntaxText(test *testing.T) {
 		reduced := SyntaxText(parsedLibrary(test, text))
 		if again := SyntaxText(parsedLibrary(test, reduced)); again != reduced {
 			test.Errorf("%s: reduced once\n%q\nand again\n%q", name, reduced, again)
+		}
+	}
+}
+
+// The compiler reads the same from a reduced stretch of trivia as from the stretch: whether a line breaks before the
+// next token, which can end a statement, and which of the comments something reads trail the token before and lead the
+// token after, as a doc comment leads its declaration. Every stretch of up to four parts is tried, between two tokens
+// and at the start of a file, against the compiler's own scanner.
+func TestTheCompilerReadsTheSameFromReducedTrivia(test *testing.T) {
+	test.Parallel()
+	parts := []string{
+		" ", "\n", "\r\n", "\u2028", "/* a */", "/* a\n*/", "/* a\u2029*/", "// a\n", "// a\u2028",
+		"/** Doc. */", "/** Doc.\n */", "// @kept\n",
+	}
+	factory := ast.NewNodeFactory(ast.NodeFactoryHooks{})
+	read := func(text string, position int) string {
+		ranges := func(kind string, found iter.Seq[ast.CommentRange]) string {
+			comments := []string{}
+			for comment := range found {
+				if written := text[comment.Pos():comment.End()]; isReadableComment(written) {
+					comments = append(comments, written)
+				}
+			}
+			return fmt.Sprintf("%s %q", kind, comments)
+		}
+		trivia := text[position:scanner.SkipTrivia(text, position)]
+		answer := ranges("leading", scanner.GetLeadingCommentRanges(factory, text, position))
+		if position > 0 {
+			answer += ranges(", trailing", scanner.GetTrailingCommentRanges(factory, text, position)) +
+				fmt.Sprintf(", breaks a line %v", strings.ContainsFunc(trivia, isLineBreak))
+		}
+		return answer
+	}
+	tried := 0
+	var try func(stretch string, left int)
+	try = func(stretch string, left int) {
+		for _, before := range []string{"", "a"} {
+			whole := before + stretch + "b"
+			reduced := before + keptTrivia(whole, len(before), len(whole)-1) + "b"
+			if want, got := read(whole, len(before)), read(reduced, len(before)); want != got {
+				test.Fatalf("%q reduced to %q\nwhole:   %s\nreduced: %s", whole, reduced, want, got)
+			}
+			tried++
+		}
+		if left == 0 {
+			return
+		}
+		for _, part := range parts {
+			try(stretch+part, left-1)
+		}
+	}
+	try("", 4)
+	if tried < 40_000 {
+		test.Fatalf("only %d stretches were tried", tried)
+	}
+}
+
+// In a JavaScript file the parser makes nodes from a doc comment's tags and puts them inside the comment, so the code
+// after the comment on its line must not be taken for more of it.
+func TestTheSyntaxShapeKeepsTheCodeAfterAJavaScriptDocComment(test *testing.T) {
+	test.Parallel()
+	for name, comment := range map[string]string{
+		"a callback":  "/** @callback // note */",
+		"a typedef":   "/** @typedef Held // the options @property {string} // the name */",
+		"a type":      "/** @type {any} // note */",
+		"a parameter": "/** @param {string} // note */",
+	} {
+		one := SyntaxText(parsedFile(test, "lib.js", comment+" export const second = 1;\n"))
+		other := SyntaxText(parsedFile(test, "lib.js", comment+" export const second = 'a';\n"))
+		if one == other {
+			test.Errorf("%s: an edit to the code after it left the syntax at %q", name, one)
 		}
 	}
 }
