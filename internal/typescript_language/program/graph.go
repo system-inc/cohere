@@ -765,6 +765,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	if graph.FusedCheck != nil {
 		firstPasses = graph.FusedCheck.firstPasses(callerContext, graph, files, assignments, queues, homeFiles)
 	}
+	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
+	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
 	// The process's CPU when the walk began, so the timing table can say what the rest of the process
 	// spent while the workers walked. Read only under --timing.
 	var processStart time.Duration
@@ -820,9 +822,11 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				localReporting[diagnostic.RuleName]++
 			}
 			dispatcher := newFileDispatcher(graph, localTimings, catalog)
+			dispatcher.reads = reading.worker(worker, localTimings)
 
 			// walkFile walks one file on the checker that owns checkerFile.
 			walkFile := func(index int, checkerFile *ast.SourceFile) {
+				dispatcher.reads.serve()
 				if checkerFile != files[index] {
 					localForeign++
 				}
@@ -1173,6 +1177,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 					}
 				}
 			}
+
+			// This worker's checker is the only one that reads its files, so it stays until no worker can ask.
+			dispatcher.reads.finish()
 
 			// Stopped before the lock, so waiting for it is not counted as the walk's.
 			meter.finish()
