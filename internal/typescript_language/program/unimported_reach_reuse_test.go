@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -19,6 +20,21 @@ import (
 type reachRow struct {
 	files  map[string]string
 	edited string
+
+	// words are what `TYPE` turns between, "number" and "string" when empty.
+	words [2]string
+
+	// typesOnly is set for a row whose edit changes a type error and no finding of the lint rule's.
+	typesOnly bool
+}
+
+// turns are a row's edits, each both ways: a stale replay hides a new finding one way and keeps a dead one the other.
+func (row reachRow) turns() [][2]string {
+	words := row.words
+	if words[0] == "" {
+		words = [2]string{"number", "string"}
+	}
+	return [][2]string{words, {words[1], words[0]}}
 }
 
 // kindByGlobal and kindByImport end each row's chain: `value` is of the type the row edits, negated for the lint rule
@@ -30,6 +46,10 @@ const (
 	boxConsumer = "import type { Box } from \"./lib\";\n" +
 		"export function use(box: Box): number {\n  void -box.value;\n  return box.value;\n}\n"
 )
+
+// nodeConfiguration is minimalConfiguration under Node's module rules, where a file's format decides what it may do.
+const nodeConfiguration = `{"compilerOptions": {"target": "ES2022", "module": "node16", "moduleResolution": "node16",
+	"strict": true, "noEmit": true}, "include": ["./*.ts"]}`
 
 // keysModule exports the edited type, for the rows whose chain starts at a project file nothing else touches.
 const keysModule = "export type Kind = TYPE;\n"
@@ -67,7 +87,71 @@ func reachRows() map[string]reachRow {
 		return reachRow{edited: "node_modules/pkg/package.json", files: files}
 	}
 
+	formats := [2]string{"module", "commonjs"}
+
+	// Two files declare one name, and loader.ts loads the one `TYPE` names first.
+	loadedInOrder := func(first string, second string, consumer string) reachRow {
+		return reachRow{edited: "loader.ts", words: [2]string{"one", "two"}, files: map[string]string{
+			"loader.ts":      "import \"./types/TYPE\";\nimport \"./types/one\";\nimport \"./types/two\";\n",
+			"types/one.d.ts": first,
+			"types/two.d.ts": second,
+			"consumer.ts":    consumer,
+		}}
+	}
+	pickerOf := func(result string) string { return "interface Picker {\n  pick(value: number): " + result + ";\n}\n" }
+	augmentedPickerOf := func(result string) string {
+		return "export {};\ndeclare global {\n  " + pickerOf(result) + "}\n"
+	}
+	namespaceOf := func(kind string) string {
+		return "export type Kind = " + kind + ";\nexport as namespace Shared;\n"
+	}
+	const pickerConsumer = "export function use(picker: Picker): number {\n  void -picker.pick(1);\n" +
+		"  return picker.pick(1);\n}\n"
+
 	return map[string]reachRow{
+		// No text and no resolution moves, only a module format, which a package.json's `type` decides (#b10vhyg).
+		"a file's own module format": {
+			edited: "package.json", words: formats, typesOnly: true, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"TYPE\"}\n",
+				"consumer.ts":   "export const awaited = await Promise.resolve(1);\n",
+			}},
+		"an imported file's module format": {
+			edited: "inner/package.json", words: formats, typesOnly: true, files: map[string]string{
+				"tsconfig.json":      nodeConfiguration,
+				"package.json":       "{\"type\": \"commonjs\"}\n",
+				"inner/package.json": "{\"type\": \"TYPE\"}\n",
+				"inner/keys.ts":      "export const key = 1;\n",
+				"consumer.ts":        "import { key } from \"./inner/keys.js\";\nexport const used = key;\n",
+			}},
+		"an installed package's module format": {
+			edited: "node_modules/pkg/package.json", words: formats, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"module\"}\n",
+				"node_modules/pkg/package.json": "{\"name\": \"pkg\", \"version\": \"1.0.0\", " +
+					"\"type\": \"TYPE\", \"main\": \"index.js\", \"types\": \"index.d.ts\"}\n",
+				"node_modules/pkg/index.d.ts": "declare const value: number;\nexport default value;\n",
+				"consumer.ts": "import value from \"pkg\";\n" +
+					"export function use(): number {\n  void -value;\n  return value;\n}\n",
+			}},
+
+		// The order files load in is the order what they declare merges in, which picks the overload tried first.
+		"the load order of two scripts": loadedInOrder(pickerOf("number"), pickerOf("string"), pickerConsumer),
+		"the load order of two augmentations": loadedInOrder(
+			augmentedPickerOf("number"), augmentedPickerOf("string"), pickerConsumer,
+		),
+		"the load order of two global namespaces": loadedInOrder(namespaceOf("number"), namespaceOf("string"),
+			strings.ReplaceAll(kindByGlobal, "GlobalKind", "Shared.Kind")),
+
+		// One file, reached through a pattern that holds its `.ts` and through one that leaves it to the import.
+		"the pattern an import resolved through": {
+			edited: "package.json", words: [2]string{".ts", ""}, typesOnly: true, files: map[string]string{
+				"tsconfig.json": nodeConfiguration,
+				"package.json":  "{\"type\": \"module\", \"imports\": {\"#inner/*TYPE\": \"./inner/*TYPE\"}}\n",
+				"inner/keys.ts": "export const key = 1;\n",
+				"consumer.ts":   "import { key } from \"#inner/keys.ts\";\nexport const used = key;\n",
+			}},
+
 		// A file that reaches everyone, and what it imports (#jxw8act).
 		"a global's type is imported": {edited: "keys.ts", files: map[string]string{
 			"keys.ts":     keysModule,
@@ -203,20 +287,20 @@ func editReachRow(test *testing.T, root string, row reachRow, typeText string) {
 	}
 }
 
-// reachTurns edit each row both ways: a stale replay hides a new finding one way and keeps a dead one the other.
-var reachTurns = [][2]string{{"number", "string"}, {"string", "number"}}
-
 // A type can reach a file through one it never imports: a global or a module augmentation, whatever those import, or a
 // module the tsconfig doesn't name. Its type-aware findings are judged again when that type changes, rather than
 // replayed, whether the rule is keyed on contents or on shapes.
 func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 	test.Parallel()
 	for name, row := range reachRows() {
+		if row.typesOnly {
+			continue
+		}
 		for reachName, reach := range map[string]rule.TypeReach{
 			"contents": rule.TypeReachContents,
 			"shapes":   rule.TypeReachShapes,
 		} {
-			for _, turn := range reachTurns {
+			for _, turn := range row.turns() {
 				test.Run(name+"/"+reachName+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
 					test.Parallel()
 					root := writeReachRow(test, row, turn[0])
@@ -244,61 +328,132 @@ func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 	}
 }
 
-// The same rows for the type check, whose replay would hide a type error the edit makes.
-func TestATypeCheckSeesATypeThatReachesItsFileUnimported(test *testing.T) {
+// A package.json's `type` can make a file a module with nothing in its text saying so, and a rule that reads no types
+// walks another parse then: the file is strict without its directive, and a top-level `await (x)` is an await rather
+// than a call. Its findings are judged again rather than replayed on the text alone (#b10vhyg).
+func TestARuleThatReadsNoTypesSeesAFileBecomeAModule(test *testing.T) {
 	test.Parallel()
-	key := sha256.Sum256([]byte("compiler options"))
-	backgroundContext := context.Background()
-	for name, row := range reachRows() {
-		for _, turn := range reachTurns {
-			test.Run(name+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
+	configuration := strings.NewReplacer("\"strict\"", "\"moduleDetection\": \"auto\", \"allowJs\": true, \"strict\"",
+		"[\"./*.ts\"]", "[\"./*.ts\", \"./*.js\"]").Replace(nodeConfiguration)
+	for ruleName, script := range map[string]string{
+		"strict":           "function plain() {\n  'use strict';\n  return 1;\n}\nplain();\n",
+		"no-await-in-loop": "for (let index = 0; index < 2; index++) {\n  await (Promise.resolve(index));\n}\n",
+	} {
+		rules := slices.DeleteFunc(slices.Clone(registry.All()), func(entry rule.Entry) bool {
+			return entry.Name != ruleName
+		})
+		if len(rules) != 1 || rules[0].NeedsTypeChecker {
+			test.Fatalf("%s is not one registered rule that reads no types, so this proves nothing", ruleName)
+		}
+		row := reachRow{edited: "package.json", words: [2]string{"module", "commonjs"}, files: map[string]string{
+			"tsconfig.json": configuration,
+			"package.json":  "{\"type\": \"TYPE\"}\n",
+			"script.js":     script,
+		}}
+		for _, turn := range row.turns() {
+			test.Run(ruleName+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
 				test.Parallel()
 				root := writeReachRow(test, row, turn[0])
-				build := func(previous map[string]program.SignatureEntry) *program.Graph {
-					test.Helper()
-					graph, buildError := program.Build(program.Options{
-						ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
-						CurrentDirectory:      root,
-					})
-					if buildError != nil {
-						test.Fatalf("build: %v", buildError)
-					}
-					baseline := previous
-					if baseline == nil {
-						baseline = program.RecordedRealSignatures(graph)
-					}
-					graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
-					return graph
-				}
-
-				recording := build(nil)
-				reuse := program.NewTypeDiagnosticsReuse(nil, key)
-				before := recording.AllDiagnosticParts(backgroundContext)
-				recording.RecordFull(backgroundContext, reuse, before)
-				reuse.FinishGlobals(true)
-				unedited := program.NewTypeDiagnosticsReuse(reuse.Recorded(), key)
-				if _, reused := build(recording.Shapes).CheckReusing(backgroundContext, unedited); !reused ||
-					unedited.Replayed() != len(recording.ProjectFiles()) {
-					test.Fatal("control: the unedited tree did not replay whole, so this proves nothing about a replay")
-				}
-
+				before, recorded := walkAndRecord(test, root, rules, nil)
 				editReachRow(test, root, row, turn[1])
-				cold := renderedFully(build(recording.Shapes).AllDiagnosticParts(backgroundContext).All())
-				if slices.Equal(renderedFully(before.All()), cold) {
-					test.Fatalf("the edit changed no type error, so a replay would prove nothing: %v", cold)
+				after, _ := walkAndRecord(test, root, rules, recorded)
+				cold := diagnosticKeys(plainWalk(test, root, rules).Diagnostics)
+
+				if reflect.DeepEqual(diagnosticKeys(before.Diagnostics), cold) {
+					test.Fatalf("the edit changed no finding, so a replay would prove nothing: %v", cold)
 				}
-				parts, reused := build(recording.Shapes).CheckReusing(
-					backgroundContext,
-					program.NewTypeDiagnosticsReuse(reuse.Recorded(), key),
-				)
-				// An edit that reaches every file replays none, and the command then checks them all.
-				if !reused {
-					return
+				if after.FilesReplayed != 6 {
+					test.Errorf("%d files were replayed, want the 6 the edit doesn't reach", after.FilesReplayed)
 				}
-				if cached := renderedFully(parts.All()); !slices.Equal(cached, cold) {
+				if cached := diagnosticKeys(after.Diagnostics); !reflect.DeepEqual(cached, cold) {
 					test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
 				}
 			})
 		}
+	}
+}
+
+// The same rows for the type check, whose replay would hide a type error the edit makes.
+func TestATypeCheckSeesATypeThatReachesItsFileUnimported(test *testing.T) {
+	test.Parallel()
+	for name, row := range reachRows() {
+		for _, turn := range row.turns() {
+			test.Run(name+"/"+turn[0]+" to "+turn[1], func(test *testing.T) {
+				test.Parallel()
+				root := writeReachRow(test, row, turn[0])
+				requireTypeCheckReplaysTheTruth(test, root, func() { editReachRow(test, root, row, turn[1]) })
+			})
+		}
+	}
+}
+
+// An import that must write its extension names the file it may have meant, which the checker finds on disk: a file
+// added beside the importer changes the words of an error in a file whose key it doesn't move (#b10vhyg).
+func TestATypeCheckNamesAFileAddedForAnImportThatNeedsItsExtension(test *testing.T) {
+	test.Parallel()
+	row := reachRow{edited: "late.ts", files: map[string]string{
+		"tsconfig.json": nodeConfiguration,
+		"package.json":  "{\"type\": \"module\"}\n",
+		"consumer.ts":   "import { late } from \"./late\";\nexport const used: unknown = late;\n",
+	}}
+	root := writeReachRow(test, row, "")
+	requireTypeCheckReplaysTheTruth(test, root, func() {
+		late := []byte("export const late = 1;\n")
+		if writeError := os.WriteFile(filepath.Join(root, "late.ts"), late, 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	})
+}
+
+// requireTypeCheckReplaysTheTruth records a check of the project at root, runs edit, and holds a check that replays
+// the record to what a check of every file says. The edit has to change that, and the record has to replay whole
+// before it, or neither proves anything.
+func requireTypeCheckReplaysTheTruth(test *testing.T, root string, edit func()) {
+	test.Helper()
+	key := sha256.Sum256([]byte("compiler options"))
+	backgroundContext := context.Background()
+	build := func(previous map[string]program.SignatureEntry) *program.Graph {
+		test.Helper()
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+		})
+		if buildError != nil {
+			test.Fatalf("build: %v", buildError)
+		}
+		baseline := previous
+		if baseline == nil {
+			baseline = program.RecordedRealSignatures(graph)
+		}
+		graph.Shapes, _ = graph.Signatures(backgroundContext, baseline)
+		return graph
+	}
+
+	recording := build(nil)
+	reuse := program.NewTypeDiagnosticsReuse(nil, key)
+	before := recording.AllDiagnosticParts(backgroundContext)
+	recording.RecordFull(backgroundContext, reuse, before)
+	reuse.FinishGlobals(true)
+	unedited := program.NewTypeDiagnosticsReuse(reuse.Recorded(), key)
+	if _, reused := build(recording.Shapes).CheckReusing(backgroundContext, unedited); !reused ||
+		unedited.Replayed() < len(recording.ProjectFiles())-1 {
+		test.Fatal("control: the unedited tree did not replay, so this proves nothing about a replay")
+	}
+
+	edit()
+	cold := renderedFully(build(recording.Shapes).AllDiagnosticParts(backgroundContext).All())
+	if slices.Equal(renderedFully(before.All()), cold) {
+		test.Fatalf("the edit changed no type error, so a replay would prove nothing: %v", cold)
+	}
+	parts, reused := build(recording.Shapes).CheckReusing(
+		backgroundContext,
+		program.NewTypeDiagnosticsReuse(reuse.Recorded(), key),
+	)
+	// An edit that reaches every file replays none, and the command then checks them all.
+	if !reused {
+		return
+	}
+	if cached := renderedFully(parts.All()); !slices.Equal(cached, cold) {
+		test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
 	}
 }

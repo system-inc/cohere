@@ -138,9 +138,14 @@ func (reuse *TypeDiagnosticsReuse) FinishGlobals(clean bool) {
 	}
 }
 
+// suggestsAFileCodes are the diagnostics of an import that must write its extension. The checker looks on disk for the
+// file it may have meant, saying TS2835 with its name when one is there and TS2834 when none is, so a new file changes
+// the words over an importer whose key it doesn't move (#b10vhyg). Neither is kept.
+var suggestsAFileCodes = map[int32]bool{2834: true, 2835: true}
+
 // typesEntryFor stores a file's semantic diagnostics, or reports false when any of them cannot be replayed
-// faithfully: located in another file, repopulated from program state, or holding words that can differ in a copy of
-// the project (replaysInACopy).
+// faithfully: located in another file, repopulated from program state, naming a file found on disk
+// (suggestsAFileCodes), or holding words that can differ in a copy of the project (replaysInACopy).
 func typesEntryFor(
 	sourceFile *ast.SourceFile,
 	fingerprint [sha256.Size]byte,
@@ -150,7 +155,7 @@ func typesEntryFor(
 	entry := TypesEntry{Fingerprint: fingerprint, Diagnostics: make([]StoredDiagnostic, 0, len(diagnostics))}
 	for _, diagnostic := range diagnostics {
 		stored, keepable := storeDiagnostic(diagnostic, sourceFile)
-		if !keepable || !replaysInACopy(stored, anchor) {
+		if !keepable || suggestsAFileCodes[stored.Code] || !replaysInACopy(stored, anchor) {
 			return TypesEntry{}, false
 		}
 		entry.Diagnostics = append(entry.Diagnostics, stored)

@@ -15,6 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/microsoft/TypeScript/tsc/shim/tsoptions"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/format/format_files"
@@ -1835,9 +1838,10 @@ func attachBaseShareFindingsCache(
 	return slot.findings
 }
 
-// compilerOptionsFacts is graph's tsconfig, configurationFileName, and every file in its extends chain, by path from
-// root and bytes. It decides how each file parses, which a cacheable rule walks, and how each checks, which the types
-// section replays.
+// compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of
+// each project it references, at any depth, by path from root and bytes, with the files that project holds. Its own
+// options are how the compiler reads those files (Program.GetRedirectForResolution). It decides how each file parses,
+// which a cacheable rule walks, and how each checks, which the types section replays.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
 	anchor := program.NewPathAnchor(root)
@@ -1858,6 +1862,34 @@ func compilerOptionsFacts(graph *program.Graph, root string, configurationFileNa
 				return nil, fileFactError
 			}
 		}
+	}
+	var referenceError error
+	graph.Program.RangeResolvedProjectReference(func(
+		path tspath.PathKey,
+		referenced *tsoptions.ParsedCommandLine,
+		_ *tsoptions.ParsedCommandLine,
+		_ int,
+	) bool {
+		// One the compiler couldn't read has no bytes to hash. Its path marks it, so the key moves once it can.
+		if referenced == nil {
+			facts = append(facts, "unread reference "+anchor.Stable(string(path)))
+			return true
+		}
+		referenceError = fileFact("references", referenced.ConfigName().AsString())
+		for _, extended := range referenced.ExtendedSourceFiles() {
+			if referenceError == nil {
+				referenceError = fileFact("references extends", extended.AsString())
+			}
+		}
+		// Which files it holds, since the compiler reads an output of the project by the source it came from, and
+		// `include` can match a new file with the tsconfig's bytes unmoved.
+		for _, fileName := range referenced.FileNames() {
+			facts = append(facts, "references file "+anchor.Stable(fileName.AsString()))
+		}
+		return referenceError == nil
+	})
+	if referenceError != nil {
+		return nil, referenceError
 	}
 	return facts, nil
 }
