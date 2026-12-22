@@ -74,7 +74,8 @@ type flowAdmissions struct {
 	handed map[flowPackage][]flowKey
 	// closures is each package's dependencies as handedOver first read them.
 	closures map[flowPackage]packageClosure
-	// reached is, for each class asked about, every type a value of it reaches, made when first asked.
+	// reached is, for each class asked about, every type a value of it reaches beyond everyClass, made when first
+	// asked.
 	reached map[*ast.Node]*flowReached
 	// everyClass is every type the narrowings from `unknown`, `object` or `{}` reach, which every class reaches, made
 	// when first asked.
@@ -125,32 +126,48 @@ func (admissions *flowAdmissions) handedOver(class *ast.Node, packages *packageR
 	return handed
 }
 
-// reach is every type a value starting at the sites in start, or at the types in from, can be carried to, the roads
-// followed through bySource. A value reaching a generic type goes on from each site whose value may be that
-// instantiation: from an open one's sites too, and from every instantiation's when it is open itself.
+/*
+ * reach is every type a value starting at the sites in start, or at the types in from, can be carried to, the roads
+ * followed through bySource. A value reaching a generic type goes on from each site whose value may be that
+ * instantiation: from an open one's sites too, and from every instantiation's when it is open itself.
+ *
+ * A type every class reaches (everyClass) is left out, with all it leads to, since everyClass holds those and a query
+ * asks it too. Each site is taken once, though it is found under every type its value may hold, and each type's sites
+ * are read once, though an open type's are found again from each of its instantiations. Having read an open type's
+ * sites that way is not having reached it: only a value that reaches it goes on from every instantiation's.
+ */
 func (admissions *flowAdmissions) reach(start []*flowSite, from []flowKey) *flowReached {
 	reached := &flowReached{keys: map[flowKey]bool{}, generics: map[*ast.Node]bool{}}
+	taken, followed := map[*flowSite]bool{}, map[flowKey]bool{}
 	var queue []flowKey
 	add := func(keys []flowKey) {
 		for _, key := range keys {
-			if !reached.keys[key] {
-				reached.keys[key] = true
-				queue = append(queue, key)
+			if reached.keys[key] || (admissions.everyClass != nil && admissions.everyClass.keys[key]) {
+				continue
 			}
+			reached.keys[key] = true
+			queue = append(queue, key)
 			if key.generic() {
 				reached.generics[key.declaration] = true
 			}
 		}
 	}
+	take := func(sites []*flowSite) {
+		for _, site := range sites {
+			if !taken[site] {
+				taken[site] = true
+				add(site.targets)
+			}
+		}
+	}
 	follow := func(key flowKey) {
-		for _, site := range admissions.bySource[key] {
-			add(site.targets)
+		if !followed[key] {
+			followed[key] = true
+			take(admissions.bySource[key])
 		}
 	}
 	add(from)
-	for _, site := range start {
-		add(site.targets)
-	}
+	take(start)
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
