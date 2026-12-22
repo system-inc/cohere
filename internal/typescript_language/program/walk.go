@@ -49,6 +49,10 @@ type Result struct {
 	// of the file replayed (derivedKeys).
 	DerivedRerun int
 
+	// DerivedRules counts the derived rules over the replayed files, each rule once for each file it applies to: how
+	// many replayed, and how many ran again. A file DerivedRerun counts may have run one of them again or every one.
+	DerivedRules RuleReplays
+
 	// FilesOnForeignCheckers is how many files were walked on a checker other than the one that owns them:
 	// taken by a worker whose own group was done, or every file under WalkOnForeignCheckers. See walkQueue.
 	FilesOnForeignCheckers int

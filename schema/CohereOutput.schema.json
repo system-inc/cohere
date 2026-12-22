@@ -710,6 +710,19 @@
                             "type": "integer",
                             "description": "Files whose findings came from the cache: in a run that computed the rest, those it did not; in a whole replay, every file in scope. Zero only when no file's findings came from the cache."
                         },
+                        "projectWideRules": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["replayed", "ranAgain"],
+                            "description": "Over the replayed files, the rules that read files beyond the one they judge and what it imports, a rule once for each file. Absent when no such rule was looked up: a whole replay, a `--no-cache` run, or a Go or Swift one.",
+                            "properties": {
+                                "replayed": { "type": "integer", "description": "How many replayed." },
+                                "ranAgain": {
+                                    "type": "integer",
+                                    "description": "How many ran again, because data they read in another file changed, or their file's types did."
+                                }
+                            }
+                        },
                         "off": { "type": "boolean", "description": "`--no-cache`: nothing read, nothing written." },
                         "offReason": {
                             "type": "string",

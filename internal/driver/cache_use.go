@@ -1,6 +1,10 @@
 package driver
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+)
 
 // cacheUse is what the run took from the cache.
 type cacheUse struct {
@@ -9,6 +13,10 @@ type cacheUse struct {
 	// FilesReplayed is the files whose findings came from the cache: in a run that computed the rest, those it
 	// did not, and in a whole replay, every file in scope.
 	FilesReplayed int `json:"filesReplayed"`
+	// ProjectWideRules counts, over the files FilesReplayed counts, the rules that read files beyond the one they judge
+	// and what it imports, a rule once for each file: how many replayed there and how many ran again (#rdw1zfm). Left
+	// out of a run that looked no file up, a whole replay or a `--no-cache` run among them, and of a Go or Swift run.
+	ProjectWideRules program.RuleReplays `json:"projectWideRules,omitzero"`
 	// Off is `--no-cache`: nothing read, nothing written.
 	Off bool `json:"off"`
 	// OffReason is why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be
