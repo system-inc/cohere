@@ -903,21 +903,19 @@ func TestNoUnnecessaryTypeParametersReportsAtTheTypeParameter(test *testing.T) {
 				}
 			}
 
-			if got := result.Diagnostics[0].Message.Description; got != testCase.wantMessage {
-				test.Errorf("expected message %q, got %q", testCase.wantMessage, got)
+			if got := result.Diagnostics[0].Message.Description; !strings.HasPrefix(got, testCase.wantMessage+" ") {
+				test.Errorf("expected a message starting %q, got %q", testCase.wantMessage, got)
 			}
 		})
 	}
 }
 
-// TestNoUnnecessaryTypeParametersOffersTheConstraintSuggestion asserts the repair surface.
+// TestNoUnnecessaryTypeParametersSaysTheRepairAndOffersNoEdit asserts the repair surface.
 //
-// Upstream ships `replaceUsagesWithConstraint` as a suggestion rather than a fix, and that
-// distinction is part of what is being ported: rewriting every use of a parameter to its constraint
-// and deleting the parameter changes what the signature means to callers, so a human chooses it and
-// the fix pass never applies it unattended. A rule that shipped this as a fix would pass every
-// message-id fixture while rewriting code upstream would only have offered to rewrite.
-func TestNoUnnecessaryTypeParametersOffersTheConstraintSuggestion(test *testing.T) {
+// Rewriting every use of a parameter to its constraint and deleting the parameter changes what the
+// signature means to callers, so it is never a fix, and the rule computes no edit, so it is no
+// suggestion either. The finding's own words are where a reader learns what to write.
+func TestNoUnnecessaryTypeParametersSaysTheRepairAndOffersNoEdit(test *testing.T) {
 	test.Parallel()
 
 	result := rule_testing.RunTyped(test, NoUnnecessaryTypeParameters, noUnnecessaryTypeParametersFile,
@@ -931,15 +929,13 @@ func TestNoUnnecessaryTypeParametersOffersTheConstraintSuggestion(test *testing.
 	if len(diagnostic.Fixes) != 0 {
 		test.Errorf("expected no unattended fixes, got %d", len(diagnostic.Fixes))
 	}
-	if len(diagnostic.Suggestions) != 1 {
-		test.Fatalf("expected 1 suggestion, got %d", len(diagnostic.Suggestions))
+	if len(diagnostic.Suggestions) != 0 {
+		test.Errorf("expected no suggestions, got %d", len(diagnostic.Suggestions))
 	}
-	if got := diagnostic.Suggestions[0].Message.Id; got != "replaceUsagesWithConstraint" {
-		test.Errorf("expected suggestion id replaceUsagesWithConstraint, got %q", got)
-	}
-	if got := diagnostic.Suggestions[0].Message.Description; got != "Replace all usages of type parameter "+
-		"with its constraint." {
-		test.Errorf("unexpected suggestion text %q", got)
+	want := "Type parameter V is never used in the class signature. Remove it, and write its " +
+		"constraint, or `unknown` if it has none, wherever it is used."
+	if got := diagnostic.Message.Description; got != want {
+		test.Errorf("expected message %q, got %q", want, got)
 	}
 }
 
@@ -1093,8 +1089,8 @@ func TestNoUnnecessaryTypeParametersConstraintRecursion(test *testing.T) {
 				test.Fatalf("expected %d findings, got %d", len(testCase.wantMessages), len(result.Diagnostics))
 			}
 			for index, wantMessage := range testCase.wantMessages {
-				if got := result.Diagnostics[index].Message.Description; got != wantMessage {
-					test.Errorf("finding %d: expected %q, got %q", index, wantMessage, got)
+				if got := result.Diagnostics[index].Message.Description; !strings.HasPrefix(got, wantMessage+" ") {
+					test.Errorf("finding %d: expected a message starting %q, got %q", index, wantMessage, got)
 				}
 			}
 		})

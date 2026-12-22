@@ -266,8 +266,8 @@ var (
 // So both implementations already say this rewrite must not be applied unattended, and the reason
 // is the asymmetry at the top of this comment. This rule therefore carries the corrected array in
 // the diagnostic's `Suggestion`, never in `Fixes`, and `internal/fix.ProposalsFrom` collects only
-// `Fixes`, so nothing applies it automatically. The advice still reaches the reader, because the
-// suggested array is interpolated into the message text.
+// `Fixes`, so nothing applies it automatically. The advice still reaches the reader: the suggestion's
+// words name the array and its edit writes it.
 //
 // One measurement rather than a principle, since the brief asks for it: the rewrite is a single
 // replacement over the dependency array node, so it is one edit per finding and could not hit the
@@ -691,17 +691,20 @@ func visitCallbackWithDependencies(ruleContext rule.Context, run exhaustiveDepsR
 		return
 	}
 	suggestedArray := formatDependencyArray(suggested, reads)
+	writeSuggestedArray := rule.Fix{
+		Range: rule.TokenRange(ruleContext.SourceFile, dependencyArrayNode),
+		Text:  suggestedArray,
+	}
 	if run.dangerousAutofix {
-		ruleContext.ReportNodeWithFixes(dependencyArrayNode, message, rule.Fix{
-			Range: rule.TokenRange(ruleContext.SourceFile, dependencyArrayNode),
-			Text:  suggestedArray,
-		})
+		ruleContext.ReportNodeWithFixes(dependencyArrayNode, message, writeSuggestedArray)
 	} else {
-		ruleContext.ReportNodeWithSuggestions(dependencyArrayNode, message,
-			rule.Suggestion{Message: rule.Message{
+		ruleContext.ReportNodeWithSuggestions(dependencyArrayNode, message, rule.Suggestion{
+			Message: rule.Message{
 				Id:          "exhaustiveDepsUpdateArray",
 				Description: "Update the dependency array to " + suggestedArray + ".",
-			}})
+			},
+			Fixes: []rule.Fix{writeSuggestedArray},
+		})
 	}
 	reportEntryFindings(ruleContext, run, entryFindings)
 }

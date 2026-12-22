@@ -2543,7 +2543,6 @@
             "upstreamName": "@typescript-eslint/no-unnecessary-type-parameters",
             "typeAware": true,
             "messageIds": ["sole"],
-            "fixKind": "suggestion",
             "sets": [
                 {
                     "set": "cohere:next",

@@ -8,7 +8,7 @@
 // Every change is marked "cohere:", and a test in internal/go_language/copied
 // holds every other line to upstream's, byte for byte.
 //
-// The changes in behaviour are four. The first is the load. Upstream loads with go/packages,
+// The changes in behaviour are five. The first is the load. Upstream loads with go/packages,
 // which always asks go list for -compiled, -test, -export and -pgo, and a
 // runner of prebuilt tests, as Loom's is, refuses every one of them, so every
 // rule's test failed there. Here loadPackages loads through cohere-go's own
@@ -39,6 +39,11 @@
 // Go's test cache rechecks every path a test logs inside the module, so a
 // fixture loaded in place reran every rule's test for any new file at the
 // repository's root. Every path is read relative to TestData, as before.
+//
+// The fifth is that Run fails a suggested fix that has no edits. x/tools keeps
+// one for gopls to compute later, and cohere prints a fix's message under its
+// finding as an edit someone can make, so a rule with only words to give says
+// them in the finding.
 //
 // What else differs, because this module cannot import x/tools' internal
 // packages:
@@ -508,6 +513,16 @@ func Run(t Testing, dir string, a *analysis.Analyzer, patterns ...string) []*Res
 			t.Errorf("error analyzing %s: %v", act, act.Err)
 		} else {
 			check(t, dir, act)
+		}
+
+		// cohere: a suggested fix with no edits fails (see the header).
+		for _, diagnostic := range act.Diagnostics {
+			for _, fix := range diagnostic.SuggestedFixes {
+				if len(fix.TextEdits) == 0 {
+					t.Errorf("%s: %s offers %q with no edits; give the fix its edits, or say the advice in the finding",
+						act.Package.Fset.Position(diagnostic.Pos), act.Analyzer.Name, fix.Message)
+				}
+			}
 		}
 
 		// Compute legacy map of facts relating to this package.

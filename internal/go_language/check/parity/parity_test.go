@@ -221,6 +221,21 @@ func TestRequireUpstreamWantsFailsAWantNothingFound(test *testing.T) {
 	}), "wants.go:11: no diagnostic was reported matching `call to gained`")
 }
 
+// A suggested fix with no edits is words a reader can't apply, so a rule offering one fails on its fixtures, at each
+// finding that offers it, and one whose fix writes something passes.
+func TestRequireUpstreamWantsFailsAFixWithNoEdits(test *testing.T) {
+	test.Parallel()
+	wants := func(offering shape) []string {
+		return failuresOf(test, func(recording testing.TB) {
+			RequireUpstreamWants(recording, calling(portMessages, offering), analysistest.TestData(), "wants")
+		})
+	}
+	requireFailures(test, wants(writing("gained()")))
+	requireFailures(test, wants(fixingWithNoEdits("change nothing")),
+		`wants.go:10:2: calling offers "change nothing" with no edits`,
+		`wants.go:11:2: calling offers "change nothing" with no edits`)
+}
+
 func TestRequireIdenticalPassesTheSameFindings(test *testing.T) {
 	test.Parallel()
 	requireFailures(test, failuresOf(test, func(recording testing.TB) {
