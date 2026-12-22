@@ -133,10 +133,14 @@ func TestAMemberNotWrittenAfterASpreadIsStillLost(test *testing.T) {
 }
 
 // TestAJsxAttributeWrittenAfterASpreadIsThePropsOwn: an attribute of a plain name after a JSX spread is the prop the
-// component gets, so that member isn't judged. An attribute before the spread, a later spread, `__proto__` and children
-// written between the tags clear nothing, and every other member is still judged.
+// component gets, so that member isn't judged. An attribute before the spread, a later spread, `__proto__`, React's
+// `key`, which it never hands on, and children written between the tags clear nothing, and every other member is still
+// judged. In an object literal `key` is a name like any other.
 func TestAJsxAttributeWrittenAfterASpreadIsThePropsOwn(test *testing.T) {
 	test.Parallel()
+	keyed := "export interface Keyed {\n\tkey: string;\n}\n" +
+		"export class Lock {\n\tget key(): string {\n\t\treturn 'held';\n\t}\n}\n" +
+		"export const keyed: Keyed = new Lock();\n"
 	parented := "export interface Parented {\n\tchildren: string;\n}\n" +
 		"export class Parent {\n\tget children(): string {\n\t\treturn 'held';\n\t}\n}\n" +
 		"export const parented: Parented = new Parent();\n"
@@ -148,6 +152,16 @@ func TestAJsxAttributeWrittenAfterASpreadIsThePropsOwn(test *testing.T) {
 	}{
 		"an attribute after, for an accessor": {
 			source: "export const page = <div {...built} weight={3} />;\n",
+		},
+		"a bare attribute after": {
+			source: "export const page = <div {...built} weight />;\n",
+		},
+		"`key` written after in an object literal": {
+			source: keyed + "export const copy = { ...keyed, key: 'own' };\n",
+		},
+		"React's `key` after": {
+			source: keyed + "export const page = <div {...keyed} key=\"own\" />;\n",
+			span:   "{...keyed}", id: "prototypeAccessor", says: "'key'",
 		},
 		"an attribute after, for a callable member": {
 			source: "export const page = <div {...steps} next={() => 2} />;\n",
