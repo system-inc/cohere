@@ -126,6 +126,32 @@ func restNamedBefore(elements []*ast.Node) ([]string, bool) {
 	return named, true
 }
 
+// writtenKeys is the keys an object literal's members or a JSX element's attributes write, for the ones after a spread,
+// which are the copy's own whatever the source held (Adamic's ruling of 2026-12-22 on #bhn8acw). A computed key counts
+// when its type is one literal, and an attribute when its name is plain. A spread writes none here, since its own
+// source may lack the member, nor does `__proto__: value`.
+func (copies *prototypeMemberCopies) writtenKeys(members []*ast.Node) []string {
+	var keys []string
+	for _, member := range members {
+		name := member.Name()
+		if name == nil || member.Kind == ast.KindSpreadAssignment || name.Kind == ast.KindJsxNamespacedName ||
+			writesPrototype(member) {
+			continue
+		}
+		if name.Kind == ast.KindComputedPropertyName {
+			expression := name.Expression()
+			if key, single := singleKeyName(copies.typeChecker.GetTypeAtLocation(expression)); single {
+				keys = append(keys, key)
+			}
+			continue
+		}
+		if key := ast.GetPropertyNameForPropertyNameNode(name); key != ast.InternalSymbolNameMissing {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
 // lostFrom is the member a copy of expression may not have, and whether there is one: none when the expression is
 // proven plain, and otherwise as its type says (lostFromType).
 func (copies *prototypeMemberCopies) lostFrom(expression *ast.Node, named []string) (prototypeMemberLoss, bool) {
@@ -339,19 +365,20 @@ func (copies *prototypeMemberCopies) plainOrigin(expression *ast.Node, depth int
 	return false
 }
 
-// setsPrototype is whether an object literal has a `__proto__: value` member, which sets its prototype and writes no
-// own key. A computed `['__proto__']`, a shorthand `__proto__` and a method of that name write an own key.
+// setsPrototype is whether an object literal has a member that sets its prototype (writesPrototype).
 func setsPrototype(literal *ast.Node) bool {
-	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
-		if member.Kind != ast.KindPropertyAssignment {
-			continue
-		}
-		name := member.Name()
-		if (name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral) && name.Text() == "__proto__" {
-			return true
-		}
+	return slices.ContainsFunc(literal.AsObjectLiteralExpression().Properties.Nodes, writesPrototype)
+}
+
+// writesPrototype is whether an object literal's member is `__proto__: value`, which sets the literal's prototype and
+// writes no own key, or a JSX attribute of that name, which a compiler may write as one. A computed `['__proto__']`, a
+// shorthand `__proto__` and a method of that name write an own key.
+func writesPrototype(member *ast.Node) bool {
+	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindJsxAttribute {
+		return false
 	}
-	return false
+	name := member.Name()
+	return (name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral) && name.Text() == "__proto__"
 }
 
 // plainBinding is whether a declaration binds a plain value: a const of a plain name whose initializer is plain, a
