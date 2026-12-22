@@ -239,7 +239,8 @@ func isComparableAssertion(ancestors []ast.Node, binary *ast.BinaryExpr) bool {
 
 // isGeneratedZeroComparison is whether binary is `0 == 0`, or any operator between two literal zeros, in a file
 // staticcheck judges generated, as cgo writes `0 == 0` for true in case the code shadowed true. The file is the one
-// the literal was parsed from, its line directives ignored, as the original asks.
+// the literal was parsed from, its line directives ignored, as the original asks. The one cgo writes in its translation
+// of a file is in none that a rule reads: it is taken out with the literal that holds it (cgo_translation).
 func isGeneratedZeroComparison(context *rule.Context, binary *ast.BinaryExpr) bool {
 	left, isLeftLiteral := binary.X.(*ast.BasicLit)
 	right, isRightLiteral := binary.Y.(*ast.BasicLit)

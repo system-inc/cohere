@@ -322,7 +322,7 @@ func (pipeline *pipeline) lint(loaded *load.Loaded) lintPass {
 	return pipeline.lintPackages(analyzed, loaded.Rewritten,
 		func(each *packages.Package) []string { return loaded.Withheld[each].Declarations },
 		check.Options{Withheld: loaded.Withheld, Bodiless: loaded.Bodiless, Reads: loaded.Reads,
-			WalkSlots: loaded.WalkSlots, FolderPackages: loaded.FolderPackages})
+			WalkSlots: loaded.WalkSlots, FolderPackages: loaded.FolderPackages, Translations: loaded.Translations})
 }
 
 // lintPackages is lint over the packages to analyze, with what the load gives the run in options: its Withheld once

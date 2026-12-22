@@ -21,8 +21,8 @@ type BodyRecords struct {
 	// Bodies are the record of each function declaration's body the walk read, in the order it read them, each keyed
 	// apart from every other (bodyRecords).
 	Bodies []RecordedBody
-	// Digests are the sha256 of each file of the package, by the name it was parsed under, a cgo file's as cgo
-	// rewrote it, of the bytes the host's rules read (pass.ReadFile), which are the bytes its records were walked
+	// Digests are the sha256 of each file of the package, by the name its positions are in, a cgo file's its own though
+	// cgo rewrote it, of the bytes the host's rules read (pass.ReadFile), which are the bytes its records were walked
 	// from: each file a body was parsed from, and each a record's Files names, whether or not it holds a body. A file
 	// the pass could not read again has none.
 	Digests map[string][sha256.Size]byte

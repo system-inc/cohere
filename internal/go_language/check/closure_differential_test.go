@@ -242,7 +242,7 @@ func (run *closureRun) render(paths map[string][]objectpath.Path) string {
 				lines = append(lines, fmt.Sprintf("crash %s: %v", enabled.Name, action.Err))
 				continue
 			}
-			for _, finding := range actionFindings(enabled, action) {
+			for _, finding := range actionFindings(enabled, action, nil) {
 				finding.File = strings.TrimPrefix(finding.File, run.root)
 				lines = append(lines, fmt.Sprintf("finding %+v", finding))
 			}

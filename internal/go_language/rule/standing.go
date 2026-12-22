@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_translation"
 )
 
 // Standing keys, in a pass's ResultOf, the package's StandingBodies, which cohere-go's checker hands every pass on a
@@ -79,7 +81,8 @@ func StandingSpans(pass *analysis.Pass) map[*token.File][]StandingSpan {
 	var spans map[*token.File][]StandingSpan
 	for _, file := range pass.Files {
 		tokenFile := pass.Fset.File(file.FileStart)
-		if tokenFile == nil || sharing[tokenFile] {
+		// A translation's bodies are the build's own: one unchanged in the file may name a C name of another type.
+		if tokenFile == nil || sharing[tokenFile] || cgo_translation.IsTranslation(file) {
 			continue
 		}
 		var fileSpans []StandingSpan

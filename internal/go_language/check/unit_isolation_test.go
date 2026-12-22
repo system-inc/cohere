@@ -231,7 +231,7 @@ func runIsolatedWith(
 				continue
 			}
 			run.checked[action.Package] = append(run.checked[action.Package],
-				newFinding(registered, action.Package.Fset, diagnostic))
+				newFinding(registered, action.Package.Fset, nil, diagnostic))
 			finding := isolationFinding{rule: registered.Name, at: at, end: at.offset, message: diagnostic.Message}
 			if end, isEnded := positionAt(action.Package.Fset, diagnostic.End); isEnded && end.file == at.file {
 				finding.end = end.offset
