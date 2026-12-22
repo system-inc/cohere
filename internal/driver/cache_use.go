@@ -9,6 +9,11 @@ type cacheUse struct {
 	// FilesReplayed is the files whose findings came from the cache: in a run that computed the rest, those it
 	// did not, and in a whole replay, every file in scope.
 	FilesReplayed int `json:"filesReplayed"`
+	// TypesReplayed is the TypeScript files whose type errors came from the cache rather than a check, a file once for
+	// each program that reports it, the project's own and each runtime's. A type error stops a run before lint, so
+	// there it is the only count that says a cache was used. Absent when none did, and in a whole replay, which ran no
+	// type check.
+	TypesReplayed int `json:"typesReplayed,omitempty"`
 	// Off is `--no-cache`: nothing read, nothing written.
 	Off bool `json:"off"`
 	// OffReason is why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be

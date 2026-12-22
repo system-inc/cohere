@@ -585,11 +585,15 @@ func printTypeFindings(
 }
 
 // printRuntimeTypeLines prints each runtime's `--verbose` line after the types phase's own: its count before the
-// merge, so the lines can add up to more than the phase's, what its build and check took, and what its slot replayed.
+// merge, so the lines can add up to more than the phase's, what its build and check took, and what its slot replayed,
+// which the summary counts too.
+//
+// Mutates: invocation its summary's TypesReplayed gains what each runtime's slot replayed
 func printRuntimeTypeLines(invocation *cohereInvocation, checks []runtimeTypeCheck) {
 	for _, check := range checks {
 		replayedClause := ""
 		if check.replayed > 0 {
+			invocation.summary.Cache.TypesReplayed += check.replayed
 			replayedClause = fmt.Sprintf("; %d of %d files' semantic diagnostics replayed from cache",
 				check.replayed, check.files)
 		}
