@@ -126,8 +126,7 @@ func (store *Store) sweepProjectStore(sweep *storeSweep, leastBound int, now tim
 	flatLayoutDead := !flatLayoutInUse(store.projectStoreDirectory, now)
 	if len(dead) > 0 || flatLayoutDead && holdsFlatLayout(store.projectStoreDirectory) {
 		own := store.identityFiles()
-		sweep.leastFiles = int64(own)
-		sweep.remaining.Store(int64(sweepBound(own, leastBound)))
+		sweep.allow(own, sweepBound(own, leastBound))
 	}
 	for _, identityDirectory := range dead {
 		if sweep.spent() {

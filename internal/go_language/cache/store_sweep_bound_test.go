@@ -424,8 +424,8 @@ func TestASetThatCannotBeRemovedHoldsUpNoOther(test *testing.T) {
 func TestAFileAlreadyGoneIsNoRefusal(test *testing.T) {
 	test.Parallel()
 
-	sweep := &storeSweep{}
-	sweep.remaining.Store(1)
+	sweep := &storeSweep{deadline: time.Now().Add(untimed)}
+	sweep.allow(1, 1)
 	if !sweep.remove(filepath.Join(test.TempDir(), "gone")) {
 		test.Error("the sweep gave up a directory for a file already gone")
 	}
