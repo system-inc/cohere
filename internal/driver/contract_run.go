@@ -282,6 +282,9 @@ type contractSummaryRecord struct {
 	// PlacedPackagesChecked is cohere-go's, additive within contract 3 (#qabzp0w): how many of PlacedPackages the run
 	// judged fresh, absent when it judged none.
 	PlacedPackagesChecked int `json:"placedPackagesChecked"`
+	// StoreSweep is cohere-go's, additive within contract 3 (#6vbh4x0): what the run's sweep of the project's findings
+	// store did, absent when it removed nothing and left nothing.
+	StoreSweep *storeSweep `json:"storeSweep"`
 }
 
 // contractOutcomes maps the contract's camelCase outcomes onto the ones pipeline_report.go prints.
@@ -1646,6 +1649,12 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	if record.GoVersionsDiffer != nil {
 		printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  listing: %s\n",
 			strings.TrimPrefix(record.GoVersionsDiffer.segment(), "⚠ "))
+	}
+	// Nor is the sweep of the findings store a gap or a failure: it removes only what no run reads.
+	run.invocation.summary.StoreSweep = record.StoreSweep
+	if record.StoreSweep != nil {
+		printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  store sweep: %s\n",
+			record.StoreSweep.account())
 	}
 
 	// How many placed packages the child judged, said beside the files it checked and cached, which are the host's
