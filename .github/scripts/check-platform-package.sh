@@ -123,17 +123,18 @@ finish=$(milliseconds)
 expect "an unchanged tree replays" 0 "$status" replay.log "cached: "
 echo "     replay took $((finish - start))ms through npx, the launcher and the binary"
 
-# A finding fails the run and names its file.
+# A finding fails the run and names its rule. The rule and not the file, since the file is misformatted too, and that
+# alone would fail the run and name it.
 directory=$(project findings)
 printf 'export function value(): number {\n    debugger;\n    return 1;\n}\n' > "$directory/Debugger.ts"
 status=$(run "$directory" findings.log --no-fix)
-expect "a finding fails the run" 1 "$status" findings.log "Debugger.ts"
+expect "a finding fails the run" 1 "$status" findings.log "no-debugger"
 
-# A type error fails the run and names its file.
+# A type error fails the run with the compiler's own words.
 directory=$(project types)
 printf 'export const broken: number = "text";\n' > "$directory/Broken.ts"
 status=$(run "$directory" types.log --no-fix)
-expect "a type error fails the run" 1 "$status" types.log "Broken.ts"
+expect "a type error fails the run" 1 "$status" types.log "is not assignable to type 'number'"
 
 # --fix --format settles a tree in one run, and leaves alone what .gitignore names at any depth.
 directory=$(project format)
