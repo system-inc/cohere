@@ -19,6 +19,12 @@ const usedFileName = "used"
 // sets by an older cohere still comes down in a few runs.
 const leastSweepBound = 10_000
 
+// sweepTimeLimit is how long a sweep goes on removing once it has removed as many files as the run's own identity holds
+// (outOfTime). The run's footer waits for it, and one set alone took 2.7 to 3.5 s of a first run after a rebuild on a
+// heavily loaded Mac, so there the second set it may remove waits for a later run, and on a quiet one goes with the
+// first.
+const sweepTimeLimit = 2 * time.Second
+
 // MarkIdentityUsed marks the store's executable identity used as of now: its `used` file, its sum alone, is written
 // when missing, and otherwise its time set to now when it is more than markInterval old (markUsed), so a settled run
 // stats it and writes nothing. The run calls it as it opens the store for a build, before the build reads or writes
@@ -86,17 +92,17 @@ type Swept struct {
 // link, a file named otherwise or a directory it does not know stays, with every directory above it, and is what it
 // reports, so the caller can say so once.
 func (store *Store) RemoveOtherIdentities() Swept {
-	return store.removeOtherIdentities(leastSweepBound)
+	return store.removeOtherIdentities(leastSweepBound, sweepTimeLimit)
 }
 
-// removeOtherIdentities is RemoveOtherIdentities with leastBound in place of leastSweepBound, so a test reaches the
-// bound with few files.
-func (store *Store) removeOtherIdentities(leastBound int) Swept {
+// removeOtherIdentities is RemoveOtherIdentities with leastBound in place of leastSweepBound and timeLimit of
+// sweepTimeLimit, so a test reaches the bound with few files, and runs out of time or never does.
+func (store *Store) removeOtherIdentities(leastBound int, timeLimit time.Duration) Swept {
 	if store.projectStoreDirectory == "" {
 		return Swept{}
 	}
 	started := time.Now()
-	sweep := &storeSweep{}
+	sweep := &storeSweep{deadline: started.Add(timeLimit)}
 	var swept Swept
 	if sweep.mayWalk(store.projectCacheDirectory, os.Stat) && sweep.mayWalk(store.projectStoreDirectory, os.Lstat) {
 		swept = store.sweepProjectStore(sweep, leastBound, started)
@@ -119,7 +125,9 @@ func (store *Store) sweepProjectStore(sweep *storeSweep, leastBound int, now tim
 	}
 	flatLayoutDead := !flatLayoutInUse(store.projectStoreDirectory, now)
 	if len(dead) > 0 || flatLayoutDead && holdsFlatLayout(store.projectStoreDirectory) {
-		sweep.remaining.Store(int64(store.sweepBound(leastBound)))
+		own := store.identityFiles()
+		sweep.leastFiles = int64(own)
+		sweep.remaining.Store(int64(sweepBound(own, leastBound)))
 	}
 	for _, identityDirectory := range dead {
 		if sweep.spent() {
@@ -143,21 +151,26 @@ func (store *Store) sweepProjectStore(sweep *storeSweep, leastBound int, now tim
 	return swept
 }
 
-// sweepBound is how many files one sweep may remove: twice the files of the run's own identity, and never fewer than
-// leastBound. A run adds at most one set to the store, its own, so a sweep that may remove two always leaves a store
-// holding sets no run reads smaller than it found it. Counting the own set lists its directories, so a sweep with
+// sweepBound is how many files one sweep may remove: twice own, the files of the run's own identity, and never fewer
+// than leastBound. A run adds at most one set to the store, its own, so a sweep that removes two leaves a store holding
+// sets no run reads smaller than it found it, and one that runs out of time after the first (outOfTime) no larger.
+func sweepBound(own int, leastBound int) int {
+	return max(2*own, leastBound)
+}
+
+// identityFiles is how many files the store's own identity holds. Counting them lists its directories, so a sweep with
 // nothing to remove never asks.
-func (store *Store) sweepBound(leastBound int) int {
+func (store *Store) identityFiles() int {
 	files := 0
 	// Ignored: the walk's function returns no error, and what cannot be listed is not counted, which only makes the
-	// bound smaller.
+	// sweep smaller.
 	_ = filepath.WalkDir(store.directory, func(_ string, entry fs.DirEntry, walkError error) error {
 		if walkError == nil && !entry.IsDir() {
 			files++
 		}
 		return nil
 	})
-	return max(2*files, leastBound)
+	return files
 }
 
 // deadIdentities are the directories of every identity in identitiesDirectory but the store's own and the

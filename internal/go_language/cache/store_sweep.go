@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/bounded"
 )
@@ -29,14 +30,26 @@ type storeSweep struct {
 	remaining atomic.Int64
 	removed   atomic.Int64
 
+	// leastFiles is how many files it removes however long that takes, those of the run's own identity, and deadline
+	// when it stops once it has (outOfTime).
+	leastFiles int64
+	deadline   time.Time
+
 	lock         sync.Mutex
 	unrecognized []string
 }
 
-// spent reports whether the sweep has reached its bound. Asked while workers remove, it may read a file being removed
-// as removed, and asked once they are joined it is exact.
+// spent reports whether the sweep has reached its bound or run out of time. Asked while workers remove, it may read a
+// file being removed as removed, and asked once they are joined it is exact.
 func (sweep *storeSweep) spent() bool {
-	return sweep.remaining.Load() <= 0
+	return sweep.remaining.Load() <= 0 || sweep.outOfTime()
+}
+
+// outOfTime reports whether the sweep has passed its deadline with leastFiles removed: a run adds at most as many, so
+// however slow the disk, no sweep leaves the store larger than the run found it. Workers side by side may each be
+// removing one more file as it is reached.
+func (sweep *storeSweep) outOfTime() bool {
+	return sweep.removed.Load() >= sweep.leastFiles && time.Now().After(sweep.deadline)
 }
 
 // leave notes path as something the sweep does not recognize, which stays.
@@ -46,8 +59,8 @@ func (sweep *storeSweep) leave(path string) {
 	sweep.unrecognized = append(sweep.unrecognized, path)
 }
 
-// remove removes the file at path, unless the sweep has reached its bound, and reports whether the rest of its
-// directory is worth going on with: not at the bound, nor once a file there cannot be removed, since what refuses one
+// remove removes the file at path, unless the sweep is spent, and reports whether the rest of its directory is worth
+// going on with: not once it is spent, nor once a file there cannot be removed, since what refuses one
 // file, the directory's permission, refuses them all. A later run's sweep tries it again. The file is counted against
 // the bound before it is removed and given back when it was not, so workers side by side never remove more than the
 // bound between them. A file already gone, another run's sweep having removed it, is no refusal.
@@ -64,9 +77,12 @@ func (sweep *storeSweep) remove(path string) bool {
 	return errors.Is(removeError, fs.ErrNotExist)
 }
 
-// take counts one more file against the bound, and reports whether the sweep may remove it. Every file a sweep removes
-// is taken here first, so what stops a sweep stops every worker at its next file.
+// take counts one more file against the bound, and reports whether the sweep may remove it: not past the bound, nor out
+// of time. Every file a sweep removes is taken here first, so what stops a sweep stops every worker at its next file.
 func (sweep *storeSweep) take() bool {
+	if sweep.outOfTime() {
+		return false
+	}
 	if sweep.remaining.Add(-1) >= 0 {
 		return true
 	}
