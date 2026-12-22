@@ -34,8 +34,8 @@ func cacheRecordOf(test *testing.T, root string, arguments ...string) cacheRecor
 }
 
 // TestASummaryCountsWhatEachRuntimesTypesReplayed: the count takes in the files each runtime's own check answered from
-// its cache beside the project's. One of the project's two files is edited, so its other, Node's three and the
-// browser's one are replayed.
+// its cache beside the project's, whose program checks every file. One of six is edited, so the project's five others,
+// Node's three and the browser's one are replayed.
 func TestASummaryCountsWhatEachRuntimesTypesReplayed(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{"source/Page.ts": "'use client';\nexport const page: number = 1;\n"}
@@ -45,14 +45,14 @@ func TestASummaryCountsWhatEachRuntimesTypesReplayed(test *testing.T) {
 	root := writeRuntimesProject(test, "{"+twoRuntimes+`,"rules":{"no-debugger":"error"}}`, files)
 	cacheRecordOf(test, root)
 	writeTree(test, root, map[string]string{"source/Edited.ts": "export const held: number = 'text';\n"})
-	const want = 5
+	const want = 9
 	stopped := cacheRecordOf(test, root)
 	if stopped.TypesReplayed == nil {
 		test.Fatalf("a run over three programs says %+v, want the types of %d files replayed", stopped, want)
 	}
 	if *stopped.TypesReplayed != want {
-		test.Errorf("a run over three programs says %d files' types replayed, want %d: the project's other file, Node's "+
-			"three and the browser's one", *stopped.TypesReplayed, want)
+		test.Errorf("a run over three programs says %d files' types replayed, want %d: the project's five others, "+
+			"Node's three and the browser's one", *stopped.TypesReplayed, want)
 	}
 }
 
