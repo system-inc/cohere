@@ -245,8 +245,8 @@ const processEndPlainFunctions = "export function exitProcessWithError(message: 
 
 // TestCorrectnessRequireProcessEndJudgesOnlyAProgramWithTheCapability: a program whose nexus has Process with both
 // endings is judged; one with no Process module, a Process module that exports no `Process`, one that refuses through
-// a plain function alone, a `Process` missing either ending, or a `Process` that is a type alone has no ending to send
-// an exit to, so none of its files is judged.
+// a plain function alone, or a `Process` that is a type alone has no capability to send an exit to, so none of its
+// files is judged.
 func TestCorrectnessRequireProcessEndJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -258,12 +258,6 @@ func TestCorrectnessRequireProcessEndJudgesOnlyAProgramWithTheCapability(test *t
 		{"no Process mapped", "", false},
 		{"a Process module that exports no Process", "export const processVersion = 1;\n", false},
 		{"a Process that refuses through a plain function alone", processEndPlainFunctions, false},
-		{"a Process without end",
-			"export const Process = {\n    exitWithError: (message: string): never => {\n" +
-				"        throw new Error(message);\n    },\n};\n", false},
-		{"a Process without exitWithError",
-			"export const Process = {\n    end: (exitCode: number): Promise<void> => Promise.resolve(void exitCode),\n};\n",
-			false},
 		{"a Process that is a type alone",
 			"export interface Process {\n    readonly end: (exitCode: number) => Promise<void>;\n" +
 				"    readonly exitWithError: (message: string) => never;\n}\n", false},

@@ -181,13 +181,12 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		judgment := &instantCapabilityJudgment{
-			// No members: the program is judged on the export alone, and each fix asks after the member it writes.
+			// The program is judged on the export alone, and each fix asks after the member it writes.
 			capability: newCapabilityJudgment(
 				ruleContext,
 				program,
 				instantCapabilityModule,
 				instantCapabilityName,
-				nil,
 			),
 			program: program,
 			members: map[string]bool{},

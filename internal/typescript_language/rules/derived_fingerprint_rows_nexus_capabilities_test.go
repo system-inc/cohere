@@ -21,8 +21,9 @@ const (
 		"    try {\n        return load();\n    } catch {\n        return '';\n    }\n}\n"
 )
 
-// fingerprintRowCapability is a rule that judges only a program whose nexus module exports a capability with every one
-// of members, and a reach into the platform it reports there.
+// fingerprintRowCapability is a rule that judges only a program whose nexus module exports a capability, and a reach
+// into the platform it reports there, naming the member that stands in for the reach only where the capability has it.
+// That member is the last of members.
 type fingerprintRowCapability struct {
 	rule    string
 	module  string
@@ -40,7 +41,7 @@ var fingerprintRowCapabilities = []fingerprintRowCapability{
 	{
 		rule: "nexus/correctness-require-clock", module: "time/Clock", name: "Clock",
 		members: []string{
-			"nowInMilliseconds", "elapsedInMilliseconds", "nowAsDate", "schedule", "scheduleRepeating",
+			"elapsedInMilliseconds", "nowAsDate", "schedule", "scheduleRepeating", "nowInMilliseconds",
 		},
 		reach:       "Date.now()",
 		globals:     "declare const performance: { now(): number };\n",
@@ -48,7 +49,7 @@ var fingerprintRowCapabilities = []fingerprintRowCapability{
 	},
 	{
 		rule: "nexus/correctness-require-environment-variable", module: "environment/EnvironmentVariables",
-		name: "EnvironmentVariables", members: []string{"get", "all", "set"},
+		name: "EnvironmentVariables", members: []string{"all", "set", "get"},
 		reach: "process.env.HOME", globals: fingerprintRowNodeGlobals, globalReach: "process.env.HOME",
 	},
 	{
@@ -58,18 +59,18 @@ var fingerprintRowCapabilities = []fingerprintRowCapability{
 	},
 	{
 		rule: "nexus/correctness-require-random", module: "security/Random", name: "Random",
-		members: []string{"fraction", "uuid"},
+		members: []string{"uuid", "fraction"},
 		reach:   "Math.random()",
 		globals: "declare const crypto: { randomUUID(): string };\n", globalReach: "crypto.randomUUID()",
 	},
 	{
 		rule: "nexus/correctness-require-standard-streams", module: "log/Log", name: "Log",
-		members: []string{"error", "warning", "information", "debug"},
+		members: []string{"error", "warning", "debug", "information"},
 		reach:   "console.log('started')", globals: fingerprintRowNodeGlobals, globalReach: "console.log('started')",
 	},
 	{
 		rule: "nexus/correctness-require-working-directory", module: "system/Process", name: "Process",
-		members: []string{"workingDirectory", "changeWorkingDirectory"},
+		members: []string{"changeWorkingDirectory", "workingDirectory"},
 		reach:   "process.cwd()", globals: fingerprintRowNodeGlobals, globalReach: "process.cwd()",
 	},
 }
@@ -201,6 +202,32 @@ func withCapability(module string, capability string, members []string, files ma
 // of nexus's modules, where the program's nexus has it.
 var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities(), []fingerprintRow{
 	{
+		// The rule names `Clock.instant()` only where what it answers has the member that gives the milliseconds.
+		rule: "nexus/correctness-require-clock",
+		data: "the type Clock's reading answers, in another file",
+		files: map[string]string{
+			"libraries/nexus/source/time/Clock.ts": "import type { Instant } from './Instant';\n" +
+				"export declare const Clock: { instant(): Instant };\n",
+			fingerprintRowInstant: "export interface Instant { readonly nanoseconds: bigint }\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "export const started = Date.now();\n",
+		edit: writing(fingerprintRowInstant, "export interface Instant { readonly nanoseconds: bigint;\n"+
+			"  toMillisecondsSinceUnixEpoch(): number }\n"),
+	},
+	{
+		rule: "nexus/correctness-require-random",
+		data: "the file Random is re-exported from",
+		files: map[string]string{
+			"libraries/nexus/source/security/Random.ts":       "export { Random } from './RandomSource';\n",
+			"libraries/nexus/source/security/RandomSource.ts": "export declare const Random: { uuid(): void };\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "export const drawn = Math.random();\n",
+		edit: writing("libraries/nexus/source/security/RandomSource.ts",
+			"export declare const Random: { fraction(): void; uuid(): void };\n"),
+	},
+	{
 		rule: "nexus/correctness-require-random",
 		data: "a type the module reaches through a file the tsconfig doesn't name",
 		files: map[string]string{
@@ -208,7 +235,7 @@ var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities
 				"'../../../../outside/Middle';\nexport declare const Random: RandomInterface;\n",
 			"outside/Middle.ts": "export type { RandomInterface } from " +
 				"'../libraries/nexus/source/security/RandomInterface';\n",
-			"libraries/nexus/source/security/RandomInterface.ts": "export interface RandomInterface { fraction(): void }\n",
+			"libraries/nexus/source/security/RandomInterface.ts": "export interface RandomInterface { uuid(): void }\n",
 		},
 		judged: "source/orders/Orders.ts",
 		source: "export const drawn = Math.random();\n",

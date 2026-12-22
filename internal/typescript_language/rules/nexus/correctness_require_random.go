@@ -6,7 +6,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
-	"github.com/system-inc/cohere/policy"
 )
 
 // randomCapabilityModule is the module nexus's random draws live in, as every file imports it.
@@ -22,39 +21,32 @@ const (
 	randomCapabilityUuid     = "uuid"
 )
 
-// randomCapabilityMembers are the members a program's Random must have to be judged, since every fix calls one of them.
-var randomCapabilityMembers = []string{randomCapabilityFraction, randomCapabilityUuid}
-
-// randomDraw is one way code draws from the machine's random, as the rule reports it: its message, and the call
-// that replaces it, empty where there is none.
+// randomDraw is one way code draws from the machine's random, as the rule reports it: its message, whose wording lives
+// in `policy/messages/typescript/correctness-require-random.json`, and the call that replaces it, empty where there is
+// none.
 type randomDraw struct {
-	id          string
+	message     capabilityMessage
 	replacement string
 }
 
-// The draws the rule reports, each by its message. `crypto.getRandomValues(...)` has no fix: which of the draws
-// `Random` offers fits the array it fills is the caller's judgment.
+// The draws the rule reports. `crypto.getRandomValues(...)` has no fix: which of the draws `Random` offers fits the
+// array it fills is the caller's judgment.
 var (
 	randomMathRandom = randomDraw{
-		id:          "mathRandom",
+		message: newCapabilityMessage("nexus/correctness-require-random", "mathRandom",
+			[]string{randomCapabilityFraction}),
 		replacement: randomCapabilityName + "." + randomCapabilityFraction + "()",
 	}
 	randomCryptoRandomUuid = randomDraw{
-		id:          "randomUuid",
+		message: newCapabilityMessage("nexus/correctness-require-random", "randomUuid",
+			[]string{randomCapabilityUuid}),
 		replacement: randomCapabilityName + "." + randomCapabilityUuid + "()",
 	}
-	randomGetRandomValues = randomDraw{id: "getRandomValues"}
-)
-
-// randomTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-random.json`.
-var randomTexts = func() map[string]policy.MessageHandle {
-	texts := map[string]policy.MessageHandle{}
-	for _, draw := range []randomDraw{randomMathRandom, randomCryptoRandomUuid, randomGetRandomValues} {
-		texts[draw.id] = policy.MessageOf("nexus/correctness-require-random", draw.id)
+	randomGetRandomValues = randomDraw{
+		message: newCapabilityMessage("nexus/correctness-require-random", "getRandomValues",
+			[]string{"bytes", "fillBytes", "fillWords"}),
 	}
-	return texts
-}()
+)
 
 // CorrectnessRequireRandom reports code that draws from the machine's random itself rather than the random its run was
 // handed. nexus gives every reach into the world a capability, an object code calls in place of the platform, so a test
@@ -99,9 +91,10 @@ var randomTexts = func() map[string]policy.MessageHandle {
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/security/Random` to a file in the program
-// that exports `Random`, a value whose type has `fraction` and `uuid`, read through the checker by name, so a project
-// on an older nexus, one whose Random exports plain functions alone among them, is never told to call what its nexus
-// doesn't have. Those files, and everything they import, are the rule's program fingerprint.
+// that exports `Random` as a value, read through the checker by name, whatever its members are. A project whose Random
+// exports plain functions alone has no capability to be told of. Where `Random` lacks a member a message names or a fix
+// calls, the finding stays, names no member and has no fix, so no project is told to call what its nexus doesn't have.
+// Those files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -137,7 +130,6 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 				ruleContext.Program,
 				randomCapabilityModule,
 				randomCapabilityName,
-				randomCapabilityMembers,
 			),
 		}
 		return rule.Listeners{

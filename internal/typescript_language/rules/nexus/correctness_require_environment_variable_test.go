@@ -2,7 +2,6 @@ package nexus
 
 import (
 	"crypto/sha256"
-	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -404,8 +403,7 @@ func TestCorrectnessRequireEnvironmentVariableStaysSilent(test *testing.T) {
 // TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability: the program with the capability is
 // judged, as the baseline. A program whose nexus has no EnvironmentVariables module, an older nexus whose variables
 // are still members of Process, a module that exports no `EnvironmentVariables`, one that exports plain functions
-// alone, an `EnvironmentVariables` missing one member, or one that is a type alone has no capability to send a reach
-// through, so none of its files is judged.
+// alone, or one that is a type alone has no capability to send a reach through, so none of its files is judged.
 func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function swap(): string | undefined {\n    process.env.MODE = 'quiet';\n" +
@@ -420,12 +418,6 @@ func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapabilit
 	plainFunctions := "export function get(name: string): string | undefined {\n    return name;\n}\n" +
 		"export function all(): Record<string, string | undefined> {\n    return {};\n}\n" +
 		"export function set(name: string, value: string | undefined): void {\n    void name;\n    void value;\n}\n"
-	get := "    get: (name: string): string | undefined => name,\n"
-	all := "    all: (): Record<string, string | undefined> => ({}),\n"
-	set := "    set: (name: string, value: string | undefined): void => void [name, value],\n"
-	capability := func(members string) string {
-		return "export const EnvironmentVariables = {\n" + members + "};\n"
-	}
 	cases := []struct {
 		name       string
 		capability string
@@ -435,11 +427,6 @@ func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapabilit
 		{"an older nexus whose variables are members of Process", "", environmentVariableProcessFixture},
 		{"a module that exports no EnvironmentVariables", "export const variablesVersion = 1;\n", ""},
 		{"a module that exports plain functions alone", plainFunctions, ""},
-		{"an EnvironmentVariables missing get", capability(all + set), ""},
-		{"an EnvironmentVariables missing all", capability(get + set), ""},
-		{"an EnvironmentVariables missing set", capability(get + all), ""},
-		{"an EnvironmentVariables with Process's member names", strings.Replace(
-			environmentVariableProcessFixture, "export const Process", "export const EnvironmentVariables", 1), ""},
 		{"an EnvironmentVariables that is a type alone",
 			"export interface EnvironmentVariables {\n    readonly get: (name: string) => string | undefined;\n" +
 				"    readonly all: () => Record<string, string | undefined>;\n" +

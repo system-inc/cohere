@@ -15,67 +15,95 @@ const clockCapabilityModule = "@nexus/source/time/Clock"
 // clockCapabilityName is the object the module exports as nexus's Clock, and the name every fix calls through.
 const clockCapabilityName = "Clock"
 
-// The members of nexus's Clock the rule's fixes and messages name: the time now in milliseconds, the time elapsed, the
-// time now as a Date, and the two ways to run work later.
+// The members of nexus's Clock that answer the time now as an instant, `instant` or, on an older nexus, `now`, and
+// those that answer the time elapsed as a Duration, `monotonicDuration` or, on an older one, `elapsed`.
 const (
-	clockCapabilityNowInMilliseconds     = "nowInMilliseconds"
-	clockCapabilityElapsedInMilliseconds = "elapsedInMilliseconds"
-	clockCapabilityNowAsDate             = "nowAsDate"
-	clockCapabilitySchedule              = "schedule"
-	clockCapabilityScheduleRepeating     = "scheduleRepeating"
+	clockCapabilityInstant           = "instant"
+	clockCapabilityNow               = "now"
+	clockCapabilityMonotonicDuration = "monotonicDuration"
+	clockCapabilityElapsed           = "elapsed"
 )
 
-// clockCapabilityMembers are the members a program's Clock must have to be judged: every one a fix calls or a message
-// names, so a project on an older nexus is never told to call what its nexus doesn't have.
-var clockCapabilityMembers = []string{
-	clockCapabilityNowInMilliseconds,
-	clockCapabilityElapsedInMilliseconds,
-	clockCapabilityNowAsDate,
-	clockCapabilitySchedule,
-	clockCapabilityScheduleRepeating,
-}
+// The members of nexus's instant and Duration that give the value the platform's own read gives.
+const (
+	clockInstantToMilliseconds  = "toMillisecondsSinceUnixEpoch"
+	clockInstantToDate          = "toDate"
+	clockDurationToMilliseconds = "toMilliseconds"
+	clockDurationTotal          = "total"
+)
 
-// clockRead is one way code reads the machine's clock, as the rule reports it: its message, and the call that
-// replaces it, empty where there is none.
+// clockMessageInstant is the way the message for `new Date()` is said where the clock answers an instant alone.
+const clockMessageInstant = "instant"
+
+// clockRead is one way code reads the machine's clock, as the rule reports it: its message, whose wording lives in
+// `policy/messages/typescript/correctness-require-clock.json`, and each way a nexus's Clock answers it, the first the
+// program's Clock has being the one written.
 type clockRead struct {
-	id          string
-	replacement string
+	message capabilityMessage
+	answers []clockAnswer
 }
 
-// The reads the rule reports, each by its message.
+// newClockMessage is one of the rule's messages by id, naming members.
+func newClockMessage(id string, members []string, otherWays ...string) capabilityMessage {
+	return newCapabilityMessage("nexus/correctness-require-clock", id, members, otherWays...)
+}
+
+// clockReplacementTexts are the messages of a rewrite the rule suggests, since the reading it writes isn't shown to
+// have the type of the read it replaces.
+var clockReplacementTexts = replacementTexts{
+	changesType:   policy.MessageOf("nexus/correctness-require-clock", "typeChange"),
+	hasUnreadType: policy.MessageOf("nexus/correctness-require-clock", "unreadType"),
+}
+
+// The reads the clock answers. A Clock that answers the time more than one way is asked by the name that stays, then by
+// the ones it is leaving. A `new Date()` is answered with a Date wherever there is one, and only then with the instant.
 var (
 	clockDateNow = clockRead{
-		id:          "dateNow",
-		replacement: clockCapabilityName + "." + clockCapabilityNowInMilliseconds + "()",
+		message: newClockMessage("dateNow", nil),
+		answers: []clockAnswer{
+			{member: clockCapabilityInstant, answerMember: clockInstantToMilliseconds},
+			{member: clockCapabilityNow, answerMember: clockInstantToMilliseconds},
+			{member: "nowInMilliseconds"},
+		},
 	}
 	clockNewDate = clockRead{
-		id:          "newDate",
-		replacement: clockCapabilityName + "." + clockCapabilityNowAsDate + "()",
+		message: newClockMessage("newDate", nil, clockMessageInstant),
+		answers: []clockAnswer{
+			{member: clockCapabilityInstant, answerMember: clockInstantToDate},
+			{member: clockCapabilityNow, answerMember: clockInstantToDate},
+			{member: "nowAsDate"},
+			{member: clockCapabilityInstant, answerMember: clockInstantToMilliseconds, isInstant: true},
+		},
 	}
 	clockPerformanceNow = clockRead{
-		id:          "performanceNow",
-		replacement: clockCapabilityName + "." + clockCapabilityElapsedInMilliseconds + "()",
+		message: newClockMessage("performanceNow", nil),
+		answers: []clockAnswer{
+			{member: clockCapabilityMonotonicDuration, answerMember: clockDurationToMilliseconds},
+			{member: clockCapabilityElapsed, answerMember: clockDurationToMilliseconds},
+			{member: clockCapabilityElapsed, answerMember: clockDurationTotal, arguments: "'Millisecond'"},
+			{member: "elapsedInMilliseconds"},
+		},
 	}
-	clockTimeout  = clockRead{id: "timeout"}
-	clockInterval = clockRead{id: "interval"}
 )
 
-// clockTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-clock.json`.
-var clockTexts = func() map[string]policy.MessageHandle {
-	texts := map[string]policy.MessageHandle{}
-	reads := []clockRead{
-		clockDateNow,
-		clockNewDate,
-		clockPerformanceNow,
-		clockTimeout,
-		clockInterval,
+// clockTimer is one of the platform's timers, as the rule reports it: its message, which names the one member of
+// nexus's Clock that stands in for it, and the name that message gives the wait.
+type clockTimer struct {
+	message capabilityMessage
+	wait    string
+}
+
+// The timers the rule reports, neither of which has a fix.
+var (
+	clockTimeout = clockTimer{
+		message: newClockMessage("timeout", []string{"schedule"}),
+		wait:    "delayInMilliseconds",
 	}
-	for _, read := range reads {
-		texts[read.id] = policy.MessageOf("nexus/correctness-require-clock", read.id)
+	clockInterval = clockTimer{
+		message: newClockMessage("interval", []string{"scheduleRepeating"}),
+		wait:    "intervalInMilliseconds",
 	}
-	return texts
-}()
+)
 
 // CorrectnessRequireClock reports code that reads the machine's clock itself rather than the clock its run was handed.
 // nexus gives every reach into the world a capability, an object code calls in place of the platform, so a test or a
@@ -83,12 +111,12 @@ var clockTexts = func() map[string]policy.MessageHandle {
 // handed the work, a test's manual clock among them. A direct `Date.now()` reads the real clock whatever the run was
 // handed, so a test that moves its clock never moves that code, and a green test can hide the platform call.
 //
-//	invalid: const startedAt = Date.now();                  fix: Clock.nowInMilliseconds()
-//	invalid: const today = new Date();                      fix: Clock.nowAsDate()
-//	invalid: const begun = performance.now();               fix: Clock.elapsedInMilliseconds()
-//	invalid: setTimeout(retry, 1000);                       no fix
-//	invalid: setInterval(poll, 1000);                       no fix
-//	valid:   const startedAt = Clock.nowInMilliseconds();
+//	invalid: const startedAt = Date.now();         fix: Clock.instant().toMillisecondsSinceUnixEpoch()
+//	invalid: const today = new Date();             suggestion: Clock.instant()
+//	invalid: const begun = performance.now();      fix: Clock.monotonicDuration().toMilliseconds()
+//	invalid: setTimeout(retry, 1000);              no fix
+//	invalid: setInterval(poll, 1000);              no fix
+//	valid:   const startedAt = Clock.instant();
 //	valid:   const expiry = new Date(expiresAtInMilliseconds);
 //
 // # What it reports
@@ -103,10 +131,23 @@ var clockTexts = func() map[string]policy.MessageHandle {
 //
 // # The fix
 //
-// `Date.now()` becomes `Clock.nowInMilliseconds()`, `performance.now()` becomes `Clock.elapsedInMilliseconds()`, the
-// clock's time that never moves backward as performance.now's doesn't, and `new Date()` becomes `Clock.nowAsDate()`.
-// Each is the same reading on the clock in effect, which is the machine's own outside every run, so the code does
-// what it did until a run hands in another clock.
+// Each read becomes the same reading on the clock in effect, which is the machine's own outside every run, so the code
+// does what it did until a run hands in another clock. The fix writes the first of these the program's Clock has, the
+// member read off Clock's type and what is called on its answer read off the type it answers:
+//
+//   - `Date.now()`: `Clock.instant().toMillisecondsSinceUnixEpoch()`, `Clock.now().toMillisecondsSinceUnixEpoch()`, or
+//     `Clock.nowInMilliseconds()`.
+//   - `new Date()`: `Clock.instant().toDate()`, `Clock.now().toDate()`, or `Clock.nowAsDate()`.
+//   - `performance.now()`: `Clock.monotonicDuration().toMilliseconds()`, `Clock.elapsed().toMilliseconds()`,
+//     `Clock.elapsed().total('Millisecond')`, or `Clock.elapsedInMilliseconds()`, the clock's time that never moves
+//     backward as performance.now's doesn't.
+//
+// Where nothing on the program's Clock gives a Date, `new Date()` becomes `Clock.instant()`.
+//
+// A rewrite is a fix, applied with nobody reading it, only where the checker finds the reading's type and the read's
+// assignable to each other, both ways, the reading's read off the program's own Clock (reportReplacement). Anywhere
+// else the same edit is a suggestion for a person to choose, and its message names the type before and after: a Date
+// that becomes an instant, and a reading typed `any`, which proves nothing.
 //
 // The fix writes the import of `Clock` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import. A file that imports `Clock` type-only, `import type { Clock }` or
@@ -122,19 +163,20 @@ var clockTexts = func() map[string]policy.MessageHandle {
 // clock's own module, where `Clock` is defined, so a read rewritten to call it could call itself. Each is counted
 // under a note that says why.
 //
-// A timer has no fix. The clock runs work once with `Clock.schedule(work, delayInMilliseconds)`, given
-// `{ holdsProcess: false }` for a wait that shouldn't hold the process open, and every interval with
-// `Clock.scheduleRepeating(work, intervalInMilliseconds)`. Each answers a timer to `cancel` where `setTimeout`
-// answers one for `clearTimeout`, so the code that stops the wait changes with it, and whether the wait holds the
-// process open, which `setTimeout` does, is the caller's judgment.
+// A timer has no fix. The clock runs work once with `Clock.schedule` and every interval with `Clock.scheduleRepeating`,
+// and the message writes each as the program's Clock takes it: a wait as a number of milliseconds or as a Duration's
+// fields, `{ milliseconds: 1000 }`, and the option for a wait that shouldn't hold the process open as `holdProcess` or
+// `holdsProcess`. Each answers a timer to `cancel` where `setTimeout` answers one for `clearTimeout`, so the code that
+// stops the wait changes with it, and whether the wait holds the process open, which `setTimeout` does, is the caller's
+// judgment.
 //
 // # Which programs
 //
 // Only one whose nexus has the capability: its `paths` map `@nexus/source/time/Clock` to a file in the program that
-// exports `Clock`, a value whose type has `nowInMilliseconds`, `elapsedInMilliseconds`, `nowAsDate`, `schedule` and
-// `scheduleRepeating`, read through the checker by name, so a project on an older nexus, one whose Clock exports plain
-// functions alone among them, is never told to call what its nexus doesn't have. Those files, and everything they
-// import, are the rule's program fingerprint.
+// exports `Clock` as a value, read through the checker by name, whatever its members are. A project whose Clock exports
+// plain functions alone has no capability to be told of. Where `Clock` has no way to answer a read, the finding stays,
+// names no member and has no fix, so no project is told to call what its nexus doesn't have. Those files, and
+// everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -172,7 +214,6 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 				ruleContext.Program,
 				clockCapabilityModule,
 				clockCapabilityName,
-				clockCapabilityMembers,
 			),
 		}
 		return rule.Listeners{

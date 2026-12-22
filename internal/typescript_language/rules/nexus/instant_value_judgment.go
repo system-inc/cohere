@@ -62,14 +62,13 @@ type instantValueJudgment struct {
 func newInstantValueJudgment(ruleContext rule.Context, program rule.Program) *instantValueJudgment {
 	return &instantValueJudgment{
 		program: program,
-		// No members: the program is judged on the two exports alone, whatever Instant's members are named, and a
-		// message asks after a member where it names one (instantHasMember).
+		// The program is judged on the two exports alone, whatever Instant's members are named, and a message asks
+		// after a member where it names one (instantHasMember).
 		capability: newCapabilityJudgment(
 			ruleContext,
 			program,
 			instantCapabilityModule,
 			instantCapabilityName,
-			nil,
 		),
 	}
 }

@@ -386,15 +386,9 @@ func TestCorrectnessRequireRandomStaysSilent(test *testing.T) {
 	}
 }
 
-// randomCapabilityWithoutUuid is the fixture's Random missing `uuid`, one member a fix calls.
-var randomCapabilityWithoutUuid = strings.NewReplacer(
-	"    readonly uuid: () => string;\n", "",
-	"    uuid: () => Array.from(Random.bytes(16)).join('-'),\n", "",
-).Replace(randomCapabilityFixture)
-
 // TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability: a program whose nexus has no Random module, a Random
-// module that exports no `Random`, one that exports the draws as plain functions alone, a `Random` missing one member,
-// or a `Random` that is a type alone has no capability to send a draw through, so none of its files is judged.
+// module that exports no `Random`, one that exports the draws as plain functions alone, or a `Random` that is a type
+// alone has no capability to send a draw through, so none of its files is judged.
 func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
@@ -407,7 +401,6 @@ func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheCapability(test *testi
 		{"a Random that exports plain functions alone",
 			"export function randomFraction(): number {\n    return 0;\n}\n" +
 				"export function randomUuid(): string {\n    return '';\n}\n"},
-		{"a Random without one member", randomCapabilityWithoutUuid},
 		{"a Random that is a type alone",
 			"export interface Random {\n    readonly fraction: () => number;\n    readonly uuid: () => string;\n}\n"},
 	}
