@@ -1,12 +1,4 @@
 In a second runtime with `incremental`, the reference drops `preserveConstEnums`, so `source/tools/Consumer.ts` should report the `const enum`.
-open: #4xc7d6v on bare
-shows: cold only: finding TS2748 Consumer.ts:1
-shows: cold only: finding TS2748 Consumer.ts:3
-shows: summary "." phases
-shows: summary "." phasesRun
-shows: summary "." rules
-shows: summary "." typeErrors
-shows: summary "." verdict
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 

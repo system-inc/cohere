@@ -75,7 +75,7 @@ func Under(folder string, project string) string {
 	return filepath.Join(folder, "projects", local)
 }
 
-// Runtime is the cache directory of one runtime's program (#zbed9xx), its own types section and build info, inside
+// Runtime is the cache directory of one runtime's program (#zbed9xx), its own types section, inside
 // projectDirectory, the cache directory of the project that runs it: `<projectDirectory>/runtimes/<name>` for a
 // runtime of the project's own settings, and `<projectDirectory>/runtimes/<name>@<repository>` for one a nested
 // repository's settings name, repository its path from the project's root in slashes, query-escaped.
@@ -90,7 +90,7 @@ func Under(folder string, project string) string {
 // (settings.runtimesOf), and two repositories whose paths do can't both be on it. One case still shares a directory: a
 // project's directory below the root's is `projects/<project>`, so a discovered project at `<project>/runtimes/<name>`
 // names this runtime's. There a types section written for the other program is read as missing, since a runtime's is
-// keyed on its name, its repository and its own tsconfig chain, and build info is named by its tsconfig's path. The
+// keyed on its name, its repository and its own tsconfig chain. The
 // shapes the table holds carry no key, and are taken as each file's bytes allow, as a project's own are.
 func Runtime(projectDirectory string, repository string, name string) string {
 	leaf := name

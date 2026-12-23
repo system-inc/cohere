@@ -27,11 +27,8 @@ type InputRecorder struct {
 	// true: something the run read is an input that must keep its signature.
 	existed map[string]bool
 
-	// written is every path the build wrote, which is an output rather than an input. The types phase
-	// reads its incremental build info at the start and writes it at the end; recorded as an input it
-	// would change on every run, and every following check would miss while the cache looked merely
-	// cold. Dropping it is sound because the incremental path already guarantees identical findings
-	// warm or cold, so its contents cannot change the verdict being cached.
+	// written is every path the build wrote, which is an output rather than an input: recorded as an input it
+	// would change on every run, and every following check would miss while the cache looked merely cold.
 	written map[string]bool
 
 	// depended is every path whose answer depended on more than its existence: a file read, a directory
