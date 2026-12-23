@@ -251,7 +251,7 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 		output := write(test, root)
 		if page(test, root) != importing+inferrable ||
 			!strings.Contains(output, "fixes held on ") ||
-			!strings.Contains(output, "app/page.ts:1:28 warning unresolved-input fixture-package resolves to nothing") {
+			!strings.Contains(output, "app/page.ts:1:28 warn unresolved-input fixture-package resolves to nothing") {
 			test.Errorf(
 				"a writing run with a package missing changed the page to %q, or did not say why:\n%s",
 				page(test, root),

@@ -14,7 +14,7 @@ const Package = "swift_language"
 // the git index samples and the text rules' conformance corpus. What they read of policy is keyed by what it is
 // (swiftTestsReads). A Swift test that reads another path outside its package adds it here, or a change
 // to that path alone replays a pass that never read it.
-var Files = []string{"documentation/contract/fixtures", "internal/gitignore/testdata/index",
+var Files = []string{"documentation/contract/testdata", "internal/gitignore/testdata/index",
 	"internal/text_rules/conformance"}
 
 // Policy is the vocabularies and message catalog the Swift tests hold their compiled-in copies to, its messages under

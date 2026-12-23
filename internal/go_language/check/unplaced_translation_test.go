@@ -10,6 +10,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 )
@@ -86,6 +87,12 @@ func TestATranslationThatIsNotReadAsItsFileIsSaid(test *testing.T) {
 		if withheld != 1 || len(result.Findings) != 0 {
 			test.Errorf("%s: the run found %+v and withheld %d, want the one withheld", each.name, result.Findings,
 				withheld)
+		}
+		// The finding made in the translation is in a file no census holds, which the crash the run records explains.
+		settled := result.Account.Settle(func(string) bool { return false })
+		if settled.Dropped[findings_account.Crashed] != 1 || len(settled.Unaccounted) != 0 {
+			test.Errorf("%s: the account settled as %+v, want the one finding explained by the crash", each.name,
+				settled)
 		}
 		if !errors.Is(encodeError, errorUnstorable) {
 			test.Errorf("%s: storing the package gave %v, want it refused", each.name, encodeError)

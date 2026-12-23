@@ -56,6 +56,10 @@ type contractLanguage struct {
 	// account. A child keeps no cache table of the TypeScript pipeline's, so each says what is true of its own.
 	CacheOffDetail string
 
+	// AccountsForFindings is whether the child's lint record says what became of every finding its rules made
+	// (contractLintRecord.FindingsAccount), so a run of it that linted and gave none falls short.
+	AccountsForFindings bool
+
 	// NamedScratch is the directory in a project's cache directory where the child keeps a scratch of its own whose
 	// files its inputs record may name, empty when it names none there. Swift's names the package pins an Xcode
 	// root's build starts from, which only that scratch holds (RunInputs.pinsRead). See contractInputsUnreplayable.
@@ -186,6 +190,7 @@ func goLanguage(container string) contractLanguage {
 		// (internal/go_language/load), so the sentence says which of the two the flag reaches.
 		CacheOffDetail: "no recorded run was replayed and this one was not recorded, and the go command's " +
 			"build cache, which loading the packages reads and may fill, is go's to keep",
+		AccountsForFindings: true,
 	}
 }
 

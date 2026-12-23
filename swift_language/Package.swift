@@ -129,7 +129,7 @@ let package = Package(
             dependencies: ["CohereSwift"],
             swiftSettings: packageSettings,
             /*
-             The contract fixtures live in documentation/contract/fixtures/, outside this package, so the Go
+             The contract fixtures live in documentation/contract/testdata/, outside this package, so the Go
              renderer's tests read the same files. The tests find them by walking up from their own source path
              rather than copying them in as resources, because a copy is a second agreement that can drift.
              */

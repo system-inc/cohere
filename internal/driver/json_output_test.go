@@ -100,6 +100,7 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*schema.Defs["finding"].Properties["suggestions"].Items.Properties["edits"].Items,
 			contract.Edit{},
 		},
+		"folderFinding": {schema.Defs["folderFinding"], folderFindingRecord{}},
 		"changedFile":   {schema.Defs["changedFile"], changedFileJson{}},
 		"programBuild":  {schema.Defs["programBuild"], programBuildJson{}},
 		"summary":       {summary, summaryJson{}},
@@ -117,6 +118,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 		"summary.gaps.unchecked": {
 			*summary.Properties["gaps"].Properties["unchecked"].Items,
 			uncheckedContractFile{},
+		},
+		"summary.gaps.findingsUnaccounted": {
+			*summary.Properties["gaps"].Properties["findingsUnaccounted"].Items,
+			contract.UnaccountedFindings{},
 		},
 		"summary.gaps.crashes": {*summary.Properties["gaps"].Properties["crashes"].Items, runCrash{}},
 		"summary.swift":        {summary.Properties["swift"], swiftSummary{}},

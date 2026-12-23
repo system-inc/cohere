@@ -67,6 +67,13 @@ adds no line. Under `--json` every finding now has `suggestions`, `[]` for none,
 0-based UTF-8 byte offsets from the file's first byte, the end exclusive. No run applies a suggestion, and the exit
 code, the counts and every line of the text views printed before are as they were (#9b24swe).
 
+`schema/CohereOutput.schema.json` allows every finding `--json` prints, so a program that checks each line against it no
+longer refuses a real run. Two things a program may read were always printed and are described now: a finding about a
+folder's name, or a file's in a `tests` folder, has no `line` or `column`, and one about the whole run, such as a
+formatter that could not start, has an empty `path` and 0 for both. One thing printed changes: an `unresolved-input`
+finding's `severity` is `warn`, as every other warning's is, where it was `warning`, in the text views too.
+`schemaVersion` stays 1 (#zx292bn).
+
 `cohere --fix [--format] --stdin-files` answers many editor saves in one process. Standard input is a header, `CHSTDIN` and
 a version byte, then records of the working directory, the path and the text of one `--stdin-filepath` save, each field
 a length of 8 bytes, big endian, and its bytes, and standard output is the same header and one answer per record, in
@@ -393,6 +400,11 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   `storeSweep`, and the footer notes any path there that no store writes, which it leaves, as in
   `⚠ the findings cache holds 1 path no store writes`. It is neither a gap nor a failure: every finding stands, and the
   exit is unchanged.
+- A Go run accounts for every finding its rules make (#p34jyy2): each is printed, or counted under the reason it isn't,
+  such as an ignore comment, a generated or copied file, or a rule the settings turn off. One that is neither was lost
+  by cohere itself, which twice printed green over real findings, in assembly files and in files that import "C". Now
+  such a run fails and is never replayed, and the footer names the rule and the file, as in
+  `⚠ 1 finding lost: cohere-go/asmdecl in a_arm64.s`. `--json`'s summary carries each as `findingsUnaccounted`.
 
 ### Changed
 

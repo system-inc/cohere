@@ -19,7 +19,7 @@ import (
 // Swift encoder's tests read, so this side cannot drift from them either.
 var (
 	contractDocument = filepath.Join("..", "..", "..", "documentation", "contract", "Contract.md")
-	contractFixtures = filepath.Join("..", "..", "..", "documentation", "contract", "fixtures", "*.jsonl")
+	contractFixtures = filepath.Join("..", "..", "..", "documentation", "contract", "testdata", "*.jsonl")
 )
 
 // kindsNotWritten are the contract's record kinds cohere-go does not write, each with why.
@@ -41,7 +41,7 @@ var additiveFields = map[Kind][]string{
 	KindFix: {"notWritten", "formattingNotChecked"},
 	KindLint: {
 		"withheldBySuppression", "withheldAsGenerated", "withheldAsCopied", "cache", "builds", "offReasons",
-		"childProcessesAfterLoad", "childProcessesAfterLoadNamed",
+		"childProcessesAfterLoad", "childProcessesAfterLoadNamed", "findingsAccount",
 	},
 	KindTypes: {
 		"withheldInDependencyCgo", "withheldDependencyCgoDeclarations", "cgoTranslation", "censusMissed",
@@ -62,6 +62,7 @@ var dictionaryFields = map[string]bool{
 	"withheldBySuppression": true,
 	"withheldAsGenerated":   true,
 	"withheldAsCopied":      true,
+	"dropped":               true,
 }
 
 // shape is a JSON object's field names, each with the shape of its value: nil for a value with no fields,
@@ -342,6 +343,10 @@ func populatedRecords() []Record {
 			WithheldBySuppression: map[string]int{"cohere-go/printf": 1},
 			WithheldAsGenerated:   map[string]int{"cohere-go/x": 2},
 			WithheldAsCopied:      map[string]int{"cohere-go/y": 3},
+			FindingsAccount: &FindingsAccount{
+				Made: 3, Taken: 1, Printed: 1, Dropped: map[string]int{"suppressed": 2},
+				Unaccounted: []UnaccountedFindings{{Rule: "cohere-go/asmdecl", File: "/project/a.s", Count: 1}},
+			},
 			Builds: []BuildRecord{
 				{
 					Target: "darwin/arm64 cgo", Host: true, CompiledFiles: 2, AnalyzedPackages: 1, EntriesKept: 1,
