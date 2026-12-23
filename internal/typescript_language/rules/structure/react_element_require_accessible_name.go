@@ -53,8 +53,8 @@ type AccessibleNameComponent struct {
 }
 
 // structureControls are Structure's components that draw a button or a link, which the rule knows with no settings.
-// Button and AnimatedButton, which hands its tip to Button, take a plain text tip for their name while they hold no
-// children. TipButton draws its tip beside its Button and never hands it over, so its tip names nothing.
+// Its buttons take a plain text tip for their name while they hold no children, Button by nameFromTip, AnimatedButton
+// by handing its tip to Button, and TipButton by calling nameFromTip itself.
 var structureControls = []AccessibleNameComponent{
 	{
 		Module:         "@structure/source/components/buttons/Button",
@@ -68,7 +68,12 @@ var structureControls = []AccessibleNameComponent{
 		NameProperties: []string{"tip"},
 		nameNeedsEmpty: true,
 	},
-	{Module: "@structure/source/components/buttons/TipButton", Export: "TipButton"},
+	{
+		Module:         "@structure/source/components/buttons/TipButton",
+		Export:         "TipButton",
+		NameProperties: []string{"tip"},
+		nameNeedsEmpty: true,
+	},
 	{Module: "@structure/source/components/navigation/Link", Export: "Link"},
 }
 
@@ -159,7 +164,7 @@ func isWrittenName(name string) bool {
 //   - words among its children, at any depth: JSX text, a value typed as a string or a number, or an element with a
 //     name of its own, `alt` among them. What sits inside an `aria-hidden` element isn't said;
 //   - for a listed component, a string in one of its `nameProperties`. An element there names nothing. Structure's
-//     Button and AnimatedButton take their tip only while nothing is written inside them.
+//     buttons take their tip only while nothing is written inside them.
 //
 // A tip around a button describes it and doesn't name it, and is said only while it is open.
 //
