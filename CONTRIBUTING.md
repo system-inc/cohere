@@ -687,7 +687,8 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
    fails. The install on Apple silicon also proves that the package is the
    release's and checks Go and Swift (`check-installed-mac.sh`). It is a job of its own, since GitHub often has no such
    Mac free: when none came, the release carries a note that it isn't checked there yet, and `release-retry.yml` runs
-   that job again until it passes or fails (#tzzyj3b). A run that fails any proof publishes nothing, and the publish refuses a version, a tag
+   that job again until it passes or fails (#tzzyj3b). npm's signing key coming late is a note too, tried again the
+   same way. A run that fails any proof publishes nothing, and the publish refuses a version, a tag
    or an N another release has already taken.
 
 Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next
