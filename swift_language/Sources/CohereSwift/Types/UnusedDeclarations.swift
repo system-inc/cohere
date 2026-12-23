@@ -112,7 +112,7 @@ struct UnusedDeclarations {
     let apiTargets: Set<String>
     /* Those of an Xcode project whose product type is unknown, as `packageRoot|target`, to the type. */
     let unknownProductTypes: [String: String]
-    /* The modules this package owns, vendored packages left out. An Xcode root adds the ones its compiles name (`Pipeline.compiledModules`). */
+    /* The modules this package owns, vendored packages left out. An Xcode root adds the ones its compiles name (`OwnedModules`). */
     var ownedModules: Set<String>
 
     init(stores: [IndexStore], package: PackageModel? = nil) {

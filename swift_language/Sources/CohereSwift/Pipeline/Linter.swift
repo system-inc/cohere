@@ -30,6 +30,11 @@ struct Linter {
          no module, with those symbols: what hinged on them was judged by nobody, so the file is unchecked by that rule.
          */
         var typedUnplaced: [String: [String]] = [:]
+        /* Each typed rule that asked whether a module is ours while a module of ours was unknown, with those modules, unchecked by it the same way. */
+        var typedUnowned: [String: [String]] = [:]
+
+        /* Whether every question the typed rules asked was answered, so what they said is what they would say again. */
+        var typedRulesWereAnswered: Bool { typedUnplaced.isEmpty && typedUnowned.isEmpty }
     }
 
     let configuration: RuleConfiguration
@@ -125,6 +130,7 @@ struct Linter {
                         byTypedRule = [:]
                     }
                     var unplaced: [String: [String]] = [:]
+                    var unowned: [String: [String]] = [:]
                     if typedReplayed[path] == nil, !applying.isEmpty, let found = symbols.symbols[path] {
                         var judged: [String: [FindingRecord]] = [:]
                         /* Each rule with a log of its own, so an unplaced symbol is charged to the rule that asked of it. */
@@ -133,6 +139,9 @@ struct Linter {
                             judged[rule.name] = rule.findings(in: file, symbols: found.watching(log))
                             if !log.recorded.isEmpty {
                                 unplaced[rule.name] = log.recorded
+                            }
+                            if !log.recordedModules.isEmpty {
+                                unowned[rule.name] = log.recordedModules
                             }
                         }
                         byTypedRule = judged
@@ -144,6 +153,7 @@ struct Linter {
                             typedRules: applying,
                             typedFindings: byTypedRule,
                             typedUnplaced: unplaced,
+                            typedUnowned: unowned,
                         ),
                     )
                 }
@@ -210,6 +220,19 @@ struct Linter {
                     file: file.url.path,
                     error:
                         "the demangler placed no module for a declaration a typed rule asked about, so whether it is the standard library's is unknown and nothing that rule would say of it was said (\(rules.joined(separator: "; "))); everything else was judged",
+                )
+            )
+        }
+        /* The same for a module that may be ours: a rule that judges only our declarations said nothing of the ones in it. */
+        for (file, verdict) in zip(files, perFile) where !verdict.typedUnowned.isEmpty {
+            let rules = verdict.typedUnowned.sorted { $0.key < $1.key }.map { rule, modules in
+                "\(rule) asked of \(modules.joined(separator: ", "))"
+            }
+            crashes.append(
+                LintRecord.Crash(
+                    file: file.url.path,
+                    error:
+                        "\(symbols.ownershipUnknown ?? "a module of ours could not be told"), so whether a declaration a typed rule asked about is ours is unknown and nothing that rule would say of it was said (\(rules.joined(separator: "; "))); everything else was judged",
                 )
             )
         }

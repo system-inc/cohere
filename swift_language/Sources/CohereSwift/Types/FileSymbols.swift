@@ -160,15 +160,24 @@ public struct FileSymbols: Sendable {
         var column: Int
     }
 
-    /* The symbols the demangler placed in no module while one typed rule judged a file, each once. */
+    /*
+     What one typed rule asked of a file and nobody could answer, each once: the symbols the demangler placed in no module,
+     and the modules that may be ours or another's.
+     */
     final class UnplacedSymbols: Sendable {
         private let symbols = Mutex<Set<String>>([])
+        private let modules = Mutex<Set<String>>([])
 
         func record(_ symbol: String) {
             symbols.withLock { _ = $0.insert(symbol) }
         }
 
+        func record(module: String) {
+            modules.withLock { _ = $0.insert(module) }
+        }
+
         var recorded: [String] { symbols.withLock { $0.sorted() } }
+        var recordedModules: [String] { modules.withLock { $0.sorted() } }
     }
 
     private let byPosition: [Position: [Occurrence]]
@@ -186,6 +195,8 @@ public struct FileSymbols: Sendable {
      of ours from a dependency's.
      */
     public var ownedModules: Set<String> = []
+    /* Whether `ownedModules` holds every module of ours, false when a target's could not be told (`OwnedModules`). */
+    var ownershipIsKnown = true
 
     public init(_ occurrences: [Occurrence], ownedModules: Set<String> = []) {
         byPosition = Dictionary(grouping: occurrences) { Position(line: $0.line, column: $0.column) }
@@ -200,9 +211,20 @@ public struct FileSymbols: Sendable {
         }
     }
 
-    /* Whether the declaration was written in a module this package owns. */
+    /*
+     Whether the declaration was written in a module this package owns. While a module of ours is unknown, one that is not
+     in `ownedModules` may be it: the answer is no, so the rule says nothing of the declaration, and the module is
+     logged, so the linter reports what hinged on it as unchecked rather than clean.
+     */
     public func isOwned(_ occurrence: Occurrence) -> Bool {
-        occurrence.declaringModule.map(ownedModules.contains) ?? false
+        guard let module = occurrence.declaringModule else { return false }
+        if ownedModules.contains(module) {
+            return true
+        }
+        if !ownershipIsKnown {
+            unplaced?.record(module: module)
+        }
+        return false
     }
 
     /* These symbols, logging into `log` every symbol the demangler cannot place for a rule that asks. */

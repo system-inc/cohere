@@ -121,8 +121,8 @@ struct LintVerdictCache: Sendable {
     func entry(fileKey: String, verdict: Linter.Verdict, typedKey: String?) -> Entry? {
         guard Self.isKeepable(verdict.fileRules) else { return nil }
         var typed: Typed?
-        /* A typed verdict that hinged on a symbol the demangler placed nowhere judged that part by nobody (#awb2ykk), so it is asked again. */
-        if let typedKey, let found = verdict.typedFindings, Self.isKeepable(found), verdict.typedUnplaced.isEmpty {
+        /* A typed verdict that hinged on a symbol the demangler placed nowhere (#awb2ykk), or on a module that may be ours, judged that part by nobody, so it is asked again. */
+        if let typedKey, let found = verdict.typedFindings, Self.isKeepable(found), verdict.typedRulesWereAnswered {
             typed = Typed(key: typedKey, findings: found.filter { !$0.value.isEmpty })
         }
         return Entry(

@@ -820,9 +820,17 @@ public struct Pipeline {
                 layouts: Self.symbolLayouts(package: package, scratch: runScratch(for: root)),
                 runner: runner,
             )
-            symbolProvider.ownedModules = Self.ownedModules(of: package)
-                .union(Self.compiledModules(of: package, fileSet: fileSet, layouts: symbolProvider.layouts))
-                .union(fileSet.scripts.map(\.targetName))
+            /* Opened once, for the modules of ours the index names and for the names it gives. */
+            let stores = SymbolProvider.openStores(layouts: symbolProvider.layouts, runner: runner)
+            symbolProvider.stores = stores
+            let owned = OwnedModules.read(
+                package: package,
+                fileSet: fileSet,
+                layouts: symbolProvider.layouts,
+                stores: stores,
+            )
+            symbolProvider.ownedModules = owned.names
+            symbolProvider.ownershipUnknown = owned.unknown
             return TypedLintContext(
                 typedRules: typedRules,
                 typedCandidates: parsed.files.filter { !(typedRules[$0.url.path] ?? []).isEmpty },
@@ -1202,14 +1210,14 @@ public struct Pipeline {
         )
         let declarationsStart = Date()
         var unusedDeclarations = UnusedDeclarations(stores: stores, package: package)
-        unusedDeclarations.ownedModules.formUnion(
-            Self.compiledModules(
-                of: package,
+        unusedDeclarations.ownedModules =
+            OwnedModules.read(
+                package: package,
                 fileSet: fileSet,
                 layouts: Self.symbolLayouts(package: package, scratch: runScratch(for: root)),
+                stores: stores,
             )
-        )
-        unusedDeclarations.ownedModules.formUnion(fileSet.scripts.map(\.targetName))
+            .names
         let declarations = unusedDeclarations.run(files: files)
         try writeReport(
             rule: UnusedDeclarations.ruleName,
@@ -1378,23 +1386,6 @@ public struct Pipeline {
                 String(target.name.map { $0.isLetter || $0.isNumber || $0 == "_" ? $0 : "_" })
             }
         )
-    }
-
-    /*
-     At an Xcode root, the modules the build compiled our files into, which `ownedModules(of:)` cannot name: a
-     target's module is named for its product, not the target (CapturePhone's is `Capture`), and these are the
-     names the index records declarations under. Empty for a package, whose modules are its targets' names.
-     */
-    static func compiledModules(of package: PackageModel, fileSet: FileSet, layouts: [BuildLayout]) -> Set<String> {
-        guard package.projectKind != .swiftPackage else { return [] }
-        let ownedFiles = fileSet.owned.map(\.url)
-        var modules: Set<String> = []
-        for layout in layouts {
-            if let table = try? CompileCommands.read(layout: layout) {
-                modules.formUnion(table.modules(compiling: ownedFiles))
-            }
-        }
-        return modules
     }
 
     /*

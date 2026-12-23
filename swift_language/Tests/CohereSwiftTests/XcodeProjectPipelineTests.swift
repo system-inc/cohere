@@ -756,6 +756,53 @@ struct XcodeProjectPipelineTests {
         #expect(edited.unavailable.isEmpty)
     }
 
+    /* Line 9's `default` answers for every case of an enum the project declares. */
+    static let ownedEnumSource = """
+        enum Mode {
+            case idle, running, done
+        }
+
+        struct Counter {
+            func describe(_ mode: Mode) -> String {
+                switch mode {
+                    case .running: "running".lowercased()
+                    default: "resting".lowercased()
+                }
+            }
+        }
+
+        """
+
+    /*
+     #esapaab: a target whose product has another name than the target compiles into the product's module, and an enum
+     of that module is ours. The second run reads the same build as Xcode 26.6 leaves it, with no
+     `prior-build-descriptions.txt`, where the run found nothing and said it was complete.
+     */
+    @Test func anEnumOfATargetNamedForItsProductIsOursWithNoListOfDescriptions() async throws {
+        try Self.requireXcodegen()
+        let fixture = try Self.fixture(
+            counter: Self.ownedEnumSource,
+            specification: Self.specification + "        PRODUCT_NAME: Capture\n",
+        )
+        defer { TemporaryFolder.remove(fixture.repository) }
+        let expected = ["cohere-swift/correctness-no-default-for-owned-enum:9"]
+
+        let built = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
+        #expect(built.findings == expected, "\(built.records)")
+        #expect(built.complete == true)
+
+        let list = CompileCommands.buildData(
+            derivedData: XcodeTypesPhase.derivedData(scratchPath: Pipeline.scratchPath(for: fixture.root))
+        ).appendingPathComponent("prior-build-descriptions.txt")
+        if FileManager.default.fileExists(atPath: list.path) {
+            try FileManager.default.removeItem(at: list)
+        }
+        let withoutList = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
+        #expect(withoutList.typesBuild.contains("no input changed"), "\(withoutList.typesBuild)")
+        #expect(withoutList.findings == expected, "\(withoutList.records)")
+        #expect(withoutList.complete == true)
+    }
+
     /* `--unused` at an Xcode root reads the xcodebuild's index: the import nothing uses and the private function nothing calls. */
     @Test func theUnusedReportFindsAnUnusedImportAndAPrivateDeclarationAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()

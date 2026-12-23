@@ -65,7 +65,7 @@ struct SourcekitdTests {
         /* False once a task that came after the blocking ones found a thread. */
         var allBlocked: Bool { oneMoreRan.withLock { !$0 } }
 
-        /* Starts the tasks, and waits at most two seconds for each to take a thread: the ones that don't are in line. */
+        /* Starts the tasks, and waits at most two seconds for each to take a thread: the rest are in line. */
         func block() {
             for _ in 0..<count {
                 Task.detached(priority: .medium) { [self] in holdThread() }
@@ -112,7 +112,7 @@ struct SourcekitdTests {
             defer { ended.signal() }
             return try session.diagnostics(file: file, arguments: arguments)
         }
-        /* Two minutes, since other tests' questions may be in line first: a bound for a session that is stuck, not slow. */
+        /* Two minutes, since other tests' questions may be in line first: it bounds a stuck session, not a slow one. */
         let answeredInTime = ended.wait(timeout: .now() + .seconds(120)) == .success
         let allBlocked = threads.allBlocked
         /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
