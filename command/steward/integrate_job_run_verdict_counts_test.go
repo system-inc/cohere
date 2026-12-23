@@ -175,7 +175,8 @@ func TestTheVerdictsLineSaysWhatTheSnapshotHeld(test *testing.T) {
 	}{
 		{name: "results", note: "1824\n", noted: true, want: "the snapshot held 1824 results"},
 		{name: "none", note: "0", noted: true, want: "the snapshot was empty"},
-		{name: "a snapshot that didn't open", note: "unread", noted: true, want: unread + `.loom-snapshot holds "unread"`},
+		{name: "a snapshot that didn't open", note: "unread", noted: true,
+			want: unread + `.loom-snapshot holds "unread"`},
 		{name: "a note being written", noted: true, want: unread + `.loom-snapshot holds ""`},
 		{name: "less than none", note: "-3", noted: true, want: unread + `.loom-snapshot holds "-3"`},
 		{name: "no note", want: unread + "open "},
