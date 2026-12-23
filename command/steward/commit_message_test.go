@@ -143,7 +143,8 @@ func TestAHeadCutFromAMergeThatJumpedTheQueueBringsItsOwnCommitsAlone(test *test
 		test.Helper()
 		when := strconv.Itoa(second+after) + " +0000"
 		dating := *fixture
-		dating.environment = append(slices.Clip(fixture.environment), "GIT_AUTHOR_DATE="+when, "GIT_COMMITTER_DATE="+when)
+		dating.environment = append(slices.Clip(fixture.environment), "GIT_AUTHOR_DATE="+when,
+			"GIT_COMMITTER_DATE="+when)
 		dating.git(repository, arguments...)
 	}
 	commit := func(after int, subject string) {
@@ -169,7 +170,8 @@ func TestAHeadCutFromAMergeThatJumpedTheQueueBringsItsOwnCommitsAlone(test *test
 
 	if walked := fixture.git(repository, "-c", "core.commitGraph=false", "log", "--topo-order", "--format=%s",
 		"trunk..cut"); strings.Count(walked, "\n") != 3 {
-		test.Fatalf("a walk by date lists\n%s\nand not the jumped merge and its branch too, so this proves nothing", walked)
+		test.Fatalf("a walk by date lists\n%s\nand not the jumped merge and its branch too, so this proves nothing",
+			walked)
 	}
 	want := []string{"base: first of its own", "base: second of its own"}
 	commits, commitsError := branchCommits(repository, "trunk", "cut")
