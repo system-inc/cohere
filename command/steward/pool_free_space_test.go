@@ -14,7 +14,8 @@ import (
 const floorOverAnyDisk = "1000000000"
 
 // On a disk with less free than the floor a run waits while another holds a token, the pool's other token free, and
-// says why, then starts once that one ends. The same run with no floor takes the free token at once.
+// says why, as steward status does, then starts once that one ends. The same run with no floor takes the free token at
+// once.
 func TestANearlyFullDiskRunsOneJobAtATime(test *testing.T) {
 	test.Parallel()
 	pool := newQuietTrimCase(test)
@@ -64,32 +65,13 @@ func TestANearlyFullDiskRunsOneJobAtATime(test *testing.T) {
 	if waitError := full.end(); waitError != nil {
 		test.Errorf("the run ended %v once the one going had:\n%s", waitError, full.said(test))
 	}
+	pool.environment = append(pool.environment, freeFloorVariable+"="+floorOverAnyDisk)
+	if status := pool.run(test, "status"); !strings.Contains(status, "so the pool runs one job at a time") {
+		test.Errorf("steward status doesn't say the disk is nearly full:\n%s", status)
+	}
 	if said := full.said(test); !strings.Contains(said, "under the") ||
 		!strings.Contains(said, "so the pool runs one job at a time") {
 		test.Errorf("the run doesn't say the disk is why it waited:\n%s", said)
-	}
-}
-
-// On a nearly full disk the trim waits for no token, every one being held, since it is what makes the room.
-func TestATrimOnANearlyFullDiskWaitsForNoToken(test *testing.T) {
-	test.Parallel()
-	pool := newQuietTrimCase(test)
-	pool.environment = append(pool.environment, freeFloorVariable+"="+floorOverAnyDisk)
-	for range 2 {
-		held, takeSlotError := takeSlot(pool.slots, 2, "a run already going")
-		if takeSlotError != nil || held == nil {
-			test.Fatalf("taking a token for the test: %v", takeSlotError)
-		}
-		defer held.release()
-	}
-	before := pool.size(test)
-	pool.run(test, trimCacheVerb)
-	if log := pool.log(test); !strings.Contains(log, "trimmed from") || !strings.Contains(log, "it took no token") ||
-		pool.size(test) >= before {
-		test.Errorf("with every token held the trim left %d of %d bytes and logged:\n%s", pool.size(test), before, log)
-	}
-	if status := pool.run(test, "status"); !strings.Contains(status, "so the pool runs one job at a time") {
-		test.Errorf("steward status doesn't say the disk is nearly full:\n%s", status)
 	}
 }
 

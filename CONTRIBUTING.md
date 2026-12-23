@@ -242,14 +242,24 @@ remove; worktrees made before it marked them don't count, and a move of one that
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
-cache in the background, and when it is over the cap it takes one token, trims the least recently
-used entries to three quarters of the cap, sparing any used in the last two hours, and gives the token back.
-`steward status` shows the last look. Go alone keeps entries for five days, and our machines refilled 200 GB in two and
+cache in the background, and when it is over the cap it trims the least recently used entries to three
+quarters of the cap, sparing any used in the last two hours. It waits for no token, since a full pool is what fills the
+cache, and runs on one core at the pool's niceness (#ay04sty). `steward status` shows the last look, or which trim
+holds the lock and since when. Go alone keeps entries for five days, and our machines refilled 200 GB in two and
 a half hours.
 
+A go command that is killed or passes a deadline leaves its work folder, `go-build` and digits, in the temporary
+folder, and 80 of them held 13.6 GB on 2026-12-22. So the same background process first sweeps the dead ones
+(`command/steward/go_work_sweep.go`, #7gxem33). A folder goes when every running `go` started after it was made, or
+when nothing in its top two levels was touched for six hours, and never while a process runs from it or stands in it.
+Whatever can't be read leaves the folder standing. A quiet window holds the sweep off, and a Loom job never sweeps.
+Each sweep adds a line to `go-work-sweep.log` beside the pool's tokens, and `steward status` prints the last one: how
+many folders went, how many gigabytes, and how many were left and why. Don't set `GOTMPDIR` for a run instead: Go keys
+a test's cached result on it, so a new path each run reruns nearly every test.
+
 While the disk has less than 50 GB free, or what `COHERE_DEV_FREE_FLOOR_GB` names, the pool runs one job at a time and
-says so, and the trim waits for no token (#7gxem33). Start steward as plain `go run ./command/steward`: a `GOFLAGS` set
-in front of it replaces the machine's `-trimpath`, and the checkout then keeps a 0.9 GB copy of its own in the cache.
+says so (#7gxem33). Start steward as plain `go run ./command/steward`: a `GOFLAGS` set in front of it replaces the
+machine's `-trimpath`, and the checkout then keeps a 0.9 GB copy of its own in the cache.
 
 A gate run on the Mac never passes `-count=1`, and the wrapper refuses one for the whole module. Go's test cache
 skips every package whose inputs did not change, and after a one-file change `-count=1` cost 81% more
@@ -479,24 +489,22 @@ member's test run compiles the packages the launcher's next build needs, and a p
 stored them twice: it had reached 40 GB beside the default cache's 81 GB. The launcher still builds
 with cgo off, which compiles only the few packages that use cgo differently, measured at 46 MB.
 
-**Go does not bound the cache, so steward does.** Go trims by age alone, five days
-unused, and developing cohere filled the default cache far faster: on 2026-10-03 it regrew 223 GB in
-nine hours and filled the disk (#3sgjy0h), most of it `TestEveryReleaseTargetCompiles` building cohere
-for six platforms on every `go test ./...`, until `3dc6e70` made it type-check them instead.
-`steward` holds the cache at a 64 GB cap (`command/steward/cache.go`): when a token's run ends,
-at most every ten minutes for the machine, it measures the cache in the background, and when it is over
-the cap it holds every token of the pool and trims the least recently used entries down to a 48 GB
-target. The layout and the delete live in the `modules/go_cache` module, which Loom shares. What each look did
-is logged to `gocache-trim.log` beside the pool's tokens.
+**Go does not bound the cache, so steward does.** Go trims by age alone, five days unused, and developing cohere
+filled the default cache far faster: on 2026-10-03 it regrew 223 GB in nine hours and filled the disk (#3sgjy0h), most
+of it `TestEveryReleaseTargetCompiles` building cohere for six platforms on every `go test ./...`, until `3dc6e70`
+made it type-check them instead. `steward` holds the cache at a 64 GB cap (`command/steward/cache.go`): when a token's
+run ends, at most every ten minutes for the machine, it measures the cache in the background, and when it is over the
+cap it trims the least recently used entries down to a 48 GB target, taking no token of the pool. The layout and the
+delete live in the `modules/go_cache` module, which Loom shares. What each look did is logged to `gocache-trim.log`
+beside the pool's tokens.
 
-**No trim removes an entry used in the last two hours**, so a burst can stand above the cap by what it
-used inside that window. Go marks an entry used at most once an hour, so an entry a build looked up a
-moment ago can carry a time almost an hour old; `go_cache` refuses any spare under that hour plus an
-hour of margin. Holding the pool keeps out only the builds that go through it, and removing an entry a
-build outside it still reads fails that build with `could not import ... no such file`, which reads as
-a compile error. A gate that trimmed young entries to hold a burst under the cap did exactly that. About
-28 GB of the cache is used each hour under our load, so the cap sits above the two hours' worth
-the trim can never take.
+**No trim removes an entry used in the last two hours**, so a burst can stand above the cap by what it used inside
+that window. Go marks an entry used at most once an hour, so an entry a build looked up a moment ago can carry a time
+almost an hour old; `go_cache` refuses any spare under that hour plus an hour of margin. The trim keeps no build out
+while it runs, and removing an entry a build still reads fails that build with `could not import ... no such file`,
+which reads as a compile error. A gate that trimmed young entries to hold a burst under the cap did exactly that.
+About 28 GB of the cache is used each hour under our load, so the cap sits above the two hours' worth the trim can
+never take.
 
 **A missing binary is a loud error, never a fallback.** With no Go toolchain the dispatcher runs the
 binary shipped for the platform, and if there is none it exits non-zero naming the platform and

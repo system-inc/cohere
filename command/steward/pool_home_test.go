@@ -166,7 +166,7 @@ func TestAPoolCanBeMadeOnlyUnderAHomeThatCanBeWritten(test *testing.T) {
 func TestATrimRefusesACacheItsPoolDoesNotGuard(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
+		test.Skip("the trim runs under a Unix lock")
 	}
 	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
