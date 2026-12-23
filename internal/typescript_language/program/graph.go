@@ -974,7 +974,11 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						classes,
 						graph.programFingerprints(selection, programFingerprints),
 					)
-					keys.keptParts, keys.keepsParts = graph.keptParts.ofRules(selection, classes.derivedRules)
+					keys.keptParts, keys.keepsParts = graph.keptParts.ofRules(
+						selection,
+						classes.derivedRules,
+						keys.derivedFingerprints,
+					)
 					keys.ask = func(ruleName string, answer func(ruleContext rule.Context)) bool {
 						subject := classes.derivedRules[slices.Index(classes.derived, ruleName)]
 						return dispatcher.askBeforeWalk(sourceFile, subject, resolution, answer) != nil
@@ -1141,6 +1145,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// A rule that crashed lost its verdict on this file and the rest of the file stands. The file
 				// is not recorded in the findings cache, so the next run walks it again and names the crash
 				// again rather than replaying a verdict with a hole in it.
+				if recording && len(ruleCrashes) == 0 {
+					ruleCrashes = takeQuestions(keys.keptParts, sourceFile.FileName().AsString())
+				}
 				localRuleCrashes = append(localRuleCrashes, ruleCrashes...)
 				if len(ruleCrashes) > 0 {
 					recording = false

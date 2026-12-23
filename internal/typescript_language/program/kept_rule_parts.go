@@ -37,11 +37,14 @@ type keptRuleParts struct {
 
 	mutex sync.Mutex
 
-	// read is each part this run kept, and isRefused whether it read one it couldn't keep.
-	read       map[string][]byte
-	isRefused  bool
-	outside    []byte
-	hasOutside bool
+	// read is each part this run kept, unkeepable those of them the next may not have, since they name the root, and
+	// isRefused whether it read one it couldn't keep.
+	read                map[string][]byte
+	unkeepable          map[string]bool
+	isRefused           bool
+	outside             []byte
+	hasOutside          bool
+	isOutsideUnkeepable bool
 
 	// asked is each judged file's questions, and those of a file AnswerKept answered for. answered is the digest of
 	// each file's answers, whether it was judged or replayed.
@@ -51,8 +54,11 @@ type keptRuleParts struct {
 	// questions is what each file being judged will say it asked (rule.KeptParts.WhenJudged).
 	questions map[string]func() ([]byte, [sha256.Size]byte)
 
-	joinOnce sync.Once
-	index    rule.KeptIndex
+	// index is what the rule joined, and joinPanic what join panicked with, raised again for every file that asks, so
+	// each is named beside the crash rather than judged by an index that isn't there.
+	joinOnce  sync.Once
+	index     rule.KeptIndex
+	joinPanic any
 
 	// recorded is record's answer, made once the walks are done, for the findings and the parts alike.
 	recorded func() keptRecord
@@ -90,12 +96,14 @@ func (parts *keptRuleParts) partOf(name string) ([]byte, bool) {
 func (parts *keptRuleParts) Keep(file *ast.SourceFile, part []byte) {
 	name := file.FileName().AsString()
 	_, hasKey := parts.walk.keys[name]
+	// Asked once, here: a part read back was asked by the run that kept it.
+	isUnkeepable := !hasKey || namesRoot(string(part), parts.walk.reuse.anchor)
 	parts.mutex.Lock()
 	defer parts.mutex.Unlock()
 	// Kept for this run's index whatever it holds, and for the next only where nothing says it can't be.
 	parts.read[name] = part
-	if !hasKey || namesRoot(string(part), parts.walk.reuse.anchor) {
-		parts.isRefused = true
+	if isUnkeepable {
+		parts.unkeepable[name], parts.isRefused = true, true
 	}
 }
 
@@ -123,7 +131,7 @@ func (parts *keptRuleParts) KeepOutside(part []byte) {
 	defer parts.mutex.Unlock()
 	parts.outside, parts.hasOutside = part, true
 	if namesRoot(string(part), parts.walk.reuse.anchor) {
-		parts.isRefused = true
+		parts.isOutsideUnkeepable, parts.isRefused = true, true
 	}
 }
 
@@ -134,7 +142,14 @@ func (parts *keptRuleParts) WhenJudged(file *ast.SourceFile, questions func() ([
 }
 
 func (parts *keptRuleParts) Index(join func() rule.KeptIndex) rule.KeptIndex {
-	parts.joinOnce.Do(func() { parts.index = join() })
+	parts.joinOnce.Do(func() {
+		defer func() { parts.joinPanic = recover() }()
+		parts.index = join()
+	})
+	if parts.joinPanic != nil {
+		// Invariant: this is the rule's own panic, and every caller is a rule the walk contains (ruleContainment).
+		panic(parts.joinPanic)
+	}
 	return parts.index
 }
 
@@ -199,15 +214,27 @@ func (parts *keptRuleParts) holds(
 	return true
 }
 
+// takeQuestions has each rule of kept give the questions it asked of the file called name, which was judged just now,
+// and is the crash of each that panicked there. Its verdict on the file is lost as if it had panicked judging it.
+func takeQuestions(kept map[string]*keptRuleParts, name string) []RuleCrash {
+	var crashes []RuleCrash
+	for _, ruleName := range slices.Sorted(maps.Keys(kept)) {
+		containment := ruleContainment{ruleName: ruleName, fileName: name}
+		func() {
+			defer containment.recoverPanic()
+			kept[ruleName].judged(name)
+		}()
+		if containment.crash != nil {
+			crashes = append(crashes, *containment.crash)
+		}
+	}
+	return crashes
+}
+
 // answersOf is what the file called name was answered this walk by each rule of kept, for its findings entry.
-//
-// isJudged says the file was judged just now, so each rule that ran on it gives its questions first.
-func answersOf(kept map[string]*keptRuleParts, name string, isJudged bool) []LintCacheAnswer {
+func answersOf(kept map[string]*keptRuleParts, name string) []LintCacheAnswer {
 	var answers []LintCacheAnswer
 	for _, ruleName := range slices.Sorted(maps.Keys(kept)) {
-		if isJudged {
-			kept[ruleName].judged(name)
-		}
 		if digest := kept[ruleName].digestOf(name); digest != [sha256.Size]byte{} {
 			answers = append(answers, LintCacheAnswer{Rule: ruleName, Digest: digest})
 		}
@@ -260,13 +287,13 @@ func (parts *keptRuleParts) record() keptRecord {
 	for _, sourceFile := range parts.walk.files {
 		name := sourceFile.FileName().AsString()
 		part, isKept := parts.partOf(name)
-		if key, hasKey := parts.walk.keys[name]; isKept && hasKey && !namesRoot(string(part), parts.walk.reuse.anchor) {
+		if key, hasKey := parts.walk.keys[name]; isKept && hasKey && !parts.unkeepable[name] {
 			section.Files[name] = KeptPart{Key: key, Part: part}
 		} else {
 			isWhole = false
 		}
 	}
-	if part, isKept := parts.Outside(); isKept && !namesRoot(string(part), parts.walk.reuse.anchor) {
+	if part, isKept := parts.Outside(); isKept && !parts.isOutsideUnkeepable {
 		section.Outside = KeptPart{Key: parts.walk.outside, Part: part}
 	} else {
 		isWhole = false

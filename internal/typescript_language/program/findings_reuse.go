@@ -119,25 +119,37 @@ func (reuse *FindingsReuse) previousParts(name string, key [sha256.Size]byte) Ke
 // RecordedParts is what this run leaves of rules' parts for the next, nil when nothing on disk need change. Called once
 // the walks are done.
 //
-// A rule that didn't run this time has what it kept carried over, each part under its own key still.
+// A rule that didn't run this time has what it kept carried over, each part under its own key still, and so has one
+// value of a rule's options when another's parts changed.
 func (reuse *FindingsReuse) RecordedParts() *KeptPartsSection {
 	if reuse == nil || reuse.parts == nil {
 		return nil
 	}
 	recorded := &KeptPartsSection{}
-	isRecorded := map[string]bool{}
+	isChanged := false
 	for _, name := range slices.Sorted(maps.Keys(reuse.parts.rules)) {
-		if record := reuse.parts.rules[name].recorded(); record.isChanged {
-			recorded.Rules = append(recorded.Rules, record.parts)
-			isRecorded[name] = true
+		for _, kept := range reuse.parts.rules[name] {
+			isChanged = isChanged || kept.recorded().isChanged
 		}
 	}
-	if len(recorded.Rules) == 0 {
+	if !isChanged {
 		return nil
+	}
+	// What the last run kept is in hand here: a walk with a change ends by reading it (walkKeptParts.settle).
+	for _, name := range slices.Sorted(maps.Keys(reuse.parts.rules)) {
+		for _, kept := range reuse.parts.rules[name] {
+			record := kept.recorded()
+			if !record.isChanged {
+				record.parts = kept.previous()
+			}
+			if record.parts.Rule != "" {
+				recorded.Rules = append(recorded.Rules, record.parts)
+			}
+		}
 	}
 	if previous := reuse.loadParts(); previous != nil {
 		for _, kept := range previous.Rules {
-			if !isRecorded[kept.Rule] {
+			if len(reuse.parts.rules[kept.Rule]) == 0 {
 				recorded.Rules = append(recorded.Rules, kept)
 			}
 		}
@@ -147,17 +159,19 @@ func (reuse *FindingsReuse) RecordedParts() *KeptPartsSection {
 
 // partsKeys is LintCache.PartsKeys for this run: the rules whose every entry was decided with every part in hand. None
 // when more than one graph was walked.
-func (reuse *FindingsReuse) partsKeys() map[string][sha256.Size]byte {
+func (reuse *FindingsReuse) partsKeys() map[string][][sha256.Size]byte {
 	if reuse.parts == nil || reuse.walkedGraphs > 1 {
 		return nil
 	}
-	var keys map[string][sha256.Size]byte
-	for name, kept := range reuse.parts.rules {
-		if kept.recorded().isWhole {
-			if keys == nil {
-				keys = map[string][sha256.Size]byte{}
+	var keys map[string][][sha256.Size]byte
+	for name, values := range reuse.parts.rules {
+		for _, kept := range values {
+			if kept.recorded().isWhole {
+				if keys == nil {
+					keys = map[string][][sha256.Size]byte{}
+				}
+				keys[name] = append(keys[name], kept.every)
 			}
-			keys[name] = kept.every
 		}
 	}
 	return keys
@@ -386,7 +400,7 @@ func (reuse *FindingsReuse) lookup(
 	// Kept as it is in case the file's rules run again and leave nothing to record (refreshClasses), but for the
 	// answers that don't hold: under PartsKeys an entry's answers are all this run's, and these aren't.
 	kept := entry
-	kept.Answers = answersOf(keys.keptParts, path, false)
+	kept.Answers = answersOf(keys.keptParts, path)
 	reuse.keep(kept)
 	return entry, hits
 }
@@ -621,7 +635,7 @@ func recordableEntry(
 		DesignRules:         keys.design,
 		DerivedRules:        keys.derived,
 		DerivedFingerprints: keys.derivedFingerprints,
-		Answers:             answersOf(keys.keptParts, sourceFile.FileName().AsString(), true),
+		Answers:             answersOf(keys.keptParts, sourceFile.FileName().AsString()),
 		VisitedNodes:        visited,
 		Notes:               notesOf(fileNotes, isCacheable),
 		Directives:          silenced.directives,
@@ -724,7 +738,7 @@ func refreshClasses(
 		DesignRules:         keys.design,
 		DerivedRules:        keys.derived,
 		DerivedFingerprints: keys.derivedFingerprints,
-		Answers:             answersOf(keys.keptParts, old.Path, true),
+		Answers:             answersOf(keys.keptParts, old.Path),
 		VisitedNodes:        old.VisitedNodes,
 		Notes:               mergeNotes(notesOf(old.Notes, kept), notesOf(fileNotes, ran)),
 		Directives:          old.Directives,

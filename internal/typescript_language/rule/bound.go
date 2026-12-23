@@ -26,6 +26,8 @@ type Bound struct {
 type boundOptions interface {
 	// equals is whether other is a Given of the same options type holding an equal value.
 	equals(other boundOptions) bool
+	// text spells the options' type and value (Bound.OptionsText).
+	text() string
 }
 
 // HasOptionsOf is whether bound and other are one rule under options that decoded to equal values, so that everything
@@ -33,6 +35,17 @@ type boundOptions interface {
 // options holding a function, and a Bound that Bind did not make.
 func (bound Bound) HasOptionsOf(other Bound) bool {
 	return bound.Name == other.Name && bound.options != nil && bound.options.equals(other.options)
+}
+
+// OptionsText spells the options bound was made with, as they decoded: everything a rule reads of its settings,
+// whatever a decoder made it from. Two with one text hold equal values. Options that hold a pointer, which a
+// fingerprinted rule's never do, are spelled by its address, so no other run's text is equal. Empty for a Bound that
+// Bind did not make.
+func (bound Bound) OptionsText() string {
+	if bound.options == nil {
+		return ""
+	}
+	return bound.options.text()
 }
 
 // Bind is the rule with its options decided: Run and ProgramFingerprint closed over options, so the walk hands
