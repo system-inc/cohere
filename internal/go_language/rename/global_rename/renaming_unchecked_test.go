@@ -576,8 +576,10 @@ func TestAssemblyIsReadAsTheAssemblerReadsIt(test *testing.T) {
 			test.Errorf("%s: srcName named %t, unclosed %t", name, file.names["srcName"], file.isUnclosed)
 		}
 	}
+	// What was read before the comment, and a header after it that reads whole, settle nothing.
 	loaded := newFixture(test, uncheckedFixture("var srcName = 1\n\nvar _ = srcName\n", map[string]string{
-		"internal/a/a_s390x.s": "/* never closed\n",
+		"internal/a/a_s390x.s": "#include \"whole.h\"\nMOVD other, R1\n/* never closed\n",
+		"internal/a/whole.h":   "#define SIZE 8\n",
 	})).load(test)
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})

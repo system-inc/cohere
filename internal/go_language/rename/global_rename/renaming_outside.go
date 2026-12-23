@@ -111,6 +111,8 @@ func skippedFolders(root string) func(folder string) bool {
 }
 
 // scanOutside reads what the files the load does not type-check can name.
+//
+// Not seen: a Go file under node_modules, a `.syso` object, and a linkname in a dependency that names one of ours.
 func (renaming *renaming) scanOutside() *outsideFiles {
 	outside := newOutsideFiles()
 	loaded, ignored := map[string]bool{}, map[string]bool{}
