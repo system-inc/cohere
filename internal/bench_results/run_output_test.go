@@ -120,6 +120,10 @@ func TestRunOutputRefusesEachGapThatChecksLess(test *testing.T) {
 		"rules with nothing to do": {line: summary("", `,"rulesSkippingEverything":4`)},
 		"a modified build":         {line: summary("", `,"modifiedBuild":true`)},
 		"nested files unchecked":   {line: summary("", `,"nestedUnchecked":2`)},
+		"a file not judged, with a finding": {
+			line:    summary(`,"findings":1`, `,"notJudged":[{"file":"a.swift","reason":"none","language":"Swift"}]`),
+			refused: true,
+		},
 		"Swift no target compiles": {
 			line: summary("", `,"unchecked":[{"file":"a.swift","reason":"none","language":"Swift"}]`),
 		},

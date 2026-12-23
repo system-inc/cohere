@@ -43,6 +43,10 @@ type runSummary struct {
 		Held                 *struct {
 			Files int `json:"files"`
 		} `json:"held"`
+		// NotJudged is the files a Swift run's typed rules did not judge (#qbwphz7), of which only the count is read.
+		NotJudged []struct {
+			File string `json:"file"`
+		} `json:"notJudged"`
 	} `json:"gaps"`
 }
 
@@ -75,6 +79,8 @@ func (summary runSummary) checkedLess() string {
 		return fmt.Sprintf("its run has no record of %s", strings.Join(gaps.PhasesNotRun, ", "))
 	case gaps.CrashedFiles > 0 || gaps.RuleCrashes > 0:
 		return fmt.Sprintf("%d files and %d rules crashed", gaps.CrashedFiles, gaps.RuleCrashes)
+	case len(gaps.NotJudged) > 0:
+		return fmt.Sprintf("its typed rules did not judge %d files", len(gaps.NotJudged))
 	case gaps.NothingToCheck:
 		return "it had no files to check"
 	case gaps.Unread != "":
