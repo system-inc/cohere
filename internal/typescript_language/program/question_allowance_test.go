@@ -30,6 +30,10 @@ func allowanceProject(test *testing.T) *program.Graph {
 		"deep.d.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
 			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
 			"type Limit = 5000;\nexport type TooDeep = Deep<Limit>;\n",
+		// Upstream's own case of two types too costly to compare, relationComplexityError.ts.
+		"compared.d.ts": "type Digits = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7';\n" +
+			"type Codes = `${Digits}${Digits}${Digits}${Digits}` | undefined;\n" +
+			"export type Source = Codes & ({ a: string } | { b: number });\nexport type Target = Codes | null;\n",
 		"grown.ts": "export type Grown<Size extends number, Of, Held extends unknown[] = []> = " +
 			"Held['length'] extends Size ? Held : " +
 			"Grown<Size, Of, [...{ [Index in keyof Held]: Held[Index] }, Of]>;\n" +
@@ -293,28 +297,39 @@ func TestASharedReadWhoseTypesRunOutEndsEachRuleThatWaits(test *testing.T) {
 // one that has the checker start its count again.
 func TestARuleEndsHoweverTheCheckerGaveUp(test *testing.T) {
 	test.Parallel()
-	everyCostlyType := func(ruleContext rule.Context, _ *ast.SourceFile) {
+	everyCostlyType := func(ruleContext rule.Context, _ *program.Graph) {
 		for _, node := range costlyTypes(ruleContext.SourceFile) {
 			isAny(ruleContext.TypeChecker, node)
 		}
 	}
-	oneDeepType := func(ruleContext rule.Context, deep *ast.SourceFile) {
-		statements := deep.Statements.Nodes
+	oneDeepType := func(ruleContext rule.Context, graph *program.Graph) {
+		statements := allowanceFile(test, graph, "deep.d.ts").Statements.Nodes
 		isAny(ruleContext.TypeChecker, statements[len(statements)-1].AsTypeAliasDeclaration().Type)
 	}
+	oneComparison := func(ruleContext rule.Context, graph *program.Graph) {
+		statements := allowanceFile(test, graph, "compared.d.ts").Statements.Nodes
+		typeOf := func(statement *ast.Node) *checker.Type {
+			return checker.CheckerGetTypeFromTypeNode(ruleContext.TypeChecker, statement.AsTypeAliasDeclaration().Type)
+		}
+		ruleContext.TypeChecker.IsTypeAssignableTo(
+			typeOf(statements[len(statements)-2]),
+			typeOf(statements[len(statements)-1]),
+		)
+	}
 	for name, row := range map[string]struct {
-		ask   func(ruleContext rule.Context, deep *ast.SourceFile)
+		ask   func(ruleContext rule.Context, graph *program.Graph)
 		inRun bool
 	}{
-		"too many types, in its Run":     {everyCostlyType, true},
-		"too many types, in a listener":  {everyCostlyType, false},
-		"a type too deep, in its Run":    {oneDeepType, true},
-		"a type too deep, in a listener": {oneDeepType, false},
+		"too many types, in its Run":                     {everyCostlyType, true},
+		"too many types, in a listener":                  {everyCostlyType, false},
+		"a type too deep, in its Run":                    {oneDeepType, true},
+		"a type too deep, in a listener":                 {oneDeepType, false},
+		"two types too costly to compare, in its Run":    {oneComparison, true},
+		"two types too costly to compare, in a listener": {oneComparison, false},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			graph := allowanceProject(test)
-			deep := allowanceFile(test, graph, "deep.d.ts")
 			first := allowanceFile(test, graph, "first.ts")
 			result, walkError := graph.Walk(context.Background(), []*ast.SourceFile{first},
 				rule_testing.EntriesOf(test, rule.Rule[rule.NoOptions]{
@@ -322,7 +337,7 @@ func TestARuleEndsHoweverTheCheckerGaveUp(test *testing.T) {
 					NeedsTypeChecker: true,
 					Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 						ask := func(*ast.Node) {
-							row.ask(ruleContext, deep)
+							row.ask(ruleContext, graph)
 							askForAnExpression(ruleContext.TypeChecker, ruleContext.SourceFile)
 						}
 						if row.inRun {
@@ -340,6 +355,41 @@ func TestARuleEndsHoweverTheCheckerGaveUp(test *testing.T) {
 				test.Errorf("the walk ended rules at %v, want the one, its types having run out", crashes)
 			}
 		})
+	}
+}
+
+// A rule ends when it asks for the type of a reference in a body too large to follow, which the checker answers with
+// `any`. No check comes before this walk, so the rule is the first to ask.
+func TestARuleEndsInABodyTooLargeToFollow(test *testing.T) {
+	test.Parallel()
+	const branches = 2500
+	text := "export function long(flags: readonly boolean[], value: string | number): string | number {\n" +
+		strings.Repeat("    if(flags[0]) {\n        value = 1;\n    }\n", branches) + "    return value;\n}\n"
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: "tsconfig.json", Checkers: 1,
+		CurrentDirectory: writeProject(test, map[string]string{"tsconfig.json": minimalConfiguration, "long.ts": text}),
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	wasAny := false
+	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test,
+		rule.Rule[rule.NoOptions]{
+			Name:             "test/asks-what-is-returned",
+			NeedsTypeChecker: true,
+			Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+				return rule.Listeners{ast.KindReturnStatement: func(node *ast.Node) {
+					returned := ruleContext.TypeChecker.GetTypeAtLocation(node.Expression())
+					wasAny = returned.Flags()&checker.TypeFlagsAny != 0
+				}}
+			},
+		}))
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	crashes := result.Coverage.RulesCrashed
+	if !wasAny || len(crashes) != 1 || !errors.Is(crashes[0].Cause, rule.ErrorTypesRanOut) {
+		test.Errorf("the rule was answered `any`: %t, and the walk ended rules at %v, want the one", wasAny, crashes)
 	}
 }
 

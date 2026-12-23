@@ -9,12 +9,19 @@ import (
 // one that never ends (instantiateTypeWithAlias in the compiler's checker.go).
 const instantiationAllowance = 5_000_000
 
-// givenUpCodes are the errors the checker raises where it stops working a type out and answers `any` for it: too many
-// types for one statement or too deep a nest of them (TS2589, TS5114, TS5115), and too large a union (TS2590).
-var givenUpCodes = map[int32]bool{2589: true, 2590: true, 5114: true, 5115: true}
+// givenUpCodes are the errors the checker raises where it stops short of an answer and gives one all the same:
+//
+//   - `any` for a type that costs too many others or nests too deep (TS2589, TS5114, TS5115), for a union too large
+//     (TS2590), and for a reference in a body too large to follow (TS2563), after which it follows no other;
+//   - "no" for two types too costly to compare (TS2859).
+//
+// These are all it raises. At two more limits it says nothing, to a rule or to the project's own check: past a hundred
+// comparisons deep it takes two types for related, and past a hundred conditional constraints deep a type for
+// unconstrained.
+var givenUpCodes = map[int32]bool{2563: true, 2589: true, 2590: true, 2859: true, 5114: true, 5115: true}
 
 // questionAllowance gives a rule the checker's whole allowance at each call into it, as the checker gives each
-// statement it checks, and says when the checker gave up on a type during one.
+// statement it checks, and says when the checker gave up on a question during one.
 //
 // The checker starts its count again at a statement, and at some questions, an expression's type among them, and never
 // at one about a declared type or a symbol. So without this every rule asks on what the last one left: on a clean
@@ -28,7 +35,7 @@ type questionAllowance struct {
 	quiet *ast.Node
 
 	// errors is how many errors the checker held when they were last read, and givenUp how many of them said it had
-	// given up on a type.
+	// given up on a question.
 	errors  int
 	givenUp int
 	// givenUpBefore and workedOutBefore are how often it had given up, and how many types it had worked out in all,
@@ -60,8 +67,8 @@ func (allowance *questionAllowance) renew() {
 	allowance.workedOutBefore = allowance.typeChecker.TotalInstantiationCount
 }
 
-// isSpent is whether the checker gave up on a type since the allowance was renewed, and so answered `any` for one that
-// is not.
+// isSpent is whether the checker gave up on a question since the allowance was renewed (givenUpCodes), so an answer it
+// gave can't be trusted.
 //
 // It is told by the error the checker raises each time, which it never takes back, and not by its count, which any
 // question about an expression starts again. The checker keeps one of two equal errors, so a second question that ends

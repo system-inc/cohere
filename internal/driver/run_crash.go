@@ -36,10 +36,11 @@ func (crash runCrash) message() string {
 		return "cohere-" + strings.ToLower(crash.Language) + " could not finish this file: " + crash.Cause
 	}
 	if crash.Rule != "" && crash.Cause == rule.ErrorTypesRanOut.Error() {
-		return fmt.Sprintf("cohere stopped its rule %s on this file: %s, and past that every type reads as `any`. "+
-			"The rule's verdict on this file is missing, and the file's other rules ran. A type that multiplies out "+
-			"is the usual cause, such as a long chain of calls on a schema: give a step of it a type of its own, or "+
-			"report it at %s if the code is plain.", crash.Rule, crash.Cause, reportBugsAt)
+		return fmt.Sprintf("cohere stopped its rule %s on this file: %s, and what it answers past that can't be "+
+			"trusted. The rule's verdict on this file is missing, and the file's other rules ran. A type that "+
+			"multiplies out is the usual cause, such as a long chain of calls on a schema: give a step of it a type "+
+			"of its own. A very long function can be too: split it. If the code is plain, report it at %s.",
+			crash.Rule, crash.Cause, reportBugsAt)
 	}
 	what := fmt.Sprintf("cohere's rule %s crashed on this file (%s). This is a bug in cohere, not in your code: "+
 		"the rule's verdict on this file is missing, and the file's other rules ran.", crash.Rule, crash.Cause)

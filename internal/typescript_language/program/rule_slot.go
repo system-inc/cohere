@@ -38,11 +38,11 @@ func (slot *ruleSlot) hear(meter *workerMeter, listener func(node *ast.Node), no
 	slot.stopIfTypesRanOut()
 }
 
-// stopIfTypesRanOut ends the rule on this file, as a crash does, once the checker has given up on a type during one
-// call, and says whether the rule is over. The checker answers `any` for that type, so what the rule reports is judged
-// by a type nobody wrote and is dropped, and since a true finding may be missing too, the run names the rule and the
-// file and fails. It hears nothing more of the file, so a type that never ends costs a run one allowance and not one at
-// every node.
+// stopIfTypesRanOut ends the rule on this file, as a crash does, once the checker has given up on a question during one
+// call, and says whether the rule is over. The checker answers all the same, `any` for a type or "no" for a comparison,
+// so what the rule reports is judged by an answer nobody worked out and is dropped, and since a true finding may be
+// missing too, the run names the rule and the file and fails. It hears nothing more of the file, so a type that never
+// ends costs a run one allowance and not one at every node.
 func (slot *ruleSlot) stopIfTypesRanOut() bool {
 	if slot.containment.crash == nil && slot.allowance.isSpent() {
 		slot.containment.crash = &RuleCrash{
