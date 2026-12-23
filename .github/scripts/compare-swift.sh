@@ -307,6 +307,17 @@ func hold() -> AnyCancellable { AnyCancellable {} }
 '
 }
 unusedBare() { begin unusedBare; unusedFiles ""; step cold --unused; layout; }
+# The bare package built by SwiftPM alone, with each build system, to tell a finding of cohere's from the compiler's own.
+bareBuild() {
+    begin bareBuild; unusedFiles ""
+    local system
+    for system in native swiftbuild; do
+        bounded "$base/logs/bareBuild-$system" "$base/bareBuild-json" swift build --build-system "$system" --scratch-path "$base/bareBuild-$system"
+        echo "swift build --build-system $system exit=$code"; grep -E 'error:|warning:|Compiling|Build complete' "$base/logs/bareBuild-$system" | sort -u | tail -12 | sed 's/^/  build /'
+    done
+    (cd "$base/bareBuild-json" && swift package dump-package | grep -A8 '"platforms"')
+    (cd "$base/bareBuild-json" && swift package describe --type json | grep -A6 '"platforms"')
+}
 unusedMac() {
     begin unusedMac; unusedFiles "$mac"; step cold --unused
     settle; write Sources/Control/Unused.swift 'import Foundation
@@ -423,11 +434,14 @@ unresolvable() {
 }
 '
     step cold
+    echo "--- what SwiftPM itself says of it"
+    python3 -I "$here/ask-server.py" "$base/unresolvable-json" "$base/unresolvable-asked"
+    (cd "$base/unresolvable-json" && swift build --disable-automatic-resolution --scratch-path "$base/unresolvable-built" 2>&1 | tail -5 | sed 's/^/  swift build /')
 }
 
 for scenario in "$@"; do
     case "$scenario" in
-        warning | modules | header | typed | unusedBare | unusedMac | ios | xcode | xcodeNamed | unresolvable)
+        warning | modules | header | typed | unusedBare | unusedMac | bareBuild | ios | xcode | xcodeNamed | unresolvable)
             echo; echo "##### $scenario"; "$scenario" ;;
         *) echo "no scenario named $scenario"; exit 2 ;;
     esac
