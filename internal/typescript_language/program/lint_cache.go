@@ -99,9 +99,9 @@ type LintCacheEntry struct {
 	ContentHash [sha256.Size]byte
 
 	// Settings is the fingerprint of the settings that governed the file when these findings were produced
-	// (settings.Configuration.SettingsFingerprintFor): its repository's chain, library and detected sets (#r1wsj43). A
-	// hit needs the same now, so an edit to one repository's Cohere.ts re-judges that repository's files alone, and
-	// the key holds only what every file reads.
+	// (settings.Configuration.SettingsFingerprintFor): its repository's chain and library (#r1wsj43), and the detected
+	// sets the file itself gets (#p607bhs). A hit needs the same now, so an edit to one repository's Cohere.ts
+	// re-judges that repository's files alone, and the key holds only what every file reads.
 	Settings [sha256.Size]byte
 
 	// Rules is the cacheable rules the configuration applied to this file, in order. A hit requires

@@ -1934,6 +1934,7 @@ func configureLint(
 	}
 	graph.LintConfiguration = lintConfiguration
 	graph.RegisteredRuleNames = directiveRuleNames()
+	graph.RegisteredGuards = registry.Guards()
 	graph.RuleAliases = registry.Aliases()
 	graph.Readiness = requestedReadiness(invocation)
 	return lintConfiguration, nil

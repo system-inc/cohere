@@ -203,9 +203,10 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 	return nil
 }
 
-// KeepSettingsFingerprint keeps fingerprint as the digest of this configuration's settings: the bytes of every source
-// of its chain, its library outcome and its detection fingerprint, which the command computes, since it knows the run's
-// path anchor (driver.settingsFingerprintOf). Kept once per configuration, the run's and each nested repository's.
+// KeepSettingsFingerprint keeps fingerprint as the digest of what this configuration judges all its files by alike: the
+// bytes of every source of its chain, its library outcome and its detection fingerprint, which the command computes,
+// since it knows the run's path anchor (driver.settingsFingerprintOf). Kept once per configuration, the run's and each
+// nested repository's.
 func (configuration *Configuration) KeepSettingsFingerprint(fingerprint [sha256.Size]byte) {
 	configuration.settingsFingerprint = fingerprint
 }
@@ -218,18 +219,30 @@ func (configuration *Configuration) SettingsFingerprint() [sha256.Size]byte {
 	return configuration.settingsFingerprint
 }
 
-// SettingsFingerprintFor is the settings fingerprint of the configuration that governs path: a nested repository's
-// when path is in one, the run's own otherwise (#r1wsj43). A file's cached findings are keyed on it, so an edit to
-// one repository's settings re-judges that repository's files alone. Zero with no configuration, and for one whose
-// fingerprint was never kept.
+// SettingsFingerprintFor is the fingerprint of the settings that judge the file at path: that of the configuration
+// governing it, a nested repository's when path is in one and the run's own otherwise (#r1wsj43), with which per-file
+// sets the file gets under zero config. A file's cached findings are keyed on it, so an edit to one repository's
+// settings re-judges that repository's files alone, and a file that changes sets is judged again while the rest
+// replay (#p607bhs). Zero with no configuration, and for one whose fingerprint was never kept.
 func (configuration *Configuration) SettingsFingerprintFor(path string) [sha256.Size]byte {
 	if configuration == nil {
 		return [sha256.Size]byte{}
 	}
 	if nested := configuration.repositories.governing(configuration, path); nested != nil {
-		return nested.Configuration.settingsFingerprint
+		return nested.Configuration.ownSettingsFingerprintFor(configuration.absolutePath(path))
 	}
-	return configuration.settingsFingerprint
+	return configuration.ownSettingsFingerprintFor(path)
+}
+
+// ownSettingsFingerprintFor is SettingsFingerprintFor by this configuration alone, never a nested repository's. path is
+// spelled as resolveOwn is handed it, so the sets named here are the ones the file resolves through.
+func (configuration *Configuration) ownSettingsFingerprintFor(path string) [sha256.Size]byte {
+	if configuration.detectedSets == nil || configuration.settingsFingerprint == [sha256.Size]byte{} {
+		return configuration.settingsFingerprint
+	}
+	variant := configuration.detectedSets.variantOf(path)
+	return sha256.Sum256(fmt.Appendf(nil, "%x\nreact %t\nnext %t\n", configuration.settingsFingerprint, variant.react,
+		variant.next))
 }
 
 // SettingWriter is the file or set that wrote the setting in force for the rule key at path: the override that
@@ -613,25 +626,16 @@ func (configuration *Configuration) SetsAccount() string {
 	return configuration.Detection.Account()
 }
 
-// DetectionFingerprint is a digest of which files each per-file set applied to and the Tailwind entry,
-// for a cache keyed on what decides which rules run: a file can change sets without its own bytes
-// changing, when another file starts importing next. Empty for a configuration that names its sets.
+// DetectionFingerprint is a digest of what detection decided for every file alike, for a cache keyed on what decides
+// which rules run: whether each per-file set applies to any file, and the Tailwind entry. Which files get a set is not
+// in it, or one component leaving would judge a whole project again (#p607bhs): SettingsFingerprintFor holds each
+// file's own sets, which can change without its bytes when another file starts importing next. Empty for a
+// configuration that names its sets.
 func (configuration *Configuration) DetectionFingerprint() string {
 	if configuration == nil || configuration.detectedSets == nil {
 		return ""
 	}
-	digest := sha256.New()
-	for _, files := range []map[string]bool{
-		configuration.detectedSets.detection.ReactFiles,
-		configuration.detectedSets.detection.NextFiles,
-	} {
-		names := make([]string, 0, len(files))
-		for name := range files {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		fmt.Fprintf(digest, "%d\n%s\n", len(names), strings.Join(names, "\n"))
-	}
-	fmt.Fprintf(digest, "tailwind %s\n", configuration.detectedSets.detection.TailwindEntryPoint)
-	return fmt.Sprintf("%x", digest.Sum(nil))
+	detection := configuration.detectedSets.detection
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "react %t\nnext %t\ntailwind %s\n",
+		len(detection.ReactFiles) > 0, len(detection.NextFiles) > 0, detection.TailwindEntryPoint)))
 }

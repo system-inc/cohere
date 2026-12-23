@@ -9,10 +9,15 @@ type detectedSetsDispatch struct {
 	gatedReasons map[string]OffReason
 }
 
-// variantFor is the configuration a file resolves through under zero config.
-func (dispatch *detectedSetsDispatch) variantFor(path string) *Configuration {
-	return dispatch.variants[detectedSetsVariant{
+// variantOf is which per-file sets the file at path gets.
+func (dispatch *detectedSetsDispatch) variantOf(path string) detectedSetsVariant {
+	return detectedSetsVariant{
 		react: dispatch.detection.ReactFiles[path],
 		next:  dispatch.detection.NextFiles[path],
-	}]
+	}
+}
+
+// variantFor is the configuration a file resolves through under zero config.
+func (dispatch *detectedSetsDispatch) variantFor(path string) *Configuration {
+	return dispatch.variants[dispatch.variantOf(path)]
 }

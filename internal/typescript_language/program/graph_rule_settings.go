@@ -3,6 +3,7 @@ package program
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -161,27 +162,58 @@ func (graph *Graph) rootRelative(path string) string {
 	return filepath.ToSlash(relative)
 }
 
-// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with everything
-// RuleOffSomewhere's answer says of where: exactly the rules it answers off for, as `name file overrideIn patterns
-// settingsIn`, each part quoted (ruleOffSomewhereLine). It is what the findings cache's key holds of
-// RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or the first file one is
-// off for, which a finding may name, while no settings file and no asked file's bytes change. The words of where it
-// is off are here too, the override's file and patterns and the nested repository's settings file
-// (rule.RuleOff.Where): a withdrawn trust's finding names them, and they may come from a repository other than the
-// finding's own, whose settings no entry's own fingerprint holds (#r1wsj43). Nil with no configuration loaded, when
-// RuleOffSomewhere answers off for every rule whatever the key holds.
+// RulesOffSomewhere is the registered rules that some file the program lints has off and a finding may rest on, sorted,
+// each with everything RuleOffSomewhere's answer says of where, as `name file overrideIn patterns settingsIn`, each
+// part quoted (ruleOffSomewhereLine). It is what the findings cache's key holds of RuleOffSomewhere, since a file added
+// or removed can change which rules are off somewhere, or the first file one is off for, which a finding may name,
+// while no settings file and no asked file's bytes change. The words of where it is off are here too, the override's
+// file and patterns and the nested repository's settings file (rule.RuleOff.Where): a withdrawn trust's finding names
+// them, and they may come from a repository other than the finding's own, whose settings no entry's own fingerprint
+// holds (#r1wsj43). Nil with no configuration loaded, when RuleOffSomewhere answers off for every rule whatever the
+// key holds.
+//
+// Every rule another may ask about (askedAbout) that is off somewhere is here. One nobody asks about is here only
+// where an override or a nested repository's settings decide the first file it is off for, which keeps the key wider
+// than any answer needs. The rest, off at the run's own top level or never named, say nothing a finding could hold:
+// most of a project's rules are off for its first file, so a file sorting before it would move a line for each and
+// judge the whole project again (#p607bhs).
 func (graph *Graph) RulesOffSomewhere() []string {
 	if graph.LintConfiguration == nil {
 		return nil
 	}
+	asked := graph.askedAbout()
 	off := []string{}
 	for _, name := range graph.RegisteredRuleNames {
-		if where, isOff := graph.ruleOffSomewhere(name); isOff {
+		where, isOff := graph.ruleOffSomewhere(name)
+		if isOff && (asked(name) || len(where.OverrideFiles) > 0 || where.SettingsIn != "") {
 			off = append(off, ruleOffSomewhereLine(name, where))
 		}
 	}
 	sort.Strings(off)
 	return off
+}
+
+// askedAbout is whether a rule that may run in this program may ask about the rule named: one it names among its Guards
+// (RegisteredGuards). A rule may run where some key of the settings names it, at any severity and whichever files the
+// key reaches, or where the run measures it for readiness, which runs a rule the settings leave off. Read from the
+// settings and never from the files, so the answer holds for a runtime's program, whose files the base may not have.
+// With no RegisteredGuards any rule may be asked about.
+func (graph *Graph) askedAbout() func(ruleName string) bool {
+	if graph.RegisteredGuards == nil {
+		return func(string) bool { return true }
+	}
+	keys := graph.LintConfiguration.RuleKeys()
+	asked := map[string]bool{}
+	for asker, guards := range graph.RegisteredGuards {
+		named := slices.ContainsFunc(keys, func(key string) bool { return settings.KeyReachesRule(key, asker) })
+		if !named && !graph.Readiness.Measures(asker) {
+			continue
+		}
+		for _, guard := range guards {
+			asked[guard] = true
+		}
+	}
+	return func(ruleName string) bool { return asked[ruleName] }
 }
 
 // ruleOffSomewhereLine is one rule's line of RulesOffSomewhere: the rule's name, the file, the override's file, its

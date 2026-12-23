@@ -86,9 +86,10 @@ type Context struct {
 // repository's settings fixes, each severity among them, and every cached entry holds that fingerprint
 // (program.LintCacheEntry.Settings). RuleOnEverywhere and
 // RuleOffSomewhere read every linted file's resolution, in every repository of the program, so the findings key holds
-// their whole answer: each rule off for some linted file, the first file it is off for, and the override or nested
-// settings file that turns it off there, since adding a file or turning a guard off in any repository can change it
-// while the asking file's own settings stay the same (findingsCacheKey in internal/driver/run_cache.go, #r1wsj43).
+// their whole answer about each rule another names among its Guards: whether it is off for some linted file, the first
+// file it is off for, and the override or nested settings file that turns it off there, since adding a file or turning
+// a guard off in any repository can change it while the asking file's own settings stay the same (findingsCacheKey in
+// internal/driver/run_cache.go, #r1wsj43).
 type RuleSettings interface {
 	// RuleOnFor reports whether the configuration turns ruleName on for this file.
 	RuleOnFor(ruleName string) bool

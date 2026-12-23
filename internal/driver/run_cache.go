@@ -1511,9 +1511,11 @@ func readTypesSlot(
 // its verdict and its words then depend on that rule's settings, which no entry's own rule list holds. RuleOnFor
 // asks of the file's own resolution, which its own settings fingerprint fixes. RuleOnEverywhere and RuleOffSomewhere
 // ask of every linted file's, in every repository of the program, so their whole answer is in the key: each rule
-// some linted file has off, the first file it is off for, and the override or nested settings file that turns it off
-// there, which a withdrawn trust's finding names (Graph.RulesOffSomewhere, #pcdwwnr). A file added or removed, or a
-// guard turned off in any repository, moves it, and every rule runs again on every file.
+// another may ask about that some linted file has off, the first file it is off for, and the override or nested
+// settings file that turns it off there, which a withdrawn trust's finding names (Graph.RulesOffSomewhere, #pcdwwnr).
+// A guard turned off in any repository, or a file added or removed that changes the first one it is off for, moves it,
+// and every rule runs again on every file. A rule nobody asks about has no such answer to hold, so a file added ahead
+// of every other moves nothing for it (#p607bhs).
 //
 // The directive catalog every file's directives are read against is the union of every configuration's rule keys,
 // and it is not in the key: a file with a directive is dispatched on every run, replay or not, and its directives
@@ -1575,7 +1577,8 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 	return nil
 }
 
-// settingsFingerprintOf is the digest of everything configuration, loaded for location, judges its files by:
+// settingsFingerprintOf is the digest of everything configuration, loaded for location, judges all its files by alike,
+// to which SettingsFingerprintFor adds the per-file sets each file gets:
 //
 //   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
 //     by its text, read the way the loader reads it. Under zero config they are the detected sets and the project's own
@@ -1585,9 +1588,8 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 //     settings file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer
 //     the library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
 //     left such a project with no findings cache on any run;
-//   - under zero config, which per-file sets each file gets (DetectionFingerprint), decided by the files the
-//     configuration governs, so a file can change sets without its own bytes changing, when another starts
-//     importing next;
+//   - under zero config, whether each per-file set applies to any file and which stylesheet makes the project
+//     Tailwind's (DetectionFingerprint), decided by the files the configuration governs;
 //   - which library of ours gave the sets, and the module that recognized it: the outcome, never the module's
 //     bytes.
 func settingsFingerprintOf(
