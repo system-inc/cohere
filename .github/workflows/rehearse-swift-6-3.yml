@@ -29,6 +29,7 @@ jobs:
               run: bash rehearse-margin.sh
             - name: The test itself on a busy Mac, without the setting and with it
               run: |
+                  set +e
                   round() {
                       env $2 swift test --skip-build --package-path swift_language --filter theTypedRulesReadTheXcodeIndexThenSourcekitd > "$RUNNER_TEMP/round.log" 2>&1
                       echo "$1 exit=$? $(grep -c 'has no task store' "$RUNNER_TEMP/round.log") lines name a missing store"
@@ -37,3 +38,4 @@ jobs:
                   end=$(( $(date +%s) + 780 ))
                   while [ "$(date +%s)" -lt $end ]; do round plain ""; round sync UseSynchronousBuildDescriptionSerialization=YES; done
                   for p in $pids; do kill "$p"; done
+                  exit 0
