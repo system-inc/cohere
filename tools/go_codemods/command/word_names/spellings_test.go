@@ -277,6 +277,8 @@ func TestOwnedSpellingsAreRenamedWithTheFlag(test *testing.T) {
 		"TestNoUnusedVarsStaysSilent": "string literal",
 		// json reads the field by its name, and no tag may be added here.
 		"SortVarsIgnoreCase": "encoding guard",
+		// json is handed a value of the type, and an error it writes names the type.
+		"sortVarsSettings": "encoding guard",
 	} {
 		if refused[name] != want {
 			test.Errorf("%s: refused as %q, want %q", name, refused[name], want)
@@ -290,7 +292,6 @@ func TestOwnedSpellingsAreRenamedWithTheFlag(test *testing.T) {
 		"NoUnusedVars":          "NoUnusedVariables",
 		"TestNoUnusedVarsFires": "TestNoUnusedVariablesFires",
 		"SortVars":              "SortVariables",
-		"sortVarsSettings":      "sortVariablesSettings",
 		"decodeSortVars":        "decodeSortVariables",
 		"charCodeAt":            "characterCodeAt",
 		"isVarFunctionNode":     "isVariableFunctionNode",

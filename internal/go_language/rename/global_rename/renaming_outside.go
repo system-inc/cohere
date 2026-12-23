@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,8 +31,23 @@ type outsideFiles struct {
 	// seenFrom maps a workspace package path to a file outside the load that imports it, directly or through
 	// other workspace packages, when that file's identifiers were not read.
 	seenFrom map[string]string
+	// direct maps a workspace package path to a file that imports it itself, among those seenFrom tells of.
+	direct map[string]string
 	// scanned counts the files read.
 	scanned int
+}
+
+// importersOutside is the first file outside the load, by name, that imports each package itself.
+func importersOutside(outside *outsideFiles) map[string]string {
+	importers := maps.Clone(outside.direct)
+	for relative, file := range outside.files {
+		for path := range file.imports {
+			if first := importers[path]; first == "" || relative < first {
+				importers[path] = relative
+			}
+		}
+	}
+	return importers
 }
 
 // outsideFile is what one file outside the load holds, enough to tell whether it can see a package-level name
@@ -59,6 +75,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		names:    map[string][]string{},
 		files:    map[string]*outsideFile{},
 		seenFrom: map[string]string{},
+		direct:   map[string]string{},
 	}
 	loaded := map[string]bool{}
 	ignored := map[string]bool{}
@@ -72,7 +89,6 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			ignored[filepath.Clean(filename)] = true
 		}
 	}
-	directImporters := map[string]string{}
 	fileSet := token.NewFileSet()
 	outside.fileSet = fileSet
 	readFile := func(filename string, identifiers bool) {
@@ -101,8 +117,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			if unquoteError == nil && renaming.workspacePaths[path] {
 				importsWorkspace = true
 				if !identifiers {
-					if _, recorded := directImporters[path]; !recorded {
-						directImporters[path] = renaming.relative(filename)
+					if _, recorded := outside.direct[path]; !recorded {
+						outside.direct[path] = renaming.relative(filename)
 					}
 				}
 			}
@@ -251,8 +267,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			importsOf[rootsPackage.PkgPath] = append(importsOf[rootsPackage.PkgPath], path)
 		}
 	}
-	paths := make([]string, 0, len(directImporters))
-	for path := range directImporters {
+	paths := make([]string, 0, len(outside.direct))
+	for path := range outside.direct {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
@@ -264,7 +280,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			if _, recorded := outside.seenFrom[current]; recorded || !renaming.workspacePaths[current] {
 				continue
 			}
-			outside.seenFrom[current] = directImporters[path]
+			outside.seenFrom[current] = outside.direct[path]
 			pending = append(pending, importsOf[current]...)
 		}
 	}
