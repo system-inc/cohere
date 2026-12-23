@@ -76,8 +76,8 @@ const releaseDriver = "internal/release/packaging"
 // releaseVerbFile is `steward release`'s declaration, compared whole: the stages and flags it hands releaseDriver.
 const releaseVerbFile = "command/steward/release.go"
 
-// releaseMacSigner and releaseMacStaging are the scripts the sign-mac job makes a Mac package with, each compared whole:
-// the signer it fetches, by its sha256, and what it stages and signs a package from.
+// releaseMacSigner and releaseMacStaging are the scripts the sign-mac job makes a Mac package with, each compared
+// whole: the signer it fetches, by its sha256, and what it stages and signs a package from.
 const (
 	releaseMacSigner  = ".github/scripts/fetch-rcodesign.sh"
 	releaseMacStaging = ".github/scripts/stage-mac-on-linux.sh"

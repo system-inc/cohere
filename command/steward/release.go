@@ -15,8 +15,9 @@ import (
 
 // A release is staged on several machines (#dypwb4p): each Mac stages its own package, since only a Mac builds
 // cohere-swift, or builds that alone for a Linux machine to sign and stage (#hhxxbsy); each Linux and Windows target
-// stages its own on Ubuntu; then one machine gathers them and writes `SHA256SUMS` and the dispatcher. --stage says which of those a run is, and every step outside it is recorded
-// Skipped, naming the stage, never Passed. With no --stage a run is the whole release on one machine.
+// stages its own on Ubuntu; then one machine gathers them and writes `SHA256SUMS` and the dispatcher. --stage says
+// which of those a run is, and every step outside it is recorded Skipped, naming the stage, never Passed. With no
+// --stage a run is the whole release on one machine.
 const (
 	releaseStageBuild         = "build"
 	releaseStageSwift         = "swift"
@@ -102,8 +103,8 @@ func releaseCommand() *steward.Command {
 				"notarized when not given"},
 			{Name: releaseFlagNotaryKeychain, TakesValue: true, Help: "the keychain file holding the notary " +
 				"profile; the user's own keychains when not given"},
-			{Name: releaseFlagSigner, TakesValue: true, Help: "rcodesign, which signs and notarizes the macOS binaries " +
-				"on a machine that isn't a Mac, from the three files below"},
+			{Name: releaseFlagSigner, TakesValue: true, Help: "rcodesign, which signs and notarizes the macOS " +
+				"binaries on a machine that isn't a Mac, from the three files below"},
 			{Name: releaseFlagCertificate, TakesValue: true, Help: "the .p12 file rcodesign signs with"},
 			{Name: releaseFlagPassword, TakesValue: true, Help: "the file holding that certificate's password"},
 			{Name: releaseFlagNotaryKey, TakesValue: true, Help: "the JSON file holding the notary key; not " +
@@ -281,7 +282,8 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 	allowed, known := releaseFlagsOfStage[stage]
 	if !known {
 		return releasePlan{}, fmt.Errorf("--stage %q is no stage; a stage is %s, %s, %s or %s, or none for the "+
-			"whole release", stage, releaseStageSwift, releaseStageBuild, releaseStageAssemble, releaseStageSwiftContract)
+			"whole release", stage, releaseStageSwift, releaseStageBuild, releaseStageAssemble,
+			releaseStageSwiftContract)
 	}
 	for _, name := range []string{
 		releaseFlagOnly,
@@ -450,8 +452,8 @@ func writeStagedSummary(destination io.Writer, result release.Result, options re
 func writeSwiftSummary(destination io.Writer, result release.Result) error {
 	summary := &strings.Builder{}
 	writePackageSizes(summary, result.Packages)
-	fmt.Fprintf(summary, "built %s alone, unsigned: `steward release --stage build --swift-from` signs and stages it.\n",
-		release.SwiftBinaryFileName)
+	fmt.Fprintf(summary, "built %s alone, unsigned: `steward release --stage build --swift-from` signs and "+
+		"stages it.\n", release.SwiftBinaryFileName)
 	_, printError := io.WriteString(destination, summary.String())
 	return printError
 }

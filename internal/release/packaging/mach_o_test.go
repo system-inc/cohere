@@ -44,7 +44,8 @@ func TestMachOHeadersAreReadFromTheBinary(test *testing.T) {
 		file []byte
 		want machOHeaders
 	}{
-		{"arm64", machOFixture(macho.CpuArm64, 0, [2]uint32{machOPlatformMacOs, macOs15}), machOHeaders{"arm64", "15.0"}},
+		{"arm64", machOFixture(macho.CpuArm64, 0, [2]uint32{machOPlatformMacOs, macOs15}),
+			machOHeaders{"arm64", "15.0"}},
 		{"x86_64, with a patch", machOFixture(macho.CpuAmd64, 3, [2]uint32{machOPlatformMacOs, macOs1441}),
 			machOHeaders{"x86_64", "14.4"}},
 		{"a flag beside the subtype", machOFixture(macho.CpuAmd64, 0x80000003, [2]uint32{machOPlatformMacOs, macOs15}),
@@ -139,7 +140,8 @@ func TestBuildingCohereSwiftAloneRefusesWhatItCantHonor(test *testing.T) {
 			test.Errorf("%s: want a refusal saying %q, got %v", refused.name, refused.says, buildSwiftError)
 		}
 	}
-	if requireSwiftBuildError := requireSwiftBuild(Options{Version: stampedVersion, Targets: mac}); requireSwiftBuildError != nil {
+	requireSwiftBuildError := requireSwiftBuild(Options{Version: stampedVersion, Targets: mac})
+	if requireSwiftBuildError != nil {
 		test.Errorf("a build of one Mac's cohere-swift was refused: %v", requireSwiftBuildError)
 	}
 }

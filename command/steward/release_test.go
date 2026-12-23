@@ -55,7 +55,8 @@ func TestAReleaseBuildStageReadsItsPlatformsSigningAndOutput(test *testing.T) {
 	}
 }
 
-// A build on a machine that isn't a Mac is told where each file it signs with is, and where the cohere-swift a Mac built.
+// A build on a machine that isn't a Mac is told where each file it signs with is, and where the cohere-swift a Mac
+// built.
 func TestAReleaseBuildStageReadsTheFilesItSignsWith(test *testing.T) {
 	test.Parallel()
 
@@ -213,7 +214,12 @@ func TestEveryStageTheFlagsTakeRunsAStep(test *testing.T) {
 
 	for stage := range releaseFlagsOfStage {
 		ran := 0
-		for _, step := range []string{releaseStepSwift, releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract} {
+		for _, step := range []string{
+			releaseStepSwift,
+			releaseStepPlatforms,
+			releaseStepAssemble,
+			releaseStepSwiftContract,
+		} {
 			if releaseStepSkip(stage, step) == "" {
 				ran++
 			}

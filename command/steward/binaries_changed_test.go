@@ -14,8 +14,8 @@ import (
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
-// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, its signing, the rest on Ubuntu, the
-// Intel Mac's steward, then the assembly.
+// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, its signing, the rest on Ubuntu,
+// the Intel Mac's steward, then the assembly.
 const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\n" +
 	"    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
 	"            SIGNING: yes\n" +
@@ -94,8 +94,9 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
 // the module files, the release driver's packages and steward's release verb, which build both; any line of
-// release.yml's build jobs, its environment as well as its runner, and the scripts one signs with; and swift_language for cohere-swift. Another section
-// of the changelog, another job of release.yml, the launcher no release ships and steward's other verbs are none of it.
+// release.yml's build jobs, its environment as well as its runner, and the scripts one signs with; and swift_language
+// for cohere-swift. Another section of the changelog, another job of release.yml, the launcher no release ships and
+// steward's other verbs are none of it.
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
 	both := []string{"cohere", "cohere-swift"}

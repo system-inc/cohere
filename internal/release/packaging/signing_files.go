@@ -75,7 +75,8 @@ func signWithFiles(binaryPath string, files SigningFiles) error {
 	return judgeSignatureReport(string(report), binaryPath)
 }
 
-// fileSigningArguments are what rcodesign is given to sign binaryPath. A test holds the exact list, since no test signs.
+// fileSigningArguments are what rcodesign is given to sign binaryPath. A test holds the exact list, since no test
+// signs.
 //
 // `runtime` is the hardened runtime, which the notary service requires, as it does the timestamp rcodesign asks Apple
 // for by itself. The identifier is stated because Go's linker leaves an ad hoc signature on every arm64 binary, whose
@@ -113,7 +114,8 @@ func judgeSignatureReport(report string, binaryPath string) error {
 	for _, needed := range []struct{ line, says string }{
 		{"flags: CodeSignatureFlags(RUNTIME)", "is not signed for the hardened runtime alone"},
 		{"identifier: " + filepath.Base(binaryPath), "is not signed under its own name"},
-		{"apple_certificate_profile: developer-id-application", "is not signed by a Developer ID Application certificate"},
+		{"apple_certificate_profile: developer-id-application", "is not signed by a " +
+			"Developer ID Application certificate"},
 		{"signature_verifies: true", "carries a signature that was not verified"},
 		{"time_stamp_token:", "carries no timestamp"},
 	} {

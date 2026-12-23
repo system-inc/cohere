@@ -533,9 +533,9 @@ func readReleaseCommit(moduleDirectory string) (string, error) {
 
 // judgeArchitecture refuses the binary at path, whose headers were read, unless it is built for exactly architecture.
 //
-// The Go binary gets its architecture from `GOARCH` and cannot be wrong without failing to build. cohere-swift gets its
-// from a separate `--arch` flag, so a package could carry a binary for the other Mac, and on Apple silicon Rosetta would
-// hide it.
+// The Go binary gets its architecture from `GOARCH` and cannot be wrong without failing to build. cohere-swift gets
+// its from a separate `--arch` flag, so a package could carry a binary for the other Mac, and on Apple silicon Rosetta
+// would hide it.
 func judgeArchitecture(headers machOHeaders, path string, architecture string) error {
 	if headers.architecture != architecture {
 		return fmt.Errorf("%s is built for %q, and its package is for %s", path, headers.architecture, architecture)
