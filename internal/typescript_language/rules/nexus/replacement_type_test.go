@@ -142,6 +142,33 @@ func TestSuggestionsInOneFileAreTakenTogether(test *testing.T) {
 	}
 }
 
+// TestSuggestionsOfTwoRulesAreTakenTogether: in a file with no imports, two rules' suggestions each add an import at
+// the top under a header of its own. Taken together both land, in the order they are taken, so the header is written
+// twice and the file compiles.
+func TestSuggestionsOfTwoRulesAreTakenTogether(test *testing.T) {
+	test.Parallel()
+	source := "export const name = crypto.randomUUID();\nexport const at = Date.now();\n"
+	files := randomFiles(randomSubject, source, map[string]string{
+		randomCapabilityFile: "export declare const Random: { uuid(): string };\n",
+		clockCapabilityFile: clockAnsweringFixture(clockReadsInstant,
+			"    readonly toMillisecondsSinceUnixEpoch: () => bigint;\n", ""),
+	})
+	both := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomSubject)
+	rule_testing.ExpectFindings(test, both, "randomUuid")
+	clock := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, randomSubject)
+	rule_testing.ExpectFindings(test, clock, "dateNow")
+	both.Diagnostics = slices.Concat(both.Diagnostics, clock.Diagnostics)
+	written := suggestionsTakenTogether(test, both)
+	want := "// Dependencies - Nexus\nimport { Random } from '" + randomCapabilityModule + "';\n\n" +
+		"// Dependencies - Nexus\nimport { Clock } from '" + clockCapabilityModule + "';\n\n" +
+		"export const name = Random.uuid();\n" +
+		"export const at = Clock.instant().toMillisecondsSinceUnixEpoch();\n"
+	if written != want {
+		test.Fatalf("taken together the suggestions write:\n%s\nwant:\n%s", written, want)
+	}
+	expectFixedProgramTypeChecks(test, files, randomSubject, written)
+}
+
 // TestCorrectnessRequireInstantSuggestsAParseThatChangesTheType: `Date.parse` is rewritten around the text it was
 // given, in edits that leave the text out, and the suggestion quotes the whole call they write.
 func TestCorrectnessRequireInstantSuggestsAParseThatChangesTheType(test *testing.T) {
