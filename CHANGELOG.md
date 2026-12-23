@@ -561,6 +561,12 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `react/jsx-no-constructed-context-values` stay quiet where the compiler already keeps the value. A function is read
   when its one `return` is its last statement, and so is a call to one. Any other stays undecided, with the reason
   and the line in `--verbose`.
+- `no-global-assign` and `no-implicit-globals` read from the types which globals a program may set (#h4cwj2k).
+  `no-global-assign` no longer reports a write the page or worker allows, as in `onload = null` or
+  `location = '/'`: a property `Window` or `DedicatedWorkerGlobalScope` declares without `readonly`, or with a
+  setter. It still reports the rest, `name` among them, which the DOM library declares as a const.
+  `no-implicit-globals` now reports an assignment to a read-only global, `window = 1` or `Array = 1`, in a script or
+  a module, as ESLint does, unless the file declares the name itself.
 - `@typescript-eslint/no-redeclare` is off in `cohere:typescript` and every set that extends it. tsc reports
   every real redeclaration (TS2300, TS2451); what the rule adds is a type and a value sharing a name, which is
   valid declaration merging, as lib.es5.d.ts's own `interface Array<T>` plus `declare var Array`. A project

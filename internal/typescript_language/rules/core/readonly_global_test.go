@@ -223,33 +223,56 @@ func TestNoImplicitGlobalsReportsTheAssignmentToAReadonlyGlobal(test *testing.T)
 	}
 }
 
-// A script that declares a global's name itself is reported for the declaration and not for the writes after it,
-// as ESLint 10.8.1 has it. A declaration in another scope is not the script's.
+// A script that declares a global's name itself is reported for the declaration and not for the writes after it.
+// A declaration in another scope, or in another file of the project, is not the script's, so the name is still the
+// global there. ESLint 10.8.1 reports the same statements, calling the finding on Array's own declaration
+// redeclarationOfReadonlyGlobal, which this rule doesn't port. The two rows that say so are where it reports a
+// declaration and this rule doesn't: only a file's own statements are read for one, and not a `var` inside them.
 func TestNoImplicitGlobalsReportsAGlobalTheScriptDeclaresOnce(test *testing.T) {
 	test.Parallel()
 
+	const declaration = "globalNonLexicalBinding"
+	const assignment = "assignmentToReadonlyGlobal"
 	cases := []struct {
+		name       string
+		declared   map[string]string
 		sourceText string
 		messages   []string
 	}{
-		{"var Array = 1; Array = 2;", []string{"globalNonLexicalBinding"}},
-		{"Array = 2; var Array;", []string{"globalNonLexicalBinding"}},
-		{"function Array() {} Array = 2;", []string{"globalNonLexicalBinding"}},
-		{"let Array = 1; Array = 2;", nil},
-		{"class Array {} Array = 2;", nil},
-		{"interface Array<T> {} Array = 2;", nil},
-		{"{ let Array; } Array = 2;", []string{"assignmentToReadonlyGlobal"}},
+		{name: "a var", sourceText: "var Array = 1; Array = 2;", messages: []string{declaration}},
+		{name: "a let", sourceText: "let Array = 1; Array = 2;"},
+		{name: "a const", sourceText: "const Array = 1; Array = 2;"},
+		{name: "a function", sourceText: "function Array() {} Array = 2;", messages: []string{declaration}},
+		{name: "a class", sourceText: "class Array {} Array = 2;"},
+		{name: "an interface", sourceText: "interface Array<T> {} Array = 2;"},
+		{name: "a type", sourceText: "type Array = 1; Array = 2;"},
+		{name: "a var after the write", sourceText: "Array = 2; var Array;", messages: []string{declaration}},
 		{
-			"function f() { var Array; } Array = 2;",
-			[]string{"globalNonLexicalBinding", "assignmentToReadonlyGlobal"},
+			name:       "a var, written in a function",
+			sourceText: "function f() { Array = 2; } var Array;",
+			messages:   []string{declaration, declaration},
+		},
+		{
+			name:       "a var of a function's",
+			sourceText: "function f() { var Array; } Array = 2;",
+			messages:   []string{declaration, assignment},
+		},
+		{name: "a var in a block, which ESLint reports", sourceText: "if (1) { var Array; } Array = 2;"},
+		{name: "a let in a block", sourceText: "{ let Array; } Array = 2;", messages: []string{assignment}},
+		{name: "a var in a loop's head, which ESLint reports", sourceText: "for (var Array in {}); Array = 2;"},
+		{
+			name:       "a var in another file",
+			declared:   map[string]string{"Other.ts": "var Array = 1;"},
+			sourceText: "Array = 2;",
+			messages:   []string{assignment},
 		},
 	}
 
 	for _, testCase := range cases {
-		test.Run(testCase.sourceText, func(test *testing.T) {
+		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			subject := rule_testing.EntryOf(test, NoImplicitGlobals).Unconfigured
-			result := runGlobalWrite(test, subject, `"ES2022"`, nil, testCase.sourceText)
+			result := runGlobalWrite(test, subject, `"ES2022"`, testCase.declared, testCase.sourceText)
 			rule_testing.ExpectFindings(test, result, testCase.messages...)
 		})
 	}
