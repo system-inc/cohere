@@ -140,9 +140,7 @@ var ReactHookNoRedundantMemoization = rule.Rule[rule.NoOptions]{
 
 	// The verdicts read every function through the file's checker, and the fix asks it for the value's type.
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachContents,
-	TypeReachReason: "the React Compiler's model reads a function with its file's text, comments and places, " +
-		"through a record that doesn't say whose file it is",
+	TypeReach:        rule.TypeReachShapes,
 	// Where `useMemo` resolves to `any`, the call's type and the value's never match, so no fix is offered and,
 	// since a finding always carries one, nothing is reported.
 	ResolvesReactValueTypes: true,
@@ -1030,7 +1028,7 @@ func reactHookNoRedundantMemoizationSpecifierRemoval(ruleContext rule.Context, s
 				braces.End())), true
 		}
 		statement := rule.TokenRange(sourceFile, importDeclaration)
-		text := sourceFile.Text()
+		text := ruleContext.SourceFile.Text()
 		end := statement.End()
 		for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
 			end++

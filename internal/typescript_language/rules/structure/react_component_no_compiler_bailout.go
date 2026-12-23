@@ -86,9 +86,7 @@ var ReactComponentNoCompilerBailout = rule.Rule[rule.NoOptions]{
 
 	// The verdict reads every function through the file's checker.
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachContents,
-	TypeReachReason: "the React Compiler's model reads a function with its file's text, comments and places, " +
-		"through a record that doesn't say whose file it is",
+	TypeReach:        rule.TypeReachShapes,
 	// next.config and what it spreads, and the import graph, all reached through the project's tsconfig. Where the
 	// project sits is in the program fingerprint, and only when the reactCompiler plugin's `sources` read it.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,

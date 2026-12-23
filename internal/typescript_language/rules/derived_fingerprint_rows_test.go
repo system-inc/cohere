@@ -66,6 +66,9 @@ type fingerprintRow struct {
 	// alsoOn names the rules the settings turn on beside the row's, which a rule can ask after
 	// (rule.Context.RuleOnEverywhere). None of them runs.
 	alsoOn []string
+	// heldByText is the files, or folders ending in a slash, whose whole text the rule's fingerprint holds, so a
+	// comment there moves its key.
+	heldByText []string
 	// nested is a folder holding a repository of its own, whose settings write the rule's option as the root's do and
 	// resolve it against that folder, and whose project is a library. Empty for a project of one repository.
 	nested string
@@ -288,7 +291,8 @@ func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 
 // A rule with a program fingerprint that claims TypeReachShapes keys both halves of it on shapes: what its file sees of
 // the files it imports, and the files its fingerprint covers. So over each of its rows a plain comment above every
-// other file leaves the judged file replaying, and what replays is what a walk with no cache reports (#b9t0ryq). The
+// other file leaves the judged file replaying, and what replays is what a walk with no cache reports (#b9t0ryq), but
+// for a file whose whole text the fingerprint holds, which a row names (fingerprintRow.heldByText). The
 // rows above hold the other half, that an edit to those files' syntax runs it again.
 func TestAPlainCommentElsewhereLeavesAFingerprintedRuleOnShapesReplaying(test *testing.T) {
 	test.Parallel()
@@ -320,7 +324,11 @@ func TestAPlainCommentElsewhereLeavesAFingerprintedRuleOnShapesReplaying(test *t
 			judged := filepath.ToSlash(root) + "/" + row.judged
 			commented := 0
 			for _, fileName := range recorded.commentable {
-				if fileName == judged {
+				isHeldByText := slices.ContainsFunc(row.heldByText, func(held string) bool {
+					heldPath := filepath.ToSlash(root) + "/" + held
+					return fileName == heldPath || strings.HasSuffix(held, "/") && strings.HasPrefix(fileName, heldPath)
+				})
+				if fileName == judged || isHeldByText {
 					continue
 				}
 				text, readError := os.ReadFile(fileName)

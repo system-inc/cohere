@@ -1,6 +1,9 @@
 package rules
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // capabilityShapesModule is one of nexus's modules exporting a capability with some members, by its path.
 func capabilityShapesModule(module string, name string, members []string) map[string]string {
@@ -26,6 +29,24 @@ func capabilityShapesFiles(
 		files["globals.d.ts"] = globals
 	}
 	return files
+}
+
+// reactCompilerShapesFiles is a project the React Compiler does or doesn't compile, by its next.config, and component's
+// source as the judged file, Row.tsx.
+func reactCompilerShapesFiles(component fingerprintRowComponent, isCompiled bool) map[string]string {
+	return map[string]string{
+		"tsconfig.json":    scriptsTsconfig,
+		"types/react.d.ts": fingerprintRowReact,
+		"types/jsx.d.ts":   fingerprintRowJsx,
+		"next.config.ts": "export const shop = 'corner';\n// How the shop is built.\n" +
+			"export default { reactCompiler: " + strconv.FormatBool(isCompiled) + " };\n",
+		"app/Row.tsx": component.source,
+	}
+}
+
+// reactCompilerShapesEdit is that project's next.config with the answer turned.
+func reactCompilerShapesEdit(component fingerprintRowComponent, isCompiled bool) map[string]string {
+	return map[string]string{"next.config.ts": reactCompilerShapesFiles(component, isCompiled)["next.config.ts"]}
 }
 
 // ownTextShapesClaimRows are the rules on shapes that read their own file's comments or text, most of them to place an
@@ -173,5 +194,30 @@ var ownTextShapesClaimRows = []shapesClaimRow{
 		edited: map[string]string{
 			"Main.ts": "import { Orders } from './Caller';\nexport const count = Orders.length;\n",
 		},
+	},
+	// Whether the React Compiler compiles the file is read from next.config, whose text the rules' fingerprint holds.
+	{
+		rule:   "react-hooks/exhaustive-deps",
+		files:  reactCompilerShapesFiles(fingerprintRowComponents[0], false),
+		judged: "app/Row.tsx",
+		edited: reactCompilerShapesEdit(fingerprintRowComponents[0], true),
+	},
+	{
+		rule:   "react/jsx-no-constructed-context-values",
+		files:  reactCompilerShapesFiles(fingerprintRowComponents[1], false),
+		judged: "app/Row.tsx",
+		edited: reactCompilerShapesEdit(fingerprintRowComponents[1], true),
+	},
+	{
+		rule:   "structure/react-component-no-compiler-bailout",
+		files:  reactCompilerShapesFiles(fingerprintRowComponents[2], true),
+		judged: "app/Row.tsx",
+		edited: reactCompilerShapesEdit(fingerprintRowComponents[2], false),
+	},
+	{
+		rule:   "structure/react-hook-no-redundant-memoization",
+		files:  reactCompilerShapesFiles(fingerprintRowComponents[3], true),
+		judged: "app/Row.tsx",
+		edited: reactCompilerShapesEdit(fingerprintRowComponents[3], false),
 	},
 }
