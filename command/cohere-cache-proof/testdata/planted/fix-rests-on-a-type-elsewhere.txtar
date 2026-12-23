@@ -1,0 +1,25 @@
+The fix waiting in `Consumer.ts` is right only while a type in `Library.ts` can't be undefined, and the edit lets it be, so neither the finding nor its fix should stay.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Consumer.ts --
+import type { LibraryInterface } from './Library';
+
+export function asked(given: LibraryInterface): string {
+    if(given.made === true) {
+        return 'made';
+    }
+    return 'not made';
+}
+-- before/Library.ts --
+export interface LibraryInterface {
+    made: boolean;
+}
+-- after/Library.ts --
+export interface LibraryInterface {
+    made: boolean | undefined;
+}
