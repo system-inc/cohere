@@ -5,6 +5,7 @@
 #
 # Only processes this file started are ever signalled: a launcher by the pid Popen returned, and the cohere it started
 # by the pid ps names as that launcher's child, checked to be the installed binary before each signal.
+import ctypes
 import hashlib
 import os
 import random
@@ -191,6 +192,9 @@ def lives(pid):
             return os.readlink(f"/proc/{pid}/exe") == BINARY and read(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()[0] != "Z"
         except OSError:
             return False
+    if sys.platform == "darwin":
+        path = ctypes.create_string_buffer(4096)
+        return ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(pid, path, 4096) > 0 and path.value.decode() == BINARY
     return any(entry["pid"] == pid for entry in processes())
 
 
@@ -462,18 +466,24 @@ def case_interrupt(took):
         for attempt in range(tries):
             dirty(root, 9, f"interrupt {attempt}")
             time.sleep(0.03)
-            state = {"sent": False, "alive": 0}
+            state = {"sent": False, "alive": 0, "cohere": None}
 
             def after(text, keys):
-                if not state["sent"] and "ANSWERED" in text:
-                    state["sent"] = True
-                    if keys_sent:
-                        keys(b"\x03")
-                        state["alive"] = len(processes())
-                    else:
-                        for entry in processes():
-                            state["alive"] += 1
-                            send(entry["pid"], signal.SIGTERM)
+                # Held with SIGSTOP the moment the answer shows, so the signal reaches a cohere that is still writing.
+                if state["cohere"] is None and "ANSWERED" not in text:
+                    state["cohere"] = next((entry["pid"] for entry in processes()), None)
+                if state["sent"] or "ANSWERED" not in text:
+                    return
+                state["sent"] = True
+                if state["cohere"] is None or not send(state["cohere"], signal.SIGSTOP):
+                    return
+                state["alive"] = 1
+                if keys_sent:
+                    keys(b"\x03")
+                    time.sleep(0.05)
+                else:
+                    send(state["cohere"], signal.SIGTERM)
+                send(state["cohere"], signal.SIGCONT)
 
             at_terminal(["bash", "-c", f'"{NODE}" "{LAUNCHER}" --no-fix --verbose > "{LOGS}/interrupted.txt" 2>&1; echo ANSWERED $?; sleep 1'],
                         root, EARLY, after)
