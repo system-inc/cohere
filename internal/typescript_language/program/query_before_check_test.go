@@ -165,8 +165,9 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 	generator := map[string]string{
 		"tsconfig.json": missing["tsconfig.json"],
 		"library.d.ts": "interface Array<Element> { length: number; [index: number]: Element }\n" +
-			"interface Boolean {}\ninterface Function {}\ninterface CallableFunction {}\ninterface NewableFunction {}\n" +
-			"interface IArguments {}\ninterface Number {}\ninterface Object {}\ninterface RegExp {}\ninterface String {}\n",
+			"interface Boolean {}\ninterface Function {}\ninterface CallableFunction {}\n" +
+			"interface NewableFunction {}\ninterface IArguments {}\ninterface Number {}\n" +
+			"interface Object {}\ninterface RegExp {}\ninterface String {}\n",
 		"wide.ts": "export function* wide() { yield 1; }\n",
 		"main.ts": "export const main = 1;\n",
 		"more.ts": "export const more = 1;\n",
