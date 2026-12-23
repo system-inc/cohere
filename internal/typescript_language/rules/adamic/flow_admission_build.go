@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// flowAdmissionIndexes holds the index for one program. Its sites are read through the checkers, so it is made once
+// flowAdmissionIndexes holds the index for one program. Its parts are read through the checkers, so it is made once
 // per program, when the first copy asks. What it holds is the names flowTypeNames gives types and declarationNames
 // gives classes, which every checker of the program reads alike.
 var flowAdmissionIndexes struct {
@@ -18,95 +18,123 @@ var flowAdmissionIndexes struct {
 	build   *flowAdmissionBuild
 }
 
-// flowAdmissionBuild is the index being made for one program, and the reads that fill it: each file's sites are read
-// by the checker that owns the file, so none is checked again for the index (rule.FileReads).
+// flowAdmissionBuild is the index being made for one program: the reads that give each of the project's own files its
+// part and each file outside it its classes, each by the checker that owns the file, so none is checked again for the
+// index (rule.FileReads), and the index joined from them all, with no checker.
 type flowAdmissionBuild struct {
-	reads      rule.FileReads
-	adding     sync.Mutex
+	reads        rule.FileReads
+	declarations *classDeclarations
+
+	adding  sync.Mutex
+	parts   []copyPart
+	outside []copyClass
+
+	joining    sync.Once
 	admissions *flowAdmissions
 }
 
-// flowFileSites is what one file adds to the index: each site under the types its value may hold, each accessor
-// class's sites by its name, and the types narrowings from `unknown`, `object` or `{}` give a value.
-type flowFileSites struct {
-	bySource             map[flowKey][]*flowSite
-	seeds                map[string][]*flowSite
-	narrowedFromAnything []flowKey
-}
-
-// flowSite is one site: the types of the slot its value goes into.
-type flowSite struct {
-	targets []flowKey
-}
-
-// flowAdmissionsOf is the program's index for the accessor classes in classes, each declaration with its name, every
-// file read by readEachFile, the asking file's rule.Context.ReadEachFile.
-func flowAdmissionsOf(
-	program rule.Program,
-	classes map[*ast.Node]string,
-	readEachFile func(reads *rule.FileReads),
-) *flowAdmissions {
+// flowAdmissionsOf is the program's index, every file read by readEachFile, the asking file's
+// rule.Context.ReadEachFile.
+func flowAdmissionsOf(program rule.Program, readEachFile func(reads *rule.FileReads)) *flowAdmissions {
 	cache := &flowAdmissionIndexes
 	cache.Lock()
 	if cache.build == nil || cache.program != program.Identity() {
-		build := &flowAdmissionBuild{admissions: &flowAdmissions{
-			bySource:       map[flowKey][]*flowSite{},
-			instantiations: map[string][]flowKey{},
-			seeds:          map[string][]*flowSite{},
-			handed:         map[flowPackage][]flowKey{},
-			closures:       map[flowPackage]packageClosure{},
-			reached:        map[string]*flowReached{},
-		}}
-		for _, sourceFile := range program.SourceFiles() {
-			if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
-				!program.IsSourceFileFromExternalLibrary(sourceFile) {
-				build.reads.Files = append(build.reads.Files, sourceFile)
-			}
-		}
-		build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
-			// The asking file's view of the program is good for the whole read, since that ask waits for its end.
-			reading := newFlowReading(typeChecker, program, classes)
-			return func(sourceFile *ast.SourceFile) {
-				build.add(reading.sitesOf(sourceFile), reading.handover)
-			}
-		}
-		cache.program, cache.build = program.Identity(), build
+		cache.program, cache.build = program.Identity(), newFlowAdmissionBuild(program)
 	}
 	build := cache.build
 	// Let go of before asking, since ReadEachFile waits on every other worker, and one walking a file may want this
 	// lock. Nothing up the call chain holds another: the rule's listeners reach here through lostFromType and
-	// accessorClassAdmitted, none of which takes a lock or is inside a sync.Once or a cache fill, and the class index
-	// accessorClassAdmitted reads first lets go of its own before it answers (accessorClassesOf). The walk of a class's
+	// accessorClassAdmitted, none of which takes a lock or is inside a sync.Once or a cache fill. The walk of a class's
 	// reach takes the index's lock only once this has returned, and asks for no read (flowAdmissions.admits).
 	cache.Unlock()
 	readEachFile(&build.reads)
+	// Every file is read by now, so a worker waiting here waits only on the one joining, which waits on nobody.
+	build.joining.Do(build.join)
+	if build.admissions == nil {
+		// Invariant: the join ends for any parts, so one that panicked is a bug in it, and each file that asks says so.
+		panic("adamic/no-prototype-member-copy's index was never joined, since the first join of it panicked")
+	}
 	return build.admissions
 }
 
-// add puts one file's sites in the index, with what the files its worker has read take from each package, in no order
-// a query could tell: a query asks only what is reached.
-func (build *flowAdmissionBuild) add(sites flowFileSites, handover *packageHandover) {
-	build.adding.Lock()
-	defer build.adding.Unlock()
-	admissions := build.admissions
-	for key, each := range sites.bySource {
-		if _, named := admissions.bySource[key]; !named && key.generic() {
-			admissions.instantiations[key.declaration] = append(admissions.instantiations[key.declaration], key)
+// newFlowAdmissionBuild is a program's index with nothing read yet.
+func newFlowAdmissionBuild(program rule.Program) *flowAdmissionBuild {
+	build := &flowAdmissionBuild{declarations: newClassDeclarations(program)}
+	build.reads.Files = slices.Clone(program.SourceFiles())
+	build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
+		// The asking file's view of the program is good for the whole read, since that ask waits for its end.
+		reading := newFlowReading(typeChecker, program)
+		return func(sourceFile *ast.SourceFile) {
+			if isOutsideProject(program, sourceFile) {
+				classes := reading.accessorClassesIn(sourceFile)
+				build.adding.Lock()
+				defer build.adding.Unlock()
+				build.outside = append(build.outside, classes...)
+				return
+			}
+			part := reading.partOf(sourceFile)
+			build.adding.Lock()
+			defer build.adding.Unlock()
+			build.parts = append(build.parts, part)
 		}
-		admissions.bySource[key] = append(admissions.bySource[key], each...)
 	}
-	for class, each := range sites.seeds {
-		admissions.seeds[class] = append(admissions.seeds[class], each...)
+	return build
+}
+
+// join makes the index from what was read, and lets that go.
+func (build *flowAdmissionBuild) join() {
+	admissions := joinCopyParts(append(build.parts, outsidePart(build.outside)))
+	admissions.declarations = build.declarations
+	build.admissions, build.parts, build.outside = admissions, nil, nil
+}
+
+/*
+ * joinCopyParts is the index of the files parts were read from, the same whether each was read just now or kept from an
+ * earlier run, since it asks no checker and no file. The parts may come in any order: the classes are put in their
+ * files' order here, and a query asks only what is reached, which no order of the roads changes.
+ */
+func joinCopyParts(parts []copyPart) *flowAdmissions {
+	admissions := &flowAdmissions{
+		classes:        map[string][]accessorClass{},
+		roads:          map[flowKey][]flowKey{},
+		instantiations: map[string][]flowKey{},
+		seeds:          map[string][]flowKey{},
+		handed:         map[flowPackage][]flowKey{},
+		closures:       map[flowPackage]packageClosure{},
+		reached:        map[string]*flowReached{},
 	}
-	admissions.narrowedFromAnything = append(admissions.narrowedFromAnything, sites.narrowedFromAnything...)
-	if handover == nil {
-		return
-	}
-	for from, keys := range handover.taken {
-		for _, key := range keys {
-			if !slices.Contains(admissions.handed[from], key) {
-				admissions.handed[from] = append(admissions.handed[from], key)
+	var classes []copyClass
+	// The files write the same few roads over and over, so each is taken once.
+	joined := map[copyRoad]bool{}
+	for _, part := range parts {
+		classes = append(classes, part.classes...)
+		for _, road := range part.roads {
+			if joined[road] {
+				continue
+			}
+			joined[road] = true
+			if _, named := admissions.roads[road.from]; !named && road.from.generic() {
+				admissions.instantiations[road.from.declaration] = append(
+					admissions.instantiations[road.from.declaration], road.from)
+			}
+			admissions.roads[road.from] = append(admissions.roads[road.from], road.to)
+		}
+		for _, seed := range part.seeds {
+			admissions.seeds[seed.class] = append(admissions.seeds[seed.class], seed.to)
+		}
+		admissions.narrowedFromAnything = append(admissions.narrowedFromAnything, part.narrowedFromAnything...)
+		for _, handed := range part.handed {
+			if !slices.Contains(admissions.handed[handed.from], handed.key) {
+				admissions.handed[handed.from] = append(admissions.handed[handed.from], handed.key)
 			}
 		}
 	}
+	sortByPath(classes)
+	for _, class := range classes {
+		for _, accessor := range class.accessors {
+			admissions.classes[accessor] = append(admissions.classes[accessor],
+				accessorClass{name: class.name, file: class.file})
+		}
+	}
+	return admissions
 }

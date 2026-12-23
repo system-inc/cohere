@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,13 +19,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// indexBuild is one way to build a program: in a directory below its own temporary one, on how many checkers, and with
-// its files listed first to last or last to first, which is the order they load in.
+// indexBuild is one way to build a program: in a directory below its own temporary one, on how many checkers, with its
+// files listed first to last or last to first, which is the order they load in, and under which tsconfig.json, whose
+// files the build lists itself, adamicConfiguration where it names none.
 type indexBuild struct {
-	directory string
-	checkers  int
-	reversed  bool
+	directory     string
+	checkers      int
+	reversed      bool
+	configuration string
 }
+
+// indexLibraryParses is the default library's files, parsed once for every program indexGraph builds.
+var indexLibraryParses = program.NewLibraryParses()
 
 // indexGraph builds the program of files, each TypeScript file outside node_modules one of its roots.
 func indexGraph(test *testing.T, files map[string]string, build indexBuild) *program.Graph {
@@ -56,10 +62,11 @@ func indexGraph(test *testing.T, files map[string]string, build indexBuild) *pro
 	if listError != nil {
 		test.Fatal(listError)
 	}
-	configuration := strings.Replace(adamicConfiguration, `"include": ["**/*.ts"]`, `"files": `+string(listed), 1)
-	if configuration == adamicConfiguration {
+	options, _, included := strings.Cut(cmp.Or(build.configuration, adamicConfiguration), `"include": `)
+	if !included {
 		test.Fatal("Adamic's configuration no longer includes its files where this test lists them")
 	}
+	configuration := options + `"files": ` + string(listed) + "\n}"
 	configurationPath := filepath.Join(directory, "tsconfig.json")
 	if writeError := os.WriteFile(configurationPath, []byte(configuration), 0o644); writeError != nil {
 		test.Fatal(writeError)
@@ -68,6 +75,7 @@ func indexGraph(test *testing.T, files map[string]string, build indexBuild) *pro
 		ConfigurationFileName: configurationPath,
 		CurrentDirectory:      directory,
 		Checkers:              build.checkers,
+		LibraryParses:         indexLibraryParses,
 	})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -115,27 +123,20 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 		lines = append(lines, written)
 	}
 	walkProbe(test, graph, func(ruleContext rule.Context) {
-		byName := accessorClassesOf(ruleContext.Program, ruleContext.TypeChecker)
-		classes := map[*ast.Node]string{}
-		for member, holding := range byName {
+		flow := flowAdmissionsOf(ruleContext.Program, ruleContext.ReadEachFile)
+		for member, holding := range flow.classes {
 			for place, class := range holding {
-				classes[class.declaration] = class.name
 				line("member", member, place, class.name)
 			}
 		}
-		flow := flowAdmissionsOf(ruleContext.Program, classes, ruleContext.ReadEachFile)
-		for key, sites := range flow.bySource {
-			for _, site := range sites {
-				for _, target := range site.targets {
-					line("site", key, target)
-				}
+		for key, targets := range flow.roads {
+			for _, target := range targets {
+				line("site", key, target)
 			}
 		}
-		for class, sites := range flow.seeds {
-			for _, site := range sites {
-				for _, target := range site.targets {
-					line("seed", class, target)
-				}
+		for class, targets := range flow.seeds {
+			for _, target := range targets {
+				line("seed", class, target)
 			}
 		}
 		for _, key := range flow.narrowedFromAnything {
