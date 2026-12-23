@@ -312,6 +312,9 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 	if untrimmed := untrimmedStewardSaid(built); untrimmed != "" {
 		fmt.Fprintf(streams.Errors, "steward: %s\n", untrimmed)
 	}
+	if full := cacheFullSaid(directory, commitGate, time.Now()); full != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", full)
+	}
 	started := time.Now()
 	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
 		fmt.Fprintf(
