@@ -1,6 +1,8 @@
 package structure
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
@@ -106,28 +108,34 @@ func isInsideLabel(element *ast.Node) bool {
 	return false
 }
 
-// componentOf is the settings entry a tag names, by the module and export its symbol comes from.
+// componentOf is the settings entry a tag names, by the module and export its symbol comes from. The chain of imports
+// is walked once for all the entries, since a page draws many components and few of them are listed.
 func (judgment accessibleNameJudgment) componentOf(tagName *ast.Node) (AccessibleNameComponent, bool) {
 	if len(judgment.components) == 0 || isIntrinsicTagName(tagName) {
 		return AccessibleNameComponent{}, false
 	}
+	typeChecker := judgment.ruleContext.TypeChecker
+	module, name := rule.ExportMatching(typeChecker, tagName, func(module string, name string) bool {
+		return slices.ContainsFunc(judgment.components, func(component AccessibleNameComponent) bool {
+			return component.Module == module && component.Export == name
+		})
+	})
+	symbol := typeChecker.GetSymbolAtLocation(tagName)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, typeChecker)
+	}
 	for _, component := range judgment.components {
-		if rule.ExportNameIn(judgment.ruleContext.TypeChecker, tagName, component.Module) == component.Export ||
-			judgment.isDeclaredAs(tagName, component) {
+		if component.Module == module && component.Export == name || judgment.isDeclaredAs(symbol, component) {
 			return component, true
 		}
 	}
 	return AccessibleNameComponent{}, false
 }
 
-// isDeclaredAs says whether a tag resolves to an entry's component where the module is reached by another spelling, a
+// isDeclaredAs says whether a tag's symbol is an entry's component where the module is reached by another spelling, a
 // relative import beside it or the module's own file. The two are compared by the declaration they share, since a
 // module can export a component under another name than its own, as `export default` does.
-func (judgment accessibleNameJudgment) isDeclaredAs(tagName *ast.Node, component AccessibleNameComponent) bool {
-	symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(tagName)
-	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, judgment.ruleContext.TypeChecker)
-	}
+func (judgment accessibleNameJudgment) isDeclaredAs(symbol *ast.Symbol, component AccessibleNameComponent) bool {
 	if symbol == nil {
 		return false
 	}
@@ -171,17 +179,12 @@ func (judgment accessibleNameJudgment) exportedValue(module *ast.Symbol, name st
 	if module == nil {
 		return nil
 	}
-	for _, exported := range judgment.ruleContext.TypeChecker.GetExportsOfModule(module) {
-		if exported.Name() != name {
-			continue
-		}
-		if exported.Flags()&ast.SymbolFlagsAlias != 0 {
-			exported = checker.SkipAlias(exported, judgment.ruleContext.TypeChecker)
-		}
-		if exported != nil && exported.Flags()&ast.SymbolFlagsValue != 0 {
-			return exported
-		}
+	exported := judgment.ruleContext.TypeChecker.TryGetMemberInModuleExports(name, module)
+	if exported != nil && exported.Flags()&ast.SymbolFlagsAlias != 0 {
+		exported = checker.SkipAlias(exported, judgment.ruleContext.TypeChecker)
+	}
+	if exported == nil || exported.Flags()&ast.SymbolFlagsValue == 0 {
 		return nil
 	}
-	return nil
+	return exported
 }

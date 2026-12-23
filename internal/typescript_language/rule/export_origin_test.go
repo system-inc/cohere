@@ -46,12 +46,12 @@ var exportOriginFiles = map[string]string{
 }
 
 // exportOriginAnswers builds files and returns what ExportNameIn answers for the callee of each
-// expression statement in main.ts, keyed by the callee's text, and what ImportBindingOf answers for each
-// identifier callee.
+// expression statement in main.ts, keyed by the callee's text, what ImportBindingOf answers for each identifier
+// callee, and what ExportMatching answers for each, asked about one export of the barrel and one of React.
 func exportOriginAnswers(
 	test *testing.T,
 	files map[string]string,
-) (exports map[string]string, bindings map[string]rule.ImportBinding) {
+) (exports map[string]string, bindings map[string]rule.ImportBinding, matched map[string]string) {
 	test.Helper()
 	directory := test.TempDir()
 	for name, contents := range files {
@@ -84,6 +84,7 @@ func exportOriginAnswers(
 	defer release()
 	exports = map[string]string{}
 	bindings = map[string]rule.ImportBinding{}
+	matched = map[string]string{}
 	for _, statement := range main.Statements.Nodes {
 		if statement.Kind != ast.KindExpressionStatement {
 			continue
@@ -94,18 +95,22 @@ func exportOriginAnswers(
 		}
 		text := strings.TrimSpace(main.Text()[callee.Pos():callee.End()])
 		exports[text] = rule.ExportNameIn(checker, callee, "react")
+		module, name := rule.ExportMatching(checker, callee, func(module string, name string) bool {
+			return module == "./barrel" && name == "useLocalState" || module == "react" && name == "useMemo"
+		})
+		matched[text] = module + " " + name
 		if callee.Kind == ast.KindIdentifier {
 			bindings[text] = rule.ImportBindingOf(callee, checker.GetSymbolAtLocation(callee))
 		}
 	}
-	return exports, bindings
+	return exports, bindings, matched
 }
 
 // ExportNameIn follows each way a callee can come from React to the export it names, and answers nothing
 // for what does not come from React.
 func TestExportNameInFollowsReExportsToTheExport(test *testing.T) {
 	test.Parallel()
-	exports, _ := exportOriginAnswers(test, exportOriginFiles)
+	exports, _, _ := exportOriginAnswers(test, exportOriginFiles)
 	want := map[string]string{
 		"useLocalState":        "useState",
 		"useAliased":           "useMemo",
@@ -134,12 +139,31 @@ func TestExportNameInFollowsReExportsToTheExport(test *testing.T) {
 	}
 }
 
+// ExportMatching asks about several modules in one walk, and passes over an export of one of them that doesn't match.
+func TestExportMatchingFindsTheFirstOfSeveralModules(test *testing.T) {
+	test.Parallel()
+	_, _, matched := exportOriginAnswers(test, exportOriginFiles)
+	for callee, want := range map[string]string{
+		"useLocalState":  "./barrel useLocalState",
+		"useAliased":     "react useMemo",
+		"starMemo":       "react useMemo",
+		"useCycled":      " ",
+		"React.useState": " ",
+		"React":          " ",
+		"localThing":     " ",
+	} {
+		if matched[callee] != want {
+			test.Errorf("ExportMatching(%s) = %q, want %q", callee, matched[callee], want)
+		}
+	}
+}
+
 // Every answer comes from the files' shapes: rewriting the body of every function outside main.ts, to one
 // that names a different React export, moves none of them. Editing export syntax does move one, so the
 // comparison is not blind.
 func TestExportNameInReadsOnlyTheShapesOfOtherFiles(test *testing.T) {
 	test.Parallel()
-	before, _ := exportOriginAnswers(test, exportOriginFiles)
+	before, _, _ := exportOriginAnswers(test, exportOriginFiles)
 
 	rewritten := map[string]string{}
 	bodies := 0
@@ -168,7 +192,7 @@ func TestExportNameInReadsOnlyTheShapesOfOtherFiles(test *testing.T) {
 	if bodies != 6 {
 		test.Fatalf("rewrote %d function bodies, want all 6", bodies)
 	}
-	after, _ := exportOriginAnswers(test, rewritten)
+	after, _, _ := exportOriginAnswers(test, rewritten)
 	for callee, export := range before {
 		if after[callee] != export {
 			test.Errorf(
@@ -190,7 +214,7 @@ func TestExportNameInReadsOnlyTheShapesOfOtherFiles(test *testing.T) {
 		"useMemo as useLocalState",
 		1,
 	)
-	moved, _ := exportOriginAnswers(test, reshaped)
+	moved, _, _ := exportOriginAnswers(test, reshaped)
 	if moved["useLocalState"] != "useMemo" {
 		test.Errorf(
 			"re-exporting useMemo as useLocalState left ExportNameIn(useLocalState) at %q, want useMemo",
@@ -203,7 +227,7 @@ func TestExportNameInReadsOnlyTheShapesOfOtherFiles(test *testing.T) {
 // global.
 func TestImportBindingOfReadsTheFilesOwnBinding(test *testing.T) {
 	test.Parallel()
-	_, bindings := exportOriginAnswers(test, exportOriginFiles)
+	_, bindings, _ := exportOriginAnswers(test, exportOriginFiles)
 	want := map[string]rule.ImportBinding{
 		"useLocalState": {Kind: rule.ImportBindingSpecifier, Source: "./star", Imported: "useLocalState"},
 		"useCycled":     {Kind: rule.ImportBindingSpecifier, Source: "./cycle_b", Imported: "useCycled"},
