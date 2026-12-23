@@ -133,29 +133,38 @@ func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	if rendered, known := copies.rendered[function]; known {
 		return rendered
 	}
-	var used copyUsed
-	named := function.Name() != nil
+	nameOf := func(declaration *ast.Node) string {
+		return copies.names.declarations.of(copies.program, declaration)
+	}
+	allowed, rendering := true, false
+	var asked []string
 	switch function.Kind {
 	case ast.KindFunctionDeclaration:
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
-		for _, use := range usesOf(copies.typeChecker, copies.program, function) {
-			into := ""
-			if use.into != nil {
-				into = copies.names.declarations.of(copies.program, use.into)
+		for _, use := range writtenUsesOf(copies.typeChecker, copies.program, function) {
+			switch use.way {
+			case copyUseRendered:
+				rendering = true
+			case copyUseHandedOn:
+				asked = append(asked, nameOf(use.into))
+			default:
+				allowed = false
 			}
-			used.add(use.way, into)
 		}
 	default:
-		used.other = true
+		allowed = false
 	}
-	var uses copyUses
-	if !used.other && (named || len(used.into) != 0) {
-		uses = copyUsesOf(copies.program, copies.readEachFile)
-		if named {
-			used.addAll(uses[copies.names.declarations.of(copies.program, function)])
+	if allowed && function.Name() != nil {
+		asked = append(asked, nameOf(function))
+	}
+	if allowed && len(asked) != 0 {
+		uses := copyUsesOf(copies.program, copies.readEachFile)
+		for _, name := range asked {
+			nameAllowed, nameRendering := uses.usesOf(name)
+			allowed, rendering = allowed && nameAllowed, rendering || nameRendering
 		}
 	}
-	rendered := uses.renderedOnly(used)
+	rendered := allowed && rendering
 	copies.rendered[function] = rendered
 	return rendered
 }
