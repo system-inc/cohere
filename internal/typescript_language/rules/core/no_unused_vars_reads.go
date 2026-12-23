@@ -127,6 +127,10 @@ func declaringScopeOf(ruleContext rule.Context, symbol *ast.Symbol) *ast.Node {
 // either value. An update (`y++`, `y += 1`) is deliberately not excluded: it loads before it
 // stores, so it is a genuine read of the previous value. That asymmetry is upstream's and it is the
 // difference between `y = 5` and `y++` in the documentation's own examples.
+//
+// `(y satisfies T) = 5` is a pure write here and is reported, since `satisfies` is erased and nothing
+// observes the value. ESLint is silent: typescript-eslint's scope manager unwraps `as`, `<T>` and `!`
+// around a target and not `satisfies`, so it takes that `y` for a read.
 func countsAsRead(identifier *ast.Node, declaringScope *ast.Node) bool {
 	if isDeclaringName(identifier) {
 		return false
