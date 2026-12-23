@@ -155,8 +155,8 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: prototypeMemberCopyFingerprint,
-	// The origin walk reads an imported const's initializer and an imported function's returns in the file that declares
-	// them, by their nodes, which a shape holds whole.
+	// The origin walk reads an imported const's initializer and an imported function's returns in the file that
+	// declares them, by their nodes, which a shape holds whole.
 	TypeReach: rule.TypeReachShapes,
 	AnswerKept: func(
 		ruleContext rule.Context,
@@ -174,7 +174,8 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, newProgramCopyAnswers(ruleContext.Program,
 			ruleContext.KeptParts, ruleContext.ReadEachFile, ruleContext.ComponentFingerprint))
 		if ruleContext.KeptParts != nil {
-			// Said of every file, one with no copy too, since a file that never says what it asked is judged on every run.
+			// Said of every file, one with no copy too, since a file that never says what it asked is judged on every
+			// run.
 			ruleContext.KeptParts.WhenJudged(ruleContext.SourceFile, copies.questions.kept)
 		}
 		report := func(node *ast.Node, copyKind string, lost prototypeMemberLoss) {

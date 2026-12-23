@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -112,43 +113,40 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 		test.Fatalf("the program is on %d checkers, want %d", graph.Workers(), build.checkers)
 	}
 	var lines []string
-	line := func(kind string, held ...any) {
-		written := kind
-		for _, each := range held {
-			if key, isKey := each.(flowKey); isKey {
-				each = fmt.Sprintf("%s<%s>%t", key.declaration, key.text, key.open)
-			}
-			written += "\t" + fmt.Sprint(each)
-		}
-		lines = append(lines, written)
+	line := func(held ...string) {
+		lines = append(lines, strings.Join(held, "\t"))
 	}
 	walkProbe(test, graph, func(ruleContext rule.Context) {
 		flow := copyIndexOf(ruleContext.Program, nil, ruleContext.ReadEachFile).flow
 		for member, holding := range flow.classes {
 			for place, class := range holding {
-				line("member", member, place, class.name)
+				line("member", member, strconv.Itoa(place), class.name)
 			}
 		}
 		numbers := flow.numbers
+		written := func(number uint32) string {
+			key := numbers.flowKey(number)
+			return fmt.Sprintf("%s<%s>%t", key.declaration, key.text, key.open)
+		}
 		for key := range uint32(len(numbers.keys)) {
 			for _, target := range flow.roads.of(key) {
-				line("site", numbers.flowKey(key), numbers.flowKey(target))
+				line("site", written(key), written(target))
 			}
 		}
 		for number, name := range numbers.names {
 			for _, target := range flow.seeds.of(uint32(number)) {
-				line("seed", name, numbers.flowKey(target))
+				line("seed", name, written(target))
 			}
 			for _, key := range flow.instantiations.of(uint32(number)) {
-				line("generic", name, numbers.flowKey(key))
+				line("generic", name, written(key))
 			}
 		}
 		for _, key := range flow.narrowedFromAnything {
-			line("narrowed", numbers.flowKey(key))
+			line("narrowed", written(key))
 		}
 		for from, keys := range flow.handed {
 			for _, key := range keys.appendTo(nil) {
-				line("handed", from.name, from.directory, numbers.flowKey(key))
+				line("handed", from.name, from.directory, written(key))
 			}
 		}
 	})
@@ -297,7 +295,8 @@ func TestNoTwoDeclarationsShareAName(test *testing.T) {
 	test.Parallel()
 	graph := indexGraph(test, map[string]string{
 		"Case.ts": "export interface Shape {\n\tsize: number;\n}\nexport const Shape = { size: 1 };\n" +
-			"export function pick(first: boolean) {\n\tif(first) {\n\t\tclass Inner {}\n\t\treturn new Inner();\n\t}\n" +
+			"export function pick(first: boolean) {\n" +
+			"\tif(first) {\n\t\tclass Inner {}\n\t\treturn new Inner();\n\t}\n" +
 			"\tclass Inner {}\n\treturn new Inner();\n}\n" +
 			"export const slashed = { 'a/b': { c: {} }, a: { b: { c: {} } }, 1: {}, '1.0': {} };\n" +
 			"export const paired = [{ x: {} }, { x: {} }, function() { return {}; }, () => ({})];\n" +
