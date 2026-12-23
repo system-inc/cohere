@@ -830,6 +830,35 @@ export function tally<T extends { total: number }>(): T { return { total: 1, mar
 	})
 }
 
+// A key in a generic call's argument is typed with the call resolved, and leaves the call's functions the parameter
+// types the call gives them. The checker types a function's parameters once, so the key `ready` is a boolean only where
+// no earlier question resolved the call without the object its type parameter is read from.
+func TestConsistencyRequireBooleanNameReadsAGenericCallsOwnTypes(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "in the object the type parameter is read from",
+			source: `export declare function hold<Value>(value: Value): Value;
+const kept = hold({ count: 1, open: true });
+export const page = { ready: kept.open, total: kept.count };`,
+			want: []string{"stateQuestion open", "stateQuestion ready"},
+		},
+		{
+			name: "in that object, beside a function that takes its type",
+			source: `export declare function pipe<Value>(value: Value, read: (value: Value) => unknown): void;
+pipe({ count: 1, open: true }, (held) => ({ ready: held.open, total: held.count }));`,
+			want: []string{"stateQuestion open", "stateQuestion ready"},
+		},
+		{
+			name: "whose value is a function that takes its parameter's type from a key beside it",
+			source: `interface DefinitionInterface<Value> { seed: Value; read: (value: Value) => unknown }
+export declare function define<Value>(definition: DefinitionInterface<Value>): void;
+define({ seed: { count: 1, open: true }, read: (held) => ({ ready: held.open, total: held.count }) });`,
+			want: []string{"stateQuestion open", "stateQuestion ready"},
+		},
+	})
+}
+
 // booleanNameShapeAssertion is Assert.has's signature as Nexus writes it, its shape a `NoInfer` over a union of the
 // value's type, a matcher and a shape per key, which the census met in api's and Base's tests (#wh61c47).
 const booleanNameShapeAssertion = `interface MatcherInterface { readonly matcher: string }
