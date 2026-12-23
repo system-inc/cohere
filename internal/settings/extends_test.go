@@ -268,14 +268,16 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 				reasons = `, "reasons": {"no-debugger": "off until the libraries read 0"}`
 			}
 			directory := writeConfigs(test, map[string]string{
-				"base.json": `{"extends": "cohere:system-inc/test", "rules": {"no-debugger": "` + severity + `"}` + reasons + `}`,
+				"base.json": `{"extends": "cohere:system-inc/test",
+					"rules": {"no-debugger": "` + severity + `"}` + reasons + `}`,
 				"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json",
 					"rules": {"no-debugger": "error"}, "departures": {"no-debugger": "this project already reads 0"}}`),
 			})
 			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 			_, departs := loaded.Departures["no-debugger"]
 			if isNeeded := severity == "off"; departs != isNeeded || (len(loaded.Restated) == 0) != isNeeded {
-				test.Errorf("turn %d, the set says %s: departs %t and restated %+v", turn, severity, departs, loaded.Restated)
+				test.Errorf("turn %d, the set says %s: departs %t and restated %+v", turn, severity, departs,
+					loaded.Restated)
 			}
 			if loaded.Rules["no-debugger"].Severity != SeverityError {
 				test.Errorf("turn %d, the set says %s: the project's rule is %v, want error", turn, severity,
@@ -294,6 +296,22 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 		})
 		refusedWith(test, filepath.Join(directory, "Cohere.ts"), `names "guard-for-in" under "departures"`)
 	})
+}
+
+// A set cohere carries is ours to mend before a release, so a departure in one that departs from nothing is refused.
+//
+// Not parallel: it swaps settings_file's set files for stand-ins (withSetFiles), which every test that reads a set
+// would see.
+func TestADeadDepartureInACarriedSetIsRefused(test *testing.T) {
+	withSetFiles(test, map[string]string{
+		"system-inc/lower": `{"rules": {"no-var": "error"}}`,
+		"system-inc/test": `{"extends": "cohere:system-inc/lower", "rules": {"no-var": "error"},
+			"departures": {"no-var": "left over"}}`,
+	})
+	directory := writeConfigs(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/test"}`),
+	})
+	refusedWith(test, filepath.Join(directory, "Cohere.ts"), `names "no-var" under "departures"`)
 }
 
 // A project cannot step around the ruling it extends by spelling the key differently. Both directions,
@@ -591,14 +609,18 @@ func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 		}
 	})
 
-	test.Run("a reason for a restated rule is stale and refused", func(test *testing.T) {
+	test.Run("a reason for a restated rule loads and is restated", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
 			"base.json": base,
 			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json",
 				"departures": {"no-const-assign": "checked by TypeScript", "no-var": "left over"}, ` + wholeTree + `}`),
 		})
-		refusedWith(test, filepath.Join(directory, "Cohere.ts"), `names "no-var" under "departures"`)
+		path := filepath.Join(directory, "Cohere.ts")
+		want := []RestatedRule{{File: path, Name: "no-var", HasDeparture: true}}
+		if loaded := loadOrFail(test, path); !slices.Equal(loaded.Restated, want) {
+			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
+		}
 	})
 
 	// The other side, and the one a too-broad check would break: scoped overrides are a project's own
