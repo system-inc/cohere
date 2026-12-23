@@ -131,15 +131,14 @@ const (
 //
 // A schema's field that holds a boolean, `isDone: Schema.boolean()`, is state as a member is, read through whatever
 // modifiers follow it (schema_field_reader.go). It stores or serves an instruction as well, and its type can't say
-// which, so Nexus's
-// `Schema.boolean().instruction()` marks the field that says what to do, a subscription's `rebillNow`, and the marked
-// field is an option (boolean_instruction_reader.go). Its key is judged where the field is written, and a field taken
-// from another under the same name, `pause: BillingFields.pause`, is judged at that one. A literal's key the field's
-// type gives follows it, as any key follows its declaration. A member typed from the field, by
-// `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too, and
-// one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus without
-// the method are state. Where an unmarked field, or a member typed from one, is asked for a question, the message names
-// the mark as the remedy for one that says what to do.
+// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, a subscription's
+// `rebillNow`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the field is
+// written, and a field taken from another under the same name, `pause: BillingFields.pause`, is judged at that one. A
+// literal's key the field's type gives follows it, as any key follows its declaration. A member typed from the field,
+// by `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too,
+// and one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus
+// without the method are state. Where an unmarked field, or a member typed from one, is asked for a question, the
+// message names the mark as the remedy for one that says what to do.
 //
 // Whose a name is, it never decides itself: it asks the judgment the word rules ask (declared_name_ownership.go), so a
 // member a library or lib's DOM declares, one an External type or schema declares, one implementing, overriding or

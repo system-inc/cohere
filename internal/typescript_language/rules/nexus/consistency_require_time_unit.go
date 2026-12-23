@@ -102,10 +102,11 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 				if !found {
 					return
 				}
-				// A member that renames the one its type is taken from holds that one's time.
+				// A member that renames the one its type is taken from holds that one's time, and so does a schema's
+				// field that renames another. An ordinary key's value, `timing.elapsed`, says nothing of the key's time.
 				member := namedDeclaration(node)
 				source, isReference := referencedMemberName(ruleContext.Program, ruleContext.TypeChecker, member)
-				if !isReference {
+				if !isReference && fields.holds(node, isTimeNumberType) {
 					source, isReference = fields.sourceName(node)
 				}
 				if isReference {

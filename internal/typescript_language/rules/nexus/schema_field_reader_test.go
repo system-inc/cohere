@@ -172,6 +172,12 @@ export const CopyFields = { timeout: (RetryFields['timeout']) };`,
 			want: []string{"duration endTime", "instant startTime"},
 		},
 		{
+			name: "that is no field: an ordinary key keeps its own time, whatever its value is read from",
+			source: `declare const timing: { readonly elapsed: number };
+export const report = { startedAt: timing.elapsed };`,
+			want: []string{"duration elapsed", "instant startedAt"},
+		},
+		{
 			name: "built by a helper another member of its name holds",
 			source: `const builders = { timeout: { make: () => Schema.number() } };
 export const JobFields = { timeout: builders.timeout.make() };`,
