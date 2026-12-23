@@ -88,7 +88,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		described := &outsideFile{
 			filename: filename, relative: relative, directory: filepath.Dir(filename), packageName: file.Name.Name,
 			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
-			selected: map[string]bool{}, keyed: map[string]bool{}, literals: map[string]bool{},
+			selected: map[string]bool{}, keyed: map[string]bool{}, names: map[string]bool{}, literals: map[string]bool{},
 			linknames: map[string]bool{}, unpackaged: isUnpackaged(relative),
 		}
 		described.packagePath, described.module = modules.of(described.directory)

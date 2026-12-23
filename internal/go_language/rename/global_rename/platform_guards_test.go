@@ -25,6 +25,25 @@ func requireReason(test *testing.T, result *Result, oldName string, parts ...str
 	test.Fatalf("%s was not refused: %+v", oldName, result.Accepted)
 }
 
+// encodedElsewhere is a record, a package b that declares what encodes it, and a windows command that hands it over in
+// call, naming neither the record's package nor an encoder's.
+func encodedElsewhere(declared string, call string) map[string]string {
+	imports := "\t\"encoding/json\"\n"
+	if strings.Contains(declared, "slog.") {
+		imports += "\t\"log/slog\"\n"
+	}
+	if strings.Contains(call, "b.Coder") {
+		declared += "\ntype Coder = json.Encoder\n"
+	}
+	return map[string]string{
+		"internal/a/a.go":     "package a\n\ntype Record struct{ OwnerID string }\n",
+		"internal/get/get.go": "package get\n\nimport \"fixture/internal/a\"\n\nfunc Record() a.Record { return a.Record{} }\n",
+		"internal/b/b.go":     "package b\n\nimport (\n" + imports + "\t\"os\"\n)\n\n" + declared,
+		"cmd/service/main_windows.go": "package main\n\nimport (\n\t\"fixture/internal/b\"\n" +
+			"\t\"fixture/internal/get\"\n)\n\nfunc main() { " + call + " }\n",
+	}
+}
+
 // What reads a name while the program runs, or a directive that spells it, refuses the rename when only another
 // platform's build holds it. No proof under that platform can: it compares identifiers, and none of these is one. Each
 // case is a reader in a file only windows builds, and the refusal names that file and that platform.
@@ -128,6 +147,54 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
 			class:  "encoding guard",
 			reason: []string{"json", "internal/b/b.go:9"},
+		},
+		{
+			name:   "windows encodes with an encoder the host declares",
+			files:  encodedElsewhere("var Encoder = json.NewEncoder(os.Stdout)\n", "_ = b.Encoder.Encode(get.Record())"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:8"},
+		},
+		{
+			name: "windows encodes with an encoder a function gives it",
+			files: encodedElsewhere("func Encoder() *json.Encoder { return json.NewEncoder(os.Stdout) }\n",
+				"_ = b.Encoder().Encode(get.Record())"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:8"},
+		},
+		{
+			name: "windows encodes with an encoder a function hands its callback",
+			files: encodedElsewhere("func With(use func(*json.Encoder)) { use(json.NewEncoder(os.Stdout)) }\n",
+				"b.With(func(encoder *b.Coder) { _ = encoder.Encode(get.Record()) })"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:8"},
+		},
+		{
+			name: "windows encodes with a struct that embeds an encoder",
+			files: encodedElsewhere("type Writer struct{ *json.Encoder }\n\n"+
+				"var Writers = []Writer{{json.NewEncoder(os.Stdout)}}\n", "_ = b.Writers[0].Encode(get.Record())"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:8"},
+		},
+		{
+			name: "windows encodes through an interface the host writes json behind",
+			files: encodedElsewhere("type Sink interface{ Send(given any) error }\n\ntype sink struct{}\n\n"+
+				"func (sink) Send(given any) error { return json.NewEncoder(os.Stdout).Encode(given) }\n\n"+
+				"var Default Sink = sink{}\n", "_ = b.Default.Send(get.Record())"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:8"},
+		},
+		{
+			name: "windows logs with a logger the host declares",
+			files: encodedElsewhere("type Coder = json.Encoder\n\nvar Logger = slog.New(slog.NewJSONHandler(os.Stdout, nil))\n",
+				"b.Logger.Info(\"record\", \"value\", get.Record())"),
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"slog", "cmd/service/main_windows.go:8"},
 		},
 		{
 			name: "windows keys a record into what the host encodes",
@@ -295,7 +362,8 @@ func TestAPlatformThatReadsNoNameRefusesNothing(test *testing.T) {
 
 // A load of a platform is the whole tree again, so none is made to ask what reads a name when no file the host leaves
 // out could: one that reads nothing by name, one whose json no value of the type can reach, and one that
-// prints a type's name, which no field's rename changes.
+// prints a type's name, which no field's rename changes, and one that calls a method a json encoder's shares its name
+// with.
 func TestAPlatformIsNotLoadedToAskWhatNoFileThereCouldRead(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
@@ -304,6 +372,10 @@ func TestAPlatformIsNotLoadedToAskWhatNoFileThereCouldRead(test *testing.T) {
 			"func Run() a.Record {\n\tlock.Lock()\n\treturn a.Record{}\n}\n",
 		"internal/lock/lock_other.go":   "//go:build !windows\n\npackage lock\n\nfunc Lock() {}\n",
 		"internal/lock/lock_windows.go": "package lock\n\nfunc Lock() {}\n",
+		"internal/code/code.go": "package code\n\nimport (\n\t\"encoding/json\"\n\t\"os\"\n\n\t\"fixture/internal/d\"\n)\n\n" +
+			"var Encoder = json.NewEncoder(os.Stdout)\n\ntype Codec struct{}\n\n" +
+			"func (Codec) Encode(text string) string { return text }\n\nvar Text Codec\n\nvar Kept = d.Held\n",
+		"internal/code/code_netbsd.go":  "package code\n\nfunc encoded() string { return Text.Encode(\"\") }\n",
 		"internal/watch/watch_plan9.go": "package watch\n\nfunc Watch(name string) string { return name }\n",
 		"internal/d/d.go":               "package d\n\nimport \"fixture/internal/a\"\n\nvar Held a.Record\n",
 		"internal/e/e.go":               "package e\n\nimport \"fixture/internal/d\"\n\nvar Kept = d.Held\n",

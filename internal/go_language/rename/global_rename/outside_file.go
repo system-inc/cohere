@@ -32,6 +32,8 @@ type outsideFile struct {
 	// the first the only way to a method. A name selected of a package it imports is in neither.
 	selected map[string]bool
 	keyed    map[string]bool
+	// names are every identifier it spells, those an imported package's selector names among them.
+	names map[string]bool
 	// literals are the words its string literals hold, and linknames the names its directives fix: a local name as
 	// spelled, a target as "path/of/it.Name".
 	literals  map[string]bool
@@ -47,16 +49,13 @@ func (file *outsideFile) isTest() bool { return strings.HasSuffix(file.filename,
 // readText records what the file's imports, literals and directives say of the names it could read.
 func (file *outsideFile) readText(syntax *ast.File) {
 	// makesReflectValue is asked of every identifier: spellings leaves out what another package's selector names.
-	makesReflectValue := false
 	ast.Inspect(syntax, func(node ast.Node) bool {
 		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier {
-			switch identifier.Name {
-			case "TypeOf", "ValueOf", "TypeFor":
-				makesReflectValue = true
-			}
+			file.names[identifier.Name] = true
 		}
-		return !makesReflectValue
+		return true
 	})
+	makesReflectValue := file.names["TypeOf"] || file.names["ValueOf"] || file.names["TypeFor"]
 	for imported := range file.imports {
 		switch family := encoderOfPath(imported); family {
 		case encoderReflect:

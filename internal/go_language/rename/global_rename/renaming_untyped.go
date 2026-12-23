@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"go/types"
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -69,24 +67,24 @@ func (renaming *renaming) untypedBecause(file *outsideFile) string {
 // which answer exactly, decide what is refused.
 func (renaming *renaming) platformsReadingNames(needed map[workspace.Platform]bool) map[workspace.Platform]bool {
 	guarded := map[workspace.Platform]bool{}
-	readers := renaming.namesReaching()
+	resolver := newTextResolver(renaming)
 	for _, relative := range slices.Sorted(maps.Keys(renaming.outside.files)) {
 		file := renaming.outside.files[relative]
 		platform, builds := workspace.PlatformFor(file.filename)
 		if !builds || file.unpackaged || file.module != "" || needed[platform] || guarded[platform] {
 			continue
 		}
-		guarded[platform] = renaming.mayRead(file, readers)
+		guarded[platform] = renaming.mayRead(file, resolver)
 	}
 	return guarded
 }
 
 // mayRead reports whether a file, read as text, could read some open candidate by name, or give the workspace's own
-// code a value to: it can hold a value of the candidate's type and spells what reads a name (textReaders), or it spells
+// code a value to: it can hold a value of the candidate's type and spells what reads a name (textResolver), or it spells
 // the name in a string, or, for a method, the new name, as an interface a value would start to satisfy does. A file
 // that spells the old one refuses the rename as text (outsideRefusal), so it need not be loaded to.
-func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachingName) bool {
-	set, _ := renaming.textReaders(file, readers)
+func (renaming *renaming) mayRead(file *outsideFile, resolver *textResolver) bool {
+	set, _ := resolver.readers(file)
 	handed := renaming.outside.handed(file)
 	for key := range renaming.accepted {
 		candidate := renaming.candidates[key]
@@ -104,62 +102,18 @@ func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachi
 	return false
 }
 
-// textReaders is what a file, read as text, can hand a value to that reads a name: what it imports, and the
-// workspace's own names that lead there (namesReaching) and that it can mean by what it spells. A function or variable
-// of another package is named only through an import of it, a method only by a selector on a value of a package it
-// reaches, a field by that or a literal's key, and an unexported name only in its own package.
-//
-// Its second result is, for each family a name of the workspace's leads to and no import of the file's own does, that
-// name, for a reason to say what in the file reads.
-func (renaming *renaming) textReaders(
-	file *outsideFile,
-	readers map[string][]reachingName,
-) (encoder, map[encoder]string) {
-	set := file.readers
-	through := map[encoder]string{}
-	reached := renaming.outside.reaches(file)
-	names := map[string]bool{}
-	for name := range file.spellings {
-		names[name] = true
-	}
-	maps.Copy(names, file.selected)
-	maps.Copy(names, file.keyed)
-	for _, name := range slices.Sorted(maps.Keys(names)) {
-		for _, reaching := range readers[name] {
-			own := reaching.path == file.packagePath
-			if !own && !token.IsExported(name) {
-				continue
-			}
-			means := own || file.imports[reaching.path]
-			if reaching.member {
-				means = reached[reaching.path] && (file.selected[name] || (reaching.field && file.keyed[name]))
-			}
-			if !means {
-				continue
-			}
-			for _, entry := range encoderNames {
-				if reaching.readers&^set&entry.encoder != 0 {
-					through[entry.encoder] = path.Base(reaching.path) + "'s " + name
-				}
-			}
-			set |= reaching.readers
-		}
-	}
-	return set, through
-}
-
 // readUntyped asks the files no load type-checks what the guards ask the ones a load does: a file that holds what
 // reads a name, and can be handed a value of a candidate's type, may read the candidate's. What each could read joins
 // what the platforms' loads show, so the encoding guard judges both alike. A test is asked only of a name its strings
 // spell: what it encodes it reads back itself, and ships to no one, so only a name it spells out can disagree.
 func (renaming *renaming) readUntyped(outside *outsideFiles) {
-	readers := renaming.namesReaching()
+	resolver := newTextResolver(renaming)
 	for _, relative := range slices.Sorted(maps.Keys(outside.files)) {
 		file := outside.files[relative]
 		if renaming.typed(file) {
 			continue
 		}
-		set, through := renaming.textReaders(file, readers)
+		set, through := resolver.readers(file)
 		if set == 0 {
 			continue
 		}
@@ -202,56 +156,6 @@ func (renaming *renaming) readUntyped(outside *outsideFiles) {
 // mayHold reports whether a file whose values come from the packages in handed may hold one of a candidate's type.
 func (renaming *renaming) mayHold(file *outsideFile, handed map[string]bool, candidate *candidate) bool {
 	return handed[candidate.Key.PackagePath] || file.directory == filepath.Dir(candidate.Position.Filename)
-}
-
-// namesReaching are the workspace's names through which a value reaches what reads names, by name, each with its
-// package and what reads it, as the host's encoding analysis found: a function handing a parameter there, one whose
-// result goes there, and a field or package variable of an interface type whose value does. A file that spells one
-// of them can put a value of a type of its own choosing in reach of json.Marshal as surely as one that calls it.
-func (renaming *renaming) namesReaching() map[string][]reachingName {
-	names := map[string][]reachingName{}
-	add := func(name string, reaching reachingName) {
-		if reaching.readers != 0 {
-			names[name] = append(names[name], reaching)
-		}
-	}
-	for _, rootsPackage := range renaming.roots {
-		for identifier, object := range rootsPackage.TypesInfo.Defs {
-			switch typed := object.(type) {
-			case *types.Func:
-				set := encoder(0)
-				signature := typed.Signature()
-				for index := range signature.Params().Len() {
-					set |= renaming.encoded.parameters[renaming.keyer.key(signature.Params().At(index))]
-				}
-				for index := range signature.TypeParams().Len() {
-					parameter := signature.TypeParams().At(index).Obj()
-					set |= renaming.encoded.typeParameters[renaming.keyer.key(parameter)]
-				}
-				key := renaming.keyer.key(typed)
-				for index := range signature.Results().Len() {
-					if holdsUnseenValues(signature.Results().At(index).Type()) {
-						set |= renaming.encoded.visitedKeys[valueKey{key: key, result: index}]
-					}
-				}
-				add(identifier.Name, reachingName{
-					path: rootsPackage.PkgPath, member: signature.Recv() != nil, readers: set,
-				})
-			case *types.Var:
-				if !typed.IsField() && typed.Parent() != rootsPackage.Types.Scope() {
-					continue
-				}
-				if holdsUnseenValues(typed.Type()) {
-					held := valueKey{key: renaming.keyer.key(typed)}
-					add(identifier.Name, reachingName{
-						path: rootsPackage.PkgPath, member: typed.IsField(), field: typed.IsField(),
-						readers: renaming.encoded.visitedKeys[held],
-					})
-				}
-			}
-		}
-	}
-	return names
 }
 
 // untypedRefusal is why a file no load type-checks keeps a candidate's name though it spells it in no identifier, or

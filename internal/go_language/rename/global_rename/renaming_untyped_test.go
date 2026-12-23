@@ -134,6 +134,19 @@ func TestAFileNoLoadTypeChecksRefusesTheRename(test *testing.T) {
 			reason: []string{"json", "internal/a/write.go through log's Write", "without a tag of its own"},
 		},
 		{
+			name: "a file behind a tag encodes with an encoder another package declares",
+			files: map[string]string{
+				"internal/a/a.go": taggedRecord,
+				"internal/out/out.go": "package out\n\nimport (\n\t\"encoding/json\"\n\t\"os\"\n)\n\n" +
+					"var Encoder = json.NewEncoder(os.Stdout)\n",
+				"internal/a/write.go": tagged + "package a\n\nimport \"fixture/internal/out\"\n\n" +
+					"func write() error { return out.Encoder.Encode(Record{}) }\n",
+			},
+			target: ownerId,
+			class:  "encoding guard",
+			reason: []string{"json", "internal/a/write.go through json's Encode", "without a tag of its own"},
+		},
+		{
 			name: "a file behind a tag prints a type's name",
 			files: map[string]string{
 				"internal/a/a.go": "package a\n\ntype pageURL struct{}\n\nvar _ = pageURL{}\n",
