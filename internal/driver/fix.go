@@ -63,6 +63,8 @@ const slowFixNotice = 30 * time.Second
 // guard judges every file a rule fixed before any of them is written, and one whose fixes would leave a type error is
 // only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
 // with no program or no rules has nothing to judge.
+//
+// Mutates: invocation the rules that crashed on rewritten text are the run's, for its end to name (nameFixCrashes)
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,

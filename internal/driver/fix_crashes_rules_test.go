@@ -153,7 +153,6 @@ func TestARelintDropsWhatACrashedRuleProposed(test *testing.T) {
 			return rule.Listeners{ast.KindDebuggerStatement: func(node *ast.Node) {
 				ruleContext.ReportNodeWithFixes(node, rule.Message{Id: "planted", Description: "planted"},
 					ruleContext.RemoveNode(node))
-				//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
 				panic("planted")
 			}}
 		}}),
