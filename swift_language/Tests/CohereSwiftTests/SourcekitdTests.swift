@@ -50,6 +50,70 @@ struct SourcekitdTests {
         #expect(try Self.session().diagnostics(file: module.use, arguments: module.arguments).isEmpty)
     }
 
+    /*
+     Tasks that block every thread Swift shares among tasks, as many as the machine has cores, until they are let go:
+     tests that wait on the session or on a child process do the same between them.
+     */
+    final class BlockedThreads: Sendable {
+        private let count = ProcessInfo.processInfo.activeProcessorCount
+        private let arrived = DispatchSemaphore(value: 0)
+        private let gate = DispatchSemaphore(value: 0)
+
+        /*
+         How many of the tasks hold a thread, after at most two seconds. The rest wait behind threads other tests hold,
+         so no thread is free either way.
+         */
+        func block() -> Int {
+            for _ in 0..<count {
+                Task.detached(priority: .medium) { [self] in holdThread() }
+            }
+            let deadline = DispatchTime.now() + .seconds(2)
+            return (0..<count).prefix { _ in arrived.wait(timeout: deadline) == .success }.count
+        }
+
+        private func holdThread() {
+            arrived.signal()
+            gate.wait()
+        }
+
+        func release() {
+            for _ in 0..<count {
+                gate.signal()
+            }
+        }
+    }
+
+    /*
+     The session answers while every shared thread is blocked. Asked at the default priority it never did, and the tests
+     waiting on it never ended: the suite stopped on a 12-core Mac and on a 4-core one (#zrjz4na). The steps run on
+     threads of their own, since the shared ones are what is blocked, and the wait is bounded, so without its queue the
+     session fails this test and stops no other. Red under: `answer(to:)` sending the request itself.
+     */
+    @Test func anAnswerComesWhileEverySharedThreadIsBlocked() async throws {
+        let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
+        defer { TemporaryFolder.remove(module.directory) }
+        let session = try Self.session()
+        try await withTaskExecutorPreference(CheckProofTests.OwnThreadExecutor()) {
+            try Self.expectAnAnswer(from: session, of: module.use, arguments: module.arguments)
+        }
+    }
+
+    private static func expectAnAnswer(from session: Sourcekitd, of file: String, arguments: [String]) throws {
+        let threads = BlockedThreads()
+        let held = threads.block()
+        let ended = DispatchSemaphore(value: 0)
+        let answer = BackgroundWork(label: "cohere-swift.tests.blocked-threads") {
+            defer { ended.signal() }
+            return try session.diagnostics(file: file, arguments: arguments)
+        }
+        let answeredInTime = ended.wait(timeout: .now() + .seconds(30)) == .success
+        /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
+        threads.release()
+        #expect(held > 0, "no task held a thread, so this showed nothing")
+        #expect(answeredInTime, "sourcekitd gave no answer in 30s with \(held) shared threads blocked")
+        #expect(try answer.value().isEmpty)
+    }
+
     @Test func anInjectedErrorComesBackAtItsLine() throws {
         let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
         defer { TemporaryFolder.remove(module.directory) }
