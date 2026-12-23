@@ -102,6 +102,28 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			held:  1,
 		},
 		{
+			name: "more than once in the file it fixes",
+			files: map[string]string{
+				"Twice.ts":   guardedOwnsFormatted + strings.Replace(guardedOwnsFormatted, "owns", "ownsToo", 1),
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: the rewrite leaves TS2550", "and 1 more type error"},
+			held:  2,
+		},
+		{
+			name: "in a file, and in one it imports for a reason of that one's own",
+			files: map[string]string{
+				"Handler.ts": guardedHandler + guardedOwnsFormatted, "Caller.ts": guardedCaller,
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Caller.ts": guardedCallerFixed, "Counter.ts": guardedCounterFixed},
+			said: []string{
+				"not fixed: the rewrite leaves TS2550", "not fixed: the rewrite leaves TS2322", "in Caller.ts",
+			},
+			held: 2,
+		},
+		{
 			name: "from two rules in one file, each on its own",
 			files: map[string]string{
 				"Each.ts": "let one = 1;\nexport const two = one;\n" + guardedOwnsFormatted + guardedHandler +

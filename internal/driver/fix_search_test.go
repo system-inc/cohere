@@ -21,7 +21,8 @@ func TestAFixSearchFindsTheFixesToBlame(test *testing.T) {
 				found, _ := searchFor(test, suspects, []int{first, second})
 				isFirst, isSecond := found == first && second&first != second, found == second && first&second != first
 				if !isFirst && !isSecond && (first != second || found != first) {
-					test.Fatalf("%d suspects, with the sets %b and %b leaving the error: found %b", count, first, second, found)
+					test.Fatalf("%d suspects, with the sets %b and %b leaving the error: found %b",
+						count, first, second, found)
 				}
 			}
 		}

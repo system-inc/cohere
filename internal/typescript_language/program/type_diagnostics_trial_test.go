@@ -12,7 +12,8 @@ import (
 
 // A trial given the one before it checks only the files the change between their programs reaches, and finds what a
 // whole check does. A run that keeps it says it replayed what the cache's table held and no more, since the rest it
-// checked itself, and so writes the table. A trial before it that saw an error of no file is not replayed.
+// checked itself, and so writes the table. A trial before it that saw an error of no file is not replayed, and the
+// table is.
 func TestATrialReplaysTheOneBefore(test *testing.T) {
 	test.Parallel()
 	const leaf, other = "export const leaf = 1;\n", "export const other: string = 2;\n"
@@ -73,11 +74,13 @@ func TestATrialReplaysTheOneBefore(test *testing.T) {
 			replaying.Replayed(), next.Replayed())
 	}
 
-	unclean := run.Trial(nil)
+	// The table's record stands in for one that can't be replayed.
+	unclean := next.Trial(nil)
 	check(unclean, leaf, false)
-	after := run.Trial(unclean)
+	after := next.Trial(unclean)
 	check(after, broken, true)
-	if after.Replayed() != 0 {
-		test.Errorf("a trial replayed %d files of one that saw an error of no file, want none", after.Replayed())
+	if after.Replayed() != 4 {
+		test.Errorf("after a trial that saw an error of no file, %d files replay, want the 4 the table holds",
+			after.Replayed())
 	}
 }
