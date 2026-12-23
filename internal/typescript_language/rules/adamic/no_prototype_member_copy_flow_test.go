@@ -218,6 +218,7 @@ func runAdamicJsx(test *testing.T, source string) rule_testing.Result {
 	for name, contents := range reactDeclarations {
 		files[name] = contents
 	}
+	expectSteadyParts(test, NoPrototypeMemberCopy.Name, files, jsxConfiguration(test))
 	return rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy, files, "Case.tsx",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)
@@ -225,9 +226,8 @@ func runAdamicJsx(test *testing.T, source string) rule_testing.Result {
 		})
 }
 
-// writeJsxConfiguration writes Adamic's options with JSX preserved and .tsx files included into directory's
-// tsconfig.json.
-func writeJsxConfiguration(test *testing.T, directory string) {
+// jsxConfiguration is Adamic's options with JSX preserved and .tsx files included.
+func jsxConfiguration(test *testing.T) string {
 	test.Helper()
 	configuration := strings.Replace(adamicConfiguration, `"include": ["**/*.ts"]`,
 		`"include": ["**/*.ts", "**/*.tsx"]`, 1)
@@ -236,8 +236,14 @@ func writeJsxConfiguration(test *testing.T, directory string) {
 	if !strings.Contains(configuration, `"jsx"`) || !strings.Contains(configuration, `**/*.tsx`) {
 		test.Fatal("adamicConfiguration no longer reads as this setup expects")
 	}
+	return configuration
+}
+
+// writeJsxConfiguration writes jsxConfiguration into directory's tsconfig.json.
+func writeJsxConfiguration(test *testing.T, directory string) {
+	test.Helper()
 	path := filepath.Join(directory, "tsconfig.json")
-	if writeError := os.WriteFile(path, []byte(configuration), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(jsxConfiguration(test)), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 }

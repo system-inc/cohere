@@ -10,43 +10,48 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
-// flowReading is one worker's reading of files for the index: its checker and program, each accessor class's name, the
-// names it gives types, and what the files take from installed packages, nil when no accessor class is a package's.
+// flowReading is one worker's reading of files for the index: its checker and program, the names it gives types, each
+// file's installed package, and what the file being read takes from packages.
 type flowReading struct {
 	typeChecker *checker.Checker
 	program     rule.Program
-	classes     map[*ast.Node]string
 	names       *flowTypeNames
+	packages    map[*ast.SourceFile]flowPackage
 	handover    *packageHandover
 }
 
 // newFlowReading is a worker's reading with nothing read yet.
-func newFlowReading(typeChecker *checker.Checker, program rule.Program, classes map[*ast.Node]string) *flowReading {
-	reading := &flowReading{
+func newFlowReading(typeChecker *checker.Checker, program rule.Program) *flowReading {
+	return &flowReading{
 		typeChecker: typeChecker,
 		program:     program,
-		classes:     classes,
 		names:       newFlowTypeNames(typeChecker, program),
+		packages:    map[*ast.SourceFile]flowPackage{},
 	}
-	for class := range classes {
-		if _, _, installed := rule.InstalledPackageOf(program, ast.GetSourceFileOfNode(class)); installed {
-			reading.handover = newPackageHandover(reading.names)
-			break
-		}
-	}
-	return reading
 }
 
 /*
- * sitesOf is every site one file holds. A site whose slot names no type is no road, so its value is never asked
- * about, unless it reads a name or a property, where a narrowing may show. A call's or a JSX element's signature is
- * resolved before any of its arguments is asked about, as the checker's own check does: asking for a
- * context-sensitive argument's type first fixes its parameters before inference, and every later reader of them then
- * reads an error type.
+ * partOf is what one file adds to the index, settled, read from that file alone: nothing here asks what an earlier file
+ * held or whether any class holds an accessor, so the part is the same whichever files were read before it. Its uses
+ * are left empty.
+ *
+ * A site whose slot names no type is no road, so its value is never asked about, unless it reads a name or a property,
+ * where a narrowing may show. A call's or a JSX element's signature is resolved before any of its arguments is asked
+ * about, as the checker's own check does: asking for a context-sensitive argument's type first fixes its parameters
+ * before inference, and every later reader of them then reads an error type. The classes are read last for the same
+ * reason, since one written in a callback may extend what the callback is passed.
  */
-func (reading *flowReading) sitesOf(sourceFile *ast.SourceFile) flowFileSites {
+func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 	typeChecker := reading.typeChecker
-	sites := flowFileSites{bySource: map[flowKey][]*flowSite{}, seeds: map[string][]*flowSite{}}
+	reading.handover = newPackageHandover(reading.names, reading.packages)
+	var part copyPart
+	carry := func(sources []flowKey, targets []flowKey) {
+		for _, source := range sources {
+			for _, target := range targets {
+				part.roads = append(part.roads, copyRoad{from: source, to: target})
+			}
+		}
+	}
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		switch node.Kind {
@@ -54,33 +59,28 @@ func (reading *flowReading) sitesOf(sourceFile *ast.SourceFile) flowFileSites {
 			ast.KindJsxSelfClosingElement, ast.KindTaggedTemplateExpression, ast.KindDecorator:
 			typeChecker.GetResolvedSignature(node)
 		}
-		if reading.handover != nil {
-			reading.handover.read(node)
-			reading.takeCallbackSlot(node)
-		}
+		reading.handover.read(node)
+		reading.takeCallbackSlot(node)
 		if flowSlot(node) {
-			site := &flowSite{targets: reading.slotKeys(node)}
+			targets := reading.slotKeys(node)
 			readsName := node.Kind == ast.KindIdentifier || node.Kind == ast.KindPropertyAccessExpression
-			if len(site.targets) != 0 || readsName {
+			if len(targets) != 0 || readsName {
 				valueType := typeChecker.GetTypeAtLocation(node)
 				sources := reading.names.keysOf(valueType)
-				if len(site.targets) != 0 {
-					for _, key := range sources {
-						sites.bySource[key] = append(sites.bySource[key], site)
-					}
+				if len(targets) != 0 {
+					carry(sources, targets)
 					for _, class := range reading.classesIn(valueType) {
-						sites.seeds[class] = append(sites.seeds[class], site)
+						for _, target := range targets {
+							part.seeds = append(part.seeds, copySeed{class: class, to: target})
+						}
 					}
 				}
 				if declared := flowDeclaredType(typeChecker, node); declared != nil && declared != valueType {
 					if receivesEveryClass(typeChecker, declared) {
-						sites.narrowedFromAnything = append(sites.narrowedFromAnything, sources...)
+						part.narrowedFromAnything = append(part.narrowedFromAnything, sources...)
 					} else {
 						// The value the declared type held now holds the narrowed one: a road between the two.
-						narrowing := &flowSite{targets: sources}
-						for _, key := range reading.names.keysOf(declared) {
-							sites.bySource[key] = append(sites.bySource[key], narrowing)
-						}
+						carry(reading.names.keysOf(declared), sources)
 					}
 				}
 			}
@@ -89,7 +89,10 @@ func (reading *flowReading) sitesOf(sourceFile *ast.SourceFile) flowFileSites {
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
-	return sites
+	part.handed = reading.handover.handed()
+	part.classes = reading.accessorClassesIn(sourceFile)
+	part.settle()
+	return part
 }
 
 /*
@@ -213,12 +216,13 @@ func receivesEveryClass(typeChecker *checker.Checker, declared *checker.Type) bo
 		len(typeChecker.GetIndexInfosOfType(declared)) == 0
 }
 
-// classesIn names every accessor class whose value valueType may hold: the class of each instance type it is or holds,
-// as flowTypeNames reads it, and each class that one extends.
+// classesIn names every class whose value valueType may hold: the class of each instance type it is or holds, as
+// flowTypeNames reads it, and each class that one extends. One that holds no accessor is named too, since what its base
+// in another file holds is that file's to say.
 func (reading *flowReading) classesIn(valueType *checker.Type) []string {
 	var found []string
-	// withBases adds the class an instance type is of, and each class up its base chain, that classes holds, each
-	// once, seen ending a cycle of bases.
+	// withBases adds the class an instance type is of, and each class up its base chain, each once, seen ending a
+	// cycle of bases.
 	seen := map[*checker.Type]bool{}
 	var withBases func(instance *checker.Type)
 	withBases = func(instance *checker.Type) {
@@ -228,7 +232,11 @@ func (reading *flowReading) classesIn(valueType *checker.Type) []string {
 		seen[instance] = true
 		if symbol := classSymbol(instance); symbol != nil {
 			for _, declaration := range symbol.Declarations() {
-				if name, holds := reading.classes[declaration]; holds && !slices.Contains(found, name) {
+				// An interface merged with the class declares its symbol too, and names no class.
+				if !ast.IsClassLike(declaration) {
+					continue
+				}
+				if name := reading.names.declarations.of(reading.program, declaration); !slices.Contains(found, name) {
 					found = append(found, name)
 				}
 			}
