@@ -21,6 +21,7 @@ import (
  * file lists its own const only when a function reaches it there.
  */
 
+
 // reactWrappers are the functions whose argument is a component React alone renders and whose result is another, by the
 // package that declares them, which a props origin's uses may pass through (Adamic's second ruling on #bhn8acw,
 // origin 1).
@@ -28,7 +29,6 @@ var reactWrappers = map[string][]string{
 	"react":        reactOwnWrappers,
 	"@types/react": reactOwnWrappers,
 }
-
 // reactOwnWrappers are React's own, each declared by itself or in its `React` namespace.
 var reactOwnWrappers = []string{"memo", "forwardRef", "lazy"}
 
@@ -45,11 +45,11 @@ type writtenUse struct {
 }
 
 /*
- * usesOf is every way an expression holding a function is used where it stands: rendered as a JSX tag name, rendered as
- * an argument to a React wrapper and then used as the wrapper's result is, or handed on to the const it initializes.
- * Anything else is a use of another kind. A default export is none, since it only names the value.
+ * writtenUsesOf is every way an expression holding a function is used where it stands: rendered as a JSX tag name,
+ * rendered as an argument to a React wrapper and then used as the wrapper's result is, or handed on to the const it
+ * initializes. Anything else is a use of another kind. A default export is none, since it only names the value.
  */
-func usesOf(typeChecker *checker.Checker, program rule.Program, value *ast.Node) []writtenUse {
+func writtenUsesOf(typeChecker *checker.Checker, program rule.Program, value *ast.Node) []writtenUse {
 	var uses []writtenUse
 	for {
 		for value.Parent != nil && ast.IsOuterExpression(value.Parent, ast.OEKAll) {
@@ -105,7 +105,7 @@ func (reading *flowReading) usesIn(sourceFile *ast.SourceFile) []copyUse {
 			for _, declaration := range declarationsNamed(reading.typeChecker, node) {
 				if declaration.Name() != node && reading.mayHoldComponent(declaration) {
 					written[declaration] = append(written[declaration],
-						usesOf(reading.typeChecker, reading.program, referencedExpression(node))...)
+						writtenUsesOf(reading.typeChecker, reading.program, referencedExpression(node))...)
 				}
 			}
 		}
@@ -206,15 +206,6 @@ func (used *copyUsed) add(way copyUseWay, into string) {
 	}
 }
 
-// addAll adds every use other holds, which it leaves as it is.
-func (used *copyUsed) addAll(other copyUsed) {
-	used.rendered = used.rendered || other.rendered
-	used.other = used.other || other.other
-	for _, into := range other.into {
-		used.add(copyUseHandedOn, into)
-	}
-}
-
 // copyUses is every file's uses joined, by the name (declarationNames) of the function or const used. Its answers follow
 // from the files' lists alone, in whatever order they are added, and nothing writes it once the last is.
 type copyUses map[string]copyUsed
@@ -228,32 +219,28 @@ func (uses copyUses) add(file []copyUse) {
 	}
 }
 
-// renderedOnly is whether a function used as used says is only ever rendered, and rendered at least once, the consts
-// it is handed on to followed.
-func (uses copyUses) renderedOnly(used copyUsed) bool {
-	allowed, rendering := uses.followed(used, map[string]bool{})
-	return allowed && rendering
+// usesOf is how the program uses the function or const of this name, the consts it is handed on to followed: whether
+// none of its uses is of another kind, and whether one renders it. One that no file uses is allowed and not rendered.
+func (uses copyUses) usesOf(name string) (allowed bool, rendering bool) {
+	return uses.followed(name, map[string]bool{})
 }
 
-// followed is whether no use is of another kind, and whether one renders, in used and in each const it is handed on to.
-// following is the consts being followed further out: one that comes back to itself, as `memo(Card, Two)` does when Two
-// is the const that call initializes, holds a value no use settles, so it isn't allowed.
-func (uses copyUses) followed(used copyUsed, following map[string]bool) (bool, bool) {
-	if used.other {
+// followed is usesOf inside the names being followed further out. One that comes back to itself, as `memo(Card, Two)`
+// does when Two's value is the const that call initializes, holds a value no use settles, so it isn't allowed.
+func (uses copyUses) followed(name string, following map[string]bool) (allowed bool, rendering bool) {
+	used := uses[name]
+	if used.other || following[name] {
 		return false, false
 	}
-	rendering := used.rendered
+	following[name] = true
+	defer delete(following, name)
+	rendering = used.rendered
 	for _, into := range used.into {
-		if following[into] {
+		intoAllowed, intoRendering := uses.followed(into, following)
+		if !intoAllowed {
 			return false, false
 		}
-		following[into] = true
-		allowed, renders := uses.followed(uses[into], following)
-		delete(following, into)
-		if !allowed {
-			return false, false
-		}
-		rendering = rendering || renders
+		rendering = rendering || intoRendering
 	}
 	return true, rendering
 }
