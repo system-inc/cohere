@@ -85,6 +85,7 @@ var ConsistencyRequireApiFunctionExportName = rule.Rule[rule.NoOptions]{
 	// read through the checker in the file's import closure, which the findings cache keys on.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: apiFunctionExportNameFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {

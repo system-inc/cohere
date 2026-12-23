@@ -110,6 +110,7 @@ var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's Instant module is declined by the name its file is imported by.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
