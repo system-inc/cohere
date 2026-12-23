@@ -84,9 +84,9 @@ var consistencyNoPropertyAliasText = policy.MessageOf("nexus/consistency-no-prop
 var ConsistencyNoPropertyAlias = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-property-alias",
 	// Asked whether a link is a getter, what a link's declared and narrowed types are, and what an
-	// annotation names. The getter question reads an imported declaration, so the findings key on the
-	// closure's contents, the default; the release guard refuses a shapes claim here.
+	// annotation names. The getter question reads an imported declaration's kind, which its file's shape holds.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindVariableDeclaration: func(node *ast.Node) {

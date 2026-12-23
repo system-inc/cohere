@@ -128,6 +128,7 @@ var ConcurrencyNoCheckThenWrite = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// Where this file's `sharp` import resolves.
 	ProgramReads: rule.ReadsModuleResolution,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
