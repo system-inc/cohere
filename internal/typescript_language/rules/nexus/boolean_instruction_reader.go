@@ -1,27 +1,33 @@
 package nexus
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // A stored or served instruction, a subscription's `rebillNow` or a job's `notifyUser`, is a thing its caller hands
 // in that says what to do, so it is an option to nexus/consistency-require-boolean-name and is named plainly, though
 // the field that holds it sits beside fields that describe state. Nexus's `Schema.boolean().instruction()` marks it
-// (#7aaykyw). The method returns the type it is called on, so no type carries the mark: it is read off the field's
-// written builder chain, reached from a key through the checker's declarations.
+// (#7aaykyw), and so does `Schema.literal(true).instruction()` for a field that is only ever true (#e1b3m1e). The
+// method returns the type it is called on, so no type carries the mark: it is read off the field's written builder
+// chain, reached from a key through the checker's declarations.
 //
-// The method is told by where it is declared, Nexus's BooleanSchema module as the program's `paths` map it, never by
-// its name alone, so a look-alike marks nothing and a Nexus without the method leaves every verdict as it was.
+// The method is told by where it is declared, Nexus's BooleanSchema or LiteralSchema module as the program's `paths`
+// map it, never by its name alone, so a look-alike marks nothing and a Nexus without the method leaves every verdict as
+// it was. A literal of text has the method too, which only a literal of booleans may call, so a schema takes the mark
+// where a call of the method on it type-checks.
 
-// booleanSchemaModule is the module Nexus declares a boolean field's schema in, and booleanSchemaInstructionName the
-// method of its class that marks the field.
-const (
-	booleanSchemaModule          = "@nexus/source/schema/BooleanSchema"
-	booleanSchemaInstructionName = "instruction"
-)
+// instructionMethodName is the method that marks a field.
+const instructionMethodName = "instruction"
+
+// instructionSchemaModules are the modules Nexus declares the schemas that may take the mark in, a boolean's and a
+// literal's.
+var instructionSchemaModules = []string{"@nexus/source/schema/BooleanSchema", "@nexus/source/schema/LiteralSchema"}
 
 // booleanInstruction is what a field's written value says of the key naming it.
 type booleanInstruction int
@@ -52,7 +58,7 @@ func newBooleanInstructionReader(program rule.Program, typeChecker *checker.Chec
 }
 
 // ofValue reads a field's value, named key: a builder chain, back from its last call, through any modifier, since
-// every one of BooleanSchema's keeps the mark, to a call of Nexus's instruction; a const, of any file; or another
+// every one Nexus's schemas have keeps the mark, to a call of Nexus's instruction; a const, of any file; or another
 // field taken by reference, `BillingFields.pause` or `JobEntitySchema.fields.notifyUser`.
 func (reader *booleanInstructionReader) ofValue(value *ast.Node, key string) booleanInstruction {
 	if value == nil {
@@ -80,13 +86,13 @@ func (reader *booleanInstructionReader) ofValue(value *ast.Node, key string) boo
 			ast.OEKParentheses|ast.OEKAssertions,
 		)
 		method, named := booleanAccessedName(callee)
-		// A call on anything but a boolean's schema starts the chain, `Schema.boolean()` or a helper's, and one that
-		// answers anything but a boolean's schema, `pauseSchema.decode(body)`, holds a value and no field.
-		if !named || !reader.isBooleanSchema(callee.Expression()) || !reader.isBooleanSchema(written) {
+		// A call on anything but a schema that takes the mark starts the chain, `Schema.boolean()` or a helper's, and
+		// one that answers anything but such a schema, `pauseSchema.decode(body)`, holds a value and no field.
+		if !named || !reader.isMarkable(callee.Expression()) || !reader.isMarkable(written) {
 			return booleanInstructionNone
 		}
 		receiver := reader.ofValue(callee.Expression(), key)
-		if method == booleanSchemaInstructionName && receiver == booleanInstructionNone {
+		if method == instructionMethodName && receiver == booleanInstructionNone {
 			return booleanInstructionMarked
 		}
 		return receiver
@@ -94,8 +100,8 @@ func (reader *booleanInstructionReader) ofValue(value *ast.Node, key string) boo
 	return booleanInstructionNone
 }
 
-// isBooleanSchema reports whether an expression is a schema of Nexus's BooleanSchema with the instruction method.
-func (reader *booleanInstructionReader) isBooleanSchema(expression *ast.Node) bool {
+// isMarkable reports whether an expression is a schema of Nexus's that takes the instruction mark.
+func (reader *booleanInstructionReader) isMarkable(expression *ast.Node) bool {
 	return reader.takesInstruction(reader.typeChecker.GetTypeAtLocation(expression))
 }
 
@@ -276,8 +282,8 @@ func (reader *booleanInstructionReader) queriedSource(reference *ast.Node) boole
 	return booleanTypeSource{}
 }
 
-// fieldCanBeMarked reports whether a member's declared type is taken from a field of Nexus's BooleanSchema with the
-// instruction method, so a message asking for a question can name the mark too.
+// fieldCanBeMarked reports whether a member's declared type is taken from a field that takes the instruction mark, so a
+// message asking for a question can name the mark too.
 func (reader *booleanInstructionReader) fieldCanBeMarked(annotation *ast.Node) bool {
 	source := reader.typeSourceOf(annotation)
 	if source.owner == nil {
@@ -295,18 +301,56 @@ func (reader *booleanInstructionReader) fieldCanBeMarked(annotation *ast.Node) b
 	return false
 }
 
-// takesInstruction reports whether a type has the instruction method Nexus's BooleanSchema module declares. No other
-// type has it, and neither does the BooleanSchema of a Nexus without the method.
+// takesInstruction reports whether a schema takes the instruction mark: it has the method, declared in one of Nexus's
+// instructionSchemaModules, and a call of it on the schema type-checks. A schema that is one of several takes it where
+// each does. No other type has the method, and neither does a schema of a Nexus without it.
 func (reader *booleanInstructionReader) takesInstruction(schema *checker.Type) bool {
 	if schema == nil {
 		return false
 	}
-	method := reader.typeChecker.GetPropertyOfType(schema, booleanSchemaInstructionName)
+	if type_checking.IsUnionType(schema) {
+		return !slices.ContainsFunc(type_checking.UnionTypeParts(schema), func(part *checker.Type) bool {
+			return !reader.takesInstruction(part)
+		})
+	}
+	method := reader.typeChecker.GetPropertyOfType(schema, instructionMethodName)
 	if method == nil {
 		return false
 	}
 	for _, declaration := range method.Declarations() {
-		if mapped_module.IsDeclaredIn(reader.program, booleanSchemaModule, declaration) {
+		for _, module := range instructionSchemaModules {
+			if mapped_module.IsDeclaredIn(reader.program, module, declaration) {
+				return reader.isCallableOn(method, schema)
+			}
+		}
+	}
+	return false
+}
+
+// isCallableOn reports whether a call of a schema's method on the schema itself type-checks: one of the method's
+// signatures declares no `this`, or one the schema fits. A `this` written with type parameters of the signature's own,
+// `instruction<Value extends boolean>(this: LiteralSchema<Value>)`, is read with each at its constraint, the widest the
+// call could take, since a schema that doesn't fit that fits none of them.
+func (reader *booleanInstructionReader) isCallableOn(method *ast.Symbol, schema *checker.Type) bool {
+	methodType := reader.typeChecker.GetTypeOfSymbol(method)
+	for _, signature := range checker.CheckerGetSignaturesOfType(
+		reader.typeChecker, methodType, checker.SignatureKindCall) {
+		if signature.ThisParameter() == nil {
+			return true
+		}
+		expected := reader.typeChecker.GetTypeOfSymbol(signature.ThisParameter())
+		if parameters := signature.TypeParameters(); len(parameters) > 0 {
+			constraints := make([]*checker.Type, len(parameters))
+			for index, parameter := range parameters {
+				constraints[index] = reader.typeChecker.GetConstraintOfTypeParameter(parameter)
+				if constraints[index] == nil {
+					constraints[index] = reader.typeChecker.GetUnknownType()
+				}
+			}
+			mapper := checker.NewTypeMapper(parameters, constraints)
+			expected = checker.CheckerInstantiateType(reader.typeChecker, expected, mapper)
+		}
+		if checker.CheckerIsTypeAssignableTo(reader.typeChecker, schema, expected) {
 			return true
 		}
 	}
