@@ -300,6 +300,9 @@ type pipeline struct {
 	// whose finding still stands is not asked for, and counted, again by the next.
 	refusedRenames map[[3]string]bool
 
+	// renameKeptBy are the build files that kept a name from a rename, by their paths (global_rename.Result.KeptBy).
+	renameKeptBy []string
+
 	// dependence is the host's graph of its package-level declarations under `--build-dependence` in a run of every
 	// build (#qkq4gx5), which every extra build is judged on, nil in any other run, so a run without the switch builds
 	// no graph and judges nothing (buildDependenceGraph).

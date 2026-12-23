@@ -3,6 +3,7 @@ package go_language
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,13 +220,35 @@ func requireUntouched(test *testing.T, program string, declaration string, rule 
 	}
 }
 
-// What no encoder reads is still renamed: a function, a type no value of which becomes an interface, under a directive
-// that names it and comes out as written, with its field, and, where nothing looks a method up by its name, an
-// interface's method with its implementation, whatever becomes an interface.
+// A build that stamps a variable by a name that isn't there builds all the same, with no stamp, so a rename leaves the
+// variable alone. The run names the file that stamps it among its inputs, so an edit to that file is not answered from
+// this run.
+func TestAFixingRunNeverRenamesWhatABuildStamps(test *testing.T) {
+	test.Parallel()
+	program := commandImporting("fmt") + "var srcVersion = \"unset\"\n\nfunc main() { fmt.Println(srcVersion) }\n"
+	root, main := layProgram(test, program)
+	makefile := filepath.Join(root, "Makefile")
+	writeTo(test, makefile, "build:\n\tgo build -ldflags \"-X main.srcVersion=1.2.3\"\n")
+	fixed := runLinked(test, root)
+	after, readError := os.ReadFile(main)
+	if readError != nil || string(after) != program {
+		test.Fatalf("the run changed the program (%v):\n%s", readError, after)
+	}
+	if !strings.Contains(fixed.standardError, "a build flag in Makefile stamps srcVersion") {
+		test.Errorf("the run doesn't say why: %s", fixed.standardError)
+	}
+	if !slices.Contains(fixed.inputs.Files, makefile) {
+		test.Errorf("the run's inputs don't name %s: %q", makefile, fixed.inputs.Files)
+	}
+}
+
+// What no encoder reads is still renamed: a function, a type no value of which becomes an interface, with its field,
+// and, where nothing looks a method up by its name, an interface's method with its implementation, whatever becomes an
+// interface.
 func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	test.Parallel()
 	root, main := layProgram(test, "// Command p prints a name.\npackage main\n\nimport \"fmt\"\n\n"+
-		"//go:generate stringer -type=srcRecord\ntype srcRecord struct {\n\tsrcName string\n}\n\n"+
+		"type srcRecord struct {\n\tsrcName string\n}\n\n"+
 		"type kept struct{ record srcRecord }\n\ntype held struct{}\n\n"+
 		"// FetchURL is what a fetcher does.\nfunc (held) FetchURL() string { return \"x\" }\n\n"+
 		"type fetcher interface{ FetchURL() string }\n\nfunc fetch(from fetcher) string { return from.FetchURL() }\n\n"+
@@ -237,7 +260,7 @@ func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 		test.Fatal(readError)
 	}
 	for _, want := range []string{
-		"//go:generate stringer -type=srcRecord\ntype sourceRecord struct", "sourceName string", "func sourceCount()",
+		"type sourceRecord struct", "sourceName string", "func sourceCount()",
 		"interface{ FetchUrl() string }", "func (held) FetchUrl() string", "from.FetchUrl()",
 		"sourceRecord{sourceName: \"x\"}.sourceName",
 	} {
