@@ -307,7 +307,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				}
 				return
 			}
-			slot := slotText(ruleContext.SourceFile, site.Node, found.Path)
+			slot := slotText(ruleContext, site.Node, found.Path)
 			source := type_checking.StableTypeText(typeChecker, found.Source)
 			target := type_checking.StableTypeText(typeChecker, found.Target)
 			if writableIndex != nil {

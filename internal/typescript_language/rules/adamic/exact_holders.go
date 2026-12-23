@@ -3,7 +3,6 @@ package adamic
 import (
 	"crypto/sha256"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -68,10 +67,10 @@ var exactHolderScans struct {
 	made    bool
 }
 
-// exactHolderFileMayHold is whether a file's text may declare a property exact: it names the marker. A marker reached
-// only through a renamed re-export is no text this finds.
-func exactHolderFileMayHold(text string) bool {
-	return strings.Contains(text, exactMarkerName)
+// exactHolderFileMayHold is whether a file may declare a property exact: it has a name that holds the marker's, a
+// re-export renamed `ExactTypeOf` among them. A marker reached only through a name that doesn't is none this finds.
+func exactHolderFileMayHold(sourceFile *ast.SourceFile) bool {
+	return !sourceFile.IsDeclarationFile && rule.FileNamesIdentifierHolding(sourceFile, exactMarkerName)
 }
 
 // exactHolderNameSets are the property names of every holder in the program, read once per program: each interface or
@@ -99,7 +98,7 @@ func exactHolderNameSets(program rule.Program, typeChecker *checker.Checker) [][
 		return false
 	}
 	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile.IsDeclarationFile || !exactHolderFileMayHold(sourceFile.Text()) {
+		if !exactHolderFileMayHold(sourceFile) {
 			continue
 		}
 		for _, statement := range sourceFile.Statements.Nodes {
@@ -139,7 +138,7 @@ func exactHolderNames(typeChecker *checker.Checker, holder *ast.Node) []string {
 func exactHolderFingerprint(program rule.Program) [sha256.Size]byte {
 	var holding []*ast.SourceFile
 	for _, sourceFile := range program.SourceFiles() {
-		if !sourceFile.IsDeclarationFile && exactHolderFileMayHold(sourceFile.Text()) {
+		if exactHolderFileMayHold(sourceFile) {
 			holding = append(holding, sourceFile)
 		}
 	}

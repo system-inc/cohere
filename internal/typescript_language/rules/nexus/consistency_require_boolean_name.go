@@ -159,6 +159,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/consistency-require-boolean-name",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		// Whether a name is a boolean is the checker's to say, so a run without one judges nothing.
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {

@@ -158,15 +158,15 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	Name:             "adamic/no-unchecked-cast",
 	NeedsTypeChecker: true,
 	// A mint's verdict reads which files declare its phantom keys, every file the program holds
-	// (phantomKeysOf), and the fingerprint keys its findings on exactly that, named from the current directory.
-	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
-	// the fingerprint, as every rule with a program fingerprint and the checker is. A pattern proof asks whether a
-	// test calls the default library's RegExp method (patternTestRefusal). The fingerprint follows the imports of
-	// each file holding a phantom-shaped mapped alias, or an alias that may own one's keys (import_closure), the file
-	// it is handed among them, and those aliases are found by resolving other files' imports (brandOwnerCandidates).
+	// (phantomKeysOf), and the fingerprint keys its findings on exactly that, named from the current directory. It
+	// reads those files by their nodes, which a shape holds. A pattern proof asks whether a test calls the default
+	// library's RegExp method (patternTestRefusal). The fingerprint follows the imports of each file holding a
+	// phantom-shaped mapped alias, or an alias that may own one's keys (import_closure), the file it is handed among
+	// them, and those aliases are found by resolving other files' imports (brandOwnerCandidates).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noUncheckedCastFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUncheckedCastOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {

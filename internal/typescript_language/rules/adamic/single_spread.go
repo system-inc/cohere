@@ -133,8 +133,7 @@ var (
  * #r1wsj43). So turning any guard off anywhere, moving where it is off, or adding a file where one is off runs this
  * rule again on every file, and the file and override a finding names are current.
  *
- * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
- * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
+ * exactConst reads an imported const's initializer in the file that declares it, which that file's shape holds.
  *
  * # A spread of a value an exact contract holds (#tyf8b6f, Adamic's ruling on #xvatt4g)
  *
@@ -168,7 +167,7 @@ var (
  * file whose import closure holds the marked declaration, so no verdict reads a file outside its closure. The one
  * read beyond it is whether the program holds a marker at all, which spares a program with none every check of the
  * contract but a field's override (programHoldsExactContract); it is ReadsOtherFiles, keyed by
- * exactContractFingerprint. A field's writes are read in its class's constructor, another reason for TypeReachContents.
+ * exactContractFingerprint. A field's writes are read in its class's constructor, which the class's file's shape holds.
  *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
@@ -186,11 +185,8 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: exactContractFingerprint,
-	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
-	// that declares it, and exactHeld a field's writes in its class's constructor: an edit there alone can turn a
-	// verdict here.
-	TypeReach: rule.TypeReachContents,
-	Guards:    exactHeldGuards,
+	TypeReach:          rule.TypeReachShapes,
+	Guards:             exactHeldGuards,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		typeChecker := ruleContext.TypeChecker

@@ -135,9 +135,10 @@ var ConsistencyRequireSchemaName = rule.Rule[rule.NoOptions]{
 
 	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
 	// read of those other files, so their import closure is the program fingerprint. A const's type can come from a
-	// helper's body in a file it imports, so its findings stay keyed on the import closure's contents.
+	// helper's body in a file it imports, which that file's shape holds.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: schemaNameFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
