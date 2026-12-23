@@ -208,7 +208,7 @@ func messageUseAliasInStrictRoot(
 //
 // Beside it stands each module declared by a name the tsconfig's `paths` match, since a suggestion of that name gets no
 // fix. A project declares few or none, and any other name can't move a verdict: a suggestion `paths` don't match gets
-// no fix either way.
+// no fix either way. And beside those, which files may reach raw JSON's home by a path (nativeJsonReachFingerprint).
 func importRequirePathAliasFingerprint(
 	program rule.Program,
 	options rule.Given[ImportRequirePathAliasOptions],
@@ -224,8 +224,9 @@ func importRequirePathAliasFingerprint(
 		}
 	}
 	sort.Strings(declared)
+	reaching := nativeJsonReachFingerprint(program)
 	return sha256.Sum256([]byte("root\x00" + rule.FingerprintPath(program, settings.RepositoryRoot) +
-		"\x00declared\x00" + strings.Join(declared, "\x00")))
+		"\x00declared\x00" + strings.Join(declared, "\x00") + "\x00reaching\x00" + string(reaching[:])))
 }
 
 // ImportRequirePathAlias requires an alias for imports that leave their own neighbourhood.
@@ -244,6 +245,12 @@ func importRequirePathAliasFingerprint(
 // several projects benefits from one spelling everywhere, so a path copied out of it lands correctly
 // wherever it is pasted.
 //
+// Raw JSON's home, nexus's `NativeJson`, may be imported by a relative path of any depth, strict roots included, by a
+// file that imports no value through an alias (importsValueThroughAlias). Node loads such a file before the loader that
+// resolves aliases, so the alias this rule would write can't be found there. The home is the file the program's `paths`
+// map its name to, never a name in the import. In a file that does import through an alias the loader is there, so the
+// import is reported as any other is, and nexus/correctness-no-raw-json then judges the alias it became.
+//
 // A path holding an `internal` segment is exempt, and the reason is worth keeping: boundary-no-
 // internal-import rejects an aliased path into an internal directory outright, because it wants a
 // relative path to prove the importer is a neighbour. Reporting here would ask for the thing that
@@ -256,11 +263,12 @@ func importRequirePathAliasFingerprint(
 // to do first, and a note says why there is no fix.
 var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 	Name: "nexus/import-require-path-alias",
-	// The tsconfig's `paths` and the directory they resolve against, for the aliases and for where each
-	// suggestion leads, and the modules the program's files declare by name.
+	// The tsconfig's `paths` and the directory they resolve against, for the aliases, for where each suggestion leads
+	// and for where raw JSON's home is; the modules the program's files declare by name; and whether the program has
+	// that home, and where a file importing it reaches by alias.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	// A file's verdict measures paths from repositoryRoot and reads what other files declare, which no
-	// other part of the key holds.
+	// A file's verdict measures paths from repositoryRoot and reads what other files declare and whether they are
+	// there, which no other part of the key holds.
 	ProgramFingerprint: importRequirePathAliasFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[ImportRequirePathAliasOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -339,6 +347,11 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 			specifierRange := rule.TokenRange(ruleContext.SourceFile, specifierNode)
 			specifierText := ruleContext.SourceFile.Text()[specifierRange.Pos():specifierRange.End()]
 			report := func(messageOf func(reach pathAliasReach) rule.Message) {
+				// Our loader may not be there yet to find raw JSON's home by its alias; see the rule comment above.
+				if ruleContext.Program != nil &&
+					reachesNativeJsonByPath(ruleContext.Program, ruleContext.SourceFile, specifierNode) {
+					return
+				}
 				reach := pathAliasReachOf(ruleContext.Program, suggestion, resolved)
 				if withheld, isWithheld := pathAliasWithheld[reach]; isWithheld {
 					ruleContext.Note("no fix: " + withheld)
