@@ -2,6 +2,7 @@ package program
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -87,13 +88,30 @@ func (anchor PathAnchor) Stable(path string) string {
 	return path
 }
 
-// withoutRoot is text with the root taken out of each path in it, as Stable stores one, for text that quotes paths
-// among other things (rule.Bound.OptionsText), so it reads alike wherever the tree sits.
+// withoutRoot is text with the root taken out of each path in it, for text that quotes paths among other things
+// (rule.Bound.OptionsText), so it reads alike wherever the tree sits. Each spelling of the root leaves a mark of its
+// own, unlike Stable's one, so two texts that name one folder by a link and by its target stay two.
 func (anchor PathAnchor) withoutRoot(text string) string {
+	marks := map[string]string{}
+	var roots []string
+	for _, spelling := range []struct{ root, mark string }{
+		{filepath.ToSlash(anchor.spelled), stablePrefix},
+		{filepath.ToSlash(anchor.resolved), "resolved " + stablePrefix},
+		{strings.ToLower(filepath.ToSlash(anchor.spelled)), "lowercase " + stablePrefix},
+		{strings.ToLower(filepath.ToSlash(anchor.resolved)), "lowercase resolved " + stablePrefix},
+	} {
+		// A root of one character is in every path, and so names none.
+		if root := strings.TrimSuffix(spelling.root, "/"); len(root) > 1 && marks[root] == "" {
+			marks[root] = spelling.mark
+			roots = append(roots, root)
+		}
+	}
+	// The longest first: a target can hold its link's path, as /private/tmp does /tmp.
+	slices.SortStableFunc(roots, func(first, second string) int { return len(second) - len(first) })
 	anchored := text
-	for _, prefix := range anchor.prefixes {
-		anchored = strings.ReplaceAll(anchored, prefix, stablePrefix)
-		anchored = strings.ReplaceAll(anchored, `"`+prefix[:len(prefix)-1]+`"`, `"`+stablePrefix+`"`)
+	for _, root := range roots {
+		anchored = strings.ReplaceAll(anchored, root+"/", marks[root])
+		anchored = strings.ReplaceAll(anchored, `"`+root+`"`, `"`+marks[root]+`"`)
 	}
 	return anchored
 }

@@ -502,3 +502,35 @@ func TestOnlyAPartThatChangedIsWrittenAgain(test *testing.T) {
 	}
 	project.requireTruth("nothing changed", &exportsRun{}, nil, nil)
 }
+
+// A walk that lost the parts reads every file again, and one it can't keep leaves the next walk asking, though every
+// key held all along.
+func TestARefusalIsRememberedThoughEveryKeyHeld(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	project.walk(&exportsRun{}, true)
+	for _, name := range append(project.packs(), filepath.Join(project.table, "parts.gob")) {
+		if removeError := os.Remove(name); removeError != nil {
+			test.Fatal(removeError)
+		}
+	}
+	project.write("Asks.ts", "// What color is it?\nexport const ask = 'color';\n")
+	project.requireTruth("the parts gone and one refused", &exportsRun{refuses: "Color.ts"}, everyKeptFile,
+		[]string{"Asks.ts"})
+	if run := project.requireTruth("the walk after", &exportsRun{}, []string{"Color.ts"}, nil); run.answered != 1 {
+		test.Errorf("answered %d files' questions, want the one that asked, since a part was missing", run.answered)
+	}
+}
+
+// A graph walked twice, with the file that asks recording nothing either time, never gives its old findings the new
+// answers.
+func TestAnOldEntryTakesNoAnswersOfAnEarlierWalk(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	project.walk(&exportsRun{}, true)
+	project.write("Paint.ts", "export const paint = 5;\n")
+	project.walksTwice = true
+	project.walk(&exportsRun{timesOut: "Asks.ts"}, true)
+	project.walksTwice = false
+	project.requireTruth("the walk after", &exportsRun{}, nil, []string{"Asks.ts"})
+}

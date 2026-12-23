@@ -32,6 +32,8 @@ type keptProject struct {
 	isSingle bool
 	// drops names the sections a walk fails to write, as one stopped before them would.
 	dropsFindings, dropsParts bool
+	// walksTwice has a cached walk walk its graph again before anything is written.
+	walksTwice bool
 	// fix, when set, edits Paint.ts after a walk, which then walks it and Also.ts again before anything is written.
 	fix func()
 }
@@ -138,6 +140,9 @@ func (project *keptProject) walk(run *exportsRun, isCached bool) (program.Result
 		graph.FindingsReuse.KeepParts(func() *program.KeptPartsSection { return project.readParts(anchor) })
 	}
 	result := project.walkOf(graph, graph.ProjectFiles(), run)
+	if isCached && project.walksTwice {
+		result = project.walkOf(graph, graph.ProjectFiles(), run)
+	}
 	if isCached && project.fix != nil {
 		// As the fix phase does: the graph is built again over what it wrote, and shares the caches of the one before.
 		project.fix()
