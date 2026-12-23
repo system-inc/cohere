@@ -114,6 +114,7 @@ func TestStdinFilesAnswersInOrderAndSurvivesAPanic(test *testing.T) {
 	var lock sync.Mutex
 	var finished []string
 	var handed []*cohereInvocation
+	fastFinished := make(chan struct{})
 	original := runStdinFilesInvocation
 	test.Cleanup(func() { runStdinFilesInvocation = original })
 	runStdinFilesInvocation = func(invocation *cohereInvocation) int {
@@ -128,7 +129,8 @@ func TestStdinFilesAnswersInOrderAndSurvivesAPanic(test *testing.T) {
 		lock.Unlock()
 		switch path {
 		case "Slow.ts":
-			time.Sleep(400 * time.Millisecond)
+			// Slow by waiting for the fast one, so it finishes last on a machine of any speed.
+			waitForRecords(fastFinished)
 		case "Panics.ts":
 			panic("a printer broke")
 		}
@@ -136,6 +138,9 @@ func TestStdinFilesAnswersInOrderAndSurvivesAPanic(test *testing.T) {
 		lock.Lock()
 		finished = append(finished, path)
 		lock.Unlock()
+		if path == "Fast.ts" {
+			close(fastFinished)
+		}
 		return code
 	}
 
@@ -436,6 +441,15 @@ const (
 	recordHoldMoment = 200 * time.Millisecond
 )
 
+// waitForRecords waits for happened, for as long as any machine may take (recordHoldDeadline). What never happens
+// leaves the test to its own assertions, which then fail.
+func waitForRecords(happened <-chan struct{}) {
+	select {
+	case <-happened:
+	case <-time.After(recordHoldDeadline):
+	}
+}
+
 // recordHold keeps a batch's records from finishing until want of them run at once, so how many a pool runs is counted
 // at any speed of the machine: a slow one takes longer to bring them together and never brings fewer.
 type recordHold struct {
@@ -539,8 +553,9 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 // TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten: when the reader of a batch's output goes away, the
 // batch stops taking records, so it does not run the rest of a long input for nobody. The output is a pipe whose
 // reading end this test closes after the header and the first answer, so every later write fails, which
-// runRequestForTest takes as the run's output file (runInProcessApartAs makes its own files, which cannot fail). Each
-// record sleeps in the seam, so the failure lands while the input still has records to run.
+// runRequestForTest takes as the run's output file (runInProcessApartAs makes its own files, which cannot fail). Every
+// record but the first waits in the seam until the pipe is closed, so the failure lands while the input still has
+// records to run, and after it a batch can be ahead of its writer by the few its queues hold and no more.
 //
 // Not parallel: it swaps runStdinFilesInvocation, which every batch in the package reads.
 func TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten(test *testing.T) {
@@ -553,10 +568,12 @@ func TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten(test *testing.
 	}
 
 	var ran atomic.Int64
+	outputClosed := make(chan struct{})
 	test.Cleanup(func() { runStdinFilesInvocation = nil })
 	runStdinFilesInvocation = func(*cohereInvocation) int {
-		ran.Add(1)
-		time.Sleep(30 * time.Millisecond)
+		if ran.Add(1) > 1 {
+			waitForRecords(outputClosed)
+		}
 		return 0
 	}
 
@@ -584,6 +601,7 @@ func TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten(test *testing.
 		// Ignored: this is the close the test is about, and a failed one leaves the writer succeeding, which the
 		// test's own assertion on how many records ran reports.
 		_ = reading.Close()
+		close(outputClosed)
 	}()
 	errorsFile, createError := os.CreateTemp(test.TempDir(), "errors")
 	if createError != nil {
