@@ -21,6 +21,12 @@ error was cohere's, not the package's, and no Swift file's types were checked, s
 them. Swift 6.4 was never affected. cohere now names the build system in the one form both take, and no setting changes
 (#4cvjh1a).
 
+Two answers cohere gave on Xcode 26.6 (Swift 6.3) now match what it gives on Swift 6.4 (#esapaab). A package that can't
+be checked under `--no-fix` because its Package.resolved isn't committed says so and says what to do, where it said only
+"No build description". And a package that `swift build` has already built no longer has the build's generated files
+named as Swift files nothing checked when its `.gitignore` leaves out `.build`: SwiftPM 6.3 doesn't mark that folder as a
+cache, so cohere now also knows it by the record SwiftPM keeps there.
+
 A Go run no longer crashes on a generic method that returns its own type, which Go 1.27 allows (#3y3vs57). From 0.2.620,
 a package with `func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed]`, or one that
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in

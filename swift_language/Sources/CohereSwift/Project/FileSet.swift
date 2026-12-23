@@ -322,9 +322,10 @@ public struct FileSet: Equatable, Sendable {
        six under `DerivedSources`) and walk some 9,800 entries of the scratch for them. The whole directory rather than
        the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the driver
        writes there after every run would make the next one miss;
-     - SwiftPM's own default scratch, the root's `.build`, only when it holds the cache directory tag SwiftPM
-       writes into every scratch (`CACHEDIR.TAG`, with the signature the tag's specification fixes), so a
-       `.build` that SwiftPM did not make is walked as before.
+     - SwiftPM's own default scratch, the root's `.build`, only when it holds what SwiftPM writes into every scratch:
+       the cache directory tag (`CACHEDIR.TAG`, with the signature the tag's specification fixes), or its record of the
+       packages it resolved (`isSwiftPackageScratch`), since SwiftPM 6.3 writes no tag (#esapaab). So a `.build` that
+       SwiftPM did not make is walked as before.
      */
     static func buildScratches(of package: PackageModel) -> Set<String> {
         var scratches: Set<String> = []
@@ -332,7 +333,7 @@ public struct FileSet: Equatable, Sendable {
             let root = member.root.resolvingSymlinksInPath()
             scratches.insert(CacheDirectory.own(root: root).standardizedFileURL.path)
             let swiftPackageScratch = root.appendingPathComponent(".build", isDirectory: true)
-            if Self.isTaggedCache(swiftPackageScratch) {
+            if Self.isTaggedCache(swiftPackageScratch) || Self.isSwiftPackageScratch(swiftPackageScratch) {
                 scratches.insert(swiftPackageScratch.standardizedFileURL.path)
             }
         }
@@ -365,6 +366,30 @@ public struct FileSet: Equatable, Sendable {
             return false
         }
         return contents.starts(with: Data(cacheDirectoryTagSignature.utf8))
+    }
+
+    /*
+     Whether SwiftPM keeps a package's state in this directory: a `workspace-state.json` that holds a version and the
+     dependencies and artifacts it resolved, empty lists for a package with none, as it writes on every resolve or build.
+     */
+    static func isSwiftPackageScratch(_ directory: URL) -> Bool {
+        struct State: Decodable {
+            struct Resolved: Decodable {
+                struct Entry: Decodable {}
+
+                var artifacts: [Entry]
+                var dependencies: [Entry]
+            }
+
+            var version: Int
+            var object: Resolved
+        }
+        guard
+            let contents = FileManager.default.contents(
+                atPath: directory.appendingPathComponent("workspace-state.json").path
+            )
+        else { return false }
+        return (try? JSONDecoder().decode(State.self, from: contents)) != nil
     }
 
     /*

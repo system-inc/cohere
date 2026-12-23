@@ -151,25 +151,6 @@ struct BuildServerClientTests {
      */
     @Test(arguments: recordedToolchains)
     func theServerStartsOnEachRecordedToolchain(toolchain: RecordedToolchain) throws {
-        let folder = TemporaryFolder.base.appendingPathComponent(
-            "cohere-swift-recorded-\(UUID().uuidString)",
-            isDirectory: true,
-        )
-        defer { TemporaryFolder.remove(folder) }
-        let scratch = folder.appendingPathComponent("scratch", isDirectory: true)
-        let tools = folder.appendingPathComponent("tools", isDirectory: true)
-        for directory in [scratch, tools] {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        }
-        let answer = """
-            {"jsonrpc":"2.0","id":1,"result":{"displayName":"SwiftPM Build Server","version":"\(toolchain.version)",\
-            "bspVersion":"2.2.0","capabilities":{},"dataKind":"sourceKit","data":{"prepareProvider":true,\
-            "outputPathsProvider":true,"sourceKitOptionsProvider":true,"watchers":[],\
-            "indexDatabasePath":"\(scratch.path)/\(toolchain.indexDatabase)",\
-            "indexStorePath":"\(scratch.path)/\(toolchain.indexStore)"}}}
-            """
-        try Data("Content-Length: \(answer.utf8.count)\r\n\r\n\(answer)".utf8)
-            .write(to: tools.appendingPathComponent("answer"))
         let refusal = toolchain.refusalWithoutBuildSystem.map { words in
             """
             case " $* " in
@@ -178,16 +159,55 @@ struct BuildServerClientTests {
             esac
             """
         }
-        /* Answers the first request once its header arrives, then reads until its input closes, as a server waits. */
-        let standIn = """
+        let (folder, configuration) = try Self.standIn(for: toolchain, first: refusal ?? "")
+        defer { TemporaryFolder.remove(folder) }
+        let scratch = configuration.scratchPath
+        let locations = try BuildServerClient(configuration: configuration).initialize()
+        #expect(locations.outputPath.path == scratch.appendingPathComponent(toolchain.indexDatabase).path)
+        #expect(locations.indexStorePath.path == scratch.appendingPathComponent(toolchain.indexStore).path)
+    }
+
+    /*
+     A session on a stand-in `swift`, first on its `PATH`, that runs the shell lines `first`, answers `build/initialize`
+     as the toolchain was recorded to and the requests after it with `answers` in their order, then reads until its input
+     closes, as a server waits. All of it is in `folder`, which the test removes.
+     */
+    static func standIn(
+        for toolchain: RecordedToolchain,
+        first: String,
+        answers: [String] = [],
+    ) throws -> (folder: URL, configuration: BuildServerClient.Configuration) {
+        let folder = TemporaryFolder.base.appendingPathComponent(
+            "cohere-swift-recorded-\(UUID().uuidString)",
+            isDirectory: true,
+        )
+        let scratch = folder.appendingPathComponent("scratch", isDirectory: true)
+        let tools = folder.appendingPathComponent("tools", isDirectory: true)
+        for directory in [scratch, tools] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let locations = """
+            "result":{"displayName":"SwiftPM Build Server","version":"\(toolchain.version)",\
+            "bspVersion":"2.2.0","capabilities":{},"dataKind":"sourceKit","data":{"prepareProvider":true,\
+            "outputPathsProvider":true,"sourceKitOptionsProvider":true,"watchers":[],\
+            "indexDatabasePath":"\(scratch.path)/\(toolchain.indexDatabase)",\
+            "indexStorePath":"\(scratch.path)/\(toolchain.indexStore)"}}
+            """
+        /* The client numbers its requests from 1 and keeps an answer until it asks, so all may come at once. */
+        let framed = ([locations] + answers).enumerated().map { index, answer in
+            let body = #"{"jsonrpc":"2.0","id":\#(index + 1),\#(answer)}"#
+            return "Content-Length: \(body.utf8.count)\r\n\r\n\(body)"
+        }
+        try Data(framed.joined().utf8).write(to: tools.appendingPathComponent("answers"))
+        let script = """
             #!/bin/sh
-            \(refusal ?? "")
+            \(first)
             read -r header
-            /bin/cat "\(tools.path)/answer"
+            /bin/cat "\(tools.path)/answers"
             exec /bin/cat > /dev/null
             """
         let swift = tools.appendingPathComponent("swift")
-        try Data(standIn.utf8).write(to: swift)
+        try Data(script.utf8).write(to: swift)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: swift.path)
 
         var configuration = BuildServerClient.Configuration(
@@ -197,9 +217,40 @@ struct BuildServerClientTests {
         )
         configuration.inherited = ["PATH": tools.path]
         configuration.timeouts.request = 30
-        let locations = try BuildServerClient(configuration: configuration).initialize()
-        #expect(locations.outputPath.path == scratch.appendingPathComponent(toolchain.indexDatabase).path)
-        #expect(locations.indexStorePath.path == scratch.appendingPathComponent(toolchain.indexStore).path)
+        return (folder, configuration)
+    }
+
+    /*
+     A package that cannot be resolved says why on every toolchain: 6.4 answers `workspace/buildTargets` with the
+     manifest alone and 6.3 with an error, and SwiftPM's own words are on standard error on both. The types phase finds
+     the repair by those words, so without them a person was told "No build description" and nothing to do (#esapaab).
+     Recorded 2026-12-23 on 6.3.3 (run 51300064657) and 6.4.4.
+     */
+    @Test(arguments: recordedToolchains)
+    func anUnresolvablePackageSaysWhyOnEachRecordedToolchain(toolchain: RecordedToolchain) throws {
+        let refused = "error: a resolved file is required when automatic dependency resolution is disabled"
+        let answer =
+            toolchain.version == "6.3.3"
+            ? #""error":{"code":-32001,"message":"No build description"}"#
+            : #""result":{"targets":[{"id":{"uri":"swift-package-manifest:///"},"tags":["not-buildable"],"dependencies":[]}]}"#
+        let attempt = [#""result":{}"#, answer]
+        let (folder, configuration) = try Self.standIn(
+            for: toolchain,
+            first: "echo \"\(refused)\" >&2",
+            answers: attempt + attempt + attempt,
+        )
+        defer { TemporaryFolder.remove(folder) }
+        let client = try BuildServerClient(configuration: configuration)
+        _ = try client.initialize()
+        try client.waitForUpdates()
+
+        let failure = try #require(throws: BuildServerClient.Failure.self) { try client.buildTargets() }
+
+        #expect(failure.step == .buildTargets)
+        #expect(failure.description.contains(refused), "\(failure)")
+        if toolchain.version == "6.3.3" {
+            #expect(failure.description.contains("error -32001: No build description"), "\(failure)")
+        }
     }
 
     /* A location is inside the scratch whether or not it exists yet, and whichever spelling of a linked folder each uses. */
