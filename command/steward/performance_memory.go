@@ -30,8 +30,9 @@ type performanceMemory struct {
 }
 
 // performanceShortPercent is how much of the limit it started under a round's peak reaches, in percent, when it was
-// short of memory. In 40 cold runs on one Mac with the free memory turned down in steps, every run that took more
-// instructions peaked at 97 to 99% of its limit, and no other passed 93%.
+// short of memory. In 64 cold runs on one Mac with the free memory turned down in steps, 24 of them once a limit could
+// be raised (#hescjc6), every run that took more instructions peaked at 97% of its limit or more, and no other passed
+// 93%.
 const performanceShortPercent = 95
 
 // performanceGrownPercent is how much a row's peak grows over main's last, in percent, before the log says so.
