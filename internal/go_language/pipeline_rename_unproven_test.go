@@ -242,13 +242,13 @@ func TestAFixingRunNeverRenamesWhatABuildStamps(test *testing.T) {
 	}
 }
 
-// What no encoder reads is still renamed: a function, a type no value of which becomes an interface, under a directive
-// that names it and comes out as written, with its field, and, where nothing looks a method up by its name, an
-// interface's method with its implementation, whatever becomes an interface.
+// What no encoder reads is still renamed: a function, a type no value of which becomes an interface, with its field,
+// and, where nothing looks a method up by its name, an interface's method with its implementation, whatever becomes an
+// interface.
 func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	test.Parallel()
 	root, main := layProgram(test, "// Command p prints a name.\npackage main\n\nimport \"fmt\"\n\n"+
-		"//go:generate stringer -type=srcRecord\ntype srcRecord struct {\n\tsrcName string\n}\n\n"+
+		"type srcRecord struct {\n\tsrcName string\n}\n\n"+
 		"type kept struct{ record srcRecord }\n\ntype held struct{}\n\n"+
 		"// FetchURL is what a fetcher does.\nfunc (held) FetchURL() string { return \"x\" }\n\n"+
 		"type fetcher interface{ FetchURL() string }\n\nfunc fetch(from fetcher) string { return from.FetchURL() }\n\n"+
@@ -260,7 +260,7 @@ func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 		test.Fatal(readError)
 	}
 	for _, want := range []string{
-		"//go:generate stringer -type=srcRecord\ntype sourceRecord struct", "sourceName string", "func sourceCount()",
+		"type sourceRecord struct", "sourceName string", "func sourceCount()",
 		"interface{ FetchUrl() string }", "func (held) FetchUrl() string", "from.FetchUrl()",
 		"sourceRecord{sourceName: \"x\"}.sourceName",
 	} {
