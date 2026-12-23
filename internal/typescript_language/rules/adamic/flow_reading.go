@@ -32,8 +32,9 @@ func newFlowReading(typeChecker *checker.Checker, program rule.Program) *flowRea
 
 /*
  * partOf is what one file adds to the index, settled, read from that file alone: nothing here asks what an earlier file
- * held or whether any class holds an accessor, so the part is the same whichever files were read before it. Its uses
- * are left empty.
+ * held or whether any class holds an accessor, so the part is the same whichever files were read before it. A file that
+ * isn't the project's own source (isOutsideProject) gives its classes alone: a declaration file or a package's file is
+ * no place where the program carries a value or uses a function.
  *
  * A site whose slot names no type is no road, so its value is never asked about, unless it reads a name or a property,
  * where a narrowing may show. A call's or a JSX element's signature is resolved before any of its arguments is asked
@@ -42,6 +43,9 @@ func newFlowReading(typeChecker *checker.Checker, program rule.Program) *flowRea
  * reason, since one written in a callback may extend what the callback is passed.
  */
 func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
+	if isOutsideProject(reading.program, sourceFile) {
+		return copyPart{classes: reading.accessorClassesIn(sourceFile)}
+	}
 	typeChecker := reading.typeChecker
 	reading.handover = newPackageHandover(reading.names, reading.packages)
 	var part copyPart
@@ -90,6 +94,7 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 	}
 	sourceFile.AsNode().ForEachChild(visit)
 	part.handed = reading.handover.handed()
+	part.uses = reading.usesIn(sourceFile)
 	part.classes = reading.accessorClassesIn(sourceFile)
 	part.settle()
 	return part
