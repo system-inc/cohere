@@ -83,10 +83,12 @@ func (memo *CheckerMemo[Value]) memoName() string {
 // still be walking. The caller is done asking rules about program: a rule that asks afterwards fills a memo again.
 func LetGoOf(program *compiler.Program) []string {
 	identity := identityOf(program)
+	// Copied, so no memo's lock is ever taken under the list's.
 	checkerMemos.Lock()
-	defer checkerMemos.Unlock()
+	memos := slices.Clone(checkerMemos.all)
+	checkerMemos.Unlock()
 	names := []string{}
-	for _, memo := range checkerMemos.all {
+	for _, memo := range memos {
 		if memo.letGoOf(identity) {
 			names = append(names, memo.memoName())
 		}
