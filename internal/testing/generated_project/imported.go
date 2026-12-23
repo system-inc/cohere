@@ -30,10 +30,15 @@ func (names imported) add(path string, name string) {
 func (names imported) text() string {
 	var written strings.Builder
 	for _, path := range slices.Sorted(maps.Keys(names)) {
+		// A path in the project is written by its alias, and an installed package by its name.
+		from := path
+		if strings.HasPrefix(path, projectSource) {
+			from = "@project/" + path
+		}
 		var named []string
 		for _, name := range names[path] {
 			if strings.HasPrefix(name, namespaceMark) {
-				written.WriteString("import " + name + " from '@project/" + path + "';\n")
+				written.WriteString("import " + name + " from '" + from + "';\n")
 				continue
 			}
 			named = append(named, name)
@@ -53,9 +58,9 @@ func (names imported) text() string {
 				sorted[index] = strings.TrimPrefix(name, typeMark)
 			}
 		}
-		line := fmt.Sprintf("%s { %s } from '@project/%s';", keyword, strings.Join(sorted, ", "), path)
+		line := fmt.Sprintf("%s { %s } from '%s';", keyword, strings.Join(sorted, ", "), from)
 		if len(line) > longestLine {
-			line = fmt.Sprintf("%s {\n    %s,\n} from '@project/%s';", keyword, strings.Join(sorted, ",\n    "), path)
+			line = fmt.Sprintf("%s {\n    %s,\n} from '%s';", keyword, strings.Join(sorted, ",\n    "), from)
 		}
 		written.WriteString(line + "\n")
 	}

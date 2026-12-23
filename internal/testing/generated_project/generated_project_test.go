@@ -102,6 +102,36 @@ func TestTheRecursiveTypesAreAllThatTheyChange(test *testing.T) {
 	}
 }
 
+// The installed packages declare as many classes as they were asked for, and the program loads every one of their files
+// by a class it imports of each package. With callable copies alone, no other copy is in the project.
+func TestThePackagesDeclareTheClassesAskedFor(test *testing.T) {
+	test.Parallel()
+	byPath := texts(generatedWith(test, 200, 1, Extras{PackageClasses: 1234, OnlyCallableCopies: true}).Files)
+	classes, copied := 0, 0
+	for name, text := range byPath {
+		if strings.HasPrefix(name, "node_modules/example-methods-") {
+			classes += strings.Count(text, "export declare class ")
+			if strings.Contains(name, "/workers-") {
+				folder := path.Dir(name)
+				exported := "export * from './" + strings.TrimSuffix(path.Base(name), ".d.ts") + "';"
+				if !strings.Contains(byPath[folder+"/index.d.ts"], exported) ||
+					!strings.Contains(byPath[usedWorkersPath], "from '"+path.Base(folder)+"';") {
+					test.Errorf("%s is loaded by no file of the project's", name)
+				}
+			}
+			continue
+		}
+		copied += strings.Count(text, "return { ...handle };")
+		if strings.Contains(text, "{ ...sample") || strings.Contains(text, "{ ...shape") ||
+			strings.Contains(text, "{...properties}") {
+			test.Errorf("%s holds another copy than a callable one", name)
+		}
+	}
+	if classes != 1234 || copied == 0 {
+		test.Errorf("the packages declare %d classes, want 1234, and %d files copy a callable value", classes, copied)
+	}
+}
+
 // A project has as many TypeScript files of its own as it was asked for, and one too small to hold every kind is
 // refused.
 func TestAProjectHasTheSizeAskedFor(test *testing.T) {
@@ -206,7 +236,10 @@ func TestEveryStateTypeChecks(test *testing.T) {
 		"every edit's": texts(project.Files, project.Edits...),
 		"recursive":    texts(generatedWith(test, 120, 1, Extras{Recursive: true}).Files),
 		"patterns":     texts(generatedWith(test, 120, 1, Extras{Patterns: true}).Files),
-		"walked":       texts(generatedWith(test, SmallestSize, 1, Extras{Walked: true}).Files),
+		"packages":     texts(generatedWith(test, 120, 1, Extras{PackageClasses: 130}).Files),
+		"callable alone": texts(generatedWith(test, 120, 1,
+			Extras{PackageClasses: 130, OnlyCallableCopies: true}).Files),
+		"walked": texts(generatedWith(test, SmallestSize, 1, Extras{Walked: true}).Files),
 	}
 	for _, edit := range project.Edits {
 		states[edit.Name] = texts(project.Files, edit)

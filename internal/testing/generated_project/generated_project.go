@@ -100,7 +100,17 @@ type Extras struct {
 	// members read by a written key. One in ten takes a function out of another module's namespace by a pattern.
 	// Every module is a .tsx then.
 	Patterns bool
+	// PackageClasses is how many classes with methods the project's installed packages declare, 0 for none
+	// (methodPackageFiles). With any, one module in modulesPerCallableCopy copies a value of an interface whose members
+	// are all callable and are methods of some of those classes, and one in five of those hands such a class to it.
+	PackageClasses int
+	// OnlyCallableCopies leaves out every other copy and every component, so that what the rule does for a callable
+	// member is all it is asked. The project then has none of the findings Project.Finds and Edit.Finds name.
+	OnlyCallableCopies bool
 }
+
+// modulesPerCallableCopy is how many modules there are to each one that copies a value with callable members alone.
+const modulesPerCallableCopy = 10
 
 // modulesPerRecursive is how many modules there are to each one Extras.Recursive adds to.
 const modulesPerRecursive = 20
@@ -113,6 +123,18 @@ func Generate(size int, seed uint64, extras Extras) (Project, error) {
 	}
 	var files []File
 	fixed, modules := filesOf(fixedText), size
+	if extras.PackageClasses > 0 {
+		for _, file := range methodPackageFiles(extras.PackageClasses) {
+			fixed[file.Path] = file.Text
+		}
+	}
+	finds := []string{glowCopyPath}
+	if extras.OnlyCallableCopies {
+		finds = nil
+		for _, path := range []string{glowCopyPath, tallyCopyPath, glimmerCopyPath} {
+			fixed[path] = strings.ReplaceAll(fixed[path], "return { ...shape };", "return shape;")
+		}
+	}
 	for path, text := range fixed {
 		files = append(files, File{Path: path, Text: text})
 		if strings.HasPrefix(path, projectSource) {
@@ -124,10 +146,23 @@ func Generate(size int, seed uint64, extras Extras) (Project, error) {
 		module.recursive = extras.Walked || extras.Recursive && module.number%modulesPerRecursive == 0
 		module.walked = extras.Walked
 		module.patterns = extras.Patterns
+		if extras.PackageClasses > 0 && module.number%modulesPerCallableCopy == 0 {
+			module.callable = methodClass(module.number * 3 % extras.PackageClasses)
+			module.isCallableCopied = true
+		}
+		if extras.OnlyCallableCopies {
+			module.copies, module.component = false, false
+		}
 		files = append(files, File{Path: module.path(), Text: module.text(parts)})
 	}
 	slices.SortFunc(files, func(one File, other File) int { return cmp.Compare(one.Path, other.Path) })
-	return Project{Files: files, Edits: editsOf(fixed), Finds: []string{glowCopyPath}}, nil
+	edits := editsOf(fixed)
+	if extras.OnlyCallableCopies {
+		for index := range edits {
+			edits[index].Finds = nil
+		}
+	}
+	return Project{Files: files, Edits: edits, Finds: finds}, nil
 }
 
 // filesOf is each file of a txtar archive, by name.

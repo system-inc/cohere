@@ -101,6 +101,10 @@ type module struct {
 	// patterns is whether it declares a component that takes its props, and what its hooks give, apart by patterns
 	// (Extras.Patterns).
 	patterns bool
+	// isCallableCopied is whether it copies a value of an interface with callable members alone, those callable has
+	// (Extras.PackageClasses).
+	isCallableCopied bool
+	callable         methodClass
 }
 
 // walkedCodes is how many literals the narrower of a walked module's two unions holds, and the wider one half as many
@@ -185,6 +189,13 @@ func (one *module) text(parts map[string]string) string {
 			names.add(other.importPath(), namespaceMark+"Parts")
 			names.add(other.importPath(), typeMark+other.name()+"PanelProperties")
 			write("namespace", "OTHER", other.name())
+		}
+	}
+	if one.isCallableCopied {
+		write("callable", "MEMBERS", one.callable.callableMembers())
+		if one.number/modulesPerCallableCopy%5 == 0 {
+			names.add(one.callable.packageName(), one.callable.name())
+			write("callable-road", "WORKER", one.callable.name())
 		}
 	}
 	if one.recursive {

@@ -2,6 +2,7 @@
 // run cohere over.
 //
 //	write --folder <new folder> --size <files> --seed <number> [--recursive] [--walked] [--patterns]
+//	      [--package-classes <count>] [--only-callable-copies]
 //
 // It writes the project below `project`, each edit's files alone below `edits/<name>`, so an edit is made by copying
 // them over the project, and edits.txt: a line for each edit, its name, how many findings of the copy rule the project
@@ -33,10 +34,18 @@ func run(arguments []string, output io.Writer, errorOutput io.Writer) int {
 	recursive := flags.Bool("recursive", false, "add literals of types that hold themselves, handed to wider ones")
 	walked := flags.Bool("walked", false, "have every file hold what makes the rules' flow walk go far")
 	patterns := flags.Bool("patterns", false, "have every file declare a component that takes values apart by patterns")
+	packageClasses := flags.Int("package-classes", 0, "how many classes with methods the installed packages declare")
+	onlyCallable := flags.Bool("only-callable-copies", false, "leave out every copy but those of callable members")
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return 2
 	}
-	extras := generated_project.Extras{Recursive: *recursive, Walked: *walked, Patterns: *patterns}
+	extras := generated_project.Extras{
+		Recursive:          *recursive,
+		Walked:             *walked,
+		Patterns:           *patterns,
+		PackageClasses:     *packageClasses,
+		OnlyCallableCopies: *onlyCallable,
+	}
 	if writeError := writeProject(*folder, *size, *seed, extras); writeError != nil {
 		// Ignored: the exit code says the same, and a stderr that can't be written has nowhere else to go.
 		_, _ = fmt.Fprintf(errorOutput, "write: %v\n", writeError)
