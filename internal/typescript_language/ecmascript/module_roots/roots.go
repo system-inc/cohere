@@ -198,7 +198,14 @@ func Build(projectRoot string, files []*ast.SourceFile) *Set {
 // `${localeCode}` selects. The honest move is therefore to root the whole directory the literal
 // prefix points into, rather than to pretend a reference was found or to resolve a specifier that
 // genuinely is not knowable until the program runs.
+//
+// Only a file the parser marked as holding an `import()` is walked: it marks one as it reads the `import` a call is
+// made of, so an unmarked file has none. Few do, and walking every node of the 5,309 files of an API took 28ms, twice a
+// run.
 func computedImportDirectories(file *ast.SourceFile) []string {
+	if file.Flags&ast.NodeFlagsPossiblyContainsDynamicImport == 0 {
+		return nil
+	}
 	var directories []string
 	fileName := file.FileName()
 

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -74,6 +75,21 @@ const shapeTreeFixtureB = "import type { Shape } from \"./c\";\n" +
 	"export function measure(shape: Shape): number {\n  return shape.width;\n}\n" +
 	"export async function load(): Promise<number> {\n  return 1;\n}\n"
 const shapeTreeFixtureA = "import { measure } from \"./b\";\nexport const width = measure({ width: 2 });\n"
+
+// A graph's own shape fingerprints are those over its shapes, and every ask is handed the one answer, so an edited run,
+// which asks for the type check, the walk and the duplicates report, makes them once.
+func TestAGraphMakesItsOwnShapeFingerprintsOnce(test *testing.T) {
+	test.Parallel()
+	graph := newShapeTree(test, map[string]string{"b.ts": shapeTreeFixtureB, "c.ts": shapeTreeFixtureC}).graph()
+	graph.Shapes, _ = graph.FileShapes(nil)
+	first := graph.OwnShapeFingerprints()
+	if len(first) != 2 || !maps.Equal(first, graph.ShapeFingerprints(graph.Shapes)) {
+		test.Fatalf("the graph's own fingerprints, %d of them, are not those over its shapes", len(first))
+	}
+	if again := graph.OwnShapeFingerprints(); reflect.ValueOf(again).Pointer() != reflect.ValueOf(first).Pointer() {
+		test.Error("a second ask made the fingerprints again")
+	}
+}
 
 func shapeTreeFixture(test *testing.T) *shapeTree {
 	return newShapeTree(
