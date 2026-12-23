@@ -48,7 +48,7 @@ func TestACachedColdRunsBuildDeclinesAndReloadsAsUnderNoCache(test *testing.T) {
 // A fixing run with the findings cache and extra builds whose rename rounds come after the first lint reads nothing of
 // the host's resolver after its keep (#px1yxq8): over rename-platforms, the first lint pass keeps the host's packages
 // for the builds and lets the resolver go, the rename then loads and proves its rewrite under each platform, and the
-// run lints the written tree, renamed, with no findings cache. None of it reports a read after the keep.
+// run loads and lints the written tree. None of it reports a read after the keep.
 func TestARenameAfterTheKeepReadsNothingTheKeepLetGo(test *testing.T) {
 	test.Parallel()
 

@@ -3,6 +3,7 @@ package go_language
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"io"
@@ -172,8 +173,8 @@ func TestARenameIsRefusedWhereAnotherNameStandsNow(test *testing.T) {
 	if record.FilesRewritten != 0 || record.RefusalsByReason[refusedChanged] != 1 {
 		test.Errorf("want nothing rewritten and one rename refused as %q, got %+v", refusedChanged, record)
 	}
-	if !strings.Contains(said, "dayName is declared where the finding stands now") {
-		test.Errorf("want stderr to name what stands there now, got:\n%s", said)
+	if !strings.Contains(said, file+" changed while this run was on") {
+		test.Errorf("want stderr to name the file that changed, got:\n%s", said)
 	}
 }
 
@@ -198,14 +199,115 @@ func TestARefusedRenameLeavesTheRunHoldingWhatItRead(test *testing.T) {
 		standardError: io.Discard,
 		fix:           &heldFix{record: contract.FixRecord{RefusalsByReason: map[string]int{}}},
 	}
-	written := pipeline.writeRenamed(
+	written, leftChanged := pipeline.writeRenamed(
 		map[string]format.Rewrite{file: {From: []byte(found), To: []byte(rewritten)}},
 		map[string][]byte{file: []byte(found)}, nil, nil, nil)
-	if written {
-		test.Fatal("a rename was written over a file somebody saved")
+	if written || leftChanged {
+		test.Fatalf("a rename of a file somebody saved was written %t, and left a file changed %t", written,
+			leftChanged)
 	}
 	if held := string(pipeline.described.contents[file]); held != found {
 		test.Errorf("the run holds %q, want what it read, %q", held, found)
 	}
 	requireHolds(test, file, saved)
+}
+
+// A rename is planned over the disk and judged by the bytes the run holds, so it is refused where a file was saved
+// since the run read it (#2w1kt0r), and written where the save came after its proof. Either way the run judges the tree
+// as it read it, says so whole, and finds no error that isn't there. Without the refusal the first save, which takes
+// out a use of the name, leaves the run saying the old name is undefined on a line that is gone, and the second, which
+// uses a file added beside it, that the new one is.
+func TestASaveBesideARenameLeavesNoFalseFinding(test *testing.T) {
+	test.Parallel()
+	const before = "package a\n\n// Held is held.\nfunc Held() string { return held }\n\nvar held = \"z\"\n"
+	const moved = "package a\n\n// Moved is moved.\nvar Moved = \"m\"\n"
+	for name, row := range map[string]struct {
+		// at is the name whose judgment the save comes before: srcName before the plan, sourceName after the proof.
+		at      string
+		saves   map[string]string
+		renames bool
+	}{
+		"nobody saves": {at: "srcName", renames: true},
+		"a use taken out before the plan": {
+			at: "srcName", saves: map[string]string{
+				"uses.go": "package a\n\n// Name is the name.\nfunc Name() string { return \"y\" }\n",
+			},
+		},
+		"a file added before the plan, and used": {
+			at: "srcName", saves: map[string]string{
+				"moved.go": moved, "other.go": strings.Replace(before, "return held", "return held + Moved", 1),
+			},
+		},
+		"a file added before the plan, and unused": {
+			at: "srcName", saves: map[string]string{"moved.go": moved}, renames: true,
+		},
+		"another file saved after the proof": {
+			at: "sourceName", saves: map[string]string{
+				"other.go": strings.Replace(before, "return held", "return held + held", 1),
+			}, renames: true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root, directory := layPackage(test, map[string]string{
+				"declares.go": "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n",
+				"uses.go":     "package a\n\n// Name is the name.\nfunc Name() string { return srcName }\n",
+				"other.go":    before,
+			})
+			saved := false
+			registered := savingRules(row.at, func() {
+				saved = true
+				for file, contents := range row.saves {
+					writeTo(test, filepath.Join(directory, file), contents)
+				}
+			})
+			pipeline, stream, said, _ := runOverExiting(test, root, registered, nil, "--no-cache")
+			if !saved || pipeline.renamed != row.renames {
+				test.Fatalf(
+					"saved %t and renamed %t, want a save and renamed %t:\n%s",
+					saved,
+					pipeline.renamed,
+					row.renames,
+					said,
+				)
+			}
+			if strings.Contains(stream, `"source":"compiler"`) || !strings.Contains(stream, `"complete":true`) {
+				test.Errorf("want no compile error and a whole run, got\n%s", stream)
+			}
+			if refused := strings.Contains(said, "changed while this run was on"); refused == row.renames {
+				test.Errorf("the run renamed %t and said a file changed %t:\n%s", row.renames, refused, said)
+			}
+			for file, contents := range row.saves {
+				requireHolds(test, filepath.Join(directory, file), contents)
+			}
+		})
+	}
+}
+
+// A rename left half written is judged as the disk holds it (#2w1kt0r): one file has the new name and the other the
+// old, so the run loads the tree again and says what doesn't compile. Judged from the load before, an extra build would
+// check the new bytes and keep what it found under the digest of the old.
+func TestARenameLeftHalfWrittenIsLoadedAgain(test *testing.T) {
+	test.Parallel()
+	root, _ := layPackage(test, map[string]string{
+		"declares.go": "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n",
+		"uses.go":     "package a\n\n// Name is the name.\nfunc Name() string { return srcName }\n",
+	})
+	pipeline, stream, said, _ := runOverExiting(test, root, rules.All(), func(pipeline *pipeline) {
+		pipeline.writesRenamed = func(_ write_root.WriteRoot, rewrites map[string]format.Rewrite) ([]string, error) {
+			for file, rewrite := range rewrites {
+				if filepath.Base(file) == "declares.go" {
+					writeTo(test, file, string(rewrite.To))
+					return []string{file}, errors.New("the disk is full")
+				}
+			}
+			return nil, errors.New("the set holds no declares.go")
+		}
+	}, "--no-cache")
+	if pipeline.renamed || !strings.Contains(said, "half renamed") {
+		test.Fatalf("want the rename refused and left half written, renamed %t:\n%s", pipeline.renamed, said)
+	}
+	if !strings.Contains(stream, "undefined: srcName") || !strings.Contains(stream, `"complete":false`) {
+		test.Errorf("want the run to say the half-written tree doesn't compile, got\n%s", stream)
+	}
 }

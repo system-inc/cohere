@@ -642,14 +642,13 @@ func TestACleanVerdictWithoutTheWrapStillWraps(test *testing.T) {
 	}
 }
 
-// A renaming run leaves the findings cache as a hand edit of the same bytes would. Its lint runs without the cache,
-// whose keys are of the bytes it replaced, so it reads no entry and writes none for the renamed tree. The next cached
-// run then hits on every package whose key the rename left alone and misses on the packages it wrote and on every
-// package whose key reaches them: a package's key holds the keys of the packages it imports (see cache.Keys), so the
-// command and the external tests, which import the renamed package, miss with it, and the second key can't restore
-// them either, since the renamed package's export data now spells ParseUrl. A copy edited by hand to the renamed bytes
-// hits and misses exactly as many, and the renamed copy's findings are a --no-cache run's.
-func TestARenamingRunLeavesTheCacheAsAnEditWould(test *testing.T) {
+// A renaming run leaves the findings cache as the run after a hand edit of the same bytes would (#2w1kt0r): it lints
+// what it wrote through the cache, which misses on the packages it wrote and on every package whose key reaches them
+// and keeps them, so the next run restores every package. A copy edited by hand to the renamed bytes shows how many the
+// rename's write moved: its next run misses on that many. A package's key holds the keys of the packages it imports
+// (see cache.Keys), so the command and the external tests, which import the renamed package, are among them. The
+// renamed copy's findings are a --no-cache run's.
+func TestARenamingRunLeavesTheCacheAsTheRunAfterAnEditWould(test *testing.T) {
 	test.Parallel()
 
 	renamed := copyFixture(test, filepath.Join("testdata", "rename"))
@@ -691,10 +690,14 @@ func TestARenamingRunLeavesTheCacheAsAnEditWould(test *testing.T) {
 
 	next := runWith(test, renamed, shared, rules.All())
 	byHand := runWith(test, edited, shared, rules.All())
-	if next.counts.Hit == 0 || next.counts.Missed == 0 || next.counts.Hit != byHand.counts.Hit ||
-		next.counts.Missed != byHand.counts.Missed {
-		test.Fatalf("want the run after the rename to hit and miss as the run after the same edit by hand, after the "+
-			"rename %+v, by hand %+v", next.counts, byHand.counts)
+	if byHand.counts.Hit == 0 || byHand.counts.Missed == 0 || next.counts.Missed != 0 ||
+		next.counts.Hit != byHand.counts.Hit+byHand.counts.Missed {
+		test.Fatalf(
+			"want the run after the rename to restore every package the run after the same edit by hand hits and "+
+				"misses, after the rename %+v, by hand %+v",
+			next.counts,
+			byHand.counts,
+		)
 	}
 	uncached := runWith(test, renamed, shared, rules.All(), "--no-cache")
 	if next.withoutCounts != uncached.withoutCounts {

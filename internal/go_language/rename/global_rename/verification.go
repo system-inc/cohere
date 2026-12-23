@@ -671,6 +671,42 @@ func (verification *verification) collectUniverses(interesting map[string]bool) 
 	// A value travels as an interface into packages its type's package never imports, and a type assertion
 	// there against a local or literal interface sees its methods, so every universe holds all of them.
 	localInterfaces := renaming.localInterfaces(interfaceIsInteresting)
+	// What a package adds to a universe is the same in every one that sees it, and a root sees hundreds, so each
+	// package is read once.
+	type packageMembers struct {
+		types      []typeEntry
+		interfaces []interfaceEntry
+	}
+	membersOf := map[*types.Package]packageMembers{}
+	visibleMembers := func(visible *types.Package) packageMembers {
+		var members packageMembers
+		scope := visible.Scope()
+		workspacePackage := renaming.workspacePaths[visible.Path()]
+		for _, name := range scope.Names() {
+			typeName, isTypeName := scope.Lookup(name).(*types.TypeName)
+			if !isTypeName || typeName.IsAlias() {
+				continue
+			}
+			if interfaceType, isInterface := typeName.Type().Underlying().(*types.Interface); isInterface &&
+				interfaceIsInteresting(interfaceType) {
+				named, _ := typeName.Type().(*types.Named)
+				members.interfaces = append(members.interfaces, interfaceEntry{
+					identity:      renaming.keyer.key(typeName).String(),
+					name:          visible.Path() + "." + name,
+					interfaceType: interfaceType,
+					generic:       named != nil && named.TypeParams().Len() > 0,
+					home:          visible.Path(),
+				})
+			}
+			if workspacePackage && typeIsInteresting(renaming.keyer.key(typeName), typeName.Type()) {
+				members.types = append(
+					members.types,
+					typeEntry{key: renaming.keyer.key(typeName), name: name, goType: typeName.Type()},
+				)
+			}
+		}
+		return members
+	}
 	for _, rootsPackage := range renaming.roots {
 		current := universe{goPackage: rootsPackage}
 		if isErrorInterface && interfaceIsInteresting(errorInterface) {
@@ -681,31 +717,13 @@ func (verification *verification) collectUniverses(interesting map[string]bool) 
 		}
 		current.interfaces = append(current.interfaces, localInterfaces...)
 		for _, visible := range importClosure(rootsPackage.Types) {
-			scope := visible.Scope()
-			workspacePackage := renaming.workspacePaths[visible.Path()]
-			for _, name := range scope.Names() {
-				typeName, isTypeName := scope.Lookup(name).(*types.TypeName)
-				if !isTypeName || typeName.IsAlias() {
-					continue
-				}
-				if interfaceType, isInterface := typeName.Type().Underlying().(*types.Interface); isInterface &&
-					interfaceIsInteresting(interfaceType) {
-					named, _ := typeName.Type().(*types.Named)
-					current.interfaces = append(current.interfaces, interfaceEntry{
-						identity:      renaming.keyer.key(typeName).String(),
-						name:          visible.Path() + "." + name,
-						interfaceType: interfaceType,
-						generic:       named != nil && named.TypeParams().Len() > 0,
-						home:          visible.Path(),
-					})
-				}
-				if workspacePackage && typeIsInteresting(renaming.keyer.key(typeName), typeName.Type()) {
-					current.types = append(
-						current.types,
-						typeEntry{key: renaming.keyer.key(typeName), name: name, goType: typeName.Type()},
-					)
-				}
+			held, found := membersOf[visible]
+			if !found {
+				held = visibleMembers(visible)
+				membersOf[visible] = held
 			}
+			current.interfaces = append(current.interfaces, held.interfaces...)
+			current.types = append(current.types, held.types...)
 		}
 		// The package's own local named types.
 		for identifier, object := range rootsPackage.TypesInfo.Defs {

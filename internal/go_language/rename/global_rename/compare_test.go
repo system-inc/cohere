@@ -3,6 +3,7 @@ package global_rename
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,5 +87,28 @@ func Build() string {
 	}
 	if fixture.read(test, "internal/b/b.go") != original {
 		test.Fatal("comparing wrote b.go")
+	}
+}
+
+// A selection's key holds the path go/types took to the member, so a rename that moves a selector from an outer
+// struct's field to an embedded one's, or back, reads back otherwise even where both declare the name alike.
+func TestAFingerprintHoldsThePathToAPromotedField(test *testing.T) {
+	test.Parallel()
+	fixture := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype inner struct{ count int }\n\n" +
+			"type outer struct {\n\tname string\n\tinner\n}\n\n" +
+			"func Read() int { return outer{}.count + inner{}.count }\n",
+	})
+	fingerprints, _ := Fingerprint(fixture.load(test))
+	var paths []string
+	for _, records := range fingerprints["fixture/internal/a"] {
+		for _, record := range records {
+			if _, selection, selected := strings.Cut(record.Key, "|selection "); selected && record.Name == "count" {
+				paths = append(paths, selection)
+			}
+		}
+	}
+	if want := []string{"0 [1 0] false", "0 [0] false"}; !slices.Equal(paths, want) {
+		test.Errorf("the selectors of count hold the paths %q, want %q", paths, want)
 	}
 }

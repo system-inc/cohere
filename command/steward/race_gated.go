@@ -565,6 +565,9 @@ var raceGated = []raceEntry{
 			"It runs that test alone, the one load's own -race run kept before it moved here: the others analyze a " +
 			"load after it returns, and run nothing at once of their own",
 	},
+	{directory: "internal/go_language/rename/global_rename", reason: "a load is fingerprinted, its doors into an " +
+		"interface read and the build files searched for stamps on every core (fingerprint_spelling.go, " +
+		"interface_doors.go, build_stamps.go, #2w1kt0r)"},
 	{
 		directory: "internal/go_language/rules/marker",
 		reason: "TestAnIndexAskedAtOnceAnswersAsOneBuiltUpFront asks one " +
