@@ -64,6 +64,49 @@ before and after on 2026-10-03. The fixture is `TestNoMisusedSpreadExemptsAClass
 the nine upstream cases verbatim, then each clause with the case it exempts and the case it must
 still report.
 
+## Deliberate divergence: a library's own objects
+
+The default library declares `Request`, `URL` and most of the platform's objects as an interface beside a
+`declare var` with a `new`, so this rule has always taken one for a class instance, by its declaration. That is
+right for nearly all of them: `{ ...request }` is empty, and a request sent on from it goes out as a `GET`. Three
+kinds of copy lose nothing their author missed, and upstream reports them all (#pfkn5cr):
+
+| cohere is silent on                                                          | why                                                               |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| a `DOMStringMap`, a `Storage`, a `Location` or a `Window`                    | its members are its own, so the copy has them                     |
+| a type whose iterator is optional, as `Partial<CSSStyleDeclaration>`         | it is a set of options, and spreading it is how it is used        |
+| a library's error, in a literal that writes `message` too                    | the author has copied by hand what a spread leaves out            |
+
+- The four types are a list, each the library's own global and never a type that shares its name. No declaration
+  tells them apart: a string index signature is on a form as well, whose copy holds none of its fields.
+- The list was made by copying the platform's objects in Chrome 159, some 280 types of them, and checking the
+  candidates in Firefox 149. A `CSSStyleDeclaration` and a form's `elements` keep their names in a copy in Chrome and
+  lose them in Firefox, so both are reported.
+- jsdom 31.3.0, where most tests that copy a `Location` or a `Window` run, keeps the members of all four.
+- A copy of a `Window` has no `addEventListener`, `removeEventListener` or `dispatchEvent`, and is silent all the same.
+- An `AggregateError` is silent only when the literal writes `errors` as well, and a `SuppressedError` its `error` and
+  `suppressed`, since their own types say those are there. One of either typed as a plain `Error` can't be told.
+- A class of the program's that extends `Error` is judged as any class, since it may have methods of its own.
+
+The message differs from upstream's too, under the same id. A library's global is named, with what to write instead.
+What `fetch` takes as headers is told to go through `new Headers(...)`, where upstream says the copy will be a list of
+indices, which is true of only one of the forms it may have.
+
+The fixture is `TestNoMisusedSpreadOfALibrarysObject`.
+
+## Known limits
+
+- **A platform object behind another type.** A function that takes a `RequestInit` may be handed a whole `Request`,
+  and `{ ...options }` then loses its method and body. The type says options, so nothing is reported.
+- **A class behind an interface.** `{ ...client, get }` of a `Client` that is an `HttpClient` loses `post`.
+- **A rest.** `const { headers, ...rest } = request` leaves `rest` empty. Only spreads are read, as upstream.
+- **A platform type with no constructor in its declaration,** as `ExecutionContext` in `@cloudflare/workers-types`.
+- **A `Location` or a `Window` in happy-dom.** In 21.0.4 a copy of its `Location` has no `href`, and a copy of its
+  `Window` has nearly nothing. The types are the browser's, so nothing tells the two apart.
+- **A `DOMException`'s `code`,** when its message is copied by hand. It is a legacy field few people read, so asking for
+  it by name would be one more report about nothing.
+- **A merge of any two objects,** `{ ...current, ...value }` of two `object`s, one of them a `Date`.
+
 ## Why this recommendation
 
 Catches a defect rather than a preference, and the cleanup is small enough to do in one pass.
