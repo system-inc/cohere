@@ -297,12 +297,11 @@ func TestABuildDependenceRunInheritsNothing(test *testing.T) {
 	requireInheritedNothing(test, pipeline, stream, entered, 2)
 }
 
-// A run that renamed reads no findings cache, so its builds restore nothing from the host's run and windows inherits
-// nothing (#y6q1x2j): with an uppercase initialism the naming rule renames, the run renames it, windows's record counts
-// no file inherited, and the probe enters shared.go in windows's build as well as twice in the host's, once in the pass
-// the rename was planned from and once over what it wrote. The host of a renamed run keeps nothing for its builds
-// too, so the run inherits nothing on either count.
-func TestARenamedRunInheritsNothing(test *testing.T) {
+// A run that renamed inherits from the host's pass over what the rename wrote (#y6q1x2j, #2w1kt0r): with an uppercase
+// initialism the naming rule renames, the run renames it, and windows inherits the host's findings on shared.go. The
+// probe enters it twice, both in the host's: once in the pass the rename was planned from, whose findings are of the
+// bytes the rename replaced and go nowhere, and once over what it wrote.
+func TestARenamedRunInheritsFromWhatItWrote(test *testing.T) {
 	test.Parallel()
 	entered := &enteredFiles{entered: map[string]int{}}
 	root := copyFixture(test, syntaxInheritFixture)
@@ -319,7 +318,16 @@ func TestARenamedRunInheritsNothing(test *testing.T) {
 	}
 	entered.lock.Lock()
 	defer entered.lock.Unlock()
-	requireInheritedNothing(test, pipeline, normalize(stream, root), entered.entered, 3)
+	if windows := windowsRun(test, pipeline); windows.inheritedFiles == 0 {
+		test.Errorf(
+			"windows inherited no file from the host's pass over what the rename wrote:\n%s",
+			normalize(stream, root),
+		)
+	}
+	if entered.entered["shared.go"] != 2 {
+		test.Errorf("the probe entered shared.go %d times, want twice, windows's build inheriting the second",
+			entered.entered["shared.go"])
+	}
 }
 
 // requireInheritedNothing fails test unless windows's build in pipeline's run inherited nothing: its run and its record

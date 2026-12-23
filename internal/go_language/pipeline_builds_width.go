@@ -230,8 +230,8 @@ func heaviestFirst(host project.Build, extras []project.Build) []int {
 }
 
 // wouldRestoreFromHost reports whether the extra builds would restore packages from host, the host's run, as a plain
-// run's do: it kept entries for them, and nothing keeps the builds from reading them, a test turning the restore off or
-// a run whose rename wrote, whose builds read no findings cache. A run under `--timing` keeps no entries. The facts
+// run's do: it kept entries for them, and nothing keeps the builds from reading them, a test turning the restore off.
+// A run under `--timing` keeps no entries. The facts
 // census's restore off (censusKeepsHostRestoreOff) is the census's alone and no reason here (#f9br7sg): a run judging
 // each build's dependence still keeps the host's entries, and its builds run at the width a plain run's would, measured
 // by its first build rather than at the share gate (takesShareGate).

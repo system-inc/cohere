@@ -309,10 +309,8 @@ type lintPass struct {
 }
 
 // lint runs the rules the settings leave on over loaded's packages with a file in scope, through the findings cache
-// when the run has one and has not renamed, keeps the findings in scope, and applies the //cohere:ignore comments to
-// them. The run's own loads analyze only those already (loadWorkspace); the rename's cannot, since its plan reads
-// every reference, so a load it proved, which the lint phase reads after it wrote, is narrowed here, and with no
-// findings cache, which a renamed run reads none of.
+// when the run has one, keeps the findings in scope, and applies the //cohere:ignore comments to
+// them. The run's own loads analyze only those already (loadWorkspace).
 func (pipeline *pipeline) lint(loaded *load.Loaded) lintPass {
 	analyzed := slices.DeleteFunc(slices.Clone(loaded.Packages), func(each *packages.Package) bool {
 		return !pipeline.described.hasFileInScope(each)
@@ -546,7 +544,8 @@ func (pipeline *pipeline) cacheSession(
 	// it was checked, never as the changed file. The editor's save holds its buffer in place of the file, so its keys
 	// are of the buffer: keyed by the disk's bytes, its entries would be restored by the next run over the file on disk
 	// as what that file holds. The one time held runs ahead of the disk, inside the rename (askedOver), no key is
-	// taken: the rename runs its rules without the findings cache, and a run that renamed reads none. A file the run
+	// taken: the rename runs its rules without the findings cache, and the load of what it
+	// wrote keys every package again. A file the run
 	// holds nothing for, outside the scope or a dependency's, is hashed from disk.
 	caching.Held = pipeline.held
 	// A test process's reads of the Go installation, which the keys hash each file there through once for the process,

@@ -528,12 +528,12 @@ func checkingBuild(
 // The build's keys read the digests of the files the host's session hashed (CacheSession.Files) rather than hash them
 // again, since nearly every file is the host's too. That holds because nothing writes a file between the host's load
 // and this one: gofmt, the long-line wrap and the rename all write before the load the lint reads (pipeline.run), the
-// wrap's write is followed by a second load whose Restore keys every file again, and a run whose rename wrote reads no
-// findings cache here at all.
+// wrap's write is followed by a second load whose Restore keys every file again, and so is the
+// rename's.
 //
 // host is what the host's run kept for the extra builds, nil when it kept nothing: the build restores from it each
 // package its own findings cache does not hold whose own inputs are the host's and whose reads hold here (#b2t9xmf),
-// unless the run renamed, whose build reads no cache, or measures under `--timing`, whose build has no session. Of
+// unless the run measures under `--timing`, whose build has no session. Of
 // those, the walk leaves untouched each whose dependence set misses what changed in the build (#qbvtkfm): restored
 // unjudged and never analyzed, so the build has no say on its files and the host's findings stand there.
 //

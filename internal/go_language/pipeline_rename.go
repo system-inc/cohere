@@ -120,13 +120,13 @@ func (pipeline *pipeline) renamesNames() bool {
 
 // runRename is the part of the fix phase that needs types: the renames the naming rules ask for. The lint phase's rules
 // run over the load first, through the findings cache or as the pass beside the load when one ran (speculativeLint),
-// and the run keeps what they found for the lint phase, so a
-// tree whose findings ask for no rename pays nothing past its one load. Otherwise it renames (see rename) and, once
-// the rename is written, loads the written tree whole, which the types and lint phases read in place of the first,
-// with no lint pass, and marks the run renamed, so the lint phase runs without the findings cache: the first pass's
-// findings and the cache's keys are of the bytes it replaced. That load is its own, rather than the last round's
-// proof, since the proof keeps no dependency's syntax and the lint's rules learn facts from every dependency's
-// syntax; it reads the bytes the proof proved, which are on disk now. Its error is that load's, or loadError.
+// and the run keeps what they found for the lint phase, so a tree whose findings ask for no rename pays nothing past
+// its one load. Otherwise it renames (see rename) and, once the rename is written, loads the written tree, which the
+// types and lint phases read in place of the first, through the findings cache as any load of the run is, and with no
+// lint pass yet, since the first pass's findings are of the bytes it replaced. That load is its own, rather than the
+// last round's proof, since the proof keeps no dependency's syntax and the lint's rules learn facts from every
+// dependency's syntax; it reads the bytes the proof proved, which are on disk now. Its error is that load's, or
+// loadError.
 func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load.Loaded, *lintPass, error) {
 	if !pipeline.renamesNames() || loadError != nil || len(loaded.Diagnostics) > 0 {
 		return loaded, nil, loadError
@@ -166,10 +166,12 @@ func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load
 		pipeline.fix.elapsed += time.Since(started) - first.elapsed
 		return loaded, &first, loadError
 	}
+	pipeline.renamed = true
 	// The first load and its lint pass served only the rename, and the load of what it wrote is the types phase's. The
 	// last round's proof is unread from here, so it goes as the written tree loads.
 	pipeline.fix.elapsed += loaded.Elapsed + time.Since(started)
-	pipeline.openSession()
+	// The findings cache stays sound across the write, as it does across the wrap's (wrapAfterLoad): the load keys
+	// every package again by the bytes the rename left, so it misses on what the rename wrote and what imports it.
 	reloaded, reloadError := pipeline.loadWorkspace(true)
 	return reloaded, nil, reloadError
 }
