@@ -498,6 +498,22 @@ func TestEveryRoadIsFollowedThoughEachIsReadOnce(test *testing.T) {
 	}
 }
 
+// TestAnOpenGenericCarriedToItselfReachesEveryInstantiation: a value a generic function takes as a `Box<Value>` and
+// writes into another `Box<Value>` is carried to every Box. That road runs from a type to itself, and is the one that
+// reaches the open Box, so it is kept where a settled type's road to itself says nothing (copyPart.settle).
+func TestAnOpenGenericCarriedToItselfReachesEveryInstantiation(test *testing.T) {
+	test.Parallel()
+	source := func(body string) map[string]string {
+		return map[string]string{"Case.ts": "export interface Box<Value> {\n\tid?: string;\n\theld?: Value;\n}\n" +
+			"export class Context {\n\tget id(): string {\n\t\treturn 'context';\n\t}\n}\n" +
+			"export function kept<Value>(box: Box<Value>): void {\n\t" + body + "\n}\n" +
+			"export const box: Box<number> = new Context();\nkept(box);\n" +
+			"export function copied(other: Box<string>): object {\n\treturn { ...other };\n}\n"}
+	}
+	expectCarried(test, source("const again: Box<Value> = box;\n\tvoid again;"), "Context")
+	expectCarried(test, source("void box;"), "")
+}
+
 // TestATypeParameterConstraintIsReachedByWhatFillsIt: Adamic's third ruling on #bhn8acw. A call fills a type parameter
 // in with its argument's own type, and the function's body reads the value as the constraint, so the value is carried
 // to both.
