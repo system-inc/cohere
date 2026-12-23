@@ -54,12 +54,13 @@ export type NumberIntegerType = number & { readonly NumberInteger: undefined };
 // the text of its range, through ExpectFindings or ExpectClean so every row is a case the documentation can show.
 func expectTimeUnitReports(test *testing.T, source string, want []string) {
 	test.Helper()
-	result := rule_testing.RunTypedFiles(
-		test,
-		ConsistencyRequireTimeUnit,
-		timeUnitFixture("subject.ts", source),
-		"subject.ts",
-	)
+	expectTimeUnitReportsIn(test, timeUnitFixture("subject.ts", source), want)
+}
+
+// expectTimeUnitReportsIn is expectTimeUnitReports for the subject.ts of a program of its own.
+func expectTimeUnitReportsIn(test *testing.T, files map[string]string, want []string) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(test, ConsistencyRequireTimeUnit, files, "subject.ts")
 	reported := []string{}
 	for _, diagnostic := range result.Diagnostics {
 		reported = append(reported, diagnostic.Message.Id+" "+

@@ -71,13 +71,14 @@ var (
 // rather than a time, and is left alone.
 //
 // A timer's handle is no time, though a browser's types write it a number, and a name that holds one is left alone. Its
-// file says so (timer_handle_search.go): the name is given what the default library's setTimeout, setInterval,
-// requestAnimationFrame or requestIdleCallback answers, it is handed to the function that clears one, or it is typed
-// `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000` or the wait of a timer, is judged.
+// file says so (timer_handle_search.go): the name is given what the platform's setTimeout, setInterval,
+// requestAnimationFrame or requestIdleCallback answers, a browser's, a Worker's or React Native's, it is handed to the
+// function that clears one, or it is typed `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000`
+// or the wait of a timer, is judged.
 //
 // Known limits, each a handle still reported: a member or an exported name given its handle in another file, one a
-// function of ours answers that its own file never clears, one a getter answers, and one from a setTimeout that a
-// package's types declare and the default library's don't.
+// function of ours answers that its own file never clears, one a getter answers, and one from a setTimeout the project
+// declares in a declaration file of its own.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.

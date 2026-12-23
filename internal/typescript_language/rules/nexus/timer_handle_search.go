@@ -14,9 +14,10 @@ import (
 //
 // Three things prove a handle: the name is given what one of timerStarts answers, it is handed to one of timerClears,
 // or its type says so (isType). Anything that says a length outweighs them, since a name that holds both is a time in
-// one of its places: any number but `0` and `-1`, arithmetic, or being the length a timer waits. `0`, `-1`, null and
-// undefined are what a name holds while there is no timer, so beside a proof they say nothing, and alone they prove
-// nothing.
+// one of its places: being given any number but `0` and `-1`, being given what arithmetic answers, `x += 1` and `x++`
+// among it, or being the length a timer waits. Arithmetic that only reads the name, `start + x`, says nothing. `0`,
+// `-1`, null and undefined are what a name holds while there is no timer, so beside a proof they say nothing, and alone
+// they prove nothing.
 //
 // A name given another name's value holds what that one holds, so the other is read as well, and each is read once
 // however they go round. A value the file doesn't explain, a parameter's or a call's of the program's own, could be
