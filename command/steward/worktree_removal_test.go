@@ -22,8 +22,8 @@ import (
 // None is parallel: a removal waits for a repository's registrations through holdingRegistrations, which writes the
 // package-wide streams when it has to wait.
 
-// errStopped is what a test stops a removal with.
-var errStopped = errors.New("the test stops the removal here")
+// errorStopped is what a test stops a removal with.
+var errorStopped = errors.New("the test stops the removal here")
 
 // leavingPlace is the folder the fixture's worktrees leave through.
 func (fixture *repositoryFixture) leavingPlace() string {
@@ -52,9 +52,9 @@ func (fixture *repositoryFixture) stopsAt(removal worktreeRemoval, step removalS
 		if then != nil {
 			then()
 		}
-		return errStopped
+		return errorStopped
 	}
-	if _, stopError := removal.run(); !errors.Is(stopError, errStopped) {
+	if _, stopError := removal.run(); !errors.Is(stopError, errorStopped) {
 		fixture.test.Fatalf("the removal ended with %v before it got to %s", stopError, step)
 	}
 }
@@ -126,6 +126,7 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 		{"half deleted", removalUnregistered, false, true},
 		{"deleted, but for its folder", removalDeleted, false, false},
 	} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(stop.name, func(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			library := fixture.pinLibrary()
@@ -138,9 +139,11 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 					return
 				}
 				for _, gone := range []string{"base.txt", ".git", filepath.Join("library", "first.txt")} {
-					places, _ := filepath.Glob(filepath.Join(fixture.leavingPlace(), "*", worktreePrefix+"old", gone))
-					if len(places) != 1 || os.Remove(places[0]) != nil {
-						test.Fatalf("%q is %s of the leaving worktree, want one to delete", places, gone)
+					places, globError := filepath.Glob(filepath.Join(fixture.leavingPlace(), "*", worktreePrefix+"old",
+						gone))
+					if globError != nil || len(places) != 1 || os.Remove(places[0]) != nil {
+						test.Fatalf("%q is %s of the leaving worktree (%v), want one to delete", places, gone,
+							globError)
 					}
 				}
 			})
@@ -192,6 +195,7 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 func TestTakingOutACopyStoppedAtAnyStepIsFinishedByTheNextMove(test *testing.T) {
 	for _, step := range []removalStep{removalPlaced, removalMoved, removalRegistered, removalGoing,
 		removalUnregistered} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(string(step), func(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			library := fixture.pinLibrary()
@@ -279,6 +283,7 @@ func TestWorkWrittenAsAWorktreeLeavesPutsItBack(test *testing.T) {
 			fixture.writesInto("library/late.txt", "late\n")
 		}, "library/late.txt", "submodule library has changes or untracked files"},
 	} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(name, func(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			library := fixture.pinLibrary()
@@ -343,7 +348,7 @@ func programStandsIn(test *testing.T, directory string) (int, func()) {
 // processes.
 func needsPlacesTold(test *testing.T) {
 	test.Helper()
-	if _, readError := workingFolders(); errors.Is(readError, errPlacesHidden) {
+	if _, readError := workingFolders(); errors.Is(readError, errorPlacesHidden) {
 		test.Skipf("nobody can be asked where a program stands here: %v", readError)
 	}
 }
@@ -400,6 +405,7 @@ func TestAProgramInAWorktreeThatIsLeavingPutsItBack(test *testing.T) {
 		needsTold bool
 		place     string
 	}{"a retirement": {false, "."}, "an archive": {true, "."}, "in its copy": {false, "library"}} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(name, func(test *testing.T) {
 			needsPlacesTold(test)
 			fixture := newRepositoryFixture(test)
@@ -409,7 +415,8 @@ func TestAProgramInAWorktreeThatIsLeavingPutsItBack(test *testing.T) {
 			pin := fixture.git(filepath.Join(path, "library"), "rev-parse", "HEAD")
 			removal := fixture.removalOf("used")
 			removal.needsTold = one.needsTold
-			pid, end := 0, func() {}
+			pid := 0
+			end := func() { /* No program stands in it until the removal is under way. */ }
 			removal.reached = func(step removalStep) error {
 				if step == removalPlaced {
 					pid, end = programStandsIn(test, filepath.Join(path, one.place))
@@ -482,9 +489,9 @@ func TestTheLastLookAsksForProgramsBeforeItReads(test *testing.T) {
 		if asked < 3 {
 			return nil, nil
 		}
-		places, _ := filepath.Glob(filepath.Join(fixture.leavingPlace(), "*", worktreePrefix+"used"))
-		if len(places) != 1 {
-			test.Fatalf("%q are leaving, want one", places)
+		places, globError := filepath.Glob(filepath.Join(fixture.leavingPlace(), "*", worktreePrefix+"used"))
+		if globError != nil || len(places) != 1 {
+			test.Fatalf("%q are leaving (%v), want one", places, globError)
 		}
 		resolved, resolveError := filepath.EvalSymlinks(places[0])
 		return []workingFolder{{pid: 41, name: "child", folder: resolved}}, resolveError
@@ -502,7 +509,7 @@ func TestTheLastLookAsksForProgramsBeforeItReads(test *testing.T) {
 // Not parallel: the removal runs in this process, and writes the package-wide streams.
 func TestWhatIsntToldKeepsAnArchiveAndNoRetirementForGood(test *testing.T) {
 	passing := errors.New("ps can't be read just now")
-	hidden := fmt.Errorf("%w: hidepid", errPlacesHidden)
+	hidden := fmt.Errorf("%w: hidepid", errorPlacesHidden)
 	for name, one := range map[string]struct {
 		needsTold bool
 		failure   error
@@ -515,6 +522,7 @@ func TestWhatIsntToldKeepsAnArchiveAndNoRetirementForGood(test *testing.T) {
 		"a retirement, not told now":               {false, passing, 1, false},
 		"a retirement, not told once it was moved": {false, passing, 2, false},
 	} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(name, func(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			fixture.withOrigin()
@@ -602,6 +610,39 @@ func TestACopyAProgramStandsInIsLeftUntilItEnds(test *testing.T) {
 	}
 }
 
+// A stopped copy finished on a machine that never tells where programs stand goes, and what steward says of it names
+// that nobody was asked. Where that fails only for now, the copy stays.
+//
+// Not parallel: the removal runs in this process, and may write the package-wide streams.
+func TestAStoppedCopyThatGoesUnaskedIsSaid(test *testing.T) {
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	path := fixture.makesWithCopy("used")
+	pin := fixture.git(filepath.Join(path, "library"), "rev-parse", "HEAD")
+	fixture.stopsAt(fixture.copyRemovalOf(path, project.Gitlink{Path: "library", Pin: pin}), removalMoved, nil)
+	attempts := fixture.attempts()
+	if len(attempts) != 1 {
+		test.Fatalf("%q are leaving, want one", attempts)
+	}
+	finishes := func(failure error) (string, error) {
+		return finishCopy(fixture.repository, attempts[0], filepath.Join(attempts[0], worktreePrefix+"used"),
+			func() ([]workingFolder, error) { return nil, failure })
+	}
+	said, finishError := finishes(errors.New("ps can't be read just now"))
+	if finishError == nil || !strings.Contains(finishError.Error(), "can't be told") ||
+		!slices.Equal(fixture.attempts(), attempts) {
+		test.Errorf("where it isn't told for now the copy goes, saying %q (%v)", said, finishError)
+	}
+	said, finishError = finishes(fmt.Errorf("%w: hidepid", errorPlacesHidden))
+	if finishError != nil || !strings.Contains(said, "without asking whether a program stands in it: ") {
+		test.Errorf("where it is never told it says %q (%v), want that nobody was asked", said, finishError)
+	}
+	if left := fixture.attempts(); len(left) > 0 {
+		test.Errorf("%q is left where worktrees leave", left)
+	}
+}
+
 // A removal a steward is at work on is its own: another's make neither finishes it nor puts it back, and says nothing.
 // Once that steward has ended, the next make puts it back.
 //
@@ -666,6 +707,7 @@ func TestALeftoverThatCantBeFinishedIsLeftAndNamed(test *testing.T) {
 			return file
 		}, "is no removal of steward's"},
 	} {
+		// Not parallel: as the test above, the removal runs in this process.
 		test.Run(name, func(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			fixture.withOrigin()
