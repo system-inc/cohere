@@ -213,13 +213,11 @@ func applyProposedFixes(
 			digest = edit.DigestOf(diagnostic.SourceFile.Text())
 			measuredOn[fileName] = digest
 		}
-		for _, proposed := range diagnostic.Fixes {
-			byFileName[fileName] = append(byFileName[fileName], edit.Proposal{
-				RuleName:   diagnostic.RuleName,
-				Fix:        proposed,
-				MeasuredOn: digest,
-			})
-		}
+		byFileName[fileName] = append(byFileName[fileName], edit.Proposal{
+			RuleName:   diagnostic.RuleName,
+			Fixes:      diagnostic.Fixes,
+			MeasuredOn: digest,
+		})
 	}
 	if slices.ContainsFunc(result.Diagnostics, func(diagnostic rule.Diagnostic) bool {
 		return diagnostic.SourceFile != nil && len(diagnostic.Fixes) > 0 &&
@@ -257,7 +255,7 @@ func applyProposedFixes(
 		}
 		if writable.Everything && repositoryRoot != "" {
 			if elsewhere := unwritableRepository(repositoryRoot, fileName); elsewhere != "" {
-				outsideRepository[elsewhere] += len(diagnostic.Fixes)
+				outsideRepository[elsewhere]++
 				continue
 			}
 		}

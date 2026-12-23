@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -484,25 +485,51 @@ type repairSpan struct {
 // repairedText is text with the repairs of the candidates at indexes applied as the fix phase applies one pass
 // (edit.Apply), and where each landed edit sits in the result. A candidate an overlap refused has no span.
 func repairedText(text string, candidates []repairCandidate, indexes []int) (string, []repairSpan) {
+	// A repair is known by its rule and its first edit: of two that share both, only the first given can land.
+	type repairKey struct {
+		ruleName string
+		first    rule.Fix
+	}
+	keyOf := func(proposal edit.Proposal) repairKey {
+		first := slices.MinFunc(proposal.Fixes, func(left rule.Fix, right rule.Fix) int {
+			return cmp.Or(
+				cmp.Compare(left.Range.Pos(), right.Range.Pos()),
+				cmp.Compare(left.Range.End(), right.Range.End()),
+			)
+		})
+		return repairKey{ruleName: proposal.RuleName, first: first}
+	}
 	var proposals []edit.Proposal
-	owner := map[rule.Fix]int{}
+	owner := map[repairKey]int{}
 	for _, index := range indexes {
-		for _, fix := range candidates[index].diagnostic.Fixes {
-			proposals = append(proposals, edit.Proposal{RuleName: candidates[index].diagnostic.RuleName, Fix: fix})
-			owner[fix] = index
+		diagnostic := candidates[index].diagnostic
+		proposal := edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes}
+		proposals = append(proposals, proposal)
+		if _, owned := owner[keyOf(proposal)]; !owned {
+			owner[keyOf(proposal)] = index
 		}
 	}
 	repaired, plan := edit.Apply(text, proposals)
-	applied := slices.Clone(plan.Applied)
-	slices.SortFunc(applied, func(left edit.Proposal, right edit.Proposal) int {
-		return left.Fix.Range.Pos() - right.Fix.Range.Pos()
+	type landedEdit struct {
+		index int
+		fix   rule.Fix
+	}
+	var landed []landedEdit
+	for _, proposal := range plan.Applied {
+		for _, fix := range proposal.Fixes {
+			landed = append(landed, landedEdit{index: owner[keyOf(proposal)], fix: fix})
+		}
+	}
+	slices.SortStableFunc(landed, func(left landedEdit, right landedEdit) int {
+		return left.fix.Range.Pos() - right.fix.Range.Pos()
 	})
 	var spans []repairSpan
 	shift := 0
-	for _, proposal := range applied {
-		start := proposal.Fix.Range.Pos() + shift
-		spans = append(spans, repairSpan{index: owner[proposal.Fix], start: start, end: start + len(proposal.Fix.Text)})
-		shift += len(proposal.Fix.Text) - (proposal.Fix.Range.End() - proposal.Fix.Range.Pos())
+	for _, landedHere := range landed {
+		fix := landedHere.fix
+		start := fix.Range.Pos() + shift
+		spans = append(spans, repairSpan{index: landedHere.index, start: start, end: start + len(fix.Text)})
+		shift += len(fix.Text) - (fix.Range.End() - fix.Range.Pos())
 	}
 	return repaired, spans
 }

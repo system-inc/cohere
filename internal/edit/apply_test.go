@@ -11,7 +11,7 @@ import (
 func proposal(ruleName string, start int, end int, text string) Proposal {
 	return Proposal{
 		RuleName: ruleName,
-		Fix:      rule.Fix{Range: core.NewTextRange(start, end), Text: text},
+		Fixes:    []rule.Fix{{Range: core.NewTextRange(start, end), Text: text}},
 	}
 }
 
@@ -275,7 +275,7 @@ func TestProposalsFromIgnoresSuggestions(test *testing.T) {
 	if len(proposals) != 1 {
 		test.Fatalf("expected 1 proposal (the fix, not the suggestion), got %d", len(proposals))
 	}
-	if proposals[0].Fix.Text != "x" {
+	if proposals[0].Fixes[0].Text != "x" {
 		test.Fatalf("collected the suggestion instead of the fix: %+v", proposals[0])
 	}
 }

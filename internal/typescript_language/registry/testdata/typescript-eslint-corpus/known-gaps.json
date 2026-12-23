@@ -125,9 +125,6 @@
         "ec1580b4678e": "missing",
         "f9be21f20f9a": "missing"
     },
-    "no-duplicate-type-constituents": {
-        "317584ca1238": "unfixed"
-    },
     "no-explicit-any": {
         "005485ab239f": "missing",
         "04098e84e451": "suggestion",
@@ -326,7 +323,6 @@
         "9f046bf424e2": "fix",
         "a4e9727abca0": "fix",
         "ac158c17b8b3": "fix",
-        "ad6d9e6c1a85": "unfixed",
         "b756b9a33948": "fix",
         "b8a4b5af5455": "fix",
         "bad022a32e8f": "fix"
@@ -577,11 +573,6 @@
     },
     "prefer-promise-reject-errors": {
         "5ccc89c356e5": "missing"
-    },
-    "return-await": {
-        "9f5ae6ca85bd": "unfixed",
-        "dddd3c37feca": "unfixed",
-        "f3f1e741d37c": "unfixed"
     },
     "strict-void-return": {
         "0a14bf282aaf": "span",

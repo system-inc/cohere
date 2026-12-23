@@ -431,12 +431,11 @@ func TokenRange(sourceFile *ast.SourceFile, node *ast.Node) core.TextRange {
 // clause in braces changes what the code means, so it reports a Suggestion even though the edit is
 // mechanical and unambiguous. Mechanical is not the test; meaning-preserving is.
 //
-// Fixes reported together are not applied together. ProposalsFrom flattens a diagnostic's fixes into
-// independent proposals, so overlap resolution may admit one and refuse the other. A pair that only
-// means something jointly is joined with Context.MergeFixes first; reporting them side by side does not
-// buy atomicity. core.NoCaseDeclarations shows this too: its InsertBefore and InsertAfter are an
-// opening and a closing brace, and half of that pair is broken code. It is safe today only because
-// it is a Suggestion and never reaches the linter. See ProposalsFrom in internal/fix.
+// Fixes reported together are applied together. A diagnostic's fixes are one repair, so when another
+// rule's fix takes the bytes of one of them, none of them lands and the next pass asks again
+// (edit.Proposal). Two that overlap each other can never both be written, so such a repair never lands.
+// The bytes between them stay open to other rules in the same pass: a repair that is right only while
+// that code holds still says so with Context.MergeFixes or Context.RetainRange.
 //
 // The fix pass's refusal guard checks that the rewritten file parses, and parsing is necessary rather
 // than sufficient. Anything sayable in valid syntax about a name that no longer exists slips

@@ -24,22 +24,32 @@
 package edit
 
 import (
+	"cmp"
 	"crypto/sha256"
+	"slices"
 	"sort"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// Proposal is one rule's suggested edit, carrying who proposed it.
+// Proposal is one finding's whole repair, carrying the rule that proposed it.
 //
 // A Fix on its own does not say which rule wanted it, and every decision this package makes needs
 // to name a rule: an overlap report that says "two fixes collided at byte 400" tells a reader
 // nothing they can act on, while one that names both rules tells them which pair to look at.
 type Proposal struct {
 	RuleName string
-	Fix      rule.Fix
 
-	// MeasuredOn is the digest of the text the fix's offsets were measured against, or the zero digest when
+	// Fixes is every edit of the repair, and they land together or none does (#q9r5b28). Half a repair is code
+	// nobody proposed: `import { type User, type Post }` takes `type` after `import` and out of the braces, and with
+	// only the first edit landed it reads `import type { type User, type Post }`, which doesn't compile. A half that
+	// does compile would say something else and nothing would show it.
+	//
+	// They may be in any order and may touch: an insertion where the repair's own removal ends lands after it. Two that
+	// overlap can't both be written, so such a repair is refused whole.
+	Fixes []rule.Fix
+
+	// MeasuredOn is the digest of the text the fixes' offsets were measured against, or the zero digest when
 	// the proposer measured it against exactly the text it was handed, which Propose's contract asks of
 	// every proposer. A proposal carried from somewhere else, the fix phase's walk above all, carries the
 	// digest of what the walk read, and the fix pass refuses it against any other text (#bxmcf34): a file
@@ -74,10 +84,8 @@ type Rejection struct {
 	// ConflictsWith names the rule whose fix won the bytes, when the reason is an overlap. Empty
 	// otherwise.
 	//
-	// It can equal the losing proposal's own RuleName. A diagnostic reporting two fixes has them
-	// flattened into independent proposals, so a rule's fixes compete with each other exactly as
-	// they compete with another rule's, and a reader seeing the same name on both sides is looking
-	// at that case rather than at a bug.
+	// It can equal the losing proposal's own RuleName: two findings of one rule compete for bytes exactly as two
+	// rules' do, and a repair whose own edits overlap conflicts with itself.
 	ConflictsWith string
 
 	// BreaksParseAlone is set on a parse failure's refusal when this fix, applied by itself to the text
@@ -90,10 +98,10 @@ type Rejection struct {
 // in reports, and a reason that drifts between the two stops being checkable.
 const (
 	// ReasonOverlap says "another fix" rather than "another rule" because resolveOverlaps is purely
-	// positional: it tracks the span last claimed and never looks at who proposed it. When one
-	// diagnostic reports two fixes, ProposalsFrom has already flattened them into siblings, so the
-	// winner can be the same rule as the loser. Saying "another rule" sent a reader hunting for a
-	// second rule that does not exist. ConflictsWith carries the accurate answer either way.
+	// positional: it looks at the spans already claimed and never at who proposed them. Two findings of
+	// one rule can collide, so the winner can be the same rule as the loser, and saying "another rule"
+	// would send a reader hunting for a second rule that does not exist. ConflictsWith carries the
+	// accurate answer either way.
 	//
 	// It stays a bare constant rather than naming the winner inline, and the reason is not that a
 	// longer string would break the tally: reasonKey prefix-matches, so `ReasonOverlap + " from X"`
@@ -139,11 +147,29 @@ type Plan struct {
 	Rejected []Rejection
 }
 
+// inOrder is fixes ordered by where they start, then by where they end, and as given where both agree. The caller's
+// slice is left as it was.
+func inOrder(fixes []rule.Fix) []rule.Fix {
+	before := func(left rule.Fix, right rule.Fix) int {
+		return cmp.Or(
+			cmp.Compare(left.Range.Pos(), right.Range.Pos()),
+			cmp.Compare(left.Range.End(), right.Range.End()),
+		)
+	}
+	if slices.IsSortedFunc(fixes, before) {
+		return fixes
+	}
+	ordered := slices.Clone(fixes)
+	slices.SortStableFunc(ordered, before)
+	return ordered
+}
+
 // resolveOverlaps decides which proposals may be applied together.
 //
-// The rule is deterministic and stated rather than emergent: sort by start position, then by end
-// position, then by rule name, and keep a proposal only if it begins at or after the end of the
-// last one kept. Everything else is refused with the winner named.
+// The rule is deterministic and stated rather than emergent: sort by where each proposal's first edit starts, then by
+// where it ends, then by rule name, and keep a proposal only if none of its edits collides with one already kept
+// (claimedSpan.collidesWith). Everything else is refused with the winner named. A proposal is kept or refused whole,
+// so when one of its edits loses, the others give up their bytes too and the next pass asks for it again.
 //
 // Determinism is the whole requirement. Two rules fighting over the same bytes is a real
 // disagreement about what the code should say, and no ordering resolves it correctly. But an
@@ -153,58 +179,71 @@ type Plan struct {
 // as a mystery.
 //
 // A pure insertion (an empty range) is a real edit at a point and is treated as occupying no
-// bytes, so two insertions at the same point do not both land: the second is refused rather than
+// bytes, so two proposals' insertions at the same point do not both land: the second is refused rather than
 // silently interleaved with the first, because the order they would apply in is exactly the
-// ambiguity this function exists to remove.
+// ambiguity this function exists to remove. Within one proposal there is no such doubt, since the rule wrote them in
+// order.
 func resolveOverlaps(proposals []Proposal) Plan {
-	ordered := make([]Proposal, len(proposals))
-	copy(ordered, proposals)
-	sort.SliceStable(ordered, func(first, second int) bool {
-		firstFix, secondFix := ordered[first].Fix, ordered[second].Fix
-		if firstFix.Range.Pos() != secondFix.Range.Pos() {
-			return firstFix.Range.Pos() < secondFix.Range.Pos()
+	ordered := make([]Proposal, 0, len(proposals))
+	for _, proposal := range proposals {
+		if len(proposal.Fixes) == 0 {
+			continue
 		}
-		if firstFix.Range.End() != secondFix.Range.End() {
-			return firstFix.Range.End() < secondFix.Range.End()
-		}
-		return ordered[first].RuleName < ordered[second].RuleName
+		proposal.Fixes = inOrder(proposal.Fixes)
+		ordered = append(ordered, proposal)
+	}
+	slices.SortStableFunc(ordered, func(left Proposal, right Proposal) int {
+		return cmp.Or(
+			cmp.Compare(left.Fixes[0].Range.Pos(), right.Fixes[0].Range.Pos()),
+			cmp.Compare(left.Fixes[0].Range.End(), right.Fixes[0].Range.End()),
+			cmp.Compare(left.RuleName, right.RuleName),
+		)
 	})
 
 	plan := Plan{}
-
-	// lastEnd is the first byte not yet claimed. It starts below zero rather than at zero so a
-	// legitimate insertion at position zero is not mistaken for an overlap with nothing.
-	lastEnd := -1
-	lastRuleName := ""
-
+	// claimed is every span the kept proposals write, in order. No two collide but those of one proposal that touch,
+	// so an edit can collide with one of them only if it does with the one before it or the one after.
+	var claimed []claimedSpan
 	for _, proposal := range ordered {
-		start, end := proposal.Fix.Range.Pos(), proposal.Fix.Range.End()
-
-		if start > lastEnd || (start == lastEnd && start != end && lastEnd >= 0) {
-			plan.Applied = append(plan.Applied, proposal)
-			lastEnd = end
-			lastRuleName = proposal.RuleName
+		if winner, collides := collisionOf(proposal, claimed); collides {
+			plan.Rejected = append(plan.Rejected, Rejection{
+				Proposal:      proposal,
+				Reason:        ReasonOverlap,
+				ConflictsWith: winner,
+			})
 			continue
 		}
-
-		// A fix that starts exactly where the previous one ended is adjacent rather than
-		// overlapping, and adjacent edits compose safely. The case above admits it; this one
-		// catches the genuine collisions, including two insertions at one point.
-		if start >= lastEnd && start != end {
-			plan.Applied = append(plan.Applied, proposal)
-			lastEnd = end
-			lastRuleName = proposal.RuleName
-			continue
+		plan.Applied = append(plan.Applied, proposal)
+		for _, fix := range proposal.Fixes {
+			span := spanOf(fix, proposal.RuleName)
+			claimed = slices.Insert(claimed, placeAmong(claimed, span), span)
 		}
-
-		plan.Rejected = append(plan.Rejected, Rejection{
-			Proposal:      proposal,
-			Reason:        ReasonOverlap,
-			ConflictsWith: lastRuleName,
-		})
 	}
-
 	return plan
+}
+
+// placeAmong is where span belongs in claimed, which is in order: after every span not after it.
+func placeAmong(claimed []claimedSpan, span claimedSpan) int {
+	return sort.Search(len(claimed), func(index int) bool { return span.before(claimed[index]) })
+}
+
+// collisionOf is the rule whose claimed span one of proposal's edits collides with, or proposal's own when two of its
+// edits overlap. proposal's edits and claimed are both in order.
+func collisionOf(proposal Proposal, claimed []claimedSpan) (string, bool) {
+	for index, fix := range proposal.Fixes {
+		if index > 0 && fix.Range.Pos() < proposal.Fixes[index-1].Range.End() {
+			return proposal.RuleName, true
+		}
+		span := spanOf(fix, proposal.RuleName)
+		place := placeAmong(claimed, span)
+		if place > 0 && claimed[place-1].collidesWith(span) {
+			return claimed[place-1].ruleName, true
+		}
+		if place < len(claimed) && span.collidesWith(claimed[place]) {
+			return claimed[place].ruleName, true
+		}
+	}
+	return "", false
 }
 
 // applyToText performs a resolved plan against source text, back to front.
@@ -218,23 +257,28 @@ func resolveOverlaps(proposals []Proposal) Plan {
 // corrupts a file quietly instead of failing loudly.
 //
 // Ranges are validated against the text here rather than trusted, because a rule computes them
-// against the AST it was handed and a caller can hand this function text from a different pass.
+// against the AST it was handed and a caller can hand this function text from a different pass. A proposal with one
+// edit out of range is refused whole.
 func applyToText(text string, plan Plan) (string, Plan) {
 	validated := Plan{Rejected: plan.Rejected}
 
+	var edits []rule.Fix
 	for _, proposal := range plan.Applied {
-		start, end := proposal.Fix.Range.Pos(), proposal.Fix.Range.End()
-		if start < 0 || end < start || end > len(text) {
+		if slices.ContainsFunc(proposal.Fixes, func(fix rule.Fix) bool {
+			return fix.Range.Pos() < 0 || fix.Range.End() < fix.Range.Pos() || fix.Range.End() > len(text)
+		}) {
 			validated.Rejected = append(validated.Rejected, Rejection{
 				Proposal: proposal,
 				Reason:   ReasonInvalidRange,
 			})
 			continue
 		}
-		if text[start:end] == proposal.Fix.Text {
-			// A fix that replaces text with itself is not an error, but counting it as applied
-			// would make a run that changed nothing report as a run that changed something, and
-			// would keep a convergence loop spinning forever on a rule that proposes it every pass.
+		// An edit that replaces text with itself is not an error, but counting a proposal of nothing else as
+		// applied would make a run that changed nothing report as a run that changed something, and
+		// would keep a convergence loop spinning forever on a rule that proposes it every pass.
+		if !slices.ContainsFunc(proposal.Fixes, func(fix rule.Fix) bool {
+			return text[fix.Range.Pos():fix.Range.End()] != fix.Text
+		}) {
 			validated.Rejected = append(validated.Rejected, Rejection{
 				Proposal: proposal,
 				Reason:   ReasonNoProgress,
@@ -242,11 +286,11 @@ func applyToText(text string, plan Plan) (string, Plan) {
 			continue
 		}
 		validated.Applied = append(validated.Applied, proposal)
+		edits = append(edits, proposal.Fixes...)
 	}
 
 	rewritten := text
-	for index := len(validated.Applied) - 1; index >= 0; index-- {
-		fix := validated.Applied[index].Fix
+	for _, fix := range slices.Backward(inOrder(edits)) {
 		rewritten = rewritten[:fix.Range.Pos()] + fix.Text + rewritten[fix.Range.End():]
 	}
 
@@ -277,28 +321,13 @@ func Apply(text string, proposals []Proposal) (string, Plan) {
 // case is a suggestion. A fixer that quietly applied suggestions would be changing behavior
 // without anyone choosing it.
 //
-// The fixes of one diagnostic are flattened into independent proposals, and a rule author writing a
-// multi-fix report should know what that costs. Two fixes reported together are not treated as one
-// atomic edit: overlap resolution judges them separately, so it may admit one and refuse the other.
-// For a pair that only makes sense together (wrapping a span in an opening and a closing token, the
-// obvious example), that is a half-application, and the result can be well-formed enough to parse
-// while meaning something nobody proposed.
-//
-// No shipped rule does this today. Every ReportNodeWithFixes site emits exactly one fix, so the
-// hazard has no live caller and this is a warning rather than a bug. A rule that genuinely needs two
-// edits to land together needs grouping here first; it cannot get it by reporting them side by side.
-//
-// No upstream fix can reach this hazard anymore. adaptFixes in internal/rules/upstream carried an
-// upstream fix slice of any length into one diagnostic, so an adapted rule could reach this hazard
-// without anyone writing one of ours. That adapter and every rule that went through it are gone: the
-// six tsgolint rules were absorbed onto our own interface and each one's fixes are now written here,
-// in this repo, by someone who can read this comment. So the next multi-fix report will be
-// deliberate, which is the condition under which grouping should be built rather than warned about.
+// Each diagnostic with a fix is one proposal of all its fixes, so a repair written as several edits lands whole or
+// waits for the next pass (Proposal.Fixes).
 func ProposalsFrom(diagnostics []rule.Diagnostic) []Proposal {
 	proposals := []Proposal{}
 	for _, diagnostic := range diagnostics {
-		for _, singleFix := range diagnostic.Fixes {
-			proposals = append(proposals, Proposal{RuleName: diagnostic.RuleName, Fix: singleFix})
+		if len(diagnostic.Fixes) > 0 {
+			proposals = append(proposals, Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes})
 		}
 	}
 	return proposals

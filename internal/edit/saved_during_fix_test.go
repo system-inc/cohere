@@ -60,7 +60,7 @@ func proposeConst(asked func(ask int)) Propose {
 		}
 		return []Proposal{{
 			RuleName: "prefer-const",
-			Fix:      rule.Fix{Text: "const", Range: core.NewTextRange(position, position+3)},
+			Fixes:    []rule.Fix{{Text: "const", Range: core.NewTextRange(position, position+3)}},
 		}}, nil
 	}
 }
