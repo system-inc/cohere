@@ -27,6 +27,12 @@ var messageGlobalVariableLeak = rule.Message{
 		"local, which is almost always what a bare assignment like this intended.",
 }
 
+var messageAssignmentToReadonlyGlobal = rule.Message{
+	Id: "assignmentToReadonlyGlobal",
+	Description: "This assigns to a read-only global that every script on the page shares, so it either " +
+		"throws or replaces what the others reach for. Declare a local variable if one was intended.",
+}
+
 // NoImplicitGlobalsSettings is the decoded option surface.
 //
 // Upstream's schema is one object with a single `lexicalBindings` boolean, defaulting to `false`, so
@@ -74,6 +80,7 @@ func DecodeNoImplicitGlobalsOptions(raw []byte) (NoImplicitGlobalsSettings, erro
 //	invalid: var foo = 1;                    in a script
 //	invalid: function foo() {}               in a script
 //	invalid: foo = 1;                        in sloppy code, since nothing declared foo
+//	invalid: Array = 1;                      a read-only global, in any code
 //
 // # It only fires in a script, and that is the whole reason it measures zero here
 //
@@ -88,17 +95,15 @@ func DecodeNoImplicitGlobalsOptions(raw []byte) (NoImplicitGlobalsSettings, erro
 // the fixtures below prove the rule can fire: the harness builds a file with no import or export as
 // a script, verified with two module controls.
 //
-// # Three of the five messages are ported and two are declined, for a reason already settled here
+// # Four of the five messages are ported and one is declined
 //
-// Upstream also reports `assignmentToReadonlyGlobal` and `redeclarationOfReadonlyGlobal`, which
-// require knowing that a name is a read-only global. Both of its sources are eslint configuration
-// surfaces rather than anything in the tree: the `globals` config key, and the `/*global foo:readonly*/`
-// comment directive. Under typescript-eslint's parser the TypeScript lib's types are read-only globals
-// as well, which `@typescript-eslint/no-redeclare`'s `builtinGlobals` reads since #e1zk9s0; these two
-// messages were not revisited there.
+// Upstream's read-only globals come from eslint configuration: the `globals` config key, and the
+// `/*global foo:readonly*/` comment directive. The program's own types say it here instead, for
+// `assignmentToReadonlyGlobal`, and no-global-assign asks the same question (writesToReadonlyGlobal). A name
+// only a directive makes read-only stays silent.
 //
-// The decline is pinned by `TestNoImplicitGlobalsDeclinesReadonlyGlobals` rather than left as
-// silence, and it costs 3 of upstream's failing cases outright plus every case carrying a directive.
+// `redeclarationOfReadonlyGlobal` is declined: `var Array = 1` in a script reports as the global declaration
+// it also is. TestNoImplicitGlobalsDeclinesRedeclarations pins it.
 //
 // The `/*exported foo*/` directive is declined on the same grounds and costs 42 more cases. Of
 // upstream's 245 cases, 110 are expressible here: 75 clean and 35 reporting.
@@ -122,8 +127,9 @@ var NoImplicitGlobals = rule.Rule[NoImplicitGlobalsSettings]{
 	// The leak half asks resolution whether an assignment target was ever declared, which is a
 	// question about the whole program rather than about this file's syntax.
 	NeedsTypeChecker: true,
-	// Asks only whether a name resolves to any symbol, never reading a declaration, and no function
-	// body can declare a name another file sees, so its findings key on imports' shapes.
+	// Asks whether a name resolves to any symbol, whether a declaration file declares it, and whether the
+	// global object's interface lets it be set. No function body can answer any of those for another file, so
+	// its findings key on imports' shapes.
 	TypeReach: rule.TypeReachShapes,
 	// No compiler option decides whether a TypeScript script can leak (CompilerImpliesStrict), so the
 	// verdict doesn't follow the tsconfig.
@@ -146,11 +152,11 @@ var NoImplicitGlobals = rule.Rule[NoImplicitGlobalsSettings]{
 				if file.ExternalModuleIndicator == nil {
 					reportGlobalDeclarations(ruleContext, node, settings.LexicalBindings)
 				}
-				// The leak half is the only one that asks the checker, so it is guarded separately
-				// rather than at the top, and the declaration halves still run in the untyped
+				// The halves about assignments are the only ones that ask the checker, so they are guarded
+				// separately rather than at the top, and the declaration halves still run in the untyped
 				// harness, which parses a script with no checker.
 				if ruleContext.TypeChecker != nil {
-					reportGlobalVariableLeaks(ruleContext, node)
+					reportGlobalAssignments(ruleContext, node)
 				}
 			},
 		}
@@ -242,19 +248,29 @@ func reportEachBoundName(ruleContext rule.Context, name *ast.Node, message rule.
 	}
 }
 
-// reportGlobalVariableLeaks reports an assignment to a name nothing ever declared.
+// reportGlobalAssignments reports an assignment to a name nothing ever declared, and one to a read-only global.
 //
-// This is upstream's `scope.implicit.variables`, asked of resolution instead: a target resolving to
+// The first is upstream's `scope.implicit.variables`, asked of resolution instead: a target resolving to
 // no symbol was never declared anywhere, so assigning to it in sloppy code creates a global at run
 // time. It is not gated on the file being a script, because a leak escapes from a function too, and
 // upstream's `window.foo = function() { bar = 1; }` is the case that says so.
 //
 // The three assignment forms are upstream's own set: an assignment expression, and the left side of
-// a `for...in` or `for...of`.
-func reportGlobalVariableLeaks(ruleContext rule.Context, node *ast.Node) {
+// a `for...in` or `for...of`. A read-only global is reported from the same three, in strict code and in a module
+// as well, since the name is one whatever the code is. An update that also reads, `Array++` or `Array += 1`, is
+// not reported, as upstream does not; no-global-assign reports those. Nor is a name the file itself declares,
+// `var Array = 1; Array = 2;`, whose declaration is the one finding.
+func reportGlobalAssignments(ruleContext rule.Context, node *ast.Node) {
 	var visit func(*ast.Node) bool
 	visit = func(current *ast.Node) bool {
 		switch current.Kind {
+		case ast.KindIdentifier:
+			assignment := plainAssignmentTo(current)
+			if assignment != nil && node.Locals().Get(current.Text()) == nil &&
+				writesToReadonlyGlobal(ruleContext, current) {
+				ruleContext.ReportNode(assignment, messageAssignmentToReadonlyGlobal)
+			}
+
 		case ast.KindBinaryExpression:
 			binary := current.AsBinaryExpression()
 			if binary != nil && binary.OperatorToken != nil &&
@@ -284,6 +300,29 @@ func reportGlobalVariableLeaks(ruleContext rule.Context, node *ast.Node) {
 		return false
 	}
 	node.ForEachChild(visit)
+}
+
+// plainAssignmentTo returns the assignment, `for...in` or `for...of` that writes identifier without reading it, and
+// nil for anything else, `Array += 1` and `Array++` among them.
+//
+// A default in a destructuring target, the `Array = 2` of `[Array = 2] = []`, is written as an assignment and is a
+// part of the one around it, so the outermost is the answer.
+func plainAssignmentTo(identifier *ast.Node) *ast.Node {
+	assignment := ast.GetAssignmentTarget(identifier)
+	for assignment != nil && assignment.Kind == ast.KindBinaryExpression {
+		if assignment.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken {
+			return nil
+		}
+		around := ast.GetAssignmentTarget(assignment)
+		if around == nil {
+			return assignment
+		}
+		assignment = around
+	}
+	if assignment == nil || !ast.IsForInOrOfStatement(assignment) {
+		return nil
+	}
+	return assignment
 }
 
 // reportIfTargetIsUndeclared reports an assignment target that resolves to nothing.

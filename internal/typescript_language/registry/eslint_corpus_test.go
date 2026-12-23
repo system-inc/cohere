@@ -117,12 +117,6 @@ var eslintCorpora = []eslintCorpus{
 		rowCount:        18588,
 		defaultFilename: "Case.ts",
 		gapReasons: map[string]map[string]string{
-			"no-global-assign": {
-				"7ccd679e7386": "`onload` is a global a page may set, and cohere reports it (#h4cwj2k)",
-			},
-			"no-implicit-globals": {
-				"94eda3495984": "`window` is read-only, a message NoImplicitGlobals' comment declines (#h4cwj2k)",
-			},
 			"no-implied-eval": {
 				"3a993ab1da58": "a constant's value, which NoImpliedEval's comment says the rule does not work out",
 				"e3d63ab71bc4": "a call's value, which NoImpliedEval's comment says the rule does not work out",
