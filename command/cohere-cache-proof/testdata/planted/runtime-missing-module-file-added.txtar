@@ -4,6 +4,7 @@ empty: cohere keeps no type error that names another file or is worded from the 
 empty: cohere keeps no type error that names another file or is worded from the program on dispatched
 empty: cohere keeps no type error that names another file or is worded from the program on one checker
 empty: cohere keeps no type error that names another file or is worded from the program on bare
+empty: cohere keeps no type error that names another file or is worded from the program on check then fix
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 

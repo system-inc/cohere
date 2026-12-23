@@ -88,8 +88,45 @@ func (taken *walk) settle() error {
 			}
 			taken.lastCold[each.name] = settled.answer
 		}
+		if checkError := taken.keepFixes(each); checkError != nil {
+			return checkError
+		}
 	}
 	return nil
+}
+
+// keepFixes ends a step of a road that checks first with a run that only checks, on the road's own cache and over the
+// tree as it is laid. A run that writes keeps the findings of the text it leaves, so after one the cache holds nothing
+// of a file it fixed, and the next works every fix out afresh: a wrong fix kept in a cache would never be written. The
+// check overwrites what the writing run kept, which is why the bare road goes without one.
+func (taken *walk) keepFixes(each road) error {
+	if !each.checksFirst {
+		return nil
+	}
+	_, checkError := each.run(taken.root, modeChecking)
+	return checkError
+}
+
+// runBeforeEdit runs each over the tree an edit is about to be planted on, and returns the run's answer and what the
+// road's cache held of that tree. A road that checks first is asked by its check: its writing run counts the files of
+// the text it leaves, and the cache holds those of the text as it is laid.
+func (taken *walk) runBeforeEdit(each road) (answer, account, error) {
+	held := account{}
+	if each.checksFirst {
+		checked, checkError := each.run(taken.root, modeChecking)
+		if checkError != nil {
+			return answer{}, account{}, checkError
+		}
+		held = checked.answer.account
+	}
+	made, runError := taken.runAndRestore(each, modeCached)
+	if runError != nil {
+		return answer{}, account{}, runError
+	}
+	if !each.checksFirst {
+		held = made.answer.account
+	}
+	return made.answer, held, taken.keepFixes(each)
 }
 
 // runAndRestore runs each over the tree and puts the tree back if the road's runs write.
@@ -142,6 +179,9 @@ func (taken *walk) compare(tree string) error {
 		}
 		if removeError := removeCopies(before); removeError != nil {
 			return removeError
+		}
+		if checkError := taken.keepFixes(each); checkError != nil {
+			return checkError
 		}
 		taken.lastCold[each.name] = cold.answer
 		if taken.judge != nil {
@@ -208,6 +248,13 @@ func (taken *walk) recordStep(made step) error {
 	more := ""
 	if made.Account.TypesReplayed > 0 {
 		more = fmt.Sprintf(", %d files' types", made.Account.TypesReplayed)
+	}
+	if made.Account.RulesReplayed+made.Account.RulesRanAgain > 0 {
+		more += fmt.Sprintf(", rules that read other files %d times and %d run again", made.Account.RulesReplayed,
+			made.Account.RulesRanAgain)
+	}
+	if made.Account.FilesFixed > 0 {
+		more += fmt.Sprintf(", %d files fixed", made.Account.FilesFixed)
 	}
 	if made.Account.SlowFiles > 0 {
 		more += ", a file said to be slow"

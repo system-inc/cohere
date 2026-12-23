@@ -21,8 +21,9 @@
 //	--binary <path>          the binary itself: adds the road cohere-dispatch takes, which graduates type shapes
 //	--dispatcher <path>      cohere-dispatch, run over --binary in place of a verdict pipe opened here
 //	--one-checker            adds a road on one checker, cached and cold
-//	--bare                   adds the road of a bare run, which fixes and formats, held to a cold bare run, each file
-//	                         it rewrites compared by what it holds; it runs in a tree of its own
+//	--bare                   adds two roads of a bare run, which fixes and formats, one after another bare run and one
+//	                         after a check, each held to a cold bare run by what every file it rewrites holds; they
+//	                         run in a tree of their own
 //	--repository <path>      a checkout holding the commits and its submodules' commits, read and never written
 //	--commits <n>            how many of its commits to walk, 20 by default, merges left out
 //	--until <commit>         the last commit walked, HEAD by default
@@ -117,7 +118,7 @@ func parseOptions(arguments []string, errorOutput io.Writer) (options, error) {
 	flags.StringVar(&given.binary, "binary", "", "the cohere binary, for the dispatched road")
 	flags.StringVar(&given.dispatcher, "dispatcher", "", "cohere-dispatch, for the dispatched road")
 	flags.BoolVar(&given.oneChecker, "one-checker", false, "add a road on one checker")
-	flags.BoolVar(&given.bare, "bare", false, "add the road of a bare run, which writes")
+	flags.BoolVar(&given.bare, "bare", false, "add the two roads of a bare run, which writes")
 	flags.StringVar(&given.repository, "repository", "", "the checkout whose commits are walked")
 	flags.IntVar(&given.commits, "commits", 20, "how many commits to walk")
 	flags.StringVar(&given.until, "until", "HEAD", "the last commit walked")

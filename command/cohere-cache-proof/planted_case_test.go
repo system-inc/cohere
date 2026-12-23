@@ -76,21 +76,23 @@ func TestEarlierEditsAreMadeInOrder(test *testing.T) {
 func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
-		"About it.\nstil: a control\n-- after/A.ts --\n":                      `the setting "stil"`,
-		"About it.\nopen: #a on bare\n-- after/A.ts --\n":                     "needs open and shows together",
-		"About it.\nshows: exit code\n-- after/A.ts --\n":                     "needs open and shows together",
-		"About it.\nopen: #a\n-- after/A.ts --\n":                             "needs the road it is so on",
-		"About it.\nopen: #a on mars\n-- after/A.ts --\n":                     "needs the road it is so on",
-		"About it.\ntypes: many\n-- after/A.ts --\n":                          "a count of files",
-		"About it.\n-- before/Cohere.ts --\nruntimes: {}\n-- after/A.ts --\n": "has a runtime and needs types",
-		"About it.\nempty: why\n-- after/A.ts --\n":                           "needs the road it is so on",
-		"About it.\nempty: on bare\n-- after/A.ts --\n":                       "needs the road it is so on",
-		"About it.\n-- before/A.ts --\n":                                      "plants no edit",
-		"-- after/A.ts --\n":                                                  "says nothing",
-		"About it.\n-- later/A.ts --\n":                                       "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- after/../A.ts --\n":                                    "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- earlier-1/A.ts --\n":                                   "plants no edit",
-		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n":                 "none is earlier-1/",
+		"About it.\nstil: a control\n-- after/A.ts --\n":                               `the setting "stil"`,
+		"About it.\nopen: #a on bare\n-- after/A.ts --\n":                              "needs open and shows together",
+		"About it.\nshows: exit code\n-- after/A.ts --\n":                              "needs open and shows together",
+		"About it.\nopen: #a\n-- after/A.ts --\n":                                      "needs the road it is so on",
+		"About it.\nopen: #a on mars\n-- after/A.ts --\n":                              "needs the road it is so on",
+		"About it.\nopen: #a on bare, sometimes\nshows: exit code\n-- after/A.ts --\n": "always shows",
+		"About it.\nempty: why on bare, sometimes\n-- after/A.ts --\n":                 "needs the road it is so on",
+		"About it.\ntypes: many\n-- after/A.ts --\n":                                   "a count of files",
+		"About it.\n-- before/Cohere.ts --\nruntimes: {}\n-- after/A.ts --\n":          "has a runtime and needs types",
+		"About it.\nempty: why\n-- after/A.ts --\n":                                    "needs the road it is so on",
+		"About it.\nempty: on bare\n-- after/A.ts --\n":                                "needs the road it is so on",
+		"About it.\n-- before/A.ts --\n":                                               "plants no edit",
+		"-- after/A.ts --\n":                                                           "says nothing",
+		"About it.\n-- later/A.ts --\n":                                                "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- after/../A.ts --\n":                                             "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- earlier-1/A.ts --\n":                                            "plants no edit",
+		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n":                          "none is earlier-1/",
 	} {
 		_, readError := readPlantedCase("case", []byte(contents))
 		if readError == nil || !strings.Contains(readError.Error(), want) {
@@ -131,6 +133,11 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeDiffers},
 		{"an open hole that closed", plantedCase{open: map[string]string{roadBare: "#a"}},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
+		{"a hole that shows sometimes, agreed on", plantedCase{open: map[string]string{roadBare: "#a"},
+			sometimes: map[string]bool{roadBare: true}}, step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeAgrees},
+		{"a hole that shows sometimes, showing", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows,
+			sometimes: map[string]bool{roadBare: true}},
+			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeOpen},
 		{"a hole open on another road, agreed on here", plantedCase{open: map[string]string{roadInstalled: "#a"}},
 			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeAgrees},
 		{"a hole open on another road, showing here", plantedCase{open: map[string]string{roadInstalled: "#a"}},
@@ -262,6 +269,33 @@ func TestACaseIsEmptyByTheRunJustBeforeItsEdit(test *testing.T) {
 	}
 }
 
+// TestACheckSaysWhatTheCacheHeldForTheFixAfterIt: a run that writes counts the files of the text it leaves, so after a
+// check it can say it replayed none of the ones it took its fixes from. The road that checks first is asked by its
+// check, and the bare road, which has none, by its bare run.
+func TestACheckSaysWhatTheCacheHeldForTheFixAfterIt(test *testing.T) {
+	test.Parallel()
+	planted, readError := readPlantedCase("case",
+		[]byte("About it.\n-- before/answer.ts --\nclean\n-- after/answer.ts --\nnot clean\n"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for behavior, want := range map[string]map[string]outcome{
+		standInRecounting:    {roadBare: outcomeAgrees, roadCheckThenFix: outcomeAgrees},
+		standInUncachedCheck: {roadBare: outcomeAgrees, roadCheckThenFix: outcomeEmpty},
+	} {
+		steps, runError := runPlanted(options{cohere: standInCohere(test, behavior), bare: true, work: test.TempDir()},
+			planted, io.Discard, io.Discard)
+		if runError != nil {
+			test.Fatal(runError)
+		}
+		for _, each := range steps {
+			if made, isAsked := want[each.Road]; isAsked && each.Outcome != made {
+				test.Errorf("%s, %s: %s (%s), want %s", behavior, each.Road, each.Outcome, each.Explanation, made)
+			}
+		}
+	}
+}
+
 // TestARoadThatWritesHasAProjectOfItsOwn: a bare run rewrites files and they are put back, which moves their times, so
 // it never runs in the project the roads that only read replay whole over.
 func TestARoadThatWritesHasAProjectOfItsOwn(test *testing.T) {
@@ -277,9 +311,10 @@ func TestARoadThatWritesHasAProjectOfItsOwn(test *testing.T) {
 	if runError != nil {
 		test.Fatal(runError)
 	}
-	for index, want := range []struct{ road, folder string }{{roadInstalled, "reading"}, {roadBare, "writing"}} {
-		if len(steps) != 2 || steps[index].Road != want.road || steps[index].Outcome != outcomeAgrees {
-			test.Fatalf("the steps are %+v, want one that agrees on each of the two roads", steps)
+	for index, want := range []struct{ road, folder string }{{roadInstalled, "reading"}, {roadBare, "writing"},
+		{roadCheckThenFix, "writing"}} {
+		if len(steps) != 3 || steps[index].Road != want.road || steps[index].Outcome != outcomeAgrees {
+			test.Fatalf("the steps are %+v, want one that agrees on each of the three roads", steps)
 		}
 		place := filepath.Join(work, "planted", "case", want.folder, "project", "answer.ts")
 		if held, heldError := os.ReadFile(place); heldError != nil || string(held) != "not clean\n" {
