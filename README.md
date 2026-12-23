@@ -439,7 +439,8 @@ are compiled in rather than loaded, which is what makes them cheap to run.
    changed from content hashes, so a warm run checks what you edited and answers the rest from the cache. The cache ignores
    itself in git, and deleting the directory between runs is always safe.
    On macOS and Linux cohere returns once its report and exit code are out and finishes the cache on its
-   own; with `CI=true` or `COHERE_WAIT=1` it returns when the cache is written too.
+   own; with `CI=true` or `COHERE_WAIT=1` it returns when the cache is written too. Set one of them in a container whose
+   first process reaps nothing (`docker run` without `--init`), where each finished run would stay as a dead process.
 
 The npm package is a thin Node launcher that resolves one per-platform binary package, the same shape
 oxlint and tsgo use. How cohere is built, and why, is in [CONTRIBUTING.md](CONTRIBUTING.md).
