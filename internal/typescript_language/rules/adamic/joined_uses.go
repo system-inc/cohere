@@ -1,8 +1,9 @@
 package adamic
 
 /*
- * joinedUses is how the whole program uses each function and const, by number (copyJoin). A question asks of one name and
- * those it is handed on to, a handful of the uses, so only those are written out by name, and copyUses answers for them.
+ * joinedUses is how the whole program uses each function and const, by number (copyJoin). A question asks of one name
+ * and those it is handed on to, a handful of the uses, so only those are written out by name, and copyUses answers for
+ * them.
  */
 type joinedUses struct {
 	numbers *copyNumbers
