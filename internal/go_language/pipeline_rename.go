@@ -55,7 +55,7 @@ const (
 	refusedUnproven      = "not proven by a load of the rewrite"
 	refusedCgo           = "a project with cgo of its own, whose rewrite this run can't load"
 	refusedNotDeclared   = "no declaration where the finding stands"
-	refusedChanged       = "a file it rewrites changed while the run was on"
+	refusedChanged       = "a file changed while the run was on"
 	refusedByRenameCheck = "unsafe to rename"
 )
 
