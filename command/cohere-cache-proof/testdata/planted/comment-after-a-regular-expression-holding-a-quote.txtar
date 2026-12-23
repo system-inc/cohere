@@ -1,0 +1,30 @@
+`prefer-includes` compares parameters `List.ts` declares, and a comment follows one whose default is a regular expression holding a quote.
+still: a parameter's spelling holds no comment
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/prefer-includes': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Caller.ts --
+import { List } from './List';
+export const isHeld = (list: List): boolean => list.indexOf() !== -1;
+-- before/List.ts --
+export class List {
+    indexOf(order = /'/) {
+        return String(order).length;
+    }
+    includes(order = /'/) {
+        return String(order).length;
+    }
+}
+-- after/List.ts --
+export class List {
+    indexOf(order = /'/): number /* Where it sits. */ {
+        return String(order).length;
+    }
+    includes(order = /'/) {
+        return String(order).length;
+    }
+}

@@ -57,14 +57,15 @@ func messagePreferStringIncludes() rule.Message {
 // # `includes` has to exist and take the same parameters
 //
 // Upstream walks every declaration of the `indexOf` symbol, takes the type that declares it, and
-// requires an `includes` on that type whose parameter list is textually identical to some
+// requires an `includes` on that type whose parameter list is spelled with the same tokens as some
 // `indexOf` overload. Three of upstream's clean cases turn on the parameter comparison alone: a
 // user type declaring `indexOf(x, fromIndex?)` beside `includes(x)` is clean, and so is one
 // declaring `includes: boolean`.
 //
-// The comparison is on the parameter's source text, not on its type. That is upstream's own
-// shortcut and it is reproduced rather than improved: comparing types would make `includes(x: any)`
-// pair with `indexOf(x: unknown)`, which upstream leaves alone.
+// The comparison is on the parameter's tokens (rule.TokenSpelling), not on its type: comparing types
+// would make `includes(x: any)` pair with `indexOf(x: unknown)`, which upstream leaves alone. Upstream
+// compares source text, so this is where we part from it: two parameters that differ in a comment or
+// a space alone take the same values, and are reported.
 //
 // # The sentinel is evaluated, not matched
 //
@@ -81,8 +82,7 @@ func messagePreferStringIncludes() rule.Message {
 var PreferIncludes = rule.Rule[rule.NoOptions]{
 	Name:             "@typescript-eslint/prefer-includes",
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachContents,
-	TypeReachReason:  "two parameters another file declares are compared by their text, its spacing and comments included",
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -288,7 +288,7 @@ func preferIncludesTypeHasMatchingIncludes(ruleContext rule.Context, propertyNam
 
 		matched := false
 		for _, includesDeclaration := range includes.Declarations() {
-			if preferIncludesHasSameParameters(ruleContext, includesDeclaration, indexOfDeclaration) {
+			if preferIncludesHasSameParameters(includesDeclaration, indexOfDeclaration) {
 				matched = true
 				break
 			}
@@ -302,11 +302,13 @@ func preferIncludesTypeHasMatchingIncludes(ruleContext rule.Context, propertyNam
 
 // preferIncludesHasSameParameters is upstream's `hasSameParameters`.
 //
-// Both declarations must be function-like with the same parameter count, and each parameter's
-// source text must match. Comparing text rather than type is upstream's own shortcut and is
-// reproduced: it is what makes a `includes: boolean` property decline, since a property declaration
-// is not function-like and has no parameters to compare.
-func preferIncludesHasSameParameters(ruleContext rule.Context, first *ast.Node, second *ast.Node) bool {
+// Both declarations must be function-like with the same parameter count, and each parameter must be
+// spelled with the same tokens. Upstream compares their source text, so it declines two that differ in
+// a comment or a space alone, which says nothing of the parameters, and this reports them. Comparing
+// spelling rather than type is upstream's own shortcut and is reproduced: it is what makes a
+// `includes: boolean` property decline, since a property declaration is not function-like and has no
+// parameters to compare.
+func preferIncludesHasSameParameters(first *ast.Node, second *ast.Node) bool {
 	firstParameters, firstIsFunction := preferIncludesParametersOf(first)
 	secondParameters, secondIsFunction := preferIncludesParametersOf(second)
 	if !firstIsFunction || !secondIsFunction {
@@ -317,9 +319,7 @@ func preferIncludesHasSameParameters(ruleContext rule.Context, first *ast.Node, 
 	}
 
 	for index := range firstParameters {
-		firstText, firstReadable := preferIncludesNodeText(ruleContext, firstParameters[index])
-		secondText, secondReadable := preferIncludesNodeText(ruleContext, secondParameters[index])
-		if !firstReadable || !secondReadable || firstText != secondText {
+		if rule.TokenSpelling(firstParameters[index]) != rule.TokenSpelling(secondParameters[index]) {
 			return false
 		}
 	}
@@ -739,17 +739,13 @@ func preferIncludesEscapeString(text string) string {
 	return builder.String()
 }
 
-// preferIncludesNodeText slices a node's own source text, trivia excluded.
+// preferIncludesNodeText slices a node of the judged file out of its text, the trivia before it excluded.
 func preferIncludesNodeText(ruleContext rule.Context, node *ast.Node) (string, bool) {
 	if node == nil {
 		return "", false
 	}
-	sourceFile := ast.GetSourceFileOfNode(node)
-	if sourceFile == nil {
-		return "", false
-	}
-	trimmed := rule.TokenRange(sourceFile, node)
-	text := sourceFile.Text()
+	trimmed := rule.TokenRange(ruleContext.SourceFile, node)
+	text := ruleContext.SourceFile.Text()
 	if trimmed.Pos() < 0 || trimmed.End() > len(text) || trimmed.Pos() > trimmed.End() {
 		return "", false
 	}

@@ -435,6 +435,7 @@ func isDiskRead(object types.Object) bool {
 //   - rule.ImportBindingOf reads how a name is bound in its own file, the lowering's global loads;
 //   - rule.FileNamesIdentifierHolding answers whether a file's code spells a name that holds a word. Its text only
 //     rules out a file no token of which could, which its test holds.
+//   - rule.TokenSpelling hands back a node's tokens with no comment and no spacing between them, which its test holds;
 //   - rule.TestsRoutesOf looks at the names of the program's files for the `tests` folders Next serves, and every key
 //     holds its answer (source_name.TestsRoutes.KeyFact);
 //   - rule.IsReactPragmaBinding checks that the identifier is in its home file, and reads how each declaration
@@ -444,6 +445,7 @@ var shapeReaders = map[string]bool{
 	"rule.IsReactPragmaBinding":       true,
 	"rule.ExportNameIn":               true,
 	"rule.FileNamesIdentifierHolding": true,
+	"rule.TokenSpelling":              true,
 	"rule.ImportBindingOf":            true,
 	"rule.TestsRoutesOf":              true,
 }
