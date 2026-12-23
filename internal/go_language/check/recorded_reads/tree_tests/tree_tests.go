@@ -14,3 +14,9 @@ const Gate = "COHERE_RECORDED_READS_TREE_TESTS"
 var Names = []string{
 	"TestEveryRuleIsHeardMakingAFinding",
 }
+
+// EnginePatterns are the packages of the engine's own that Names' child runs every rule over beside the rules'
+// fixtures, whose code reads more of other packages at once than a fixture does. steward's test of the reader's key
+// lists them too, since the child reads their files and those of each package they import.
+var EnginePatterns = []string{"./internal/go_language/check/...", "./internal/go_language/build_reads/...",
+	"./internal/go_language/load/..."}

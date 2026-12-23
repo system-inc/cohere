@@ -538,9 +538,11 @@ var Readers = []Reader{
 		Directory: "internal/go_language/check/recorded_reads",
 		Keyed:     true,
 		// The policy files are what the packages its go child compiles embed, and the rules' directory holds the
-		// fixtures it loads, a staticcheck.conf among them.
+		// fixtures it loads, a staticcheck.conf among them. The engine's packages it loads embed
+		// parity's fixtures and the load's own archives.
 		Judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "policy/**",
-			"internal/go_language/rules/**", typescript_submodule.Path},
+			"internal/go_language/rules/**", "internal/go_language/check/parity/staticcheck_fixtures/testdata/**",
+			"internal/go_language/load/load_testing/*.txtar", typescript_submodule.Path},
 		// By their headers alone, only the directories its go child compiles nothing of, so an edit to a TypeScript
 		// rule or the formatter leaves it skipped: the key of a reader that starts go holds every Go file whatever
 		// Judges says (goChildReads). Never one it compiles: the bodies of the engine and the rules decide what a rule
@@ -563,10 +565,12 @@ var Readers = []Reader{
 		StartsCc: "the fixtures that import \"C\" are translated by go, which runs cc; the key stands on cc, the " +
 			"SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
 		Reason: "its tree tests (recorded_reads' tree_tests.Names) hear every rule's reads of other packages' types " +
-			"over each rule's fixtures, which lie all over the rules' directories. It judges Go source by content, " +
-			"since the child it builds compiles the engine, the rules and every package of ours they import with " +
-			"what each embeds, and a body changed in any may change what a rule reads; a directory it compiles " +
-			"nothing of is judged by its files' headers: " +
+			"over each rule's fixtures, which lie all over the rules' directories, and over the engine's own " +
+			"packages (tree_tests.EnginePatterns), and hold each, with those of every package they load, to " +
+			"what the engine's verdict compares. It judges Go source by content, since the child it builds " +
+			"compiles the engine, the rules and every package of ours they import with what each embeds, and a " +
+			"body changed in any may change what a rule reads or what a verdict compares; a directory it " +
+			"compiles nothing of is judged by its files' headers: " +
 			"TestTheRecordedReadsReaderJudgesWhatItsChildCompiles holds the declaration to what that build lists. " +
 			"The fixtures' module files and each file of a kind go/build reads a build line of are judged as go's " +
 			"own reads are, and the TypeScript submodule the workspace uses by its gitlink's commit. It reads no " +
