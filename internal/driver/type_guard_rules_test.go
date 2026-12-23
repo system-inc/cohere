@@ -498,26 +498,33 @@ func TestAnErrorNoFixLeavesHoldsNone(test *testing.T) {
 	}
 }
 
-// A file the program holds under a link too has its error under both names, and the fix to blame, which is in the
-// results under one of them, is still the only one held.
+// A file the program holds under a link too has its errors and its findings under both names. Each finding of a fix to
+// blame says it was held, and a file that imports the link keeps its own sound fix.
 func TestAFixIsHeldUnderEachNameOfItsFile(test *testing.T) {
 	test.Parallel()
 	for _, link := range []string{"Another.ts", "Zebra.ts"} {
-		files := map[string]string{"Owns.ts": guardedOwns, "Counter.ts": guardedCounter}
+		files := map[string]string{
+			"Handler.ts": guardedHandler + guardedOwnsFormatted,
+			"Caller.ts":  strings.Replace(guardedCaller, "./Handler", "./"+strings.TrimSuffix(link, ".ts"), 1),
+		}
 		root := writeGuardedProject(test, files)
-		if linkError := os.Symlink("Owns.ts", filepath.Join(root, link)); linkError != nil {
+		if linkError := os.Symlink("Handler.ts", filepath.Join(root, link)); linkError != nil {
 			test.Fatal(linkError)
 		}
-		output, _ := runInProcess(test, root, nil, "--fix", "--format", "--verbose")
+		output, _ := runInProcess(test, root, nil, "--verbose")
 		for name, want := range map[string]string{
-			"Owns.ts": guardedOwnsFormatted, link: guardedOwnsFormatted, "Counter.ts": guardedCounterFixed,
+			"Handler.ts": files["Handler.ts"], link: files["Handler.ts"],
+			"Caller.ts": strings.Replace(files["Caller.ts"], "let words", "const words", 1),
 		} {
 			if got := readForTest(test, filepath.Join(root, name)); got != want {
 				test.Errorf("with the link %s, %s holds:\n%s\nwant:\n%s\n%s", link, name, got, want, output)
 			}
 		}
-		if !strings.Contains(output, "not fixed: the rewrite leaves TS2550") {
-			test.Errorf("with the link %s the held fix isn't said:\n%s", link, output)
+		for _, leaves := range []string{"TS2550", "TS2322"} {
+			if said := strings.Count(output, "· not fixed: the rewrite leaves "+leaves); said != 2 {
+				test.Errorf("with the link %s, %d findings say their fix leaves %s, want one under each name:\n%s",
+					link, said, leaves, output)
+			}
 		}
 	}
 }

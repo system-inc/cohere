@@ -461,7 +461,7 @@ func applyProposedFixes(
 		if judgeError != nil {
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError
 		}
-		held = append(held, guard.heldRepairs(holds, proposedBy)...)
+		held = append(held, guard.heldRepairs(holds, proposedBy, aliases)...)
 		if write {
 			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
 				edit.FileResult, error) {

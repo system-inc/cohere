@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -154,6 +155,13 @@ func (guard *typeGuard) judge(
 	for _, sourceFile := range guard.graph.ProjectFiles() {
 		names[filepath.Clean(sourceFile.FileName().AsString())] = sourceFile.PathKey()
 	}
+	links := map[tspath.PathKey]tspath.PathKey{}
+	for link, kept := range aliases {
+		linkKey, isLinkOurs := names[link]
+		if keptKey, isOurs := names[kept]; isLinkOurs && isOurs {
+			links[linkKey] = keptKey
+		}
+	}
 	files := map[tspath.PathKey]*guardedFile{}
 	for index, result := range results {
 		settled, isJudged := judged.files[result.FileName]
@@ -180,6 +188,7 @@ func (guard *typeGuard) judge(
 	trials := &fixTrials{
 		guard:   guard,
 		files:   files,
+		links:   links,
 		reached: map[tspath.PathKey]map[tspath.PathKey]bool{},
 		limit:   fixTrialsAllowed(guard.invocation),
 		textsOf: func(made func(file *guardedFile) edit.SettledFile) map[string]string {
@@ -235,8 +244,7 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 			return round, nil
 		}
 		if trials.imports == nil {
-			imports := checked.graph.OwnImports()
-			trials.imports = &imports
+			trials.imports = trials.importsThroughLinks(checked.graph.OwnImports())
 		}
 		checked.graph.Retire()
 		letGoOf(guard.invocation, checked.graph, "refused")
@@ -489,13 +497,21 @@ func (guard *typeGuard) checkOr(graph *program.Graph, start func() *typeCheck) *
 }
 
 // heldRepairs is each of proposed, the findings whose repairs the fix pass was handed by file, that holds holds. What
-// holds holds and no finding names is kept for reportHeld.
+// holds holds and no finding names is kept for reportHeld. aliases is the other names of a file in holds, and its
+// findings under each are held alike.
 func (guard *typeGuard) heldRepairs(
 	holds map[string][]*typeHold,
 	proposed map[string][]rule.Diagnostic,
+	aliases map[string]string,
 ) []heldRepair {
 	guard.unnamed = holdsNoFindingNames(holds, proposed)
-	return heldByTypes(holds, proposed)
+	underEachName := maps.Clone(holds)
+	for link, kept := range aliases {
+		if inFile, isHeld := holds[kept]; isHeld {
+			underEachName[link] = inFile
+		}
+	}
+	return heldByTypes(underEachName, proposed)
 }
 
 // reportHeld prints what the fix phase held and nothing later will say, counts it in the summary, and returns how many

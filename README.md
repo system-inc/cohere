@@ -430,9 +430,9 @@ are compiled in rather than loaded, which is what makes them cheap to run.
 2. **Fixes until they settle.** Each file with fixes is re-read and re-linted until no more land, up to
    `--fix-passes` times. The fixed program is type-checked before any of it is written. A rule's fixes in
    a file that would leave a type error the project didn't have are held, every other fix lands, and each
-   finding held says `not fixed` and the error. That catches type errors in the project the run checks, and not a fix
-   that changes what code does, an error in another project that imports a fixed file, or a file no
-   tsconfig holds.
+   finding held says `not fixed` and the error. That catches type errors in the project the run checks,
+   and not a fix that changes what code does, an error in another project that imports a fixed file, or
+   a file no tsconfig holds.
 3. **Formatting in the same process.** Each file is formatted once its fixes settle, with cohere's own
    printers.
 4. **A cache.** cohere keeps its cache in `.cache/cohere` at the root it ran at, and decides what

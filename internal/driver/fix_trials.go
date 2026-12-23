@@ -64,6 +64,8 @@ type errorInFile struct {
 type fixTrials struct {
 	guard *typeGuard
 	files map[tspath.PathKey]*guardedFile
+	// links is the file that stands in files for each other name of its own.
+	links map[tspath.PathKey]tspath.PathKey
 	// textsOf is the texts of a program over the files as made says each is.
 	textsOf func(made func(file *guardedFile) edit.SettledFile) map[string]string
 
@@ -292,6 +294,16 @@ func (trials *fixTrials) unitsOf(pathKey tspath.PathKey) []fixUnit {
 		units = append(units, fixUnit{pathKey: pathKey, ruleName: ruleName})
 	}
 	return units
+}
+
+// importsThroughLinks is imports with each link importing the file it is another name of, whose fixes are its own.
+//
+// Mutates: imports a link's own are added to
+func (trials *fixTrials) importsThroughLinks(imports program.OwnImports) *program.OwnImports {
+	for link, kept := range trials.links {
+		imports.Of[link] = append(imports.Of[link], kept)
+	}
+	return &imports
 }
 
 // layers is the file at pathKey alone, then the files it imports, then those they import, and so on, each file once, at
