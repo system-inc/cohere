@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -18,9 +19,6 @@ type laidTree struct {
 	source string
 	// root is the folder the tree is laid in.
 	root string
-	// prepare is a shell command run in root at each new commit, for generated files a run needs and the commits don't
-	// hold, such as a framework's route types. Empty for none.
-	prepare string
 }
 
 // newLaidTree makes the copy, with nothing checked out, then copies in each path of brought from the source's own
@@ -124,20 +122,55 @@ func (tree laidTree) lay(commit string) error {
 // errorNotPrepared marks a commit at which the prepare command failed, so its tree lacks what a run needs.
 var errorNotPrepared = errors.New("the prepare command failed")
 
-// layPrepared lays commit, runs the prepare command over it, and lays it again, so what the command wrote over a file
-// the commit holds is put back and only files the commit doesn't hold are left. A later lay of the same commit then
-// finds the tree as every run of the step did.
-func (tree laidTree) layPrepared(commit string) error {
-	if layError := tree.lay(commit); layError != nil || tree.prepare == "" {
-		return layError
-	}
-	command := exec.Command("sh", "-c", tree.prepare)
-	command.Dir, command.Env = tree.root, runEnvironment(tree.root)
-	if output, runError := command.CombinedOutput(); runError != nil {
-		return fmt.Errorf("%w: %s: %w: %s", errorNotPrepared, tree.prepare, runError,
+// prepare runs command, a shell command, over the tree, which holds a commit, and returns every file the commit
+// doesn't: what the command made, for a run that needs generated files such as a framework's route types, and what was
+// brought. Installed packages are passed over, and so is what it makes inside a submodule, which git lists apart.
+func (tree laidTree) prepare(command string) ([]string, error) {
+	preparing := exec.Command("sh", "-c", command)
+	preparing.Dir, preparing.Env = tree.root, runEnvironment(tree.root)
+	if output, runError := preparing.CombinedOutput(); runError != nil {
+		return nil, fmt.Errorf("%w: %s: %w: %s", errorNotPrepared, command, runError,
 			strings.TrimSpace(string(output)))
 	}
-	return tree.lay(commit)
+	listed, listError := gitOutput(tree.root, "ls-files", "--others", "--exclude=node_modules", "-z")
+	if listError != nil {
+		return nil, listError
+	}
+	return strings.FieldsFunc(listed, func(letter rune) bool { return letter == 0 }), nil
+}
+
+// take lays each file of made over the tree from the one it was made in, and takes out each of gone. A file that holds
+// the same already is left alone: cohere knows a file by when it changed as well as by its bytes, so one made again at
+// every commit would look like an edit, and hide a whole replay that should have noticed the commit's.
+func (tree laidTree) take(from laidTree, made []string, gone []string) error {
+	for _, path := range slices.Concat(made, gone) {
+		if linkError := refuseLink(tree.root, filepath.Dir(path), true); linkError != nil {
+			return linkError
+		}
+	}
+	for _, path := range gone {
+		if removeError := os.Remove(filepath.Join(tree.root, path)); removeError != nil &&
+			!errors.Is(removeError, fs.ErrNotExist) {
+			return removeError
+		}
+	}
+	for _, path := range made {
+		target, linkError := os.Readlink(filepath.Join(from.root, path))
+		if linkError == nil {
+			if writeError := writePlanted(tree.root, path+" -> "+target, nil); writeError != nil {
+				return writeError
+			}
+			continue
+		}
+		contents, readError := os.ReadFile(filepath.Join(from.root, path))
+		if readError != nil {
+			return readError
+		}
+		if writeError := writePlanted(tree.root, path, contents); writeError != nil {
+			return writeError
+		}
+	}
+	return nil
 }
 
 // layRepository checks commit out of source into root and then each submodule the commit pins, at every depth.

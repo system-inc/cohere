@@ -21,10 +21,13 @@ type walkEnd struct {
 // (judge), and most of them end in a type error, so there a replay is enough. The road on one checker is held to
 // neither, since cohere's run cache refuses such a run and no summary says what its type check reused: the verdict says
 // when none of it showed a replay.
+//
+// It says how many runs were replayed whole, since a walk that never saw one has tested none: over a new tree, which a
+// real commit seldom allows, and over the same tree again, which shows the run cache was answering when the next came.
 func (ended walkEnd) conclude(output io.Writer) int {
 	proving := map[string]int{}
 	counted := map[outcome]int{}
-	replaying, linting, moved := 0, 0, 0
+	replaying, linting, moved, whole, againWhole := 0, 0, 0, 0, 0
 	for _, each := range ended.steps {
 		counted[each.Outcome]++
 		isReplaying := each.Account.FilesReplayed > 0 || each.Account.TypesReused
@@ -41,6 +44,12 @@ func (ended walkEnd) conclude(output io.Writer) int {
 		}
 		if each.ColdMoved {
 			moved++
+		}
+		if each.Account.ReplayedWhole {
+			whole++
+		}
+		if each.AgainWhole {
+			againWhole++
 		}
 	}
 	idle := []string{}
@@ -72,9 +81,10 @@ func (ended walkEnd) conclude(output io.Writer) int {
 		verdict += ", and no edit moved a cold answer, so a cache that replayed everything would say the same"
 	}
 	if _, writeError := fmt.Fprintf(output, "%d steps: %s; %d replayed something and %d showed no replay, %d reached "+
-		"lint, %d moved the cold answer, %d explained, %d open holes, %d commits not laid\n", len(ended.steps), verdict,
-		replaying, len(ended.steps)-replaying, linting, moved, counted[outcomeExplained], counted[outcomeOpen],
-		ended.notLaid); writeError != nil {
+		"lint, %d moved the cold answer, %d replayed whole over a new tree and %d over the same one again, "+
+		"%d explained, %d open holes, %d commits not laid\n", len(ended.steps), verdict, replaying,
+		len(ended.steps)-replaying, linting, moved, whole, againWhole, counted[outcomeExplained],
+		counted[outcomeOpen], ended.notLaid); writeError != nil {
 		return 2
 	}
 	return exitCode

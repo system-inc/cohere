@@ -27,6 +27,9 @@ type step struct {
 	// ColdMoved is whether the cold answer is another than the step before's, so a cache that replayed it whole would
 	// have been caught.
 	ColdMoved bool `json:"coldMoved"`
+	// AgainWhole is whether the second cached run, over the same tree, was answered whole from the run cache. Then the
+	// next tree met a run cache that answers, so a stale whole replay there would have been seen.
+	AgainWhole bool `json:"againWhole"`
 }
 
 // outcome is how a cached run's answer stands to a cold run's.
@@ -59,8 +62,6 @@ type walk struct {
 	// judge, when set, has the last word on a step before it is recorded.
 	judge func(made *step, by road)
 	steps []step
-	// notLaid is how many commits were passed over, whose trees couldn't be laid or prepared.
-	notLaid int
 }
 
 // settle fills each road's cache as a person's is filled: a bare run, which fixes, formats and keeps what only a
@@ -121,7 +122,7 @@ func (taken *walk) compare(tree string) error {
 			return againError
 		}
 		made := step{Tree: tree, Road: each.name, Outcome: outcomeAgrees, Account: warm.answer.account,
-			WarmSeconds: warm.seconds, ColdSeconds: cold.seconds,
+			WarmSeconds: warm.seconds, ColdSeconds: cold.seconds, AgainWhole: again.answer.account.ReplayedWhole,
 			ColdMoved: len(differences(taken.lastCold[each.name], cold.answer)) > 0}
 		cached, judgeError := taken.judgeCached(&made, each, []answer{warm.answer, again.answer}, cold.answer)
 		if judgeError != nil {

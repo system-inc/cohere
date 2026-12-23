@@ -22,7 +22,7 @@
 //	--dispatcher <path>      cohere-dispatch, run over --binary in place of a verdict pipe opened here
 //	--one-checker            adds a road on one checker, cached and cold
 //	--bare                   adds the road of a bare run, which fixes and formats, held to a cold bare run, each file
-//	                         it rewrites compared by what it holds
+//	                         it rewrites compared by what it holds; it runs in a tree of its own
 //	--repository <path>      a checkout holding the commits and its submodules' commits, read and never written
 //	--commits <n>            how many of its commits to walk, 20 by default, merges left out
 //	--until <commit>         the last commit walked, HEAD by default
@@ -33,7 +33,8 @@
 //	--bring <path>[=<place>] an ignored path to copy into the tree, such as node_modules, repeated for another, and
 //	                         laid at place when the commits name it elsewhere
 //	--prepare <command>      a shell command run in the tree at each commit, for generated files a run needs, such as
-//	                         "node_modules/.bin/next typegen"; what it writes over a file of the commit is put back
+//	                         "node_modules/.bin/next typegen"; it runs in a tree of its own, and only files the
+//	                         commit doesn't hold are taken from it
 //	--planted                run the planted cases instead of a repository's commits
 //	--case <name>            only this planted case, repeated for another
 //	--jobs <n>               how many planted cases run at once, 2 by default
@@ -167,33 +168,49 @@ func walkRepository(given options, output io.Writer) (walkEnd, error) {
 	if workError := makeEmptyFolder(given.work); workError != nil {
 		return walkEnd{}, workError
 	}
-	tree, treeError := newLaidTree(given.repository, filepath.Join(given.work, "tree"), given.brought)
-	if treeError != nil {
-		return walkEnd{}, treeError
-	}
-	tree.prepare = given.prepare
-	commits, commitsError := commitsToWalk(tree.source, given, output)
+	commits, commitsError := commitsToWalk(given.repository, given, output)
 	if commitsError != nil {
 		return walkEnd{}, commitsError
+	}
+	caches, kept := filepath.Join(given.work, "caches"), filepath.Join(given.work, "differences")
+	for _, folder := range []string{caches, kept} {
+		if makeError := os.Mkdir(folder, 0o755); makeError != nil {
+			return walkEnd{}, makeError
+		}
 	}
 	record, createError := os.Create(filepath.Join(given.work, "steps.jsonl"))
 	if createError != nil {
 		return walkEnd{}, createError
 	}
-	caches := filepath.Join(given.work, "caches")
-	kept := filepath.Join(given.work, "differences")
-	for _, folder := range []string{caches, kept} {
-		if makeError := os.Mkdir(folder, 0o755); makeError != nil {
-			return walkEnd{}, errors.Join(makeError, record.Close())
+	laid := commitTrees{prepare: given.prepare, shown: output}
+	for _, group := range []struct {
+		folder string
+		writes bool
+	}{{"tree", false}, {"writing-tree", true}} {
+		taking := roadsApart(given, caches, group.writes)
+		if len(taking) == 0 {
+			continue
 		}
+		tree, treeError := newLaidTree(given.repository, filepath.Join(given.work, group.folder), given.brought)
+		if treeError != nil {
+			return walkEnd{}, errors.Join(treeError, record.Close())
+		}
+		laid.walks = append(laid.walks, commitWalk{tree: tree, taken: &walk{root: tree.root, roads: taking, kept: kept,
+			record: record, shown: output, lastCold: map[string]answer{}, caches: func() ([]string, error) {
+				folders, folderError := tree.cacheFolders()
+				return append(folders, caches), folderError
+			}}})
 	}
-	taken := &walk{root: tree.root, roads: roads(given, caches), kept: kept, record: record, shown: output,
-		lastCold: map[string]answer{}, caches: func() ([]string, error) {
-			folders, folderError := tree.cacheFolders()
-			return append(folders, caches), folderError
-		}}
-	walkError := taken.overCommits(tree, commits)
-	return walkEnd{steps: taken.steps, notLaid: taken.notLaid}, errors.Join(walkError, record.Close())
+	if given.prepare != "" {
+		preparing, treeError := newLaidTree(given.repository, filepath.Join(given.work, "preparing-tree"),
+			given.brought)
+		if treeError != nil {
+			return walkEnd{}, errors.Join(treeError, record.Close())
+		}
+		laid.preparing = preparing
+	}
+	ended, walkError := laid.overCommits(commits)
+	return ended, errors.Join(walkError, record.Close())
 }
 
 // walkPlantedCases runs the planted cases the flags name, every one when they name none.
@@ -220,42 +237,6 @@ func walkPlantedCases(given options, output io.Writer) (walkEnd, error) {
 	}
 	steps, walkError := walkPlanted(given, cases, record, output)
 	return walkEnd{steps: steps, planted: true}, errors.Join(walkError, record.Close())
-}
-
-// overCommits lays the first commit to fill the caches, then compares at each one after it. A commit whose submodule
-// isn't here, or that can't be prepared, is passed over by name, and the next is held to the cache of the last one
-// laid.
-func (taken *walk) overCommits(tree laidTree, commits []string) error {
-	settled := false
-	for index, commit := range commits {
-		layError := tree.layPrepared(commit)
-		if errors.Is(layError, errorSubmoduleMissing) || errors.Is(layError, errorNotPrepared) {
-			if _, writeError := fmt.Fprintf(taken.shown, "Not laid  %s: %v\n", shortCommit(commit),
-				layError); writeError != nil {
-				return writeError
-			}
-			taken.notLaid++
-			continue
-		}
-		if layError != nil {
-			return layError
-		}
-		taken.restore = func() error { return tree.lay(commit) }
-		if !settled {
-			if settleError := taken.settle(); settleError != nil {
-				return settleError
-			}
-			settled = true
-			continue
-		}
-		if _, writeError := fmt.Fprintf(taken.shown, "%d/%d ", index, len(commits)-1); writeError != nil {
-			return writeError
-		}
-		if compareError := taken.compare(shortCommit(commit)); compareError != nil {
-			return fmt.Errorf("at commit %s: %w", shortCommit(commit), compareError)
-		}
-	}
-	return nil
 }
 
 // makeEmptyFolder makes folder, refusing one that already holds something, since the command removes and replaces what
