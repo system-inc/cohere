@@ -68,12 +68,24 @@ type typeGuard struct {
 	before map[tspath.PathKey]map[string]int
 	// names is the name of each file a new error was found in.
 	names map[tspath.PathKey]string
+	// standing is graph with its finished check when the guard of the round before made it, nil otherwise. The check
+	// keeps what it found and nothing of the program, so holding it here holds no program graph has let go of.
+	standing *guardedProgram
+	// holding is the repairs the rounds before held, heldBefore the same ready to be matched to findings, and held is
+	// those of this round.
+	holding    []heldRepair
+	heldBefore heldRepairs
+	held       []heldRepair
 	// checked is the last program checked, when no new error was found in it.
 	checked *guardedProgram
 	// kept is whether checked is what the disk holds, so later phases read it rather than build their own.
 	kept bool
-	// unnamed is the held files with rules no finding of the walk names, for reportHeld.
-	unnamed []unnamedHold
+	// links is each other name the rounds so far found for a file, by the name its file is fixed under.
+	links map[string]string
+	// unnamed is the held files with rules no finding of this round's walk names, for reportHeld, and stillUnnamed
+	// those of the rounds before.
+	unnamed      []unnamedHold
+	stillUnnamed []unnamedHold
 }
 
 // guardedProgram is a program over fixes and its finished type check, with what the check left for the next run.
@@ -407,9 +419,14 @@ func (guard *typeGuard) errorsBefore() (map[tspath.PathKey]map[string]int, error
 	return before, nil
 }
 
-// errorsOfTheWalk is what the walk's own type check found, and whether it can say: a walk that made none can't, and one
-// of a program in which some file doesn't parse says nothing of any file's types.
+// errorsOfTheWalk is what the type check of the walked program found, and whether it can say. The guard of the round
+// before made that check, or the walk itself did: a walk that made none can't say, and one of a program in which some
+// file doesn't parse says nothing of any file's types.
 func (guard *typeGuard) errorsOfTheWalk() ([]*ast.Diagnostic, bool) {
+	if guard.standing != nil {
+		// Asking that program for the rest now would ask checkers this round's rules have asked already.
+		return guard.standing.check.checked, !guard.standing.check.stoppedAtSyntax
+	}
 	if guard.graph.FusedCheck == nil {
 		return nil, false
 	}
@@ -488,8 +505,75 @@ func (guard *typeGuard) graphOr(
 	return guard.checked.graph, guard.checked.building, nil
 }
 
-// checkOr is graph's type check: the guard's own when it checked this very program, or start's.
+// stands is whether the program guard is over has been checked already, by the guard of a round before.
+func (guard *typeGuard) stands() bool {
+	return guard != nil && guard.standing != nil
+}
+
+// linkNames is each other name the rounds so far found for a file, by the name its file is fixed under.
+func (guard *typeGuard) linkNames() map[string]string {
+	if guard == nil {
+		return nil
+	}
+	return guard.links
+}
+
+// learnLinks adds links, other names of files by the name each file is fixed under, to those the guard knows.
+func (guard *typeGuard) learnLinks(links map[string]string) {
+	if guard == nil || len(links) == 0 {
+		return
+	}
+	if guard.links == nil {
+		guard.links = map[string]string{}
+	}
+	maps.Copy(guard.links, links)
+}
+
+// unnamedHolds is every hold no finding names that stands, in name order: this round's, and those of the rounds before
+// in the files this one held nothing unnamed in.
+func (guard *typeGuard) unnamedHolds() []unnamedHold {
+	holds := slices.Clone(guard.unnamed)
+	for _, earlier := range guard.stillUnnamed {
+		if !slices.ContainsFunc(guard.unnamed, func(hold unnamedHold) bool {
+			return hold.fileName == earlier.fileName
+		}) {
+			holds = append(holds, earlier)
+		}
+	}
+	slices.SortStableFunc(holds, func(left unnamedHold, right unnamedHold) int {
+		return strings.Compare(left.fileName, right.fileName)
+	})
+	return holds
+}
+
+// standOn hands guard what the guard of the round before knows: the other names of files, and of the very program guard
+// is over its check, if a round made one, and the repairs held of it.
+//
+// A held repair stands for the rest of the run. A fix that lands later could free it, but asking again builds the
+// program several times over, once for each trial, and throws away the walk the lint phase would have reused. Its
+// finding says it is not fixed, and the next run asks again.
+func (guard *typeGuard) standOn(before *typeGuard) {
+	if guard == nil || before == nil {
+		return
+	}
+	guard.learnLinks(before.links)
+	guard.holding = slices.Concat(before.holding, before.held)
+	guard.heldBefore = heldRepairsOf(guard.holding)
+	guard.stillUnnamed = before.unnamedHolds()
+	switch {
+	case before.kept && before.checked.graph == guard.graph:
+		guard.standing = before.checked
+	case before.standing != nil && before.standing.graph == guard.graph:
+		guard.standing = before.standing
+	}
+}
+
+// checkOr is graph's type check: the guard's own when it checked this very program, that of the round before when it
+// did, or start's.
 func (guard *typeGuard) checkOr(graph *program.Graph, start func() *typeCheck) *typeCheck {
+	if guard != nil && guard.standing != nil && guard.standing.graph == graph {
+		return guard.standing.check
+	}
 	if guard != nil && guard.kept && guard.checked.graph == graph {
 		return guard.checked.check
 	}
@@ -511,7 +595,17 @@ func (guard *typeGuard) heldRepairs(
 			underEachName[link] = inFile
 		}
 	}
-	return heldByTypes(underEachName, proposed)
+	guard.held = heldByTypes(underEachName, proposed)
+	return guard.held
+}
+
+// stillHeld is why a round before held diagnostic's repair, the zero fixHeld when none did (standOn). The hold it
+// returns is taken, so the next finding over the same text takes the next.
+func (guard *typeGuard) stillHeld(diagnostic rule.Diagnostic) fixHeld {
+	if guard == nil {
+		return fixHeld{}
+	}
+	return fixHeldFor(guard.heldBefore, diagnostic)
 }
 
 // reportHeld prints what the fix phase held and nothing later will say, counts it in the summary, and returns how many
@@ -531,7 +625,7 @@ func (guard *typeGuard) reportHeld(
 		return 0
 	}
 	said, warnings := 0, 0
-	for _, unnamed := range guard.unnamed {
+	for _, unnamed := range guard.unnamedHolds() {
 		finding := unnamedHoldFinding(unnamed, lintConfiguration)
 		printFinding(guard.invocation, out, finding,
 			fmt.Sprintf("%s:1:1 - %s [fix/held]%s\n", finding.Path, finding.Message, fixHeldClause(finding.FixHeld)))

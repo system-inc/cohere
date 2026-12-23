@@ -426,6 +426,10 @@ func uncheckedMarkers(summary runSummary) []string {
 		markers = append(markers, "⚠ not written: "+counted(len(gaps.NotWritten),
 			"file reached through a link outside the root", "files reached through a link outside the root"))
 	}
+	if len(gaps.FixUnsettled) > 0 {
+		markers = append(markers, "⚠ fix unsettled: "+counted(len(gaps.FixUnsettled),
+			"file still changing", "files still changing"))
+	}
 	if len(gaps.ChangedDuringRun) > 0 {
 		markers = append(markers, "⚠ changed during the run: "+counted(len(gaps.ChangedDuringRun),
 			"file, its findings stale", "files, their findings stale"))

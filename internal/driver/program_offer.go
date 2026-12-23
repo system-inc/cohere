@@ -26,6 +26,12 @@ func (programs *programOffer) offer(graph *program.Graph) {
 	}
 }
 
+// withdraw takes the program back once the speculation is over, so nothing holds it through a run that lets go of it.
+func (programs *programOffer) withdraw() {
+	programs.program.Store(nil)
+	programs.graph.Store(nil)
+}
+
 // unchangedTreeOf is boundTreeOf's tree when the program's copy of the file is the file's bytes, by the stat it
 // was read under and a file that starts with no byte order mark (Graph.ReadUnchanged): the speculation then formats the
 // tree's own text and reads nothing (#q6dey77). Rereading every file to compare it with the tree was 51 MB on a cold
