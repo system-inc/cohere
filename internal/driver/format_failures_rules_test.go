@@ -95,8 +95,6 @@ func TestAFileThatDoesNotParseFailsTheRunOnce(test *testing.T) {
 		{name: "broken.css", text: ".whole {\n    color: red;\n}\n\n.broken {\n", said: ":5:1" + unparsed},
 		{name: "broken.yaml", text: "a: 1\nb: [1, 2\nc: 3\n", said: ":3:1" + unparsed},
 		{name: "broken.graphql", text: "type Broken {\n    field:\n}\n", said: ":3:1" + unparsed},
-		{name: "broken.md", text: "---\ntitle: Whole\ntags: [1, 2\nmore: 3\n---\n\nText.\n",
-			said: ":4:1" + unparsed},
 		// Outside the program, so the types phase never reads it.
 		{name: "Outside.ts", text: "export const value = ;\n", said: ":1:22" + unparsed},
 		// In the program, so the types phase reports it, and the formatter's refusal of the same file isn't said again.
@@ -124,6 +122,40 @@ func TestAFileThatDoesNotParseFailsTheRunOnce(test *testing.T) {
 			if code != 1 || strings.Count(output, `"kind":"finding"`) != 1 ||
 				!strings.Contains(output, `"verdict":"fail"`) {
 				test.Errorf("--json exited %d, want 1, one finding and a failing verdict:\n%s", code, output)
+			}
+		})
+	}
+}
+
+// Front matter that isn't YAML refuses nothing: the printer keeps it as written and formats the rest, as Prettier does.
+// People write such front matter every day, in the shapes below, and a rule, a line of prose and a rule read as front
+// matter though they are none, so a run that failed on these would be wrong of the last and unkind of the others.
+func TestFrontMatterThatIsNotYamlIsKeptAndItsFileFormatted(test *testing.T) {
+	test.Parallel()
+	for name, frontMatter := range map[string]string{
+		"fix.md": "---\ndescription: Fix an issue\nargument-hint: [issue-number] [priority]\n---\n",
+		"reviewer.md": "---\nname: reviewer\n" +
+			"description: Use this to review. Examples: <example>Context: a new file.</example>\n---\n",
+		"colon.md":  "---\ntitle: Part 2: The Return\n---\n",
+		"rule.md":   "---\nNote: the word \"quoted\": read it twice.\n---\n",
+		"theme.css": "---\ntitle: Part 2: The Return\n---\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			unformatted, formatted := "\nText.\n\n\n\nMore.\n", "\nText.\n\nMore.\n"
+			if filepath.Ext(name) == ".css" {
+				unformatted, formatted = ".a {color:red}\n", ".a {\n    color: red;\n}\n"
+			}
+			root := plantedFormatProject(test, map[string]string{name: frontMatter + unformatted})
+			for _, arguments := range [][]string{{}, {}, {"--no-fix", "--no-cache"}} {
+				if output, code := runCohereInProcess(test, root, arguments...); code != 0 {
+					test.Fatalf("%v exited %d, want 0:\n%s", arguments, code, output)
+				}
+			}
+			written := readForTest(test, filepath.Join(root, name))
+			if !strings.HasPrefix(written, frontMatter) || !strings.HasSuffix(written, formatted) {
+				test.Errorf("the file was written as %q, want its front matter kept and its body %q",
+					written, formatted)
 			}
 		})
 	}

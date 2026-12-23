@@ -92,7 +92,7 @@ func unparsedFile(formatter fileFormatter, fileName string, reason string) unche
 }
 
 // reportUnparsed says each file the run could not parse that the types phase didn't report, as a finding, returning how
-// many it added (#5cpafvg). Only the formatter reads a stylesheet, a YAML, Markdown or GraphQL file, or a JSON file
+// many it added (#5cpafvg). Only the formatter reads a stylesheet, a YAML or GraphQL file, or a JSON file
 // nothing imports, so without this a broken one ended green. typeErrorFiles are the files the types phase reported in,
 // none when it didn't run.
 //
