@@ -217,8 +217,7 @@ func (lanes *lanes) borrow() bool {
 		// One batch left is a slot's of the own token: a borrowed token would have nothing to take.
 		return false
 	}
-	borrowed := borrowTokens(lanes.run.directory, lanes.run.shape, lanes.run.held.number, lanes.run.what,
-		tokensLeftFree(lanes.run.commitGate, lanes.run.policy))
+	borrowed := borrowTokens(lanes.run.directory, lanes.run.shape, lanes.run.held.number, lanes.run.what)
 	if len(borrowed) == 0 {
 		return false
 	}
