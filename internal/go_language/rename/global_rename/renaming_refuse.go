@@ -147,7 +147,7 @@ func (renaming *renaming) refuseUpfront() {
 	}
 	renaming.refuseForeignInterfaces()
 	renaming.refuseEncoded()
-	renaming.refuseUnproven()
+	renaming.refuseUnproven(outside)
 }
 
 func (renaming *renaming) sortedCandidateKeys() []Key {
@@ -333,7 +333,7 @@ func (renaming *renaming) exportRefusal(candidate *candidate, outside *outsideFi
 		strings.HasSuffix(candidate.Position.Filename, "_test.go") {
 		return ""
 	}
-	if isInternal(path) {
+	if isInternal(candidate.goPackage) {
 		return ""
 	}
 	if _, pinned := renaming.options.PinnedLibraries[path]; pinned {
@@ -345,7 +345,19 @@ func (renaming *renaming) exportRefusal(candidate *candidate, outside *outsideFi
 	)
 }
 
-func isInternal(path string) bool {
+// isInternal is whether no other module can import goPackage: an internal element in its path keeps out all but what
+// shares the path before it, so one in the module's own path, example.com/internal/library, keeps out none of its
+// neighbors.
+func isInternal(goPackage *packages.Package) bool {
+	path := goPackage.PkgPath
+	if goPackage.Module != nil {
+		path = strings.TrimPrefix(path, goPackage.Module.Path)
+	}
+	return isInternalPath(path)
+}
+
+// isInternalPath is whether path holds an internal element.
+func isInternalPath(path string) bool {
 	for _, element := range strings.Split(path, "/") {
 		if element == "internal" {
 			return true

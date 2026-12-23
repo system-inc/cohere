@@ -79,7 +79,10 @@ func Collect() (single.SSAStats, SSAStats) { return single.CollectSSAStats(), SS
 	result := global_rename.Plan(
 		loaded,
 		proposals,
-		global_rename.Options{PinnedLibraries: map[string]string{"fixture/single": "read at a pin"}},
+		// reader hands the type on through Collect, so its own importers are asked about too.
+		global_rename.Options{PinnedLibraries: map[string]string{
+			"fixture/single": "read at a pin", "fixture/reader": "read at a pin",
+		}},
 	)
 	if len(result.Rejections) != 0 {
 		test.Fatalf("refused %v", result.Rejections)

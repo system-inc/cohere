@@ -564,9 +564,9 @@ var endToEndCases = []endToEndCase{
 	},
 	// The fix phase renames what the naming rules ask, at every reference: maxLen in two rounds to maximumLength,
 	// ParseURL across its package, both test packages and the command, and maxRows in report.go, a file the long-line
-	// wrap writes first, whose one changedFiles entry carries both rules, and cfg under its //go:embed directive,
-	// which comes out as written, beside a //go:linkname whose name the rule never flags. It leaves FetchURL and
-	// modeID, a method and a type in a tree that uses templates, which can name either, and msg, a type switch's
+	// wrap writes first, whose one changedFiles entry carries both rules, and cfg and modeID under their //go:embed
+	// and //go:generate directives, which come out as written, beside a //go:linkname whose name the rule never flags.
+	// It leaves FetchURL, a method in a tree that uses templates, which can call one by name, and msg, a type switch's
 	// symbol, which no object declares, refused once though three rounds read its finding, and OwnerID, which json
 	// reads by name with no tag, UserID, which reflect reads with FieldByName, TitleHTML, which a template calls as
 	// .TitleHTML, LinkURL and PageID, which a template parsed from an embedded page.html calls and reads, RunHTTP,

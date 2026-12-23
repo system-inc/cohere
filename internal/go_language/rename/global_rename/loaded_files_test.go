@@ -1625,7 +1625,7 @@ func FieldTypeNames() []string {
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
 		target{PackageSuffix: "internal/a", Name: "ruleValue", Kind: KindType, NewName: "ruleSetting"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 1)
 	if result.Accepted[0].OldName != "rawConfig" {
 		test.Fatalf("accepted %+v, want the holder", result.Accepted)
