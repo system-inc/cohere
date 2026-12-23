@@ -15,8 +15,9 @@ type goMemory struct {
 // by side under it, as `memory limit 5.4 GiB, half of the 11.5 GB available: 3 builds at once`, so nobody wonders why a
 // run collected when it did, or why its builds ran as wide as they did (#jrr6a5x). The limit is in GiB, as Go's
 // runtime takes it, and the memory available in GB to a tenth, as the driver's policy read it, so the half reads
-// at a glance even on a machine with 11.5 GB.
-func (memory goMemory) line(buildsAtOnce int) string {
+// at a glance even on a machine with 11.5 GB. With raisedTo over 0 it says the limit the run ended under, once it kept
+// more than half of this one.
+func (memory goMemory) line(buildsAtOnce int, raisedTo uint64) string {
 	limit := fmt.Sprintf("%.1f GiB", float64(max(memory.LimitBytes, 0))/(1<<30))
 	var said string
 	switch memory.Source {
@@ -40,6 +41,9 @@ func (memory goMemory) line(buildsAtOnce int) string {
 	}
 	if buildsAtOnce > 0 {
 		said += ": " + counted(buildsAtOnce, "build at once", "builds at once")
+	}
+	if raisedTo > 0 {
+		said += fmt.Sprintf("; raised to %.1f GiB, since the run kept more than half of it", float64(raisedTo)/(1<<30))
 	}
 	return said
 }

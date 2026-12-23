@@ -665,19 +665,22 @@ go.work use reached through a symbolic link, where the census once walked nothin
 child notes why and writes `complete` false, and a driver refuses a summary that calls it complete. A run whose
 census holds every file its load reached never writes it.
 
-cohere-go's types record also carries `memory`, additive within contract 3: the memory limit its process
-held its heap under and where it came from, as
+cohere-go's types record also carries `memory`, additive within contract 3: the memory limit its process held its
+heap under and where it came from, as
 `{"limitBytes":5750000000,"source":"Available","availableBytes":11500000000}`. The limit is half the memory
-available when the run started, the ceiling the driver's policy set, held from the first allocation and never
-raised (#jrr6a5x). `source` is `Available` then; `Environment` when the user's `GOGC` or
+available when the run started, the ceiling the driver's policy set, held from the first allocation (#jrr6a5x). A
+run that keeps more than half of it is handed to Go's own collector under a limit of four fifths of what was
+available, unless it keeps more than that too, and the lint record says so as `"memoryLimitRaisedTo":9200000000`,
+absent when the limit was never raised (#hescjc6); the driver then ends its line with `; raised to 8.6 GiB, since
+the run kept more than half of it`. `source` is `Available` then; `Environment` when the user's `GOGC` or
 `GOMEMLIMIT` decided, with `environment` naming them and `limitBytes` the limit they left, `0` for none; or
 `Unreadable` when available memory could not be read, and the child set 8 GiB as a bound alone. The driver prints
-it in the account `--verbose` prints, once the lint record says how many builds ran at once under it, as
-`memory limit 5.4 GiB, half of the 11.5 GB available: 3 builds at once`. When one cohere run checks several
-projects, the Go and TypeScript project children it runs at once share its half, and `"sharedBy":4` says how many,
-so the limit is that half divided by it, said as `half of the 73.3 GB available shared by 4 projects at once`; it is
-absent for a Go project alone or beside only Swift and format projects, whose children hold no share.
-It is left out of a run the child was not started for as a process of its own.
+it in the account `--verbose` prints, once the lint record says how many builds ran at once under it, as `memory
+limit 5.4 GiB, half of the 11.5 GB available: 3 builds at once`. When one cohere run checks several projects, the
+Go and TypeScript project children it runs at once share its half, and `"sharedBy":4` says how many, so the limit
+is that half divided by it, said as `half of the 73.3 GB available shared by 4 projects at once`; it is absent for
+a Go project alone or beside only Swift and format projects, whose children hold no share. It is left out of a run
+the child was not started for as a process of its own.
 
 cohere-go's types record also carries `headersUnshared`, additive within contract 3 (#tb538na), only when its
 listings did not share each Go file's header. Every build of a run lists its packages in process through go/build's

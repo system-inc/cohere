@@ -220,6 +220,9 @@ type contractLintRecord struct {
 	// BuildsAtOnce is how many of those builds beside the host's cohere-go ran side by side, additive within
 	// contract 3 (#b2t9xmf): a record of how the run ran, which changes nothing it found. Sent only with Builds.
 	BuildsAtOnce int `json:"buildsAtOnce"`
+	// MemoryLimitRaisedTo is the limit cohere-go ended under once it outgrew the one in its types record, additive
+	// within contract 3, absent when it never did (#hescjc6).
+	MemoryLimitRaisedTo uint64 `json:"memoryLimitRaisedTo"`
 	// BuildsWidthLiveBytes is the host's live heap BuildsAtOnce was decided from, additive within contract 3, absent
 	// when the decision needed none (#qwb6ns8).
 	BuildsWidthLiveBytes uint64 `json:"buildsWidthLiveBytes"`
@@ -1134,7 +1137,7 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	}
 	run.invocation.summary.Builds = record.Builds
 	run.invocation.summary.BuildsAtOnce = record.BuildsAtOnce
-	run.sayGoMemory(record.BuildsAtOnce)
+	run.sayGoMemory(record.BuildsAtOnce, record.MemoryLimitRaisedTo)
 	run.invocation.summary.BuildsWidthLiveBytes = record.BuildsWidthLiveBytes
 	run.invocation.summary.BuildsWidthFromHostLive = record.BuildsWidthFromHostLive
 	for _, build := range record.Builds {
@@ -1565,14 +1568,16 @@ func (run *contractRun) acceptTimeline(record *contract.TimelineRecord) error {
 }
 
 // sayGoMemory prints, once, the limit a Go run's child held its heap under and why, with buildsAtOnce, how many
-// builds beside the host's ran side by side under it, 0 for a run of one build or one whose lint never ran (#jrr6a5x).
+// builds beside the host's ran side by side under it, 0 for a run of one build or one whose lint never ran (#jrr6a5x),
+// and raisedTo, the limit it ended under once it outgrew that one, 0 when it never did.
 // It is the invocation's, as the types line is, since a replay started no child. The lint record says the width, so
 // the line waits for it, and the summary says it for a run that wrote none.
-func (run *contractRun) sayGoMemory(buildsAtOnce int) {
+func (run *contractRun) sayGoMemory(buildsAtOnce int, raisedTo uint64) {
 	if run.goMemory == nil {
 		return
 	}
-	printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  %s\n", run.goMemory.line(buildsAtOnce))
+	printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  %s\n",
+		run.goMemory.line(buildsAtOnce, raisedTo))
 	run.goMemory = nil
 	streams.Show(run.out)
 }
@@ -1602,7 +1607,7 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	if run.duplicatesRequested && !run.duplicatesWritten {
 		return fmt.Errorf("a summary with no duplicates record, which --duplicates asked for")
 	}
-	run.sayGoMemory(0)
+	run.sayGoMemory(0, 0)
 	if *record.Findings != run.findings {
 		return fmt.Errorf(
 			"the summary counts %d findings and %d finding records arrived",

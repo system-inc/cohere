@@ -137,9 +137,9 @@ func TestDecideMemory(test *testing.T) {
 const runtimeDebugPath = "runtime/debug"
 
 // The limit is set once, in Main, before the run starts, and nothing in cohere-go sets it after: the limit is the
-// ceiling the driver's policy set, half the memory available, and a raise past it is never allowed (#jrr6a5x).
-// decideMemory, which Main hands debug.SetMemoryLimit, sets one only where the policy set none (TestDecideMemory).
-// Read from the package's source, not its tests.
+// ceiling the driver's policy set, half the memory available, which only that policy raises, for a run that outgrew it
+// (#hescjc6). decideMemory, which Main hands debug.SetMemoryLimit, sets one only where the policy set none
+// (TestDecideMemory). Read from the package's source, not its tests.
 func TestOnlyMainSetsTheMemoryLimit(test *testing.T) {
 	test.Parallel()
 	files, globError := filepath.Glob("*.go")
@@ -183,5 +183,35 @@ func TestOnlyMainSetsTheMemoryLimit(test *testing.T) {
 	}
 	if named != 1 {
 		test.Errorf("debug.SetMemoryLimit is named %d times in the package, want once, in Main", named)
+	}
+}
+
+// TestTheLintRecordSaysOnlyARaiseOfThePolicysLimit: the limit is reported as raised only when it stands above the one
+// the run was decided under, and only where the driver's policy set that one, since a limit from the environment or a
+// bound for unread memory is never the policy's to raise.
+func TestTheLintRecordSaysOnlyARaiseOfThePolicysLimit(test *testing.T) {
+	test.Parallel()
+	available := &contract.Memory{LimitBytes: 8e9, Source: contract.MemorySourceAvailable}
+	environment := &contract.Memory{LimitBytes: 8e9, Source: contract.MemorySourceEnvironment}
+	unreadable := &contract.Memory{LimitBytes: 8e9, Source: contract.MemorySourceUnreadable}
+	for _, each := range []struct {
+		name    string
+		memory  *contract.Memory
+		current uint64
+		want    uint64
+	}{
+		{"a run that never outgrew it", available, 8e9, 0},
+		{"a run that did", available, 14e9, 14e9},
+		{"a limit the runtime can't say", available, 0, 0},
+		{"the environment's limit", environment, 14e9, 0},
+		{"the bound for unread memory", unreadable, 14e9, 0},
+		{"a run in a test's process", nil, 14e9, 0},
+	} {
+		if got := raisedMemoryLimit(each.memory, each.current); got != each.want {
+			test.Errorf("%s: raised to %d, want %d", each.name, got, each.want)
+		}
+	}
+	if currentMemoryLimit() == 0 {
+		test.Error("the runtime reports no memory limit under the name asked for, so a raise would never be said")
 	}
 }

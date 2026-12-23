@@ -43,6 +43,11 @@ type LintRecord struct {
 	// as the withheld counts are. It changes no finding and no count above.
 	Cache LintCache `json:"cache"`
 
+	// MemoryLimitRaisedTo is additive within contract 3, and cohere-go's alone: the limit, in bytes, a run ended its
+	// lint under once it kept more than half of the types record's memory limit and was handed to Go's own collector
+	// (#hescjc6). Absent when the limit was never raised.
+	MemoryLimitRaisedTo uint64 `json:"memoryLimitRaisedTo,omitempty"`
+
 	// Builds is additive within contract 3: every build a run checked when it checked more than one, the host's first
 	// (#72n9mq0). It is absent for a run of one build, so such a run writes the record it always has.
 	Builds []BuildRecord `json:"builds,omitempty"`

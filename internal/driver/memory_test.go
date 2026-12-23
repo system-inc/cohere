@@ -2,11 +2,16 @@ package driver
 
 import (
 	"errors"
+	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMemoryPolicyTurnsCollectionOffUnderHalfOfWhatIsAvailable(test *testing.T) {
@@ -280,5 +285,143 @@ func TestAStdinBatchTurnsTheCollectorOnWhereThePolicyWasApplied(test *testing.T)
 	}
 	if !memoryCollecting.Load() {
 		test.Errorf("the batch turned the collector on and did not say so")
+	}
+}
+
+// TestARunIsGosToCollectBetweenHalfItsCeilingAndTheStop pins when a ceiling is lifted and to what. Go's default
+// collects once a heap has doubled, so at half the ceiling the two collect at the same size, and a run lifted any
+// sooner would collect more often than it does under its ceiling. Past the stop neither has room, and the ceiling peaks
+// lower.
+func TestARunIsGosToCollectBetweenHalfItsCeilingAndTheStop(test *testing.T) {
+	test.Parallel()
+	alone := memoryPolicy{available: 16e9, share: 1, ceiling: 8e9}
+	for live, want := range map[uint64]bool{
+		0: false, 1e9: false, 4e9: false, 4e9 + 1: true, 8e9: true, 12.8e9: true, 12.8e9 + 1: false, 15e9: false,
+	} {
+		if got := alone.outgrown(live); got != want {
+			test.Errorf("a run keeping %d bytes under a ceiling of 8 GB is Go's: %v, want %v", live, got, want)
+		}
+	}
+	if got := alone.stop(); got != 12.8e9 {
+		test.Errorf("a run alone stops at %d, want four fifths of the 16 GB available", got)
+	}
+	shared := memoryPolicy{available: 16e9, share: 4, ceiling: 2e9}
+	if got := shared.stop(); got != 3.2e9 {
+		test.Errorf("one of four projects stops at %d, want a quarter of four fifths of 16 GB", got)
+	}
+}
+
+// memoryPolicyChildVariable has this test binary be the process TestRealCollectionsMoveARunBetweenTheTwo starts.
+const memoryPolicyChildVariable = "COHERE_TEST_MEMORY_POLICY_CHILD"
+
+// TestRealCollectionsMoveARunBetweenTheTwo applies a policy to a process and has the runtime collect while the process
+// keeps less than half its ceiling, then more, then more than the stop, then less than that again, and reads what each
+// collection left it under. The process is a child, since a policy goes on choosing for as long as its process lives.
+func TestRealCollectionsMoveARunBetweenTheTwo(test *testing.T) {
+	test.Parallel()
+	if os.Getenv(memoryPolicyChildVariable) == "" {
+		child := exec.Command(testExecutable(), "-test.run=^TestRealCollectionsMoveARunBetweenTheTwo$", "-test.v")
+		child.Env = append(os.Environ(), memoryPolicyChildVariable+"=1")
+		output, childError := child.CombinedOutput()
+		if childError != nil ||
+			!strings.Contains(string(output), "--- PASS: TestRealCollectionsMoveARunBetweenTheTwo") {
+			test.Fatalf("the child didn't pass (%v):\n%s", childError, output)
+		}
+		return
+	}
+	policy := memoryPolicy{available: 1 << 30, share: 1, ceiling: 512 << 20}
+	policy.apply()
+	for _, each := range []struct {
+		name    string
+		keeps   uint64
+		limit   uint64
+		percent int
+	}{
+		{"under half its ceiling", 1 << 20, policy.ceiling, -1},
+		{"over half its ceiling", policy.ceiling/2 + 1<<20, policy.stop(), liftedCollectorPercent},
+		{"over the stop", policy.stop() + 1<<20, policy.ceiling, -1},
+		{"under the stop again", policy.ceiling/2 + 1<<20, policy.stop(), liftedCollectorPercent},
+	} {
+		kept := make([]byte, each.keeps)
+		var limit int64
+		var percent int
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+			runtime.GC()
+			// The choice is made beside this goroutine, and one that is wrong needs a moment to show.
+			time.Sleep(20 * time.Millisecond)
+			limit, percent = debug.SetMemoryLimit(-1), collectorPercent()
+			if limit == int64(each.limit) && percent == each.percent {
+				break
+			}
+		}
+		if limit != int64(each.limit) || percent != each.percent {
+			test.Fatalf("a run keeping %s (%d bytes) is under a limit of %d at %d%%, want %d at %d%%", each.name,
+				liveHeapBytes(), limit, percent, each.limit, each.percent)
+		}
+		if lifted := each.percent != -1; memoryCeilingLifted.Load() != lifted {
+			test.Errorf("a run keeping %s says its ceiling is lifted: %v", each.name, !lifted)
+		}
+		runtime.KeepAlive(kept)
+	}
+}
+
+// collectorPercent is the process's collector percent, -1 with the collector off, read without setting it.
+func collectorPercent() int {
+	samples := []metrics.Sample{{Name: "/gc/gogc:percent"}}
+	metrics.Read(samples)
+	if percent := samples[0].Value.Uint64(); percent <= math.MaxInt32 {
+		return int(percent)
+	}
+	return -1
+}
+
+// TestTheReportSaysACeilingWasLifted holds the report's line to what the process ended under, alone, shared and in a
+// batch, whose own percent stands.
+func TestTheReportSaysACeilingWasLifted(test *testing.T) {
+	test.Parallel()
+	const why = ", since the run kept more than half of its first ceiling, "
+	for _, each := range []struct {
+		policy memoryPolicy
+		want   string
+	}{
+		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: true},
+			"memory: collector at 100%, ceiling 29 GB (four fifths of 36 GB available)" + why + "18 GB"},
+		{memoryPolicy{available: 64e9, share: 2, ceiling: 16e9, lifted: true},
+			"memory: collector at 100%, ceiling 26 GB (four fifths of 64 GB available, shared by 2 projects at once)" +
+				why + "16 GB"},
+		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: true, collecting: true},
+			"memory: collector at 200%, ceiling 29 GB (four fifths of 36 GB available)" + why + "18 GB"},
+	} {
+		if got := each.policy.line(); got != each.want {
+			test.Errorf("line %q, want %q", got, each.want)
+		}
+	}
+}
+
+// TestALiftedBatchKeepsItsOwnCollectorPercent: a `--stdin-files` batch chose its percent as it started, so lifting its
+// ceiling and putting it back move the limit and leave the percent alone.
+//
+// Not parallel: it sets the process's collector and memory limit and the two flags the report reads. Its cleanup puts
+// back all four.
+func TestALiftedBatchKeepsItsOwnCollectorPercent(test *testing.T) {
+	percent, limit := debug.SetGCPercent(batchCollectorPercent), debug.SetMemoryLimit(-1)
+	test.Cleanup(func() {
+		debug.SetMemoryLimit(limit)
+		debug.SetGCPercent(percent)
+		memoryCollecting.Store(false)
+		memoryCeilingLifted.Store(false)
+	})
+	memoryCollecting.Store(true)
+	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
+
+	for _, each := range []struct{ live, limit uint64 }{{20e9, policy.stop()}, {60e9, policy.ceiling}} {
+		policy.choose(each.live)
+		if got := debug.SetMemoryLimit(-1); got != int64(each.limit) {
+			test.Errorf("a batch keeping %d bytes has a limit of %d, want %d", each.live, got, each.limit)
+		}
+		if got := collectorPercent(); got != batchCollectorPercent {
+			test.Errorf("a batch keeping %d bytes collects at %d%%, want its own %d%%", each.live, got,
+				batchCollectorPercent)
+		}
 	}
 }

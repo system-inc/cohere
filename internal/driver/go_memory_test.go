@@ -11,6 +11,7 @@ func TestGoMemoryLine(test *testing.T) {
 		name         string
 		record       string
 		buildsAtOnce int
+		raisedTo     uint64
 		want         string
 	}{
 		{
@@ -49,6 +50,14 @@ func TestGoMemoryLine(test *testing.T) {
 			want:   "memory limit none, since the environment sets cohere-go's collector (GOGC=100)",
 		},
 		{
+			name:         "a run that outgrew its limit",
+			record:       `{"limitBytes":5798205849,"source":"Available","availableBytes":11596411699}`,
+			buildsAtOnce: 3,
+			raisedTo:     9277129359,
+			want: "memory limit 5.4 GiB, half of the 11.6 GB available: 3 builds at once; raised to 8.6 GiB, since " +
+				"the run kept more than half of it",
+		},
+		{
 			name:   "available memory unreadable",
 			record: `{"limitBytes":8589934592,"source":"Unreadable","availableBytes":0}`,
 			want: "memory limit 8.0 GiB as a bound alone, with the collector at Go's default, since available " +
@@ -67,7 +76,7 @@ func TestGoMemoryLine(test *testing.T) {
 			if decodeError := json.Unmarshal([]byte(described.record), &memory); decodeError != nil {
 				test.Fatalf("decoding %s: %v", described.record, decodeError)
 			}
-			if got := memory.line(described.buildsAtOnce); got != described.want {
+			if got := memory.line(described.buildsAtOnce, described.raisedTo); got != described.want {
 				test.Errorf("line(%d) = %q, want %q", described.buildsAtOnce, got, described.want)
 			}
 		})
