@@ -333,9 +333,10 @@ public struct Pipeline {
          Every ending of a run that described the project: what its verdict was read from, then the summary, so the
          driver can replay the verdict while nothing named has moved (`RunInputs`). Taken as the run ends, so a
          package a build first linked is named, and the driver refuses the record when anything named moved
-         after the run began.
+         after the run began. Nil when the packages an Xcode build read are not all known: a record that left one out
+         would replay over an edit to it, and with none the driver replays nothing.
          */
-        func inputsRecord() -> InputsRecord {
+        func inputsRecord() -> InputsRecord? {
             var linkedPackageRoots: [URL] = []
             var pins: [URL] = []
             if let xcodeProject {
@@ -348,7 +349,13 @@ public struct Pipeline {
                     toolchain: toolchain,
                     runner: runner,
                 )
-                linkedPackageRoots = phase.inputRoots
+                do {
+                    linkedPackageRoots = try phase.inputRoots
+                }
+                catch {
+                    /* The types record says why, on every run that builds. */
+                    return nil
+                }
                 pins = RunInputs.pinsRead(by: phase)
             }
             return RunInputs.record(
@@ -365,7 +372,9 @@ public struct Pipeline {
         /* The inputs record taken while the types phase's in-process check ran, kept only when that check answered. */
         var preparedInputs: InputsRecord?
         func finish(complete: Bool) throws -> Int32 {
-            try writer.write(preparedInputs ?? inputsRecord())
+            if let inputs = preparedInputs ?? inputsRecord() {
+                try writer.write(inputs)
+            }
             return try writer.finish(complete: complete)
         }
 

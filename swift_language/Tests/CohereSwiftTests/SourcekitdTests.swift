@@ -52,6 +52,23 @@ struct SourcekitdTests {
     }
 
     /*
+     An answer with no diagnostics key is a failure that names the question, never a clean file, whose answer holds the
+     key with nothing in it. Red with the key optional: the first reads as no diagnostics.
+     */
+    @Test func anAnswerWithoutItsDiagnosticsIsAFailure() throws {
+        let kind = "source.request.diagnostics"
+        let failure = #expect(throws: Sourcekitd.Failure.self) {
+            let _: Sourcekitd.DiagnosticsResponse = try Sourcekitd.read(Data("{}".utf8), answering: kind)
+        }
+        #expect(failure?.description.contains("sourcekitd's answer to \(kind) could not be read") == true)
+        let clean: Sourcekitd.DiagnosticsResponse = try Sourcekitd.read(
+            Data(#"{"key.diagnostics": []}"#.utf8),
+            answering: kind,
+        )
+        #expect(clean.diagnostics.isEmpty)
+    }
+
+    /*
      Tasks that block every thread Swift shares among tasks, as many as the machine has cores, until they are let go,
      and one more that only says it ran. While that one has not, no shared thread is free: these tasks hold each one, or
      another test does and these are ahead of it in line. So the pool is known to be full whoever filled it.

@@ -304,11 +304,11 @@ public struct XcodeBuildSettings: Equatable, Sendable {
         let invocations = asked.flatMap { build in
             (configurationsByTarget[build.target] ?? []).map { (build, $0) }
         }
-        let snapshot =
-            phase.toolchain.hasPrefix("unknown")
-            ? nil
-            : BuildInputSnapshot.take(
-                roots: phase.inputRoots,
+        /* With the packages a build reads not all known, there is nothing to key an answer by, so Xcode is asked. */
+        let inputRoots = phase.toolchain.hasPrefix("unknown") ? nil : try? phase.inputRoots
+        let snapshot = inputRoots.map { roots in
+            BuildInputSnapshot.take(
+                roots: roots,
                 resolved: phase.resolvedInBuild,
                 toolchain: phase.toolchain,
                 arguments: invocations.flatMap {
@@ -316,6 +316,7 @@ public struct XcodeBuildSettings: Equatable, Sendable {
                 },
                 contents: [phase.project.bundle.appendingPathComponent("project.pbxproj")],
             )
+        }
         if let snapshot,
             let data = try? Data(contentsOf: storeFile(scratchPath: phase.scratchPath)),
             let stored = try? JSONDecoder().decode(Stored.self, from: data),

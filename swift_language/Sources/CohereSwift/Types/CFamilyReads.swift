@@ -37,7 +37,7 @@ struct CFamilyReads: Equatable {
 
     /* Whether a target is one the scan reads: C, C++ and Objective-C, and a system library's module map. */
     static func scans(_ target: PackageModel.Target) -> Bool {
-        ["ClangTarget", "SystemLibraryTarget"].contains(target.moduleType)
+        target.moduleType.map(["ClangTarget", "SystemLibraryTarget"].contains) ?? false
     }
 
     init(target: PackageModel.Target) {

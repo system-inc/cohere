@@ -592,8 +592,56 @@ struct XcodeTypesPhaseTests {
                 atomically: true,
                 encoding: .utf8,
             )
-            #expect(XcodeTypesPhase.localPackages(stateIn: folder).map(\.path) == ["/work/Libraries/NumberText"])
-            #expect(XcodeTypesPhase.localPackages(stateIn: folder.appendingPathComponent("absent")).isEmpty)
+            #expect(try XcodeTypesPhase.localPackages(stateIn: folder).map(\.path) == ["/work/Libraries/NumberText"])
+            #expect(try XcodeTypesPhase.localPackages(stateIn: folder.appendingPathComponent("absent")).isEmpty)
+        }
+    }
+
+    /*
+     Package state that is there and is not the shape this reads, or names a package of a kind not known here, is an
+     error naming the file, never no packages. A phase over it keeps no snapshot of its build, so the next run builds
+     again, says why in its words, and leaves the settings Xcode gave unkept; over a state it can read it keeps both
+     and says nothing. No target here is built, so no xcodebuild runs. Red with any of it read as no packages: the
+     snapshot is stored, and the next run reads its records over an edit to a package nobody named.
+     */
+    @Test(arguments: [
+        "not a property list or JSON", "{}", #"{"object":{"dependencies":[{"package":"NumberText"}]}}"#,
+        #"{"object":{"dependencies":[{"packageRef":{"kind":"onDisk","location":"/work/NumberText"}}]}}"#,
+    ])
+    func packageStateItCannotReadKeepsNoAnswer(state: String) throws {
+        try Self.withFolder { folder in
+            let phase = Self.phase([], in: folder)
+            let file = phase.clonedPackages.appendingPathComponent("workspace-state.json")
+            let settings = XcodeBuildSettings.storeFile(scratchPath: phase.scratchPath)
+            func answered() throws -> String {
+                _ = XcodeBuildSettings.read(
+                    phase: phase,
+                    definition: phase.project.definition,
+                    targetLines: [:],
+                    specification: nil,
+                )
+                return try phase.run().record.build
+            }
+            try Self.write(#"{"object":{"dependencies":[]},"version":7}"#, to: file)
+            #expect(!(try answered().contains("workspace-state.json")))
+            #expect(
+                BuildInputSnapshot.stored(scratchPath: phase.derivedData) != nil,
+                "the premise: a snapshot is kept",
+            )
+            #expect(FileManager.default.fileExists(atPath: settings.path), "the premise: the settings are kept")
+
+            try FileManager.default.removeItem(at: settings)
+            try Self.write(state, to: file)
+            #expect(throws: XcodeTypesPhase.UnreadPackageState.self) {
+                try XcodeTypesPhase.localPackages(stateIn: phase.clonedPackages)
+            }
+            let words = try answered()
+            #expect(
+                words.contains("\(file.path), which names the packages the last build read, could not be read"),
+                "\(words)",
+            )
+            #expect(BuildInputSnapshot.stored(scratchPath: phase.derivedData) == nil)
+            #expect(!FileManager.default.fileExists(atPath: settings.path))
         }
     }
 

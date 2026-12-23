@@ -113,7 +113,7 @@ struct RunInputsTests {
             var model = try PackageModel(
                 root: root,
                 describeJson: Data(
-                    #"{"name":"App","targets":[{"name":"App","type":"library","path":"Sources/App","sources":["App.swift","Second.swift"],"resources":[\#(resourceEntries)]}\#(extraTargets)],"dependencies":[{"identity":"shared","type":"fileSystem","path":"\#(shared.path)"}]}"#
+                    #"{"name":"App","targets":[{"name":"App","type":"library","module_type":"SwiftTarget","path":"Sources/App","sources":["App.swift","Second.swift"],"resources":[\#(resourceEntries)]}\#(extraTargets)],"dependencies":[{"identity":"shared","type":"fileSystem","path":"\#(shared.path)"}]}"#
                         .utf8
                 ),
                 dumpPackageJson: Data(
@@ -124,7 +124,7 @@ struct RunInputsTests {
             let sharedModel = try PackageModel(
                 root: shared,
                 describeJson: Data(
-                    #"{"name":"Shared","targets":[{"name":"Shared","type":"library","path":"Sources/Shared","sources":["Shared.swift"]}]}"#
+                    #"{"name":"Shared","targets":[{"name":"Shared","type":"library","module_type":"SwiftTarget","path":"Sources/Shared","sources":["Shared.swift"]}]}"#
                         .utf8
                 ),
                 dumpPackageJson: Data(dump.utf8),
@@ -559,7 +559,7 @@ struct RunInputsTests {
         let package = try PackageModel(
             root: project.root,
             describeJson: Data(
-                #"{"name":"App","targets":[{"name":"App","type":"library","path":"Sources/App","sources":["App.swift","Second.swift"]}],"dependencies":[{"identity":"mlx-swift","type":"sourceControl"}]}"#
+                #"{"name":"App","targets":[{"name":"App","type":"library","module_type":"SwiftTarget","path":"Sources/App","sources":["App.swift","Second.swift"]}],"dependencies":[{"identity":"mlx-swift","type":"sourceControl"}]}"#
                     .utf8
             ),
             dumpPackageJson: Data(
@@ -718,6 +718,41 @@ struct RunInputsTests {
                 "App keeps the whole walk of its folder: target CLib: \(scanned) reads \"../../gone/config.h\", which nothing here can place"
             ]
         )
+    }
+
+    /*
+     A target whose kind the description does not give, or gives as one not known here, may be a C one, so the package
+     keeps the whole walk and says why, and an edit to a header its source includes from a sibling folder moves the
+     record. Red with such a target taken for Swift, which is never scanned: the header is not named.
+     */
+    @Test func aTargetOfNoKnownKindKeepsTheWholeWalk() throws {
+        let project = try Project()
+        defer { TemporaryFolder.remove(project.base) }
+        try Project.write(
+            [
+                "Sources/CLib/shim.c": "#include \"../../shared/config.h\"\nint shim(void) { return CONFIG; }\n",
+                "shared/config.h": "#define CONFIG 1\n",
+            ],
+            under: project.root,
+        )
+        let header = project.root.appendingPathComponent("shared/config.h")
+        for (kind, said) in [("", "SwiftPM names none"), (#""module_type":"ClangModule","#, "ClangModule")] {
+            let target =
+                #",{"name":"CLib","type":"library",\#(kind)"path":"Sources/CLib","sources":["shim.c"]}"#
+            let package = try project.package(extraTargets: target)
+            #expect(
+                BuildInputRoots(package: package).wholeWalks == [
+                    "App keeps the whole walk of its folder: target CLib is of a kind not known here (\(said)), so what it may read outside its folder is not known"
+                ]
+            )
+            #expect(
+                try Self.moved(in: project, of: package) {
+                    try Self.rewrite(header, "#define CONFIG 22 /* \(said) */\n")
+                }
+                .holds(header)
+            )
+        }
+        #expect(BuildInputRoots(package: try project.package(extraTargets: Self.cTarget)).wholeWalks.isEmpty)
     }
 
     /* A path dependency no description here reads, outside the package, keeps its whole walk, as before, and says why. */
@@ -886,6 +921,34 @@ struct RunInputsTests {
         let files = try #require(run.of("inputs").first?["files"] as? [String])
         #expect(files.contains { $0.hasSuffix("/Sources/Control/Control.swift") })
         #expect(files.contains { $0.hasSuffix("/Package.swift") })
+    }
+
+    /*
+     A run at an Xcode root whose package state cannot be read writes no inputs record, since a package that build linked
+     would go unnamed and an edit to it would replay the verdict; the driver records nothing without one. With the state
+     readable the same run writes it. Red with the unreadable state read as no packages: the record is written.
+     */
+    @Test func anXcodeRunThatCannotSayWhatItReadWritesNoInputs() async throws {
+        let folder = TemporaryFolder.base.appendingPathComponent(
+            "cohere-swift-package-state-\(UUID().uuidString)",
+            isDirectory: true,
+        )
+        .resolvingSymlinksInPath()
+        defer { TemporaryFolder.remove(folder) }
+        try Project.write(
+            [
+                "Plain.xcodeproj/project.pbxproj": XcodeProjectFileTests.plainProject,
+                "Sources/App/Main.swift": "", "Sources/App/Nested/Model.swift": "",
+            ],
+            under: folder,
+        )
+        let state = Pipeline.scratchPath(for: folder).appendingPathComponent("xcode-packages/workspace-state.json")
+        for (text, written) in [(#"{"object":{"dependencies":[]},"version":7}"#, 1), ("{}", 0)] {
+            try XcodeTypesPhaseTests.write(text, to: state)
+            let run = try await XcodeProjectPipelineTests.run(root: folder, arguments: ["--no-fix", "--format-only"])
+            #expect(run.of("inputs").count == written, "\(text)")
+            #expect(run.of("summary").count == 1)
+        }
     }
 
     /*

@@ -221,6 +221,51 @@ struct CheckProofTests {
         #expect(damaged.typesBuild.contains("clang -fsyntax-only checked 1 C-family files"), "\(damaged.typesBuild)")
     }
 
+    /*
+     A C file of the package's description the build server never lists is named without a record, with why, and the
+     check is not one a later run may read instead of checking. The same package without it checks every file and is
+     kept. Its extra file is only in the description handed over, as one the server passed over would be. Red with the
+     server's list taken for the whole of the package's: nothing is named, and the check is kept.
+     */
+    @Test func aCFileTheServerGivesNoArgumentsForIsNamed() throws {
+        let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
+        let runner = ProcessRunner()
+        let toolchain = ProgramVersion.toolchain(runner: runner)
+        func checked(_ package: PackageModel, scratch: URL) throws -> TypesPhase.Result {
+            try TypesPhase(
+                package: package,
+                files: try FileSet.build(package: package).targetFiles,
+                scratchPath: scratch,
+                resolutionAllowed: false,
+                toolchain: toolchain,
+                runner: runner,
+            )
+            .run()
+        }
+        let first = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(first) }
+        var package = try PackageModel.load(root: root, scratchPath: first, runner: runner, toolchain: toolchain)
+        let whole = try checked(package, scratch: first)
+        #expect(whole.record.filesWithoutRecord.isEmpty, "\(whole.record)")
+        #expect(BuildInputSnapshot.stored(scratchPath: first) != nil, "the premise: a whole check is kept")
+
+        let index = try #require(package.targets.firstIndex { $0.name == "CCore" })
+        #expect(package.targets[index].cFamilySources.map(\.lastPathComponent) == ["answer.c"])
+        let passedOver = root.appendingPathComponent("Sources/CCore/passed_over.m")
+        package.targets[index].cFamilySources.append(passedOver)
+        let second = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(second) }
+        let partial = try checked(package, scratch: second)
+        #expect(partial.record.filesWithoutRecord == [passedOver.path])
+        #expect(partial.record.files == whole.record.files + 1)
+        #expect(
+            partial.record.build.contains("the build server gave no arguments to check 1 C-family file with"),
+            "\(partial.record.build)",
+        )
+        #expect(BuildInputSnapshot.stored(scratchPath: second) == nil)
+    }
+
     /* When prepare last wrote a module's interface into `Products`, the newest of its files' times there. */
     static func prepared(_ module: String, root: URL) -> Date? {
         let folder = Pipeline.scratchPath(for: root).appendingPathComponent(

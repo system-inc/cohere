@@ -18,6 +18,8 @@ import Foundation
  folder, and `wholeWalks` says which and why, which the run prints in one line:
  - a target applying a build tool or prebuild plugin, which runs code that can read any file;
  - a target whose compile flags may read a file (`firstFlagThatMayRead(_:)`);
+ - a target whose kind SwiftPM's description does not give, or gives as one not known here (`moduleTypes`), since it may
+   be a C-family one, which only the scan can bound;
  - a C-family target reading a file the scan cannot place: an include climbing with `..` that resolves nowhere, or one
    by a macro this build defines (`CFamilyReads`);
  - a path dependency SwiftPM could not describe (`PackageModel.outsidePackages`).
@@ -109,6 +111,10 @@ struct BuildInputRoots: Equatable {
             if let flag = firstFlagThatMayRead(target.unsafeCompileFlags) {
                 return "target \(target.name)'s unsafe flag \(flag) may read any file"
             }
+            guard let moduleType = target.moduleType, moduleTypes.contains(moduleType) else {
+                return
+                    "target \(target.name) is of a kind not known here (\(target.moduleType ?? "SwiftPM names none")), so what it may read outside its folder is not known"
+            }
         }
         for scan in scans {
             if let reason = scan.reads.unbounded {
@@ -123,6 +129,11 @@ struct BuildInputRoots: Equatable {
         }
         return nil
     }
+
+    /* Every kind of target `describe` names, its `module_type` (SwiftPM 6.3.3 and 6.4.2). */
+    static let moduleTypes: Set<String> = [
+        "SwiftTarget", "ClangTarget", "BinaryTarget", "PluginTarget", "SystemLibraryTarget",
+    ]
 
     /* What a package whose build reads only what its description names reads from its folders. See the header. */
     static func bounded(_ package: PackageModel) -> [URL] {

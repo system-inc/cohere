@@ -504,7 +504,8 @@ was left out.
 Rendered as `types: 1 diagnostics over 149 files in 2.187s`. Each entry in `filesWithoutRecord`
 prints `  types: no compiler record for <file>, so its diagnostics are unknown`, and any such file
 makes the run incomplete. The types phase reads each file's serialized diagnostics (`.dia`), not
-the compiler's stdout, so a file with no `.dia` is a file the child cannot vouch for.
+the compiler's stdout, so a file with no `.dia` is a file the child cannot vouch for. A C, C++ or Objective-C file of
+ours the build server gives no arguments to check with is one too, counted in `files` beside the Swift ones.
 
 `build` says in words how the records were had: a check into the scratch, the last check's records
 reused, or edited files checked in process. A run whose checks all succeeded may end it with what the
@@ -858,7 +859,7 @@ measurement, so the run cache never replays it and never records it.
 
 Additive within contract 3, and written once, just before the summary, or the `timeline` record under `--timeline`:
 by cohere-go in a check run whose load ran, and by cohere-swift in a check run that described its project
-(#nkk91tv). It declares what the run's
+(#nkk91tv), unless an Xcode build's package state could not be read, since what it read is then not all known. It declares what the run's
 verdict was decided from, so the driver can replay that verdict without starting the child when nothing it
 names has moved: `go list`, SwiftPM and the children read in subprocesses and in their own processes, where the driver
 cannot observe them. cohere-go's record names:

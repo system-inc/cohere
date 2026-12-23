@@ -75,8 +75,13 @@ import Synchronization
         }
     }
 
-    private struct DiagnosticsResponse: Decodable {
-        var diagnostics: [Diagnostic]?
+    /*
+     The answer to a question for diagnostics. sourcekitd names the key whether or not it found any (`fillDiagnosticInfo`
+     in its Requests.cpp makes the array before it asks whether there is anything to put in it, read at 6.3.3 and
+     6.4.2), so an answer without it is not a clean file's, and cannot be decoded.
+     */
+    struct DiagnosticsResponse: Decodable {
+        var diagnostics: [Diagnostic]
 
         enum CodingKeys: String, CodingKey {
             case diagnostics = "key.diagnostics"
@@ -258,7 +263,7 @@ import Synchronization
                 set(request, "key.sourcefile", file)
                 set(request, "key.compilerargs", arguments)
             }
-            return response.diagnostics ?? []
+            return response.diagnostics
         }
     }
 
@@ -304,7 +309,7 @@ import Synchronization
             catch {
                 indexFailure = Failure(description: "\(error)")
             }
-            return (response.diagnostics ?? [], indexFailure)
+            return (response.diagnostics, indexFailure)
         }
     }
 
@@ -418,7 +423,17 @@ import Synchronization
             throw Failure(description: "sourcekitd's answer to \(kind) could not be described")
         }
         defer { unsafe free(json) }
-        return try JSONDecoder().decode(Response.self, from: unsafe Data(String(cString: json).utf8))
+        return try Self.read(unsafe Data(String(cString: json).utf8), answering: kind)
+    }
+
+    /* An answer's JSON as the question reads it. One that does not hold what the question needs is a failure, never an empty answer. */
+    static func read<Response: Decodable>(_ json: Data, answering kind: String) throws(Failure) -> Response {
+        do {
+            return try JSONDecoder().decode(Response.self, from: json)
+        }
+        catch {
+            throw Failure(description: "sourcekitd's answer to \(kind) could not be read: \(error)")
+        }
     }
 
     /* sourcekitd's answer to `request`, asked from `questions` and waited for here. */

@@ -220,6 +220,57 @@ struct SDKIndexSeedTests {
     }
 
     /*
+     A unit the store does not hold whole, one of its records gone, is left out of the seed made from it with every unit
+     that imports it, and with nothing of theirs left in the seed's folders: a check stops at a unit it finds, so an
+     importer alone would keep it from indexing the one missing. The seed made from the whole store leaves out nothing.
+     Red with only the unit itself left out: its importers are in the seed, naming a unit that is not.
+     */
+    @Test func aUnitLeftOutOfASeedTakesItsImportersWithIt() throws {
+        let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
+        let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
+        let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
+        let checked = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(checked.scratch) }
+        let key = try #require(checked.result.sdkIndexSeed).key
+        func manifest(_ seeds: URL) throws -> SDKIndexSeed.Manifest {
+            try JSONDecoder().decode(
+                SDKIndexSeed.Manifest.self,
+                from: Data(
+                    contentsOf: Self.current(key, seeds: seeds).appendingPathComponent(SDKIndexSeed.manifestName)
+                ),
+            )
+        }
+        let whole = try manifest(seeds)
+        #expect(Set(whole.units.map(\.name)) == (try Self.sdkUnits(checked.store)))
+
+        /* The unit that takes the fewest others with it, so most of the seed is still made. */
+        let reached = whole.units.filter { !$0.records.isEmpty }
+            .map { unit in (unit: unit, importers: SDKIndexSeed.importers(of: [unit.name], in: whole.units)) }
+            .filter { $0.importers.count > 1 && $0.importers.count < whole.units.count }
+        let (unit, importers) = try #require(reached.min { $0.importers.count < $1.importers.count })
+        let record = try #require(unit.records.first)
+        try FileManager.default.removeItem(
+            at: SDKIndexSeed.recordPath(in: checked.store.appendingPathComponent("v5/records"), record)
+        )
+        let made = try Self.folder("made")
+        defer { TemporaryFolder.remove(made) }
+        SDKIndexSeed(root: made, swiftVersion: key.swiftVersion).publish(from: checked.store, key: key)
+
+        let partial = try manifest(made)
+        let names = Set(partial.units.map(\.name))
+        #expect(names.isDisjoint(with: importers), "\(names.intersection(importers))")
+        #expect(partial.units.allSatisfy { names.isSuperset(of: $0.importedUnits) })
+        let seed = Self.current(key, seeds: made)
+        #expect(
+            Set(try FileManager.default.contentsOfDirectory(atPath: seed.appendingPathComponent("v5/units").path))
+                == names
+        )
+        #expect(Set(partial.records.map(\.name)) == Set(partial.units.flatMap(\.records)))
+    }
+
+    /*
      A record whose bytes are not the ones the seed recorded is never read: one record of the seed truncated, the hit
      sets aside every unit naming it with their importers, takes the record out of the store, and the check writes it
      again, so the store holds what fresh indexing writes. Red under the mutant that checks records only by name.

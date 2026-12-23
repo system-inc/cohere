@@ -269,13 +269,16 @@ struct TypesPhase {
                 build += "; \(pruned.sentence)"
             }
         }
-        let result = try read(
+        var result = try read(
             targetDirectories: checked.targetDirectories,
             failures: checked.failures,
             extraFindings: checked.findings,
             start: begun.date,
             build: build,
         )
+        /* Counted among the files too, so the files the record vouches for, which are the rest, stay the Swift files examined. */
+        result.record.files += checked.cFilesUnchecked.count
+        result.record.filesWithoutRecord = (result.record.filesWithoutRecord + checked.cFilesUnchecked).sorted()
         /*
          A check that left every file a record, its errors included, is the base the next check's scope is measured
          from. One a compiler crashed in, or that failed outside every file, is not: the next check looks at everything.
@@ -330,6 +333,8 @@ struct TypesPhase {
         var jobs = 0
         var rerunFiles = 0
         var cFiles = 0
+        /* The C-family files of ours no session checked or kept, by path, since the build server gave no way to check them. */
+        var cFilesUnchecked: [String] = []
         /* The dependencies indexed for their declarations this run, Swift modules and C-family files. */
         var dependencyModules = 0
         var dependencyCFiles = 0
@@ -344,8 +349,8 @@ struct TypesPhase {
         /* The build-tool plugins SwiftPM compiled this run so it could run them, by name. */
         var pluginsCompiled: [String] = []
 
-        /* No job failed and nothing crashed: what lets the build-input snapshot vouch for these records next time. */
-        var succeeded: Bool { failures.isEmpty && findings.isEmpty }
+        /* No job failed, nothing crashed and no file was passed over: what lets the build-input snapshot vouch for these records next time. */
+        var succeeded: Bool { failures.isEmpty && findings.isEmpty && cFilesUnchecked.isEmpty }
 
         /*
          The types record's words. The one build a check allows is counted on every run, as cohere-go counts cgo's
@@ -380,6 +385,10 @@ struct TypesPhase {
             }
             if cFiles > 0 {
                 words += "; clang -fsyntax-only checked \(cFiles) C-family files"
+            }
+            if !cFilesUnchecked.isEmpty {
+                words +=
+                    "; the build server gave no arguments to check \(cFilesUnchecked.count == 1 ? "1 C-family file" : "\(cFilesUnchecked.count) C-family files") with"
             }
             if dependencyModules > 0 || dependencyCFiles > 0 {
                 words +=
@@ -810,7 +819,19 @@ struct TypesPhase {
                     .store(scratchPath: session.scratchPath)
             }
         }
+        run.cFilesUnchecked = Self.uncheckedCFamily(of: package, taken: checkedTargets)
         return run
+    }
+
+    /*
+     The C-family files of ours the package's description names that no session took, by path: checked, or kept with the
+     last check's record. A session takes the files the build server lists with a language and arguments, so one it
+     lists without, or not at all, is told only from the description. A vendored package's are not ours to name.
+     */
+    static func uncheckedCFamily(of package: PackageModel, taken: Set<String>) -> [String] {
+        package.allPackages.filter { $0.root == package.root || !package.isVendored($0) }
+            .flatMap(\.targets).flatMap(\.cFamilySources)
+            .filter { !taken.contains("C/\($0.resolvingSymlinksInPath().path)") }.map(\.path)
     }
 
     /*

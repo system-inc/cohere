@@ -138,6 +138,22 @@ public struct FileSymbols: Sendable {
         }
 
         /*
+         The declaration the symbol spells, as the demangler prints it, for a typed rule that reads a signature or a type
+         out of it. Nil for a C or Objective-C name, which has none. A Swift symbol the demangler cannot read is logged as
+         `isStandardLibrary` logs one, so what hinged on it is reported unchecked rather than clean. Every reference is one
+         it reads (38,651 of three projects' indexes, measured 2026-12-23): only an extension's own symbol, `s:e:`, is
+         not mangled, and that names the extension where it is written, which no reference does.
+         */
+        func declaration(readBy demangler: SwiftDemangler) -> String? {
+            guard symbol.hasPrefix("s:"), !symbol.hasPrefix("s:e:") else { return nil }
+            guard let declaration = demangler.declaration(ofSymbol: symbol) else {
+                context?.unplaced?.record(symbol)
+                return nil
+            }
+            return declaration
+        }
+
+        /*
          Declared by the Swift standard library (`origin`), as a typed rule asks it. A symbol the demangler cannot place
          is not the standard library's, so the rule says nothing of it, and it is logged where the occurrence came from,
          so the linter reports what hinged on it as unchecked rather than clean (`Linter`).
@@ -161,8 +177,8 @@ public struct FileSymbols: Sendable {
     }
 
     /*
-     What one typed rule asked of a file and nobody could answer, each once: the symbols the demangler placed in no module,
-     and the modules that may be ours or another's.
+     What one typed rule asked of a file and nobody could answer, each once: the symbols the demangler placed in no module
+     or could not read, and the modules that may be ours or another's.
      */
     final class UnplacedSymbols: Sendable {
         private let symbols = Mutex<Set<String>>([])

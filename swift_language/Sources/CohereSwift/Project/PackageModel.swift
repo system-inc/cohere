@@ -40,8 +40,10 @@ public struct PackageModel: Equatable, Sendable {
         public var unsafeCompileFlags: [String]
         /* The header search paths its settings name, resolved against its folder. */
         public var headerSearchPaths: [URL]
-        /* What compiles it, as `describe` says: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`. */
-        public var moduleType: String
+        /* What compiles it, as `describe` says: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`. Nil when it does not say. */
+        public var moduleType: String?
+        /* Its C, C++ and Objective-C files, less its assembly, which nothing checks. */
+        public var cFamilySources: [URL]
         /* The macros its C and C++ settings define, by name. */
         public var defines: [String]
 
@@ -57,7 +59,8 @@ public struct PackageModel: Equatable, Sendable {
             plugins: [String] = [],
             unsafeCompileFlags: [String] = [],
             headerSearchPaths: [URL] = [],
-            moduleType: String = "SwiftTarget",
+            moduleType: String? = "SwiftTarget",
+            cFamilySources: [URL] = [],
             defines: [String] = [],
         ) {
             self.name = name
@@ -72,6 +75,7 @@ public struct PackageModel: Equatable, Sendable {
             self.unsafeCompileFlags = unsafeCompileFlags
             self.headerSearchPaths = headerSearchPaths
             self.moduleType = moduleType
+            self.cFamilySources = cFamilySources
             self.defines = defines
         }
     }
@@ -365,14 +369,12 @@ public struct PackageModel: Equatable, Sendable {
         self.platforms = (description.platforms ?? []).map(\.name)
         self.targets = description.targets.map { target in
             let directory = root.appendingPathComponent(target.path, isDirectory: true)
-            let sources = (target.sources ?? [])
-                .filter { $0.hasSuffix(".swift") }
-                .map { directory.appendingPathComponent($0).standardizedFileURL }
+            let compiled = (target.sources ?? []).map { directory.appendingPathComponent($0).standardizedFileURL }
             return Target(
                 name: target.name,
                 kind: target.type,
                 directory: directory,
-                sources: sources,
+                sources: compiled.filter { $0.path.hasSuffix(".swift") },
                 languageMode: modesByTarget[target.name] ?? packageDefault,
                 upcomingFeatures: featuresByTarget[target.name] ?? [],
                 strictMemorySafety: strictMemorySafetyTargets.contains(target.name),
@@ -384,7 +386,8 @@ public struct PackageModel: Equatable, Sendable {
                 headerSearchPaths: (headerSearchPathsByTarget[target.name] ?? []).map {
                     directory.appendingPathComponent($0).standardizedFileURL
                 },
-                moduleType: target.moduleType ?? "SwiftTarget",
+                moduleType: target.moduleType,
+                cFamilySources: compiled.filter { PackageModel.cFamilySourceExtensions.contains($0.pathExtension) },
                 defines: definesByTarget[target.name] ?? [],
             )
         }
@@ -404,6 +407,9 @@ public struct PackageModel: Equatable, Sendable {
             (description.products ?? []).filter { $0.type?.name == "library" }.flatMap(\.targets)
         )
     }
+
+    /* The extensions of the C, C++ and Objective-C sources SwiftPM compiles (its `SupportedLanguageExtension`), assembly's left out. */
+    static let cFamilySourceExtensions: Set<String> = ["c", "m", "mm", "cc", "cpp", "cxx"]
 
     /*
      The mode a target gets when nothing names one: Swift 6 for tools version 6.0 and later, Swift 5 before.

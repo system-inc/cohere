@@ -350,9 +350,11 @@ struct SDKIndexSeed: Sendable {
 
     /*
      Makes this key's seed from a store a check filled from empty after a miss, its jobs all finished: every SDK unit
-     the store holds, never a project's (`isSystem` is the index store's own mark), with the records each names. A
-     seed is immutable once made, so a key that already has one readable keeps it, and only a missing or unreadable
-     one is replaced. Built in a folder of its own, its manifest written last, then renamed into place and named
+     the store holds, never a project's (`isSystem` is the index store's own mark), with the records each names. A unit
+     the store does not hold whole is left out with every unit that imports it, as a hit sets one aside: a check stops
+     at a unit it finds, so a seed holding the importer alone would keep the missing one from ever being indexed. A seed
+     is immutable once made, so a key that already has one readable keeps it, and only a missing or unreadable one is
+     replaced. Built in a folder of its own, its manifest written last, then renamed into place and named
      `current` by a second rename, so a reader takes a whole seed or none. Best effort: a seed not made is a miss next
      time, slower and still right.
      */
@@ -392,11 +394,17 @@ struct SDKIndexSeed: Sendable {
             try FileManager.default.createDirectory(at: units, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
             var manifest = Manifest(key: key, units: [], records: [])
-            for unit in system.sorted(by: { $0.name < $1.name }) {
-                guard let entry = try Self.copy(unit, from: (storeUnits, storeRecords), to: (units, records)) else {
-                    continue
-                }
-                manifest.units.append(entry)
+            let whole = system.sorted { $0.name < $1.name }.compactMap {
+                Self.entry(of: $0, units: storeUnits, records: storeRecords)
+            }
+            /* A unit an importer names that the store could not even list counts as missing too. */
+            let missing = Set(system.map(\.name)).union(whole.flatMap(\.importedUnits)).subtracting(
+                whole.map(\.name)
+            )
+            let leftOut = Self.importers(of: missing, in: whole)
+            manifest.units = whole.filter { !leftOut.contains($0.name) }
+            for unit in manifest.units {
+                try Self.copy(unit, from: (storeUnits, storeRecords), to: (units, records))
             }
             for name in Set(manifest.units.flatMap(\.records)).sorted() {
                 let data = try Data(contentsOf: Self.recordPath(in: records, name))
@@ -430,31 +438,16 @@ struct SDKIndexSeed: Sendable {
     }
 
     /*
-     One SDK unit cloned into a seed being made, with every record it names, and its manifest entry. Nil when the unit
-     or one of its records is missing, or its module file cannot be read: a unit the seed cannot vouch for stays out.
+     One SDK unit's manifest entry, as the store holds it. Nil when the unit or one of its records is missing, or its
+     module file cannot be read: a unit the seed cannot vouch for stays out.
      */
-    private static func copy(
-        _ unit: IndexStore.Unit,
-        from store: (units: URL, records: URL),
-        to seed: (units: URL, records: URL),
-    ) throws -> Manifest.Unit? {
-        let source = store.units.appendingPathComponent(unit.name)
-        guard let data = FileManager.default.contents(atPath: source.path),
+    private static func entry(of unit: IndexStore.Unit, units: URL, records: URL) -> Manifest.Unit? {
+        guard let data = FileManager.default.contents(atPath: units.appendingPathComponent(unit.name).path),
             let module = moduleFileStamp(unit.outputFile),
             unit.allRecords.allSatisfy({
-                FileManager.default.fileExists(atPath: recordPath(in: store.records, $0).path)
+                FileManager.default.fileExists(atPath: recordPath(in: records, $0).path)
             })
         else { return nil }
-        try clone(source, to: seed.units.appendingPathComponent(unit.name))
-        for record in unit.allRecords {
-            let target = recordPath(in: seed.records, record)
-            guard !FileManager.default.fileExists(atPath: target.path) else { continue }
-            try FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(),
-                withIntermediateDirectories: true,
-            )
-            try clone(recordPath(in: store.records, record), to: target)
-        }
         return Manifest.Unit(
             name: unit.name,
             size: data.count,
@@ -465,6 +458,27 @@ struct SDKIndexSeed: Sendable {
             records: unit.allRecords.sorted(),
             importedUnits: unit.importedUnits.sorted(),
         )
+    }
+
+    /* One SDK unit cloned into a seed being made, with every record it names. */
+    private static func copy(
+        _ unit: Manifest.Unit,
+        from store: (units: URL, records: URL),
+        to seed: (units: URL, records: URL),
+    ) throws {
+        try clone(
+            store.units.appendingPathComponent(unit.name),
+            to: seed.units.appendingPathComponent(unit.name),
+        )
+        for record in unit.records {
+            let target = recordPath(in: seed.records, record)
+            guard !FileManager.default.fileExists(atPath: target.path) else { continue }
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(),
+                withIntermediateDirectories: true,
+            )
+            try clone(recordPath(in: store.records, record), to: target)
+        }
     }
 
     /* Where a record lives in a store's `v5/records`: under the folder its name's last two characters name. */
