@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,7 +193,8 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 		}
 	})
 
-	test.Run("a departure entry that departs from nothing is refused", func(test *testing.T) {
+	// A set that turns a rule on must not stop a project that already had it on (#mjh873q).
+	test.Run("a departure the base caught up with loads and is restated", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
 			"base.json": base,
@@ -200,7 +202,86 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 				"departures": {"no-implied-eval": "left over from before the base said error"},
 				"rules": {"no-implied-eval": "error"}}`),
 		})
-		refusedWith(test, filepath.Join(directory, "Cohere.ts"), `names "no-implied-eval" under "departures"`)
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
+		if len(loaded.Departures) != 0 || loaded.Rules["no-implied-eval"].Severity != SeverityError {
+			test.Errorf("departures %+v and the rule at %v, want none and error", loaded.Departures,
+				loaded.Rules["no-implied-eval"].Severity)
+		}
+		want := []RestatedRule{{File: filepath.Join(directory, "Cohere.ts"), Name: "no-implied-eval", HasRow: true,
+			HasDeparture: true}}
+		if !slices.Equal(loaded.Restated, want) {
+			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
+		}
+	})
+
+	// Each row is a project's own file over the base above, and what of it is restated.
+	for _, fixture := range []struct {
+		name     string
+		settings string
+		want     []RestatedRule
+	}{
+		{"a row alone", `"rules": {"no-implied-eval": "error"}`,
+			[]RestatedRule{{Name: "no-implied-eval", HasRow: true}}},
+		{"a row that says the options too", `"rules": {"eqeqeq": ["error", {"null": "ignore"}]}`,
+			[]RestatedRule{{Name: "eqeqeq", HasRow: true}}},
+		{"an off, which the base gives a reason for", `"rules": {"guard-for-in": "off"}`,
+			[]RestatedRule{{Name: "guard-for-in", HasRow: true}}},
+		{"an off with a reason of its own", `"rules": {"guard-for-in": "off"},
+			"reasons": {"guard-for-in": "this project loops over its own records"}`, nil},
+		{"a departure for an override of every file", `"overrides": [
+			{"files": ["**/*.ts"], "rules": {"no-implied-eval": "error"}}],
+			"departures": {"no-implied-eval": "left over"}`,
+			[]RestatedRule{{Name: "no-implied-eval", HasDeparture: true}}},
+		{"a row beside an override that does depart", `"rules": {"no-implied-eval": "error"},
+			"overrides": [{"files": ["**/*.ts"], "rules": {"no-implied-eval": "off"}}],
+			"departures": {"no-implied-eval": "off in every file until the parser lands"}`,
+			[]RestatedRule{{Name: "no-implied-eval", HasRow: true}}},
+		{"an override of some files alone", `"overrides": [
+			{"files": ["generated/**"], "rules": {"no-implied-eval": "error"}}]`, nil},
+		{"a rule the base doesn't name", `"rules": {"no-debugger": "error"}`, nil},
+		{"a row that departs", `"rules": {"no-implied-eval": "off"},
+			"departures": {"no-implied-eval": "this project has none"}`, nil},
+	} {
+		test.Run("restated: "+fixture.name, func(test *testing.T) {
+			test.Parallel()
+			directory := writeConfigs(test, map[string]string{
+				"base.json": base,
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json", ` + fixture.settings + `}`),
+			})
+			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
+			for index := range fixture.want {
+				fixture.want[index].File = filepath.Join(directory, "Cohere.ts")
+			}
+			if !slices.Equal(loaded.Restated, fixture.want) {
+				test.Errorf("restated %+v, want %+v", loaded.Restated, fixture.want)
+			}
+		})
+	}
+
+	// The project's file never changes while its set turns the rule on and then off again, so its departure is needed,
+	// then not, then needed again, and the rule is on for the project throughout.
+	test.Run("a project's own row through a set that turns the rule on and off again", func(test *testing.T) {
+		test.Parallel()
+		for turn, severity := range []string{"off", "error", "off"} {
+			reasons := ""
+			if severity == "off" {
+				reasons = `, "reasons": {"no-debugger": "off until the libraries read 0"}`
+			}
+			directory := writeConfigs(test, map[string]string{
+				"base.json": `{"extends": "cohere:system-inc/test", "rules": {"no-debugger": "` + severity + `"}` + reasons + `}`,
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json",
+					"rules": {"no-debugger": "error"}, "departures": {"no-debugger": "this project already reads 0"}}`),
+			})
+			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
+			_, departs := loaded.Departures["no-debugger"]
+			if isNeeded := severity == "off"; departs != isNeeded || (len(loaded.Restated) == 0) != isNeeded {
+				test.Errorf("turn %d, the set says %s: departs %t and restated %+v", turn, severity, departs, loaded.Restated)
+			}
+			if loaded.Rules["no-debugger"].Severity != SeverityError {
+				test.Errorf("turn %d, the set says %s: the project's rule is %v, want error", turn, severity,
+					loaded.Rules["no-debugger"].Severity)
+			}
+		}
 	})
 
 	test.Run("a departure entry for a rule the file never writes is refused", func(test *testing.T) {
