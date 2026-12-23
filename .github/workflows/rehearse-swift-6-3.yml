@@ -1,0 +1,39 @@
+# cohere's Swift suite on Xcode 26.6 (Swift 6.3), which only GitHub's Macs have (#fqr4fex). On a branch alone and never
+# merged. No secret, nothing published or uploaded, no cache written.
+name: rehearse-swift-6-3-store
+
+on:
+    push:
+        branches: [rehearse/swift-6-3-one-test-fqr4fex]
+
+permissions:
+    contents: read
+
+jobs:
+    suite:
+        runs-on: macos-26
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install xcodegen
+              run: |
+                  curl --fail --silent --show-error --location --max-time 120 --output "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+                  echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+                  mkdir "$RUNNER_TEMP/xcodegen-release" && unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-release"
+                  echo "$RUNNER_TEMP/xcodegen-release/xcodegen/bin" >> "$GITHUB_PATH"
+            - name: Build the tests
+              run: |
+                  swift --version; xcodegen --version
+                  swift build --build-tests --package-path swift_language 2>&1 | grep -E "error:|Build complete" | tail -20
+            - name: The one test that was red, ten times on a busy Mac
+              run: |
+                  set +e
+                  pids=""; for i in 1 2 3 4 5 6; do ( exec perl -e 'my $end = time + 900; while (time < $end) { my $x = 0; $x += $_ for 1..100000 }' ) & pids="$pids $!"; done
+                  bad=0
+                  for i in 1 2 3 4 5 6 7 8 9 10; do
+                      swift test --skip-build --package-path swift_language --filter theTypedRulesReadTheXcodeIndexThenSourcekitd > "$RUNNER_TEMP/round.log" 2>&1; code=$?
+                      [ $code = 0 ] || bad=1
+                      echo "round $i exit=$code $(grep 'Test run with' "$RUNNER_TEMP/round.log")"; grep 'recorded an issue' "$RUNNER_TEMP/round.log" | cut -c1-500
+                  done
+                  for p in $pids; do kill "$p"; done
+                  exit $bad
