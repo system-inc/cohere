@@ -172,6 +172,11 @@ func TestAMemberReactAloneDoesNotDeclareIsReported(test *testing.T) {
 			more: installedPackage("@types/react-dom", attributes),
 			span: "{...rooted}", id: "prototypeMethod", says: "'onPick'",
 		},
+		"a callback of a `Record`, which nothing declares": {
+			source: "declare const recorded: Record<'onPick', () => void>;\n" +
+				"export const page = <div {...recorded} />;\n",
+			span: "{...recorded}", id: "prototypeMethod", says: "'onPick'",
+		},
 		"a data member of React's a class holds by an accessor": {
 			source: "export class Titled {\n\tget title(): string {\n\t\treturn 'held';\n\t}\n}\n" +
 				"export const titled: ComponentProps<'div'> = new Titled();\n" +
