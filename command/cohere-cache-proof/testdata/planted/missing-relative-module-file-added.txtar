@@ -1,4 +1,8 @@
 The missing `late.ts` is added, so the error `Consumer.ts` reports on its extensionless `./late` import should change.
+empty: cohere keeps no type error that names another file or is worded from the program on installed
+empty: cohere keeps no type error that names another file or is worded from the program on dispatched
+empty: cohere keeps no type error that names another file or is worded from the program on one checker
+empty: cohere keeps no type error that names another file or is worded from the program on bare
 -- before/Consumer.ts --
 import { late } from './late';
 

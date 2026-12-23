@@ -76,16 +76,21 @@ func TestEarlierEditsAreMadeInOrder(test *testing.T) {
 func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
-		"About it.\nstil: a control\n-- after/A.ts --\n":      `the setting "stil"`,
-		"About it.\nopen: #a on bare\n-- after/A.ts --\n":     "needs open and shows together",
-		"About it.\nshows: exit code\n-- after/A.ts --\n":     "needs open and shows together",
-		"About it.\nopen: #a\n-- after/A.ts --\n":             "needs the road it shows on",
-		"About it.\n-- before/A.ts --\n":                      "plants no edit",
-		"-- after/A.ts --\n":                                  "says nothing",
-		"About it.\n-- later/A.ts --\n":                       "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- after/../A.ts --\n":                    "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- earlier-1/A.ts --\n":                   "plants no edit",
-		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n": "none is earlier-1/",
+		"About it.\nstil: a control\n-- after/A.ts --\n":                      `the setting "stil"`,
+		"About it.\nopen: #a on bare\n-- after/A.ts --\n":                     "needs open and shows together",
+		"About it.\nshows: exit code\n-- after/A.ts --\n":                     "needs open and shows together",
+		"About it.\nopen: #a\n-- after/A.ts --\n":                             "needs the road it is so on",
+		"About it.\nopen: #a on mars\n-- after/A.ts --\n":                     "needs the road it is so on",
+		"About it.\ntypes: many\n-- after/A.ts --\n":                          "a count of files",
+		"About it.\n-- before/Cohere.ts --\nruntimes: {}\n-- after/A.ts --\n": "has a runtime and needs types",
+		"About it.\nempty: why\n-- after/A.ts --\n":                           "needs the road it is so on",
+		"About it.\nempty: on bare\n-- after/A.ts --\n":                       "needs the road it is so on",
+		"About it.\n-- before/A.ts --\n":                                      "plants no edit",
+		"-- after/A.ts --\n":                                                  "says nothing",
+		"About it.\n-- later/A.ts --\n":                                       "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- after/../A.ts --\n":                                    "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- earlier-1/A.ts --\n":                                   "plants no edit",
+		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n":                 "none is earlier-1/",
 	} {
 		_, readError := readPlantedCase("case", []byte(contents))
 		if readError == nil || !strings.Contains(readError.Error(), want) {
@@ -138,6 +143,86 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 	}
 }
 
+// TestACaseThatTestedNoCacheIsEmpty: a case tests a cache when it held every answer but the unrelated edit's before the
+// planted one. One that says why it can't is spared, on the road it names alone, and one that differs was answered from
+// a cache whatever its counts say.
+func TestACaseThatTestedNoCacheIsEmpty(test *testing.T) {
+	test.Parallel()
+	whole := account{FilesInScope: 9, ReplayedWhole: true, LintReached: true}
+	linted := account{FilesInScope: 9, TypesReplayed: 8, FilesReplayed: 8, LintReached: true}
+	stopped := account{FilesInScope: 9, TypesReplayed: 8}
+	unlinted := account{FilesInScope: 9, TypesReplayed: 3}
+	waiting := account{FilesInScope: 9, TypesReplayed: 8, FilesReplayed: 7, LintReached: true}
+	marked := map[string]string{roadBare: "it can't"}
+	source, stylesheet := txtar.File{Name: "earlier-1/A.ts"}, txtar.File{Name: "earlier-1/a.css"}
+	twoSources := []txtar.File{source, {Name: "earlier-1/B.ts"}, {Name: "after/A.ts"}}
+	lastOfTwo := append(slices.Clone(twoSources), txtar.File{Name: "earlier-2/A.ts"})
+	for _, row := range []struct {
+		name          string
+		held          plantedCase
+		before, after account
+		made, want    outcome
+	}{
+		{"each file but one was answered", plantedCase{}, linted, linted, outcomeAgrees, outcomeAgrees},
+		{"a type error stopped both runs", plantedCase{}, stopped, unlinted, outcomeAgrees, outcomeAgrees},
+		{"a file with a fix waiting is never kept", plantedCase{}, waiting, linted, outcomeAgrees, outcomeEmpty},
+		{"one is never kept, and a type error is what moved", plantedCase{}, waiting, unlinted, outcomeAgrees,
+			outcomeAgrees},
+		{"a file's types weren't kept", plantedCase{}, account{FilesInScope: 9, TypesReplayed: 7}, unlinted,
+			outcomeAgrees, outcomeEmpty},
+		{"a runtime's cache held too few beside a whole one", plantedCase{types: 12},
+			account{FilesInScope: 9, TypesReplayed: 11}, unlinted, outcomeAgrees, outcomeEmpty},
+		{"a runtime's cache held its own too", plantedCase{types: 12}, account{FilesInScope: 9, TypesReplayed: 12},
+			unlinted, outcomeAgrees, outcomeAgrees},
+		{"everything was checked again after the edit", plantedCase{}, linted,
+			account{FilesInScope: 9, LintReached: true}, outcomeAgrees, outcomeAgrees},
+		{"an explained step that tested nothing", plantedCase{}, account{FilesInScope: 9}, linted, outcomeExplained,
+			outcomeEmpty},
+		{"a type error stopped the run before the edit alone", plantedCase{}, stopped, linted, outcomeAgrees,
+			outcomeAgrees},
+		{"a Go run answered whole", plantedCase{language: "Go"}, whole, linted, outcomeAgrees, outcomeAgrees},
+		{"a Go run whose every package was answered", plantedCase{language: "Go"},
+			account{FilesInScope: 9, FilesReplayed: 9, LintReached: true}, linted, outcomeAgrees, outcomeAgrees},
+		{"a Go run answered in part", plantedCase{language: "Go"}, linted, linted, outcomeAgrees, outcomeEmpty},
+		{"two files edited just before", plantedCase{earlier: 1, files: twoSources},
+			account{FilesInScope: 9, TypesReplayed: 7, FilesReplayed: 7, LintReached: true}, linted, outcomeAgrees,
+			outcomeAgrees},
+		{"an Adamic file edited beside another",
+			plantedCase{earlier: 1, files: []txtar.File{source, {Name: "earlier-1/B.a"}}},
+			account{FilesInScope: 9, TypesReplayed: 7, FilesReplayed: 7, LintReached: true}, linted, outcomeAgrees,
+			outcomeAgrees},
+		{"two files edited, and one just before", plantedCase{earlier: 2, files: lastOfTwo}, waiting, linted,
+			outcomeAgrees, outcomeEmpty},
+		{"a stylesheet moved a finding, unsaid", plantedCase{earlier: 1, files: []txtar.File{source, stylesheet}},
+			waiting, linted, outcomeAgrees, outcomeEmpty},
+		{"a stale answer", plantedCase{}, account{FilesInScope: 9}, account{}, outcomeDiffers, outcomeDiffers},
+		{"a known hole", plantedCase{}, account{FilesInScope: 9}, account{}, outcomeOpen, outcomeOpen},
+		{"an empty case that says why", plantedCase{empty: marked}, account{FilesInScope: 9}, linted, outcomeAgrees,
+			outcomeSpared},
+		{"one that says why of another road", plantedCase{empty: map[string]string{roadInstalled: "it can't"}},
+			account{FilesInScope: 9}, linted, outcomeAgrees, outcomeEmpty},
+		{"one that says why and isn't empty", plantedCase{empty: marked}, linted, linted, outcomeAgrees,
+			outcomeDiffers},
+	} {
+		made := step{Outcome: row.made, Account: row.after}
+		row.held.judgeEmpty(&made, road{name: roadBare}, row.before)
+		if made.Outcome != row.want {
+			test.Errorf("%s: %s (%s), want %s", row.name, made.Outcome, made.Explanation, row.want)
+		}
+		if (made.Outcome == outcomeEmpty || made.Outcome == outcomeSpared) && made.Explanation == "" {
+			test.Errorf("%s is %s and doesn't say why", row.name, made.Outcome)
+		}
+	}
+	oneChecker := road{name: roadOneChecker, cold: coldKind{singleThreaded: true}}
+	for name, language := range map[string]string{"TypeScript keeps no finding there": "", "Go does": "Go"} {
+		made := step{Outcome: outcomeAgrees, Account: linted}
+		plantedCase{language: language}.judgeEmpty(&made, oneChecker, waiting)
+		if isEmpty := made.Outcome == outcomeEmpty; isEmpty != (language == "Go") {
+			test.Errorf("on one checker, where %s: %s (%s)", name, made.Outcome, made.Explanation)
+		}
+	}
+}
+
 // TestAFileThatHoldsItsContentsIsLeftAlone: putting a project back moves the time of no file that didn't change, since
 // a moved time makes cohere look again, and a cache that never noticed the planted edit would go unseen.
 func TestAFileThatHoldsItsContentsIsLeftAlone(test *testing.T) {
@@ -156,6 +241,24 @@ func TestAFileThatHoldsItsContentsIsLeftAlone(test *testing.T) {
 	}
 	if held, statError := os.Stat(place); statError != nil || !held.ModTime().Equal(long) {
 		test.Errorf("an unchanged file was written again: %v (%v)", held.ModTime(), statError)
+	}
+}
+
+// TestACaseIsEmptyByTheRunJustBeforeItsEdit: a cache that held every answer before an earlier edit and lost them to it
+// has nothing for the planted one to make stale.
+func TestACaseIsEmptyByTheRunJustBeforeItsEdit(test *testing.T) {
+	test.Parallel()
+	planted, readError := readPlantedCase("case", []byte("About it.\n-- before/answer.ts --\nclean\n"+
+		"-- earlier-1/answer.ts --\nwaiting\n-- after/answer.ts --\nbroken\n"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for behavior, want := range map[string]outcome{standInHonest: outcomeAgrees, standInUnkept: outcomeEmpty} {
+		steps, runError := runPlanted(options{cohere: standInCohere(test, behavior), work: test.TempDir()}, planted,
+			io.Discard, io.Discard)
+		if runError != nil || len(steps) != 1 || steps[0].Outcome != want {
+			test.Errorf("%s: the steps are %+v (%v), want one that is %s", behavior, steps, runError, want)
+		}
 	}
 }
 

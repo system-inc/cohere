@@ -4,7 +4,19 @@ import { Level } from './library/index';
 
 export const low = Level.Low;
 -- before/library/away.json --
-{"extends":"../shared.json","compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}
+{
+    "extends": "../shared.json",
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": "."
+    },
+    "include": ["*.ts"]
+}
 -- before/library/dist/index.d.ts --
 export declare const enum Level {
     Low = 1
@@ -14,9 +26,25 @@ export const enum Level {
     Low = 1,
 }
 -- before/shared.json --
-{"compilerOptions":{"preserveConstEnums":true}}
+{
+    "compilerOptions": {
+        "preserveConstEnums": true
+    }
+}
 -- before/tsconfig.json --
 {"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./library"}]}
 -- removed/library/away.json --
 -- after/library/tsconfig.json --
-{"extends":"../shared.json","compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}
+{
+    "extends": "../shared.json",
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": "."
+    },
+    "include": ["*.ts"]
+}

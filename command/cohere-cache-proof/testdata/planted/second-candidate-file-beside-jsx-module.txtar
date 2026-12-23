@@ -1,4 +1,8 @@
 A new `late.mts` sits beside `late.tsx`, which can change the extension the error on `./late` in `Consumer.ts` suggests.
+empty: cohere keeps no type error that names another file or is worded from the program on installed
+empty: cohere keeps no type error that names another file or is worded from the program on dispatched
+empty: cohere keeps no type error that names another file or is worded from the program on one checker
+empty: cohere keeps no type error that names another file or is worded from the program on bare
 -- before/Consumer.ts --
 import { late } from './late';
 

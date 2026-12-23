@@ -41,8 +41,8 @@
 //	--work <folder>          new or empty; the tree, the caches, steps.jsonl and each difference go here
 //
 // It exits 0 when every step agrees or is explained, 1 on a difference, and 2 when it proved nothing: a run that
-// couldn't be made or read, or a road whose cached runs never replayed anything, or never reached lint with it
-// (conclude).
+// couldn't be made or read, a road whose cached runs never replayed anything, or never reached lint with it, or a
+// planted case whose cache held no answer for its edit to make wrong (conclude).
 package main
 
 import (
