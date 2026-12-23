@@ -267,8 +267,9 @@ func keepListing(
 //
 // A listing names each file of a directory it lists a package of, the ones its build leaves out too. It names no
 // package of a directory whose every file the build leaves out, so a file there is judged by its own constraints, and
-// one the build would hold means the directory was added, or is one go passes over: the run says nothing checked such
-// a file, and asks go list again each time.
+// one the build would hold means the directory was added, or is one go passes over, by a go.mod's ignore line or in no
+// module of the build. No listing is kept beside such a file, so each run asks go list again. A run says nothing of a
+// folder an ignore line names (#626rtme).
 func (kept keptListing) namesWhatIsThere(goEnvironment *GoEnvironment, held Held, fingerprints *Fingerprints) bool {
 	// go/build tells a .syso file by its name alone, so the fingerprint opens none, and go list names no source only
 	// cgo compiles when cgo is off (go1.27.4's cmd/go/internal/load/pkg.go:2101), so its answer depends on none there.
