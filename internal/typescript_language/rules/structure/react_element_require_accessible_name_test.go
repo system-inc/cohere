@@ -57,7 +57,6 @@ func TestReactElementRequireAccessibleNameFires(test *testing.T) {
 			`<AnimatedButton tip="Close"><CloseIcon /></AnimatedButton>`},
 		{"a listed button with a tip, drawn as a link holding an icon",
 			`<Button asChild tip="Home"><a href="/"><CloseIcon /></a></Button>`},
-		{"a listed tip button, whose tip names nothing", `<TipButton icon={CloseIcon} tip="Close" />`},
 		// The link is what's drawn, so it's reported once, on the link.
 		{"a listed button drawn as a link", `<Button asChild><a href="/"><CloseIcon /></a></Button>`},
 		// The tip describes the button and is said only while it's open.
@@ -75,6 +74,8 @@ func TestReactElementRequireAccessibleNameFires(test *testing.T) {
 	named := []accessibleNameRow{
 		{"a listed button with only an icon", `<Button icon={CloseIcon} />`},
 		{"a listed animated button with only an icon", `<AnimatedButton icon={CloseIcon} />`},
+		{"a listed tip button with only an icon", `<TipButton icon={CloseIcon} />`},
+		{"a listed tip button whose tip is an element", `<TipButton icon={CloseIcon} tip={<b>Close</b>} />`},
 		{"a listed button whose tip is an element", `<Button icon={CloseIcon} tip={<b>Close</b>} />`},
 		{"a listed button whose tip is empty", `<Button icon={CloseIcon} tip="" />`},
 		{"a listed button whose tip is null", `<Button icon={CloseIcon} tip={null} />`},
@@ -125,6 +126,7 @@ func TestReactElementRequireAccessibleNameStaysSilent(test *testing.T) {
 		{"a listed button whose tip names its child", `<Button asChild tip="Home"><a href="/" /></Button>`},
 		{"a listed button named by its tip, written open", "<Button icon={CloseIcon} tip=\"Close\">\n</Button>"},
 		{"a listed animated button named by its tip", `<AnimatedButton icon={CloseIcon} tip="Close" />`},
+		{"a listed tip button named by its tip", `<TipButton icon={CloseIcon} tip="Close" />`},
 		{"a listed button that spreads onto its child",
 			`<Button asChild {...properties}><a href="/"><CloseIcon /></a></Button>`},
 	}
