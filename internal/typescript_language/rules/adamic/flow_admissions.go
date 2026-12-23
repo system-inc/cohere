@@ -1,7 +1,6 @@
 package adamic
 
 import (
-	"slices"
 	"sync"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -12,7 +11,7 @@ import (
  * #bhn8acw, step 2). For a program's class, that is when the program carries one of its values there: some conversion
  * site takes a value whose type contains the class's instance type into a slot typed T, or into a slot whose type
  * reaches T through further sites. This is the index of those roads, joined from the part each source file of the
- * program's own gives (flowReading.partOf, joinCopyParts), once per program, with every class that holds an accessor.
+ * program's own gives (flowReading.partOf, copyJoin), once per program, with every class that holds an accessor.
  *
  * # The sites
  *
@@ -72,18 +71,22 @@ type flowAdmissions struct {
 	// declarations finds each class's declaration, nil until the index is a program's.
 	declarations *classDeclarations
 
-	// mutex guards the roads each query reads and fills in, since every checker of the program asks.
-	mutex sync.Mutex
-	// roads is, for each type a value may hold, the types of the slots such a value goes into.
-	roads map[flowKey][]flowKey
+	// numbers is each name and each type's key the parts write, which every list below holds by its number.
+	numbers *copyNumbers
+	// roads is, for each type a value may hold, the types of the slots such a value goes into, one as often as a file
+	// writes it.
+	roads numberGroups
 	// instantiations is, for each generic type's declaration, by its name, every instantiation of it a road starts at.
-	instantiations map[string][]flowKey
+	instantiations numberGroups
 	// seeds is, for each class, by its name, the types of the slots a value of it goes into.
-	seeds map[string][]flowKey
+	seeds numberGroups
 	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
-	narrowedFromAnything []flowKey
+	narrowedFromAnything []uint32
 	// handed is, for each installed package, the default library's types the program takes a value of from it.
-	handed map[flowPackage][]flowKey
+	handed map[flowPackage]numberSet
+
+	// mutex guards what each query fills in below, since every checker of the program asks.
+	mutex sync.Mutex
 	// closures is each package's dependencies as handedOver first read them.
 	closures map[flowPackage]packageClosure
 	// reached is, for each class asked about, by its name, every type a value of it reaches beyond everyClass, made
@@ -105,11 +108,15 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 	}
 	reached, known := admissions.reached[class.name]
 	if !known {
-		reached = admissions.reach(slices.Concat(admissions.seeds[class.name], admissions.handedOver(class, packages)))
+		from := admissions.handedOver(class, packages)
+		if name, isNamed := admissions.numbers.byName[class.name]; isNamed {
+			from = append(from, admissions.seeds.of(name)...)
+		}
+		reached = admissions.reach(from)
 		admissions.reached[class.name] = reached
 	}
 	for _, key := range keys {
-		if reached.holds(key) || admissions.everyClass.holds(key) {
+		if reached.holds(admissions.numbers, key) || admissions.everyClass.holds(admissions.numbers, key) {
 			return true
 		}
 	}
@@ -119,13 +126,16 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 // handedOver is every type of the default library's a package may have handed the program a value of class under: the
 // types the program takes from the class's own package, and from each package that depends on it. A package whose
 // dependencies can't be read may depend on any, so it fails closed.
-func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []flowKey {
+func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []uint32 {
+	if len(admissions.handed) == 0 {
+		return nil
+	}
 	classPackage, _, installed := rule.InstalledPackageOf(
-		packages.program, admissions.declarations.files[class.file])
+		packages.program, admissions.declarations.file(packages.program, class.file))
 	if !installed {
 		return nil
 	}
-	var handed []flowKey
+	var handed []uint32
 	for from, keys := range admissions.handed {
 		closure, known := admissions.closures[from]
 		if !known {
@@ -133,7 +143,7 @@ func (admissions *flowAdmissions) handedOver(class accessorClass, packages *pack
 			admissions.closures[from] = closure
 		}
 		if closure.holds(classPackage) {
-			handed = append(handed, keys...)
+			handed = keys.appendTo(handed)
 		}
 	}
 	return handed
@@ -149,26 +159,25 @@ func (admissions *flowAdmissions) handedOver(class accessorClass, packages *pack
  * instantiations. Having followed an open type's roads that way is not having reached it: only a value that reaches it
  * goes on from every instantiation's.
  */
-func (admissions *flowAdmissions) reach(from []flowKey) *flowReached {
-	reached := &flowReached{keys: map[flowKey]bool{}, generics: map[string]bool{}}
-	followed := map[flowKey]bool{}
-	var queue []flowKey
-	add := func(keys []flowKey) {
+func (admissions *flowAdmissions) reach(from []uint32) *flowReached {
+	numbers := admissions.numbers
+	reached := &flowReached{keys: newNumberSet(len(numbers.keys)), generics: newNumberSet(len(numbers.names))}
+	followed := newNumberSet(len(numbers.keys))
+	var queue []uint32
+	add := func(keys []uint32) {
 		for _, key := range keys {
-			if reached.keys[key] || (admissions.everyClass != nil && admissions.everyClass.keys[key]) {
+			if (admissions.everyClass != nil && admissions.everyClass.keys.holds(key)) || !reached.keys.add(key) {
 				continue
 			}
-			reached.keys[key] = true
 			queue = append(queue, key)
-			if key.generic() {
-				reached.generics[key.declaration] = true
+			if numbers.isGeneric(key) {
+				reached.generics.add(numbers.keys[key].declaration)
 			}
 		}
 	}
-	follow := func(key flowKey) {
-		if !followed[key] {
-			followed[key] = true
-			add(admissions.roads[key])
+	follow := func(key uint32) {
+		if followed.add(key) {
+			add(admissions.roads.of(key))
 		}
 	}
 	add(from)
@@ -176,12 +185,16 @@ func (admissions *flowAdmissions) reach(from []flowKey) *flowReached {
 		key := queue[0]
 		queue = queue[1:]
 		follow(key)
-		if key.open {
-			for _, instantiation := range admissions.instantiations[key.declaration] {
+		if !numbers.isGeneric(key) {
+			continue
+		}
+		declaration := numbers.keys[key].declaration
+		if numbers.keys[key].isOpen {
+			for _, instantiation := range admissions.instantiations.of(declaration) {
 				follow(instantiation)
 			}
-		} else if key.generic() {
-			follow(flowKey{declaration: key.declaration, open: true})
+		} else if open, known := numbers.find(numberedKey{declaration: declaration, isOpen: true}); known {
+			follow(open)
 		}
 	}
 	return reached
