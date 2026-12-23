@@ -165,6 +165,7 @@ var PreferPromiseRejectErrors = rule.Rule[PreferPromiseRejectErrorsOptions]{
 
 	// Compiler options and the default library, through type_checking's builtin and specifier helpers.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[PreferPromiseRejectErrorsOptions]) rule.Listeners {
 		settings, _ := options.Read()

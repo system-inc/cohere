@@ -257,6 +257,7 @@ var RequireAtomicUpdates = rule.Rule[RequireAtomicUpdatesOptions]{
 	// rule go silent in production while staying green here. Recorded rather than left as an
 	// unexplained survivor; the guard that can see it is the dry run against the real tree.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[RequireAtomicUpdatesOptions]) rule.Listeners {
 		// A rule configured as a bare severity is handed nil options, which `options.(T)` turns into

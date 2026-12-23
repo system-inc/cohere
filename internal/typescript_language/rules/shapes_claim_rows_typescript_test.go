@@ -32,6 +32,148 @@ const typedJavaScriptTsconfig = `{
 
 // typescriptShapesClaimRows are the TypeScript plugin's rows.
 var typescriptShapesClaimRows = []shapesClaimRow{
+	// A getter over a base class's own can't become a field, which turns on what the base declares.
+	{
+		rule: "@typescript-eslint/class-literal-property-style",
+		files: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\n// What every shelf is.\n" +
+				"export class Shelf {\n\tget kind(): string {\n\t\treturn 'shelf';\n\t}\n}\n",
+			"BookShelf.ts": "import { Shelf } from './Shelf';\n" +
+				"export class BookShelf extends Shelf {\n\tget kind(): string {\n\t\treturn 'books';\n\t}\n}\n",
+		},
+		judged: "BookShelf.ts",
+		edited: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\n" +
+				"export abstract class Shelf {\n\tabstract get kind(): string;\n}\n",
+		},
+	},
+	// An index signature can't become a record when the type it holds leads back to it, through another file's members.
+	{
+		rule: "@typescript-eslint/consistent-indexed-object-style",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Shelf.ts": "declare const shop: string;\n// The stores a shelf came from.\n" +
+				"interface ShelfType {\n\t[name: string]: StoreType;\n}\n",
+			"Store.ts": "interface StoreType {\n\t[name: string]: ShelfType;\n}\n",
+		},
+		judged: "Store.ts",
+		edited: map[string]string{
+			"Shelf.ts": "declare const shop: string;\ninterface ShelfType {\n\tname: string;\n}\n",
+		},
+	},
+	// Whether an exported name is a type or a value is read where it is declared.
+	{
+		rule: "@typescript-eslint/consistent-type-exports",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface Order {\n\tprice: number;\n}\n",
+			"Orders.ts": "export { Order } from './Order';\n",
+		},
+		judged: "Orders.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport class Order {\n\tprice = 1;\n}\n",
+		},
+	},
+	// A method stays a method while an argument passed to it fits no function property, by the argument's own type.
+	{
+		rule: "@typescript-eslint/method-signature-style",
+		files: map[string]string{
+			"Greeter.ts": "export const shop = 'corner';\n// Greets the one customer it knows.\n" +
+				"export const greeter = {\n\tgreet(name: 'Ada'): void {\n\t\tvoid name;\n\t},\n};\n",
+			"Caller.ts": "import { greeter } from './Greeter';\n" +
+				"function welcome(target: { greet(name: string): void }): void {\n\ttarget.greet('Ada');\n}\n" +
+				"welcome(greeter);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Greeter.ts": "export const shop = 'corner';\n" +
+				"export const greeter = {\n\tgreet(name: string): void {\n\t\tvoid name;\n\t},\n};\n",
+		},
+	},
+	// An interface may be empty when it extends the marker, which is one only while its own declaration is empty.
+	{
+		rule: "@typescript-eslint/no-empty-object-type",
+		files: map[string]string{
+			"Markers.ts": "export const shop = 'corner';\n// What an interface other files add to extends.\n" +
+				"export interface AugmentationTargetInterface {}\n",
+			"Products.ts": "import type { AugmentationTargetInterface } from './Markers';\n" +
+				"export interface ProductsInterface extends AugmentationTargetInterface {}\n",
+		},
+		judged: "Products.ts",
+		edited: map[string]string{
+			"Markers.ts": "export const shop = 'corner';\n" +
+				"export interface AugmentationTargetInterface {\n\towner: string;\n}\n",
+		},
+	},
+	// A script's name is taken when the library declares it, and any file can bring in more of the library.
+	{
+		rule: "@typescript-eslint/no-redeclare",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Page.ts":       "declare const shop: string;\n// What the page is called.\ndeclare const page: string;\n",
+			"Caller.ts":     "type NodeListOf = 1;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Page.ts": "/// <reference lib=\"dom\" />\ndeclare const shop: string;\ndeclare const page: string;\n",
+		},
+	},
+	// A type parameter is used again in a return type nobody wrote, which another file's function decides.
+	{
+		rule: "@typescript-eslint/no-unnecessary-type-parameters",
+		files: map[string]string{
+			"Wrap.ts": "export const shop = 'corner';\n// Hands back what it is given.\n" +
+				"export function wrap<Held>(held: Held): Held {\n\treturn held;\n}\n",
+			"Caller.ts": "import { wrap } from './Wrap';\n" +
+				"export function boxed<Item>(item: Item) {\n\treturn wrap(item);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Wrap.ts": "export const shop = 'corner';\n" +
+				"export function wrap<Held>(held: Held): void {\n\tvoid held;\n}\n",
+		},
+	},
+	// A reason is an Error by what its class extends, wherever that is declared.
+	{
+		rule: "@typescript-eslint/prefer-promise-reject-errors",
+		files: map[string]string{
+			"Failure.ts": "export const shop = 'corner';\n// What the caller sees.\nexport class Failure {}\n",
+			"Caller.ts": "import { Failure } from './Failure';\n" +
+				"export const failed = Promise.reject(new Failure());\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Failure.ts": "export const shop = 'corner';\nexport class Failure extends Error {}\n",
+		},
+	},
+	// A pattern's flags are read off the `const` that holds it, which a script in another file can declare.
+	{
+		rule: "@typescript-eslint/prefer-regexp-exec",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Pattern.ts": "declare const shop: string;\n// What a wheel is called.\n" +
+				"const wheelPattern = /wheel/;\n",
+			"Caller.ts": "export const found = 'two wheels'.match(wheelPattern);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Pattern.ts": "declare const shop: string;\nconst wheelPattern = /wheel/g;\n",
+		},
+	},
+	// An object's method is safe apart from its object when its body reads no `this`, in the file that writes it.
+	{
+		rule: "@typescript-eslint/unbound-method",
+		files: map[string]string{
+			"Light.ts": "export const shop = 'corner';\n// The light over the door.\n" +
+				"export const light = {\n\tisOn: false,\n\ttoggle(): boolean {\n\t\treturn true;\n\t},\n};\n",
+			"Caller.ts": "import { light } from './Light';\nexport const toggle = light.toggle;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Light.ts": "export const shop = 'corner';\nexport const light = {\n\tisOn: false,\n" +
+				"\ttoggle(): boolean {\n\t\treturn !this.isOn;\n\t},\n};\n",
+		},
+	},
 	{
 		rule: "@typescript-eslint/only-throw-error",
 		files: map[string]string{
