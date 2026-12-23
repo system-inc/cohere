@@ -342,9 +342,11 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			Report:       slot.report,
 			RecordNote:   slot.recordNote,
 			RuleSettings: ruleSettings,
-			ReadFiles:    slot.readFiles,
 
 			ComponentFingerprint: dispatcher.componentFingerprint,
+		}
+		if fileChecker != nil {
+			context.ReadFiles = slot.readFiles
 		}
 
 		// Counted before Run rather than after, because the question this answers is whether anything

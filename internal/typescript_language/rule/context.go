@@ -56,7 +56,8 @@ type Context struct {
 	RuleSettings RuleSettings
 
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
-	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
+	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none. The
+	// walk leaves it nil for a rule that has no checker because it declares none.
 	ReadFiles func(reads *FileReads)
 
 	// ComponentFingerprint is a hash of everything the types of a file can depend on: its own shape, that of each file
