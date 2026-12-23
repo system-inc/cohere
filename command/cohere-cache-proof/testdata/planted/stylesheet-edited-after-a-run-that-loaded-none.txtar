@@ -1,0 +1,53 @@
+An installed stylesheet makes the class `theme/Theme.ts` is reported for, after a run that judged no file by it and so loaded none.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+    overrides: [
+        {
+            files: ['theme/**'],
+            rules: {
+                'better-tailwindcss/no-unknown-classes': ['error', { entryPoint: './theme/theme.css' }],
+            },
+        },
+    ],
+} satisfies CohereConfigurationInterface;
+-- before/node_modules/brand/brand.css --
+@utility brand-new {
+    color: blue;
+}
+-- before/node_modules/tailwindcss/index.css --
+@layer theme {
+    @theme default {
+        --spacing: 0.25rem;
+        --breakpoint-sm: 40rem;
+    }
+}
+@layer utilities {
+    @tailwind utilities;
+}
+-- before/node_modules/tailwindcss/package.json --
+{"name":"tailwindcss","version":"4.1.0"}
+-- before/node_modules/tailwindcss/theme.css --
+@theme default {
+    --spacing: 0.25rem;
+    --breakpoint-sm: 40rem;
+}
+-- before/theme/Theme.ts --
+declare function cn(...classes: string[]): string;
+
+export const theme = cn('shopfront');
+-- before/theme/theme.css --
+@import 'tailwindcss';
+@import '../node_modules/brand/brand.css';
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force"},"include":["**/*.ts"],"exclude":["node_modules"]}
+-- after/node_modules/brand/brand.css --
+@utility brand-new {
+    color: blue;
+}
+@utility shopfront {
+    color: red;
+}

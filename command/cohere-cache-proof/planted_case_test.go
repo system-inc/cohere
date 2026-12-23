@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,8 +30,44 @@ func TestEveryPlantedCaseReads(test *testing.T) {
 			test.Errorf("%s before its edit: %v", each.name, layError)
 			continue
 		}
-		if layError := each.layAfter(root); layError != nil {
-			test.Errorf("%s after its edit: %v", each.name, layError)
+		if layError := each.layEdited(root); layError != nil {
+			test.Errorf("%s after its edits: %v", each.name, layError)
+		}
+	}
+}
+
+// TestEarlierEditsAreMadeInOrder: the earlier edits are laid one after another, each over the last, and the planted one
+// over them all.
+func TestEarlierEditsAreMadeInOrder(test *testing.T) {
+	test.Parallel()
+	planted, readError := readPlantedCase("case", []byte("About it.\n-- before/A.ts --\nbefore\n"+
+		"-- earlier-2/A.ts --\nsecond\n-- earlier-1/A.ts --\nfirst\n-- earlier-1/B.ts --\nfirst\n"+
+		"-- after/A.ts --\nafter\n"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	root := test.TempDir()
+	for _, row := range []struct {
+		lay    func() error
+		first  string
+		second string
+	}{
+		{func() error { return planted.layEarlier(root, 0) }, "before\n", ""},
+		{func() error { return planted.layEarlier(root, 1) }, "first\n", "first\n"},
+		{func() error { return planted.layEarlier(root, 2) }, "second\n", "first\n"},
+		{func() error { return planted.layEdited(root) }, "after\n", "first\n"},
+	} {
+		if layError := row.lay(); layError != nil {
+			test.Fatal(layError)
+		}
+		for name, want := range map[string]string{"A.ts": row.first, "B.ts": row.second} {
+			held, readError := os.ReadFile(filepath.Join(root, name))
+			if readError != nil && !errors.Is(readError, fs.ErrNotExist) {
+				test.Fatal(readError)
+			}
+			if string(held) != want {
+				test.Errorf("%s holds %q, want %q", name, held, want)
+			}
 		}
 	}
 }
@@ -37,14 +76,16 @@ func TestEveryPlantedCaseReads(test *testing.T) {
 func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
-		"About it.\nstil: a control\n-- after/A.ts --\n":  `the setting "stil"`,
-		"About it.\nopen: #a on bare\n-- after/A.ts --\n": "needs open and shows together",
-		"About it.\nshows: exit code\n-- after/A.ts --\n": "needs open and shows together",
-		"About it.\nopen: #a\n-- after/A.ts --\n":         "needs the road it shows on",
-		"About it.\n-- before/A.ts --\n":                  "plants no edit",
-		"-- after/A.ts --\n":                              "says nothing",
-		"About it.\n-- later/A.ts --\n":                   "no before/, after/ or removed/",
-		"About it.\n-- after/../A.ts --\n":                "no before/, after/ or removed/",
+		"About it.\nstil: a control\n-- after/A.ts --\n":      `the setting "stil"`,
+		"About it.\nopen: #a on bare\n-- after/A.ts --\n":     "needs open and shows together",
+		"About it.\nshows: exit code\n-- after/A.ts --\n":     "needs open and shows together",
+		"About it.\nopen: #a\n-- after/A.ts --\n":             "needs the road it shows on",
+		"About it.\n-- before/A.ts --\n":                      "plants no edit",
+		"-- after/A.ts --\n":                                  "says nothing",
+		"About it.\n-- later/A.ts --\n":                       "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- after/../A.ts --\n":                    "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- earlier-1/A.ts --\n":                   "plants no edit",
+		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n": "none is earlier-1/",
 	} {
 		_, readError := readPlantedCase("case", []byte(contents))
 		if readError == nil || !strings.Contains(readError.Error(), want) {
@@ -115,5 +156,32 @@ func TestAFileThatHoldsItsContentsIsLeftAlone(test *testing.T) {
 	}
 	if held, statError := os.Stat(place); statError != nil || !held.ModTime().Equal(long) {
 		test.Errorf("an unchanged file was written again: %v (%v)", held.ModTime(), statError)
+	}
+}
+
+// TestARoadThatWritesHasAProjectOfItsOwn: a bare run rewrites files and they are put back, which moves their times, so
+// it never runs in the project the roads that only read replay whole over.
+func TestARoadThatWritesHasAProjectOfItsOwn(test *testing.T) {
+	test.Parallel()
+	planted, readError := readPlantedCase("case",
+		[]byte("About it.\n-- before/answer.ts --\nclean\n-- after/answer.ts --\nnot clean\n"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	work := test.TempDir()
+	steps, runError := runPlanted(options{cohere: standInCohere(test, standInHonest), bare: true, work: work}, planted,
+		io.Discard, io.Discard)
+	if runError != nil {
+		test.Fatal(runError)
+	}
+	for index, want := range []struct{ road, folder string }{{roadInstalled, "reading"}, {roadBare, "writing"}} {
+		if len(steps) != 2 || steps[index].Road != want.road || steps[index].Outcome != outcomeAgrees {
+			test.Fatalf("the steps are %+v, want one that agrees on each of the two roads", steps)
+		}
+		place := filepath.Join(work, "planted", "case", want.folder, "project", "answer.ts")
+		if held, heldError := os.ReadFile(place); heldError != nil || string(held) != "not clean\n" {
+			test.Errorf("the %s road's own project holds %q (%v), want the case after its edit",
+				want.road, held, heldError)
+		}
 	}
 }
