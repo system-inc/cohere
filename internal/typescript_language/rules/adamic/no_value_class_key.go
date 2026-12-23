@@ -84,6 +84,7 @@ var NoValueClassKey = rule.Rule[rule.NoOptions]{
 	// answer whether a declaration is lib's.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
