@@ -129,27 +129,26 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 				line("member", member, place, class.name)
 			}
 		}
-		for key, targets := range flow.roads {
-			for _, target := range targets {
-				line("site", key, target)
+		numbers := flow.numbers
+		for key := range uint32(len(numbers.keys)) {
+			for _, target := range flow.roads.of(key) {
+				line("site", numbers.flowKey(key), numbers.flowKey(target))
 			}
 		}
-		for class, targets := range flow.seeds {
-			for _, target := range targets {
-				line("seed", class, target)
+		for number, name := range numbers.names {
+			for _, target := range flow.seeds.of(uint32(number)) {
+				line("seed", name, numbers.flowKey(target))
+			}
+			for _, key := range flow.instantiations.of(uint32(number)) {
+				line("generic", name, numbers.flowKey(key))
 			}
 		}
 		for _, key := range flow.narrowedFromAnything {
-			line("narrowed", key)
-		}
-		for declaration, instantiations := range flow.instantiations {
-			for _, key := range instantiations {
-				line("generic", declaration, key)
-			}
+			line("narrowed", numbers.flowKey(key))
 		}
 		for from, keys := range flow.handed {
-			for _, key := range keys {
-				line("handed", from.name, from.directory, key)
+			for _, key := range keys.appendTo(nil) {
+				line("handed", from.name, from.directory, numbers.flowKey(key))
 			}
 		}
 	})

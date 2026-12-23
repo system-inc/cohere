@@ -13,7 +13,7 @@ import (
 // classes holding an accessor with the roads their values take, and how each function and const is used.
 type copyIndex struct {
 	flow *flowAdmissions
-	uses copyUses
+	uses *joinedUses
 }
 
 /*
@@ -36,13 +36,13 @@ type copyIndexBuild struct {
 	reads rule.FileReads
 
 	// kept is what the run keeps, nil for one that keeps nothing. isProjects is each file it keeps a part of, and
-	// isOutsideKept whether the outside part is in parts already.
+	// isOutsideKept whether the outside part is joined already.
 	kept          rule.KeptParts
 	isProjects    map[*ast.SourceFile]bool
 	isOutsideKept bool
 
 	adding sync.Mutex
-	parts  []copyPart
+	joined *copyJoin
 	// outside is the classes of the declaration files outside the project, on a run that keeps parts.
 	outside []copyClass
 
@@ -75,7 +75,7 @@ func copyIndexOf(
 	// reach here through a question (copyQuestions), and the walk through the rule's AnswerKept.
 	readEachFile(&build.reads)
 	// Every file is read by now, so a worker waiting here waits only on the one joining, which waits on nobody.
-	build.joining.Do(func() { build.join(program) })
+	build.joining.Do(build.join)
 	if build.index == nil {
 		// Invariant: the join ends for any parts, so one that panicked is a bug in it, and each file that asks says so.
 		panic("adamic/no-prototype-member-copy's index was never joined, since the first join of it panicked")
@@ -100,26 +100,29 @@ func copyIndexBuildOf(program rule.Program, kept rule.KeptParts) *copyIndexBuild
 // newCopyIndexBuild is a program's index with each kept part in it and nothing read yet. A part whose bytes are damaged
 // is read again.
 func newCopyIndexBuild(program rule.Program, kept rule.KeptParts) *copyIndexBuild {
-	build := &copyIndexBuild{kept: kept, isProjects: map[*ast.SourceFile]bool{}}
+	build := &copyIndexBuild{kept: kept}
+	sourceFiles := program.SourceFiles()
+	// parts is each file's kept part, nil for one with none, and after them the outside's.
+	parts := make([][]byte, len(sourceFiles)+1)
 	if kept != nil {
+		build.isProjects = make(map[*ast.SourceFile]bool, len(sourceFiles))
 		for _, sourceFile := range kept.Moved() {
 			build.isProjects[sourceFile] = true
 		}
-		if encoded, isKept := kept.Outside(); isKept {
-			build.isOutsideKept = build.takeKept(encoded)
-		}
-	}
-	for _, sourceFile := range program.SourceFiles() {
-		isTaken := false
-		if kept != nil {
+		for place, sourceFile := range sourceFiles {
 			if encoded, isKept := kept.Part(sourceFile); isKept {
 				build.isProjects[sourceFile] = true
-				isTaken = build.takeKept(encoded)
-			} else {
-				isTaken = build.isOutsideKept && build.isOutsideDeclarations(sourceFile)
+				parts[place] = encoded
 			}
 		}
-		if !isTaken {
+		if encoded, isKept := kept.Outside(); isKept {
+			parts[len(sourceFiles)] = encoded
+		}
+	}
+	build.joined = newCopyJoin(parts)
+	build.isOutsideKept = build.joined.add(parts[len(sourceFiles)])
+	for place, sourceFile := range sourceFiles {
+		if !build.joined.add(parts[place]) && !(build.isOutsideKept && build.isOutsideDeclarations(sourceFile)) {
 			build.reads.Files = append(build.reads.Files, sourceFile)
 		}
 	}
@@ -131,15 +134,6 @@ func newCopyIndexBuild(program rule.Program, kept rule.KeptParts) *copyIndexBuil
 	return build
 }
 
-// takeKept adds a part an earlier run kept, and is whether its bytes are one.
-func (build *copyIndexBuild) takeKept(encoded []byte) bool {
-	part, isWhole := decodeCopyPart(encoded)
-	if isWhole {
-		build.parts = append(build.parts, part)
-	}
-	return isWhole
-}
-
 // isOutsideDeclarations is whether a file's classes go in the one part for every declaration file outside the project.
 func (build *copyIndexBuild) isOutsideDeclarations(sourceFile *ast.SourceFile) bool {
 	return build.kept != nil && !build.isProjects[sourceFile] && sourceFile.IsDeclarationFile
@@ -148,9 +142,10 @@ func (build *copyIndexBuild) isOutsideDeclarations(sourceFile *ast.SourceFile) b
 // add puts one file's part in the index, and in what the run keeps where it may be kept. One that may not is in this
 // run's index all the same.
 func (build *copyIndexBuild) add(sourceFile *ast.SourceFile, part copyPart) {
+	encoded := part.encode()
 	if build.isProjects[sourceFile] {
 		if build.reads.ReadByOwner(sourceFile) {
-			build.kept.Keep(sourceFile, part.encode())
+			build.kept.Keep(sourceFile, encoded)
 		} else {
 			build.kept.Refuse(sourceFile)
 		}
@@ -161,22 +156,28 @@ func (build *copyIndexBuild) add(sourceFile *ast.SourceFile, part copyPart) {
 		build.outside = append(build.outside, part.classes...)
 		return
 	}
-	build.parts = append(build.parts, part)
+	build.addRead(encoded)
 }
 
-// join makes the index of every part, keeping the outside one where the run read it, and lets the parts go.
-func (build *copyIndexBuild) join(program rule.Program) {
+// addRead joins a part this run read.
+func (build *copyIndexBuild) addRead(encoded []byte) {
+	if !build.joined.add(encoded) {
+		// Invariant: these are encode's own bytes, which a join reads back whole.
+		panic("adamic/no-prototype-member-copy's index can't read a part it just wrote")
+	}
+}
+
+// join makes the index of every part, keeping the outside one where the run read it.
+func (build *copyIndexBuild) join() {
 	if build.kept != nil && !build.isOutsideKept {
 		outside := outsidePart(build.outside)
-		build.kept.KeepOutside(outside.encode())
-		build.parts = append(build.parts, outside)
+		encoded := outside.encode()
+		build.kept.KeepOutside(encoded)
+		build.addRead(encoded)
 	}
-	index := &copyIndex{flow: joinCopyParts(build.parts), uses: copyUses{}}
-	index.flow.declarations = newClassDeclarations(program)
-	for _, part := range build.parts {
-		index.uses.add(part.uses)
-	}
-	build.index, build.parts, build.outside = index, nil, nil
+	build.index = &copyIndex{flow: build.joined.flow(), uses: build.joined.joinedUses()}
+	build.index.flow.declarations = &classDeclarations{}
+	build.joined, build.outside = nil, nil
 }
 
 /*
@@ -233,7 +234,7 @@ func (answers *programCopyAnswers) reaches(class string, keys []flowKey) bool {
 }
 
 func (answers *programCopyAnswers) fingerprintOf(file string) ([sha256.Size]byte, bool) {
-	sourceFile := answers.joined().flow.declarations.files[file]
+	sourceFile := answers.joined().flow.declarations.file(answers.program, file)
 	if sourceFile == nil || answers.componentFingerprint == nil {
 		return [sha256.Size]byte{}, false
 	}
