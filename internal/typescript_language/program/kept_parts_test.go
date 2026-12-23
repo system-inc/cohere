@@ -25,12 +25,15 @@ type exportsRun struct {
 	// refuses, panics and timesOut say what goes wrong this walk: the file whose part is refused, the one whose reader
 	// panics, and the one whose judging notes a pattern that ran out of time, which records nothing.
 	refuses, panics, timesOut string
+	// questionsPanic says the rule panics as it gives what a file asked.
+	questionsPanic bool
 	// remembers, when set, is the answer to every question, given without opening a part.
 	remembers string
 
 	mutex    sync.Mutex
 	reads    *rule.FileReads
 	own      map[string][]byte
+	outside  []string
 	read     []string
 	judged   []string
 	answered int
@@ -90,6 +93,9 @@ func exportsRule(graph *program.Graph, run *exportsRun) rule.Rule[rule.NoOptions
 			}
 			if ruleContext.KeptParts != nil {
 				ruleContext.KeptParts.WhenJudged(ruleContext.SourceFile, func() ([]byte, [sha256.Size]byte) {
+					if run.questionsPanic {
+						panic("the questions of " + name)
+					}
 					return []byte(question), digest
 				})
 			}
@@ -118,15 +124,21 @@ func (run *exportsRun) answer(graph *program.Graph, ruleContext rule.Context, na
 	kept := ruleContext.KeptParts
 	run.mutex.Lock()
 	if run.reads == nil {
-		files := graph.ProjectFiles()
+		files, isOutsideKept := slices.Clone(graph.ProjectFiles()), false
 		if kept != nil {
 			files = kept.Moved()
+			_, isOutsideKept = kept.Outside()
 		}
-		run.reads = &rule.FileReads{Files: files, NewReader: run.reader(kept)}
+		var outside []*ast.SourceFile
+		if !isOutsideKept {
+			outside = outsideFiles(graph)
+			run.readsOutside++
+		}
+		run.reads = &rule.FileReads{Files: append(files, outside...), NewReader: run.reader(kept, outside)}
 	}
 	run.mutex.Unlock()
 	ruleContext.ReadEachFile(run.reads)
-	holders := run.outsideHolders(graph, kept, name)
+	holders := run.outsideHolders(kept, name)
 	for _, sourceFile := range graph.ProjectFiles() {
 		base := filepath.Base(sourceFile.FileName().AsString())
 		run.mutex.Lock()
@@ -148,27 +160,16 @@ func (run *exportsRun) answer(graph *program.Graph, ruleContext rule.Context, na
 	return answer, sha256.Sum256([]byte(fmt.Sprintf("%d %s %d %s", len(name), name, len(answer), answer)))
 }
 
-// outsideHolders is each package's constant called name, as it is declared.
-func (run *exportsRun) outsideHolders(graph *program.Graph, kept rule.KeptParts, name string) []string {
+// outsideHolders is each constant called name of a file that isn't the project's, with its type.
+func (run *exportsRun) outsideHolders(kept rule.KeptParts, name string) []string {
 	run.mutex.Lock()
 	defer run.mutex.Unlock()
-	var part []byte
-	isKept := false
+	slices.Sort(run.outside)
+	part := []byte(strings.Join(run.outside, ""))
 	if kept != nil {
-		part, isKept = kept.Outside()
-	}
-	if !isKept {
-		run.readsOutside++
-		for _, sourceFile := range graph.SourceFiles() {
-			if !strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") {
-				continue
-			}
-			for _, declaration := range constantsOf(sourceFile) {
-				declared := declaration.Type().AsTypeReferenceNode().TypeName.Text()
-				part = fmt.Appendf(part, "%s: %s\n", declaration.Name().Text(), declared)
-			}
-		}
-		if kept != nil {
+		if keptPart, isKept := kept.Outside(); isKept {
+			part = keptPart
+		} else {
 			kept.KeepOutside(part)
 		}
 	}
@@ -181,8 +182,24 @@ func (run *exportsRun) outsideHolders(graph *program.Graph, kept rule.KeptParts,
 	return holders
 }
 
+// outsideFiles are the program's files that aren't the project's, but for the compiler's own libraries.
+func outsideFiles(graph *program.Graph) []*ast.SourceFile {
+	projectFiles := graph.ProjectFiles()
+	var outside []*ast.SourceFile
+	for _, sourceFile := range graph.SourceFiles() {
+		isLibrary := graph.Program.IsSourceFileDefaultLibrary(sourceFile.PathKey())
+		if !isLibrary && !slices.Contains(projectFiles, sourceFile) {
+			outside = append(outside, sourceFile)
+		}
+	}
+	return outside
+}
+
 // reader reads one file's constants and keeps them.
-func (run *exportsRun) reader(kept rule.KeptParts) func(*checker.Checker) func(*ast.SourceFile) {
+func (run *exportsRun) reader(
+	kept rule.KeptParts,
+	outside []*ast.SourceFile,
+) func(*checker.Checker) func(*ast.SourceFile) {
 	return func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 		return func(sourceFile *ast.SourceFile) {
 			base := filepath.Base(sourceFile.FileName().AsString())
@@ -193,6 +210,12 @@ func (run *exportsRun) reader(kept rule.KeptParts) func(*checker.Checker) func(*
 			for _, declaration := range constantsOf(sourceFile) {
 				declared := typeChecker.TypeToString(typeChecker.GetTypeAtLocation(declaration.Name()))
 				fmt.Fprintf(&part, "%s: %s\n", declaration.Name().Text(), declared)
+			}
+			if slices.Contains(outside, sourceFile) {
+				run.mutex.Lock()
+				defer run.mutex.Unlock()
+				run.outside = append(run.outside, part.String())
+				return
 			}
 			run.mutex.Lock()
 			run.read = append(run.read, base)
@@ -424,4 +447,35 @@ func TestAnswersFromBeforeAFixAreAskedAgain(test *testing.T) {
 	if got, want := diagnosticKeys(warm.Diagnostics), diagnosticKeys(cold.Diagnostics); !reflect.DeepEqual(got, want) {
 		test.Errorf("after a fix a walk that keeps parts reports\n%v\nand one with no cache\n%v", got, want)
 	}
+}
+
+// A module outside the project shows the types of a project file it imports, so the part for such files is read again
+// when that file moves, though no file outside did.
+func TestThePartForOutsideModulesFollowsWhatTheyImport(test *testing.T) {
+	test.Parallel()
+	files := keptFiles()
+	files["Shelf.ts"] = "import { color } from './shared/Shade';\nexport const shelf = color;\n"
+	files["shared/Shade.ts"] = "import { paint } from '../Paint';\nexport const color = paint;\n"
+	project := newKeptProject(test, files)
+	everyFile := []string{"Asks.ts", "Color.ts", "Paint.ts", "Plain.ts", "Shelf.ts"}
+	project.requireTruth("the first walk", &exportsRun{}, everyFile, everyFile)
+	project.write("Paint.ts", "export const paint = 5;\n")
+	moved := []string{"Color.ts", "Paint.ts", "Shelf.ts"}
+	if run := project.requireTruth("a file one of them imports", &exportsRun{}, moved,
+		append([]string{"Asks.ts"}, moved...)); run.readsOutside != 1 {
+		test.Errorf("read the files outside %d times, want once", run.readsOutside)
+	}
+	project.requireTruth("nothing changed", &exportsRun{}, nil, nil)
+}
+
+// A rule that panics as it gives its questions is named as a crash on that file, the run goes on, and the next judges
+// the file again.
+func TestAPanicGivingQuestionsIsTheRulesCrash(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	result, _ := project.walk(&exportsRun{questionsPanic: true}, true)
+	if crashes := result.Coverage.RulesCrashed; len(crashes) != 1 || filepath.Base(crashes[0].FileName) != "Asks.ts" {
+		test.Errorf("crashes %+v, want the rule's on Asks.ts alone", crashes)
+	}
+	project.requireTruth("the walk after", &exportsRun{}, nil, []string{"Asks.ts"})
 }

@@ -19,7 +19,7 @@ type lintCacheWire struct {
 	Entries          []lintCacheWireEntry
 
 	DesignSystem *DesignSystemKey
-	PartsKeys    map[string][sha256.Size]byte
+	PartsKeys    map[string][][sha256.Size]byte
 }
 
 // cache resolves the interned lists. An index past its table is an error rather than an empty list: an

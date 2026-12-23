@@ -108,7 +108,7 @@ func (project *keptProject) walkOf(graph *program.Graph, files []*ast.SourceFile
 		project.test.Fatal(walkError)
 	}
 	// A rule that crashes reports nothing, cached or not, so the two would agree and show nothing.
-	if run.panics == "" && len(result.Coverage.RulesCrashed) != 0 {
+	if run.panics == "" && !run.questionsPanic && len(result.Coverage.RulesCrashed) != 0 {
 		project.test.Fatalf("the rule crashed: %+v", result.Coverage.RulesCrashed)
 	}
 	return result
