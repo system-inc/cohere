@@ -170,7 +170,9 @@ func runHunt(test *testing.T, programs []huntProgram) {
 		test.Run(each.name, func(test *testing.T) {
 			directory := test.TempDir()
 			files := withFiles(huntReact, huntFiles(each.text))
-			files["tsconfig.json"] = huntConfiguration
+			if files["tsconfig.json"] == "" {
+				files["tsconfig.json"] = huntConfiguration
+			}
 			files["package.json"] = `{ "type": "module" }`
 			for name, contents := range files {
 				path := filepath.Join(directory, name)
@@ -325,6 +327,301 @@ export function attempt(): void {
 		if (error instanceof Error) log('failed', error);
 	}
 }
+`},
+	})
+}
+
+// huntNode is @types/node's own way of adding to the DOM library's request options.
+const huntNode = `
+=== node_modules/@types/node/package.json
+{ "name": "@types/node", "types": "index.d.ts" }
+=== node_modules/@types/node/index.d.ts
+export {};
+interface NodeRequestInit { duplex?: 'half' }
+declare global { interface RequestInit extends NodeRequestInit {} }
+=== node_modules/tasks/package.json
+{ "name": "tasks", "types": "index.d.ts", "dependencies": { "@types/node": "*" } }
+=== node_modules/tasks/index.d.ts
+/// <reference types="node" />
+export declare class Task { get signal(): AbortSignal; get id(): number; }
+export declare function run(name: string): number;
+`
+
+// TestZzHuntPackages is what an installed package's classes reach by being installed.
+func TestZzHuntPackages(test *testing.T) {
+	queue := `
+=== node_modules/queue/package.json
+{ "name": "queue", "types": "index.d.ts" }
+=== node_modules/queue/index.d.ts
+export interface Options { readonly concurrency?: number; readonly autoStart?: boolean; timeout?: number; }
+export default class Queue { constructor(options?: Options); get size(): number; get timeout(): number | undefined; set timeout(value: number | undefined); }
+`
+	luxon := `
+=== node_modules/@types/luxon/package.json
+{ "name": "@types/luxon", "types": "index.d.ts" }
+=== node_modules/@types/luxon/index.d.ts
+export interface DateObjectUnits { year?: number | undefined; month?: number | undefined; day?: number | undefined; }
+export class DateTime { private constructor(); static fromObject(units: DateObjectUnits): DateTime; get year(): number; get month(): number; get day(): number; toISO(): string; }
+`
+	runHunt(test, []huntProgram{huntControl,
+		{name: "fetch options beside a package that depends on node's types", text: huntNode + `
+=== Api.ts
+import { run } from 'tasks';
+export const started = run('a');
+export function api(path: string, init: RequestInit): Promise<Response> {
+	return fetch('/api' + path, { ...init, headers: { accept: 'application/json' } });
+}
+`},
+		{name: "fetch options beside the same package, the program never importing it", text: huntNode + `
+=== Api.ts
+export function api(path: string, init: RequestInit): Promise<Response> {
+	return fetch('/api' + path, { ...init, headers: { accept: 'application/json' } });
+}
+=== Other.ts
+import { run } from 'tasks';
+export const started = run('a');
+`},
+		{name: "a queue's options with defaults", text: queue + `
+=== Queue.ts
+import Queue, { type Options } from 'queue';
+export function makeQueue(options: Options = {}): Queue { return new Queue({ concurrency: 2, ...options }); }
+`},
+		{name: "a date package's units", text: luxon + `
+=== Dates.ts
+import { DateTime, type DateObjectUnits } from 'luxon';
+export function monthStart(units: DateObjectUnits): DateTime { return DateTime.fromObject({ ...units, day: 1 }); }
+export const start = monthStart({ year: 2026, month: 2 });
+`},
+		{name: "a server's own options, its getters reading them", text: `
+=== Server.ts
+export interface ServerOptions { host: string; port: number }
+export class Server {
+	readonly #options: ServerOptions;
+	constructor(options: ServerOptions) { this.#options = options; }
+	get host(): string { return this.#options.host; }
+	get port(): number { return this.#options.port; }
+	moved(port: number): Server { return new Server({ ...this.#options, port }); }
+}
+`},
+	})
+}
+
+// TestZzHuntContrasts is a found shape beside the same one with its supposed cause taken out.
+func TestZzHuntContrasts(test *testing.T) {
+	workers := `
+=== tsconfig.json
+{ "compilerOptions": { "strict": true, "noEmit": true, "skipLibCheck": true, "module": "preserve",
+	"moduleResolution": "bundler", "target": "es2024", "lib": ["es2024"], "types": ["@cloudflare/workers-types"] },
+	"include": ["**/*.ts"] }
+=== node_modules/@cloudflare/workers-types/package.json
+{ "name": "@cloudflare/workers-types", "types": "index.d.ts" }
+=== node_modules/@cloudflare/workers-types/index.d.ts
+declare abstract class AbortSignal { get aborted(): boolean; get reason(): any; }
+declare class AbortController { constructor(); get signal(): AbortSignal; abort(reason?: any): void; }
+declare class Response { get status(): number; }
+interface RequestInit { method?: string; headers?: Record<string, string>; body?: string | null; signal?: AbortSignal | null; }
+declare function fetch(input: string, init?: RequestInit): Promise<Response>;
+`
+	runHunt(test, []huntProgram{huntControl,
+		{name: "fetch options in a Cloudflare Worker", text: workers + `
+=== Api.ts
+export function api(path: string, init: RequestInit): Promise<Response> {
+	return fetch('https://example.com' + path, { ...init, headers: { accept: 'application/json' } });
+}
+`},
+		{name: "contrast, the package not depending on node's types", text: strings.Replace(huntNode,
+			`, "dependencies": { "@types/node": "*" }`, "", 1) + `
+=== Api.ts
+import { run } from 'tasks';
+import type {} from 'node';
+export const started = run('a');
+export function api(path: string, init: RequestInit): Promise<Response> {
+	return fetch('/api' + path, { ...init, headers: { accept: 'application/json' } });
+}
+`},
+		{name: "contrast, the intersection with the class carried nowhere", text: `
+=== Rows.ts
+export interface Identified { id: string }
+export type ProductRow = Identified & { name: string };
+export class Product { #id = '1'; get id(): string { return this.#id; } name = 'a'; }
+export const product = new Product();
+export function renamed(row: ProductRow, name: string): ProductRow { return { ...row, name }; }
+`},
+		{name: "contrast, the DTO built by name and not by a spread", text: `
+=== User.ts
+export interface UserData { id: string; fullName: string }
+export class User {
+	constructor(public id: string) {}
+	get fullName(): string { return this.id; }
+	toData(): UserData { return { id: this.id, fullName: this.fullName }; }
+}
+export function rename(user: UserData, id: string): UserData { return { ...user, id }; }
+`},
+		{name: "contrast, the logger with no caught error", text: `
+=== node_modules/files/package.json
+{ "name": "files", "types": "index.d.ts" }
+=== node_modules/files/index.d.ts
+export declare class Entry { get name(): string; get size(): number; }
+export declare function open(path: string): number;
+=== Log.ts
+import { open } from 'files';
+export const opened = open('a');
+export interface Fields { name?: string; user?: string }
+export function log(message: string, detail: Error | Fields): string {
+	if (detail instanceof Error) return message + detail.message;
+	return JSON.stringify({ ...detail, message });
+}
+export const logged = log('failed', new Error('x'));
+`},
+		{name: "a map keyed by the class, made with its types and handed on", text: `
+=== Settings.ts
+export class User { constructor(private readonly first: string) {} get name(): string { return this.first; } }
+export interface Settings { name: string; theme?: string }
+const settings = new Map<User, Settings>();
+export function count(all: Map<User, Settings>): number { return all.size; }
+export const counted = count(settings);
+export function themed(current: Settings, theme: string): Settings { return { ...current, theme }; }
+`},
+		{name: "a lib generator's yield and next types", text: `
+=== Steps.ts
+export class Step { get name(): string { return 's'; } }
+export interface Reply { name: string; at?: number }
+export function* steps(): Generator<Step, void, Reply> { yield new Step(); }
+export function drive(all: Generator<Step, void, Reply>): void { for (const step of all) console.log(step.name); }
+drive(steps());
+export function stamped(reply: Reply): Reply { return { ...reply, at: 1 }; }
+`},
+		{name: "a displayName taken away", text: `
+=== Button.tsx
+import * as React from 'react';
+export const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(({ className, ...rest }, ref) => <button ref={ref} className={className} {...rest} />);
+`},
+	})
+}
+
+// TestZzHuntCarries is further roads a person can see no instance takes.
+func TestZzHuntCarries(test *testing.T) {
+	runHunt(test, []huntProgram{huntControl,
+		{name: "NestJS's entity taking a Partial of itself", text: `
+=== User.ts
+export class UserEntity {
+	id = 0; firstName = ''; lastName = '';
+	get fullName(): string { return this.firstName + ' ' + this.lastName; }
+	constructor(partial: Partial<UserEntity>) { Object.assign(this, partial); }
+}
+export function findOne(): UserEntity { return new UserEntity({ id: 1, firstName: 'Ada', lastName: 'L' }); }
+`},
+		{name: "a Pick of the class, filled by name", text: `
+=== User.ts
+export class User {
+	constructor(readonly id: string, readonly first: string) {}
+	get label(): string { return this.first; }
+}
+export type UserRow = Pick<User, 'id' | 'label'>;
+export function toRow(user: User): UserRow { return { id: user.id, label: user.label }; }
+export const row = toRow(new User('1', 'Ada'));
+export function relabel(row: UserRow, label: string): UserRow & { old: string } { return { ...row, old: label }; }
+`},
+		{name: "a Pick of the class, nothing carrying the class to a slot", text: `
+=== User.ts
+export class User {
+	constructor(readonly id: string, readonly first: string) {}
+	get label(): string { return this.first; }
+}
+export type UserRow = Pick<User, 'id' | 'label'>;
+export function mark(row: UserRow): UserRow & { old: boolean } { return { ...row, old: true }; }
+`},
+		{name: "a JSX spread of the class with its getter named", text: `
+=== Row.tsx
+export interface RowProps { id: string; label: string; dense?: boolean }
+export class User {
+	constructor(readonly id: string, readonly first: string) {}
+	get label(): string { return this.first; }
+}
+export function Row(props: RowProps) { return <div id={props.id}>{props.label}</div>; }
+export function UserRow({ user }: { user: User }) { return <Row {...user} label={user.label} />; }
+export function dense(props: RowProps): RowProps { return { ...props, dense: true }; }
+`},
+		{name: "an intersection, the class carried to one side only", text: `
+=== Rows.ts
+export interface Identified { id: string }
+export type ProductRow = Identified & { name: string };
+export class Product {
+	#id = '1';
+	get id(): string { return this.#id; }
+	name = 'a';
+}
+export function track(item: Identified): string { return item.id; }
+export const tracked = track(new Product());
+export function renamed(row: ProductRow, name: string): ProductRow { return { ...row, name }; }
+`},
+		{name: "a map keyed by the class, its value required", text: `
+=== Settings.ts
+export class User { constructor(private readonly first: string) {} get name(): string { return this.first; } }
+export interface Settings { name: string; theme?: string }
+export class SettingsStore {
+	private readonly settings: Map<User, Settings> = new Map();
+	update(user: User, theme: string): void {
+		const current = this.settings.get(user);
+		if (current !== undefined) this.settings.set(user, { ...current, theme });
+	}
+}
+`},
+		{name: "a union prop, the class returned early", text: `
+=== Avatar.tsx
+export class User { constructor(private readonly first: string) {} get name(): string { return this.first; } isUser = true; }
+export interface Guest { name: string }
+export function badge(person: User | Guest): Guest & { tag: string } {
+	if (person instanceof User) return { name: person.name, tag: 'user' };
+	return { ...person, tag: 'guest' };
+}
+export const tag = badge(new User('Ada'));
+`},
+		{name: "a guard from unknown, and an unrelated class", text: `
+=== Body.ts
+export interface NewPost { title: string; body: string }
+export function isNewPost(value: unknown): value is NewPost { return typeof value === 'object' && value !== null && 'title' in value; }
+export function save(post: NewPost): NewPost & { at: number } { return { ...post, at: 1 }; }
+export function handle(json: string): NewPost | undefined { const value: unknown = JSON.parse(json); return isNewPost(value) ? save(value) : undefined; }
+=== Editor.ts
+export class Editor { #title = ''; #body = ''; get title(): string { return this.#title; } get body(): string { return this.#body; } }
+export const editor = new Editor();
+`},
+		{name: "a caught error kept in state beside the form", text: `
+=== State.ts
+export interface FormState { name: string; error: Error | null }
+export class Directory { get name(): string { return 'd'; } get error(): Error | null { return null; } }
+export const directory = new Directory();
+export function submit(state: FormState): FormState {
+	try { return { ...state, error: null }; } catch (error) { return { ...state, error: error instanceof Error ? error : new Error('x') }; }
+}
+`},
+		{name: "a result union by discriminant", text: `
+=== Result.ts
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Error };
+export class Money { get value(): number { return 1; } readonly ok = true; }
+export function mapped<T, U>(result: Result<T>, map: (value: T) => U): Result<U> { return result.ok ? { ...result, value: map(result.value) } : result; }
+export function load(): Result<Money> { return { ok: true, value: new Money() }; }
+export const amount = mapped(load(), (money) => money.value);
+`},
+		{name: "a generic store of entities", text: `
+=== Store.ts
+export interface Entity { id: string }
+export class Model { get id(): string { return 'm'; } title = ''; }
+export class Store<T extends Entity> { readonly #items = new Map<string, T>(); add(item: T): void { this.#items.set(item.id, item); } get size(): number { return this.#items.size; } }
+export const models = new Store<Model>();
+models.add(new Model());
+export interface Draft extends Entity { title: string }
+export function edit(draft: Draft, title: string): Draft { return { ...draft, title }; }
+`},
+		{name: "an array of the class spread into a list", text: `
+=== List.ts
+export class Model { get id(): string { return 'm'; } title = ''; }
+export interface Draft { id: string; title: string }
+export const models: Model[] = [new Model()];
+export const drafts: Draft[] = models.map((model) => ({ id: model.id, title: model.title }));
+export function edit(all: Draft[], title: string): Draft[] { return all.map((draft) => ({ ...draft, title })); }
+export const edited = edit(drafts, 'b');
 `},
 	})
 }
