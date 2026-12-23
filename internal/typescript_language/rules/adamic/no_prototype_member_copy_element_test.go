@@ -27,7 +27,7 @@ var elementDeclarations = map[string]string{
 }
 
 // elementCase is a value of a `div`'s own props, and one of a component's with a callback of the program's among them,
-// whose origins nothing proves, and a class whose methods can be either's callbacks.
+// whose origins nothing proves. No class holds a callback of either.
 const elementCase = `import { Component } from 'react';
 import type { ComponentProps, FunctionComponent, HTMLAttributes } from 'react';
 declare const given: ComponentProps<'div'>;
@@ -36,7 +36,15 @@ export interface NoticeProperties extends HTMLAttributes {
 }
 export declare function Notice(properties: NoticeProperties): JSX.Element;
 declare const notice: ComponentProps<typeof Notice>;
-class Clicker {
+export interface TableProperties<Row> {
+	rows?: readonly Row[];
+	onSort?: (row: Row) => void;
+}
+export declare function Table<Row>(properties: TableProperties<Row>): JSX.Element;
+`
+
+// clickerCase is a class whose methods can be the callbacks of elementCase's values, a value of it seen as each.
+const clickerCase = `class Clicker {
 	onClick(event: object): void {
 		void event;
 	}
@@ -46,11 +54,6 @@ class Clicker {
 }
 export const asNotice: NoticeProperties = new Clicker();
 export const asAttributes: HTMLAttributes = new Clicker();
-export interface TableProperties<Row> {
-	rows?: readonly Row[];
-	onSort?: (row: Row) => void;
-}
-export declare function Table<Row>(properties: TableProperties<Row>): JSX.Element;
 `
 
 // runElementCopies runs the rule over Case.tsx beside React's stand-in and more's files.
@@ -74,11 +77,9 @@ var dialogPackage = map[string]string{
 		"export declare function Dialog(properties: DialogProperties): JSX.Element;\n",
 }
 
-// TestACallbackTheElementTakesIsQuiet: a JSX spread of a value isn't reported when the element's own props take each of
-// its callable members from the same declarations, whoever wrote them and however the element or the type is written.
-// The last two rows are the known miss: a class holding such a member on its prototype, seen as the element's props,
-// does lose it.
-func TestACallbackTheElementTakesIsQuiet(test *testing.T) {
+// TestPropsNoClassCanBeAreQuietOnAnElement: a JSX spread of an element's props isn't reported where no class can be
+// them, whoever wrote their callbacks and however the element or the type is written.
+func TestPropsNoClassCanBeAreQuietOnAnElement(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
 		source string
@@ -145,16 +146,6 @@ func TestACallbackTheElementTakesIsQuiet(test *testing.T) {
 				"export declare function Menu(properties: MenuProperties): JSX.Element;\n" +
 				"declare const menu: MenuProperties;\nexport const page = <Menu {...menu} />;\n",
 		},
-		"the known miss, a class with a real method": {
-			source: "export class Controller implements TableProperties<string> {\n\tonSort(): void {}\n}\n" +
-				"export const controller: TableProperties<string> = new Controller();\n" +
-				"export const page = <Table {...controller} />;\n",
-		},
-		"the known miss, a class with an accessor holding a callback": {
-			source: "export class Controller {\n\tget onSort(): () => void {\n\t\treturn () => undefined;\n\t}\n}\n" +
-				"export const controller: TableProperties<string> = new Controller();\n" +
-				"export const page = <Table {...controller} />;\n",
-		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -163,11 +154,55 @@ func TestACallbackTheElementTakesIsQuiet(test *testing.T) {
 	}
 }
 
-// TestAMemberTheElementDoesNotTakeIsReported: a JSX spread is still judged for a callable member the element's props
-// lack, one they have by another declaration, alone or beside theirs, one nothing declares, and every one where the
-// element's props can't be read, are `any` or are whatever is spread. A data member a class holds by an accessor is
-// reported though the element takes it. Each finding names the member.
-func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
+// TestAClassHandedToAnElementIsReported: a class seen as an element's props and spread onto it whole loses what its
+// prototype holds, a method or an accessor, though the element takes a member of that name. Each finding names the
+// class.
+func TestAClassHandedToAnElementIsReported(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+		id     string
+		says   string
+	}{
+		"a method the element takes": {
+			source: "export class Controller implements TableProperties<string> {\n\tonSort(): void {}\n}\n" +
+				"export const controller: TableProperties<string> = new Controller();\n" +
+				"export const page = <Table {...controller} />;\n",
+			span: "{...controller}", id: "prototypeMethod", says: "the prototype of 'Controller' can hold",
+		},
+		"an accessor holding a callback the element takes": {
+			source: "export class Controller {\n\tget onSort(): () => void {\n\t\treturn () => undefined;\n\t}\n}\n" +
+				"export const controller: TableProperties<string> = new Controller();\n" +
+				"export const page = <Table {...controller} />;\n",
+			span: "{...controller}", id: "prototypeAccessor", says: "'Controller'",
+		},
+		"an accessor holding a data member the element takes": {
+			source: "export class Titled {\n\tget title(): string {\n\t\treturn 'held';\n\t}\n}\n" +
+				"export const titled: NoticeProperties = new Titled();\n" +
+				"export const page = <Notice {...titled} />;\n",
+			span: "{...titled}", id: "prototypeAccessor", says: "'Titled'",
+		},
+		"a value the class can be, spread elsewhere": {
+			source: clickerCase + "export const page = <Notice {...notice} />;\n",
+			span:   "{...notice}", id: "prototypeMethod", says: "the prototype of 'Clicker' can hold",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := elementCase + fixture.source
+			result := runElementCopies(test, source, nil)
+			rule_testing.ExpectFindings(test, result, fixture.id)
+			expectSpans(test, source, result, fixture.span)
+			expectDescriptionSays(test, result, fixture.says)
+		})
+	}
+}
+
+// TestAJsxSpreadIsJudgedOnAnyElement: a JSX spread is judged for its value's own type, whatever the element's props
+// hold: the member or not, by the same declaration or another, `any`, or whatever is spread. Each finding names the
+// member.
+func TestAJsxSpreadIsJudgedOnAnyElement(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
 		source string
@@ -203,7 +238,7 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 		"a member of a type parameter's constraint the element doesn't have": {
 			source: "export function shown<Given extends NoticeProperties & { onStored: () => void }>(" +
 				"properties: Given): JSX.Element {\n\treturn <Notice {...properties} />;\n}\n" +
-				"class Stored extends Clicker {\n\tonStored(): void {}\n}\nexport const used = shown(new Stored());\n",
+				"class Stored {\n\tonStored(): void {}\n}\nexport const used = shown(new Stored());\n",
 			span: "{...properties}", id: "prototypeMethod", says: "'onStored'",
 		},
 		"a callback of a `Record`, which nothing declares": {
@@ -227,16 +262,10 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 				"JSX.Element;\nexport const page = <Passes {...notice} />;\n",
 			span: "{...notice}", id: "prototypeMethod", says: "'icon'",
 		},
-		"a data member a class holds by an accessor": {
-			source: "export class Titled {\n\tget title(): string {\n\t\treturn 'held';\n\t}\n}\n" +
-				"export const titled: NoticeProperties = new Titled();\n" +
-				"export const page = <Notice {...titled} />;\n",
-			span: "{...titled}", id: "prototypeAccessor", says: "'Titled'",
-		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			source := elementCase + fixture.source
+			source := elementCase + clickerCase + fixture.source
 			result := runElementCopies(test, source, nil)
 			rule_testing.ExpectFindings(test, result, fixture.id)
 			expectSpans(test, source, result, fixture.span)
@@ -245,9 +274,8 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 	}
 }
 
-// TestACallbackInAnyOtherCopyIsReported: only a JSX spread has an element to take a member. An object literal's spread,
-// one inside a JSX spread too, a rest, a destructuring assignment's rest and an `Object.assign` of a component's own
-// props are reported.
+// TestACallbackInAnyOtherCopyIsReported: an object literal's spread, one inside a JSX spread too, a rest, a
+// destructuring assignment's rest and an `Object.assign` of a component's own props are reported.
 func TestACallbackInAnyOtherCopyIsReported(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -278,35 +306,11 @@ func TestACallbackInAnyOtherCopyIsReported(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			source := elementCase + fixture.source
+			source := elementCase + clickerCase + fixture.source
 			result := runElementCopies(test, source, nil)
 			rule_testing.ExpectFindings(test, result, "prototypeMethod")
 			expectSpans(test, source, result, fixture.span)
 			expectDescriptionSays(test, result, fixture.says)
 		})
 	}
-}
-
-// TestASpreadIsJudgedAgainWhenItsElementTakesLess: what an element takes is said in the component's own file, so a
-// component that drops a callback has each spread onto it judged again, and one that takes it back quiets them. The
-// verdict asks the index which class holds the callback, so the two files that moved are read for it.
-func TestASpreadIsJudgedAgainWhenItsElementTakesLess(test *testing.T) {
-	test.Parallel()
-	card := func(properties string) string {
-		return "import type { CardProperties } from './Properties.ts';\n" +
-			"export declare function Card(properties: " + properties + "): JSX.Element;\n"
-	}
-	copies := newKeptCopies(test, jsxConfiguration(test), withFiles(elementDeclarations, map[string]string{
-		"Properties.ts": "export interface CardProperties {\n\ttitle?: string;\n\tonPick?: () => void;\n}\n",
-		"Card.tsx":      card("CardProperties"),
-		"Page.tsx": "import { Card } from './Card.tsx';\nimport type { CardProperties } from './Properties.ts';\n" +
-			"class Picker {\n\tonPick(): void {}\n}\nconst given: CardProperties = new Picker();\n" +
-			"export const page = <Card {...given} />;\n",
-	}))
-	moved := []string{"Card.tsx", "Page.tsx"}
-	copies.expect("the card takes the callback", nil, nil, nil)
-	copies.write(map[string]string{"Card.tsx": card("Omit<CardProperties, 'onPick'>")})
-	copies.expect("the card drops it", []string{"Page.tsx"}, moved, moved)
-	copies.write(map[string]string{"Card.tsx": card("CardProperties")})
-	copies.expect("the card takes it back", nil, moved, moved)
 }

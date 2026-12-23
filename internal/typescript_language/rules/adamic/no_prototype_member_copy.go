@@ -3,10 +3,8 @@ package adamic
 import (
 	"crypto/sha256"
 	"slices"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
@@ -79,22 +77,6 @@ var (
  * its kind in the source type's order. For a data member it names the class whose accessor would lose it. A union
  * is read one type at a time, and the first type with a loss gives the finding.
  *
- * # What the element of a JSX spread takes
- *
- * A JSX spread isn't judged for a callable member the element's own props take: they have a member of that name, and
- * every declaration of the spread's member is one of that member's. So `<Notice {...properties.noticeProperties} />` of
- * a `ComponentProps<typeof Notice>` is not reported, whoever declared each callback. The way out would be a list of
- * every callback by name, some 200 for a `div`, and the next one the component gains would be missing from it in
- * silence, which is the harm this rule is for. A callable member the element doesn't take is reported, as is one of the
- * same name declared elsewhere. An element whose props can't be read or are `any` takes nothing, nor does one whose
- * function leaves its props to a type parameter of its own take more than the parameter's constraint has. A data member
- * is judged as in any other copy, and an object literal's spread, a rest and an `Object.assign` leave nothing out.
- *
- * What this misses is a class that holds such a member on its prototype, seen as the element's props and handed to it
- * whole. With `class Controller implements TableProps { onSort() {} }` and `const controller: TableProps = new
- * Controller()`, `<Table {...controller} />` renders with no `onSort`, and nothing is reported. A getter that returns
- * the callback is missed the same way.
- *
  * # A plain origin
  *
  * A source proven plain is not reported, whatever its type (plainOrigin, prototype_member_copies.go):
@@ -151,8 +133,7 @@ var (
  * its own class while the program has a function of its own in that global's place, `globalThis.fetch = stub`. A clone
  * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
  * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
- * which shows none of Map's methods. A class that implements a component's props with real methods, handed to that
- * component whole, as said above. A component called through its module's namespace where nothing names it: the
+ * which shows none of Map's methods. A component called through its module's namespace where nothing names it: the
  * namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a rest, or read by a key
  * that is not written out.
  *
@@ -224,7 +205,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 						continue
 					}
 					written := copies.writtenKeys(members[index+1:])
-					if lost, found := copies.lostFrom(member.Expression(), unjudgedMembers{named: written}); found {
+					if lost, found := copies.lostFrom(member.Expression(), written); found {
 						report(member, "spread", lost)
 					}
 				}
@@ -252,21 +233,16 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 				if node.Parent != nil && node.Parent.Kind == ast.KindParameter {
 					origin = node.Parent
 				}
-				if lost, found := copies.lostFromType(sourceType, origin, unjudgedMembers{named: named}); found {
+				if lost, found := copies.lostFromType(sourceType, origin, named); found {
 					report(rest, "rest copy", lost)
 				}
 			},
 			// React's runtime builds a component's props from the spread value's own enumerable keys, so a JSX spread
-			// is a copy as an object literal's is, but it isn't judged for the callable members the element takes.
+			// is a copy as an object literal's is.
 			ast.KindJsxSpreadAttribute: func(node *ast.Node) {
 				attributes := node.Parent.AsJsxAttributes().Properties.Nodes
-				unjudged := unjudgedMembers{
-					named: copies.writtenKeys(attributes[slices.Index(attributes, node)+1:]),
-					elementProperties: sync.OnceValue(func() *checker.Type {
-						return copies.elementPropertiesOf(node)
-					}),
-				}
-				if lost, found := copies.lostFrom(node.Expression(), unjudged); found {
+				written := copies.writtenKeys(attributes[slices.Index(attributes, node)+1:])
+				if lost, found := copies.lostFrom(node.Expression(), written); found {
 					report(node, "JSX spread", lost)
 				}
 			},
@@ -280,7 +256,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 					if index == 0 || argument.Kind == ast.KindSpreadElement {
 						continue
 					}
-					if lost, found := copies.lostFrom(argument, unjudgedMembers{}); found {
+					if lost, found := copies.lostFrom(argument, nil); found {
 						report(argument, "`Object.assign`", lost)
 					}
 				}
