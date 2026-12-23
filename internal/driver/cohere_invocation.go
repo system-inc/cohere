@@ -57,7 +57,8 @@ type cohereInvocation struct {
 	// discoveredIgnoresWritten is whether this run has said them, which it does once (see writeDiscoveredIgnores).
 	discoveredIgnoresWritten bool
 	// discoveredListings are the directory listings discovery read, when the one project it found runs in this
-	// process, for its build to serve the tsconfig's include enumeration from. Nil otherwise. See #bjv0tg4.
+	// process, and those the submodule scan read (checkNestedPlainFolderSettings), for the build to serve the
+	// tsconfig's include enumeration from. Nil when neither ran. See #bjv0tg4.
 	discoveredListings *program.DirectoryListings
 	// folderCheckSkipped is why this run's folder check judged no folder though its project turns the check on, for the
 	// summary's gaps (runGaps.FolderCheckSkipped), and empty when the check ran or is off.
