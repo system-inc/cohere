@@ -19,11 +19,16 @@ interface Twice<N> { readonly one: { readonly kept: Held<N> }; readonly two: Hel
 interface Held<N> { readonly held: N }`
 	for name, row := range map[string]struct {
 		source, target string
+		newContainer   bool
 		judged         []string
 	}{
-		"a type that holds itself": {`Ring<1>`, `Ring<number>`, []string{"", ".next", ".held"}},
+		"a type that holds itself": {`Ring<1>`, `Ring<number>`, false, []string{"", ".next", ".held"}},
 		"a type met at two places": {
-			`Twice<1>`, `Twice<number>`, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+			`Twice<1>`, `Twice<number>`, false, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+		},
+		// The new ring's own slots are spared and the held one's aren't, so those alone are judged once more.
+		"a new value of a type that holds itself": {
+			`Ring<1>`, `Ring<number>`, true, []string{"", ".next", ".next.next", ".next.held", ".held"},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -31,11 +36,11 @@ interface Held<N> { readonly held: N }`
 			withTypes(test, declarations, map[string]string{"source": row.source, "target": row.target},
 				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
 					var judged []string
-					NewWalker(typeChecker).Walk(Site{Source: named("source"), Target: named("target")},
-						func(pair Pair) (bool, bool) {
-							judged = append(judged, PathText(pair.Path))
-							return false, true
-						})
+					site := Site{Source: named("source"), Target: named("target"), NewContainer: row.newContainer}
+					NewWalker(typeChecker).Walk(site, func(pair Pair) (bool, bool) {
+						judged = append(judged, PathText(pair.Path))
+						return false, true
+					})
 					if !slices.Equal(judged, row.judged) {
 						test.Errorf("the walk judged %q, want %q", judged, row.judged)
 					}
