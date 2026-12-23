@@ -721,8 +721,8 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 		)
 	}
 	for _, ended := range ends {
-		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "Tests": report.StepSkipped,
-			"Documentation": report.StepSkipped, "SwiftTests": report.StepSkipped,
+		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "LinuxTypes": report.StepSkipped,
+			"Tests": report.StepSkipped, "Documentation": report.StepSkipped, "SwiftTests": report.StepSkipped,
 			"Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
 			want = report.StepPassed
