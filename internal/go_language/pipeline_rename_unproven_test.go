@@ -3,6 +3,7 @@ package go_language
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,6 +217,28 @@ func requireUntouched(test *testing.T, program string, declaration string, rule 
 	line := strings.Count(program[:strings.Index(program, declaration)], "\n") + 1
 	if !hasFinding(fixed.findings, rule, main, line) {
 		test.Errorf("no finding of %s stands at line %d: %+v", rule, line, fixed.findings)
+	}
+}
+
+// A build that stamps a variable by a name that isn't there builds all the same, with no stamp, so a rename leaves the
+// variable alone. The run names the file that stamps it among its inputs, so an edit to that file is not answered from
+// this run.
+func TestAFixingRunNeverRenamesWhatABuildStamps(test *testing.T) {
+	test.Parallel()
+	program := commandImporting("fmt") + "var srcVersion = \"unset\"\n\nfunc main() { fmt.Println(srcVersion) }\n"
+	root, main := layProgram(test, program)
+	makefile := filepath.Join(root, "Makefile")
+	writeTo(test, makefile, "build:\n\tgo build -ldflags \"-X main.srcVersion=1.2.3\"\n")
+	fixed := runLinked(test, root)
+	after, readError := os.ReadFile(main)
+	if readError != nil || string(after) != program {
+		test.Fatalf("the run changed the program (%v):\n%s", readError, after)
+	}
+	if !strings.Contains(fixed.standardError, "a build flag in Makefile stamps srcVersion") {
+		test.Errorf("the run doesn't say why: %s", fixed.standardError)
+	}
+	if !slices.Contains(fixed.inputs.Files, makefile) {
+		test.Errorf("the run's inputs don't name %s: %q", makefile, fixed.inputs.Files)
 	}
 }
 

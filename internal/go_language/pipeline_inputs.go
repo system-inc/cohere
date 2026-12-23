@@ -107,6 +107,10 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	for _, file := range pipeline.described.assemblyReads {
 		fileOrAbsent(file)
 	}
+	// The build files that kept a name from a rename, so a replay that would refuse it again misses once one moves.
+	for _, file := range pipeline.renameKeptBy {
+		fileOrAbsent(file)
+	}
 	for _, unreadable := range pipeline.described.unreadable {
 		files[filepath.Clean(unreadable.File)] = true
 	}

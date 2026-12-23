@@ -288,14 +288,17 @@ func TestWhatThePlanCannotReadRefusesTheRename(test *testing.T) {
 		locked string
 		reason string
 	}{
-		"a folder":          {locked: "locked", reason: "locked could not be read"},
-		"a Go file":         {locked: "locked/b.go", reason: "locked/b.go could not be read"},
-		"an assembly file":  {locked: "locked/b.s", reason: "locked/b.s could not be read"},
+		"a folder":         {locked: "locked", reason: "locked could not be read"},
+		"a Go file":        {locked: "locked/b.go", reason: "locked/b.go could not be read"},
+		"an assembly file": {locked: "locked/b.s", reason: "locked/b.s could not be read"},
+		"a file a build may stamp it from": {
+			locked: "locked/Makefile", reason: "locked/Makefile could not be read, so whether a build stamps it",
+		},
 		"a link to nothing": {},
 	} {
 		fixture := newFixture(test, map[string]string{
 			"internal/a/a.go": "package a\n\nvar srcName = \"x\"\n\nfunc Name() string { return srcName }\n",
-			"locked/b.go":     "//go:build ignore\n\npackage locked\n", "locked/b.s": "",
+			"locked/b.go":     "//go:build ignore\n\npackage locked\n", "locked/b.s": "", "locked/Makefile": "",
 		})
 		if linkError := os.Symlink("nowhere", filepath.Join(fixture.root, "internal/a/.#a.go")); linkError != nil {
 			test.Fatal(linkError)

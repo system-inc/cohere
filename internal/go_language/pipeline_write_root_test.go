@@ -64,6 +64,7 @@ func linkedProject(test *testing.T) (string, string) {
 
 // linkedRun is what one cohere-go run over a linkedProject wrote: its fix record, its findings, its summary and stderr.
 type linkedRun struct {
+	inputs        contract.InputsRecord
 	exitCode      int
 	fix           contract.FixRecord
 	findings      []contract.FindingRecord
@@ -99,6 +100,8 @@ func runLinked(test *testing.T, root string, extra ...string) linkedRun {
 			var finding contract.FindingRecord
 			decodeError = json.Unmarshal([]byte(line), &finding)
 			written.findings = append(written.findings, finding)
+		case "inputs":
+			decodeError = json.Unmarshal([]byte(line), &written.inputs)
 		case "summary":
 			decodeError = json.Unmarshal([]byte(line), &written.summary)
 		}

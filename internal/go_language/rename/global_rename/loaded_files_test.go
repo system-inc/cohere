@@ -22,7 +22,12 @@ type fixture struct {
 
 func newFixture(test *testing.T, files map[string]string) fixture {
 	test.Helper()
-	root := test.TempDir()
+	return newFixtureAt(test, test.TempDir(), files)
+}
+
+// newFixtureAt is newFixture with its root at root, so a file named by a path with `..` is above it.
+func newFixtureAt(test *testing.T, root string, files map[string]string) fixture {
+	test.Helper()
 	all := map[string]string{
 		"go.work": "go 1.27\n\nuse .\n",
 		"go.mod":  "module fixture\n\ngo 1.27\n",

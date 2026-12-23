@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -20,7 +21,38 @@ func (renaming *renaming) uncheckedRefusal(candidate *candidate) string {
 	if reason := renaming.linkedRefusal(candidate); reason != "" {
 		return reason
 	}
-	return renaming.wantedElsewhereRefusal(candidate)
+	if reason := renaming.wantedElsewhereRefusal(candidate); reason != "" {
+		return reason
+	}
+	return renaming.stampRefusal(candidate)
+}
+
+// stampRefusal is why a file that stamps a candidate's name into a build keeps it, or takes its new one, or "". The
+// linker stamps a package's variable of type string and nothing else.
+func (renaming *renaming) stampRefusal(candidate *candidate) string {
+	if candidate.Kind != KindVariable || !types.Identical(candidate.object.Type(), types.Typ[types.String]) {
+		return ""
+	}
+	if renaming.stamps == nil {
+		renaming.stamps = readBuildStamps(renaming.workspace.Root)
+	}
+	shown := func(filename string) string {
+		if relative, relativeError := filepath.Rel(renaming.workspace.Root, filename); relativeError == nil {
+			return filepath.ToSlash(relative)
+		}
+		return filename
+	}
+	for _, name := range []string{candidate.OldName, candidate.NewName} {
+		if filename := renaming.stamps.files[name]; filename != "" {
+			renaming.result.KeptBy = append(renaming.result.KeptBy, filename)
+			return fmt.Sprintf("a build flag in %s stamps %s, and the linker says nothing of a name it can't find",
+				shown(filename), name)
+		}
+	}
+	if renaming.stamps.unread != "" {
+		return shown(renaming.stamps.unread) + " could not be read, so whether a build stamps it there is not known"
+	}
+	return ""
 }
 
 // assemblyRefusal is why assembly in the folder of a candidate's package keeps its name, or has its new one, or "".
