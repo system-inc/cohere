@@ -33,6 +33,7 @@ type packageState struct {
 	aheadFormatWalk            *formatWalkAhead
 	formatIgnores              *formatIgnores
 	fixCrashes                 []runCrash
+	unparsed                   []uncheckedFile
 	discoveredIgnores          []ignoreAccount
 	discoveredGoModulesIgnored []ignoredGoModule
 	discoveredIgnoresWritten   bool
@@ -100,6 +101,7 @@ func capturePackageState() packageState {
 		aheadFormatWalk:            testInvocation.aheadFormatWalk,
 		formatIgnores:              testInvocation.formatIgnores,
 		fixCrashes:                 testInvocation.fixCrashes,
+		unparsed:                   testInvocation.unparsed,
 		discoveredIgnores:          testInvocation.discoveredIgnores,
 		discoveredGoModulesIgnored: testInvocation.discoveredGoModulesIgnored,
 		discoveredIgnoresWritten:   testInvocation.discoveredIgnoresWritten,
@@ -155,6 +157,7 @@ func (state packageState) restore() {
 	testInvocation.aheadFormatWalk = state.aheadFormatWalk
 	testInvocation.formatIgnores = state.formatIgnores
 	testInvocation.fixCrashes = state.fixCrashes
+	testInvocation.unparsed = state.unparsed
 	testInvocation.discoveredIgnores = state.discoveredIgnores
 	testInvocation.discoveredGoModulesIgnored = state.discoveredGoModulesIgnored
 	testInvocation.discoveredIgnoresWritten = state.discoveredIgnoresWritten
