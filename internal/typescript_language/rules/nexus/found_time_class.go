@@ -37,8 +37,11 @@ const instantClassModule = "@nexus/source/time/value/Instant"
 // class is the one a rule reads, names and imports.
 var instantModules = []string{instantClassModule, instantCapabilityModule}
 
-// durationModule is the module nexus's Duration lives in.
-const durationModule = "@nexus/source/time/Duration"
+// durationModule is the module nexus's Duration lives in, and durationClassName the class it exports.
+const (
+	durationModule    = "@nexus/source/time/Duration"
+	durationClassName = "Duration"
+)
 
 // timeClass is one of nexus's time classes: its kind, the name it is exported as, and the modules it may live in, the
 // first that exports the class being its home.
@@ -54,7 +57,7 @@ type timeClass struct {
 // TimeInterval has `equals` and no order, so it is none of these.
 var timeClasses = []timeClass{
 	{kind: timeKindInstant, name: instantCapabilityName, modules: instantModules},
-	{kind: timeKindDuration, name: "Duration", modules: []string{durationModule}},
+	{kind: timeKindDuration, name: durationClassName, modules: []string{durationModule}},
 	{kind: timeKindCalendarDate, name: "CalendarDate", modules: []string{"@nexus/source/time/CalendarDate"}},
 	{kind: timeKindCalendarMonth, name: "CalendarMonth", modules: []string{"@nexus/source/time/CalendarMonth"}},
 	{kind: timeKindCalendarDateTime, name: "CalendarDateTime",
