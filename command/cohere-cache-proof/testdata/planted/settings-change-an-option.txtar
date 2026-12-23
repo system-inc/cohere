@@ -1,0 +1,17 @@
+The settings name another global in a rule's options, so `Parses.ts`, which nobody edited, should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'no-restricted-globals': ['error', 'alert'] },
+} satisfies CohereConfigurationInterface;
+-- before/Parses.ts --
+export const parsed = parseInt('1', 10);
+-- after/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'no-restricted-globals': ['error', 'alert', 'parseInt'] },
+} satisfies CohereConfigurationInterface;

@@ -1,0 +1,30 @@
+A repository inside the project turns on a rule in its own settings, so its `Parses.ts` should be reported and the project's own should not.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Parses.ts --
+export const parsed = parseInt('1', 10);
+-- before/library/.git/HEAD --
+ref: refs/heads/main
+-- before/library/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/library/Parses.ts --
+export const parsed = parseInt('1', 10);
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force"},"include":["**/*.ts"],"exclude":["node_modules"]}
+-- after/library/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error', 'no-restricted-globals': ['error', 'parseInt'] },
+} satisfies CohereConfigurationInterface;
