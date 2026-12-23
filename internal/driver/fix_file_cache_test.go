@@ -128,19 +128,16 @@ func (buffer *lockedBuffer) String() string {
 func TestAFileStillInTheFixPhaseIsNamedWhileItRuns(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
-		after, takes time.Duration
-		named        bool
+		after time.Duration
+		named bool
 	}{
-		"a file that outlasts the notice is named": {
-			after: time.Millisecond,
-			takes: 200 * time.Millisecond,
-			named: true,
-		},
-		"a file that finishes first says nothing": {after: time.Minute, takes: 0, named: false},
+		"a file that outlasts the notice is named": {after: time.Millisecond, named: true},
+		"a file that finishes first says nothing":  {after: time.Minute, named: false},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			out := &lockedBuffer{}
+			isNamed := func() bool { return strings.Contains(out.String(), "/bundle/main.js") }
 			seenWhileRunning := false
 			result, watchedFileError := watchedFile(
 				out,
@@ -151,8 +148,13 @@ func TestAFileStillInTheFixPhaseIsNamedWhileItRuns(test *testing.T) {
 					edit.FileResult,
 					error,
 				) {
-					time.Sleep(testCase.takes)
-					seenWhileRunning = strings.Contains(out.String(), "/bundle/main.js")
+					// One to be named runs until it is, however long a busy machine takes to write the notice. A
+					// notice that never comes ends at the limit and fails.
+					deadline := time.Now().Add(time.Minute)
+					for testCase.named && !isNamed() && time.Now().Before(deadline) {
+						time.Sleep(time.Millisecond)
+					}
+					seenWhileRunning = isNamed()
 					return edit.FileResult{FileName: "/bundle/main.js"}, nil
 				},
 			)
