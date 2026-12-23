@@ -36,6 +36,10 @@ type node struct {
 	// tool's outputs and nothing of it is faked.
 	translated bool
 
+	// refused is set when go/types found an error in the package, withheld or not, or in one it imports, so its types
+	// may hold instances that never end (type_expansion.ExpandInstances). It is settled before done closes.
+	refused bool
+
 	// done is closed once the package is type-checked.
 	done chan struct{}
 }

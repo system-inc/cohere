@@ -780,7 +780,11 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 		checkError = types.NewChecker(configuration, loader.fileSet, loaded.Types, loaded.TypesInfo).Files(syntax)
 		// Its importers are checked side by side once its done closes, and go/types races on an instance two of them
 		// expand and read at once, so every instance its checker made is expanded now (#bd31yd3, #36wzn2t).
-		type_expansion.ExpandInstances(loaded.TypesInfo.Instances)
+		current.refused = checkError != nil
+		for _, imported := range loaded.Imports {
+			current.refused = current.refused || loader.graph.nodes[imported.ID].refused
+		}
+		type_expansion.ExpandInstances(loaded.TypesInfo.Instances, current.refused)
 	}))
 	if len(judged) > 0 {
 		reach := newCgoReach(loader.fileSet, loaded, current.listed)

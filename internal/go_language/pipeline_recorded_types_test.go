@@ -259,3 +259,41 @@ func TestARunEndsOnAMethodWithATypeParameterOfItsOwn(test *testing.T) {
 		}
 	}
 }
+
+// growingModules are modules whose dependency declares a type that holds an ever larger instance of itself, which a
+// user in the module holds, by what else is wrong with it, each with the words the run says of it: go/types looks for
+// the cycle only in a package with no other error.
+var growingModules = map[string]struct{ beside, says string }{
+	"alone":                {says: "instantiation cycle"},
+	"beside another error": {beside: "\nvar Wrong string = 1\n", says: "cannot use 1"},
+}
+
+// A run over a type that never stops growing ends, and says what go/types says of it (#2xn3qbq), in every build: the
+// windows file has windows checked too. A run that doesn't end takes all the memory there is, so the process is
+// stopped by its own words well before that.
+func TestARunEndsOnATypeThatHoldsALargerInstanceOfItself(test *testing.T) {
+	test.Parallel()
+
+	for name, module := range growingModules {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			root := test.TempDir()
+			writeFixtureFiles(test, root, map[string]string{
+				"go.mod":         "module example.com/growing\n\ngo 1.27\n",
+				"grows/grows.go": "package grows\n\ntype Ref[Element any] *Ref[[]Element]\n" + module.beside,
+				"user/user.go": "package user\n\nimport \"example.com/growing/grows\"\n\n" +
+					"var Held grows.Ref[int]\n",
+				"user/user_windows.go": "package user\n\nvar Here = Held\n",
+			})
+			stopped := time.AfterFunc(time.Minute, func() {
+				panic("the run over a growing type " + name + " doesn't end")
+			})
+			defer stopped.Stop()
+			_, stream := runOver(test, root, exitFindings)
+			if !strings.Contains(stream, module.says) {
+				test.Errorf("the run says nothing of %q:\n%s", module.says, stream)
+			}
+		})
+	}
+}
