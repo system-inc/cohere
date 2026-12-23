@@ -42,19 +42,18 @@ const (
 )
 
 // The bounds of the project's rows, as performanceColdLevelPercent and performanceColdCyclesPercent are the Go cold
-// rows'. They come from three jobs on one house Mac, an M5 no landing runs on, one binary and the same project.
+// rows'. They come from this script run whole four times on one house Mac, an M5 no landing runs on, over one project,
+// with nothing changed in cohere but steward's own files.
 //
-// Instructions: ten cold runs in two jobs took 118.2 to 119.6 billion, their medians 0.1% apart. Fifteen comment edits
-// in three took 19.8 to 20.0, medians 0.1% apart. Ten type edits in one took 82.3 to 82.5. So 1% is ten times what
-// the medians moved, and about what single cold runs did.
+// Instructions barely moved: the medians were 125.4 to 125.7 billion cold, 20.5 to 20.6 for the comment edit and 89.8
+// to 89.9 for the type edit, each 0.3% apart at most. So 1% is about three times what they moved.
 //
-// Cycles: 42.9 to 43.7 billion cold, 6.1 to 6.3 for the comment and 30.4 to 31.2 for the type edit, 2 to 5% apart. The
-// Go warm row's sessions on a busy Mac were much further apart than runs within one, so these are wider than what was
-// seen. The first landings on each Mac should tighten them.
+// Cycles moved with the Mac: 48.6 to 52.0 billion cold, 6.9% apart and one run's rounds clear of the others', 1% apart
+// for the comment and 4.9% for the type edit. The bound is about one and a half times the widest, since one of 5% would
+// call a cohere slower than itself. The first landings on each Mac should tighten both.
 const (
-	performanceTypeScriptLevelPercent      = 1.0
-	performanceTypeScriptCyclesPercent     = 5.0
-	performanceTypeScriptEditCyclesPercent = 10.0
+	performanceTypeScriptLevelPercent  = 1.0
+	performanceTypeScriptCyclesPercent = 10.0
 )
 
 // performanceTypeScriptDigest is a project's digest as its program prints it.
