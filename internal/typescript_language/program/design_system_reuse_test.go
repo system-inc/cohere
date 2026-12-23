@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -262,5 +263,97 @@ func TestADesignSystemRuleThatReadsTypesReplaysUntilEitherChanges(test *testing.
 				result.FilesReplayed)
 		}
 		recorded = next
+	}
+}
+
+// twoStylesheetsRule is a design-system rule with a stylesheet for each file, as Tailwind's rules have when an override
+// or a nested repository names another: a.ts reads a.css and b.ts reads b.css. A stylesheet that says "fix" makes its
+// file's finding one that carries an edit, which no entry may hold.
+func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:         "fixture/two-stylesheets",
+		ProgramReads: rule.ReadsDesignSystem,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
+				name := strings.TrimSuffix(filepath.Base(ruleContext.SourceFile.FileName().AsString()), ".ts")
+				stylesheet, _ := ruleContext.Program.DesignSystemFileSystem().ReadFile(
+					tspath.RootedFilePath(filepath.Join(root, name+".css")),
+				)
+				message := rule.Message{Id: "says", Description: "the stylesheet says " + strings.TrimSpace(stylesheet)}
+				if strings.Contains(stylesheet, "fix") {
+					ruleContext.ReportNodeWithFixes(node, message, rule.RemoveRange(node.Loc))
+					return
+				}
+				ruleContext.ReportNode(node, message)
+			}}
+		},
+	}
+}
+
+// A file whose finding was made under a design system the run can no longer name keeps nothing of it. The first edit
+// loads b's stylesheet alone, so which one a's finding was made under can't be told. The second gives a's finding a
+// fix, so the entry in hand stays, and it must not be taken for one judged that run and named after the new
+// stylesheet, or the third edit, to b, replays what the old one said (#0rat3hy).
+func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"a.css":         "plain\n",
+		"b.css":         "plain\n",
+		"a.ts":          "export const a = 1;\n",
+		"b.ts":          "export const b = 2;\n",
+	})
+	rules := rule_testing.EntriesOf(test, twoStylesheetsRule(root))
+	_, recorded := walkAndRecord(test, root, rules, nil)
+	for _, step := range []struct{ name, contents string }{
+		{"b.ts", "export const b = 3;\n"},
+		{"a.css", "fix this\n"},
+		{"b.ts", "export const b = 4;\n"},
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, step.name), []byte(step.contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		result, next := walkAndRecord(test, root, rules, recorded)
+		truth := plainWalk(test, root, rules)
+		if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+			test.Errorf("after %s became %q the cached walk differs from an uncached one:\n cached %v\n truth  %v",
+				step.name, step.contents, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
+		}
+		if result.FilesReplayed == 0 {
+			test.Fatalf("after %s nothing was replayed, so this step shows nothing", step.name)
+		}
+		recorded = next
+	}
+}
+
+// A run that may replay findings made under a design system says it rests on every path that design system read, there
+// or missing, though it loads none of them. One whose stylesheets moved replays nothing under it and says nothing.
+func TestARunDeclaresTheStylesheetsItsReplaysRestOn(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"theme.css":     "flag\n",
+		"a.ts":          "export const a = 1;\n",
+	})
+	_, recorded := walkAndRecord(test, root, rule_testing.EntriesOf(test, designSystemRule(root)), nil)
+	declared := func() (present []string, absent []string) {
+		recorder := program.NewInputRecorder()
+		program.NewFindingsReuse(program.HashRuleSet([]string{"fixture"}), recorded, program.PathAnchor{}).
+			DeclareDesignSystem(recorder)
+		present, absent, _ = recorder.Inputs()
+		return present, absent
+	}
+	theme, candidate := filepath.Join(root, "theme.css"), filepath.Join(root, "candidate.css")
+	if present, absent := declared(); !slices.Equal(present, []string{theme}) ||
+		!slices.Equal(absent, []string{candidate}) {
+		test.Errorf("the run says it rests on %v and on the absence of %v, want %s and %s",
+			present, absent, theme, candidate)
+	}
+	if writeError := os.WriteFile(theme, []byte("plain\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if present, absent := declared(); len(present)+len(absent) != 0 {
+		test.Errorf("a run whose stylesheet moved says it rests on %v and %v, and it replays nothing under them",
+			present, absent)
 	}
 }

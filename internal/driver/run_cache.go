@@ -1342,6 +1342,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 			parts.Changed(previous.KeyParts)
 	}
 	session.caches.findings = program.NewFindingsReuse(key, session.caches.table.Findings, session.anchor)
+	session.caches.findings.DeclareDesignSystem(session.recorder)
 
 	// The types section is keyed on shapes, and so are some rules. They start from the table's, so only what changed
 	// since is computed.
@@ -1709,6 +1710,7 @@ func attachRuntimeFindingsCache(
 	}
 	slot.findingsKeyParts = parts
 	slot.findings = program.NewFindingsReuse(sha256.Sum256([]byte(parts.Key())), slot.table.Findings, slot.anchor)
+	slot.findings.DeclareDesignSystem(invocation.runCache.recorder)
 	graph.FindingsReuse = slot.findings
 	// An entry recorded by a run that did not measure readiness was never measured, as attachFindingsCache says.
 	if graph.Readiness != nil {
@@ -1762,6 +1764,7 @@ func attachBaseShareFindingsCache(
 	release()
 	slot := &programCaches{directory: directory, anchor: anchor, table: table, findingsKeyParts: parts}
 	slot.findings = program.NewFindingsReuse(sha256.Sum256([]byte(parts.Key())), table.Findings, anchor)
+	slot.findings.DeclareDesignSystem(invocation.runCache.recorder)
 	// An entry recorded by a run that did not measure readiness was never measured, as attachFindingsCache says.
 	if graph.Readiness != nil {
 		slot.findings.MeasureReadiness()
