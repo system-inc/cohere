@@ -14,6 +14,24 @@ import (
 type programFingerprintMemo struct {
 	mutex   sync.Mutex
 	entries map[programFingerprintKey]*programFingerprintEntry
+
+	// isSideBySide has a selection begin all of its fingerprints before it waits for any (begin), which every run but a
+	// single-threaded one does.
+	isSideBySide bool
+}
+
+// begin starts computing subject's program fingerprint on a goroutine of its own, unless one was asked for already. A
+// selection begins all of its fingerprints before it waits for any: every worker asks for them in one order, so left
+// to fingerprint the workers all waited on one at a time, about 0.9 of the 1.3 seconds a replayed walk of Loom took.
+func (memo *programFingerprintMemo) begin(
+	graph *Graph,
+	subject rule.Bound,
+	optionsKey string,
+	optionsRegistry string,
+) {
+	if entry, isNew := memo.entryFor(subject, optionsKey, optionsRegistry); isNew {
+		go entry.compute(graph, subject)
+	}
 }
 
 // fingerprint is subject's program fingerprint under the options it is bound to, computed once for the walk
@@ -25,25 +43,26 @@ func (memo *programFingerprintMemo) fingerprint(
 	optionsKey string,
 	optionsRegistry string,
 ) ([sha256.Size]byte, bool) {
+	entry, _ := memo.entryFor(subject, optionsKey, optionsRegistry)
+	entry.compute(graph, subject)
+	return entry.fingerprint, entry.usable
+}
+
+// entryFor is the entry for subject under its options, and whether it was made for this asker.
+func (memo *programFingerprintMemo) entryFor(
+	subject rule.Bound,
+	optionsKey string,
+	optionsRegistry string,
+) (entry *programFingerprintEntry, isNew bool) {
 	key := programFingerprintKey{rule: subject.Name, options: optionsKey, registry: optionsRegistry}
 	memo.mutex.Lock()
-	entry, found := memo.entries[key]
-	if !found {
+	defer memo.mutex.Unlock()
+	entry, isFound := memo.entries[key]
+	if !isFound {
 		entry = &programFingerprintEntry{}
 		memo.entries[key] = entry
 	}
-	memo.mutex.Unlock()
-
-	entry.once.Do(func() {
-		defer func() {
-			if recover() != nil {
-				entry.usable = false
-			}
-		}()
-		entry.fingerprint = ruleFingerprint(graph, subject)
-		entry.usable = true
-	})
-	return entry.fingerprint, entry.usable
+	return entry, !isFound
 }
 
 // ruleFingerprint is subject's program fingerprint, zero when it declares none, with the project root's resolved path

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -464,14 +463,6 @@ type programFingerprintKey struct {
 	rule     string
 	options  string
 	registry string
-}
-
-// programFingerprintEntry is one fingerprint, computed by the first worker to ask while the rest wait on once.
-// usable is false when the fingerprint panicked.
-type programFingerprintEntry struct {
-	once        sync.Once
-	fingerprint [sha256.Size]byte
-	usable      bool
 }
 
 // derivedKeys is the key of each of a file's derived rules, in the order they apply: the rule's name and program

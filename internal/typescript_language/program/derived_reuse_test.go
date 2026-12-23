@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
@@ -480,6 +481,68 @@ func TestADerivedRuleIsFingerprintedUnderEachSelectionsOptions(test *testing.T) 
 				)
 			}
 		})
+	}
+}
+
+// A walk computes its rules' program fingerprints side by side: each of the two here ends only once the other has
+// begun, so computed one after another the first gives up and says so. Every worker asks for them in one order, and
+// one at a time they were most of a replayed walk.
+func TestAWalkComputesItsProgramFingerprintsSideBySide(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"esnext","strict":true,"noEmit":true},` +
+			`"include":["**/*.ts"]}`,
+		"one.ts":   "export const one = 1;\n",
+		"two.ts":   "export const two = 2;\n",
+		"three.ts": "export const three = 3;\n",
+	})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+		Checkers:              2,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	graph.FindingsReuse = program.NewFindingsReuse(
+		program.HashRuleSet([]string{"side-by-side"}),
+		nil,
+		program.PathAnchor{},
+	)
+	begun := map[string]chan struct{}{"test-first": make(chan struct{}), "test-second": make(chan struct{})}
+	var waitedInVain atomic.Int32
+	meets := func(name string, other string) rule.Rule[rule.NoOptions] {
+		return rule.Rule[rule.NoOptions]{
+			Name:         name,
+			ProgramReads: rule.ReadsOtherFiles,
+			ProgramFingerprint: func(rule.Program, rule.Given[rule.NoOptions]) [sha256.Size]byte {
+				close(begun[name])
+				select {
+				case <-begun[other]:
+				case <-time.After(10 * time.Second):
+					waitedInVain.Add(1)
+				}
+				return sha256.Sum256([]byte(name))
+			},
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { return nil },
+		}
+	}
+	if _, walkError := graph.Walk(
+		context.Background(),
+		graph.ProjectFiles(),
+		rule_testing.EntriesOf(test, meets("test-first", "test-second"), meets("test-second", "test-first")),
+	); walkError != nil {
+		test.Fatal(walkError)
+	}
+	for name, channel := range begun {
+		select {
+		case <-channel:
+		default:
+			test.Errorf("%s's fingerprint was never computed, so this proved nothing", name)
+		}
+	}
+	if waitedInVain.Load() != 0 {
+		test.Error("a fingerprint ended before the next began, so a walk waits for them one at a time")
 	}
 }
 
