@@ -148,8 +148,9 @@ func TestAnExtraBuildFindsAFieldPlacedByAnotherPackagesTypes(test *testing.T) {
 // A package that does not compile in an extra build is not restored there from a host where it does (#ecravkb). In each
 // case of the fixture reader's files are the same in every build and only windows refuses them, by something of
 // platform's that is no type of an expression of reader's: where a value or a nil goes, what a range hands its
-// variables and a yield returns, the constraint of a generic alias, a name a dot import brings in, or the name of
-// platform itself. Windows says so restoring from the host as it does checking every package itself.
+// variables and a yield returns, the constraint of a generic alias, what an interface that one of its own embeds makes
+// of it, a name a dot import brings in, or the name of platform itself. Windows says so restoring from the host as it
+// does checking every package itself.
 func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 	test.Parallel()
 
@@ -165,22 +166,25 @@ func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 		return slices.Compact(found)
 	}
 	for name, says := range map[string]string{
-		"dot_import_conflict":      "Start already declared",
-		"dot_imports_collide":      "redeclared in this block",
-		"generic_alias_constraint": "int8 does not satisfy platform.Small",
-		"literal_element":          "platform.Handler",
-		"nil_element":              "cannot use nil",
-		"nil_parameter":            "cannot use nil",
-		"nil_sent":                 "cannot use nil",
-		"package_name":             "undefined: platform",
-		"range_array_element":      "missing method Run",
-		"range_channel_element":    "missing method Run",
-		"range_function_value":     "missing method Run",
-		"range_function_yield":     "string",
-		"range_map_key":            "missing method Run",
-		"range_map_value":          "missing method Run",
-		"range_slice_element":      "missing method Run",
-		"range_yield_result":       "yield func does not return bool",
+		"dot_import_conflict":       "Start already declared",
+		"dot_imports_collide":       "redeclared in this block",
+		"embedded_comparable":       "outside a type constraint",
+		"embedded_comparable_below": "outside a type constraint",
+		"embedded_type_terms":       "outside a type constraint",
+		"generic_alias_constraint":  "int8 does not satisfy platform.Small",
+		"literal_element":           "platform.Handler",
+		"nil_element":               "cannot use nil",
+		"nil_parameter":             "cannot use nil",
+		"nil_sent":                  "cannot use nil",
+		"package_name":              "undefined: platform",
+		"range_array_element":       "missing method Run",
+		"range_channel_element":     "missing method Run",
+		"range_function_value":      "missing method Run",
+		"range_function_yield":      "string",
+		"range_map_key":             "missing method Run",
+		"range_map_value":           "missing method Run",
+		"range_slice_element":       "missing method Run",
+		"range_yield_result":        "yield func does not return bool",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

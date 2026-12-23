@@ -63,6 +63,30 @@ var declaredReads = map[string]struct {
 		build:    "type Inner interface{ Held() }\n",
 		kind:     build_reads.UseDeclared,
 	},
+	"an interface an embedded one makes a constraint": {
+		declared: "type Outer interface{ Inner }\n",
+		host:     "type Inner interface{ Ask() }\n",
+		build:    "type Inner interface {\n\tAsk()\n\tcomparable\n}\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"type terms an embedded interface gains": {
+		declared: "type Outer interface{ Inner }\n",
+		host:     "type Inner interface{ Ask() }\n",
+		build:    "type Inner interface {\n\tAsk()\n\t~int | ~string\n}\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"a constraint two interfaces down": {
+		declared: "type Outer interface{ Middle }\n\ntype Middle interface{ Inner }\n",
+		host:     "type Inner interface{ Ask() }\n",
+		build:    "type Inner interface {\n\tAsk()\n\tcomparable\n}\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias inside an embedded interface's terms": {
+		declared: "type Outer interface{ Inner }\n\ntype Inner interface{ []Word | ~string }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
 	"the kind of an embedded type": {
 		declared: "type Outer struct{ Inner }\n",
 		host:     "type Inner struct{}\n",
