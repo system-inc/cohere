@@ -1,10 +1,12 @@
 package adamic
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // expectPackageNamesAsked holds packageNames to the checker over a file just read: each bare name that reads a value a
@@ -12,19 +14,58 @@ import (
 // the same as one read with every name looked up.
 func expectPackageNamesAsked(test *testing.T, reading *flowReading, sourceFile *ast.SourceFile) {
 	test.Helper()
-	handover := reading.handover
+	for _, text := range bareNamesReadFromPackages(reading, sourceFile) {
+		if !reading.handover.bareNames.mayRead(text) {
+			test.Errorf("%s reads a value a package declares by the name %s, and is not asked about",
+				sourceFile.FileName(), text)
+		}
+	}
+}
+
+// bareNamesReadFromPackages is each bare name of a file just read that the checker resolves to a value a package
+// declares, by its text, as often as it is written.
+func bareNamesReadFromPackages(reading *flowReading, sourceFile *ast.SourceFile) []string {
+	var texts []string
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		if node.Kind == ast.KindIdentifier && ast.IsExpressionNode(node) && !ast.IsJsxTagName(node) &&
-			!ast.IsRightSideOfQualifiedNameOrPropertyAccess(node) && !handover.bareNames.mayRead(node.Text()) &&
-			handover.bareNames.isPackageValue(reading.typeChecker.GetSymbolAtLocation(node)) {
-			test.Errorf("%s reads a value a package declares by the name %s, and is not asked about",
-				sourceFile.FileName(), node.Text())
+			!ast.IsRightSideOfQualifiedNameOrPropertyAccess(node) &&
+			reading.handover.bareNames.isPackageValue(reading.typeChecker.GetSymbolAtLocation(node)) {
+			texts = append(texts, node.Text())
 		}
 		node.ForEachChild(visit)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
+	return texts
+}
+
+// TestTheNamesReadFromPackagesAreFound: the check every fixture is held to finds the names it is there for, so it can't
+// pass by finding none: an import, a global and an import another name hides in one place, and no name of the file's.
+func TestTheNamesReadFromPackagesAreFound(test *testing.T) {
+	test.Parallel()
+	graph := indexGraph(test, map[string]string{
+		"node_modules/pack/package.json": `{ "name": "pack", "types": "index.d.ts", "type": "module" }`,
+		"node_modules/pack/index.d.ts": "export declare const standard: ErrorOptions;\n" +
+			"declare global {\n\tvar usual: ErrorOptions;\n}\n",
+		"Case.ts": "import { standard } from 'pack';\nconst own = 'own';\n" +
+			"export const read = [standard, usual, own];\nexport function hidden(standard: string): string[] {\n\treturn [standard];\n}\n",
+	}, indexBuild{checkers: 1})
+	walkProbe(test, graph, func(ruleContext rule.Context) {
+		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
+		for _, sourceFile := range graph.ProjectFiles() {
+			if !strings.HasSuffix(sourceFile.FileName().AsString(), "/Case.ts") {
+				continue
+			}
+			reading.partOf(sourceFile)
+			found, want := bareNamesReadFromPackages(reading, sourceFile), []string{"standard", "usual"}
+			if !slices.Equal(found, want) {
+				test.Errorf("the names %q read a package's value, want %q, each once", found, want)
+			}
+			return
+		}
+		test.Error("Case.ts is not among the program's files, so nothing was read")
+	})
 }
 
 // TestAFileTakesAPackagesValueByEachWayItIsNamed: a file's part holds the ErrorOptions it takes from an installed
@@ -74,6 +115,36 @@ func TestAFileTakesAPackagesValueByEachWayItIsNamed(test *testing.T) {
 			more: map[string]string{
 				"Loads.ts": "import type standard from 'pack';\nexport type Loaded = typeof standard;\n",
 			},
+		},
+		"by a member of a global the package is, with no import": {
+			declarations: exported + "export as namespace Pack;\n",
+			source:       "export const read = [Pack.standard];\n",
+			more:         map[string]string{"Loads.ts": "import 'pack';\n"},
+		},
+		"by an import equals of a part of a package": {
+			declarations: "declare namespace whole {\n\tconst standard: ErrorOptions;\n}\nexport = whole;\n",
+			source: "import whole = require('pack');\nimport usual = whole.standard;\n" +
+				"export const read = [usual];\n",
+		},
+		"by a global the package and a file loaded before it both declare": {
+			declarations: exported + "declare global {\n\tvar usual: ErrorOptions;\n}\n",
+			source:       "import 'pack';\nexport const read = [usual];\n",
+			more: map[string]string{
+				"Apple.ts": "declare global {\n\tvar usual: ErrorOptions;\n}\nexport {};\n",
+			},
+		},
+		// What a file of the program's adds to a package is the program's own, and no value of the package's.
+		"by an import of what the program adds to the package": {
+			source: "import { extra } from 'pack';\nexport const read = [extra];\n",
+			more: map[string]string{
+				"Adds.ts": "import 'pack';\ndeclare module 'pack' {\n\texport const extra: ErrorOptions;\n}\n",
+			},
+			takesNone: true,
+		},
+		// The compiler takes a shorthand's name for the property's own and for no read, so none is taken there.
+		"by a shorthand property alone": {
+			source:    "import { standard } from 'pack';\nexport const read = { standard };\n",
+			takesNone: true,
 		},
 		"in a namespace of the package's the file declares more of": {
 			declarations: exported + "declare global {\n\tnamespace Shared {\n\t\tconst usual: ErrorOptions;\n\t}\n}\n",

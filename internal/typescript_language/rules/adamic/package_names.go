@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 )
 
 /*
@@ -44,31 +45,20 @@ func newPackageNames(handover *packageHandover, sourceFile *ast.SourceFile) *pac
 		case ast.KindImportEqualsDeclaration:
 			names.addImport(statement.Name())
 		case ast.KindImportDeclaration:
-			names.addImports(statement.AsImportDeclaration().ImportClause)
+			bindings := imports.BindingsOf(statement)
+			names.addImport(bindings.Default)
+			if bindings.Namespace != nil {
+				names.addImport(bindings.Namespace.Name())
+			}
+			for _, specifier := range bindings.Named {
+				names.addImport(specifier.Name())
+			}
 		}
 	}
 	return names
 }
 
-// addImports adds each name an import declaration's clause binds, none where it has no clause.
-func (names *packageNames) addImports(clause *ast.Node) {
-	if clause == nil {
-		return
-	}
-	names.addImport(clause.Name())
-	bindings := clause.AsImportClause().NamedBindings
-	if bindings == nil {
-		return
-	}
-	if bindings.Kind == ast.KindNamespaceImport {
-		names.addImport(bindings.Name())
-		return
-	}
-	for _, specifier := range bindings.AsNamedImports().Elements.Nodes {
-		names.addImport(specifier.Name())
-	}
-}
-
+// addImport adds the name one import binds, nil for none.
 func (names *packageNames) addImport(name *ast.Node) {
 	if name != nil {
 		names.imports[name.Text()] = name
