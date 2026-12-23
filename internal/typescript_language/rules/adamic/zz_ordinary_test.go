@@ -204,6 +204,10 @@ func TestZzOrdinaryFolder(test *testing.T) {
 	support := folderFiles(test, types, "node_modules/", ".d.ts", "package.json")
 	support["tsconfig.json"] = strings.NewReplacer(`"types": []`, `"types": ["node"]`,
 		`"noUncheckedIndexedAccess": true,`, "").Replace(ordinaryFiles(test, "support.txtar")[0].text)
+	if os.Getenv("ZZ_EXACT_OPTIONAL") != "" {
+		support["tsconfig.json"] = strings.Replace(support["tsconfig.json"], `"strict": true,`,
+			`"strict": true, "exactOptionalPropertyTypes": true,`, 1)
+	}
 	if os.Getenv("ZZ_UNCHECKED_INDEX") != "" {
 		support["tsconfig.json"] = strings.Replace(support["tsconfig.json"], `"strict": true,`,
 			`"strict": true, "noUncheckedIndexedAccess": true,`, 1)
