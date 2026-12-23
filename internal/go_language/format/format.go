@@ -63,8 +63,8 @@ type Options struct {
 
 	// Held is the bytes the run holds of a file, as load.Held gives them, false when it holds none, read in place of
 	// the disk by a run that does not write, so a check opens no file the run already read. A run that writes reads the
-	// disk, so a rewrite never starts from bytes older than the file it replaces, and names each file whose bytes there
-	// are not the ones Held gives in Result.HeldOtherwise. Nil reads every file from disk.
+	// disk, so a rewrite never starts from bytes older than the file it replaces, and asks this only whether another
+	// run formatted the file first (Result.FormattedFirst). Nil reads every file from disk.
 	Held func(file string) ([]byte, bool)
 
 	// Wrap is the long-line wrap RunWrap asks of each file, under Write only: a check leaves long lines to the lint
@@ -158,10 +158,11 @@ type Result struct {
 	// they are neither formatted nor reported.
 	Generated []string
 
-	// HeldOtherwise is the files a run that writes read from disk as other bytes than Options.Held gives, whatever it
-	// did with them: somebody saved each, or another run wrote it, since the caller read it. A caller that goes on from
-	// the bytes it holds reads these again first.
-	HeldOtherwise []string
+	// FormattedFirst is the files another run formatted before this one that writes reached them: each holds on disk
+	// what gofmt makes of the bytes Options.Held gives, so there was nothing left to write. A caller that goes on from
+	// the bytes it holds reads these again first, as it does the ones in Changed. A file somebody saved with anything
+	// else is not one: the caller read the tree before that save, and what it knows of the file is of what it read.
+	FormattedFirst []string
 
 	// Known counts the files answered from Options.Known rather than formatted, or for RunWrap rather than wrapped,
 	// each one the run left as it was, or skipped as generated, when it last saw the same bytes.
@@ -180,8 +181,8 @@ type outcome struct {
 	// known is a file answered from Options.Known.
 	known bool
 
-	// heldOtherwise is a file whose bytes on disk are not the ones Options.Held gives.
-	heldOtherwise bool
+	// formattedFirst is a file another run formatted before this one reached it.
+	formattedFirst bool
 }
 
 // Run formats files, which are absolute paths, as many at once as there are cores unless
@@ -196,10 +197,7 @@ func Run(files []string, options Options) Result {
 			return
 		}
 		outcomes[index] = formatFile(files[index], original, options)
-		if options.Write && options.Held != nil {
-			contents, held := options.Held(files[index])
-			outcomes[index].heldOtherwise = held && !bytes.Equal(contents, original)
-		}
+		outcomes[index].formattedFirst = options.Write && formattedFirst(files[index], original, options.Held)
 	})
 	return collect(files, outcomes)
 }
@@ -231,8 +229,8 @@ func collect(files []string, outcomes []outcome) Result {
 		if outcomes[index].known {
 			result.Known++
 		}
-		if outcomes[index].heldOtherwise {
-			result.HeldOtherwise = append(result.HeldOtherwise, file)
+		if outcomes[index].formattedFirst {
+			result.FormattedFirst = append(result.FormattedFirst, file)
 		}
 		if outcomes[index].wrapDeclined != nil {
 			result.WrapDeclined = append(result.WrapDeclined, *outcomes[index].wrapDeclined)
@@ -389,6 +387,20 @@ func gofmtSettled(original []byte, output *bytes.Buffer) ([]byte, error) {
 		formatted, formatError = gofmtSource(previous, output)
 	}
 	return formatted, formatError
+}
+
+// formattedFirst is whether onDisk, file's bytes on disk, are what gofmt makes of the bytes held gives for it, and not
+// those bytes themselves: another run read the same file and wrote it first. It formats only a file whose bytes differ.
+func formattedFirst(file string, onDisk []byte, held func(file string) ([]byte, bool)) bool {
+	if held == nil {
+		return false
+	}
+	contents, isHeld := held(file)
+	if !isHeld || bytes.Equal(contents, onDisk) {
+		return false
+	}
+	formatted, formatError := gofmtSettled(contents, new(bytes.Buffer))
+	return formatError == nil && bytes.Equal(formatted, onDisk)
 }
 
 // readOriginal is the bytes Run formats: the run's held bytes of file under a check, when it holds them, and

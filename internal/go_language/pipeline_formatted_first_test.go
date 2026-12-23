@@ -13,7 +13,8 @@ import (
 // A file another run formats after this one read it is held as it is now (#3gfvyz0): gofmt reads the disk and finds
 // nothing to do there, and the wrap after it is made from the bytes the run holds, so a run that went on holding the
 // older ones would make a wrap of a file that is gone and have it refused. Here the other run's write lands between the
-// project's description, which reads every file, and the fix phase.
+// project's description, which reads every file, and the fix phase. A person's save there is never held: the run judges
+// the tree it read (TestALineDirectiveInAnUnsharedFileSeedsItsPackageInTheCheck).
 func TestAFileAnotherRunFormattedIsHeldAsItIsNow(test *testing.T) {
 	test.Parallel()
 
