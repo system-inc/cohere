@@ -53,12 +53,17 @@ func (part *copyPart) encode() []byte {
 		writer.number(int(use.way))
 		writer.name(use.into)
 	}
+	return writer.withNames(writer.lists)
+}
+
+// withNames is lists after the table of the names they use.
+func (writer *copyPartWriter) withNames(lists []byte) []byte {
 	encoded := binary.AppendUvarint(nil, uint64(len(writer.names)))
 	for _, name := range writer.names {
 		encoded = binary.AppendUvarint(encoded, uint64(len(name)))
 		encoded = append(encoded, name...)
 	}
-	return append(encoded, writer.lists...)
+	return append(encoded, lists...)
 }
 
 func (writer *copyPartWriter) number(value int) {
@@ -97,15 +102,7 @@ type copyPartReader struct {
 // file is read again.
 func decodeCopyPart(encoded []byte) (copyPart, bool) {
 	reader := &copyPartReader{rest: encoded}
-	reader.each(func() {
-		length := reader.number()
-		if length > len(reader.rest) {
-			reader.failed = true
-			return
-		}
-		reader.names = append(reader.names, string(reader.rest[:length]))
-		reader.rest = reader.rest[length:]
-	})
+	reader.readNames()
 	var part copyPart
 	reader.each(func() {
 		class := copyClass{file: reader.name(), name: reader.name()}
@@ -134,6 +131,19 @@ func decodeCopyPart(encoded []byte) (copyPart, bool) {
 		return copyPart{}, false
 	}
 	return part, true
+}
+
+// readNames reads the table withNames writes, which every later read of a name looks in.
+func (reader *copyPartReader) readNames() {
+	reader.each(func() {
+		length := reader.number()
+		if length > len(reader.rest) {
+			reader.failed = true
+			return
+		}
+		reader.names = append(reader.names, string(reader.rest[:length]))
+		reader.rest = reader.rest[length:]
+	})
 }
 
 // each reads a list's length, then calls readEntry for each entry until one fails, so a length no list has reads no
