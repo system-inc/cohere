@@ -22,7 +22,7 @@ import Synchronization
  but what `init` bound, so several threads may read at once; the caches are filled on one thread.
  */
 @safe final class IndexStore {
-    /* The library or the store could not be opened. */
+    /* The library or the store could not be opened, or a record in it could not be read. */
     struct Failure: Error, CustomStringConvertible {
         var description: String
     }
@@ -412,7 +412,7 @@ import Synchronization
 
     /* Every name one record holds and what it resolves to, or nil when the record cannot be read. */
     private func symbols(inRecord record: String) -> FileSymbols? {
-        guard let recorded = occurrences(inRecord: record) else { return nil }
+        guard let recorded = try? occurrences(inRecord: record) else { return nil }
         return FileSymbols(
             recorded.map { occurrence in
                 FileSymbols.Occurrence(
@@ -606,14 +606,17 @@ import Synchronization
     }
 
     /*
-     Every occurrence one record holds, or nil when the record cannot be read. A reader: each call into the library
+     Every occurrence one record holds. A record that cannot be read, deleted or damaged under a unit that still names
+     it, is thrown by name: no occurrences would read as a file that names nothing. A reader: each call into the library
      is handed the open reader or an occurrence it yielded, and `text` copies every string before the `defer`
      disposes the reader. With `relations`, each occurrence also carries its relations of the kinds
      `readRelations` names, read through the same iterator `forEach` drives, whose relation handles live as long
      as the occurrence that yields them.
      */
-    func occurrences(inRecord record: String, relations: Bool = false) -> [RecordOccurrence]? {
-        guard let reader = unsafe recordReaderCreate(store, record, nil) else { return nil }
+    func occurrences(inRecord record: String, relations: Bool = false) throws(Failure) -> [RecordOccurrence] {
+        guard let reader = unsafe recordReaderCreate(store, record, nil) else {
+            throw Failure(description: "the index record \(record) in \(storePath.path) cannot be read")
+        }
         defer { unsafe recordReaderDispose(reader) }
         var occurrences: [RecordOccurrence] = []
         unsafe Self.forEach(in: reader, occurrencesApply) { occurrence in

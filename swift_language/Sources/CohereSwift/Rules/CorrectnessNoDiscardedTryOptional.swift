@@ -243,7 +243,7 @@ public struct CorrectnessNoDiscardedTryOptional: TypedFileRule {
             guard let declaration = functions.first,
                 functions.allSatisfy({ $0.symbol == declaration.symbol && $0.name == declaration.name })
             else { return nil }
-            guard let demangled = demangler.declaration(ofSymbol: declaration.symbol),
+            guard let demangled = declaration.declaration(readBy: demangler),
                 let signature = Signature(demangled: demangled, name: declaration.name)
             else { return nil }
             return (declaration, signature)

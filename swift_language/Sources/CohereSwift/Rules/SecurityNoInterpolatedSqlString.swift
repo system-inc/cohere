@@ -846,7 +846,7 @@ final class ValueTypes {
         if occurrence.symbol.contains("O8rawValue") {
             return nil
         }
-        guard let demangler, var demangled = demangler.declaration(ofSymbol: occurrence.symbol)?[...] else {
+        guard let demangler, var demangled = occurrence.declaration(readBy: demangler)?[...] else {
             return nil
         }
         if demangled.hasPrefix("static ") {
@@ -1164,7 +1164,7 @@ final class ValueTypes {
             return nil
         }
         guard let declaration = reference(at: name), declaration.isStandardLibrary,
-            let demangled = demangler?.declaration(ofSymbol: declaration.symbol)
+            let demangled = demangler.flatMap(declaration.declaration(readBy:))
         else { return nil }
         guard let arguments else { return .named(demangled) }
         let shapes = arguments.compactMap { $0.argument.as(TypeSyntax.self).flatMap { shape(of: $0) } }

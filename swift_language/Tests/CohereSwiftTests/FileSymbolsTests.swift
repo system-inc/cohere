@@ -1,5 +1,6 @@
 import Foundation
 import SwiftParser
+import SwiftSyntax
 import Testing
 
 @testable import CohereSwift
@@ -161,5 +162,73 @@ struct FileSymbolsTests {
         let crash = try #require(result.record.crashes.first { $0.file == url.path }, "the file was reported clean")
         #expect(crash.error.contains(EmptyCount().name) && crash.error.contains(unplaceable), "\(crash.error)")
         #expect(result.verdicts[url.path]?.typedUnplaced == [EmptyCount().name: [unplaceable]])
+    }
+
+    /*
+     A typed rule that reads a declaration's type gets none from a Swift symbol the demangler cannot read (a hand-made
+     one here), so the file is reported unchecked by that rule, naming the symbol. The annotation beside it, whose
+     initializer's declaration reads, is still flagged, and a C declaration, which has no Swift one to read, is an
+     ordinary answer nobody logs. Red with the unread symbol taken for a member of some other type: the file is clean.
+     */
+    @Test func aDeclarationTheDemanglerCannotReadIsUncheckedNeverClean() async throws {
+        let source = """
+            let read: URL = URL(fileURLWithPath: "/a").deletingLastPathComponent()
+            let unread: URL = URL(fileURLWithPath: "/a").unreadable()
+            let foreign: URL = URL(fileURLWithPath: "/a").foreignCall()
+
+            """
+        let unreadable = "s:10Foundation3URLV_unreadable"
+        let named = [
+            "URL": ("s:10Foundation3URLV", "URL"),
+            "deletingLastPathComponent": (
+                "s:10Foundation3URLV25deletingLastPathComponentACyF", "deletingLastPathComponent()",
+            ),
+            "unreadable": (unreadable, "unreadable()"),
+            "foreignCall": ("c:objc(cs)NSURL(im)foreignCall", "foreignCall()"),
+        ]
+        #expect(
+            try SwiftDemangler.shared().declaration(ofSymbol: unreadable) == nil,
+            "the control: the demangler cannot read this symbol",
+        )
+        let url = URL(fileURLWithPath: "/package/Sources/A/Paths.swift")
+        let file = ParsedFile(
+            url: url,
+            targetName: "A",
+            targetKind: "library",
+            source: source,
+            tree: Parser.parse(source: source),
+            nodeCount: 1,
+        )
+        let occurrences = file.tree.tokens(viewMode: .sourceAccurate).compactMap { token in
+            named[token.text].map { symbol, name in
+                let location = file.locations.location(for: token.positionAfterSkippingLeadingTrivia)
+                return FileSymbols.Occurrence(
+                    line: location.line,
+                    column: location.column,
+                    symbol: symbol,
+                    name: name,
+                    isReference: true,
+                )
+            }
+        }
+        let rule = RedundantTypeAnnotation()
+        var linter = Linter(configuration: RuleConfiguration(severities: [:], note: ""), fileRules: [])
+        linter.typedRules = [rule]
+        linter.symbols = SymbolProvider.Result(
+            symbols: [url.path: FileSymbols(occurrences)],
+            unavailable: [:],
+            fromIndex: 1,
+            fromSourcekitd: 0,
+        )
+        let package = try PackageModel(
+            root: PackageModelTests.root,
+            describeJson: PackageModelTests.describe(targets: ["A"]),
+            dumpPackageJson: PackageModelTests.dump(tools: "6.4.0"),
+        )
+        let result = await linter.run(package: package, manifests: [:], files: [file])
+        #expect(result.findings.filter { $0.rule == rule.name }.map(\.line) == [1])
+        #expect(result.verdicts[url.path]?.typedUnplaced == [rule.name: [unreadable]])
+        let crash = try #require(result.record.crashes.first { $0.file == url.path }, "the file was reported clean")
+        #expect(crash.error.contains(rule.name) && crash.error.contains(unreadable), "\(crash.error)")
     }
 }

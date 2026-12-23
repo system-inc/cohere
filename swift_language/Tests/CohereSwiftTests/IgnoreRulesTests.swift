@@ -60,8 +60,8 @@ struct IgnoreRulesTests {
         func visible() throws -> [String] {
             let rules = try rules()
             let rootPath = rules.repository.root.path + "/"
-            return rules.visibleFiles(under: rules.repository.root.path).map { String($0.dropFirst(rootPath.count)) }
-                .sorted()
+            return rules.visibleFiles(under: rules.repository.root.path).files
+                .map { String($0.dropFirst(rootPath.count)) }.sorted()
         }
     }
 
@@ -184,6 +184,61 @@ struct IgnoreRulesTests {
                     "no target of this package compiles it, and it holds only declarations, so it is no script to check alone",
                 ".cache/other/Stray.swift":
                     "no target of this package compiles it, and it holds only declarations, so it is no script to check alone",
+            ]
+        )
+    }
+
+    /*
+     A folder nobody may list is excluded itself, by its path and why, since a script in it would be neither checked nor
+     named; the files beside it are named as ever. One the ignore files leave out is not entered, so it is not named, and
+     neither is anything once the folder can be listed. Red with the walk passing over it in silence.
+     */
+    @Test func aFolderThatCannotBeListedIsNamed() throws {
+        let fixture = try Fixture(files: [
+            ".gitignore": "Ignored/\n",
+            "Package.swift": "",
+            "Sources/A/A.swift": "",
+            "Tools/Shut/Script.swift": "",
+            "Tools/Open/Stray.swift": "",
+            "Ignored/Script.swift": "",
+        ])
+        defer { TemporaryFolder.remove(fixture.base) }
+        let describe =
+            #"{"name":"Example","targets":[{"name":"A","type":"library","path":"Sources/A","sources":["A.swift"]}]}"#
+        let dump = #"{"toolsVersion":{"_version":"6.4.0"},"swiftLanguageVersions":null,"targets":[]}"#
+        let package = try PackageModel(
+            root: fixture.root,
+            describeJson: Data(describe.utf8),
+            dumpPackageJson: Data(dump.utf8),
+        )
+        let rootPath = fixture.root.resolvingSymlinksInPath().path + "/"
+        func excluded() throws -> [String: String] {
+            Dictionary(
+                uniqueKeysWithValues: try FileSet.build(package: package).excluded.map {
+                    (String($0.file.dropFirst(rootPath.count)), $0.reason)
+                }
+            )
+        }
+        #expect(
+            try excluded() == [
+                "Package.swift": "a package manifest",
+                "Tools/Open/Stray.swift": FileSet.declarationsOnlyReason,
+                "Tools/Shut/Script.swift": FileSet.declarationsOnlyReason,
+            ]
+        )
+
+        for shut in ["Tools/Shut", "Ignored"] {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0],
+                ofItemAtPath: fixture.root.appendingPathComponent(shut).path,
+            )
+        }
+        var reasons = try excluded()
+        let reason = reasons.removeValue(forKey: "Tools/Shut")
+        #expect(reason?.hasPrefix("a folder that could not be listed") == true, "\(reason ?? "not named")")
+        #expect(
+            reasons == [
+                "Package.swift": "a package manifest", "Tools/Open/Stray.swift": FileSet.declarationsOnlyReason,
             ]
         )
     }
@@ -546,7 +601,7 @@ struct IgnoreRulesTests {
         #expect(!rules.isVisible(root.appendingPathComponent("Build/Deep/Untracked.swift").path))
         #expect(!rules.isVisible(root.appendingPathComponent("Build/Other").path, isDirectory: true))
         #expect(
-            rules.visibleFiles(under: root.appendingPathComponent("Build/Deep").path)
+            rules.visibleFiles(under: root.appendingPathComponent("Build/Deep").path).files
                 == [root.appendingPathComponent("Build/Deep/Tracked.swift").path]
         )
         #expect(!rules.filesConsulted.contains(root.appendingPathComponent("Build/.gitignore").path))
@@ -620,9 +675,8 @@ struct IgnoreRulesTests {
         let rules = IgnoreRules(repository: repository)
         let rootPath = repository.root.path + "/"
         #expect(
-            rules.visibleFiles(under: repository.root.path).map { String($0.dropFirst(rootPath.count)) }.sorted() == [
-                ".gitignore", "Sources/Feature.swift",
-            ]
+            rules.visibleFiles(under: repository.root.path).files.map { String($0.dropFirst(rootPath.count)) }.sorted()
+                == [".gitignore", "Sources/Feature.swift"]
         )
         #expect(try main.visible() == [".gitignore", "Shared.swift"])
     }

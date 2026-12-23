@@ -191,7 +191,7 @@ public struct RedundantTypeAnnotation: TypedFileRule {
          protocol: the demangler prints a protocol descriptor only for a protocol's symbol.
          */
         guard let demangler, Self.isRooted(expression, namesTheAnnotatedType),
-            let annotatedType = demangler.declaration(ofSymbol: annotationResolved.symbol),
+            let annotatedType = annotationResolved.declaration(readBy: demangler),
             demangler.demangle("$s\(annotationResolved.symbol.dropFirst(2))Mp") == nil
         else {
             return false
@@ -254,7 +254,7 @@ public struct RedundantTypeAnnotation: TypedFileRule {
             }
             guard let link = Self.link(expression),
                 let member = RedundantTypeAnnotation.reference(at: link.member, in: file, symbols: symbols),
-                let declaration = demangler.declaration(ofSymbol: member.symbol),
+                let declaration = member.declaration(readBy: demangler),
                 let reading = Member(demangled: declaration, name: member.name, isCalled: link.isCalled)
             else {
                 return false

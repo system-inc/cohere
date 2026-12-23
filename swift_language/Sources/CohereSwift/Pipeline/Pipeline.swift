@@ -333,9 +333,10 @@ public struct Pipeline {
          Every ending of a run that described the project: what its verdict was read from, then the summary, so the
          driver can replay the verdict while nothing named has moved (`RunInputs`). Taken as the run ends, so a
          package a build first linked is named, and the driver refuses the record when anything named moved
-         after the run began.
+         after the run began. Nil when the packages an Xcode build read are not all known: a record that left one out
+         would replay over an edit to it, and with none the driver replays nothing.
          */
-        func inputsRecord() -> InputsRecord {
+        func inputsRecord() -> InputsRecord? {
             var linkedPackageRoots: [URL] = []
             var pins: [URL] = []
             if let xcodeProject {
@@ -348,7 +349,13 @@ public struct Pipeline {
                     toolchain: toolchain,
                     runner: runner,
                 )
-                linkedPackageRoots = phase.inputRoots
+                do {
+                    linkedPackageRoots = try phase.inputRoots
+                }
+                catch {
+                    /* The types record says why, on every run that builds. */
+                    return nil
+                }
                 pins = RunInputs.pinsRead(by: phase)
             }
             return RunInputs.record(
@@ -365,7 +372,9 @@ public struct Pipeline {
         /* The inputs record taken while the types phase's in-process check ran, kept only when that check answered. */
         var preparedInputs: InputsRecord?
         func finish(complete: Bool) throws -> Int32 {
-            try writer.write(preparedInputs ?? inputsRecord())
+            if let inputs = preparedInputs ?? inputsRecord() {
+                try writer.write(inputs)
+            }
             return try writer.finish(complete: complete)
         }
 
@@ -373,14 +382,14 @@ public struct Pipeline {
 
         /* Parsing is the fix phase's first step: it is what the fixers and the formatter would rewrite. */
         let fixStart = Date()
-        var parsed = await SourceParser().parse(scope.files)
-        for error in parsed.parseErrors {
-            try writer.write(error)
-        }
-        /* After `project` and before the first `phase`, as the contract places them, so the driver can name every file nothing checked. */
-        for crash in parsed.unreadable {
+        /* Written after `project` and before the first `phase`, as the contract places them, so the driver can name every file nothing checked. */
+        func writeUnreadable(_ crash: LintRecord.Crash) throws {
             complete = false
             try writer.write(UnreadableRecord(file: crash.file, error: crash.error))
+        }
+        var parsed = try await SourceParser().parse(scope.files, unreadable: writeUnreadable)
+        for error in parsed.parseErrors {
+            try writer.write(error)
         }
         let filesThatDoNotParse = Set(parsed.parseErrors.map(\.file)).count
         /* What the fixer's last walk found in each file whose final text is the text it walked, by path, so lint need not walk it again. */
@@ -615,8 +624,6 @@ public struct Pipeline {
             }
             var rewritten: [FileSet.OwnedFile] = []
             var changedFiles: [FixRecord.ChangedFile] = []
-            /* The files somebody saved while the phase worked on them, left as they were saved, by path. */
-            var leftAsSaved: Set<String> = []
             var reformatted = 0
             var notFormatted: [String: Int] = [:]
             if let formattingNotChecked, !toFormat.isEmpty {
@@ -697,7 +704,6 @@ public struct Pipeline {
                     }
                     catch is SourceWrite.ChangedFile {
                         fixesApplied -= (fixedByFile[file.url.path] ?? [:]).values.reduce(0, +)
-                        leftAsSaved.insert(file.url.path)
                         rewritten.append(Self.ownedFile(file))
                         try writer.write(Self.leftAsSavedFinding(file))
                         continue
@@ -721,19 +727,30 @@ public struct Pipeline {
                     rewritten.append(Self.ownedFile(file))
                 }
             }
-            /* Rewritten files are parsed again, so lint reads the text that is on disk now rather than the text that was. */
+            /*
+             Rewritten files are parsed again, so lint reads the text that is on disk now rather than the text that was.
+             One that cannot be read back leaves the run, named as a file nothing checked: its old text is no longer
+             what it holds. No phase is recorded yet, so its record still stands where the contract places it.
+             */
             if !rewritten.isEmpty {
-                let reparsed = await SourceParser().parse(rewritten)
+                var unreadPaths: Set<String> = []
+                let reparsed = try await SourceParser().parse(
+                    rewritten,
+                    unreadable: { crash in
+                        unreadPaths.insert(crash.file)
+                        try writeUnreadable(crash)
+                    },
+                )
                 let replacements = Dictionary(
                     reparsed.files.map { ($0.url.path, $0) },
                     uniquingKeysWith: { first, _ in first },
                 )
-                /* A file left as saved is somebody's text and not ours, so it may no longer parse, or be gone. */
+                /* A file left as saved is somebody's text and not ours, so it may no longer parse. */
                 for error in reparsed.parseErrors {
                     try writer.write(error)
                 }
                 parsed.files = parsed.files.compactMap {
-                    replacements[$0.url.path] ?? (leftAsSaved.contains($0.url.path) ? nil : $0)
+                    replacements[$0.url.path] ?? (unreadPaths.contains($0.url.path) ? nil : $0)
                 }
                 if lintCache != nil {
                     lintKeys.merge(LintVerdictCache.fileKeys(of: reparsed.files)) { _, rekeyed in rekeyed }
@@ -1193,32 +1210,37 @@ public struct Pipeline {
             )
             return
         }
-        /* Every file of ours, the out-of-scope ones parsed here: an `@_exported import` anywhere decides what a module re-exports. */
+        /*
+         Every file of ours, the out-of-scope ones parsed here: an `@_exported import` anywhere decides what a module
+         re-exports. One that cannot be read is unchecked in both reports, and what it may use is not known to either.
+         */
         let parsedPaths = Set(parsed.map(\.url.path))
         let missing = fileSet.owned.filter { !parsedPaths.contains($0.url.path) }
-        let files = missing.isEmpty ? parsed : parsed + (await SourceParser().parse(missing)).files
-        let imports = UnusedImports(stores: stores, demangler: demangler).run(files: files)
+        var unread: [String: String] = [:]
+        let files = parsed + (await SourceParser().parse(missing, unreadable: { unread[$0.file] = $0.error })).files
+        let imports = UnusedImports(stores: stores, demangler: demangler).run(files: files, unread: unread)
+        var importsSkipped = imports.importsUnknown
+        if imports.importsExported > 0 {
+            importsSkipped["re-exported with @_exported, which is API"] = imports.importsExported
+        }
         try writeReport(
             rule: UnusedImports.ruleName,
             findings: imports.findings,
             filesChecked: imports.filesChecked,
             filesUnchecked: imports.filesUnchecked,
             checked: imports.importsChecked,
-            skipped: imports.importsExported > 0
-                ? ["re-exported with @_exported, which is API": imports.importsExported] : [:],
+            skipped: importsSkipped,
             since: start,
         )
         let declarationsStart = Date()
         var unusedDeclarations = UnusedDeclarations(stores: stores, package: package)
-        unusedDeclarations.ownedModules =
-            OwnedModules.read(
-                package: package,
-                fileSet: fileSet,
-                layouts: Self.symbolLayouts(package: package, scratch: runScratch(for: root)),
-                stores: stores,
-            )
-            .names
-        let declarations = unusedDeclarations.run(files: files)
+        unusedDeclarations.ownedModules = OwnedModules.read(
+            package: package,
+            fileSet: fileSet,
+            layouts: Self.symbolLayouts(package: package, scratch: runScratch(for: root)),
+            stores: stores,
+        )
+        let declarations = unusedDeclarations.run(files: files, unread: unread)
         try writeReport(
             rule: UnusedDeclarations.ruleName,
             findings: declarations.findings,
@@ -1421,7 +1443,12 @@ public struct Pipeline {
                 packageRoot: $0.root,
             )
         }
-        let result = await SourceParser().parse(files)
+        let result = await SourceParser().parse(
+            files,
+            unreadable: { _ in
+                /* Left out, so its findings point at line 1. */
+            },
+        )
         return Dictionary(result.files.map { ($0.targetName, $0) }, uniquingKeysWith: { first, _ in first })
     }
 

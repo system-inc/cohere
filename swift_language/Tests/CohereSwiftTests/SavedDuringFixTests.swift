@@ -123,4 +123,55 @@ struct SavedDuringFixTests {
         )
         #expect(left.map { $0["severity"] as? String } == ["error"])
     }
+
+    /*
+     A file the run fixed that no longer reads as text when it is parsed again leaves the run as a file nothing checked,
+     where the contract places such a file, and lint says nothing of the text it no longer holds. The linked file outside
+     the root comes after it, so its record is written between the write and the reading back. The file before both is
+     fixed and read back, and lint finds nothing in it. Red with the unread file dropped in silence: no record names it,
+     and lint reports the `fileprivate` the run had fixed.
+     */
+    @Test func aFileThatCannotBeReadBackIsNamedAndNotLinted() async throws {
+        let outside = try LinkedFileWriteTests.outside(["Outside.swift": Self.original])
+        defer { TemporaryFolder.remove(outside) }
+        let package = try LintVerdictCacheTests.Package(files: [
+            "Sources/Control/First.swift": "fileprivate  let first = 3\n",
+            "Sources/Control/Middle.swift": Self.original,
+        ])
+        defer { TemporaryFolder.remove(package.root) }
+        try LinkedFileWriteTests.link(
+            "Sources/Control/Zenith.swift",
+            in: package.root,
+            to: outside.appendingPathComponent("Outside.swift").path,
+        )
+        let middle = package.root.appendingPathComponent("Sources/Control/Middle.swift")
+        var written: [String] = []
+        let run = try await package.run(["--fix", "--lint"]) { record in
+            guard record["kind"] as? String == "finding", record["source"] as? String == "format",
+                (record["file"] as? String ?? "").hasSuffix("Zenith.swift")
+            else { return }
+            do {
+                written.append(try String(contentsOf: middle, encoding: .utf8))
+                try (Data("// caf".utf8) + Data([0xE9, 0x0A])).write(to: middle)
+            }
+            catch {
+                Issue.record("the save the test stands on failed: \(error)")
+            }
+        }
+
+        #expect(written == [Self.fixed], "the premise: the bytes landed between the write and the reading back")
+        let unreadable = run.records.filter { $0["kind"] as? String == "unreadable" }
+        #expect(
+            unreadable.map { CheckFixture.relative($0["file"] as? String ?? "", to: run.root) }
+                == ["Sources/Control/Middle.swift"]
+        )
+        let kinds = run.records.compactMap { $0["kind"] as? String }
+        let place = try #require(kinds.firstIndex(of: "unreadable"))
+        #expect(kinds.firstIndex(of: "project").map { $0 < place } == true)
+        #expect(kinds.firstIndex(of: "phase").map { place < $0 } == true, "the driver refuses one after a phase")
+        let found = run.findings(of: PrivateOverFileprivate().name)
+        #expect(!found.contains { $0.contains("Middle.swift") }, "lint judged text the file no longer holds: \(found)")
+        #expect(!found.contains { $0.contains("First.swift") }, "the file read back holds its fix: \(found)")
+        #expect(LinkedFileWriteTests.summary(run)?["complete"] as? Bool == false)
+    }
 }

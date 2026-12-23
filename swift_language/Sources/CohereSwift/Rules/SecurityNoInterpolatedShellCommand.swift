@@ -630,7 +630,7 @@ public struct SecurityNoInterpolatedShellCommand: TypedFileRule {
             {
                 return .text
             }
-            guard let demangler, let declaration = demangler.declaration(ofSymbol: resolved.symbol),
+            guard let demangler, let declaration = resolved.declaration(readBy: demangler),
                 let member = RedundantTypeAnnotation.Member(
                     demangled: declaration,
                     name: resolved.name,

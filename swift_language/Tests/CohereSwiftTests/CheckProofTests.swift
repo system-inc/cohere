@@ -164,6 +164,44 @@ struct CheckProofTests {
     }
 
     /*
+     A C file an edit could not reach keeps the last check's record, its error said again from it with clang not run. The
+     same record made unreadable is no record: clang checks the file again, and the error is still found. Red with the
+     unreadable record read as one that holds nothing, which reported the package clean.
+     */
+    @Test func aKeptCRecordThatCannotBeReadIsCheckedAgain() async throws {
+        let root = try CheckFixture.package(plants: [CheckFixture.cPlant])
+        defer { TemporaryFolder.remove(root) }
+        let arguments = ["--no-fix", "--types"]
+        let error = ["broken.c:2:error"]
+        let first = try await XcodeProjectPipelineTests.run(root: root, arguments: arguments)
+        #expect(first.compilerFindings == error, "\(first.of("finding"))")
+
+        let count = try #require(CheckFixture.files["Sources/Feature/Count.swift"])
+        try CheckFixture.write(count + "\nfunc counted() -> Int { 1 }\n", to: "Sources/Feature/Count.swift", in: root)
+        let kept = try await XcodeProjectPipelineTests.run(root: root, arguments: arguments)
+        #expect(kept.compilerFindings == error, "\(kept.of("finding"))")
+        #expect(!kept.typesBuild.contains("clang -fsyntax-only"), "the premise: \(kept.typesBuild)")
+
+        let folder = TypesPhase.checkDirectory(scratchPath: Pipeline.scratchPath(for: root))
+        let walker = try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil))
+        let record = try #require(
+            walker.compactMap { $0 as? URL }.first {
+                $0.pathExtension == "dia" && $0.lastPathComponent.hasPrefix("broken-")
+            },
+            "the check left no record of broken.c",
+        )
+        try Data("not a serialized diagnostics file".utf8).write(to: record)
+        try CheckFixture.write(
+            count + "\nfunc recounted() -> Int { 2 }\n",
+            to: "Sources/Feature/Count.swift",
+            in: root,
+        )
+        let damaged = try await XcodeProjectPipelineTests.run(root: root, arguments: arguments)
+        #expect(damaged.compilerFindings == error, "\(damaged.typesBuild) \(damaged.of("finding"))")
+        #expect(damaged.typesBuild.contains("clang -fsyntax-only checked 1 C-family files"), "\(damaged.typesBuild)")
+    }
+
+    /*
      A header edit reaches every Swift module that imports its C target: CCore.h renaming `ccore_answer` breaks Core's
      Greeting.swift, which never changed, so Core is checked again because the build server lists the header as
      CCore's and Core imports CCore, and the error comes back. A scope that only reran the C checks missed it.

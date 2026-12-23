@@ -207,8 +207,8 @@ struct Linter {
             )
         }
         /*
-         A file a typed rule judged, but where it asked of a symbol the demangler places in no module whether the
-         declaration is the standard library's (#awb2ykk). The rule said nothing of what hinged on it, so that is
+         A file a typed rule judged, but where it asked of a symbol the demangler places in no module, or cannot read,
+         whose the declaration is or what its type is (#awb2ykk). The rule said nothing of what hinged on it, so that is
          unchecked, never clean; each such rule is named with its symbols, and everything else it judged stands.
          */
         for (file, verdict) in zip(files, perFile) where !verdict.typedUnplaced.isEmpty {
@@ -219,7 +219,7 @@ struct Linter {
                 LintRecord.Crash(
                     file: file.url.path,
                     error:
-                        "the demangler placed no module for a declaration a typed rule asked about, so whether it is the standard library's is unknown and nothing that rule would say of it was said (\(rules.joined(separator: "; "))); everything else was judged",
+                        "the demangler could not place or read a declaration a typed rule asked about, so nothing that rule would say of it was said (\(rules.joined(separator: "; "))); everything else was judged",
                 )
             )
         }

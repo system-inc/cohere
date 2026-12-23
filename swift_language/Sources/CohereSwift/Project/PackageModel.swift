@@ -40,8 +40,8 @@ public struct PackageModel: Equatable, Sendable {
         public var unsafeCompileFlags: [String]
         /* The header search paths its settings name, resolved against its folder. */
         public var headerSearchPaths: [URL]
-        /* What compiles it, as `describe` says: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`. */
-        public var moduleType: String
+        /* What compiles it, as `describe` says: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`. Nil when it does not say. */
+        public var moduleType: String?
         /* The macros its C and C++ settings define, by name. */
         public var defines: [String]
 
@@ -57,7 +57,7 @@ public struct PackageModel: Equatable, Sendable {
             plugins: [String] = [],
             unsafeCompileFlags: [String] = [],
             headerSearchPaths: [URL] = [],
-            moduleType: String = "SwiftTarget",
+            moduleType: String? = "SwiftTarget",
             defines: [String] = [],
         ) {
             self.name = name
@@ -384,7 +384,7 @@ public struct PackageModel: Equatable, Sendable {
                 headerSearchPaths: (headerSearchPathsByTarget[target.name] ?? []).map {
                     directory.appendingPathComponent($0).standardizedFileURL
                 },
-                moduleType: target.moduleType ?? "SwiftTarget",
+                moduleType: target.moduleType,
                 defines: definesByTarget[target.name] ?? [],
             )
         }

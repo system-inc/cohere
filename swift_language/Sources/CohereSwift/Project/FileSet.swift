@@ -135,6 +135,8 @@ public struct FileSet: Equatable, Sendable {
 
          A file the root's `ignorePatterns` match, which the walk's ignore files know nothing of, is left out before it
          is read, so it is neither checked nor named, as discovery never counts it (#75p367n).
+
+         A folder the walk could not list may hold any of these, so it is named itself.
          */
         let walkRules =
             ignoreRules
@@ -148,17 +150,16 @@ public struct FileSet: Equatable, Sendable {
             let compiled = Set(filesInPackage.map { $0.resolvingSymlinksInPath().path })
             /* A scripts-only root walks what discovery walks, which never enters these by name (`neverDescended` in command/cohere). */
             let scriptsOnly = package.projectKind == .scripts
-            let visible = Set(
-                walkRules.visibleFiles(
-                    under: resolvedRoot,
-                    skipping: Self.buildScratches(of: package),
-                    skippingWhere: { directory in
-                        Self.isCohereCache(directory)
-                            || (scriptsOnly
-                                && Self.neverEnteredAtScriptsRoot.contains((directory as NSString).lastPathComponent))
-                    },
-                )
+            let walk = walkRules.visibleFiles(
+                under: resolvedRoot,
+                skipping: Self.buildScratches(of: package),
+                skippingWhere: { directory in
+                    Self.isCohereCache(directory)
+                        || (scriptsOnly
+                            && Self.neverEnteredAtScriptsRoot.contains((directory as NSString).lastPathComponent))
+                },
             )
+            let visible = Set(walk.files)
             let coveredRoots = Dictionary(
                 package.allPackages.filter { member in
                     member.root == package.root
@@ -168,6 +169,26 @@ public struct FileSet: Equatable, Sendable {
                 uniquingKeysWith: { first, _ in first },
             )
             var projectDirectories: [String: Bool] = [:]
+            for folder in walk.unlisted.sorted(by: { $0.path < $1.path }) {
+                /* At a scripts-only root a folder below a project is that project's, as a file there is. */
+                if scriptsOnly, folder.path != resolvedRoot,
+                    Self.coveringRoot(
+                        of: folder.path,
+                        resolvedRoot: resolvedRoot,
+                        coveredRoots: coveredRoots,
+                        projectDirectories: &projectDirectories,
+                    ) == nil
+                {
+                    continue
+                }
+                let underVendor = folder.path.dropFirst(rootPath.count).split(separator: "/").contains("Vendor")
+                excluded.append(
+                    .init(
+                        file: folder.path,
+                        reason: underVendor ? "vendored under Vendor/" : Self.unlistedReason(folder.error),
+                    )
+                )
+            }
             var scriptModules = Set<String>()
             for path in visible.sorted()
             where path.hasPrefix(rootPath) && path.hasSuffix(".swift") && !compiled.contains(path)
@@ -264,6 +285,10 @@ public struct FileSet: Equatable, Sendable {
         "no target of this package compiles it, and it could not be read as UTF-8 to tell whether it is a script"
     static let declarationsOnlyReason =
         "no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
+
+    static func unlistedReason(_ error: String) -> String {
+        "a folder that could not be listed, so whether it holds Swift files nothing checked is not known: \(error)"
+    }
 
     static func platformsDisagreeReason(_ words: String) -> String {
         "a script whose imports do not settle its platform: \(words), so neither SDK was guessed at"

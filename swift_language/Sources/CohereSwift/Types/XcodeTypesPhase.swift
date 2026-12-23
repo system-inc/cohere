@@ -242,28 +242,80 @@ struct XcodeTypesPhase {
      once more, since the walk it compares against did not hold it.
      */
     var inputRoots: [URL] {
-        let roots = [package.root] + project.projectFile.localPackages + Self.localPackages(stateIn: clonedPackages)
-        var seen = Set<String>()
-        return roots.filter { root in
-            !roots.contains { other in PackageModel.isInside(root, other) }
-                && seen.insert(root.resolvingSymlinksInPath().path).inserted
+        get throws(UnreadPackageState) {
+            let roots =
+                try [package.root] + project.projectFile.localPackages + Self.localPackages(stateIn: clonedPackages)
+            var seen = Set<String>()
+            return roots.filter { root in
+                !roots.contains { other in PackageModel.isInside(root, other) }
+                    && seen.insert(root.resolvingSymlinksInPath().path).inserted
+            }
         }
     }
 
-    /* The file-system packages in the package state xcodebuild keeps beside the packages it cloned. None when it has not written one. */
-    static func localPackages(stateIn clonedPackages: URL) -> [URL] {
-        guard let data = try? Data(contentsOf: clonedPackages.appendingPathComponent("workspace-state.json")),
-            let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let object = state["object"] as? [String: Any],
-            let dependencies = object["dependencies"] as? [[String: Any]]
-        else { return [] }
-        return dependencies.compactMap { dependency in
-            guard let reference = dependency["packageRef"] as? [String: Any],
-                ["fileSystem", "local"].contains(reference["kind"] as? String),
-                let location = reference["location"] as? String
-            else { return nil }
-            return URL(fileURLWithPath: location, isDirectory: true).standardizedFileURL
+    /*
+     The package state is there and cannot be read, or holds what this reader does not know. The packages a build reads
+     are then not all known, so no answer kept against them may be read again.
+     */
+    struct UnreadPackageState: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    /* What is read of the package state: each package the last build resolved, by its kind and where it is. */
+    private struct PackageState: Decodable {
+        struct Contents: Decodable {
+            var dependencies: [Dependency]
         }
+
+        struct Dependency: Decodable {
+            var packageReference: Reference
+
+            enum CodingKeys: String, CodingKey {
+                case packageReference = "packageRef"
+            }
+        }
+
+        struct Reference: Decodable {
+            var kind: String
+            var location: String
+        }
+
+        var object: Contents
+    }
+
+    /* The file-system packages in the package state xcodebuild keeps beside the packages it cloned. None when it has not written one. */
+    static func localPackages(stateIn clonedPackages: URL) throws(UnreadPackageState) -> [URL] {
+        let file = clonedPackages.appendingPathComponent("workspace-state.json")
+        func unread(_ problem: String) -> UnreadPackageState {
+            UnreadPackageState(
+                description: "\(file.path), which names the packages the last build read, could not be read: \(problem)"
+            )
+        }
+        let state: PackageState
+        do {
+            state = try JSONDecoder().decode(PackageState.self, from: Data(contentsOf: file))
+        }
+        catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+        catch {
+            throw unread("\(error)")
+        }
+        var local: [URL] = []
+        for reference in state.object.dependencies.map(\.packageReference) {
+            switch reference.kind {
+                case "fileSystem", "local":
+                    local.append(URL(fileURLWithPath: reference.location, isDirectory: true).standardizedFileURL)
+                case "root", "localSourceControl", "remoteSourceControl", "remote", "registry":
+                    /* Read at a pinned revision, which the resolution names. */
+                    break
+                default:
+                    throw unread(
+                        "it names \(reference.location) as a package of a kind not known here, \(reference.kind)"
+                    )
+            }
+        }
+        return local
     }
 
     func run() throws -> TypesPhase.Result {
@@ -276,16 +328,23 @@ struct XcodeTypesPhase {
             try writeWorkspace()
         }
         restoreResolved()
-        let snapshot =
-            toolchain.hasPrefix("unknown")
-            ? nil
-            : BuildInputSnapshot.take(
-                roots: inputRoots,
-                resolved: resolvedInBuild,
-                toolchain: toolchain,
-                arguments: plan.builds.flatMap(arguments(for:)),
-                contents: [project.bundle.appendingPathComponent("project.pbxproj")],
-            )
+        var snapshot: BuildInputSnapshot?
+        var unreadState = ""
+        if !toolchain.hasPrefix("unknown") {
+            do {
+                snapshot = BuildInputSnapshot.take(
+                    roots: try inputRoots,
+                    resolved: resolvedInBuild,
+                    toolchain: toolchain,
+                    arguments: plan.builds.flatMap(arguments(for:)),
+                    contents: [project.bundle.appendingPathComponent("project.pbxproj")],
+                )
+            }
+            catch {
+                /* No snapshot, so this run builds, and so does the next, and the words say why. */
+                unreadState = "; \(error), so its records are not kept for the next run"
+            }
+        }
 
         /*
          Nothing a build reads changed since the last build that succeeded, so its records are this build's records,
@@ -342,7 +401,7 @@ struct XcodeTypesPhase {
             failures: failures,
             start: start,
             build:
-                "xcodebuild of \(plan.builds.count) targets for \(platforms.isEmpty ? "no platform" : platforms), derived data \(derivedData.path); built in \(seconds), the build an Xcode root is allowed, since xcodebuild has no action that checks without building\(foldersLeft)",
+                "xcodebuild of \(plan.builds.count) targets for \(platforms.isEmpty ? "no platform" : platforms), derived data \(derivedData.path); built in \(seconds), the build an Xcode root is allowed, since xcodebuild has no action that checks without building\(foldersLeft)\(unreadState)",
         )
     }
 
@@ -632,9 +691,13 @@ struct XcodeTypesPhase {
         try FileWrite.atomically(contents, to: file)
     }
 
-    /* The local packages a build reads: the ones its project file links, and the ones the last build's package state names. */
+    /*
+     The local packages a build reads: the ones its project file links, and the ones the last build's package state names.
+     Only what a build's empty folders are tidied and counted by, so with a state that cannot be read the first stand
+     alone: `inputRoots` is what an answer is kept against.
+     */
     var linkedLocalPackages: [URL] {
-        project.projectFile.localPackages + Self.localPackages(stateIn: clonedPackages)
+        project.projectFile.localPackages + ((try? Self.localPackages(stateIn: clonedPackages)) ?? [])
     }
 
     /*

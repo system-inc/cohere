@@ -127,6 +127,41 @@ struct XcodeProjectFileTests {
     }
 
     /*
+     A synchronized folder that holds a folder nobody may list leaves the target's files unknown, so the project is
+     refused by that folder's path, never read as a target with fewer files. A folder the exception set takes out of the
+     target is not listed, so it stops nothing, and one that is not there holds no file, so neither does it. Red with the
+     folder read as empty.
+     */
+    @Test func refusesASynchronizedFolderItCannotList() throws {
+        try Self.withFolder { folder in
+            try Self.write(Self.synchronizedProject, "synced/Synced.xcodeproj/project.pbxproj", under: folder)
+            let bundle = folder.appendingPathComponent("synced/Synced.xcodeproj")
+            func refusal() -> String? {
+                #expect(throws: XcodeProjectFile.ReadFailure.self) { try XcodeProjectFile.read(bundle) }?.description
+            }
+            #expect(try XcodeProjectFile.read(bundle).targets.first?.sources == [], "the folder is not there")
+
+            try Self.write("", "synced/Sources/Keep.swift", under: folder)
+            try Self.write("", "synced/Sources/Shut/Hidden.swift", under: folder)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0],
+                ofItemAtPath: folder.appendingPathComponent("synced/Sources/Shut").path,
+            )
+            #expect(refusal()?.contains("/Sources/Shut, in a synchronized folder of target Tool, could not") == true)
+
+            try Self.write(
+                Self.synchronizedProject.replacingOccurrences(of: "Skip.swift", with: "Shut"),
+                "synced/Synced.xcodeproj/project.pbxproj",
+                under: folder,
+            )
+            #expect(
+                try XcodeProjectFile.read(bundle).targets.first?.sources
+                    == Self.urls(["synced/Sources/Keep.swift"], under: folder)
+            )
+        }
+    }
+
+    /*
      A project generated away from its spec: the group's path climbs out of the project's directory
      (`../../work/Sources`), and the source root is the directory holding the .xcodeproj, not the spec's.
      */

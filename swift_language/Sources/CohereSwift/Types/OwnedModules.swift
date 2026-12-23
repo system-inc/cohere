@@ -8,8 +8,8 @@ import Foundation
  product, not the target (a target `App` whose `PRODUCT_NAME` is `Capture` compiles into `Capture`), so it is read
  from what the build recorded. The index is asked first: each unit names the file it compiled and that file's module,
  which is the name its declarations are recorded under, and the store holds every target's, where the build system
- keeps the arguments of only its last few builds. A project that turns its index off is asked for those arguments
- instead (`CompileCommands`).
+ keeps the arguments of only its last few builds. Those arguments are asked too (`CompileCommands`), for a project that
+ turns its index off.
 
  A target neither names is said in `unknown`, never left out in silence: with its module missing, every declaration of
  it would read as a dependency's, and a rule that judges only ours would find nothing and look clean (#esapaab).
@@ -51,10 +51,12 @@ struct OwnedModules {
             names.insert(unit.module)
             unnamed.remove(target)
         }
-        guard !unnamed.isEmpty else { return OwnedModules(names: names, unknown: nil) }
-
+        /*
+         Every target's arguments, one the index names among them: a unit outlives a change of the product's name when
+         the index was turned off since, and names the module the target had before.
+         */
         let (tables, unread) = CompileCommands.readAll(layouts: layouts)
-        for file in files where unnamed.contains(file.targetName) {
+        for file in files {
             let modules = tables.compactMap { $0.command(for: file.url)?.moduleName }
             if !modules.isEmpty {
                 names.formUnion(modules)

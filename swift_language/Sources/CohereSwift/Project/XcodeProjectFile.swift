@@ -274,7 +274,9 @@ private struct ProjectObjects {
     /*
      Every Swift file under a synchronized folder, less this target's membership exceptions, which are paths
      relative to the folder and may name a folder whose files all leave. Hidden files and directories are not
-     walked: Xcode does not show them, and a `.build` inside the folder would cost a walk of thousands.
+     walked: Xcode does not show them, and a `.build` inside the folder would cost a walk of thousands. The folder, or
+     one below it, that cannot be listed is a failure: the target's files are then not known. One that is not there
+     holds none, as an empty folder git keeps nothing of is missing from a clone. A link to a folder is not followed.
      */
     func synchronizedSources(_ groupIdentifier: String, targetIdentifier: String, targetName: String) throws -> [URL] {
         let group = try object(groupIdentifier, as: "synchronized folder of target \(targetName)")
@@ -297,18 +299,36 @@ private struct ProjectObjects {
                 try identifiers("membershipExceptions", of: exceptionSet, "exception set \(exceptionIdentifier)")
             )
         }
-        guard let walker = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         var sources: [URL] = []
-        while let relativePath = walker.nextObject() as? String {
-            if (relativePath as NSString).lastPathComponent.hasPrefix(".") {
-                walker.skipDescendants()
+        /* The folders still to list, each by its path below the synchronized folder, slash ended, "" for that folder. */
+        var pending = [""]
+        while let below = pending.popLast() {
+            let directory = folder.appendingPathComponent(below, isDirectory: true)
+            do {
+                for entry in try FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                ) where !entry.lastPathComponent.hasPrefix(".") {
+                    let relativePath = below + entry.lastPathComponent
+                    guard !exceptions.contains(relativePath) else { continue }
+                    if try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                        pending.append(relativePath + "/")
+                    }
+                    else if relativePath.hasSuffix(".swift") {
+                        sources.append(
+                            folder.appendingPathComponent(relativePath).standardizedFileURL.resolvingSymlinksInPath()
+                        )
+                    }
+                }
+            }
+            catch CocoaError.fileReadNoSuchFile {
                 continue
             }
-            guard relativePath.hasSuffix(".swift"),
-                walker.fileAttributes?[.type] as? FileAttributeType != .typeDirectory,
-                !exceptions.contains(where: { relativePath == $0 || relativePath.hasPrefix($0 + "/") })
-            else { continue }
-            sources.append(folder.appendingPathComponent(relativePath).standardizedFileURL.resolvingSymlinksInPath())
+            catch {
+                throw failure(
+                    "\(directory.path), in a synchronized folder of target \(targetName), could not be listed (\(error.localizedDescription))"
+                )
+            }
         }
         return sources
     }
