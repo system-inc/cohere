@@ -204,7 +204,7 @@
             }
         },
         "ignoreEntry": {
-            "description": "One entry of the root settings' ignorePatterns, or one of cohere's defaults, as this run's discovery counted it.",
+            "description": "One entry of the root settings' ignorePatterns, one of cohere's defaults, or one path a go.mod's ignore directive names, as this run's discovery counted it.",
             "type": "object",
             "additionalProperties": false,
             "required": ["pattern", "file", "matched"],
@@ -224,11 +224,16 @@
                 },
                 "file": {
                     "type": "string",
-                    "description": "The settings file that wrote the entry, as an absolute path, or the set's name, such as cohere:next, or cohere for one of its defaults."
+                    "description": "The settings file or go.mod that wrote the entry, as an absolute path, or the set's name, such as cohere:next, or cohere for one of its defaults."
                 },
                 "default": {
                     "type": "boolean",
                     "description": "One of cohere's defaults, written by no settings file: testdata, which cohere-go and the format walk never enter, and Vendor, which the format walk and cohere-swift never enter. Each holds only there, so a file a tsconfig includes under either is still type-checked and linted, and one under testdata is formatted too, and neither is ever a finding. Absent for an entry a settings file or set wrote."
+                },
+                "goIgnoreLine": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The line of file the path is written on, for a go.mod's ignore directive. go lists no package in a folder it names, so no Go check reads one there. matched is then the folders it names, never looked into, and zero is no finding. Absent for any other entry."
                 },
                 "matched": {
                     "type": "integer",
