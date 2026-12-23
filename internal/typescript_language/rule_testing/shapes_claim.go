@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -209,10 +210,23 @@ func findingLines(run fixtureRun, movedBy string) string {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(run.result.Notes)) {
-		fmt.Fprintf(&lines, "  note %s: %d\n", withoutFolder(key), run.result.Notes[key])
+		fmt.Fprintf(&lines, "  note %s: %d\n", withoutFolder(noteMovedBack(key, movedBy)), run.result.Notes[key])
 	}
 	if lines.Len() == 0 {
 		return "  nothing\n"
 	}
 	return lines.String()
+}
+
+// noteMovedBack is a note with the column it names moved back past movedBy, as findingLines moves a finding's place. A
+// note names one only for a site left undecided (rule.Context.CompilationUndecided), and the comment, which is one
+// line, moves only what stands on the judged file's first.
+func noteMovedBack(note string, movedBy string) string {
+	onFirstLine := rule.CompilationUndecidedNotePrefix + "1:"
+	written, reason, hasReason := strings.Cut(strings.TrimPrefix(note, onFirstLine), " ")
+	column, notAColumn := strconv.Atoi(written)
+	if movedBy == "" || !strings.HasPrefix(note, onFirstLine) || !hasReason || notAColumn != nil {
+		return note
+	}
+	return onFirstLine + strconv.Itoa(column-len(movedBy)) + " " + reason
 }

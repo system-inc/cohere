@@ -394,6 +394,7 @@ var compilerReads = map[string]compilerRead{
 	"scanner.GetErrorRangeForNode":               {readsPlace, "where the compiler would underline a node"},
 	"scanner.GetECMALineAndByteOffsetOfPosition": {readsPlace, "the line a place is on"},
 	"scanner.GetECMALineOfPosition":              {readsPlace, "the line a place is on"},
+	"scanner.GetLineAndCharacterOfPosition":      {readsPlace, "the line a place is on, and how far along it"},
 	"scanner.GetECMALineStarts":                  {readsPlace, "where the lines of a file start"},
 }
 

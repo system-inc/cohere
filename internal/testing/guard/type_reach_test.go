@@ -354,12 +354,20 @@ var ownFileDeclarationReaders = map[string]bool{
 //
 //   - doc_tags.InFile finds the tags of one name in a file's doc comments, and hands them back;
 //   - comments.ForFile and comments.LeadingRunFor hand back a file's comments;
-//   - type_checking.HasCommentsInRange says whether a stretch of a file holds one.
+//   - type_checking.HasCommentsInRange says whether a stretch of a file holds one;
+//   - high_level_intermediate_representation.CompilationOfRoot, UnwrapPreservesMemoization and WrapPreservesMemoization
+//     ask the React Compiler's model about a function, which panics on one outside the file its context is on
+//     (requireOwnFile). It asks ten rules of ours too, each of which rests on shapes itself
+//     (TestEveryCompilationValidatorRestsOnShapes).
 var ownFileTextReaders = map[string]bool{
 	"comments.ForFile":                 true,
 	"comments.LeadingRunFor":           true,
 	"doc_tags.InFile":                  true,
 	"type_checking.HasCommentsInRange": true,
+
+	"high_level_intermediate_representation.CompilationOfRoot":          true,
+	"high_level_intermediate_representation.UnwrapPreservesMemoization": true,
+	"high_level_intermediate_representation.WrapPreservesMemoization":   true,
 }
 
 // keyedReaders read text no shape covers, each with the function that puts what it reads in a program fingerprint. A
@@ -369,8 +377,13 @@ var ownFileTextReaders = map[string]bool{
 //
 //   - rule.InstalledPackageVersion reads an installed package's version from its package.json, which is no file of the
 //     program;
-//   - module_roots.PackageEntries reads the files a package.json starts, whose names a fingerprint holds.
+//   - module_roots.PackageEntries reads the files a package.json starts, whose names a fingerprint holds;
+//   - next_configuration.ReactCompilerFor and ReactCompilerOf read next.config and the files it spreads, whose whole
+//     text ReactCompilerFingerprint hashes.
 var keyedReaders = map[string]string{
+	"next_configuration.ReactCompilerFor": "next_configuration.ReactCompilerFingerprint",
+	"next_configuration.ReactCompilerOf":  "next_configuration.ReactCompilerFingerprint",
+
 	"rule.InstalledPackageVersion": "rule.InstalledPackageVersion",
 	"module_roots.PackageEntries":  "module_roots.PackageEntries",
 }
@@ -790,11 +803,17 @@ func isTrustedReader(object types.Object) bool {
 // callsOwnFileTextReader reports a call of one of ownFileTextReaders, and whether it hands over the rule context or its
 // own file.
 func callsOwnFileTextReader(call *ast.CallExpr, typeInformation *types.Info) (isReader bool, isOwnFile bool) {
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
+	var called *ast.Ident
+	switch function := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		called = function.Sel
+	case *ast.Ident:
+		// A reader's own package calls it by its bare name.
+		called = function
+	default:
 		return false, false
 	}
-	object := typeInformation.Uses[selector.Sel]
+	object := typeInformation.Uses[called]
 	if object == nil || !ownFileTextReaders[qualifiedName(object)] {
 		return false, false
 	}

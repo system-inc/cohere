@@ -77,6 +77,7 @@ func (component fingerprintRowComponent) rows() []fingerprintRow {
 			edit.files[name] = text
 		}
 		edit.judged, edit.source = "app/Row.tsx", component.source
+		edit.heldByText = []string{"next.config.ts", "configuration/"}
 		return edit
 	}
 	compiling := func(compiled bool) string {
@@ -130,7 +131,8 @@ var reactCompilerFingerprintRows = func() []fingerprintRow {
 			"source/Labels.ts":    "export { labelOf } from './LabelText';\n",
 			"source/LabelText.ts": "export declare function labelOf(id: string): { text: string };\n",
 		},
-		judged: "app/Row.tsx",
+		heldByText: []string{"next.config.ts"},
+		judged:     "app/Row.tsx",
 		source: "import { useEffect, useMemo } from 'react';\nimport { labelOf } from '../source/Labels';\n" +
 			"declare function send(value: unknown): void;\nexport function Row(properties: { id: string }) {\n" +
 			"    const label = useMemo(() => labelOf(properties.id), [properties.id]);\n    useEffect(() => {\n" +

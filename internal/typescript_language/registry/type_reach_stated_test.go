@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/text"
+	hir "github.com/system-inc/cohere/internal/typescript_language/ecmascript/high_level_intermediate_representation"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -24,6 +25,29 @@ func TestEveryTypeAwareRuleStatesItsReach(test *testing.T) {
 	}
 	if typeAware == 0 {
 		test.Fatal("no registered rule reads types, so this held nothing")
+	}
+}
+
+// The React Compiler's verdict asks each default-on validator rule about the function, so a rule on shapes that asks
+// for a verdict rests on what every one of them reads. The guard on shapes scans each of them as a rule of its own, and
+// takes it from here that they all rest on shapes.
+func TestEveryCompilationValidatorRestsOnShapes(test *testing.T) {
+	test.Parallel()
+	reaches := map[string]rule.TypeReach{}
+	for _, entry := range All() {
+		if entry.NeedsTypeChecker {
+			reaches[entry.Name] = entry.TypeReach
+		}
+	}
+	validators := hir.CompilationValidators()
+	if len(validators) == 0 {
+		test.Fatal("the verdict asks no validator, so this held nothing")
+	}
+	for _, validator := range validators {
+		if reach, readsTypes := reaches[validator.Rule]; readsTypes && reach != rule.TypeReachShapes {
+			test.Errorf("%s answers the React Compiler's verdict and rests on %q, so the rules that ask for a verdict "+
+				"can't rest on shapes", validator.Rule, reach)
+		}
 	}
 }
 
