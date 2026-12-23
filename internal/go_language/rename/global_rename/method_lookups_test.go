@@ -65,7 +65,7 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 		"a constant that holds this name, however it is spelled": {
 			code: "import \"reflect\"\n\nconst name = \"Run\" + \"HTTP\"\n\n" +
 				"func Use(given any) { reflect.ValueOf(given).MethodByName(name) }\n",
-			reason: "reflect, at internal/b/b.go:7, looks this method up",
+			reason: "reflect, at internal/b/b.go:7, looks RunHTTP up",
 		},
 		"a constant that holds another": {
 			code: "import \"reflect\"\n\nconst name = \"Other\"\n\n" +
@@ -134,12 +134,21 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 		"a dependency that asserts to an interface it spells": {
 			code: importing, more: dependencyOf("func Use(given any) {\n" +
 				"\tif found, is := given.(interface{ RunHTTP() }); is {\n\t\tfound.RunHTTP()\n\t}\n}\n"),
-			reason: "an interface at example.com/dependency/dependency.go:4 names this method",
+			reason: "an interface at example.com/dependency/dependency.go:4 names RunHTTP",
 		},
 		"a dependency that asserts to one a function declares": {
 			code: importing, more: dependencyOf("func Use(given any) {\n\ttype runner interface{ RunHTTP() }\n" +
 				"\t_, _ = given.(runner)\n}\n"),
-			reason: "an interface at example.com/dependency/dependency.go:4 names this method",
+			reason: "an interface at example.com/dependency/dependency.go:4 names RunHTTP",
+		},
+		"a dependency that asserts to the new name": {
+			code: importing, more: dependencyOf("func Use(given any) { _, _ = given.(interface{ RunHttp() }) }\n"),
+			reason: "an interface at example.com/dependency/dependency.go:3 names RunHttp, which this one would become",
+		},
+		"a constant that holds the new name": {
+			code: "import \"reflect\"\n\n" +
+				"func Use(given any) { reflect.ValueOf(given).MethodByName(\"RunHttp\") }\n",
+			reason: "reflect, at internal/b/b.go:5, looks RunHttp up, which this one would become",
 		},
 		"a dependency that asserts to another method": {
 			code: importing, more: dependencyOf("// Use knows of RunHTTP and asks for Run.\n" +
