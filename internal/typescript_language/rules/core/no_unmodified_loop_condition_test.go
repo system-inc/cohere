@@ -65,6 +65,23 @@ func TestNoUnmodifiedLoopConditionStaysSilent(test *testing.T) {
 	}
 }
 
+// TestNoUnmodifiedLoopConditionSeesAWriteThroughACast: a condition the body writes through a cast is modified, as
+// ESLint has it. The control is the same loop, which only reads it through one.
+func TestNoUnmodifiedLoopConditionSeesAWriteThroughACast(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"let x: unknown = 1; while (x) { (x as unknown) = 0; }",
+		"let x: unknown = 1; while (x) { (x as number)--; }",
+	} {
+		rule_testing.ExpectClean(test,
+			rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, source))
+	}
+	read := "let x: unknown = 1; while (x) { use(x as unknown); }"
+	rule_testing.ExpectFindings(test,
+		rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, read), "loopConditionNotModified")
+}
+
 // TestNoUnmodifiedLoopConditionOptionOnlyCasesAreRecordedNotAsserted keeps the version gap visible.
 //
 // The clone at 10.9.1 adds `checkConditionalExpressions`; the installed build at 10.8.1 has an empty

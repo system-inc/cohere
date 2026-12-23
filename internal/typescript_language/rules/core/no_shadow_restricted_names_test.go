@@ -259,6 +259,7 @@ func TestNoShadowRestrictedNamesCarveOutBoundary(test *testing.T) {
 		// reaches `reference.WritesToBinding` through a different arm.
 		{"a compound assignment to the binding", "var undefined; undefined += 1;", 1},
 		{"a logical assignment to the binding", "var undefined; undefined ??= 1;", 1},
+		{"an assignment to the binding through a cast", "var undefined; (undefined as unknown) = 1;", 1},
 		{"a postfix increment of the binding", "var undefined; undefined++;", 1},
 		{"a prefix decrement of the binding", "var undefined; --undefined;", 1},
 		{"a for-of head assigning to the binding", "var undefined; for (undefined of []) {}", 1},

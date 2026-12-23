@@ -374,6 +374,12 @@ func TestNoNonNullAssertedNullishCoalescingFiresOnShapesTheCorpusDoesNotWrite(te
 			wantSuggestion: "let x: string;\nx = 'a';\nx ?? '';\n",
 		},
 		{
+			// The same write through a cast, which upstream reports too.
+			sourceText:     "let x: string;\n(x as unknown) = 'a';\nx! ?? '';",
+			wantSpan:       "x!",
+			wantSuggestion: "let x: string;\n(x as unknown) = 'a';\nx ?? '';\n",
+		},
+		{
 			// A newline between the assertion and the operator.
 			sourceText:     "foo!\n ?? bar;",
 			wantSpan:       "foo!",

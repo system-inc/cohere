@@ -663,6 +663,34 @@ func TestNoParamReassignSeesPostfixUpdates(test *testing.T) {
 	}
 }
 
+// A parameter written through a cast is the parameter reassigned, with or without `props`, as ESLint reports it. Read
+// as a property's write it would be silent without `props`, and carry the property's message with it. A member
+// written through a cast is still the property's.
+func TestNoParamReassignSeesAWriteThroughACast(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name    string
+		source  string
+		options string
+		wantId  string
+	}{
+		{"the parameter", "function foo(a: unknown) { (a as unknown) = 1; }", `{}`, "assignmentToFunctionParam"},
+		{"the parameter, with props", "function foo(a: unknown) { (a as unknown) = 1; }", `{"props": true}`,
+			"assignmentToFunctionParam"},
+		{"a member", "function foo(a: { b: unknown }) { (a.b as unknown) = 1; }", `{"props": true}`,
+			"assignmentToFunctionParamProp"},
+		{"a member of a cast", "function foo(a: unknown) { (a as { b: unknown }).b = 1; }", `{"props": true}`,
+			"assignmentToFunctionParamProp"},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedWithOptions(test, NoParamReassign,
+				parameterReassignFile, testCase.source, decodedParamOptions(test, testCase.options)), testCase.wantId)
+		})
+	}
+}
+
 // A write inside a parameter's default value reports, and the parameter's own binding does not.
 //
 // The corpus writes neither shape, and the obvious reading of upstream -- that it walks the body --

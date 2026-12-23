@@ -667,6 +667,11 @@ func TestConcurrencyNoCheckThenWriteStaysSilent(test *testing.T) {
 			"    index++;",
 			"    NodeFileSystem.writeFileSync(NodePath.join(directory, `${index}.png`), bytes);",
 		}},
+		{"the counter moves through a cast between the loop and the write", []string{
+			"    while(NodeFileSystem.existsSync(NodePath.join(directory, `${index}.png`))) index++;",
+			"    (index as number)++;",
+			"    NodeFileSystem.writeFileSync(NodePath.join(directory, `${index}.png`), bytes);",
+		}},
 		{"the counter is written from a nested function", []string{
 			"    later(() => { index = 0; });",
 			"    while(NodeFileSystem.existsSync(NodePath.join(directory, `${index}.png`))) index++;",

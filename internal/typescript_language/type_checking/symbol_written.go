@@ -30,6 +30,22 @@ func WriteOf(expression *ast.Node) *ast.Node {
 	return ast.GetAssignmentTarget(target)
 }
 
+// AssignedValue is the value a plain `=` gives target, a name or a member written to, through a cast or not, and nil
+// for every other write: a destructuring, a compound or logical assignment, `++`, or a loop's head. An `=` that is
+// itself written stands in a pattern, `[value = fallback] = list`, where it gives a default the list may override.
+func AssignedValue(target *ast.Node) *ast.Node {
+	assignment := WriteOf(target)
+	if assignment == nil || assignment.Kind != ast.KindBinaryExpression || IsWriteTarget(assignment) {
+		return nil
+	}
+	binary := assignment.AsBinaryExpression()
+	if binary.OperatorToken.Kind != ast.KindEqualsToken ||
+		ast.SkipOuterExpressions(binary.Left, valueKeepers) != target {
+		return nil
+	}
+	return binary.Right
+}
+
 // SymbolWrittenUnder reports whether anything under node writes symbol's binding: an assignment of any kind to a name
 // that resolves to it, through a cast or not (IsWriteTarget), a destructuring one among them, an increment, or a loop
 // binding it.

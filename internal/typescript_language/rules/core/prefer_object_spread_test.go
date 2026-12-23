@@ -796,6 +796,15 @@ func TestPreferObjectSpreadAddedCases(test *testing.T) {
 	}
 }
 
+// TestPreferObjectSpreadLeavesAnObjectWrittenThroughACast: a file that writes Object through a cast calls its own
+// `assign`, so the fix would change what runs, as it would after `Object = {}`.
+func TestPreferObjectSpreadLeavesAnObjectWrittenThroughACast(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, PreferObjectSpread, preferObjectSpreadFile,
+		"declare const foo: object;\n(Object as unknown) = {};\nObject.assign({}, foo);"))
+}
+
 // TestPreferObjectSpreadDeclinesOnARecoveredParse pins the bracket sanity check.
 //
 // The fixer replaces the call's last character with a closing brace, which is only correct when

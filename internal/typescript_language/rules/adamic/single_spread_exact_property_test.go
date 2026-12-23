@@ -185,6 +185,16 @@ spread(frozen.shape);`, []string{"writableExactProperty", "inexactArgument", "in
 	readonly shape = loose.shape;
 	readonly exact = false;
 }`, []string{"inexactImplementation"}, []string{"shape"}},
+		"a class implementing it, its field written through a cast": {`class Loose implements Facts {
+	readonly shape: NameShape = { name: isString };
+	readonly exact = false;
+	constructor() { (this.shape as unknown) = loose.shape; }
+}`, []string{"inexactImplementation"}, []string{"shape"}},
+		"a class implementing it, its field written by its key through a cast": {`class Loose implements Facts {
+	readonly shape: NameShape = { name: isString };
+	readonly exact = false;
+	constructor() { (this['shape'] as unknown) = loose.shape; }
+}`, []string{"inexactImplementation"}, []string{"shape"}},
 		"a class implementing it, its field writable": {`class Loose implements Facts {
 	shape: NameShape = { name: isString };
 	readonly exact = false;

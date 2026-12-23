@@ -210,6 +210,7 @@ func TestNoClassAssignCoversWriteShapesUpstreamNeverExercises(test *testing.T) {
 	}{
 		{"a compound assignment", "class A { } A += 1;", []string{"noClassAssign"}},
 		{"a logical assignment", "class A { } A ||= 1;", []string{"noClassAssign"}},
+		{"a write through a cast", "class A { } (A as unknown) = 1;", []string{"noClassAssign"}},
 		{"a postfix increment", "class A { } A++;", []string{"noClassAssign"}},
 		{"a prefix decrement", "class A { } --A;", []string{"noClassAssign"}},
 		{"an array destructuring target", "class A { } [A] = [0];", []string{"noClassAssign"}},

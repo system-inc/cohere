@@ -238,6 +238,8 @@ func TestNoUnassignedVariablesFindsEveryWriteShape(test *testing.T) {
 		{"a for-of loop target that is not a declaration", "let x; for (x of a) {} log(x);"},
 		{"a for-in loop target that is not a declaration", "let x; for (x in o) {} log(x);"},
 		{"an assignment through parentheses", "let x; (x) = 1; log(x);"},
+		{"an assignment through a cast", "let x: unknown; (x as unknown) = 1; log(x);"},
+		{"an assignment through a non-null assertion", "let x: unknown; x! = 1; log(x);"},
 		{"a nested array destructuring target", "let x; [[x]] = a; log(x);"},
 		// A write inside a nested function still writes the binding. oxc's reference index does not
 		// care where the reference sits, and neither does this: the walk covers the whole file.

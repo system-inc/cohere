@@ -36,6 +36,14 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "Uint8Array = Uint16Array as unknown as Uint8ArrayConstructor;",
 			want:   []instanceofGuardFinding{{"globalAssigned", "Uint8Array"}},
 		},
+		"the built-in as a pattern's default, which the list overrides": {
+			source: "const original = globalThis.Date;\n[globalThis.Date = original] = [class {} as unknown as DateConstructor];",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"an assignment to the global through a cast": {
+			source: "(Uint8Array as unknown) = class FakeUint8Array {};",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Uint8Array"}},
+		},
 		"an assignment through globalThis": {
 			source: "globalThis.Date = class {} as unknown as DateConstructor;",
 			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},

@@ -215,6 +215,7 @@ func TestNoFunctionReassignmentCoversWriteShapesUpstreamNeverExercises(test *tes
 	}{
 		{"a compound assignment", "function foo() {} foo += 1;", []string{"noFuncAssign"}},
 		{"a logical assignment", "function foo() {} foo ||= 1;", []string{"noFuncAssign"}},
+		{"a write through a cast", "function foo() {} (foo as unknown) = 1;", []string{"noFuncAssign"}},
 		// The three update shapes. Neither corpus has one.
 		{"a postfix increment", "function foo() {} foo++;", []string{"noFuncAssign"}},
 		{"a prefix decrement", "function foo() {} --foo;", []string{"noFuncAssign"}},
