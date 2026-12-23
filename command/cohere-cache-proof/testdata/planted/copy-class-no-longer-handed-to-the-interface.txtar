@@ -1,0 +1,49 @@
+`Site.ts` stops handing a Lazy to the interface `StyleInterface`, so the unchanged copy of a StyleInterface in `Copy.ts` should no longer be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'adamic/no-prototype-member-copy': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Copy.ts --
+import type { StyleInterface } from './Style';
+
+export function copied(style: StyleInterface): object {
+    return { ...style };
+}
+-- before/Lazy.ts --
+export class Lazy {
+    #width = 1;
+    get width(): number {
+        return this.#width;
+    }
+}
+-- before/Site.ts --
+import { Lazy } from './Lazy';
+import type { StyleInterface } from './Style';
+
+export const styled: StyleInterface | Lazy = new Lazy();
+-- before/Style.ts --
+export interface StyleInterface {
+    width: number;
+}
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
+-- after/Site.ts --
+import type { StyleInterface } from './Style';
+
+export const styled: StyleInterface = { width: 2 };
