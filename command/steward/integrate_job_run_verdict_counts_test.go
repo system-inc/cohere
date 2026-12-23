@@ -240,7 +240,7 @@ func testsStepCounts(test *testing.T, run func(stepContext *steward.Context) err
 		test.Fatal(readError)
 	}
 	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
-	if readFileError != nil || result.Answer != report.AnswerRead {
+	if readFileError != nil || result.Kind != report.ResultRead {
 		test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
 	counts := []report.Count{}
