@@ -163,7 +163,8 @@ func TestALiteralIsNamedAsItsTypeIs(test *testing.T) {
 func TestALiteralsRoadStartsAtItsOwnName(test *testing.T) {
 	test.Parallel()
 	part := fixtureParts(test, map[string]string{
-		"Case.ts": "export interface Style {\n\tcontent?: string;\n}\nexport const styled: Style = { content: 'made' };\n" +
+		"Case.ts": "export interface Style {\n\tcontent?: string;\n}\n" +
+			"export const styled: Style = { content: 'made' };\n" +
 			"export function made<Value>(): Style {\n\treturn { content: 'made' };\n}\n" +
 			"export const plain = { content: 'plain' };\n",
 	}, indexBuild{})["Case.ts"]
