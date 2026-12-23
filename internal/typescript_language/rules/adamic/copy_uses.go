@@ -3,7 +3,6 @@ package adamic
 import (
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -246,55 +245,9 @@ func (uses copyUses) followed(name string, following map[string]bool) (allowed b
 	return true, rendering
 }
 
-// copyUseIndexes holds the joined uses for one program, made when the first function is asked about.
-var copyUseIndexes struct {
-	sync.Mutex
-	program rule.ProgramIdentity
-	build   *copyUseBuild
-}
-
-// copyUseBuild is the uses being joined for one program, and the reads that fill them.
-type copyUseBuild struct {
-	reads  rule.FileReads
-	adding sync.Mutex
-	uses   copyUses
-}
-
-// copyUsesOf is the program's joined uses, every file read by readEachFile, the asking file's
-// rule.Context.ReadEachFile.
-func copyUsesOf(program rule.Program, readEachFile func(reads *rule.FileReads)) copyUses {
-	cache := &copyUseIndexes
-	cache.Lock()
-	if cache.build == nil || cache.program != program.Identity() {
-		build := &copyUseBuild{uses: copyUses{}}
-		build.reads.Files = projectSourceFiles(program)
-		build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
-			reading := &flowReading{typeChecker: typeChecker, program: program}
-			return func(sourceFile *ast.SourceFile) {
-				uses := reading.usesIn(sourceFile)
-				build.adding.Lock()
-				defer build.adding.Unlock()
-				build.uses.add(uses)
-			}
-		}
-		cache.program, cache.build = program.Identity(), build
-	}
-	build := cache.build
-	// Let go of before asking, since ReadEachFile waits on workers that may want this lock (flowAdmissionsOf).
-	cache.Unlock()
-	readEachFile(&build.reads)
-	return build.uses
-}
-
-// projectSourceFiles is each file of the project's own that holds code: no declaration file, and none of the default
+// projectSource is whether a file is the project's own and holds code: no declaration file, and none of the default
 // library's or an installed package's.
-func projectSourceFiles(program rule.Program) []*ast.SourceFile {
-	var files []*ast.SourceFile
-	for _, sourceFile := range program.SourceFiles() {
-		if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
-			!program.IsSourceFileFromExternalLibrary(sourceFile) {
-			files = append(files, sourceFile)
-		}
-	}
-	return files
+func projectSource(program rule.Program, sourceFile *ast.SourceFile) bool {
+	return !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
+		!program.IsSourceFileFromExternalLibrary(sourceFile)
 }

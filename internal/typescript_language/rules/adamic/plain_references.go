@@ -21,7 +21,8 @@ type plainReferences struct {
  * export is a reference too, one no asker allows, so the file that declares it answers for the whole program, by the
  * one name it has there.
  *
- * A global script's name is the exception (globalName): any file may write it, so every file of the project is read.
+ * A global script's name is the exception (globalName): any file may write it, so every file of the project is read. No
+ * question covers what they write, so the judged file's findings are never kept (copyQuestions.cannotKeep).
  */
 func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 	if references, known := copies.references[declaration]; known {
@@ -34,7 +35,13 @@ func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 	}
 	files := []*ast.SourceFile{ast.GetSourceFileOfNode(declaration)}
 	if globalName(declaration) {
-		files = projectSourceFiles(copies.program)
+		copies.questions.cannotKeep()
+		files = nil
+		for _, sourceFile := range copies.program.SourceFiles() {
+			if projectSource(copies.program, sourceFile) {
+				files = append(files, sourceFile)
+			}
+		}
 	}
 	var references []*ast.Node
 	var visit func(node *ast.Node) bool
@@ -126,18 +133,15 @@ func referencedExpression(identifier *ast.Node) *ast.Node {
  * exports, or never names, is one any caller may call directly: with no rendering use, nothing says it is a component.
  *
  * A function written in place is used first as its own file writes it, and then as the const it initializes is. Every
- * other use is read from the files' joined uses (copyUses), by name, so a function its own file already uses otherwise
- * asks nothing of the others.
+ * other use is asked of the index by name (copyQuestions.usesOf), so a function its own file already uses otherwise asks
+ * nothing of the others.
  */
 func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	if rendered, known := copies.rendered[function]; known {
 		return rendered
 	}
-	nameOf := func(declaration *ast.Node) string {
-		return copies.names.declarations.of(copies.program, declaration)
-	}
 	allowed, rendering := true, false
-	var asked []string
+	var asked []*ast.Node
 	switch function.Kind {
 	case ast.KindFunctionDeclaration:
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
@@ -146,7 +150,7 @@ func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 			case copyUseRendered:
 				rendering = true
 			case copyUseHandedOn:
-				asked = append(asked, nameOf(use.into))
+				asked = append(asked, use.into)
 			default:
 				allowed = false
 			}
@@ -154,15 +158,16 @@ func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	default:
 		allowed = false
 	}
-	if allowed && function.Name() != nil {
-		asked = append(asked, nameOf(function))
+	if function.Name() != nil {
+		asked = append(asked, function)
 	}
-	if allowed && len(asked) != 0 {
-		uses := copyUsesOf(copies.program, copies.readEachFile)
-		for _, name := range asked {
-			nameAllowed, nameRendering := uses.usesOf(name)
-			allowed, rendering = allowed && nameAllowed, rendering || nameRendering
+	for _, declaration := range asked {
+		if !allowed {
+			break
 		}
+		var renders bool
+		allowed, renders = copies.questions.usesOf(copies.names.declarations.of(copies.program, declaration))
+		rendering = rendering || renders
 	}
 	rendered := allowed && rendering
 	copies.rendered[function] = rendered

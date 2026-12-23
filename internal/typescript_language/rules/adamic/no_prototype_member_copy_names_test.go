@@ -123,7 +123,7 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 		lines = append(lines, written)
 	}
 	walkProbe(test, graph, func(ruleContext rule.Context) {
-		flow := flowAdmissionsOf(ruleContext.Program, ruleContext.TypeChecker, ruleContext.ReadEachFile)
+		flow := copyIndexOf(ruleContext.Program, nil, ruleContext.ReadEachFile).flow
 		for member, holding := range flow.classes {
 			for place, class := range holding {
 				line("member", member, place, class.name)

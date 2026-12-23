@@ -21,26 +21,29 @@ import (
 // outsideName is the name fixtureParts gives the outside part, which no file has.
 const outsideName = "outside"
 
-// fixtureParts is each of a program's own files' part, by the file's path, with the outside part beside them, all read
-// by one checker: last to first when build is reversed.
+// fixtureParts is each of a program's own files' part, by the file's path, with one part of the classes of every other
+// file beside them, all read by one checker: last to first when build is reversed.
 func fixtureParts(test *testing.T, files map[string]string, build indexBuild) map[string]copyPart {
 	test.Helper()
 	build.checkers = 1
 	parts := map[string]copyPart{}
 	walkProbe(test, indexGraph(test, files, build), func(ruleContext rule.Context) {
-		index := newFlowAdmissionBuild(ruleContext.Program)
 		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
+		sourceFiles := slices.Clone(ruleContext.Program.SourceFiles())
 		if build.reversed {
-			slices.Reverse(index.reads.Files)
-			slices.Reverse(index.outside)
-			parts[outsideName] = reading.outsidePart(index.outside)
+			slices.Reverse(sourceFiles)
 		}
-		for _, sourceFile := range index.reads.Files {
-			parts[reading.names.declarations.of(ruleContext.Program, sourceFile.AsNode())] = reading.partOf(sourceFile)
+		var outside copyPart
+		for _, sourceFile := range sourceFiles {
+			part := reading.partOf(sourceFile)
+			if projectSource(ruleContext.Program, sourceFile) {
+				parts[reading.names.declarations.of(ruleContext.Program, sourceFile.AsNode())] = part
+			} else {
+				outside.classes = append(outside.classes, part.classes...)
+			}
 		}
-		if !build.reversed {
-			parts[outsideName] = reading.outsidePart(index.outside)
-		}
+		sortByPath(outside.classes)
+		parts[outsideName] = outside
 	})
 	return parts
 }
@@ -114,6 +117,7 @@ func commentedAbove(name string, source string) string {
 func TestAdamicsProgramsGiveSteadyParts(test *testing.T) {
 	test.Parallel()
 	expectSteadyParts(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
+	expectKeptFindings(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
 }
 
 // TestAPartFollowsNoOrderItsFilesLoadIn: the compiler lists a type's members by the order the files declaring them
@@ -346,7 +350,7 @@ func TestRoadsSayWhatTheirSitesDo(test *testing.T) {
 		}
 		index := joinCopyParts(parts)
 		index.declarations = &classDeclarations{}
-		packages := &packageReach{copies: &prototypeMemberCopies{}}
+		packages := &packageReach{}
 		reached := drawnReach(sites, narrowed)
 		for _, key := range drawnKeys {
 			admits, want := index.admits(class, []flowKey{key}, packages), drawnAdmits(reached, key)
