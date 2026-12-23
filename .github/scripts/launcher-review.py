@@ -101,6 +101,10 @@ def clean_body(index):
     return "\n".join(lines) + "\n"
 
 
+def edited_body(value):
+    return f"export function edited(): number {{\n    return {value};\n}}\n"
+
+
 def noisy_body(index):
     lines = []
     for number in range(20):
@@ -109,7 +113,8 @@ def noisy_body(index):
 
 
 def fixable_body(index):
-    return f"export function sum{index:05}(left: number): number {{\n    var kept = left + {index};\n    return kept;\n}}\n"
+    # no-inferrable-types is on by default and its fix removes the annotation.
+    return f"export const kept{index:05}: number = {index};\n"
 
 
 def run(arguments, root, extra=None, **options):
@@ -190,7 +195,7 @@ def settle(limit=60):
 
 
 def comparable(text, root):
-    text = text.replace(root, "ROOT")
+    text = text.replace(root, "ROOT").replace(root.replace("\\", "/"), "ROOT")
     text = re.sub(r"\d+(\.\d+)?(ms|s|µs| GB)\b", "D", text)
     text = re.sub(r"\d{2}:\d{2}:\d{2}", "T", text)
     return "\n".join(line for line in text.splitlines() if not re.match(r" *(total|memory:) ", line))
@@ -255,12 +260,12 @@ def snapshot(root):
 def case_fix():
     files = 300 if WINDOWS else 1500
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
-        root = project(f"fixable-{mode}", files, fixable_body, "'no-var': 'error', 'prefer-const': 'error'")
+        root = project(f"fixable-{mode}", files, fixable_body)
         before = snapshot(root)
         code, out, err, _ = run(["--fix"], root, extra)
         alive = len(processes()) if mode == "early" else 0
         at_return = snapshot(root)
-        left = sum("var kept" in read(os.path.join(root, name)) for name in at_return)
+        left = sum(": number" in read(os.path.join(root, name)) for name in at_return)
         settle()
         later = snapshot(root)
         changed = sum(before[name] != at_return[name] for name in before)
@@ -272,8 +277,8 @@ def case_fix():
         code, _, _, _ = run(["--no-fix"], root, extra)
         judge(f"2 a check started at once after the fix, {mode}", code == 0, f"exit {code}")
         settle()
-    fresh = project("fixable-control", 3, fixable_body, "'no-var': 'error', 'prefer-const': 'error'")
-    left = sum("var kept" in read(os.path.join(fresh, name)) for name in snapshot(fresh))
+    fresh = project("fixable-control", 3, fixable_body)
+    left = sum(": number" in read(os.path.join(fresh, name)) for name in snapshot(fresh))
     code, _, _, _ = run(["--no-fix"], fresh)
     judge("CONTROL 2 unfixed files are seen as unfixed", left == 3 and code == 1, f"{left} of 3, exit {code}")
     settle()
@@ -342,7 +347,7 @@ def case_after():
     settle()
     for name in ("SIGABRT", "SIGKILL", "SIGTERM"):
         for next_mode, next_arguments in (("a plain run", ["--no-fix"]), ("a --verbose run", ["--no-fix", "--verbose"])):
-            code, cohere, attempts = stop_after_answer(root, f"after {name} {next_mode}", ["--no-fix"])
+            code, cohere, attempts = stop_after_answer(root, f"after {name.lower()} {next_mode}", ["--no-fix"])
             if cohere is None:
                 say("FAIL", f"3 {name} after the answer", "no cohere was caught alive in 8 tries")
                 continue
@@ -352,6 +357,7 @@ def case_after():
             notes_path = os.path.join(root, ".cache", "cohere", "notes-after-return.txt")
             notes = read(notes_path) if os.path.exists(notes_path) else ""
             next_code, out, err, _ = run(next_arguments, root)
+            why(next_code, 0, out, err)
             said = (out + err).count("after the last run returned")
             settle()
             third_code, out3, err3, _ = run(["--no-fix", "--verbose"], root)
@@ -492,7 +498,7 @@ def case_left_behind():
             for turn in range(10):
                 broken = turn % 2 == 0
                 write(os.path.join(root, "Edited.ts"),
-                      "export const edited: number = " + ("'12'" if broken else "1234") + ";\n")
+                      edited_body("'12'" if broken else "1234"))
                 code, _, _, _ = run(["--no-fix"], root, extra)
                 live = processes()
                 at_return.append(len(live))
@@ -523,13 +529,19 @@ def case_left_behind():
         f"{max(times['left']) * 1000:.0f}")
 
 
+def why(code, want, out, err):
+    if code != want:
+        say("INFO", f"exit {code}, wanted {want}", repr((out + err)[-400:]))
+
+
 def case_stale():
     """An edit of the same size, in place, in the moment the last run is still writing its cache."""
     root = project("stale", 1200)
     path = os.path.join(root, "Edited.ts")
-    texts = {0: "export const edited: number = 1234;\n", 1: "export const edited: number = '12';\n"}
+    texts = {0: edited_body("1234"), 1: edited_body("'12'")}
     write(path, texts[0])
-    run(["--no-fix"], root)
+    code, out, err, _ = run(["--no-fix"], root)
+    why(code, 0, out, err)
     random.seed(7)
     wrong, alive, turns = [], 0, 40 if WINDOWS else 120
     for turn in range(turns):
@@ -552,7 +564,7 @@ def case_stale():
 def case_killed_writes():
     root = project("killed", 1200)
     path = os.path.join(root, "Edited.ts")
-    texts = {0: "export const edited: number = 1234;\n", 1: "export const edited: number = '12';\n"}
+    texts = {0: edited_body("1234"), 1: edited_body("'12'")}
     write(path, texts[0])
     run(["--no-fix"], root)
     settle()
@@ -608,7 +620,7 @@ def case_waited():
 def case_removed():
     root = project("removed", 1200)
     path = os.path.join(root, "Edited.ts")
-    texts = {0: "export const edited: number = 1234;\n", 1: "export const edited: number = '12';\n"}
+    texts = {0: edited_body("1234"), 1: edited_body("'12'")}
     wrong, said, back, turns = [], [], 0, 24
     random.seed(3)
     for turn in range(turns):
@@ -681,14 +693,14 @@ def case_closed_output():
 
 
 def case_stdin():
-    root = project("stdin", 2, fixable_body, "'no-var': 'error', 'prefer-const': 'error'")
+    root = project("stdin", 2, fixable_body)
     seen = {}
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
         done = subprocess.run(COMMAND + ["--fix", "--stdin-filepath", "File00001.ts"], cwd=root, env=environment(extra),
                               input=fixable_body(1), capture_output=True, text=True, timeout=60)
         seen[mode] = (done.returncode, done.stdout, done.stderr)
         settle()
-    judge("x a file's text through stdin", seen["early"] == seen["waited"] and "const kept" in seen["early"][1],
+    judge("x a file's text through stdin", seen["early"] == seen["waited"] and "kept00001 = 1;" in seen["early"][1],
           f"exit {seen['early'][0]}, {seen['early'][1][:90]!r}")
 
 
@@ -744,11 +756,15 @@ def case_override():
             judge(f"x COHERE_BINARY that isn't executable is never 0, {mode}", code != 0, f"exit {code}, said {(out + err).strip()[:160]!r}")
 
 
-def case_timeout(took):
+def case_timeout(_):
+    timing = project("fix-time", 3000, fixable_body)
+    _, _, _, took = run(["--fix"], timing)
+    settle()
+    say("INFO", "x a --fix of 3,000 files", f"{took:.2f} s")
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
-        root = project(f"timeout-{mode}", 3000, fixable_body, "'no-var': 'error', 'prefer-const': 'error'")
+        root = project(f"timeout-{mode}", 3000, fixable_body)
         started = time.monotonic()
-        limit = took * 0.35
+        limit = took * 0.5
         timed_out = False
         try:
             subprocess.run(COMMAND + ["--fix"], cwd=root, env=environment(extra), capture_output=True, timeout=limit)
@@ -759,16 +775,16 @@ def case_timeout(took):
         at_return = snapshot(root)
         gone = settle()
         later = snapshot(root)
-        fixed = sum("var kept" not in read(os.path.join(root, name)) for name in later if name.startswith("File"))
+        fixed = sum(": number" not in read(os.path.join(root, name)) for name in later if name.startswith("File"))
         judge(f"x a caller's time limit that kills the launcher ends the run, {mode}", timed_out and fixed == 0 and alive == 0,
               f"limit {limit:.2f} s, returned after {returned:.2f} s, {alive} cohere alive then, "
               f"{sum(at_return[name] != later[name] for name in later)} files rewritten after that, {fixed} of 3000 fixed "
               f"in the end, gone {gone if gone is None else round(gone, 2)} s later")
     # The kill alone, with nothing reading: what is still written once the launcher is dead.
-    root = project("killed-launcher", 3000, fixable_body, "'no-var': 'error', 'prefer-const': 'error'")
+    root = project("killed-launcher", 3000, fixable_body)
     started = Started(["--fix"], root)
     started.find_cohere()
-    time.sleep(took * 0.2)
+    time.sleep(took * 0.4)
     started.process.kill()
     code = started.process.wait()
     at_kill = snapshot(root)
@@ -886,19 +902,67 @@ def case_container():
               f"exits {codes}, {zombies} dead cohere processes never reaped")
 
 
+def case_together():
+    """Four runs of one project at once, with an edit between each round."""
+    root = project("together", 1200)
+    path = os.path.join(root, "Edited.ts")
+    wrong, rounds = [], 12
+    for turn in range(rounds):
+        want = turn % 2
+        write(path, edited_body("'12'" if want else "1234"))
+        together = [Started(["--no-fix"], root) for _ in range(4)]
+        codes = [started.process.wait() for started in together]
+        if codes != [want] * 4:
+            wrong.append((turn, want, codes))
+    left = len(processes())
+    gone = settle()
+    judge("x four runs at once agree", not wrong, f"{len(wrong)} wrong of {rounds} rounds {wrong[:3]}, {left} alive at the end, "
+          f"gone {gone if gone is None else round(gone * 1000)} ms later")
+
+
+def case_blocking():
+    """Node sets a pipe it writes to non-blocking, and the flag belongs to every process that shares the pipe."""
+    import fcntl
+    root = project("blocking", 1)
+    seen = {}
+    for mode, extra in (("early", EARLY), ("waited", WAIT)):
+        reader, writer = os.pipe()
+        subprocess.call(COMMAND + ["--no-fix"], cwd=root, env=environment(extra), stdin=subprocess.DEVNULL, stdout=writer,
+                        stderr=subprocess.DEVNULL)
+        seen[mode] = bool(fcntl.fcntl(writer, fcntl.F_GETFL) & os.O_NONBLOCK)
+        os.close(reader)
+        os.close(writer)
+        settle()
+    judge("x the caller's pipe is left blocking, early", not seen["early"], f"non-blocking afterward: {seen}")
+
+
+def case_launcher_memory():
+    root = project("memory", 3000)
+    started = Started(["--no-fix"], root)
+    started.find_cohere()
+    time.sleep(0.2)
+    held = subprocess.run(["ps", "-o", "rss=", "-p", str(started.process.pid)], capture_output=True, text=True).stdout.strip()
+    started.process.wait()
+    settle()
+    say("INFO", "x the launcher's own memory while cohere runs", f"{int(held or 0) / 1024:.0f} MB")
+
+
 def case_race_at_start():
     """A signal in the launcher's first moments, before it listens for one."""
-    root = project("race", 600)
+    root = project("race", 1200)
+    run(["--no-fix"], root)
+    settle()
     lingering, codes = 0, {}
-    for turn in range(40):
+    for turn in range(60):
+        dirty(root, 7, f"race {turn}")
         started = Started(["--no-fix"], root)
-        time.sleep(0.03 + turn * 0.0015)
+        time.sleep(0.02 + turn * 0.0015)
         started.process.send_signal(signal.SIGTERM)
         code = started.process.wait()
         codes[code] = codes.get(code, 0) + 1
         lingering += len(processes()) > 0
         settle()
-    judge("x SIGTERM in the launcher's first 90 ms is never 0", 0 not in codes, f"exits {codes}, cohere outlived it {lingering} of 40 times")
+    judge("x SIGTERM in the launcher's first 110 ms is never 0", 0 not in codes, f"exits {codes}, cohere outlived it {lingering} of 60 times")
 
 
 def main():
@@ -909,7 +973,7 @@ def main():
         took = cold_time()
         cases += [case_waited, case_left_behind, lambda: case_before(took), case_after, lambda: case_interrupt(took),
                   case_killed_writes, case_removed, case_closed_output, case_stdin, case_descriptor, case_nested,
-                  lambda: case_timeout(took), case_captured, case_terminal, case_stuck_writer, case_race_at_start,
+                  lambda: case_timeout(took), case_captured, case_terminal, case_stuck_writer, case_race_at_start, case_together, case_blocking, case_launcher_memory,
                   case_container]
     else:
         cases += [case_waited, case_removed]

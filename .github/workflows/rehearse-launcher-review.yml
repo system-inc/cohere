@@ -11,6 +11,12 @@ permissions:
 
 jobs:
     stage:
+        strategy:
+            matrix:
+                include:
+                    - { only: linux/amd64, package: cohere-linux-x64 }
+                    - { only: linux/arm64, package: cohere-linux-arm64 }
+                    - { only: windows/amd64, package: cohere-win32-x64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -26,23 +32,20 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
-            - name: Stage the packages
+            - name: Stage the package
               run: |
-                  for only in linux/amd64 windows/amd64; do
-                      go run ./command/steward release --stage build --only "$only" --version 0.2.9999 --output dist
-                  done
-                  mkdir -p served/dispatcher
-                  npm pack --silent --pack-destination served/dispatcher @system-inc/cohere@latest
-                  tar -xzf served/dispatcher/*.tgz -C served/dispatcher
-                  mv served/dispatcher/package dist/cohere
+                  go run ./command/steward release --stage build --only "${{ matrix.only }}" --version 0.2.9999 --output dist
+                  mkdir -p served
+                  npm pack --silent --pack-destination served @system-inc/cohere@latest
+                  tar -xzf served/*.tgz -C served
+                  mv served/package dist/cohere
                   # This commit's launcher, manifest and checksums, over npm's configuration types.
                   go run ./internal/release/tools/build_dispatcher_package dist
                   grep -c runUntilVerdict dist/cohere/bin/cohere
-                  ls -l dist/*/bin
                   tar -cf packages.tar dist
             - uses: actions/upload-artifact@v4
               with:
-                  name: packages
+                  name: ${{ matrix.package }}
                   path: packages.tar
                   retention-days: 3
 
@@ -52,9 +55,10 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { runner: ubuntu-latest, node: 24 }
-                    - { runner: ubuntu-latest, node: 18 }
-                    - { runner: windows-latest, node: 24 }
+                    - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64 }
+                    - { runner: ubuntu-latest, node: 18, package: cohere-linux-x64 }
+                    - { runner: ubuntu-24.04-arm, node: 22, package: cohere-linux-arm64 }
+                    - { runner: windows-latest, node: 24, package: cohere-win32-x64 }
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 40
         steps:
@@ -64,7 +68,7 @@ jobs:
                   node-version: ${{ matrix.node }}
             - uses: actions/download-artifact@v4
               with:
-                  name: packages
+                  name: ${{ matrix.package }}
             - shell: bash
               run: |
                   tar -xf packages.tar
