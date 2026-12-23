@@ -61,7 +61,8 @@ func withTypes(
 }
 
 // TestATypeReachesAnIndexedAccessInTheStepsItIsAway: each row's access is exactly steps away, by the one kind of step
-// the row names, so the question says yes with that many left and no with one fewer. An open type is yes with none.
+// the row names, so the question says yes with that many left and no with one fewer. An open type is yes with none, and
+// going to a member of a union or an intersection takes none, though it takes the walk one.
 func TestATypeReachesAnIndexedAccessInTheStepsItIsAway(test *testing.T) {
 	test.Parallel()
 	const declarations = `interface Getter<V> { get(): V }
@@ -75,8 +76,11 @@ interface Built<V> { new (): Box<V>; readonly prototype: Box<V> }`
 	}{
 		"the access itself":                   {`T['value']`, 0},
 		"an access by a key of T":             {`T[Key]`, 0},
-		"a union's member":                    {`{ readonly a: 1 } | { readonly b: T['value'] }`, 2},
-		"an intersection's member":            {`T['value'][] & { readonly tag: 1 }`, 2},
+		"a union's member's property":         {`{ readonly a: 1 } | { readonly b: T['value'] }`, 1},
+		"a union's member":                    {`T['value'] | undefined`, 0},
+		"an intersection's member":            {`T['value'] & { readonly tag: 1 }`, 0},
+		"an intersection's member's element":  {`T['value'][] & { readonly tag: 1 }`, 1},
+		"a member of a member":                {`(T['value'] & { readonly tag: 1 }) | undefined`, 0},
 		"an intersection's property":          {`{ readonly a: 1 } & { readonly b: T['value'] }`, 1},
 		"an array's element":                  {`readonly T['value'][]`, 1},
 		"a tuple's element":                   {`readonly [1, T['value']]`, 1},
@@ -91,7 +95,7 @@ interface Built<V> { new (): Box<V>; readonly prototype: Box<V> }`
 		"a class's field":                     {`Box<T['value']>`, 1},
 		"a constructor's prototype":           {`Built<T['value']>`, 2},
 		"a mapped type's property":            {`{ [Each in 'a' | 'b']: T['value'] }`, 1},
-		"a library method's type parameter":   {`string[]`, 3},
+		"a library method's type parameter":   {`string[]`, 2},
 		"a type parameter":                    {`T`, 0},
 		"a conditional type":                  {`Text extends 'a' ? 1 : 2`, 0},
 		"the keys of a type parameter":        {`keyof T`, 0},
@@ -262,9 +266,9 @@ interface Unread<V> {
 	}
 }
 
-// expectParts asserts that each type of pair is one the reach question goes to in one step from a pair judged earlier
-// on the way to it: at the same path, whose member it is, or at the path one step shorter. A type that didn't move, as
-// a union's source doesn't while its target's members are tried, is its own.
+// expectParts asserts that each type of pair is one the reach question goes to in one step or none from a pair judged
+// earlier on the way to it: at the same path, whose member it is, or at the path one step shorter. A type that didn't
+// move, as a union's source doesn't while its target's members are tried, is its own.
 func expectParts(test *testing.T, walker *Walker, judged []Pair, pair Pair) {
 	test.Helper()
 	for _, reached := range []*checker.Type{pair.Source, pair.Target} {
@@ -274,8 +278,16 @@ func expectParts(test *testing.T, walker *Walker, judged []Pair, pair Pair) {
 				return false
 			}
 			return slices.ContainsFunc([]*checker.Type{before.Source, before.Target}, func(whole *checker.Type) bool {
-				return whole == reached || walker.mayBecomeIndexedAccess(whole) ||
-					walker.anyPart(whole, func(part *checker.Type) bool { return part == reached })
+				isReached := func(part *checker.Type) bool { return part == reached }
+				// The members of whole, and of its members, each its own.
+				within := []*checker.Type{whole}
+				for index := 0; index < len(within); index++ {
+					within = append(within, membersOf(within[index])...)
+				}
+				return slices.ContainsFunc(within, func(member *checker.Type) bool {
+					return member == reached || walker.mayBecomeIndexedAccess(member) ||
+						walker.anyPart(member, isReached)
+				})
 			})
 		})
 		if !covered {

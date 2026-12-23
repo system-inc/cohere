@@ -164,9 +164,14 @@ func TestIndexedAccessWriteKnownGapInAGenericMethodsBound(test *testing.T) {
 // lateTypes is an interface whose first fields make a walk large, 300 pairs met, and whose `held` is five steps in,
 // where the walk has three left. Filler's two instantiations differ, and no indexed access is among the fields.
 func lateTypes(declarations string) string {
+	return typesAfter(300, declarations)
+}
+
+// typesAfter is lateTypes with that many fields first, none for a walk that stays small.
+func typesAfter(fields int, declarations string) string {
 	var source strings.Builder
 	source.WriteString(declarations + "\ninterface Late<Filler, Held> {\n")
-	for field := range 300 {
+	for field := range fields {
 		index := strconv.Itoa(field)
 		source.WriteString("    readonly f" + index + ": { readonly g" + index + ": Filler };\n")
 	}
@@ -230,6 +235,69 @@ interface Split<V> { get held(): End<V>; set held(value: 1 | End<V>) }`
 			rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
 			expectSpans(test, source, result, "source")
 		})
+	}
+}
+
+// TestIndexedAccessWriteFindsASlotAUnionCollapsesInto: a union or an intersection over a method's own type parameters
+// may become one type once the walk instantiates the method, and what it holds is then a step nearer than it stood.
+// Each row's A and B both become `T['value']`, from two parameters too far in for the walk to come to, and the slot it
+// collapses into is on the walk's last step. A large walk finds each as a small one does. The first two are
+// system_cohere_lint's on #v3jnc6w.
+func TestIndexedAccessWriteFindsASlotAUnionCollapsesInto(test *testing.T) {
+	test.Parallel()
+	const declarations = `interface Of<V> { readonly of: V }
+interface Maybe<V> { readonly of?: V }
+type Give<V> = () => V;
+type One<V> = readonly [V];
+interface Far<V> { readonly p: { readonly p: { readonly p: { readonly p: V } } } }
+interface Either { take<A, B>(first: Of<A>, second: Of<B>, either: A | B): void }
+interface Both { take<A, B>(first: Of<A>, second: Of<B>, both: A & B): void }
+interface Plain<V> { take(first: Of<V>, second: Of<V>, either: number): void }
+type Generic = <A, B>(first: Far<A>, second: Far<B>) => (slot: Held<A, B>) => void;
+type Taken<V> = (first: Far<V>, second: Far<V>) => (slot: Seen) => void;
+`
+	for name, row := range map[string]struct {
+		// held is the slot's type over A and B, and seen what the other side puts in it.
+		held, seen string
+		// from and to are the two sides where the row names its own, in place of Generic and Taken.
+		from, to string
+	}{
+		"a union of two type parameters": {
+			held: "A | B", seen: "number", from: "{ readonly x: Either }", to: "{ readonly x: Plain<T['value']> }",
+		},
+		"an intersection of two type parameters": {
+			held: "A & B", seen: "number", from: "{ readonly x: Both }", to: "{ readonly x: Plain<T['value']> }",
+		},
+		"a union of two objects":             {held: "Of<A> | Of<B>", seen: "Of<number>"},
+		"an intersection of two objects":     {held: "Of<A> & Of<B>", seen: "Of<number>"},
+		"a union with an intersection in it": {held: "Of<A> | (Of<A> & Of<B>)", seen: "Of<number>"},
+		"a union under a property":           {held: "Of<A | B>", seen: "Of<number>"},
+		"a union of two functions":           {held: "Give<A> | Give<B>", seen: "Give<number>"},
+		"a union of two arrays":              {held: "readonly A[] | readonly B[]", seen: "readonly number[]"},
+		"a union spread into a tuple":        {held: "readonly [...(One<A> | One<B>)]", seen: "One<number>"},
+		"a union of two sets":                {held: "ReadonlySet<A> | ReadonlySet<B>", seen: "ReadonlySet<number>"},
+		"optional members made required":     {held: "Required<Maybe<A> | Maybe<B>>", seen: "Of<number>"},
+		"a mapped type over known keys":      {held: "{ readonly [Key in 'of']: A | B }", seen: "Of<number>"},
+	} {
+		for _, fields := range []int{0, 300} {
+			test.Run(name+" after "+strconv.Itoa(fields)+" fields", func(test *testing.T) {
+				test.Parallel()
+				from, to := "Generic", "Taken<T['value']>"
+				if row.from != "" {
+					from, to = row.from, row.to
+				}
+				slot := "type Held<A, B> = " + row.held + ";\ntype Seen = " + row.seen + ";"
+				source := typesAfter(fields, declarations+slot) +
+					"export function see<T extends { readonly value: number }>(source: Late<1, " + from +
+					">): Late<number, " + to + "> { return source; }\n"
+				if count := typeErrorCount(test, source); count != 0 {
+					test.Fatalf("tsgo diagnostics: %d, want 0", count)
+				}
+				result := runAdamic(test, NoIndexedAccessWrite, source)
+				rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
+				expectSpans(test, source, result, "source")
+			})
+		}
 	}
 }
 

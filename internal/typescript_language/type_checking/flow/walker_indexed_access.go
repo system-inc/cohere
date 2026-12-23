@@ -47,8 +47,14 @@ func (walker *Walker) leadsToNoIndexedAccess(pair Pair, depth int) bool {
 /*
  * reachesIndexedAccess is whether the walk could come from subjectType to an indexed access in left steps or fewer.
  *
- * Every step the walk takes is one of anyPart's or starts from an open type (mayBecomeIndexedAccess), which is a yes
- * by itself, so with no steps left a type that is neither open nor an access is where the walk ends too.
+ * Every step the walk takes is one of anyPart's, or goes to a member of a union or an intersection, or starts from an
+ * open type (mayBecomeIndexedAccess), which is a yes by itself. So with no steps left, a type that is neither open nor
+ * an access, and has no such member, is where the walk ends too.
+ *
+ * Going to a member costs the walk a step and the question none. Instantiated, the members may become one type and the
+ * union that type itself, one step nearer than it stood: `A | B` with both `T['value']` is the access, and
+ * `Of<A> | Of<B>` is one `Of<T['value']>`. Nothing else is known to bring a type nearer without being open already. A
+ * member is made before the union that holds it, so going to members ends.
  *
  * Each question asks its parts with one step fewer, so a type that leads back to itself is asked again with fewer
  * steps, never waits for its own answer, and ends. What it says then is remembered for those fewer steps alone. The
@@ -69,7 +75,9 @@ func (walker *Walker) reachesIndexedAccess(subjectType *checker.Type, left int) 
 		walker.reach[subjectType] = reachKnown{no: known.no, yes: 0}
 		return true
 	}
-	reaches := left > 0 && walker.anyPart(subjectType, func(part *checker.Type) bool {
+	reaches := slices.ContainsFunc(membersOf(subjectType), func(member *checker.Type) bool {
+		return walker.reachesIndexedAccess(member, left)
+	}) || left > 0 && walker.anyPart(subjectType, func(part *checker.Type) bool {
 		return walker.reachesIndexedAccess(part, left-1)
 	})
 	// Read again, since a type that leads back to itself has been answered for fewer steps meanwhile.
@@ -120,12 +128,18 @@ func holdsOpenKey(keys *checker.Type) bool {
 	return keys.Flags()&checker.TypeFlagsInstantiable != 0
 }
 
+// membersOf is a union's or an intersection's members, and none for any other type.
+func membersOf(subjectType *checker.Type) []*checker.Type {
+	if subjectType.Flags()&checker.TypeFlagsUnionOrIntersection == 0 {
+		return nil
+	}
+	return subjectType.Types()
+}
+
 /*
  * anyPart is whether holds is true of any type one step of the walk goes to from subjectType, whichever side of the
  * pair it is on. The walk relates two types and this reads one, so it takes every step either side could:
  *
- *	a union, an intersection    each member. An intersection's properties too, which the walk reads as an object's
- *	                            under WalkOptions.ObjectIntersections
  *	an array, tuple, container  its type arguments
  *	one call signature          its return, and its parameters up to a rest parameter
  *	every object                each property and method, an accessor by its read type. An array and a container too,
@@ -133,20 +147,18 @@ func holdsOpenKey(keys *checker.Type) bool {
  *	                            `prototype` is a property like another, and a method every function has may be
  *	                            answered by one (isAnsweredByEveryFunction)
  *
- * A type parameter's constraint is a step that needs no entry, since the type parameter is open already. What a site
- * writes over (Site.Overridden), a member a union's target passes by and a method under a walk that asks for none are
- * steps the walk leaves out, and are read here all the same. Index signatures, construct signatures, a second call
+ * A union and an intersection have no parts here, only members, which reachesIndexedAccess asks. The properties the
+ * walk reads of an intersection, under WalkOptions.ObjectIntersections, are its members' own or intersections of
+ * them. A type parameter's constraint is a step that needs no entry, since the type parameter is open already. What a
+ * site writes over (Site.Overridden), a member a union's target passes by and a method under a walk that asks for none
+ * are steps the walk leaves out, and are read here all the same. Index signatures, construct signatures, a second call
  * signature, a rest parameter and a property's write type are no steps of the walk.
  *
  * TestTheReachQuestionTakesEveryStepTheWalkTakes walks a pair of each of these and fails on a part missing here.
  */
 func (walker *Walker) anyPart(subjectType *checker.Type, holds func(part *checker.Type) bool) bool {
 	typeChecker := walker.typeChecker
-	if subjectType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 &&
-		slices.ContainsFunc(subjectType.Types(), holds) {
-		return true
-	}
-	if subjectType.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+	if subjectType.Flags()&checker.TypeFlagsObject == 0 {
 		return false
 	}
 	if walker.isSlotContainer(subjectType) &&
