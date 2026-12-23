@@ -77,11 +77,11 @@ func squeezed(formatting func(ask int)) Transform {
 
 // A line saved while a file is being fixed or formatted is still there when the run ends, and the run's own work lands
 // on the text that was saved. Each case saves at another moment between the read and the write: during the first pass,
-// during a later pass, whose text rests on what the first made, and while the formatter works, after a fix and alone, in
-// a file with rules and in one without. Each fails without the look right before the rename: the save is gone.
+// during a later pass, whose text rests on what the first made, and while the formatter works, after a fix and alone,
+// in a file with rules and in one without. Each fails without the look right before the rename: the save is gone.
 func TestAFileSavedWhileItIsFixedKeepsWhatWasSaved(test *testing.T) {
 	test.Parallel()
-	never := func(int) {}
+	never := func(int) { /* Nobody saves the file at this moment. */ }
 	for _, testCase := range []struct {
 		name, fileName, text, want string
 		savesOnPass, savesOnFormat int
@@ -171,8 +171,8 @@ func TestAFileSavedBeforeEveryWriteIsLeftAsSaved(test *testing.T) {
 	assertAlone(test, fileName)
 }
 
-// A file saved half typed during the run cannot be fixed again, so it is left as saved and says why, rather than counted
-// as only unreadable: the run it happened to has not finished with that file.
+// A file saved half typed during the run cannot be fixed again, so it is left as saved and says why, rather than
+// counted as only unreadable: the run it happened to has not finished with that file.
 func TestAFileSavedHalfTypedIsLeftAsSaved(test *testing.T) {
 	test.Parallel()
 	fileName := fileHolding(test, "a.ts", "const  a = 1;\n")
@@ -200,7 +200,7 @@ func TestAFileSavedHalfTypedIsLeftAsSaved(test *testing.T) {
 func TestAFileThatNeverParsedIsNotLeftAsSaved(test *testing.T) {
 	test.Parallel()
 	fileName := fileHolding(test, "a.ts", "const b = (\n")
-	result, fixError := FixFile(rootOf(test, fileName), fileName, proposeConst(func(int) {}), 0)
+	result, fixError := FixFile(rootOf(test, fileName), fileName, proposeConst(func(int) { /* Nobody saves. */ }), 0)
 	if fixError == nil || result.LeftAsSaved || result.ChangedDuringRun {
 		test.Fatalf("want only the parse failure, got %v and %+v", fixError, result)
 	}
@@ -229,8 +229,8 @@ func TestAFileRemovedWhileItIsFixedStaysRemoved(test *testing.T) {
 	}
 }
 
-// Two runs over one tree make the same text from the same text. The second finds the first's write where it was about to
-// make its own, which is that file done, and neither somebody's save nor a reason to try again or fail.
+// Two runs over one tree make the same text from the same text. The second finds the first's write where it was about
+// to make its own, which is that file done, and neither somebody's save nor a reason to try again or fail.
 func TestAFileAnotherRunWroteTheSameIsDone(test *testing.T) {
 	test.Parallel()
 	fileName := fileHolding(test, "a.ts", "const  a = 1;\n")

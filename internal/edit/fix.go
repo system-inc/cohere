@@ -21,6 +21,11 @@ import (
 // telling you something about the rules rather than about the file.
 const DefaultMaximumPasses = 10
 
+// WriteAttemptLimit is how many times a file is fixed and formatted afresh because somebody saved it before the write.
+// One save costs one more try. A file saved again under every one of them is being worked on, and is left to whoever
+// that is and named, rather than raced for as long as they type.
+const WriteAttemptLimit = 3
+
 // FileResult is what the fix pass did to one file.
 //
 // Passes and Applied are separate numbers on purpose. A file fixed in one pass and a file fixed in
@@ -423,11 +428,6 @@ func FixAndTransformFile(
 	// Left with nothing of the run's in it, so the result claims no fix: what each try computed was thrown away.
 	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}, nil
 }
-
-// WriteAttemptLimit is how many times a file is fixed and formatted afresh because somebody saved it before the write.
-// One save costs one more try. A file saved again under every one of them is being worked on, and is left to whoever
-// that is and named, rather than raced for as long as they type.
-const WriteAttemptLimit = 3
 
 // fixTransformAndWrite is one try of FixAndTransformFile: the file read now, fixed, transformed, and written only over
 // the text that was read. A file that changed in between is a *ChangedFileError, and nothing was written.

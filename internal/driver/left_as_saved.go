@@ -9,6 +9,9 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 )
 
+// saveDuringFormatLine is the line each save of savedDuringFormat appends, blank so it is valid in every language.
+const saveDuringFormatLine = "\n"
+
 // reportLeftAsSaved prints a finding for each file a run that writes left as somebody saved it while the run worked on
 // it (edit.FileResult.LeftAsSaved), counts it in the summary, and returns how many there were (#8x4e32d).
 //
@@ -64,6 +67,3 @@ func savedDuringFormat(invocation *cohereInvocation, transform edit.Transform) e
 		return formatted, writeError
 	}
 }
-
-// saveDuringFormatLine is the line each save of savedDuringFormat appends, blank so it is valid in every language.
-const saveDuringFormatLine = "\n"

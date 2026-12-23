@@ -64,8 +64,8 @@ func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 	}
 }
 
-// assertNamedLeftAsSaved fails unless output holds one left-as-saved finding naming saved, as a line of its own or, asJson,
-// as a finding record.
+// assertNamedLeftAsSaved fails unless output holds one left-as-saved finding naming saved, as a line of its own or,
+// asJson, as a finding record.
 func assertNamedLeftAsSaved(test *testing.T, output string, saved string, asJson bool) {
 	test.Helper()
 	named := 0
@@ -91,7 +91,8 @@ func assertNamedLeftAsSaved(test *testing.T, output string, saved string, asJson
 	}
 }
 
-// A nested repository's file is written by a pass of its own, which keeps a save and fails the run as the project's does.
+// A nested repository's file is written by a pass of its own, which keeps a save and fails the run as the project's
+// does.
 func TestANestedFileSavedUnderEveryWriteIsLeftAsSaved(test *testing.T) {
 	test.Parallel()
 	root := realPathIn(test, test.TempDir(), ".")
