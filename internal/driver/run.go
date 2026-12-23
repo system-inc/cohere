@@ -1576,6 +1576,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		replayedClause := ""
 		if check.replayed > 0 {
 			if inScope := check.reuse.ReplayedAmong(typeChecked); inScope > 0 {
+				invocation.summary.Cache.TypesReplayed += inScope
 				replayedClause = fmt.Sprintf("; %d of %d files' semantic diagnostics replayed from cache",
 					inScope, len(typeChecked))
 			}

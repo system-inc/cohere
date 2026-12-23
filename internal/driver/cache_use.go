@@ -17,6 +17,11 @@ type cacheUse struct {
 	// and what it imports, a rule once for each file: how many replayed there and how many ran again (#rdw1zfm). Left
 	// out of a run that looked no file up, a whole replay or a `--no-cache` run among them, and of a Go or Swift run.
 	ProjectWideRules program.RuleReplays `json:"projectWideRules,omitzero"`
+	// TypesReplayed is the TypeScript files whose type errors came from the cache rather than a check, a file once for
+	// each program that checks it: the project's own, which checks them all, and each runtime's that holds it. A type
+	// error stops a run before lint, so there it is the only count that says a cache was used. Absent when none did,
+	// and in a whole replay, which ran no type check.
+	TypesReplayed int `json:"typesReplayed,omitempty"`
 	// Off is `--no-cache`: nothing read, nothing written.
 	Off bool `json:"off"`
 	// OffReason is why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be
