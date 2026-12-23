@@ -361,6 +361,7 @@ export type CohereRuleName =
     | 'nexus/consistency-no-enum'
     | 'nexus/consistency-no-for-in'
     | 'nexus/consistency-no-hand-rolled-delay'
+    | 'nexus/consistency-no-interface-prefix'
     | 'nexus/consistency-no-iso-string-date-cut'
     | 'nexus/consistency-no-label'
     | 'nexus/consistency-no-long-line-comment'

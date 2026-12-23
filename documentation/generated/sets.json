@@ -69,7 +69,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 326,
+        "rulesOn": 327,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -231,6 +231,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -595,7 +596,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 394,
+        "rulesOn": 395,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -735,6 +736,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -1189,7 +1191,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 154,
+        "rulesOn": 155,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1258,6 +1260,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -1444,7 +1447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 367,
+        "rulesOn": 368,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1604,6 +1607,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -2193,7 +2197,7 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 459,
+        "rulesOn": 460,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2256,7 +2260,7 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 507,
+        "rulesOn": 508,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2362,7 +2366,7 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 507,
+        "rulesOn": 508,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2465,7 +2469,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 370,
+        "rulesOn": 371,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2611,6 +2615,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -3177,7 +3182,7 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 492,
+        "rulesOn": 493,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -3238,7 +3243,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 315,
+        "rulesOn": 316,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3390,6 +3395,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
@@ -3752,7 +3758,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 303,
+        "rulesOn": 304,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3892,6 +3898,7 @@
                 "nexus/consistency-no-enum",
                 "nexus/consistency-no-for-in",
                 "nexus/consistency-no-hand-rolled-delay",
+                "nexus/consistency-no-interface-prefix",
                 "nexus/consistency-no-iso-string-date-cut",
                 "nexus/consistency-no-label",
                 "nexus/consistency-no-long-line-comment",
