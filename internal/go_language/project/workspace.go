@@ -235,18 +235,30 @@ func (workspace Workspace) RefuseUnlistedModules() error {
 	return errors.New(message.String())
 }
 
-// Patterns are the package patterns one go invocation from the root takes to cover every owned module: the
-// root's ./..., and each other module's path with /..., which reaches its packages through the workspace.
+// Patterns are the package patterns one go invocation from the root takes to cover every owned module and no other:
+// each module's directory with /..., the root's ./... among them. Go walks such a pattern from its directory and stops
+// at the next go.mod. A module's path with /... reaches further: go matches it against every module of the build, so a
+// dependency whose path is below the module's, as a shim replaced into the tree is, would be loaded as the project's
+// own, where the census never walked it (#b4a5h7b).
 func (workspace Workspace) Patterns() []string {
 	patterns := make([]string, 0, len(workspace.Modules))
 	for _, module := range workspace.Modules {
-		if module.Directory == "." {
-			patterns = append(patterns, "./...")
-			continue
-		}
-		patterns = append(patterns, module.Path+"/...")
+		patterns = append(patterns, directoryPattern(module.Directory))
 	}
 	return patterns
+}
+
+// directoryPattern is the pattern of every package in directory's module from it down, directory relative to the root
+// go runs in, or absolute, and slash separated. Go reads a pattern as a directory only where it starts with a dot or
+// is absolute, so a directory below the root is given its `./`.
+func directoryPattern(directory string) string {
+	switch {
+	case directory == ".":
+		return "./..."
+	case filepath.IsAbs(directory) || strings.HasPrefix(directory, "../") || directory == "..":
+		return directory + "/..."
+	}
+	return "./" + directory + "/..."
 }
 
 // Environment is what a go command run on the root adds to its environment. A module root runs with
