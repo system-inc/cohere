@@ -47,7 +47,7 @@ type prototypeMemberCopies struct {
 	rendered     map[*ast.Node]bool
 	recordsRead  map[*ast.Node]bool
 	packages     *packageReach
-	byName       map[string][]*ast.Node
+	byName       map[string][]accessorClass
 	flow         *flowAdmissions
 }
 
@@ -220,7 +220,8 @@ func (copies *prototypeMemberCopies) lostFromPart(
 		dataMembers = append(dataMembers, property)
 	}
 	for _, property := range dataMembers {
-		if class := copies.accessorClassAdmitted(part, property.Name()); class != "" {
+		name := accessorMemberName(copies.program, copies.typeChecker, property)
+		if class := copies.accessorClassAdmitted(part, name); class != "" {
 			return prototypeMemberLoss{member: property.Name(), class: class}, !copies.plainOrCloned(origin)
 		}
 	}
@@ -271,13 +272,13 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 	return false
 }
 
-// accessorClassAdmitted names the first class holding an accessor called name whose value can reach part and whose
-// instance type, at its type parameters' constraints, is assignable to it, and "" when no class is (step 2 of the
-// rulings). A program's class reaches part only by a road the program writes (flowAdmissions); a package's, or the
-// default library's, also when its package can name part (packageReach). A free type parameter in part stands for
-// whatever a caller fills it with, so it is judged as `any`: a `Box<V>` admits a class a Box<number> does. A class the
-// checker gives no instance type, and a part still generic past that, can't be decided, and is taken as admitted,
-// failing closed.
+// accessorClassAdmitted names the first class holding an accessor called name (accessorMemberName) whose value can
+// reach part and whose instance type, at its type parameters' constraints, is assignable to it, and "" when no class is
+// (step 2 of the rulings). A program's class reaches part only by a road the program writes (flowAdmissions); a
+// package's, or the default library's, also when its package can name part (packageReach). A free type parameter in
+// part stands for whatever a caller fills it with, so it is judged as `any`: a `Box<V>` admits a class a Box<number>
+// does. A class the checker gives no instance type, and a part still generic past that, can't be decided, and is taken
+// as admitted, failing closed.
 func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, name string) string {
 	if copies.byName == nil {
 		copies.byName = accessorClassesOf(copies.program, copies.typeChecker)
@@ -286,17 +287,18 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 		return ""
 	}
 	if copies.flow == nil {
-		classes := map[*ast.Node]bool{}
+		classes := map[*ast.Node]string{}
 		for _, holding := range copies.byName {
 			for _, class := range holding {
-				classes[class] = true
+				classes[class.declaration] = class.name
 			}
 		}
 		copies.flow = flowAdmissionsOf(copies.program, classes, copies.readEachFile)
 	}
 	keys := copies.names.keysOf(part)
-	for _, class := range copies.byName[name] {
-		if !copies.flow.admits(class, keys, copies.packages) && !copies.packages.namesType(class, part) {
+	for _, holding := range copies.byName[name] {
+		class := holding.declaration
+		if !copies.flow.admits(holding, keys, copies.packages) && !copies.packages.namesType(class, part) {
 			continue
 		}
 		instance, known := copies.instances[class]

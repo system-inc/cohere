@@ -90,19 +90,39 @@ func mayHoldAccessor(class *ast.Node) bool {
 	return false
 }
 
-// accessorClassIndexes holds, for one program, each accessor name and the candidate classes whose instances hold an
-// accessor of that name. It is read through the checker, so it is made once per program by the first checker that
-// asks. What it holds is the classes' declarations, which every checker of the program reads alike.
+// accessorClass is a class whose instances hold an accessor: the name the index knows it by, which holds between runs
+// (declarationNames), and its declaration in this one.
+type accessorClass struct {
+	name        string
+	declaration *ast.Node
+}
+
+// accessorClassIndexes holds, for one program, each accessor's name (accessorMemberName) and the candidate classes
+// whose instances hold an accessor of that name. It is read through the checker, so it is made once per program by the
+// first checker that asks. What it holds is the classes' names and declarations, which every checker of the program
+// reads alike.
 var accessorClassIndexes struct {
 	sync.Mutex
 	program rule.ProgramIdentity
-	byName  map[string][]*ast.Node
+	byName  map[string][]accessorClass
 	made    bool
+}
+
+// accessorMemberName names a property so that the name holds between runs. The compiler names one keyed by a unique
+// symbol, `[Symbol.toStringTag]` among them, by the symbol's name and id, `\xFE@toStringTag@<id>`, and the id is the
+// order the process met the symbol in. So it is named by the symbol's declaration, which tells two symbols of one name
+// apart as the id does. Any other property keeps its own name.
+func accessorMemberName(program rule.Program, typeChecker *checker.Checker, property *ast.Symbol) string {
+	key := typeChecker.GetNameTypeOfSymbol(property)
+	if key == nil || key.Flags()&checker.TypeFlagsUniqueESSymbol == 0 {
+		return property.Name()
+	}
+	return ast.InternalSymbolNamePrefix + "@" + declarationNamesOf(program).ofSymbol(program, key.Symbol())
 }
 
 // accessorClassesOf is, for each accessor name, the classes of program whose instance type holds an accessor of that
 // name, its own or inherited, in the candidates' order.
-func accessorClassesOf(program rule.Program, typeChecker *checker.Checker) map[string][]*ast.Node {
+func accessorClassesOf(program rule.Program, typeChecker *checker.Checker) map[string][]accessorClass {
 	candidates := accessorCandidatesOf(program)
 	cache := &accessorClassIndexes
 	cache.Lock()
@@ -110,18 +130,20 @@ func accessorClassesOf(program rule.Program, typeChecker *checker.Checker) map[s
 	if cache.made && cache.program == program.Identity() {
 		return cache.byName
 	}
-	byName := map[string][]*ast.Node{}
-	for _, class := range candidates.classes {
-		instance := classInstanceType(typeChecker, class)
+	byName := map[string][]accessorClass{}
+	for _, declaration := range candidates.classes {
+		instance := classInstanceType(typeChecker, declaration)
 		if instance == nil {
 			continue
 		}
+		class := accessorClass{name: declarationNamesOf(program).of(program, declaration), declaration: declaration}
 		for _, property := range typeChecker.GetPropertiesOfType(instance) {
 			if property.Flags()&ast.SymbolFlagsAccessor == 0 ||
 				slices.ContainsFunc(property.Declarations(), ast.IsPrivateIdentifierClassElementDeclaration) {
 				continue
 			}
-			byName[property.Name()] = append(byName[property.Name()], class)
+			name := accessorMemberName(program, typeChecker, property)
+			byName[name] = append(byName[name], class)
 		}
 	}
 	cache.program, cache.byName, cache.made = program.Identity(), byName, true
