@@ -321,8 +321,8 @@ func TestAComponentAConditionPicksIsUsedAsTheConditionIs(test *testing.T) {
 	}
 }
 
-// TestAFunctionWrittenInPlaceIsUsedAsItsConstIs:a component a const holds, or a React wrapper is given, is used as its
-// own file writes it, then as other files use the const, and by its own name where it has one.
+// TestAFunctionWrittenInPlaceIsUsedAsItsConstIs: a component a const holds, or a React wrapper is given, is used as
+// its own file writes it, then as other files use the const, and by its own name where it has one.
 func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	test.Parallel()
 	const imported = "import { memo } from 'react';\nexport interface CardProperties {\n\ttitle: string;\n" +
