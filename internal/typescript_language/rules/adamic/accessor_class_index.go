@@ -56,21 +56,20 @@ func methodMemberName(name string) string {
 	return name + "()"
 }
 
-// isClassMethod is whether a member of a class's instance type is a method some class's body declares, which its
-// prototype holds. A property holding a function is each instance's own, and a method only an interface merged with the
-// class declares may be anyone's.
+// isClassMethod is whether a member of a class's instance type is written as a method, which the class's prototype
+// holds, by whichever declaration writes it: a body, a base's, or an interface merged with the class, as @types/node
+// declares the methods of fs's Stats. A property holding a function is each instance's own.
 func isClassMethod(property *ast.Symbol) bool {
-	return property.Flags()&ast.SymbolFlagsMethod != 0 &&
-		slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
-			return ast.IsMethodDeclaration(declaration) && declaration.Parent != nil &&
-				ast.IsClassLike(declaration.Parent)
-		})
+	return property.Flags()&ast.SymbolFlagsMethod != 0
 }
 
 // mayHoldAccessor is whether a class's instances may hold an accessor or a method: it declares an instance one in its
-// own body, a `get`, a `set`, an `accessor` field or a method, or extends a base it may inherit one from.
+// own body, a `get`, a `set`, an `accessor` field or a method, extends a base it may inherit one from, or is merged
+// with an interface beside it, which may declare one. An interface only another file merges with it is no reason here,
+// since a file's part follows from the file.
 func mayHoldAccessor(class *ast.Node) bool {
-	if ast.GetClassExtendsHeritageElement(class) != nil {
+	if ast.GetClassExtendsHeritageElement(class) != nil ||
+		(class.Symbol() != nil && class.Symbol().Flags()&ast.SymbolFlagsInterface != 0) {
 		return true
 	}
 	for _, member := range class.Members() {

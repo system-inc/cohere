@@ -141,7 +141,8 @@ var (
  * no class, as moment does its `Moment`; one of the default library's own seen through another type, a Map as
  * `{ clear(): void }`; one typed `any`, or cast from `unknown`; one whose prototype `Object.create` was given; and one
  * only a caller outside the program passes, to a function it exports. A class's value written, through another object,
- * into a record whose type is inferred. A class whose methods are declared by an interface merged with it.
+ * into a record whose type is inferred. A class with nothing in its body whose methods an interface in another file
+ * declares, merged with it there.
  *
  * # No fix
  *

@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -38,6 +39,21 @@ func TestACopiedMethodIsReportedWhenAClassHoldsIt(test *testing.T) {
 				"const runs: Runs = new Child();\nexport const copy = { ...runs };\n",
 			id: "prototypeMethod", says: "can hold as a method",
 		},
+		"one an interface merged with the class declares": {
+			source: "export declare class Merged {}\nexport interface Merged {\n\trun(): void;\n}\n" +
+				"const runs: Runs = new Merged();\nexport const copy = { ...runs };\n",
+			id: "prototypeMethod", says: "the prototype of 'Merged' can hold",
+		},
+		"one the merged interface extends, as fs's Stats does": {
+			source: "interface StatsBase {\n\trun(): void;\n}\nexport interface Stats extends StatsBase {}\n" +
+				"export declare class Stats {}\nconst runs: Runs = new Stats();\nexport const copy = { ...runs };\n",
+			id: "prototypeMethod", says: "the prototype of 'Stats' can hold",
+		},
+		"one the default library declares for the base": {
+			source: "export interface Clears {\n\tclear(): void;\n}\nclass Cache extends Map<string, number> {}\n" +
+				"const clears: Clears = new Cache();\nexport const copy = { ...clears };\n",
+			id: "prototypeMethod", says: "the prototype of 'Cache' can hold",
+		},
 		"a getter holding a function": {
 			source: "class Getting {\n\tget run(): () => void {\n\t\treturn () => undefined;\n\t}\n}\n" +
 				"const runs: Runs = new Getting();\nexport const copy = { ...runs };\n",
@@ -66,6 +82,36 @@ func TestACopiedMethodIsReportedWhenAClassHoldsIt(test *testing.T) {
 			expectDescriptionSays(test, result, fixture.says)
 		})
 	}
+}
+
+// TestACopyIsJudgedAgainWhenAnotherFileMergesAMethod: a file that merges a method into a class another file declares
+// brings the finding, and the finding goes when the file does, over what the last walk kept.
+func TestACopyIsJudgedAgainWhenAnotherFileMergesAMethod(test *testing.T) {
+	test.Parallel()
+	copies := newKeptCopies(test, adamicConfiguration, map[string]string{
+		"Runs.ts": methodCase,
+		"Lazy.ts": "export class Lazy {\n\twait(): void {}\n}\n",
+		"Site.ts": "import { Lazy } from './Lazy.ts';\nimport type { Runs } from './Runs.ts';\n" +
+			"export const runs: Runs | Lazy = new Lazy();\n",
+		"Copy.ts": "import type { Runs } from './Runs.ts';\n" +
+			"export function copied(runs: Runs): object {\n\treturn { ...runs };\n}\n",
+	})
+	reported := func(step string, want []string) {
+		test.Helper()
+		kept, truth := walkKeptCopies(test, copies.graph, copies.cache), walkKeptCopies(test, copies.graph, nil)
+		if !slices.Equal(truth.reported, want) || !slices.Equal(kept.findings, truth.findings) {
+			test.Errorf("%s: with no cache %q, want one in %q, and over what was kept %q", step, truth.findings, want,
+				kept.findings)
+		}
+	}
+	reported("before", nil)
+	copies.write(map[string]string{
+		"Merges.ts": "import './Lazy.ts';\n" +
+			"declare module './Lazy.ts' {\n\tinterface Lazy {\n\t\trun(): void;\n\t}\n}\n",
+	})
+	reported("a method merged in", []string{"Copy.ts"})
+	copies.write(map[string]string{"Merges.ts": ""})
+	reported("the merge gone", nil)
 }
 
 // TestACopiedMethodNoClassHoldsIsQuiet: a copy of a value whose type declares a function is quiet when no class is seen
@@ -99,8 +145,8 @@ func TestACopiedMethodNoClassHoldsIsQuiet(test *testing.T) {
 			"export const copy = { ...runs };\n",
 		"missed, a value typed unknown and cast": runner + "declare const loose: unknown;\n" +
 			"const runs = loose as Runs;\nexport const copy = { ...runs };\n",
-		"missed, a class whose method a merged interface declares": "export declare class Merged {}\n" +
-			"export interface Merged {\n\trun(): void;\n}\nconst runs: Runs = new Merged();\n" +
+		"a class whose merged interface holds the function in a property": "export declare class Merged {}\n" +
+			"export interface Merged {\n\trun: () => void;\n}\nconst runs: Runs = new Merged();\n" +
 			"export const copy = { ...runs };\n",
 		"missed, a value typed any": runner + "declare const loose: any;\nconst runs: Runs = loose;\n" +
 			"export const copy = { ...runs };\n",
