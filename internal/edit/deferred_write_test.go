@@ -22,8 +22,9 @@ func TestADeferredResultIsWrittenOnlyWhenAsked(test *testing.T) {
 	if held := readText(test, fileName); held != text || !result.Deferred || result.Text != "const a = 1;\n" {
 		test.Fatalf("the file holds %q with the result %+v, want it unwritten and deferred", held, result)
 	}
-	plain, plainError := result.WithoutFixes(squeezed(never), 0)
-	if plainError != nil || plain.Text != "let a = 1;\n" || !plain.Changed || !plain.Deferred || len(plain.Applied) != 0 {
+	plain, plainError := WithoutFixes(result, squeezed(never), 0)
+	if plainError != nil || plain.Text != "let a = 1;\n" || !plain.Changed || !plain.Deferred ||
+		len(plain.Applied) != 0 {
 		test.Fatalf("without its fixes the result is %+v (%v), want the text formatted alone", plain, plainError)
 	}
 

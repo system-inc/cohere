@@ -30,13 +30,13 @@ const (
 // a caller that took a narrower argument stops fitting. guardedCaller is that caller, in a file of its own that
 // prefer-const fixes soundly.
 const (
-	guardedHandler     = "export interface HandlerInterface {\n    handle(value: string | number): void;\n}\n"
-	guardedCaller      = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBody
-	guardedCallerFixed = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBodyFixed
-	guardedCallerBody  = "let words = ['one'];\nexport const handler: HandlerInterface = {\n" +
+	guardedHandler    = "export interface HandlerInterface {\n    handle(value: string | number): void;\n}\n"
+	guardedCallerBody = "let words = ['one'];\nexport const handler: HandlerInterface = {\n" +
 		"    handle: function(value: string) {\n        words.push(value);\n    },\n};\n"
 	guardedCallerBodyFixed = "const words = ['one'];\nexport const handler: HandlerInterface = {\n" +
 		"    handle: function(value: string) {\n        words.push(value);\n    },\n};\n"
+	guardedCaller      = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBody
+	guardedCallerFixed = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBodyFixed
 )
 
 // writeGuardedProject writes files as a project the guard's tests run in, its rules the three the fixtures need.
@@ -77,8 +77,10 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			name:  "in the file it fixes",
 			files: map[string]string{"Owns.ts": guardedOwns, "Counter.ts": guardedCounter},
 			fixed: map[string]string{"Owns.ts": guardedOwnsFormatted, "Counter.ts": guardedCounterFixed},
-			said: []string{"prefer-object-has-own", "not fixed: the rewrite leaves TS2550: Property 'hasOwn' does not " +
-				"exist on type 'ObjectConstructor'"},
+			said: []string{
+				"prefer-object-has-own",
+				"not fixed: the rewrite leaves TS2550: Property 'hasOwn' does not exist on type 'ObjectConstructor'",
+			},
 			held: 1,
 		},
 		{
@@ -88,8 +90,10 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			held:  2,
 		},
 		{
-			name:  "in a file nobody fixed, which imports it",
-			files: map[string]string{"Handler.ts": guardedHandler, "Caller.ts": guardedCallerFixed, "Counter.ts": guardedCounter},
+			name: "in a file nobody fixed, which imports it",
+			files: map[string]string{
+				"Handler.ts": guardedHandler, "Caller.ts": guardedCallerFixed, "Counter.ts": guardedCounter,
+			},
 			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
 			said:  []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
 			held:  1,
@@ -194,14 +198,16 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 					after, _ := runInProcess(test, root, nil, "--types", "--json", "--no-cache")
 					var broken []string
 					for line := range strings.Lines(after) {
+						_, code, isTypeError := strings.Cut(line, `"rule":"TS`)
 						for name := range testCase.files {
-							if at := strings.Index(line, `"rule":"TS`); at >= 0 && strings.Contains(line, "/"+name+`"`) {
-								broken = append(broken, name+" "+strings.SplitN(line[at+len(`"rule":"`):], `"`, 2)[0])
+							if isTypeError && strings.Contains(line, "/"+name+`"`) {
+								broken = append(broken, name+" TS"+code[:strings.Index(code, `"`)])
 							}
 						}
 					}
 					if !slices.Equal(broken, testCase.broken) {
-						test.Errorf("the project ends with the type errors %v, want %v\n%s", broken, testCase.broken, output)
+						test.Errorf("the project ends with the type errors %v, want %v\n%s",
+							broken, testCase.broken, output)
 					}
 				})
 			}
@@ -209,11 +215,12 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 	}
 }
 
-// A run whose fixes all land reads the program the guard checked rather than building it again, and leaves the check for
-// the next run, `--fix` alone included, which asks for no type check of its own.
-func TestTheGuardsCheckIsReadLaterAndKeptForTheNextRun(test *testing.T) {
+// The guard's type check is left for the next run to replay, by a plain run that reads it for its own types phase and
+// by `--fix` alone, which asks for no type check.
+func TestTheGuardsCheckIsKeptForTheNextRun(test *testing.T) {
 	test.Parallel()
-	// Formatting is left out, since it would rewrite the fixture's tsconfig, whose bytes the types are recorded under.
+	// Formatting is left out, since it would rewrite the fixture's tsconfig, whose bytes the types are recorded
+	// under.
 	for _, arguments := range [][]string{{"--no-format"}, {"--fix", "--no-format"}} {
 		root := writeGuardedProject(test, map[string]string{
 			"Counter.ts": guardedCounter, "Handler.ts": guardedHandler, "Caller.ts": guardedCallerFixed,

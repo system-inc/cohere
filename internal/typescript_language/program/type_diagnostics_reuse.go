@@ -92,9 +92,7 @@ func (reuse *TypeDiagnosticsReuse) Trial() *TypeDiagnosticsReuse {
 	return &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key}
 }
 
-// Keep takes what trial, a Trial of this use, recorded and replayed as this run's own.
-//
-// Mutates: reuse records what trial recorded, in place of anything it had
+// Keep takes what trial, a Trial of this use, recorded and replayed as this run's own, in place of anything it had.
 func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
 	trial.mutex.Lock()
 	recorded, replayed, replayedFiles := trial.recorded, trial.replayed, trial.replayedFiles

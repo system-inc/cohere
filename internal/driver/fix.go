@@ -66,8 +66,8 @@ const slowFixNotice = 30 * time.Second
 // won't make.
 //
 // guard judges every file a rule fixed before any of them is written, and one whose fixes would leave a type error is
-// only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run with
-// no program or no rules has nothing to judge.
+// only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
+// with no program or no rules has nothing to judge.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -463,7 +463,7 @@ func applyProposedFixes(
 
 	if guard != nil {
 		holds, judgeError := guard.judge(results, aliases, func(fixed edit.FileResult) (edit.FileResult, error) {
-			return fixed.WithoutFixes(transform, maximumPasses)
+			return edit.WithoutFixes(fixed, transform, maximumPasses)
 		}, write)
 		if judgeError != nil {
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError

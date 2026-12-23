@@ -84,38 +84,6 @@ type guardedFile struct {
 	broken []string
 }
 
-// typeHold is why a file's fixes were held.
-type typeHold struct {
-	// leaves is the first new error, and more how many beside it.
-	leaves string
-	more   int
-	// in is the file the error is in, when it is another one than the fixed file.
-	in string
-	// everything is whether every fix of the run was held, since no one file's could be shown to be the cause.
-	everything bool
-	// rules is the rules whose fixes the file held, in the order they landed.
-	rules []string
-}
-
-// reason is what a finding says of its held repair. A file several rules fixed names them all, since which one wrote
-// the error isn't known: an error often sits on code no fix wrote.
-func (hold typeHold) reason() string {
-	leaves := strings.TrimSuffix(hold.leaves, ".")
-	if hold.more > 0 {
-		leaves += " and " + counted(hold.more, "more type error", "more type errors")
-	}
-	if hold.in != "" {
-		leaves += ", in " + hold.in
-	}
-	switch {
-	case hold.everything:
-		return "this run's fixes together leave " + leaves
-	case len(hold.rules) > 1:
-		return "this file's fixes (" + strings.Join(hold.rules, ", ") + ") together leave " + leaves
-	}
-	return "the rewrite leaves " + leaves
-}
-
 // brokenFile is a file of a checked program with errors the program before the fixes had not.
 type brokenFile struct {
 	sourceFile *ast.SourceFile
@@ -230,7 +198,7 @@ func (guard *typeGuard) judge(
 			holds[file.fixed.FileName] = file.hold
 		}
 	}
-	printInvocation(guard.invocation, accountOutput(guard.invocation, guard.invocation.streams.errors),
+	printInvocation(guard.invocation, accountOutput(guard.invocation, guard.invocation.streams.output),
 		"fix: checked the types of %s before writing, %d held, in %s and %s\n",
 		counted(len(files), "fixed file", "fixed files"), len(holds), counted(rounds, "round", "rounds"),
 		time.Since(started).Round(time.Millisecond))
@@ -281,7 +249,13 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 		checked.trial = slot.types.Trial()
 		caches = &programCaches{types: checked.trial}
 	}
-	checked.check = startTypeCheck(guard.invocation, guard.callerContext, built, program.BuildInformationStore{}, caches)
+	checked.check = startTypeCheck(
+		guard.invocation,
+		guard.callerContext,
+		built,
+		program.BuildInformationStore{},
+		caches,
+	)
 	checked.check.wait()
 	return checked, nil
 }
@@ -465,9 +439,7 @@ func (guard *typeGuard) named(sourceFile *ast.SourceFile) string {
 }
 
 // keepWhenLanded keeps the checked program for later phases when the disk holds what it was built over: every result
-// the run would write was written, and nobody saved a file under it.
-//
-// Mutates: guard the checked program is kept, and what its check recorded is the run's
+// the run would write was written, and nobody saved a file under it. What its check recorded is the run's then.
 func (guard *typeGuard) keepWhenLanded(results []edit.FileResult) {
 	if guard == nil || guard.checked == nil || slices.ContainsFunc(results, func(result edit.FileResult) bool {
 		return result.LeftAsSaved || result.ChangedDuringRun || result.NotWritten != "" || result.Failed

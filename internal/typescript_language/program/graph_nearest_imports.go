@@ -14,7 +14,8 @@ func (graph *Graph) NearestImported(from *ast.SourceFile, wanted func(*ast.Sourc
 	seen := map[*ast.SourceFile]bool{from: true}
 	step := []*ast.SourceFile{from}
 	for len(step) > 0 {
-		var found, next []*ast.SourceFile
+		var found []*ast.SourceFile
+		var next []*ast.SourceFile
 		for _, sourceFile := range step {
 			for _, specifier := range sourceFile.Imports() {
 				resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)

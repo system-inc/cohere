@@ -1457,7 +1457,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// longer exists, which is the same stale-read corruption the fix pass refuses internally,
 		// one level up.
 		if mutate && filesChanged > 0 && (runTypes || runLint) {
-			rebuiltGraph, rebuildDuration, rebuildGraphError := guard.graphOr(filesChanged-fixSummary.FilesChanged, rebuild)
+			rebuiltGraph, rebuildDuration, rebuildGraphError := guard.graphOr(
+				filesChanged-fixSummary.FilesChanged, rebuild)
 			if rebuildGraphError != nil {
 				report.markRemainingNotReachedFor(
 					phaseFix,

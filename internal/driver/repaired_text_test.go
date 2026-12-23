@@ -33,3 +33,28 @@ func TestRepairedTextSaysWhereEveryEditOfARepairLanded(test *testing.T) {
 		test.Errorf("the spans are %+v, want %+v", spans, want)
 	}
 }
+
+// Of two repairs of one rule that open with the same edit, the one that lands is the one its spans name, though the
+// other was given first: another rule's fix takes the first one's last edit.
+func TestRepairedTextTellsTwoRepairsThatOpenAlikeApart(test *testing.T) {
+	test.Parallel()
+	edit := func(start int, end int, text string) rule.Fix {
+		return rule.Fix{Range: core.NewTextRange(start, end), Text: text}
+	}
+	candidates := []repairCandidate{
+		{diagnostic: rule.Diagnostic{RuleName: "same", Fixes: []rule.Fix{edit(1, 2, "a"), edit(8, 9, "b")}}},
+		{diagnostic: rule.Diagnostic{RuleName: "same", Fixes: []rule.Fix{edit(1, 2, "a"), edit(5, 6, "c")}}},
+		{diagnostic: rule.Diagnostic{RuleName: "other", Fixes: []rule.Fix{edit(0, 1, "x"), edit(8, 9, "y")}}},
+	}
+	text, spans := repairedText("0123456789", candidates, []int{0, 1, 2})
+	if text != "xa234c67y9" {
+		test.Errorf("the text is %q", text)
+	}
+	want := []repairSpan{
+		{index: 2, start: 0, end: 1}, {index: 1, start: 1, end: 2},
+		{index: 1, start: 5, end: 6}, {index: 2, start: 8, end: 9},
+	}
+	if !slices.Equal(spans, want) {
+		test.Errorf("the spans are %+v, want %+v", spans, want)
+	}
+}

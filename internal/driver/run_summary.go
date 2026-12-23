@@ -20,7 +20,8 @@ type runFinding struct {
 	// one the project's own program found, and for every other finding.
 	Runtimes runtimeNames `json:"runtimes,omitempty"`
 	// FixHeld is why the fix phase did not make this finding's repair: the runtimes that refused it and what they
-	// found (askRuntimes), or the type error it would have left (typeGuard). Absent for a finding whose repair nobody held, and for every other finding.
+	// found (askRuntimes), or the type error it would have left (typeGuard). Absent for a finding whose repair nobody
+	// held, and for every other finding.
 	FixHeld fixHeld `json:"fixHeld,omitzero"`
 }
 

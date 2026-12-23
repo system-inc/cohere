@@ -472,7 +472,7 @@ func WriteDeferred(root write_root.WriteRoot, result FileResult) (FileResult, er
 
 // WithoutFixes is result as it would be had no rule proposed anything: the text it was made from, transformed alone,
 // and written nowhere. A deferred result stays deferred.
-func (result FileResult) WithoutFixes(transform Transform, maximumPasses int) (FileResult, error) {
+func WithoutFixes(result FileResult, transform Transform, maximumPasses int) (FileResult, error) {
 	none := func(string, string) ([]Proposal, error) { return nil, nil }
 	plain, transformError := fixAndTransformText(result.FileName, result.from, nil, none, transform, maximumPasses)
 	plain.ChangedDuringRun, plain.Deferred, plain.from = result.ChangedDuringRun, result.Deferred, result.from
