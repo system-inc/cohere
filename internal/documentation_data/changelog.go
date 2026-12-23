@@ -18,8 +18,11 @@ type ChangelogEntry struct {
 	Series bool `json:"series,omitempty"`
 	// Anchor is the id GitHub gives the heading, so a link into the file and into the site agree.
 	Anchor string `json:"anchor"`
-	// Body is the section's Markdown, everything under the heading up to the next release.
-	Body string `json:"body"`
+	// Lines are the section's Markdown, everything under the heading up to the next release, a line each, joined by
+	// newlines. The last is empty, for the newline the section ends in. Each is a line of the file too, so git merges
+	// two changes to it wherever it merges them in CHANGELOG.md, an entry added at the section's end among them
+	// (#46578e4).
+	Lines []string `json:"lines"`
 }
 
 // releaseHeading matches a release's heading as internal/release/changelog renders it: `## 1.0.0 (date)`
@@ -37,7 +40,8 @@ func parseChangelog(changelog []byte) ([]ChangelogEntry, error) {
 	var body []string
 	flush := func() {
 		if len(entries) > 0 {
-			entries[len(entries)-1].Body = strings.TrimSpace(strings.Join(body, "\n")) + "\n"
+			section := strings.TrimSpace(strings.Join(body, "\n")) + "\n"
+			entries[len(entries)-1].Lines = strings.Split(section, "\n")
 		}
 		body = nil
 	}
