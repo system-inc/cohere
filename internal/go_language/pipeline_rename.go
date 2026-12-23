@@ -52,6 +52,7 @@ const (
 	refusedUnproven      = "not proven by a load of the rewrite"
 	refusedCgo           = "a project with cgo of its own, whose rewrite this run can't load"
 	refusedNotDeclared   = "no declaration where the finding stands"
+	refusedChanged       = "a file it rewrites changed while the run was on"
 	refusedByRenameCheck = "unsafe to rename"
 )
 
@@ -210,6 +211,10 @@ func (pipeline *pipeline) askedRenames(kept []check.Finding) []nameRename {
 type renameRound struct {
 	proof   *load.Loaded
 	overlay map[string][]byte
+
+	// fromDisk is the bytes each file this round rewrote from disk held there, which writeRenamed holds the disk to.
+	fromDisk map[string][]byte
+
 	fixedBy map[string]map[string]int
 	wrapped map[string]int
 
@@ -244,7 +249,13 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 		return nil
 	}
 	asked := firstAsked
+	// The bytes the run holds of each file before a round takes their place (askedOver), which the first load and the
+	// findings kept from it are of, so they are what a set that is not written leaves the run holding.
+	held := maps.Clone(pipeline.described.contents)
 	overlay := map[string][]byte{}
+	// The bytes each rewritten file held on disk when its first rewrite was made. A later round rewrites the file from
+	// the overlay, so no round reads one twice.
+	fromDisk := map[string][]byte{}
 	fixedBy := map[string]map[string]int{}
 	wrapped := map[string]int{}
 	var proven *load.Loaded
@@ -265,6 +276,7 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 			renamedTo[[2]string{renamed.rename.file, renamed.rename.newName}] = true
 		}
 		proven, current, overlay = result.proof, result.proof, result.overlay
+		maps.Copy(fromDisk, result.fromDisk)
 		for file, byRule := range result.fixedBy {
 			if fixedBy[file] == nil {
 				fixedBy[file] = map[string]int{}
@@ -286,7 +298,14 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 			asked = pipeline.askedOver(current, overlay)
 		}
 	}
-	if proven == nil || !pipeline.writeRenamed(overlay, fixedBy, wrapped, applied) {
+	if proven == nil {
+		return nil
+	}
+	rewrites := make(map[string]format.Rewrite, len(overlay))
+	for file, contents := range overlay {
+		rewrites[file] = format.Rewrite{From: fromDisk[file], To: contents}
+	}
+	if !pipeline.writeRenamed(rewrites, held, fixedBy, wrapped, applied) {
 		return nil
 	}
 	for _, file := range slices.Sorted(maps.Keys(declined)) {
@@ -302,18 +321,31 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 // lines on disk. When the set is written it adds the files to the fix record: once each, merged with the entry the fix
 // phase made for a file gofmt or the wrap wrote, the identifiers renamed counted under the rule that asked for them
 // and the lines the wrap cured under the long-line rule. When it is not, nothing was written, every rename applied is
-// refused as unwritable and its finding stands, and it returns false. A set it could not put back is a gap, named. A
-// set holding a file outside the root, which renameOnce's writable keeps out of every plan, is refused as such and the
-// file withheld, should one reach here.
+// refused as unwritable and its finding stands, and it returns false. The run then holds of each file what held holds,
+// the bytes before the rename: the findings that stand are of those, and the disk may hold a save made since. A set it
+// could not put back is a gap, named, and each file of it is read again. A set one of whose files somebody saved while
+// the run was on is refused for that, naming the file (refusedChanged). A set holding a file outside the root, which
+// renameOnce's writable keeps out of every plan, is refused as such and the file withheld, should one reach here.
 func (pipeline *pipeline) writeRenamed(
-	overlay map[string][]byte, fixedBy map[string]map[string]int, wrapped map[string]int, applied []askedProposal,
+	rewrites map[string]format.Rewrite, held map[string][]byte, fixedBy map[string]map[string]int,
+	wrapped map[string]int, applied []askedProposal,
 ) bool {
-	partlyWritten, writeError := format.WriteAllAtomically(pipeline.writeRoot, overlay)
-	for _, file := range slices.Sorted(maps.Keys(overlay)) {
-		pipeline.reread(file)
+	partlyWritten, writeError := format.WriteAllAtomically(pipeline.writeRoot, rewrites)
+	for _, file := range slices.Sorted(maps.Keys(rewrites)) {
+		contents, wasHeld := held[file]
+		if writeError == nil || !wasHeld || slices.Contains(partlyWritten, file) {
+			pipeline.reread(file)
+			continue
+		}
+		pipeline.described.contents[file] = contents
+		pipeline.heldChanged()
 	}
 	if writeError != nil {
 		reason := refusedUnwritable
+		var changed *format.ChangedFileError
+		if errors.As(writeError, &changed) {
+			reason = refusedChanged
+		}
 		var outside *write_root.OutsideRootError
 		if errors.As(writeError, &outside) {
 			reason = refusedOutsideRoot
@@ -330,7 +362,7 @@ func (pipeline *pipeline) writeRenamed(
 		}
 		return false
 	}
-	for _, file := range slices.Sorted(maps.Keys(overlay)) {
+	for _, file := range slices.Sorted(maps.Keys(rewrites)) {
 		counts := maps.Clone(fixedBy[file])
 		if counts == nil {
 			counts = map[string]int{}
@@ -418,8 +450,9 @@ func (pipeline *pipeline) renameOnce(current *load.Loaded, overlay map[string][]
 		failures := proved.failures
 		if len(failures) == 0 {
 			proven = renameRound{
-				proof: proved.proof, overlay: proved.overlay, fixedBy: renamedCounts(last, askedBy),
-				wrapped: proved.wrapped, declined: proved.declined, applied: acceptedAsked(last, askedBy),
+				proof: proved.proof, overlay: proved.overlay, fromDisk: proved.fromDisk,
+				fixedBy: renamedCounts(last, askedBy), wrapped: proved.wrapped, declined: proved.declined,
+				applied: acceptedAsked(last, askedBy),
 			}
 			break
 		}
@@ -496,6 +529,13 @@ func (pipeline *pipeline) proposals(
 			pipeline.refuseRename(each, spelled, refusedNotDeclared, "no identifier declares a name at its position")
 			continue
 		}
+		if found.object.Name() != spelled {
+			// The finding is of the bytes the run holds, and current of the disk's as it was read again since. Another
+			// name at the finding's offset is one the finding never judged.
+			pipeline.refuseRename(each, spelled, refusedChanged, fmt.Sprintf("%s is declared where the finding stands "+
+				"now, so its file changed after the finding was made", found.object.Name()))
+			continue
+		}
 		if proposed[found.object] {
 			continue
 		}
@@ -548,11 +588,13 @@ func exportedFromImportable(owner *packages.Package, object types.Object, file s
 }
 
 // rewriteProof is what prove made of a plan: the load of the rewrite, every rewritten file's bytes over the overlay's,
-// the lines the wrap cured in each, why the wrap was declined in each it declined, and the renames the proof failed,
-// by old and new name with why, none when it held. Its load is nil when the rewrite or its load failed.
+// the bytes each it read from disk held there, the lines the wrap cured in each, why the wrap was declined in each it
+// declined, and the renames the proof failed, by old and new name with why, none when it held. Its load is nil when the
+// rewrite or its load failed.
 type rewriteProof struct {
 	proof    *load.Loaded
 	overlay  map[string][]byte
+	fromDisk map[string][]byte
 	wrapped  map[string]int
 	declined map[string]string
 	failures map[[2]string]string
@@ -571,7 +613,7 @@ func (pipeline *pipeline) prove(
 		return failures
 	}
 	expectation := global_rename.Expect(space, result)
-	rewritten, rewriteError := global_rename.RewrittenFilesOver(result, overlay)
+	rewritten, fromDisk, rewriteError := global_rename.RewrittenFilesOver(result, overlay)
 	if rewriteError != nil {
 		return rewriteProof{failures: everyRename("the rewrite failed: " + oneLine(rewriteError))}
 	}
@@ -650,7 +692,8 @@ func (pipeline *pipeline) prove(
 		keepFirst(failures, renamesIn(result, file, "no load type-checked "+relative+", the host's or any "+
 			"platform's, so its rewrite is unproven", everyRename))
 	}
-	return rewriteProof{proof: proof, overlay: next, wrapped: wrapped, declined: declined, failures: failures}
+	return rewriteProof{proof: proof, overlay: next, fromDisk: fromDisk, wrapped: wrapped, declined: declined,
+		failures: failures}
 }
 
 // platformLoad is the tree as a platform builds it, for the plan and the platform's proof: cohere-go's own load from

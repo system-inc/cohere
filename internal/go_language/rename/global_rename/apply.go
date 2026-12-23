@@ -346,20 +346,24 @@ func Expect(loaded *workspace.Workspace, result *Result) *Expectation {
 // files and writes none; two edits of one span that disagree, or an edit whose old text its file does not hold, is
 // an error.
 func RewrittenFiles(result *Result) (map[string][]byte, error) {
-	return RewrittenFilesOver(result, nil)
+	files, _, rewriteError := RewrittenFilesOver(result, nil)
+	return files, rewriteError
 }
 
 // RewrittenFilesOver is RewrittenFiles for a plan made over a load that read some files from current, by absolute
 // path, in place of the disk, as a load of a rewrite still in memory does: each such file is rewritten from its bytes
-// there, and every other file from disk.
-func RewrittenFilesOver(result *Result, current map[string][]byte) (map[string][]byte, error) {
+// there, and every other file from disk. fromDisk is the bytes each rewritten file it read from disk held, which its
+// rewrite was made from, for a writer to hold the disk to before it writes over it.
+func RewrittenFilesOver(
+	result *Result, current map[string][]byte,
+) (files map[string][]byte, fromDisk map[string][]byte, rewriteError error) {
 	all := append(
 		append(append(append([]local_rename.Edit(nil), result.Edits...), result.TagEdits...), result.CommentEdits...),
 		result.TwinEdits...,
 	)
 	edits, disagreements := local_rename.Deduplicate(all)
 	if len(disagreements) > 0 {
-		return nil, fmt.Errorf("edits disagree, so nothing was written: %v", disagreements)
+		return nil, nil, fmt.Errorf("edits disagree, so nothing was written: %v", disagreements)
 	}
 	byFile := local_rename.GroupByFile(edits)
 	filenames := make([]string, 0, len(byFile))
@@ -367,7 +371,8 @@ func RewrittenFilesOver(result *Result, current map[string][]byte) (map[string][
 		filenames = append(filenames, filename)
 	}
 	sort.Strings(filenames)
-	files := map[string][]byte{}
+	files = map[string][]byte{}
+	fromDisk = map[string][]byte{}
 	for _, filename := range filenames {
 		original, held := current[filename]
 		var rewritten []byte
@@ -378,13 +383,17 @@ func RewrittenFilesOver(result *Result, current map[string][]byte) (map[string][
 			original, rewritten, rewriteError = local_rename.RewriteFile(filename, byFile[filename])
 		}
 		if rewriteError != nil {
-			return nil, fmt.Errorf("%w (nothing written)", rewriteError)
+			return nil, nil, fmt.Errorf("%w (nothing written)", rewriteError)
 		}
-		if string(original) != string(rewritten) {
-			files[filename] = rewritten
+		if string(original) == string(rewritten) {
+			continue
+		}
+		files[filename] = rewritten
+		if !held {
+			fromDisk[filename] = original
 		}
 	}
-	return files, nil
+	return files, fromDisk, nil
 }
 
 // Compare reads reloaded, a load of the tree with the rewrite in place, against expectation, and returns every

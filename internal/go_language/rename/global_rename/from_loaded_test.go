@@ -229,9 +229,12 @@ func TestRewrittenFilesOverRewritesFromTheBytesInMemory(test *testing.T) {
 		target{PackageSuffix: "internal/a", Name: "GroupId", Kind: KindField, NewName: "GroupKey"},
 	), Options{})
 	requireAccepted(test, second, 1)
-	secondFiles, secondError := RewrittenFilesOver(second, firstFiles)
+	secondFiles, secondFromDisk, secondError := RewrittenFilesOver(second, firstFiles)
 	if secondError != nil {
 		test.Fatal(secondError)
+	}
+	if len(secondFromDisk) != 0 {
+		test.Fatalf("both files were rewritten from memory, and %d say they were read from disk", len(secondFromDisk))
 	}
 	if len(secondFiles) != 2 {
 		test.Fatalf("want both files rewritten, got %d", len(secondFiles))

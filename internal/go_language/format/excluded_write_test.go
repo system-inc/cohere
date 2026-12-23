@@ -25,14 +25,14 @@ func TestAWriteToAFileTheRunExcludedIsRefused(test *testing.T) {
 	}
 	reason := "excluded by ignorePatterns, ThirdParty"
 	writeError := WriteAtomically(writeRoot.Excluding(map[string]string{excludedFile: reason}), excludedFile,
-		[]byte(formattedSource))
+		Rewrite{From: []byte(unformattedSource), To: []byte(formattedSource)})
 	var refused *write_root.ExcludedFileError
 	if !errors.As(writeError, &refused) || refused.Reason != reason {
 		test.Fatalf("want an ExcludedFileError naming %q, got %v", reason, writeError)
 	}
 	requireContents(test, excludedFile, unformattedSource)
 	if keptError := WriteAtomically(keptRoot.Excluding(map[string]string{excludedFile: reason}), keptFile,
-		[]byte(formattedSource)); keptError != nil {
+		Rewrite{From: []byte(unformattedSource), To: []byte(formattedSource)}); keptError != nil {
 		test.Fatalf("a file the run kept was refused: %v", keptError)
 	}
 	requireContents(test, keptFile, formattedSource)

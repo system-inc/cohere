@@ -695,13 +695,13 @@ func TestALatePlacementFailurePutsThePlacedFilesBack(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
-	files := map[string][]byte{}
+	files := map[string]Rewrite{}
 	for _, name := range []string{"first.go", "second.go", "third.go"} {
 		file := filepath.Join(root, name)
 		if writeError := os.WriteFile(file, []byte(formattedSource), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
-		files[file] = []byte(callSource)
+		files[file] = Rewrite{From: []byte(formattedSource), To: []byte(callSource)}
 	}
 	placements := 0
 	failSecond := func(staged stagedFile) error {
@@ -743,8 +743,9 @@ func TestASetIsWrittenWholeOrNotAtAll(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
+	rewrite := Rewrite{From: []byte(formattedSource), To: []byte(callSource)}
 	if _, writeError := WriteAllAtomically(rootOf(test, root),
-		map[string][]byte{first: []byte(callSource), second: []byte(callSource)}); writeError != nil {
+		map[string]Rewrite{first: rewrite, second: rewrite}); writeError != nil {
 		test.Fatalf("a writable set was refused: %v", writeError)
 	}
 	requireContents(test, first, callSource)
@@ -757,8 +758,9 @@ func TestASetIsWrittenWholeOrNotAtAll(test *testing.T) {
 		// Ignored: a directory left read-only fails only the temporary directory's removal, which says so.
 		_ = os.Chmod(filepath.Dir(second), 0o755)
 	})
+	back := Rewrite{From: []byte(callSource), To: []byte(formattedSource)}
 	partlyWritten, writeError := WriteAllAtomically(rootOf(test, root),
-		map[string][]byte{first: []byte(formattedSource), second: []byte(formattedSource)})
+		map[string]Rewrite{first: back, second: back})
 	if writeError == nil || len(partlyWritten) != 0 {
 		test.Fatalf("want the set refused whole, got %v, partly written %v", writeError, partlyWritten)
 	}
@@ -827,7 +829,8 @@ func TestRefusedWritesLeaveEveryFileAsItWas(test *testing.T) {
 	if len(wrapped.Changed) != 0 || len(wrapped.WrapDeclined) != 1 {
 		test.Fatalf("the wrap's write was not refused: %+v", wrapped)
 	}
-	if _, setError := WriteAllAtomically(root, map[string][]byte{file: []byte(callSource)}); setError == nil {
+	if _, setError := WriteAllAtomically(root,
+		map[string]Rewrite{file: {From: []byte(unformattedSource), To: []byte(callSource)}}); setError == nil {
 		test.Fatal("a rename's set was written")
 	}
 	requireContents(test, file, unformattedSource)
@@ -849,7 +852,7 @@ func TestStageRefusesASavesWriteBeforeAskingTheRoot(test *testing.T) {
 	defer writesRefused.Store(false)
 
 	outsideFile := filepath.Join(tree.project, "shared", "unformatted.go")
-	staged, stageError := stage(rootOf(test, tree.project), outsideFile, []byte(formattedSource))
+	staged, stageError := stage(rootOf(test, tree.project), outsideFile, Rewrite{To: []byte(formattedSource)})
 	var outside *write_root.OutsideRootError
 	if errors.As(stageError, &outside) {
 		test.Fatalf("a save's write outside the root was refused by the root first: %v", stageError)

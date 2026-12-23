@@ -5,7 +5,9 @@
 // Options.Wrap, keeping the wrap only when it is provably the same program and gofmt leaves it as it is. cohere-go's
 // rename, which runs after the wrap, wraps the files it rewrote in memory through WrapSource and writes them through
 // WriteAllAtomically, the same steps. Every write is of a file inside the run's root (write_root.WriteRoot): one
-// reached through a link to somewhere outside it is checked and never written, and named in Result.Withheld.
+// reached through a link to somewhere outside it is checked and never written, and named in Result.Withheld. And every
+// write is of a file that still holds the bytes it was made from (Rewrite): one somebody saved while the run was on
+// keeps what they saved.
 //
 // A formatter that formatted nothing must never read like one that found everything already correct, so
 // every file a run is handed comes back accounted for: already formatted, changed, not formatted with its
@@ -23,6 +25,7 @@ import (
 	"go/printer"
 	"go/scanner"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -299,7 +302,7 @@ func formatFile(file string, options Options) outcome {
 		changed.Output = bytes.Clone(formatted)
 	}
 	if options.Write {
-		writeError := WriteAtomically(options.Root, file, formatted)
+		writeError := WriteAtomically(options.Root, file, Rewrite{From: original, To: formatted})
 		var outside *write_root.OutsideRootError
 		if errors.As(writeError, &outside) {
 			return outcome{changed: changed, withheld: &WithheldFile{File: file, RealPath: outside.RealPath}}
@@ -409,7 +412,7 @@ func wrapFile(source Source, options Options) outcome {
 		return outcome{changed: &ChangedFile{File: source.File, WrappedLines: lines, Output: output,
 			FirstDifferingLine: firstDifferingLine(source.Contents, output)}}
 	}
-	writeError := WriteAtomically(options.Root, source.File, output)
+	writeError := WriteAtomically(options.Root, source.File, Rewrite{From: source.Contents, To: output})
 	var outside *write_root.OutsideRootError
 	if errors.As(writeError, &outside) {
 		return outcome{withheld: &WithheldFile{File: source.File, RealPath: outside.RealPath}}
@@ -487,15 +490,17 @@ func firstDifferingLine(original, formatted []byte) int {
 	return max(1, len(originalLines))
 }
 
-// WriteAtomically replaces file with contents through a temporary file beside it and a rename, so an interrupted
+// WriteAtomically puts rewrite's bytes in file through a temporary file beside it and a rename, so an interrupted
 // run leaves the old file or the new one, never half of either. The temporary file takes the file's permissions
 // before the rename makes it the file. A symbolic link is written through to its target, and stays a link, but only
-// to a target inside root: one outside it is refused with a *write_root.OutsideRootError, and nothing is written.
+// to a target inside root: one outside it is refused with a *write_root.OutsideRootError, and nothing is written. A
+// file that no longer holds the bytes rewrite was made from is refused with a *ChangedFileError, and keeps what it
+// holds.
 //
 // Nothing is synced to disk: the rename already guards against the run being stopped, and a sync per file
 // would cost every run to guard against the machine losing power mid-write.
-func WriteAtomically(root write_root.WriteRoot, file string, contents []byte) error {
-	staged, stageError := stage(root, file, contents)
+func WriteAtomically(root write_root.WriteRoot, file string, rewrite Rewrite) error {
+	staged, stageError := stage(root, file, rewrite)
 	if stageError != nil {
 		return stageError
 	}
@@ -523,18 +528,23 @@ func WritesRefused() bool {
 
 // stagedFile is a file's new contents written to a temporary file beside it, not yet renamed into place.
 type stagedFile struct {
-	// target is the file, through any symbolic link, and temporary the file beside it holding the new contents.
+	// file is the file as the run names it, target the same file through any symbolic link, and temporary the file
+	// beside target holding the new contents.
+	file      string
 	target    string
 	temporary string
+
+	// from is the bytes the new contents were made from, which target must still hold when temporary takes its place.
+	from []byte
 }
 
-// stage writes contents to a temporary file beside file, through any symbolic link, with the file's permissions,
+// stage writes rewrite's bytes to a temporary file beside file, through any symbolic link, with the file's permissions,
 // and removes it again when it cannot be filled. It is the one step every write of a project file passes through, so
 // it is where a file outside root is refused, once its link is resolved and before anything is created beside it, and
 // a file the run left out of what is its own (write_root.WriteRoot.Excluding). A
 // process that answers an editor's save (RefuseWrites) refuses first, before the root is asked, since a save writes
 // no file by design, inside the root or out.
-func stage(root write_root.WriteRoot, file string, contents []byte) (stagedFile, error) {
+func stage(root write_root.WriteRoot, file string, rewrite Rewrite) (stagedFile, error) {
 	if writesRefused.Load() {
 		return stagedFile{}, fmt.Errorf("%s was not written, since this process answers an editor's save, which "+
 			"writes no file", file)
@@ -562,16 +572,38 @@ func stage(root write_root.WriteRoot, file string, contents []byte) (stagedFile,
 		}
 		return stagedFile{}, fmt.Errorf("creating a temporary file beside %s: %w", target, createError)
 	}
-	if fillError := fillTemporary(temporary, contents, information.Mode().Perm()); fillError != nil {
+	if fillError := fillTemporary(temporary, rewrite.To, information.Mode().Perm()); fillError != nil {
 		// Ignored: the temporary file is ours and half written, and the error worth returning is the fill's.
 		_ = os.Remove(temporary.Name())
 		return stagedFile{}, fillError
 	}
-	return stagedFile{target: target, temporary: temporary.Name()}, nil
+	return stagedFile{file: file, target: target, temporary: temporary.Name(), from: rewrite.From}, nil
 }
 
-// putInPlace renames a staged file's temporary over its target, and removes the temporary when it cannot.
+// unchanged is nil while a staged file's target holds the bytes its new contents were made from, and otherwise the
+// *ChangedFileError naming it, or why it could not be read. A target removed since is one that changed: putting the new
+// contents there would bring back a file somebody deleted.
+func unchanged(staged stagedFile) error {
+	held, readError := os.ReadFile(staged.target)
+	if errors.Is(readError, fs.ErrNotExist) || readError == nil && !bytes.Equal(held, staged.from) {
+		return &ChangedFileError{File: staged.file}
+	}
+	if readError != nil {
+		return fmt.Errorf("reading %s before writing it: %w", staged.target, readError)
+	}
+	return nil
+}
+
+// putInPlace renames a staged file's temporary over its target, and removes the temporary when it cannot. It is the one
+// step that replaces a project file, so it is where a file that changed since its new contents were made is refused
+// (unchanged), read here, right before the rename, and never only when the write was staged. A save that lands between
+// that read and the rename is still lost, since no rename asks what it replaces.
 func putInPlace(staged stagedFile) error {
+	if changedError := unchanged(staged); changedError != nil {
+		// Ignored: the temporary file is ours, and the error worth returning is why its target was left alone.
+		_ = os.Remove(staged.temporary)
+		return changedError
+	}
 	if renameError := os.Rename(staged.temporary, staged.target); renameError != nil {
 		// Ignored: the temporary file is ours, and the error worth returning is the rename's.
 		_ = os.Remove(staged.temporary)
