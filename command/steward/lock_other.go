@@ -14,4 +14,9 @@ func tryLockFile(*os.File) (bool, error) {
 	return true, nil
 }
 
+// tryShareLockFile always finds the slot free where flock does not exist, as tryLockFile always takes it.
+func tryShareLockFile(*os.File) (bool, error) {
+	return true, nil
+}
+
 func unlockFile(*os.File) { /* tryLockFile took no lock here, so there is nothing to release. */ }

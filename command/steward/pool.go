@@ -510,6 +510,7 @@ func waitInLine(
 	lastHolders := ""
 	// The commit gates already said to have gone ahead of this run, by ticket, so each is said once.
 	passedBy := map[string]bool{}
+	turn := lineTurn{}
 	saidHold := false
 	for {
 		ahead, waiting := 0, 0
@@ -521,8 +522,9 @@ func waitInLine(
 			}
 			ahead, waiting = place.ahead, place.waiting
 		}
-		// Only the first in line, as many as there are slots, may take one, so no one later in line passes them. On a
-		// nearly full disk that is the very first alone, and only once every slot is free (pool_free_space.go).
+		// Only as many of the first in line as there are free slots may take one, counted after the place was read, so
+		// no one later in line passes them (line_turn.go). On a nearly full disk that is the very first alone, and only
+		// once every slot is free (pool_free_space.go).
 		hold, holdError := freeSpaceHold(directory, floor)
 		if holdError != nil {
 			return nil, holdError
@@ -531,12 +533,25 @@ func waitInLine(
 			fmt.Fprintf(streams.Errors, "steward: %s\n", hold)
 			saidHold = true
 		}
-		if hold == "" && ahead < slots || hold != "" && ahead == 0 && !anyHeld(directory, slots) {
+		mine, passing := hold != "" && ahead == 0 && !anyHeld(directory, slots), false
+		if hold == "" {
+			mine, passing = turn.mine(ahead, freeTokens(directory, slots), time.Now())
+		}
+		if mine {
+			front := ""
+			// Read while this run's own ticket stands behind it, so the first is the run it passes.
+			if line := waiters(directory); passing && len(line) > 0 {
+				front = line[0]
+			}
 			held, takeSlotError := takeSlot(directory, slots, what)
 			if takeSlotError != nil {
 				return nil, fmt.Errorf("taking a %s: %w", noun, takeSlotError)
 			}
 			if held != nil {
+				if passing {
+					fmt.Fprintf(streams.Errors, "steward: went ahead of the front of the line, which left a free %s "+
+						"untaken: %s\n", noun, front)
+				}
 				if ticket != nil {
 					ticket.leave()
 					ticket = nil
@@ -752,7 +767,10 @@ func status() int {
 }
 
 // heldBy says who holds a token, or nothing when it is free: its lock is what says so, not its holder file,
-// which a run killed outright leaves behind.
+// which a run killed outright leaves behind. It looks with a shared lock, so any number of runs look at once and none
+// takes another's look for a holder: a waiter that counted a free token as held, because the waiter beside it was
+// looking too, would start its patience with the front of the line again (lineTurn), and with several looking often
+// it might never run out (#d2qqhsh).
 func heldBy(directory string, token int) string {
 	lock, openError := os.OpenFile(lockPath(directory, token), os.O_RDWR, 0)
 	if openError != nil {
@@ -762,7 +780,7 @@ func heldBy(directory string, token int) string {
 	defer lock.Close()
 	// Ignored: a lock that can't be tested reads as held, the side on which no borrower takes it and status
 	// never calls it free.
-	if taken, _ := tryLockFile(lock); taken {
+	if free, _ := tryShareLockFile(lock); free {
 		unlockFile(lock)
 		return ""
 	}

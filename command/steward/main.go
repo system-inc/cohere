@@ -30,8 +30,8 @@
 // Every one of them but describe, explain, release, status, quiet, worktree, swift-toolchain and whole-tree
 // takes a token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores
 // (pool.go). A dozen members each running go on all sixteen cores held the machine at load 110 to 180, and made every
-// run slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with
-// the pool held (cache.go).
+// run slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap
+// (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test

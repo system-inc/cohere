@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +13,8 @@ import (
 // waitingRun is a steward run a test started to wait in line, with what it says going to a file of its own, so
 // the test can read that it waits while it still does, rather than sleep long enough to guess it does.
 type waitingRun struct {
-	output string
+	output  string
+	process *os.Process
 	// ended closes once the run has ended, and waitError holds how, written before the close.
 	ended     chan struct{}
 	waitError error
@@ -37,6 +39,7 @@ func startWaitingRun(test *testing.T, environment []string, path string, argumen
 	if startError != nil {
 		return nil, startError
 	}
+	run.process = command.Process
 	go func() {
 		run.waitError = command.Wait()
 		close(run.ended)
@@ -82,8 +85,18 @@ func (run *waitingRun) said(test *testing.T) string {
 	return string(readMaybeMissing(test, run.output))
 }
 
-// end waits for the run to end and returns how it ended.
+// end waits for the run to end and returns how it ended, or that it hadn't within waiterBound.
 func (run *waitingRun) end() error {
-	<-run.ended
-	return run.waitError
+	return run.endWithin(waiterBound)
+}
+
+// endWithin waits for the run to end and returns how it ended, or that it hadn't within bound, so a run that waits
+// forever fails its test in the test's own words rather than holding the whole package to go test's timeout.
+func (run *waitingRun) endWithin(bound time.Duration) error {
+	select {
+	case <-run.ended:
+		return run.waitError
+	case <-time.After(bound):
+		return fmt.Errorf("not at all: it still waited after %s", bound)
+	}
 }

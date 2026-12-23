@@ -63,6 +63,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
 				},
 				{
+					test:   "TestAFreedTokenGoesToTheFrontOfTheLine",
+					reason: "it starts goroutines itself (line_turn_test.go)",
+				},
+				{
 					test: "TestAListingAnswersItsReadersAtOnce",
 					reason: "its name or file says it runs code at once and it starts goroutines itself " +
 						"(tree_listing_concurrency_test.go)",
@@ -74,6 +78,10 @@ var raceGated = []raceEntry{
 				{
 					test:   "TestAQuietWindowOpenedDuringTheTrimHoldsToo",
 					reason: "it starts goroutines itself (cache_trim_test.go)",
+				},
+				{
+					test:   "TestARunStoppedAtTheFrontHoldsNoOneUp",
+					reason: "it starts goroutines itself (line_turn_test.go)",
 				},
 				{
 					test:   "TestASecondWholeModuleRunWaitsAndSaysForWhom",
