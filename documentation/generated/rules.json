@@ -9974,7 +9974,14 @@
             "origin": "own",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["fieldQuestion", "instructionPlain", "optionPlain", "refusedWord", "stateQuestion"],
+            "messageIds": [
+                "changeHandler",
+                "fieldQuestion",
+                "instructionPlain",
+                "optionPlain",
+                "refusedWord",
+                "stateQuestion"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

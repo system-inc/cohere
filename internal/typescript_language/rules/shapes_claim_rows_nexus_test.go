@@ -17,6 +17,22 @@ var nexusShapesClaimRows = []shapesClaimRow{
 				"export type OrderRow = OrderOptions;\n",
 		},
 	},
+	// A component's boolean property is state by its change handler, wherever the handler is declared.
+	{
+		rule: "nexus/consistency-require-boolean-name",
+		files: map[string]string{
+			"Handlers.ts": "export const shop = 'corner';\n// What a panel reports.\n" +
+				"export interface PanelHandlers {\n\tonOpenChange(open: boolean): void;\n}\n",
+			"Panel.tsx": "import type { PanelHandlers } from './Handlers';\n" +
+				"export interface PanelProperties extends PanelHandlers {\n\topen: boolean;\n}\n" +
+				"export function Panel(properties: PanelProperties) {\n\treturn properties.open;\n}\n",
+		},
+		judged: "Panel.tsx",
+		edited: map[string]string{
+			"Handlers.ts": "export const shop = 'corner';\n" +
+				"export interface PanelHandlers {\n\tonOpenChange(term: string): void;\n}\n",
+		},
+	},
 	// A const is a schema by the interface nexus declares, wherever the const's own type comes from.
 	{
 		rule: "nexus/consistency-require-schema-name",

@@ -17,6 +17,7 @@ import (
 // that says so, whose wording lives in `policy/messages/typescript/consistency-require-boolean-name.json`.
 var (
 	booleanStateQuestionText    = policy.MessageOf("nexus/consistency-require-boolean-name", "stateQuestion")
+	booleanChangeHandlerText    = policy.MessageOf("nexus/consistency-require-boolean-name", "changeHandler")
 	booleanFieldQuestionText    = policy.MessageOf("nexus/consistency-require-boolean-name", "fieldQuestion")
 	booleanOptionPlainText      = policy.MessageOf("nexus/consistency-require-boolean-name", "optionPlain")
 	booleanInstructionPlainText = policy.MessageOf("nexus/consistency-require-boolean-name", "instructionPlain")
@@ -29,7 +30,8 @@ type booleanKind int
 
 const (
 	// booleanState is a value read off something: a member of any type but an option bag, a key of an untyped
-	// literal. Its name is a question.
+	// literal. Its name is a question, though a component's own property may also be plain where nothing says it is
+	// state (booleanComponentReader).
 	booleanState booleanKind = iota + 1
 
 	// booleanOption is a setting a caller hands in: a member of an option bag, or a schema field marked
@@ -88,6 +90,8 @@ const (
 //
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
 //	valid:   interface CopyOptionsInterface { recursive: boolean }
+//	valid:   interface PanelProperties { showHeader?: boolean }   (what a component is told to do)
+//	invalid: interface PanelProperties { open: boolean; onOpenChange(open: boolean): void }
 //	valid:   function copy(source: string, options: { overwrite: boolean }): void
 //	valid:   function cloneNode(deep: boolean): void       (a lone parameter may be plain)
 //	valid:   function start(canStartAgain: boolean): void  (or a question)
@@ -104,20 +108,25 @@ const (
 //	invalid: const BillingFields = { isPaused: Schema.boolean().instruction() }
 //
 // What a name is judged by is where it is declared. A property, a private field, a getter, a member of a type, and a
-// key of an object literal nothing types are state, and open with is, has or can as a whole word, read by
-// the house's word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. A member of a
-// type whose own declared name ends in Options or Settings, before its role suffix, is an option, and so is a member of
-// a parameter's inline object type; either opens with none of is, has or can. The type's own declaration is read,
+// key of an object literal nothing types are state, and open with is, has or can as a whole word, read by the house's
+// word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. A member of a type whose
+// own declared name ends in Options or Settings, before its role suffix, is an option, and so is a member of a
+// parameter's inline object type; either opens with none of is, has or can. The type's own declaration is read,
 // climbing only through type syntax as rule.IsInExternalContractType climbs, so a type literal nested in a bag's member
-// is the bag's, and an alias naming a bag's type makes nothing a bag. A function component's properties are state,
-// whether its `...PropertiesInterface` or the inline type of the one parameter the React shelf calls its properties
-// (react.IsComponentPropertiesParameter), since Structure tells its own properties, `isLoading` and `isOpen`, from the
-// DOM's, `disabled` and `checked`, by the prefix. A lone parameter may be plain or a question. should, did and was are
-// refused in every position and anywhere in a name, as whole words: `shouldRun`, `isShouldRender` and `hasWasSent`
-// are, `isWasmReady` is not. A function or method is a predicate, named by its verb, and is not judged. A `const`
-// or `let` binding, local or at a module's top, and a renaming or array binding, is read as a lone parameter is: plain
-// or a question, never should, did or was. phi decided the questions for members, properties, private fields, getters
-// and keys (#986p9jm), and Kirk ruled the three words out everywhere.
+// is the bag's, and an alias naming a bag's type makes nothing a bag. A lone parameter may be plain or a question.
+// should, did and was are refused in every position and anywhere in a name, as whole words: `shouldRun`,
+// `isShouldRender` and `hasWasSent` are, `isWasmReady` is not. A function or method is a predicate, named by its verb,
+// and is not judged. A `const` or `let` binding, local or at a module's top, and a renaming or array binding, is read
+// as a lone parameter is: plain or a question, never should, did or was. phi decided the questions for members,
+// properties, private fields, getters and keys (#986p9jm), and Kirk ruled the three words out everywhere.
+//
+// A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
+// `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,
+// `open` with `onOpenChange`, is a state the component reports changes of, so it asks. Any other boolean property of a
+// component may be plain or a question, as a lone parameter may, and only should, did and was are refused
+// (boolean_component_reader.go). So a state with no handler that is named plainly, `loading`, passes, and people hold
+// those by reading. A component's inline properties are no option bag either (react.IsComponentPropertiesParameter), so
+// `isLoading` there is right.
 //
 // A schema field stores or serves an instruction as well as state, and its type can't say which, so Nexus's
 // `Schema.boolean().instruction()` marks the field that says what to do, a subscription's `rebillNow`, and the marked
@@ -168,6 +177,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
 		instructions := newBooleanInstructionReader(ruleContext.Program, ruleContext.TypeChecker)
 		isComponentFile := react.IsComponentFileName(ruleContext.SourceFile.FileName().AsString())
+		components := newBooleanComponentReader(ruleContext, isComponentFile)
 		judge := func(node *ast.Node) {
 			// Cheapest first: where the name is declared, then whether its words fit that kind. Nearly every name
 			// stops at one of the two.
@@ -207,6 +217,16 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			text := finding.text
+			handler := ""
+			if text.Id == booleanStateQuestionText.Id {
+				isComponentProperty, changeHandler := components.propertyOf(node, name)
+				if isComponentProperty && changeHandler == "" {
+					return
+				}
+				if changeHandler != "" {
+					text, handler = booleanChangeHandlerText, changeHandler
+				}
+			}
 			switch {
 			case text.Id == booleanOptionPlainText.Id && declaration.isInstruction:
 				text = booleanInstructionPlainText
@@ -220,6 +240,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			case booleanOptionPlainText.Id:
 				values["word"] = finding.word
 				values["owner"] = declaration.owner
+			case booleanChangeHandlerText.Id:
+				values["handler"] = handler
 			case booleanInstructionPlainText.Id, booleanRefusedWordText.Id:
 				values["word"] = finding.word
 			}
