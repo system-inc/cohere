@@ -14,7 +14,7 @@ source /opt/loom-proof/environment.sh && {
 # base's run after the edit less a run of its types alone after the same edit, and the bar is what that share adds.
 gap() { echo "GAP: $1"; exit 3; }
 size=__SIZE__ seed=__SEED__ rounds=__ROUNDS__ mustCount=__MUST_COUNT__ lintShare=__LINT_SHARE__
-extras="__EXTRAS__"
+extras="__EXTRAS__" edits="__EDITS__"
 [ "$rounds" -ge 2 ] || gap "one round shows no spread"
 perf stat -x, -e instructions:u true 2>&1 | grep -qE '^[1-9][0-9]*,' && counts=instructions || counts=seconds
 [ $counts = instructions ] || [ "$mustCount" != 1 ] || gap "this box can't count instructions, and this ask is for a box that can"
@@ -40,6 +40,12 @@ __GENERATOR__
 GENERATOR
 go run ./internal/testing/generated_project/tools/write --folder "$work/written" --size $size --seed $seed $extras ||
 	gap "no project was written"
+# Where only some edits are asked for, by name, the rest are left out. Each edit's two sides have a cold run of their own.
+if [ -n "$edits" ]; then
+	grep -E "^(${edits// /|}) " "$work/written/edits.txt" >"$work/asked"
+	[ "$(wc -l <"$work/asked")" = "$(echo $edits | wc -w)" ] || gap "one of the edits asked for isn't there: $edits"
+	cp "$work/asked" "$work/written/edits.txt"
+fi
 # A head without the copy rule has none of its findings.
 grep -q '"adamic/no-prototype-member-copy"' internal/rule_names/rule_names.generated.go && hasCopyRule=1 || hasCopyRule=0
 # The head's own build says on standard error how many files the rule's index read, by a line added here to the function

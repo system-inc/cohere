@@ -94,6 +94,9 @@ type module struct {
 	// walked is whether it declares a generic shape whose methods return it wrapped, with what else makes the rules'
 	// flow walk go far (Extras.Walked).
 	walked bool
+	// patterns is whether it declares a component that takes its props, and what its hooks give, apart by patterns
+	// (Extras.Patterns).
+	patterns bool
 }
 
 // walkedCodes is how many literals the narrower of a walked module's two unions holds, and the wider one half as many
@@ -115,7 +118,7 @@ func (one *module) gauge() string {
 
 // path is the module's file, a .tsx when it holds a component.
 func (one *module) path() string {
-	if one.component {
+	if one.component || one.patterns {
 		return one.importPath() + ".tsx"
 	}
 	return one.importPath() + ".ts"
@@ -165,6 +168,14 @@ func (one *module) text(parts map[string]string) string {
 			names.add(shown.importPath(), shown.name())
 		}
 		write("page", "SHOWN", shown.name())
+	}
+	if one.patterns {
+		// A file's one component is named for the file, so a module that has one already gives this another name.
+		panel := one.name()
+		if one.component {
+			panel += "Panel"
+		}
+		write("patterns", "PANEL", panel)
 	}
 	if one.recursive {
 		write("recursive")

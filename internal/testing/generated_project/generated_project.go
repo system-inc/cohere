@@ -95,6 +95,10 @@ type Extras struct {
 	// unions of literals, and a table of literals seen as a wider one. Its methods are written as methods, which the
 	// walk goes into both ways, so a project with them has findings of @typescript-eslint/method-signature-style.
 	Walked bool
+	// Patterns has every module declare a component as ordinary code writes one: its props taken apart in its
+	// parameter with a rest it spreads, what two hooks and a helper return taken apart by `const` patterns, and a few
+	// members read by a written key. Every module is a .tsx then.
+	Patterns bool
 }
 
 // modulesPerRecursive is how many modules there are to each one Extras.Recursive adds to.
@@ -118,6 +122,7 @@ func Generate(size int, seed uint64, extras Extras) (Project, error) {
 	for _, module := range planModules(modules, seed) {
 		module.recursive = extras.Walked || extras.Recursive && module.number%modulesPerRecursive == 0
 		module.walked = extras.Walked
+		module.patterns = extras.Patterns
 		files = append(files, File{Path: module.path(), Text: module.text(parts)})
 	}
 	slices.SortFunc(files, func(one File, other File) int { return cmp.Compare(one.Path, other.Path) })

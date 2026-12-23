@@ -202,6 +202,67 @@ export const heldNAME: NAMEHolderInterface<NAMEWiderRingInterface> = widenNAMEHo
         },
     },
 });
+-- patterns --
+export interface NAMEPanelProperties {
+    readonly title: string;
+    readonly tone: 'Calm' | 'Loud';
+    readonly width?: number;
+    readonly place: NAMEInterface['place'];
+    readonly nested: { readonly across: number; readonly depth: number };
+    readonly onOpen?: () => void;
+    readonly onClose?: () => void;
+}
+
+export interface NAMEPanelStateInterface {
+    readonly isOpen: boolean;
+    readonly count: number;
+    readonly record: NAMEInterface | undefined;
+    readonly open: () => void;
+}
+
+const glyphsNAME = { 'arrow-left': '<', 'arrow-right': '>', dot: '.' };
+
+export function useNAMEState(start: number): NAMEPanelStateInterface {
+    return { isOpen: start > 0, count: start + NUMBER, record: undefined, open: () => undefined };
+}
+
+export function useNAMEMeasure(count: number, refresh: () => void) {
+    return { height: count * 2, ratio: count / 3, isTall: count > 10, refresh };
+}
+
+export function titledNAME(title: string, tone: NAMEPanelProperties['tone']) {
+    return {
+        label: `${title} ${glyphsNAME['arrow-left']}`,
+        hint: tone === 'Calm' ? title : glyphsNAME['arrow-right'],
+    };
+}
+
+export function acrossNAME(properties: NAMEPanelProperties): number {
+    const { across } = properties.nested;
+    const { row, column } = properties.place;
+    return across + row + column;
+}
+
+export function PANEL({ title, tone, width = 4, place, nested, ...rest }: NAMEPanelProperties) {
+    const { isOpen, count, open } = useNAMEState(width);
+    const { height, ratio } = useNAMEMeasure(count, open);
+    const { label, hint } = titledNAME(title, tone);
+    const { depth } = nested;
+    return (
+        <section title={isOpen ? label : hint}>
+            <div {...rest} title={`${label} ${height + ratio + depth + place.row}`} />
+        </section>
+    );
+}
+
+export const panelNAME = (
+    <PANEL
+        title="panel"
+        tone="Calm"
+        place={{ row: 1, column: 2, region: 'North' }}
+        nested={{ across: 3, depth: NUMBER }}
+    />
+);
 -- walked --
 export type NAMECodeType = CODES;
 

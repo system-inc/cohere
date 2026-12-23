@@ -1,7 +1,7 @@
 // Command write writes a generated project (internal/testing/generated_project) for a measurement or a cache's proof to
 // run cohere over.
 //
-//	write --folder <new folder> --size <files> --seed <number> [--recursive] [--walked]
+//	write --folder <new folder> --size <files> --seed <number> [--recursive] [--walked] [--patterns]
 //
 // It writes the project below `project`, each edit's files alone below `edits/<name>`, so an edit is made by copying
 // them over the project, and edits.txt: a line for each edit, its name, how many findings of the copy rule the project
@@ -32,10 +32,11 @@ func run(arguments []string, output io.Writer, errorOutput io.Writer) int {
 	seed := flags.Uint64("seed", 1, "what the project is made from")
 	recursive := flags.Bool("recursive", false, "add literals of types that hold themselves, handed to wider ones")
 	walked := flags.Bool("walked", false, "have every file hold what makes the rules' flow walk go far")
+	patterns := flags.Bool("patterns", false, "have every file declare a component that takes values apart by patterns")
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return 2
 	}
-	extras := generated_project.Extras{Recursive: *recursive, Walked: *walked}
+	extras := generated_project.Extras{Recursive: *recursive, Walked: *walked, Patterns: *patterns}
 	if writeError := writeProject(*folder, *size, *seed, extras); writeError != nil {
 		// Ignored: the exit code says the same, and a stderr that can't be written has nowhere else to go.
 		_, _ = fmt.Fprintf(errorOutput, "write: %v\n", writeError)
