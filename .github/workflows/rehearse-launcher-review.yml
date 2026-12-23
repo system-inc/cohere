@@ -1,0 +1,71 @@
+# A rehearsal that attacks the npm launcher's early return, on a branch alone and never merged (#r246brh). Read-only,
+# no secret, and it publishes nothing.
+name: rehearse-launcher-review
+
+on:
+    push:
+        branches: [rehearse/launcher-review-r246brh]
+
+permissions:
+    contents: read
+
+jobs:
+    stage:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+            - run: bash .github/scripts/check-out-compiler.sh
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: 1.27.5
+                  cache: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - name: Stage the packages
+              run: |
+                  for only in linux/amd64 windows/amd64; do
+                      go run ./command/steward release --stage build --only "$only" --version 0.2.9999 --output dist
+                  done
+                  mkdir -p served/dispatcher
+                  npm pack --silent --pack-destination served/dispatcher @system-inc/cohere@latest
+                  tar -xzf served/dispatcher/*.tgz -C served/dispatcher
+                  mv served/dispatcher/package dist/cohere
+                  # This commit's launcher, manifest and checksums, over npm's configuration types.
+                  go run ./internal/release/tools/build_dispatcher_package dist
+                  grep -c runUntilVerdict dist/cohere/bin/cohere
+                  ls -l dist/*/bin
+                  tar -cf packages.tar dist
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: packages
+                  path: packages.tar
+                  retention-days: 3
+
+    attack:
+        needs: stage
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: ubuntu-latest, node: 24 }
+                    - { runner: ubuntu-latest, node: 18 }
+                    - { runner: windows-latest, node: 24 }
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.node }}
+            - uses: actions/download-artifact@v4
+              with:
+                  name: packages
+            - shell: bash
+              run: |
+                  tar -xf packages.tar
+                  bash .github/scripts/launcher-review.sh
