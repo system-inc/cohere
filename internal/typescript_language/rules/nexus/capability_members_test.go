@@ -364,7 +364,8 @@ func TestACapabilityRuleWithOneMemberMissingLosesOnlyThatFix(test *testing.T) {
 				}
 				before := whole.Diagnostics[index]
 				if finding.Message.Description != before.Message.Description ||
-					len(finding.Fixes) != len(before.Fixes) {
+					len(finding.Fixes) != len(before.Fixes) ||
+					len(finding.Suggestions) != len(before.Suggestions) {
 					test.Errorf("finding %d changed for a member it doesn't name:\n%+v\nwas:\n%+v", index, finding,
 						before)
 				}

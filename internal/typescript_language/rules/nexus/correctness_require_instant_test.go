@@ -376,11 +376,7 @@ func TestCorrectnessRequireInstantReportsWithNoFix(test *testing.T) {
 			files := instantFiles(instantSubject, unfixedCase.source, unfixedCase.others)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] == 0 {
 				test.Fatalf("want the note %q, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -549,11 +545,7 @@ func TestCorrectnessRequireInstantJudgesWhateverInstantsMembersAreNamed(test *te
 	})
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, "instant", "instant", "instant", "instant", "wallClock")
-	for index, diagnostic := range result.Diagnostics {
-		if len(diagnostic.Fixes) != 0 {
-			test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-		}
-	}
+	expectNoRewrite(test, result.Diagnostics)
 	for _, note := range []string{
 		"no fix: Instant has no fromRfc3339DateTime",
 		"no fix: Instant has no fromMillisecondsSinceUnixEpoch",
@@ -628,9 +620,7 @@ func TestCorrectnessRequireInstantCallsTheInstantAFileImports(test *testing.T) {
 	files[instantCapabilityFile] = withoutMember(instantFunctionsFixture, "fromMillisecondsSinceUnixEpoch")
 	result = rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, "instant")
-	if len(result.Diagnostics[0].Fixes) != 0 {
-		test.Fatalf("the fix calls a member the imported Instant lacks: %+v", result.Diagnostics[0].Fixes)
-	}
+	expectNoRewrite(test, result.Diagnostics)
 }
 
 // TestCorrectnessRequireInstantWritesNoCallTheClassLacks: a class without a member a fix writes keeps the finding and
@@ -647,11 +637,7 @@ func TestCorrectnessRequireInstantWritesNoCallTheClassLacks(test *testing.T) {
 			files[name] = withoutMember(instantClassFixture, "fromRfc3339DateTime")
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 			rule_testing.ExpectFindings(test, result, "instant", "instant")
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Errorf("finding %d writes a call the class lacks: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 		}
 	}
 	own := map[string]string{"tsconfig.json": instantTsconfig, "source/world/Instant.ts": instantClassFixture,

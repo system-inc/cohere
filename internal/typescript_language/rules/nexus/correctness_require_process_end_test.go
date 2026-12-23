@@ -115,9 +115,7 @@ func TestCorrectnessRequireProcessEndReportsEachExit(test *testing.T) {
 			files := processEndFiles(reportedCase.subject, reportedCase.source)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireProcessEnd, files, reportedCase.subject)
 			rule_testing.ExpectFindings(test, result, "exit")
-			if len(result.Diagnostics[0].Fixes) != 0 {
-				test.Fatalf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
-			}
+			expectNoRewrite(test, result.Diagnostics)
 		})
 	}
 }
