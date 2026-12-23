@@ -21,7 +21,7 @@ var fieldWalks = []string{"Field", "NumFields", "Fields", "FlattenFields", "Look
 // lookedUpByName is why a rule that looks a member up by name on an expression's type depends on nothing past what is
 // recorded.
 const lookedUpByName = "looks a member up by name on the type of an expression, which is read for what it declares, " +
-	"every method and exported field it promotes among it"
+	"every method and exported field it promotes and what could hide one among it"
 
 // predicateWalkers are the packages whose functions walk a type's fields for a rule: this one and its locks and verbs,
 // by the names a rule imports them under, and staticcheck's fake reflection, which reads a type the way
@@ -167,7 +167,8 @@ var fieldWalkers = []fieldWalker{
 	{
 		file: "vet/tests/analyzer.go",
 		why: "looks a member up by name on what the package itself declares, whose type an expression of the " +
-			"package wrote, read for what it declares, every method and exported field it promotes among it",
+			"package wrote, read for what it declares, every method and exported field it promotes and what could " +
+			"hide one among it, or on what a recorded lookup finds, whose answer is read whole",
 	},
 	{
 		file: "consistency_no_screaming_snake_case/analyzer.go",
@@ -185,7 +186,7 @@ var fieldWalkers = []fieldWalker{
 	{
 		file: "vet/printf/wrapper_search.go",
 		why: "finds the method by which a value satisfies an interface of the package's own, and the value's type " +
-			"is an expression's, read for what it declares",
+			"is an expression's or what a range hands a variable, each read for what it declares",
 	},
 	{
 		file: "declared_ownership/foreign_interfaces.go",

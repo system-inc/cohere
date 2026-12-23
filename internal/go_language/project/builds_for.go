@@ -41,7 +41,8 @@ const searchBudget = 1 << 20
 // compiles get builds of their own, one tag component at a time (tagComponents: the tags one package's files name
 // share a build, and no other component's ride with them), on the host's platform, or on a platform where a file of
 // the component names that platform and the tag together. No build sets tags that compile a program of its own,
-// which would put it beside its directory's package (breaks).
+// which would put it beside its directory's package (breaks). A file that gives its directory's package another name on
+// a platform that compiles none of the others is that package there, and its platform is built (namesPackageAlone).
 //
 // Each file's bytes are what reader hands it, asked in census order, and it has no other way to them, so cohere-go
 // hands it the bytes it read once for the whole run and no file is opened twice (#ghb3rcn). A file reader cannot give
@@ -57,8 +58,10 @@ func BuildsFor(
 	var unbuilt []Unbuilt
 	// named are the `GOOS` values the project's files name as ones they are built for (targetPorts).
 	var named []string
-	// compiledPackages are the packages the host's build compiles in each directory, by name as packageOf reads it.
+	// compiledPackages are the packages the host's build compiles in each directory, by name as packageOf reads it, and
+	// compiledBeside the Go files it compiles there.
 	compiledPackages := map[string]map[string]bool{}
+	compiledBeside := map[string][]source{}
 	goFilesBeside := census.GoFilesBeside()
 	for _, file := range census.Ours {
 		read, readError := readSource(file, reader)
@@ -85,8 +88,10 @@ func BuildsFor(
 				compiledPackages[directory] = map[string]bool{}
 			}
 			compiledPackages[directory][name] = true
+			compiledBeside[directory] = append(compiledBeside[directory], read)
 		}
 	}
+	targets := targetPorts(host, ports, sortedSet(named), extraTargets)
 	unix := unixOperatingSystems(ports)
 	// A file whose package is not the one its directory compiles is a program of its own, run by itself, such as a
 	// `package main` oracle beside a package's tests behind a tag of its own (adamic's lintoracle, #rkw4xcn): no build
@@ -97,7 +102,15 @@ func BuildsFor(
 		name, directoryPackages := packageOf(read), compiledPackages[filepath.Dir(read.file)]
 		// A file behind `ignore` is no build's at all, which its own reason says better (unbuiltReason).
 		ignored := readingOf(read, nil).ignore
-		if name != "" && len(directoryPackages) > 0 && !directoryPackages[name] && !ignored {
+		isProgram := name != "" && len(directoryPackages) > 0 && !directoryPackages[name] && !ignored
+		if isProgram {
+			alone, aloneError := namesPackageAlone(read, compiledBeside[filepath.Dir(read.file)], host, targets)
+			if aloneError != nil {
+				return nil, nil, aloneError
+			}
+			isProgram = !alone
+		}
+		if isProgram {
 			besides := strings.Join(sortedKeys(directoryPackages), " and ")
 			reason := "a program of its own, package " + name + " beside package " + besides + ", so no build of " +
 				"its directory's package compiles it"
@@ -111,7 +124,6 @@ func BuildsFor(
 		uncompiled = append(uncompiled, read)
 	}
 	builds := []Build{host}
-	targets := targetPorts(host, ports, sortedSet(named), extraTargets)
 	platforms := platformsFor(host, targets, dimensionsOf(uncompiled, ports).Cgo)
 	// Each target the settings list is built, whether or not a file is its alone, so the code every platform shares
 	// is type-checked for it too (#14vweg1, Kirk's ruling, Nov 10). The targets the files name stay as needed.
@@ -212,6 +224,32 @@ func BuildsFor(
 	}
 	slices.SortFunc(unbuilt, func(left Unbuilt, right Unbuilt) int { return strings.Compare(left.File, right.File) })
 	return builds, unbuilt, nil
+}
+
+// namesPackageAlone reports whether one of targets, under the host's tags, compiles read and none of beside, the files
+// of its directory the host's build compiles: read is the directory's package there, whatever name it gives it, and
+// not a program beside it.
+func namesPackageAlone(read source, beside []source, host Build, targets []Port) (bool, error) {
+	for _, platform := range platformsFor(host, targets, false) {
+		platform.Tags = slices.Clone(host.Tags)
+		compiled, compileError := compiles(platform, read)
+		if compileError != nil {
+			return false, compileError
+		}
+		if compiled && !compilesAnySource(platform, beside) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// compilesAnySource reports whether target compiles any of files, each one the host's build compiles.
+func compilesAnySource(target Build, files []source) bool {
+	return slices.ContainsFunc(files, func(read source) bool {
+		// Ignored: the host's build read the same constraint lines, so none is one go can't read.
+		compiled, _ := compiles(target, read)
+		return compiled
+	})
 }
 
 // readEach is each of files' bytes through reader, by path, less any it cannot give.

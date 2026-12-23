@@ -696,19 +696,72 @@ func (walk *useWalk) placeValues(values []ast.Expr, count int, destinationAt fun
 	}
 }
 
-// placeRange places a range's operand, read through its underlying type, and records its key and value variables,
-// each a copy of what it ranges over.
+// placeRange places a range's operand, read through its underlying type, and records what it hands each of its key and
+// value variables, moved to the variable's type. What it hands is no expression's type: ranged over a named slice of
+// another package, the element is named there alone, and assigned to a variable the statement does not declare it may
+// not even go there.
 func (walk *useWalk) placeRange(statement *ast.RangeStmt) {
 	walk.set(statement.X, roleUnderlying)
-	for _, variable := range []ast.Expr{statement.Key, statement.Value} {
-		if variable == nil {
+	key, value := walk.ranged(walk.typeInformation.TypeOf(statement.X))
+	for _, handed := range []struct {
+		variable ast.Expr
+		typed    types.Type
+	}{{statement.Key, key}, {statement.Value, value}} {
+		if handed.variable == nil {
 			continue
 		}
-		walk.set(variable, roleExempt)
-		if copied := walk.typeInformation.TypeOf(variable); copied != nil {
-			walk.byValue(copied)
+		walk.set(handed.variable, roleExempt)
+		// A blank variable has no type, and takes nothing.
+		destination := walk.typeInformation.TypeOf(handed.variable)
+		switch {
+		case destination == nil:
+		case handed.typed == nil:
+			walk.byValue(destination)
+		default:
+			walk.reaches(handed.typed)
+			walk.movedTo(handed.typed, destination)
 		}
 	}
+}
+
+// ranged are the types of the key and the value a range over a value of type operand hands its variables, each nil for
+// one it does not hand, for an index, an int in every build, and for an operand whose type is a type parameter, whose
+// constraint is read whole. A function's are its yield's parameters, whose own type, when it has a name, is read for
+// what it declares: nothing else of the statement names it.
+func (walk *useWalk) ranged(operand types.Type) (types.Type, types.Type) {
+	switch over := underlyingOf(operand).(type) {
+	case *types.Basic:
+		if over.Info()&types.IsInteger != 0 {
+			return operand, nil
+		}
+	case *types.Slice:
+		return nil, over.Elem()
+	case *types.Array:
+		return nil, over.Elem()
+	case *types.Pointer:
+		if array, isArray := over.Elem().Underlying().(*types.Array); isArray {
+			return nil, array.Elem()
+		}
+	case *types.Map:
+		return over.Key(), over.Elem()
+	case *types.Chan:
+		return over.Elem(), nil
+	case *types.Signature:
+		if over.Params().Len() != 1 {
+			return nil, nil
+		}
+		walk.reaches(over.Params().At(0).Type())
+		yield, isYield := over.Params().At(0).Type().Underlying().(*types.Signature)
+		if !isYield {
+			return nil, nil
+		}
+		var handed [2]types.Type
+		for index := range min(yield.Params().Len(), len(handed)) {
+			handed[index] = yield.Params().At(index).Type()
+		}
+		return handed[0], handed[1]
+	}
+	return nil, nil
 }
 
 // placeSwitch places a switch's tag and its cases' values, each compared with the other, or, for a switch with no
@@ -759,7 +812,13 @@ func (walk *useWalk) apply(expression ast.Expr) {
 		walk.typeExpression(typeAndValue.Type, context)
 		return
 	}
-	if typeAndValue.IsVoid() || typeAndValue.IsBuiltin() || typeAndValue.IsNil() {
+	if typeAndValue.IsNil() {
+		// A nil has no type of its own, so where it goes is all it reads: a build that declares that as a struct
+		// refuses the package.
+		walk.reaches(context.destination)
+		return
+	}
+	if typeAndValue.IsVoid() || typeAndValue.IsBuiltin() {
 		return
 	}
 	walk.value(typeAndValue.Type, context)
@@ -877,7 +936,8 @@ func (walk *useWalk) compared(compared types.Type, other types.Type) {
 // names it, which is a use of its name, or meets it in the line of something it uses, which says what the alias stands
 // for. A named type that is no pointer ends the way: another package's lines are its declaration, with what it
 // promotes, and the package's own is declared by expressions of its own, each walked in turn. What such a type names
-// in its own lines is read only where a role reads it whole, or where a value goes to it (movedTo).
+// in its own lines is read only where a role reads it whole, where a value or a nil goes to it (movedTo, apply), or
+// where a range hands it to a variable (placeRange).
 func (walk *useWalk) reaches(typed types.Type) {
 	switch typed.(type) {
 	case nil, *types.Basic, *types.TypeParam:
@@ -1108,8 +1168,12 @@ func (walk *useWalk) instance(identifier *ast.Ident, instance types.Instance) {
 	case *types.Func:
 		parameters = generic.Origin().Signature().TypeParams()
 	case *types.TypeName:
-		if named, isNamed := types.Unalias(generic.Type()).(*types.Named); isNamed {
-			parameters = named.TypeParams()
+		// A generic alias has type parameters of its own, whatever it stands for.
+		switch declared := generic.Type().(type) {
+		case *types.Alias:
+			parameters = declared.TypeParams()
+		case *types.Named:
+			parameters = declared.TypeParams()
 		}
 	}
 	if parameters == nil {

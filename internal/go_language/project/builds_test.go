@@ -350,6 +350,26 @@ func TestBuildsForNeverFoldsAProgramOfItsOwnIntoItsDirectorysPackage(test *testi
 	requireEachCompiledOnce(test, census, builds, unbuilt)
 }
 
+// A file that gives its directory's package another name on a platform that compiles none of the others is the package
+// there, so that platform is built and says what no longer compiles (#bsr23vm): platform is desktop on windows. A
+// program for windows beside a package every platform compiles is still a program of its own.
+func TestBuildsForBuildsAPackageAPlatformGivesAnotherName(test *testing.T) {
+	test.Parallel()
+	census := censusOf(test, map[string]string{
+		"platform/platform_other.go":   "//go:build !windows\n\npackage platform\n",
+		"platform/platform_windows.go": "package desktop\n",
+		"tool/tool.go":                 "package tool\n",
+		"tool/main_windows.go":         "package main\n",
+	})
+	builds, unbuilt := buildsFor(test, census, testHost, testPorts)
+	if got := labels(builds); !slices.Equal(got, []string{"darwin/arm64 cgo", "windows/arm64"}) {
+		test.Errorf("the builds are %v, want the host's and windows'", got)
+	}
+	if len(unbuilt) != 1 || filepath.Base(unbuilt[0].File) != "main_windows.go" {
+		test.Errorf("unbuilt %+v, want main_windows.go alone, a program beside tool", unbuilt)
+	}
+}
+
 // adamic's oracles as its census holds them (#h7m6zyp): lintoracle is named by `package main` oracles, one beside a
 // package's tests, the rest alone in their directories, where they are the directory's package. Setting lintoracle
 // for the lone ones compiles the one beside the tests too, so the tag a program of its own names is never set: the
