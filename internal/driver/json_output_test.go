@@ -100,6 +100,7 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*schema.Defs["finding"].Properties["suggestions"].Items.Properties["edits"].Items,
 			contract.Edit{},
 		},
+		"folderFinding": {schema.Defs["folderFinding"], folderFindingRecord{}},
 		"changedFile":   {schema.Defs["changedFile"], changedFileJson{}},
 		"programBuild":  {schema.Defs["programBuild"], programBuildJson{}},
 		"summary":       {summary, summaryJson{}},
