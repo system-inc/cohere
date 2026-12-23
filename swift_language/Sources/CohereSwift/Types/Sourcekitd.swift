@@ -148,6 +148,18 @@ import Synchronization
     /* Held for one whole question, open to close, so two callers never interleave requests. */
     private let asking = Mutex(())
     /*
+     The queue every request is sent from, above the priority Swift's shared threads work at, so an answer comes even
+     when every one of those threads is blocked (#zrjz4na). sourcekitd starts a request's work on a system thread, at its
+     asker's priority, and once every shared thread is taken the system starts no more for work at their priority or
+     below it. A request sent at the default priority then never starts, so it never ends, and neither does whoever waits
+     on it, the blocked threads among them.
+
+     Measured 2026-12-23 on Swift 6.4.4 with 16 cores: 15 threads blocked, every request was answered; all 16, none sent
+     at the default priority was in 6s, and 20 of 20 sent from a queue at this one were, in about 20ms each. It holds for
+     shared threads working at `.medium`, the priority a run and its tests have, and not for ones at `.high`.
+     */
+    private let questions = DispatchQueue(label: "cohere-swift.sourcekitd", qos: .userInitiated)
+    /*
      How many times each file was type-checked here, by the path it was asked under: once for every opened
      document, however many requests read its AST, and once for every `indexsource`, which builds its own. The seam
      the tests count a run's questions through.
@@ -394,7 +406,7 @@ import Synchronization
         defer { unsafe requestRelease(request) }
         unsafe dictionarySetUid(request, uid("key.request"), uid(kind))
         fill(unsafe Request(object: request))
-        guard let response = unsafe sendSynchronously(request) else {
+        guard let response = unsafe answer(to: request) else {
             throw Failure(description: "sourcekitd returned no response to \(kind)")
         }
         defer { unsafe responseDispose(response) }
@@ -407,6 +419,21 @@ import Synchronization
         }
         defer { unsafe free(json) }
         return try JSONDecoder().decode(Response.self, from: unsafe Data(String(cString: json).utf8))
+    }
+
+    /* sourcekitd's answer to `request`, asked from `questions` and waited for here. */
+    private func answer(to request: CohereSourcekitdObject) -> CohereSourcekitdResponse? {
+        /* Safe across the queue: the block below alone reads it, and this waits for that block before it returns. */
+        nonisolated(unsafe) let question = unsafe request
+        /* Safe across the queue: written once by the block below, and read here only after that block has signaled. */
+        nonisolated(unsafe) var response: CohereSourcekitdResponse?
+        let answered = DispatchSemaphore(value: 0)
+        questions.async(qos: .userInitiated, flags: .enforceQoS) { [self] in
+            unsafe response = sendSynchronously(question)
+            answered.signal()
+        }
+        answered.wait()
+        return unsafe response
     }
 
     /* `SOURCEKITD_ARRAY_APPEND`, `(size_t)-1`: `size_t` arrives in Swift as `Int`, so its all-ones bit pattern is -1. */

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import CohereSwift
@@ -48,6 +49,77 @@ struct SourcekitdTests {
         let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
         defer { TemporaryFolder.remove(module.directory) }
         #expect(try Self.session().diagnostics(file: module.use, arguments: module.arguments).isEmpty)
+    }
+
+    /*
+     Tasks that block every thread Swift shares among tasks, as many as the machine has cores, until they are let go,
+     and one more that only says it ran. While that one has not, no shared thread is free: these tasks hold each one, or
+     another test does and these are ahead of it in line. So the pool is known to be full whoever filled it.
+     */
+    final class BlockedThreads: Sendable {
+        private let count = ProcessInfo.processInfo.activeProcessorCount
+        private let arrived = DispatchSemaphore(value: 0)
+        private let gate = DispatchSemaphore(value: 0)
+        private let oneMoreRan = Mutex(false)
+
+        /* False once a task that came after the blocking ones found a thread. */
+        var allBlocked: Bool { oneMoreRan.withLock { !$0 } }
+
+        /* Starts the tasks, and waits at most two seconds for each to take a thread: the ones that don't are in line. */
+        func block() {
+            for _ in 0..<count {
+                Task.detached(priority: .medium) { [self] in holdThread() }
+            }
+            Task.detached(priority: .medium) { [self] in oneMoreRan.withLock { $0 = true } }
+            let deadline = DispatchTime.now() + .seconds(2)
+            for _ in 0..<count where arrived.wait(timeout: deadline) == .timedOut {
+                return
+            }
+        }
+
+        private func holdThread() {
+            arrived.signal()
+            gate.wait()
+        }
+
+        func release() {
+            for _ in 0..<count {
+                gate.signal()
+            }
+        }
+    }
+
+    /*
+     The session answers while every shared thread is blocked. Asked at the default priority it never did, and the tests
+     waiting on it never ended: the suite stopped on a 12-core Mac and on a 4-core one (#zrjz4na). The steps run on
+     threads of their own, since the shared ones are what is blocked, and the wait is bounded, so without its queue the
+     session fails this test and stops no other. Red under: `answer(to:)` sending the request itself.
+     */
+    @Test func anAnswerComesWhileEverySharedThreadIsBlocked() async throws {
+        let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
+        defer { TemporaryFolder.remove(module.directory) }
+        let session = try Self.session()
+        try await withTaskExecutorPreference(CheckProofTests.OwnThreadExecutor()) {
+            try Self.expectAnAnswer(from: session, of: module.use, arguments: module.arguments)
+        }
+    }
+
+    private static func expectAnAnswer(from session: Sourcekitd, of file: String, arguments: [String]) throws {
+        let threads = BlockedThreads()
+        threads.block()
+        let ended = DispatchSemaphore(value: 0)
+        let answer = BackgroundWork(label: "cohere-swift.tests.blocked-threads") {
+            defer { ended.signal() }
+            return try session.diagnostics(file: file, arguments: arguments)
+        }
+        let answeredInTime = ended.wait(timeout: .now() + .seconds(30)) == .success
+        let allBlocked = threads.allBlocked
+        /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
+        threads.release()
+        #expect(allBlocked, "a shared thread was free before the answer came, so this showed nothing")
+        /* Required, since reading the answer waits for it with no limit. */
+        try #require(answeredInTime, "sourcekitd gave no answer in 30s with every shared thread blocked")
+        #expect(try answer.value().isEmpty)
     }
 
     @Test func anInjectedErrorComesBackAtItsLine() throws {
