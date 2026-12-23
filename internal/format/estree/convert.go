@@ -10,6 +10,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/format/printing"
 )
 
 /*
@@ -80,7 +81,9 @@ func convert(
 	nodes *Arena,
 ) (program *Node, comments []*Node, convertError error) {
 	if diagnostics := sourceFile.Diagnostics(); len(diagnostics) > 0 {
-		return nil, nil, fmt.Errorf("parse error at %d: %s", diagnostics[0].Pos(), diagnostics[0].String())
+		first := diagnostics[0]
+		return nil, nil, printing.SyntaxAtOffset(fmt.Errorf("parse error at %d: %s", first.Pos(), first.String()),
+			first.String(), sourceFile.Text(), first.Pos())
 	}
 	converter := &Converter{
 		sourceFile:          sourceFile,

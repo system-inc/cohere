@@ -39,12 +39,19 @@ type JsonOptions struct {
 // Every refusal is marked printing.Syntax, so the format phase skips a file that is not JSON rather
 // than reporting a broken formatter.
 func ParseJson(text string, options JsonOptions) (*Node, []*Node, error) {
-	root, comments, parseJsonError := parseJson(text, options)
-	return root, comments, printing.Syntax(parseJsonError)
+	reader := &jsonReader{text: text}
+	root, comments, parseJsonError := parseJson(reader, options)
+	if parseJsonError != nil {
+		return nil, nil, printing.SyntaxAtOffset(parseJsonError, reader.reasonOf(parseJsonError), text, reader.position)
+	}
+	return root, comments, nil
 }
 
-func parseJson(text string, options JsonOptions) (*Node, []*Node, error) {
-	reader := &jsonReader{text: text}
+// parseJson reads reader's text to its end, or to where it stops being JSON, which is then the reader's position.
+//
+// Mutates: reader it is read through
+func parseJson(reader *jsonReader, options JsonOptions) (*Node, []*Node, error) {
+	text := reader.text
 	reader.skipTrivia()
 	if reader.position >= len(text) {
 		// Upstream falls back to Babel's parse of a whole program, which takes a text of comments as an

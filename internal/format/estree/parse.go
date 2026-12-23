@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/format/printing"
 )
 
 // ParseTypeScript is Prettier's typescript parser, src/language-js/parse/typescript.js: parse, convert,
@@ -131,8 +132,10 @@ func ParseJavaScript(fileName string, text string, nodes *Arena) (*Node, []*Node
 	}
 	program, comments, stripped := Postprocess(program, comments, text)
 	if found := findTypeScriptNode(program); found != nil {
-		return nil, nil, nil, fmt.Errorf("%s: %s at byte %d is TypeScript syntax, which the babel parser does not read",
-			fileName, found.Type(), found.Start())
+		// A file Babel would refuse, so it's marked as one that doesn't parse, never as a broken formatter.
+		reason := found.Type() + " is TypeScript syntax, which a JavaScript file can't hold"
+		return nil, nil, nil, printing.SyntaxAtOffset(
+			fmt.Errorf("%s: %s", fileName, reason), reason, text, found.Start())
 	}
 	return program, comments, stripped, nil
 }

@@ -87,8 +87,8 @@ func TestTheFormatWalkChecksJsonWithComments(test *testing.T) {
 	broken := filepath.Join(root, "Broken.jsonc")
 	writeTree(test, root, map[string]string{"Broken.jsonc": "{ \"a\": // dangling\n"})
 	output, code = runCohereInProcess(test, root, "--no-fix", "--format-only", "--format-all")
-	if line := broken + ":1:1 - the formatter could not check this file: " + unparseableSkipReason +
-		" [format/unchecked]"; code != 1 || !strings.Contains(output, line) {
+	if line := broken + ":2:1 - the formatter could not check this file: it doesn't parse: "; code != 1 ||
+		!strings.Contains(output, line) {
 		test.Fatalf("the gate exited %d and did not name %s as unchecked:\n%s", code, broken, output)
 	}
 }

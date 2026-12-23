@@ -39,7 +39,11 @@ func Parse(text string) (document *estree.Node, comments []*estree.Node, parseEr
 			}
 			// Marked as a parse failure, so the format phase skips the file rather than reporting a broken
 			// formatter.
-			document, comments, parseError = nil, nil, printing.Syntax(syntaxError)
+			document, comments, parseError = nil, nil, printing.SyntaxAt(syntaxError, printing.SyntaxFailure{
+				Reason: syntaxError.Description,
+				Line:   syntaxError.Line,
+				Column: syntaxError.Column,
+			})
 		}
 	}()
 

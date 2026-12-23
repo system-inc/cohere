@@ -79,14 +79,63 @@ func TestAFormatterThatFailsOnAFileFailsTheRunAndIsNamed(test *testing.T) {
 	}
 }
 
-// A file that doesn't parse is the types phase's to report, and the formatter's skip, so a run with nothing else wrong
-// with it stays green: the crash words are for cohere's own failures.
-func TestAFileThatDoesNotParseIsNoFormatterFailure(test *testing.T) {
+// A file that doesn't parse is the project's to fix, and the formatter is the only reader of most kinds, so a full run
+// names each at the line where its parser stopped, once, and fails (#5cpafvg). A run used to end green over all of
+// these but the last, which the types phase reports.
+func TestAFileThatDoesNotParseFailsTheRunOnce(test *testing.T) {
 	test.Parallel()
-	binary := buildPlantedPanicCohere(test)
-	root := plantedFormatProject(test, map[string]string{"broken.json": "{ \"a\": \n"})
-	if output, code := runPlanted(test, binary, root); code != 0 || strings.Contains(output, "crashed") {
-		test.Errorf("the run exited %d, want 0 and no crash:\n%s", code, output)
+	const unparsed = " - the formatter could not check this file: it doesn't parse: "
+	for _, fixture := range []struct {
+		name string
+		text string
+		// said is the place and the opening words of the one finding the file gets.
+		said string
+	}{
+		{name: "broken.json", text: "{\n    \"a\": 1,\n    \"b\" 2\n}\n", said: ":3:9" + unparsed},
+		{name: "broken.css", text: ".whole {\n    color: red;\n}\n\n.broken {\n", said: ":5:1" + unparsed},
+		{name: "broken.yaml", text: "a: 1\nb: [1, 2\nc: 3\n", said: ":3:1" + unparsed},
+		{name: "broken.graphql", text: "type Broken {\n    field:\n}\n", said: ":3:1" + unparsed},
+		{name: "broken.md", text: "---\ntitle: Whole\ntags: [1, 2\nmore: 3\n---\n\nText.\n",
+			said: ":4:1" + unparsed},
+		// Outside the program, so the types phase never reads it.
+		{name: "Outside.ts", text: "export const value = ;\n", said: ":1:22" + unparsed},
+		// In the program, so the types phase reports it, and the formatter's refusal of the same file isn't said again.
+		{name: "Source.ts", text: "export const value = ;\n", said: ":1:22 - error TS1109: "},
+	} {
+		test.Run(fixture.name, func(test *testing.T) {
+			test.Parallel()
+			root := plantedFormatProject(test, map[string]string{fixture.name: fixture.text})
+			// The project's other files are formatted first, so nothing but the broken one is left to say.
+			runCohereInProcess(test, root, "--format-only")
+			broken := filepath.Join(root, fixture.name)
+			// The second bare run replays the first.
+			for _, arguments := range [][]string{{}, {}, {"--no-fix"}, {"--no-cache"}} {
+				output, code := runCohereInProcess(test, root, arguments...)
+				if said := strings.Count(output, broken+":"); code != 1 || said != 1 ||
+					!strings.Contains(output, broken+fixture.said) {
+					test.Errorf("%v exited %d and names the file %d times, want 1 and once at %q:\n%s",
+						arguments, code, said, fixture.said, output)
+				}
+				if strings.Contains(output, "This is a bug in cohere") {
+					test.Errorf("%v calls a broken file cohere's bug:\n%s", arguments, output)
+				}
+			}
+			output, code := runCohereInProcess(test, root, "--json")
+			if code != 1 || strings.Count(output, `"kind":"finding"`) != 1 ||
+				!strings.Contains(output, `"verdict":"fail"`) {
+				test.Errorf("--json exited %d, want 1, one finding and a failing verdict:\n%s", code, output)
+			}
+		})
+	}
+}
+
+// A run asked not to format says formatting went unchecked, and nothing of files only the formatter reads.
+func TestARunWithoutFormattingSaysNothingOfUnparsedFiles(test *testing.T) {
+	test.Parallel()
+	root := plantedFormatProject(test, map[string]string{"broken.css": ".broken {\n"})
+	output, code := runCohereInProcess(test, root, "--no-format")
+	if code != 0 || strings.Contains(output, "broken.css") {
+		test.Errorf("the run exited %d, want 0 and nothing of the stylesheet:\n%s", code, output)
 	}
 }
 

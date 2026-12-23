@@ -24,8 +24,15 @@ A run no longer ends green over a file the formatter failed on (#rekp998). When 
 could not settle it, a run that also checks types and rules said nothing, exited 0 and wrote `"verdict":"pass"`, so a
 file cohere could not format read as a formatted one. Only `--format-only` reported it. Every run now names each such
 file with the cause, says it's a bug in cohere and not in your code, and exits 1, and `--json` lists it among the crashes
-as the rule `format`. A file in a folder whose format options are refused is a finding that gives the refusal. A file
-that doesn't parse is still left to the type check.
+as the rule `format`. A file in a folder whose format options are refused is a finding that gives the refusal.
+
+A run no longer ends green over a file that doesn't parse (#5cpafvg). Only the formatter reads a stylesheet, a YAML or
+GraphQL file, a Markdown file's YAML front matter, a JSON file or a script outside your tsconfig, and a broken one was
+said only under `--verbose`. Every run that formats now names each at the line where its parser stopped, as an error,
+and exits 1, and one the type check already reports is said once. Markdown and CSS files with broken front matter used
+to be formatted around it, and are now left as they are until it parses. Expect new errors on files that were always
+broken. A file kept broken on purpose, as a parser's fixture is, belongs in `ignorePatterns` with a reason and the kind
+`Input`.
 
 Swift types are checked on Xcode 26.6 (Swift 6.3) again. From 0.2.515, `cohere` in a Swift package there never ran the
 Swift compiler: it reported a type error at the package's own Package.swift, "the build server's build/initialize exited
