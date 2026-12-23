@@ -336,6 +336,15 @@ func TestARunsRoomIsWhatIsFreeAndWhatItHolds(test *testing.T) {
 			test.Errorf("%s: a room of %d, want %d", row.name, got, row.want)
 		}
 	}
+}
+
+// TestWhatAProcessHoldsGrowsByWhatItTakes asks a process of its own, since the tests beside this one take memory and
+// give it back while it looks.
+func TestWhatAProcessHoldsGrowsByWhatItTakes(test *testing.T) {
+	test.Parallel()
+	if !isMemoryPolicyChild(test) {
+		return
+	}
 	held := heldBytes()
 	kept := make([]byte, 64<<20)
 	for index := range kept {
@@ -347,22 +356,31 @@ func TestARunsRoomIsWhatIsFreeAndWhatItHolds(test *testing.T) {
 	runtime.KeepAlive(kept)
 }
 
-// memoryPolicyChildVariable has this test binary be the process TestRealCollectionsMoveARunBetweenTheTwo starts.
+// memoryPolicyChildVariable has this test binary be the process isMemoryPolicyChild starts.
 const memoryPolicyChildVariable = "COHERE_TEST_MEMORY_POLICY_CHILD"
+
+// isMemoryPolicyChild is whether this process is the one a test about a whole process's memory runs in. In any other it
+// starts that one, which runs the test alone, and fails the test unless it passed there.
+func isMemoryPolicyChild(test *testing.T) bool {
+	test.Helper()
+	if os.Getenv(memoryPolicyChildVariable) != "" {
+		return true
+	}
+	child := exec.Command(testExecutable(), "-test.run=^"+test.Name()+"$", "-test.v")
+	child.Env = append(os.Environ(), memoryPolicyChildVariable+"=1")
+	output, childError := child.CombinedOutput()
+	if childError != nil || !strings.Contains(string(output), "--- PASS: "+test.Name()) {
+		test.Errorf("the child didn't pass (%v):\n%s", childError, output)
+	}
+	return false
+}
 
 // TestRealCollectionsMoveARunBetweenTheTwo applies a policy to a process and has the runtime collect while the process
 // keeps less than half its ceiling, then more, then more than the stop, then less than that again, and reads what each
 // collection left it under. The process is a child, since a policy goes on choosing for as long as its process lives.
 func TestRealCollectionsMoveARunBetweenTheTwo(test *testing.T) {
 	test.Parallel()
-	if os.Getenv(memoryPolicyChildVariable) == "" {
-		child := exec.Command(testExecutable(), "-test.run=^TestRealCollectionsMoveARunBetweenTheTwo$", "-test.v")
-		child.Env = append(os.Environ(), memoryPolicyChildVariable+"=1")
-		output, childError := child.CombinedOutput()
-		if childError != nil ||
-			!strings.Contains(string(output), "--- PASS: TestRealCollectionsMoveARunBetweenTheTwo") {
-			test.Fatalf("the child didn't pass (%v):\n%s", childError, output)
-		}
+	if !isMemoryPolicyChild(test) {
 		return
 	}
 	policy := memoryPolicy{available: 1 << 30, share: 1, ceiling: 512 << 20,
