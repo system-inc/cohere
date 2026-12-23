@@ -1,7 +1,7 @@
 package rule
 
 import (
-	"fmt"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -71,51 +71,27 @@ func TestLettingGoOfAProgramLeavesAnotherPrograms(test *testing.T) {
 	}
 }
 
-// A cache that knew one program answers nothing for a program built after it is gone, even one the allocator puts at
-// the very same address. An identity is a weak pointer, and comparing the addresses instead would serve the dead
-// program's answers for the new one.
-func TestAProgramAtAFreedProgramsAddressIsAnotherProgram(test *testing.T) {
+// An identity is one weak pointer to its program and nothing else, so comparing two compares weak pointers. That is
+// what keeps a cache that knew one program from answering for a later one put at the same address once the first is
+// freed: Go promises a weak pointer never equals one made to another object, and promises nothing of a bare address.
+//
+// The type is what is tested, since a program at a freed one's address can't be made on demand: whether the allocator
+// hands an address out again is its own affair.
+func TestAnIdentityIsAWeakPointerAlone(test *testing.T) {
 	test.Parallel()
-	memo := memoOfCounts("freed address")
-	owner := &checker.Checker{}
-	// Many programs are let go rather than one, so that one of their addresses is soon taken again.
-	const programs = 200
-	freed := map[string]ProgramIdentity{}
-	func() {
-		held := make([]*compiler.Program, programs)
-		for index := range held {
-			held[index] = &compiler.Program{}
-			freed[fmt.Sprintf("%p", held[index])] = identityOf(held[index])
-		}
-		runtime.KeepAlive(held)
-	}()
-	runtime.GC()
-	runtime.GC()
-
-	later := make([]*compiler.Program, 0, programs)
-	for range 100 * programs {
-		program := &compiler.Program{}
-		later = append(later, program)
-		old, reused := freed[fmt.Sprintf("%p", program)]
-		if !reused {
-			continue
-		}
-		if old.program.Value() != nil {
-			test.Fatal("the first program is still in memory, so its address was never free")
-		}
-		if old == identityOf(program) {
-			test.Error("a new program's identity equals that of the freed one whose address it took")
-		}
-		// The memo as the freed program's asks left it.
-		stale := -1
-		memo.program, memo.byChecker = old, map[*checker.Checker]*int{owner: &stale}
-		if answer := *memo.For(viewOf(program), owner); answer == stale {
-			test.Error("the memo served the freed program's value for the program at its address")
-		}
-		runtime.KeepAlive(later)
-		return
+	identity := reflect.TypeFor[ProgramIdentity]()
+	want := reflect.TypeFor[weak.Pointer[compiler.Program]]()
+	if identity.NumField() != 1 || identity.Field(0).Type != want {
+		test.Errorf("an identity is %+v, want one field of type %v", reflect.VisibleFields(identity), want)
 	}
-	test.Fatal("no new program took a freed one's address, so nothing was compared")
+	program, otherProgram := &compiler.Program{}, &compiler.Program{}
+	first, again := identityOf(program), identityOf(program)
+	if first != again {
+		test.Error("two identities of one program differ")
+	}
+	if first == identityOf(otherProgram) {
+		test.Error("two programs have one identity")
+	}
 }
 
 // An identity kept by a cache doesn't keep its program in memory.
