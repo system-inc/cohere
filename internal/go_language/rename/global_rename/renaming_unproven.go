@@ -30,9 +30,9 @@ func (renaming *renaming) refuseUnproven() {
 		switch candidate.Kind {
 		case KindField, KindEmbeddedField:
 			if token.IsExported(candidate.OldName) {
-				reason = "an exported field's name can be a key the program writes or reads, and cohere can't yet tell " +
-					"that nothing does: give it a tag that spells the key it has now, or make sure nothing reads " +
-					"it, and rename it by hand"
+				reason = "an exported field's name can be a key the program writes or reads, and cohere can't " +
+					"yet tell that nothing does: give it a tag that spells the key it has now, or make sure " +
+					"nothing reads it, and rename it by hand"
 			}
 		case KindType:
 			if read := readers & (encoderXml | encoderGob | encoderTemplate); read != 0 {

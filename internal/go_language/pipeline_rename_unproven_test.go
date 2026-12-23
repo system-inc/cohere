@@ -58,7 +58,8 @@ func TestAFixingRunNeverChangesWhatAProgramWrites(test *testing.T) {
 			"\tencoded, _ := encode(Record{SrcName: \"x\"})\n\tfmt.Println(string(encoded))\n}\n"),
 		"a template": unprovenProgram("os text/template", "func main() {\n"+
 			"\tshow := template.Must(template.New(\"\").Parse(\"{{.SrcName}}\")).Execute\n\t_ = show(os.Stdout, Record{SrcName: \"x\"})\n}\n"),
-		"nothing that reads it": unprovenProgram("fmt", "func main() { fmt.Println(Record{SrcName: \"x\"}.SrcName) }\n"),
+		"nothing that reads it": unprovenProgram("fmt",
+			"func main() { fmt.Println(Record{SrcName: \"x\"}.SrcName) }\n"),
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
