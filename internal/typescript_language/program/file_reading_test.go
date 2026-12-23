@@ -6,7 +6,9 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -279,6 +281,59 @@ func TestAPanickingReaderCrashesEachFileThatAsks(test *testing.T) {
 		if !strings.Contains(fmt.Sprint(crash), "no reading of file7") {
 			test.Fatalf("a crash does not say why: %v", crash)
 		}
+	}
+}
+
+// A reader's panic ends no ask while another checker's reader is still reading: the readers read through the asking
+// file's view of the program, which is over once that file is.
+func TestAPanickingReaderEndsNoAskWhileAnotherReads(test *testing.T) {
+	test.Parallel()
+	graph := readingGraph(test)
+	owned := ownedFiles(test, graph)
+	panicking := ownerOf(graph, graph.ProjectFiles()[0])
+	begun, panicked, answered := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var panicOnce sync.Once
+	var waitOnce sync.Once
+	var answerOnce sync.Once
+	var endedEarly atomic.Bool
+	reads := &rule.FileReads{Files: graph.ProjectFiles()}
+	reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
+		return func(*ast.SourceFile) {
+			if typeChecker == panicking {
+				// Not before another checker's reader has begun, or there is none for the panic to leave behind.
+				<-begun
+				panicOnce.Do(func() { close(panicked) })
+				panic("the first checker reads nothing")
+			}
+			waitOnce.Do(func() {
+				close(begun)
+				<-panicked
+				// An ask that ended with the panic is answered at once, and one that waits is not answered at all while
+				// this reader runs, so only the wrong answer is ever early and the right one costs the wait.
+				select {
+				case <-answered:
+					endedEarly.Store(true)
+				case <-time.After(200 * time.Millisecond):
+				}
+			})
+		}
+	}
+	subject := rule.Rule[rule.NoOptions]{
+		Name:             "test/reads-each-file",
+		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsOtherFiles,
+		Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+			defer answerOnce.Do(func() { close(answered) })
+			ruleContext.ReadEachFile(reads)
+			return nil
+		},
+	}
+	if _, walkError := graph.Walk(context.Background(), graph.ProjectFiles(),
+		[]rule.Entry{rule_testing.EntryOf(test, subject)}); walkError != nil {
+		test.Fatal(walkError)
+	}
+	if endedEarly.Load() {
+		test.Errorf("a file that asked was over while one of %d checkers was still reading for it", len(owned))
 	}
 }
 
