@@ -68,9 +68,10 @@ type SharedReads struct {
 	passesThrough bool
 }
 
-// sharedDirectory is one directory's entries, read once.
+// sharedDirectory is one directory's entries, read once, and when the read began.
 type sharedDirectory struct {
 	once    sync.Once
+	began   readMoment
 	entries []fs.FileInfo
 	failure error
 }
@@ -138,6 +139,7 @@ func (shared *SharedReads) readDirectory(directory string) ([]fs.FileInfo, error
 	shared.mutex.Unlock()
 	read.once.Do(func() {
 		shared.ofToolchain.counted(DirectoryRead, directory)
+		read.began.came()
 		read.entries, read.failure = readEntries(directory)
 	})
 	if read.failure != nil && shared.ofToolchain != nil {
@@ -150,6 +152,20 @@ func (shared *SharedReads) readDirectory(directory string) ([]fs.FileInfo, error
 		shared.mutex.Unlock()
 	}
 	return read.entries, read.failure
+}
+
+// directoryBegan is when the read of directory's entries every listing shares began, nil when none was asked for or
+// shared is nil. A listing opens a directory's files only once it has its entries, so nothing it reads there is older.
+func (shared *SharedReads) directoryBegan(directory string) *readMoment {
+	if shared == nil {
+		return nil
+	}
+	shared.mutex.Lock()
+	defer shared.mutex.Unlock()
+	if read := shared.directories[directory]; read != nil {
+		return &read.began
+	}
+	return nil
 }
 
 // readEntries is directory's entries as os.ReadDir reads them, each as the fs.FileInfo a build.Context's ReadDir gives.

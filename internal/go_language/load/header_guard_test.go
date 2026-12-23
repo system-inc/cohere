@@ -209,6 +209,7 @@ var childStarters = []childStarter{
 	{name: "(*" + loadPackagePath + ".workspaceSumGuard).runAside", handed: true},
 	{name: loadPackagePath + ".cachedList", handed: true},
 	{name: loadPackagePath + ".list", handed: true},
+	{name: loadPackagePath + ".listBehind", handed: true},
 	{name: loadPackagePath + ".listInProcess", handed: true},
 	{name: loadPackagePath + ".loadUnder", handed: true},
 	{name: loadPackagePath + ".newInProcessLister", handed: true},

@@ -42,6 +42,11 @@ type GoEnvironment struct {
 	// reads the go.work's path and never its sums, and every reader of `GOWORK` reads the tree's own.
 	guard *workspaceSumGuard
 
+	// moduleFiles are the module files as they were before any go command listed under the answer, the host's where it
+	// reads the host's build list (ShareModulesOf). A listing is kept only where they still were as it was read for
+	// (moduleFilesMoved).
+	moduleFiles map[string]moduleFileState
+
 	// listerState is the two go commands the in-process lister reads under the answer, run once for every load under
 	// it, and early when the run asks (FetchListerState), the build list the host's when an extra build's reads it
 	// (ShareModulesOf). A pointer, so a copy of the answer, as a test makes, shares it.
@@ -123,6 +128,8 @@ func ReadGoEnvironmentTelling(
 	reported.goFlags = loadGoFlags(reported.goFlags)
 	fullEnvironment := withGoFlags(given, reported.goFlags)
 	return &GoEnvironment{
+		// Here, once go env has named the go.work and the go.mod, and before any caller can start a listing.
+		moduleFiles:     moduleFilesNow(readModuleGraph(workspace, reported)),
 		workspace:       workspace,
 		environment:     slices.Clone(environment),
 		fullEnvironment: fullEnvironment,
@@ -131,7 +138,7 @@ func ReadGoEnvironmentTelling(
 		answer:          answer,
 		guard:           newWorkspaceSumGuard(fullEnvironment, answer, children),
 		listerState:     &listerState{},
-		early:           &earlyListing{},
+		early:           &earlyListing{fingerprints: NewFingerprints()},
 	}, nil
 }
 
@@ -363,6 +370,11 @@ func (goEnvironment *GoEnvironment) ShareModulesOf(host *GoEnvironment, timed bo
 		return false
 	}
 	goEnvironment.listerState.modulesFrom = host
+	// The host's build list may have been read before this answer was, so a module file saved between the two moved
+	// under this answer's listing too.
+	goEnvironment.moduleFiles = host.moduleFiles
+	// And what the host's early listing read ahead of itself, this answer's reads ahead of its own (ListEarly).
+	goEnvironment.early.fingerprints = host.early.fingerprints
 	return true
 }
 

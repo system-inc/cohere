@@ -20,6 +20,12 @@ type moduleGraph struct {
 	// mains are the main modules' directories: each the go.work uses, or the one module's with none in use.
 	mains []string
 
+	// paths are each main module's path, by its directory, but for one whose go.mod can't be read.
+	paths map[string]string
+
+	// replaced are the directories of the modules a directory replaces.
+	replaced []string
+
 	// files are the go.work in use, its sums and the modules.txt beside it, each main module's go.mod, go.sum and
 	// modules.txt, the file `-modfile` names in the go.mod's place with its sums, and the go.mod of every module a
 	// directory replaces. Each is absolute, sorted and once, and may be absent.
@@ -36,7 +42,7 @@ type moduleGraph struct {
 // A module with a version comes from the module cache, whose go.mod go.sum pins. A go.work or a go.mod that can't be
 // read or parsed names no other file, and go refuses the same file, so no load answers from it.
 func readModuleGraph(workspace string, reported reportedEnvironment) moduleGraph {
-	graph := &moduleGraph{}
+	graph := &moduleGraph{paths: map[string]string{}}
 	switch {
 	case reported.workspaceFile != "" && reported.workspaceFile != "off":
 		graph.readWork(filepath.Clean(reported.workspaceFile))
@@ -90,15 +96,43 @@ func (graph *moduleGraph) readMain(directory string, declared string) {
 	if parseError != nil {
 		return
 	}
+	if parsed.Module != nil {
+		graph.paths[directory] = parsed.Module.Mod.Path
+	}
 	graph.addReplacements(directory, parsed.Replace)
 }
 
-// addReplacements adds the go.mod of each module replaces name by a directory, from directory when it is relative. One
-// replaced by a version is the module cache's.
+// matchedDirectories are the directories go walks for the packages of patterns in workspace, whether or not it finds
+// any: a directory pattern's own, and each main module a module pattern names or whose path is below it.
+func (graph moduleGraph) matchedDirectories(workspace string, patterns []string) []string {
+	var matched []string
+	for _, pattern := range patterns {
+		prefix, wildcard := strings.CutSuffix(pattern, "/...")
+		if !wildcard {
+			continue
+		}
+		if prefix == "." || prefix == ".." || strings.HasPrefix(prefix, "./") || strings.HasPrefix(prefix, "../") ||
+			filepath.IsAbs(prefix) {
+			matched = append(matched, absoluteFrom(workspace, prefix))
+			continue
+		}
+		for _, main := range graph.mains {
+			if path, named := graph.paths[main]; named && (path == prefix || strings.HasPrefix(path, prefix+"/")) {
+				matched = append(matched, main)
+			}
+		}
+	}
+	return matched
+}
+
+// addReplacements adds the directory and the go.mod of each module replaces name by a directory, from directory when it
+// is relative. One replaced by a version is the module cache's.
 func (graph *moduleGraph) addReplacements(directory string, replaces []*modfile.Replace) {
 	for _, replace := range replaces {
 		if replace.New.Version == "" {
-			graph.files = append(graph.files, filepath.Join(absoluteFrom(directory, replace.New.Path), "go.mod"))
+			replaced := absoluteFrom(directory, replace.New.Path)
+			graph.replaced = append(graph.replaced, replaced)
+			graph.files = append(graph.files, filepath.Join(replaced, "go.mod"))
 		}
 	}
 }

@@ -36,7 +36,7 @@ import (
 // not parse to its imports, and anything whose rules it does not carry, vendoring, a go.mod ignore directive, a
 // `GODEBUG` setting, a flag in `GOFLAGS` that changes what is listed, a target whose commands link externally, another
 // compiler or another toolchain, is a doubt, and a doubt is answered by go list itself, so a listing is never this
-// lister's guess (see listInProcess). Every other target the toolchain builds for it answers, the host's and the
+// lister's guess (see listBehind). Every other target the toolchain builds for it answers, the host's and the
 // extra builds' alike (#37vy8cm): go/build matches each file to the target as go list does, and what the linker adds
 // to a command is the one other thing a target changes in the walk (linkerDependencies).
 type inProcessLister struct {
@@ -135,28 +135,9 @@ var (
 		"runtime/asan": true}
 )
 
-// listInProcess is list without go list: the same listing, in the same order, with the same fields, read in this
-// process (see inProcessLister), each file held holds read from its held bytes, every other read through shared when
-// it is set, and each pattern's walk through walks, nil walking each again, adding its CPU to collector. It returns
-// why it could not answer when it could not, and then the listing is nil and go list answers instead.
-func listInProcess(
-	goEnvironment *GoEnvironment,
-	patterns []string,
-	held Held,
-	shared *SharedReads,
-	walks *PackageWalks,
-	collector *timing.Collector,
-) (*listing, string) {
-	lister, doubt := newInProcessLister(goEnvironment, held, shared, collector)
-	if doubt != "" {
-		return nil, doubt
-	}
-	lister.walks = walks
-	return lister.list(patterns)
-}
-
-// list is listInProcess's listing of patterns by a lister already built, the standard library prefetched while it
-// lists and the prefetch ended before it returns.
+// list is what go list would list of patterns: the same listing, in the same order, with the same fields, the standard
+// library prefetched while it lists and the prefetch ended before it returns. It returns why it could not answer when
+// it could not, and then the listing is nil and go list answers instead.
 func (lister *inProcessLister) list(patterns []string) (*listing, string) {
 	lister.prefetchStandardLibrary()
 	// The prefetch reads through held, whose bytes the caller writes again once the listing returns, so nothing it
@@ -191,7 +172,8 @@ func (lister *inProcessLister) list(patterns []string) (*listing, string) {
 		return nil, doubt
 	}
 
-	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
+	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{},
+		patterns: slices.Clone(patterns)}
 	for passIndex, pass := range []struct {
 		starts  []string
 		ordered []*inProcessPackage
@@ -578,7 +560,7 @@ func (lister *inProcessLister) load(importPath string) {
 			lister.doubt(doubt)
 			return
 		}
-		// Nothing reads a package's fields until every read has ended (see listInProcess).
+		// Nothing reads a package's fields until every read has ended (see list).
 		current.listed, current.walked = listed, walked
 		for _, each := range walked {
 			lister.load(each)

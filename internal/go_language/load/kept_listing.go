@@ -27,9 +27,10 @@ import (
 // is checked against the files it names itself (storedList), and every executable shares the store, so the version
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
-// go-language where 1 said go-engine (#9gjmwgs), and 3 is 2's naming every file go chooses versions by
-// (readModuleGraph, #hpz25fs).
-const listingFormatVersion = "go-language-listing-3"
+// go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
+// #hpz25fs), and 4 is 3's under a fingerprint read ahead of it (listingAhead, #ybe1md5), so a listing an earlier cohere
+// kept without a file is asked again.
+const listingFormatVersion = "go-language-listing-4"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -46,7 +47,8 @@ type ListingReader interface {
 
 // keptListing is go list's answer as the store keeps it, with what it was read from: the directories it walked for
 // packages, the directories of every package it listed outside the module cache and the toolchain, and the module
-// files, so a later run can tell whether any of them moved without asking go list again.
+// files, so a later run can tell whether any of them moved without asking go list again. One with no fingerprint holds
+// no answer, which no run reads as current, only what the next listing is read behind (keepListing).
 type keptListing struct {
 	Fingerprint [sha256.Size]byte
 	Roots       []string
@@ -105,9 +107,9 @@ func cachedList(
 }
 
 // storedList is cachedList once the run remembers no listing for key, listingKey's of goEnvironment and patterns: list,
-// answered from listings when nothing go list reads has moved since it last answered, and kept there for the next run,
-// unless the go flags name an overlay (keepsListings) or go list read other bytes than held's. It reports whether the
-// answer was kept.
+// answered from listings when nothing go list reads has moved since it last answered, and kept there for the next run
+// under what was read ahead of it (listingAhead), unless the go flags name an overlay (keepsListings). It reports
+// whether the answer was kept.
 func storedList(
 	goEnvironment *GoEnvironment,
 	key [sha256.Size]byte,
@@ -123,6 +125,7 @@ func storedList(
 		listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 		return listed, false, listError
 	}
+	var earlier keptListing
 	if contents, stored := listings.KeptListing(key); stored {
 		var kept keptListing
 		if gob.NewDecoder(bytes.NewReader(contents)).Decode(&kept) == nil {
@@ -131,22 +134,15 @@ func storedList(
 			if certain && fingerprint == kept.Fingerprint {
 				return kept.listing(), true, nil
 			}
+			earlier = kept
 		}
 	}
-	listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
+	listed, ahead, listError := listBehind(goEnvironment, patterns, &earlier, held, shared, fingerprints, walks,
+		collector)
 	if listError != nil {
 		return nil, false, listError
 	}
-	kept, keepable := keepListing(goEnvironment, listed, held, fingerprints)
-	if keepable && !listed.inProcess {
-		// go list read the disk and none of held's bytes, so its answer is kept only where the two agree (#xx48xca).
-		// An editor's save holds a buffer the disk doesn't have yet, and an answer kept under the buffer's bytes would
-		// be read as current once the buffer is saved, without the import it added. One kept under the disk's would be
-		// too, where a file was saved after go list read it.
-		disks, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, nil,
-			fingerprints.onDisk())
-		keepable = certain && disks == kept.Fingerprint
-	}
+	kept, keepable := keepListing(goEnvironment, listed, ahead)
 	var encoded bytes.Buffer
 	if keepable && gob.NewEncoder(&encoded).Encode(kept) == nil {
 		// Ignored: a listing that cannot be kept is asked of go list again next run, which is all its keeping saves.
@@ -223,22 +219,24 @@ func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, pattern
 }
 
 // keepListing is listed under goEnvironment as the store keeps it: what it was read from (listingInputs), and their
-// fingerprint as it is now. It reports whether the listing may be kept at all: one with an error in it, an import that
-// does not resolve, say, or a fingerprint with anything unreadable, never is. Each file held holds is fingerprinted
-// from its held bytes, and the fingerprint read as listingFingerprint reads it, through fingerprints when it is set.
-func keepListing(
-	goEnvironment *GoEnvironment,
-	listed *listing,
-	held Held,
-	fingerprints *Fingerprints,
-) (keptListing, bool) {
+// fingerprint as ahead read it, before the listing was made. It reports whether anything may be kept at all: of a
+// listing with an error in it, an import that does not resolve, say, or of a fingerprint with anything unreadable,
+// nothing is, and nothing of one a module file moved under (moduleFilesMoved).
+//
+// A listing that names a folder or a file ahead didn't read is kept without its answer. Nobody can say what was there
+// as it was listed, so the next run lists again, and reads what this one named ahead of it (readAhead).
+func keepListing(goEnvironment *GoEnvironment, listed *listing, ahead *listingAhead) (keptListing, bool) {
 	kept, keepable := listingInputs(goEnvironment, listed)
 	if !keepable {
 		return keptListing{}, false
 	}
-	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, fingerprints)
+	if !ahead.covers(kept) {
+		return keptListing{Roots: kept.Roots, Directories: kept.Directories, ModuleFiles: kept.ModuleFiles}, true
+	}
+	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, ahead.held,
+		ahead.fingerprints)
 	kept.Fingerprint = fingerprint
-	return kept, certain
+	return kept, certain && !goEnvironment.moduleFilesMoved(ahead.fingerprints)
 }
 
 // listingInputs is listed as the store keeps it but for its fingerprint: the roots the patterns walk, every directory
@@ -270,12 +268,14 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 	toolchainRoot := goEnvironment.value("GOROOT")
 	roots := []string{workspace}
 	directories := map[string]bool{}
-	moduleFiles := map[string]bool{}
-	for _, name := range slices.Concat([]string{"go.work", "go.work.sum"}, moduleFileNames) {
-		moduleFiles[filepath.Join(workspace, filepath.FromSlash(name))] = true
-	}
-	for _, file := range readModuleGraph(workspace, goEnvironment.reported).files {
-		moduleFiles[file] = true
+	graph := readModuleGraph(workspace, goEnvironment.reported)
+	moduleFiles := setOf(workspaceModuleFiles(workspace), graph.files)
+	// A module with no package yet, or none this build holds, is walked too, so the first file added to it moves the
+	// fingerprint (#ybe1md5).
+	for _, directory := range graph.matchedDirectories(workspace, listed.patterns) {
+		if !slices.Contains(roots, directory) {
+			roots = append(roots, directory)
+		}
 	}
 	for _, listedPackage := range listed.packages {
 		module := listedPackage.Module
@@ -303,6 +303,16 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 		RootPaths:   sortedKeys(listed.roots),
 		TestOnly:    sortedKeys(listed.testOnly),
 	}
+}
+
+// workspaceModuleFiles are the module files of workspace's own directory, a go.work's and a module's, whichever go
+// reads there.
+func workspaceModuleFiles(workspace string) []string {
+	var files []string
+	for _, name := range slices.Concat([]string{"go.work", "go.work.sum"}, moduleFileNames) {
+		files = append(files, filepath.Join(workspace, filepath.FromSlash(name)))
+	}
+	return files
 }
 
 // listing is the kept answer as list gives it.
@@ -405,24 +415,47 @@ func steadyFingerprint(
 		fileDigest, absent, readable := fingerprints.moduleFile(file)
 		certain = hashModuleFile(digest, file, fileDigest, absent, readable) && certain
 	}
-	walked := map[string]bool{}
-	for _, directory := range directories {
-		walked[directory] = true
-	}
 	for _, root := range roots {
 		writeParts(digest, []string{"root", root})
+	}
+	ordered, walkedWhole := fingerprintedDirectories(roots, directories, fingerprints)
+	parts, readWhole := readDirectories(ordered, held, fingerprints)
+	certain = certain && walkedWhole
+	for index, directory := range ordered {
+		writeParts(digest, []string{directory, string(parts[index][:])})
+		certain = certain && readWhole[index]
+	}
+	return [sha256.Size]byte(digest.Sum(nil)), certain
+}
+
+// fingerprintedDirectories are the directories a steady fingerprint of roots and directories reads, sorted:
+// directories, and every one each root's walk finds, read through fingerprints. It reports whether every walk was
+// whole.
+func fingerprintedDirectories(roots []string, directories []string, fingerprints *Fingerprints) ([]string, bool) {
+	walked := setOf(directories)
+	whole := true
+	for _, root := range roots {
 		rootDirectories, walkedWhole := fingerprints.root(root)
-		certain = certain && walkedWhole
+		whole = whole && walkedWhole
 		for _, directory := range rootDirectories {
 			walked[directory] = true
 		}
 	}
-	ordered := sortedKeys(walked)
-	parts := make([][sha256.Size]byte, len(ordered))
-	readWhole := make([]bool, len(ordered))
+	return sortedKeys(walked), whole
+}
+
+// readDirectories is each of directories' own fingerprint, in their order, and whether each was read whole, read
+// through fingerprints on every core.
+func readDirectories(
+	directories []string,
+	held Held,
+	fingerprints *Fingerprints,
+) ([][sha256.Size]byte, []bool) {
+	parts := make([][sha256.Size]byte, len(directories))
+	readWhole := make([]bool, len(directories))
 	var group sync.WaitGroup
 	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
-	for index, directory := range ordered {
+	for index, directory := range directories {
 		group.Add(1)
 		slots <- struct{}{}
 		go func() {
@@ -432,11 +465,7 @@ func steadyFingerprint(
 		}()
 	}
 	group.Wait()
-	for index, directory := range ordered {
-		writeParts(digest, []string{directory, string(parts[index][:])})
-		certain = certain && readWhole[index]
-	}
-	return [sha256.Size]byte(digest.Sum(nil)), certain
+	return parts, readWhole
 }
 
 // moduleFileDigest is the sha256 of one module file's bytes, read from disk. It reports whether the file is absent,
