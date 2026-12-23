@@ -401,6 +401,18 @@ func TestNoShadowTemporalDeadZone(test *testing.T) {
 	}
 }
 
+// twoScriptsTsconfig is a project whose files with no import or export are scripts, which share one global scope.
+const twoScriptsTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "auto",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
 // An enum merged across two scripts has the other's members on its symbol, and only the ones this file writes are
 // judged. Wherever the other script's `Large` sits, the range of this file's enum among them, it is no member here.
 func TestNoShadowJudgesOnlyThisFilesMembersOfAnEnumTwoScriptsShare(test *testing.T) {
@@ -427,15 +439,3 @@ func TestNoShadowJudgesOnlyThisFilesMembersOfAnEnumTwoScriptsShare(test *testing
 			"Size.ts":       "const Large = 1;\nenum Size {\n\tLarge = 4,\n}\n",
 		}, "Size.ts"), "noShadow")
 }
-
-// twoScriptsTsconfig is a project whose files with no import or export are scripts, which share one global scope.
-const twoScriptsTsconfig = `{
-	"compilerOptions": {
-		"strict": true,
-		"target": "ES2022",
-		"lib": ["ES2022"],
-		"moduleDetection": "auto",
-		"types": []
-	},
-	"include": ["**/*.ts"]
-}`

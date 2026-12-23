@@ -1518,10 +1518,8 @@ func TestBooleanPropNamingReportsNoMemberAnotherScriptWrites(test *testing.T) {
 			"Page.tsx":      page,
 		}, "Page.tsx")
 	}
-	const (
-		page = "function Page(properties: PageProperties) {\n\treturn <div>{String(properties)}</div>;\n}\n"
-		open = "interface PageProperties {\n\topen: boolean;\n}\n"
-	)
+	const page = "function Page(properties: PageProperties) {\n\treturn <div>{String(properties)}</div>;\n}\n"
+	const open = "interface PageProperties {\n\topen: boolean;\n}\n"
 	rule_testing.ExpectClean(test, run(open, page))
 	// The same interface written here is reported, so the silence above is about the file it sits in.
 	rule_testing.ExpectFindings(test, run("declare const shop: string;\n", open+page), "patternMismatch")

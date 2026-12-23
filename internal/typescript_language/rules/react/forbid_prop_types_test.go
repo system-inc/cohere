@@ -1886,10 +1886,8 @@ func TestForbidPropTypesReportsNoPropertyAnotherScriptWrites(test *testing.T) {
 			"Page.tsx":      page,
 		}, "Page.tsx")
 	}
-	const (
-		page      = "function Page() {\n\treturn <div />;\n}\nPage.propTypes = pageTypes;\n"
-		pageTypes = "const pageTypes = { title: PropTypes.any };\n"
-	)
+	const page = "function Page() {\n\treturn <div />;\n}\nPage.propTypes = pageTypes;\n"
+	const pageTypes = "const pageTypes = { title: PropTypes.any };\n"
 	rule_testing.ExpectClean(test, run(pageTypes, page))
 	// The same object written here is reported, so the silence above is about the file it sits in.
 	rule_testing.ExpectFindings(test, run("declare const shop: string;\n", pageTypes+page), "forbiddenPropType")
