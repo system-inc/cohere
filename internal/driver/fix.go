@@ -456,7 +456,7 @@ func applyProposedFixes(
 	}
 
 	if len(judged.files) > 0 {
-		guard.rules, guard.proposeAfresh = rules, propose
+		guard.settleAgainWith(rules, propose)
 		holds, judgeError := guard.judge(results, judged, aliases, write)
 		if judgeError != nil {
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError

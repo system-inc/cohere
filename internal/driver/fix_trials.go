@@ -67,9 +67,9 @@ type fixTrials struct {
 	// textsOf is the texts of a program over the files as made says each is.
 	textsOf func(made func(file *guardedFile) edit.SettledFile) map[string]string
 
-	// imports is what each file imports, from the first program with every fix in, and reached what each reaches along
-	// them, itself too, as asked for.
-	imports map[tspath.PathKey][]tspath.PathKey
+	// imports is how the files reach one another in the first program with every fix in, nil until there was one, and
+	// reached what each reaches (reach), as asked for.
+	imports *program.OwnImports
 	reached map[tspath.PathKey]map[tspath.PathKey]bool
 
 	// count is how many trials were made, of limit, and took how long they took together.
@@ -86,8 +86,6 @@ type fixTrials struct {
 // findCauses holds the fixes that leave broken's errors, and says whether it held any or found an error no fix leaves.
 // A trial that shows none of the errors can't tell what causes them, nor can a run with no trials left, and each file's
 // fixes nearest its errors are held whole then.
-//
-// Mutates: files each whose fixes are to blame has them held
 func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 	asked := make([]tspath.PathKey, 0, len(broken))
 	for _, file := range broken {
@@ -115,9 +113,13 @@ func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 			sought := errorInFile{pathKey: search.broken, signature: search.leaves}
 			switch {
 			case search.scope == noFix:
-				// It is there with every fix left out, so it is the formatting's, or was there and shows only now.
-				trials.guard.forgive(sought, countOf(errorsIn(remaining, search.broken), search.leaves))
-				changed = true
+				forgiven, forgiveError := trials.forgive(sought)
+				if forgiveError != nil {
+					return false, forgiveError
+				}
+				changed = changed || forgiven
+				// With nothing to forgive it goes with every fix left out, so a scope asked about before is to blame.
+				delete(scopes, sought)
 			case search.found:
 				holds := trials.hold(search.broken, search.leaves, search.causes)
 				held = append(held, heldSearch{search: search, holds: holds})
@@ -129,7 +131,11 @@ func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 				scopes[sought] = search.scope + 1
 			}
 		}
-		changed = changed || len(held) > 0
+		if len(held) > 0 {
+			changed = true
+			// Every scope asked about was asked with the fixes just held still in.
+			clear(scopes)
+		}
 		if settleError := trials.settleHeld(); settleError != nil {
 			return false, settleError
 		}
@@ -147,7 +153,29 @@ func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 			}
 		}
 	}
-	return changed, nil
+	if !changed {
+		return trials.holdNearest(broken), nil
+	}
+	return true, nil
+}
+
+// forgive takes the errors like sought that are in its file with every fix of the run left out for ones no fix leaves,
+// the formatting's or one that was there and shows only now, and says whether there were any.
+func (trials *fixTrials) forgive(sought errorInFile) (bool, error) {
+	if trials.count >= trials.limit {
+		return false, nil
+	}
+	var every []fixUnit
+	for pathKey := range trials.files {
+		every = append(every, trials.unitsOf(pathKey)...)
+	}
+	left, askError := trials.ask([]tspath.PathKey{sought.pathKey}, every)
+	if askError != nil {
+		return false, askError
+	}
+	times := countOf(errorsIn(left, sought.pathKey), sought.signature)
+	trials.guard.forgive(sought, times)
+	return times > 0, nil
 }
 
 // heldSearch is a finished search with the holds its causes got.
@@ -178,9 +206,10 @@ func countOf(signatures []string, signature string) int {
 }
 
 // batchOf is a search for the first error of each of broken's files that can share their trials: leaving out one's
-// suspects can't change what another's file sees. The files that reach least come first, since an error can come from
-// a file it reaches, whose own is then answered before it. scopes is how far each error's suspects are taken by now.
-// The first file's search is always in it, and one with no suspect left has the scope noFix.
+// suspects can't change what another's file sees, along an import or through a global. The files that reach least come
+// first, since an error can come from a file it reaches, whose own is then answered before it. scopes is how far each
+// error's suspects are taken by now. The first file's search is always in it, and one with no suspect left has the scope
+// noFix.
 func (trials *fixTrials) batchOf(broken []brokenFile, scopes map[errorInFile]suspectScope) []*fixSearch {
 	ordered := slices.Clone(broken)
 	slices.SortStableFunc(ordered, func(left brokenFile, right brokenFile) int {
@@ -223,34 +252,30 @@ func (trials *fixTrials) suspectsIn(scope suspectScope, pathKey tspath.PathKey) 
 	if scope == ownFixes {
 		return own
 	}
-	layers := trials.layers(pathKey)
-	var nearest, reached []fixUnit
-	for _, layer := range layers[1:] {
+	known := map[tspath.PathKey]bool{pathKey: true}
+	var nearest []fixUnit
+	reached := slices.Clone(own)
+	for _, layer := range trials.layers(pathKey)[1:] {
 		for _, imported := range layer {
+			known[imported] = true
 			reached = append(reached, trials.unitsOf(imported)...)
 		}
 		if len(nearest) == 0 {
-			nearest = slices.Clone(reached)
+			nearest = slices.Clone(reached[len(own):])
 		}
-	}
-	if scope == nearestFixes {
-		return nearest
-	}
-	reached = slices.Concat(own, reached)
-	if scope == reachedFixes {
-		if len(reached) > max(len(own), len(nearest)) {
-			return reached
-		}
-		return nil
 	}
 	every := slices.Clone(reached)
-	known := trials.reach(pathKey)
 	for _, other := range slices.Sorted(maps.Keys(trials.files)) {
 		if !known[other] {
 			every = append(every, trials.unitsOf(other)...)
 		}
 	}
-	if len(every) > len(reached) {
+	switch {
+	case scope == nearestFixes:
+		return nearest
+	case scope == reachedFixes && len(reached) > max(len(own), len(nearest)):
+		return reached
+	case scope == everyFix && len(every) > len(reached):
 		return every
 	}
 	return nil
@@ -277,7 +302,7 @@ func (trials *fixTrials) layers(pathKey tspath.PathKey) [][]tspath.PathKey {
 	for {
 		var next []tspath.PathKey
 		for _, from := range layers[len(layers)-1] {
-			for _, imported := range trials.imports[from] {
+			for _, imported := range trials.imports.Of[from] {
 				if !seen[imported] {
 					seen[imported] = true
 					next = append(next, imported)
@@ -291,15 +316,21 @@ func (trials *fixTrials) layers(pathKey tspath.PathKey) [][]tspath.PathKey {
 	}
 }
 
-// reach is every file the one at pathKey reaches along any import, itself too.
+// reach is every file whose types the one at pathKey can see, itself too: what it reaches along any import, and what
+// can change types without being imported, with all that reaches.
 func (trials *fixTrials) reach(pathKey tspath.PathKey) map[tspath.PathKey]bool {
 	if reached, known := trials.reached[pathKey]; known {
 		return reached
 	}
 	reached := map[tspath.PathKey]bool{}
-	for _, layer := range trials.layers(pathKey) {
-		for _, imported := range layer {
-			reached[imported] = true
+	for _, from := range append([]tspath.PathKey{pathKey}, trials.imports.Everywhere...) {
+		if reached[from] {
+			continue
+		}
+		for _, layer := range trials.layers(from) {
+			for _, imported := range layer {
+				reached[imported] = true
+			}
 		}
 	}
 	trials.reached[pathKey] = reached
@@ -396,36 +427,36 @@ func (trials *fixTrials) ask(files []tspath.PathKey, leftOut []fixUnit) ([]broke
 //
 // Mutates: variants each file keeps the ones it was settled for
 func (trials *fixTrials) settleVariants(variants []fileVariant) error {
-	variants = slices.DeleteFunc(slices.Clone(variants), func(variant fileVariant) bool {
+	unsettled := slices.DeleteFunc(slices.Clone(variants), func(variant fileVariant) bool {
 		_, isSettled := variant.file.variants[variant.variantKey()]
 		return isSettled
 	})
-	if len(variants) == 0 {
+	if len(unsettled) == 0 {
 		return nil
 	}
-	workerCount := max(min(parallelFormatWorkers(), len(variants)), 1)
-	if slices.ContainsFunc(variants, func(variant fileVariant) bool { return !variant.plain }) {
+	workerCount := max(min(parallelFormatWorkers(), len(unsettled)), 1)
+	if slices.ContainsFunc(unsettled, func(variant fileVariant) bool { return !variant.plain }) {
 		if relinterError := trials.addRelinters(workerCount); relinterError != nil {
 			return relinterError
 		}
 	}
-	settled := make([]edit.SettledFile, len(variants))
-	settleErrors := make([]error, len(variants))
+	settled := make([]edit.SettledFile, len(unsettled))
+	settleErrors := make([]error, len(unsettled))
 	var workers sync.WaitGroup
 	for worker := range workerCount {
 		workers.Go(func() {
-			for index := worker; index < len(variants); index += workerCount {
+			for index := worker; index < len(unsettled); index += workerCount {
 				var propose edit.Propose
-				if !variants[index].plain {
-					fileName := variants[index].file.fixed.Result.FileName
+				if !unsettled[index].plain {
+					fileName := unsettled[index].file.fixed.Result.FileName
 					propose = trials.guard.proposeAfresh(fileName, trials.relinters[worker])
 				}
-				settled[index], settleErrors[index] = variants[index].settle(propose)
+				settled[index], settleErrors[index] = unsettled[index].settle(propose)
 			}
 		})
 	}
 	workers.Wait()
-	for index, variant := range variants {
+	for index, variant := range unsettled {
 		if variant.file.variants == nil {
 			variant.file.variants = map[string]edit.SettledFile{}
 		}
@@ -454,8 +485,6 @@ func (trials *fixTrials) addRelinters(count int) error {
 }
 
 // settleHeld makes every file what its holds leave of it.
-//
-// Mutates: files each is settled without the fixes held in it
 func (trials *fixTrials) settleHeld() error {
 	var variants []fileVariant
 	for _, file := range trials.files {
@@ -483,8 +512,6 @@ func (trials *fixTrials) letGo() {
 
 // hold holds causes, which together leave the error leaves in the file at broken, and returns the holds, one for each
 // file they are in, which names the others.
-//
-// Mutates: files each of causes is held in its own
 func (trials *fixTrials) hold(broken tspath.PathKey, leaves string, causes []fixUnit) []*typeHold {
 	rulesByFile := map[tspath.PathKey][]string{}
 	for _, unit := range causes {
@@ -514,8 +541,6 @@ func (trials *fixTrials) inFile(broken tspath.PathKey, pathKey tspath.PathKey) s
 }
 
 // holdTogether holds every suspect of a search that ran out of trials with its cause among them.
-//
-// Mutates: files each suspect is held in its own
 func (trials *fixTrials) holdTogether(search *fixSearch) {
 	for _, hold := range trials.hold(search.broken, search.leaves, search.suspects) {
 		hold.with, hold.together = nil, true
@@ -524,8 +549,6 @@ func (trials *fixTrials) holdTogether(search *fixSearch) {
 
 // holdNearest holds whole the fixes nearest each of broken's errors, the file's own or else those of the nearest fixed
 // files it imports, and says whether it held any.
-//
-// Mutates: files each held is whole
 func (trials *fixTrials) holdNearest(broken []brokenFile) bool {
 	held := false
 	for _, file := range broken {
@@ -540,8 +563,6 @@ func (trials *fixTrials) holdNearest(broken []brokenFile) bool {
 
 // holdReached holds whole every file broken's files reach along any import, their own among them, and says whether it
 // held any that weren't held already.
-//
-// Mutates: files each held is whole
 func (trials *fixTrials) holdReached(broken []brokenFile) bool {
 	held := false
 	for _, file := range broken {
@@ -557,8 +578,6 @@ func (trials *fixTrials) holdReached(broken []brokenFile) bool {
 }
 
 // holdEverything holds every fix of the run, for the first of broken's errors.
-//
-// Mutates: files every one is whole
 func (trials *fixTrials) holdEverything(broken []brokenFile) {
 	first := brokenFile{pathKey: broken[0].pathKey}
 	for _, file := range broken {
@@ -573,8 +592,6 @@ func (trials *fixTrials) holdEverything(broken []brokenFile) {
 
 // holdWhole holds every fix of each file units are in, for the errors of broken, and says whether there was one.
 // together is whether they are held as several files' for one error.
-//
-// Mutates: files each held is whole
 func (trials *fixTrials) holdWhole(broken brokenFile, units []fixUnit, together bool) bool {
 	held := false
 	for _, unit := range units {
@@ -593,10 +610,10 @@ func (trials *fixTrials) holdWhole(broken brokenFile, units []fixUnit, together 
 
 // nameFromRoot is name from root, or whole when it isn't under it.
 func nameFromRoot(root string, name string) string {
-	name = filepath.Clean(name)
-	if relative, relativeError := filepath.Rel(root, name); relativeError == nil &&
+	cleaned := filepath.Clean(name)
+	if relative, relativeError := filepath.Rel(root, cleaned); relativeError == nil &&
 		relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return filepath.ToSlash(relative)
 	}
-	return name
+	return cleaned
 }

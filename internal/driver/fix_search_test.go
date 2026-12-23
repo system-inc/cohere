@@ -70,6 +70,8 @@ func searchFor(test *testing.T, suspects []fixUnit, sets []int) (int, int) {
 }
 
 // answer runs search to its end, each question answered by remains, and returns how many there were.
+//
+// Mutates: search it holds what it found
 func answer(search *fixSearch, remains func(leftOut []fixUnit) bool) int {
 	questions := 0
 	for leftOut := range search.questions {

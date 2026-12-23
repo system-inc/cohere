@@ -76,11 +76,12 @@ type typeGuard struct {
 
 // guardedProgram is a program over fixes and its finished type check, with what the check left for the next run.
 type guardedProgram struct {
-	graph          *program.Graph
-	check          *typeCheck
-	trial          *program.TypeDiagnosticsReuse
+	graph    *program.Graph
+	check    *typeCheck
+	trial    *program.TypeDiagnosticsReuse
+	building time.Duration
+	// computedShapes is how many files' shapes were computed for it and for the programs its shapes came through.
 	computedShapes int
-	building       time.Duration
 }
 
 // brokenFile is a file with errors the program before the fixes had not, by signature, one for each.
@@ -122,6 +123,14 @@ func (guard *typeGuard) guards(result edit.FileResult) bool {
 	return guard != nil && result.Changed && slices.ContainsFunc(result.Applied, func(applied edit.Proposal) bool {
 		return applied.RuleName != settings.UnusedDisable
 	})
+}
+
+// settleAgainWith gives the guard what it settles a file again with, once some of its fixes are held.
+func (guard *typeGuard) settleAgainWith(
+	rules []rule.Entry,
+	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose,
+) {
+	guard.rules, guard.proposeAfresh = rules, proposeAfresh
 }
 
 // judge checks the program over the fixes of judged, none of which is written yet, and puts each file without the fixes
@@ -179,7 +188,7 @@ func (guard *typeGuard) judge(
 			for _, file := range files {
 				tried[file.index] = made(file).Result
 			}
-			return guard.textsWith(tried, aliases, write)
+			return guard.textsWith(tried, aliases)
 		},
 	}
 	defer trials.letGo()
@@ -208,8 +217,6 @@ func (guard *typeGuard) judge(
 
 // judgeInRounds checks the program over what trials' files are made of and holds what leaves a new error, until none is
 // left or every fix is held, and returns how many times it checked.
-//
-// Mutates: trials its files are made without the fixes held
 func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 	var previous *guardedProgram
 	for round := 1; ; round++ {
@@ -228,7 +235,8 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 			return round, nil
 		}
 		if trials.imports == nil {
-			trials.imports = checked.graph.OwnImports()
+			imports := checked.graph.OwnImports()
+			trials.imports = &imports
 		}
 		checked.graph.Retire()
 		letGoOf(guard.invocation, checked.graph, "refused")
@@ -258,20 +266,16 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 
 // textsBefore is the text of every project file as the walk read it.
 func (guard *typeGuard) textsBefore() map[string]string {
-	return guard.textsWith(nil, nil, false)
+	return guard.textsWith(nil, nil)
 }
 
 // textsWith is the text of every project file with results in it: what the walk read, so somebody's save since is
-// never taken for a fix's doing, with each result's text in place of its file's. A result that isn't guarded is a
-// format alone, which is on disk already on a run that writes, and is left out on one that doesn't.
-func (guard *typeGuard) textsWith(
-	results []edit.FileResult,
-	aliases map[string]string,
-	write bool,
-) map[string]string {
+// never taken for a fix's doing, with each changed result's text in place of its file's. A result that is a format
+// alone is among them whether or not the run writes, so `--no-fix` judges the text `--fix` would leave.
+func (guard *typeGuard) textsWith(results []edit.FileResult, aliases map[string]string) map[string]string {
 	made := map[string]string{}
 	for _, result := range results {
-		if result.Changed && (write || guard.guards(result)) {
+		if result.Changed {
 			made[result.FileName] = result.Text
 		}
 	}
@@ -300,6 +304,9 @@ func (guard *typeGuard) check(texts map[string]string, previous *guardedProgram)
 		return nil, fmt.Errorf("building the type graph over the fixes: %w", buildError)
 	}
 	checked := &guardedProgram{graph: built, building: building}
+	if previous != nil {
+		checked.computedShapes = previous.computedShapes
+	}
 	var caches *programCaches
 	if slot := guard.invocation.baseCaches(); slot != nil && slot.types != nil && guard.graph.Shapes != nil {
 		shapes := guard.graph.Shapes
@@ -307,7 +314,9 @@ func (guard *typeGuard) check(texts map[string]string, previous *guardedProgram)
 		if previous != nil {
 			shapes, record = previous.graph.Shapes, previous.trial
 		}
-		built.Shapes, checked.computedShapes = built.FileShapes(shapes)
+		computed := 0
+		built.Shapes, computed = built.FileShapes(shapes)
+		checked.computedShapes += computed
 		checked.trial = slot.types.Trial(record)
 		caches = &programCaches{types: checked.trial}
 	}
@@ -353,16 +362,11 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 
 // newErrors is each file with one of errors the program before the fixes had not, in name order, an error in no file
 // left out. That program's own were asked for already.
-//
-// Mutates: guard names the files
 func (guard *typeGuard) newErrors(errors []*ast.Diagnostic) []brokenFile {
 	seen := map[tspath.PathKey]map[string]int{}
 	byFile := map[tspath.PathKey]*brokenFile{}
-	for _, diagnostic := range errors {
+	for _, diagnostic := range eachOnce(errors) {
 		sourceFile := diagnostic.File()
-		if sourceFile == nil {
-			continue
-		}
 		pathKey, signature := sourceFile.PathKey(), diagnosticSignature(diagnostic)
 		if seen[pathKey] == nil {
 			seen[pathKey] = map[string]int{}
@@ -420,14 +424,33 @@ func (guard *typeGuard) errorsOfTheWalk() ([]*ast.Diagnostic, bool) {
 	return parts.All(), len(parts.Syntactic) == 0
 }
 
+// eachOnce is errors without one in no file, and with one said twice of the same place once. A whole check says an
+// error of the binder's among its own and again among the checker's, and a check of one file says it only there.
+func eachOnce(errors []*ast.Diagnostic) []*ast.Diagnostic {
+	type place struct {
+		file      *ast.SourceFile
+		start     int
+		end       int
+		signature string
+	}
+	said := map[place]bool{}
+	var once []*ast.Diagnostic
+	for _, diagnostic := range errors {
+		at := place{diagnostic.File(), diagnostic.Pos(), diagnostic.End(), diagnosticSignature(diagnostic)}
+		if at.file == nil || said[at] {
+			continue
+		}
+		said[at] = true
+		once = append(once, diagnostic)
+	}
+	return once
+}
+
 // countedByFile is how many times each file has each of errors, by signature, an error in no file left out.
 func countedByFile(errors []*ast.Diagnostic) map[tspath.PathKey]map[string]int {
 	counts := map[tspath.PathKey]map[string]int{}
-	for _, diagnostic := range errors {
+	for _, diagnostic := range eachOnce(errors) {
 		sourceFile := diagnostic.File()
-		if sourceFile == nil {
-			continue
-		}
 		if counts[sourceFile.PathKey()] == nil {
 			counts[sourceFile.PathKey()] = map[string]int{}
 		}

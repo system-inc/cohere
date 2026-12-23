@@ -31,6 +31,10 @@ func TestAFileWithoutAnyLandingFixIsPlain(test *testing.T) {
 		test.Errorf("with one rule left out the file is asked for without %v, plain %t, want held and second",
 			variant.leftOut, variant.plain)
 	}
+	if variant := file.without(nil); variant.plain || !slices.Equal(variant.leftOut, []string{"held"}) {
+		test.Errorf("with nothing left out the file is asked for without %v, plain %t, want held alone",
+			variant.leftOut, variant.plain)
+	}
 	file.whole = true
 	if variant := file.without(nil); !variant.plain {
 		test.Errorf("a file held whole is asked for without %v, want it plain", variant.leftOut)

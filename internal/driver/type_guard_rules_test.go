@@ -3,6 +3,7 @@
 package driver
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -122,6 +123,43 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 				"not fixed: the rewrite leaves TS2550", "not fixed: the rewrite leaves TS2322", "in Caller.ts",
 			},
 			held: 2,
+		},
+		{
+			name: "in a file, and in one whose global it uses for a reason of that one's own",
+			files: map[string]string{
+				"Handler.ts": strings.TrimPrefix(guardedHandler, "export ") +
+					strings.TrimPrefix(guardedOwnsFormatted, "export "),
+				"Caller.ts": guardedCallerBody, "Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Caller.ts": guardedCallerBodyFixed, "Counter.ts": guardedCounterFixed},
+			said: []string{
+				"not fixed: the rewrite leaves TS2550", "not fixed: the rewrite leaves TS2322", "in Caller.ts",
+			},
+			held: 2,
+		},
+		{
+			name: "from its own fix and an import's, each on its own and in the same words, with nothing else fixed",
+			files: map[string]string{
+				"Handler.ts": guardedHandler,
+				"Caller.ts": guardedCallerFixed + strings.Replace(guardedHandler, "Handler", "OwnHandler", 1) +
+					strings.ReplaceAll(strings.TrimPrefix(guardedCallerBodyFixed, "const words = ['one'];\n"),
+						"andler: H", "andlerToo: OwnH"),
+			},
+			said: []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held: 2,
+		},
+		{
+			name: "beside a dead directive, whose removal lands",
+			files: map[string]string{
+				"Dead.ts": "// eslint-disable-next-line no-debugger -- there was one\nexport const dead = 1;\n" +
+					guardedOwnsFormatted,
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{
+				"Dead.ts": "export const dead = 1;\n" + guardedOwnsFormatted, "Counter.ts": guardedCounterFixed,
+			},
+			said: []string{"prefer-object-has-own", "not fixed: the rewrite leaves TS2550"},
+			held: 1,
 		},
 		{
 			name: "from two rules in one file, each on its own",
@@ -359,6 +397,25 @@ func TestTheGuardHoldsMoreWithoutTrials(test *testing.T) {
 			said:  "not fixed: this run's fixes together leave TS2550", held: 2,
 		},
 		{
+			name: "the nearest, then the next, and none past the one to blame", trials: "0",
+			files: map[string]string{
+				"Far.ts": "let far = 1;\nexport const farther = far;\nexport type FarType = number;\n",
+				"Handler.ts": "import type { FarType } from './Far';\n\nexport type HandlerFarType = FarType;\n" +
+					guardedHandler,
+				"Between.ts": reached["Between.ts"],
+				"Caller.ts":  strings.Replace(reached["Caller.ts"], "let words", "const words", 1),
+			},
+			fixed: map[string]string{
+				"Far.ts": "const far = 1;\nexport const farther = far;\nexport type FarType = number;\n",
+			},
+			said: "not fixed: the rewrite leaves TS2322", held: 2,
+		},
+		{
+			name: "nothing past the file's own when a trial says nothing yet", trials: "1", files: reached,
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  "not fixed: this run's fixes together leave TS2322", held: 3,
+		},
+		{
 			name: "all the file reaches", trials: "0", files: reached,
 			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
 			said:  "not fixed: this run's fixes together leave TS2322", held: 3,
@@ -398,21 +455,66 @@ func TestTheGuardHoldsMoreWithoutTrials(test *testing.T) {
 	}
 }
 
-// An error the formatter leaves is no fix's doing, so no fix is held for it. A comment that expects an error on the
-// next line stops covering it when the formatter breaks that line up.
+// An error the formatter leaves is no fix's doing, so no fix is held for it, and `--no-fix` says the same. A comment
+// that expects an error on the next line stops covering it when the formatter breaks that line up. A fix that leaves
+// the same error elsewhere in the file is still held: what is forgiven is what is there with no fix in.
 func TestAnErrorNoFixLeavesHoldsNone(test *testing.T) {
 	test.Parallel()
 	const long = "// @ts-expect-error -- the third isn't a number\n" +
 		"export const together = [Math.max(100000000000, 200000000000, 'three'), " +
 		"Math.max(400000000000, 500000000000), Math.max(600000000000)];\n"
-	root := writeGuardedProject(test, map[string]string{"Long.ts": guardedCounter + long})
-	output, _ := runInProcess(test, root, nil, "--fix", "--format", "--verbose")
-	fixed := readForTest(test, filepath.Join(root, "Long.ts"))
-	if !strings.Contains(fixed, "const counter = 1;") || strings.Contains(output, "not fixed") {
-		test.Errorf("a fix was held for an error the formatter leaves:\n%s\n%s", fixed, output)
+	const unused = "TS2578"
+	narrowed := "let word = 'one';\n// @ts-expect-error -- the word can be any\nexport const one: 'one' = word;\n"
+	for name, row := range map[string]struct {
+		text string
+		held bool
+	}{
+		"a sound fix beside it":             {guardedCounter + long, false},
+		"a fix that leaves another like it": {narrowed + long, true},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			for _, arguments := range [][]string{{"--fix", "--format"}, {"--no-fix"}} {
+				root := writeGuardedProject(test, map[string]string{"Long.ts": row.text})
+				output, _ := runInProcess(test, root, nil, append(slices.Clone(arguments), "--verbose")...)
+				if held := strings.Contains(output, "· not fixed: the rewrite leaves "+unused); held != row.held {
+					test.Errorf("%v: a fix was held: %t, want %t\n%s", arguments, held, row.held, output)
+				}
+				if arguments[0] == "--no-fix" {
+					continue
+				}
+				fixed := readForTest(test, filepath.Join(root, "Long.ts"))
+				if strings.Contains(fixed, "let ") != row.held {
+					test.Errorf("the file ends as:\n%s\n%s", fixed, output)
+				}
+				after, _ := runInProcess(test, root, nil, "--types", "--no-cache")
+				if said := strings.Count(after, unused); said != 1 {
+					test.Errorf("the project ends with %d of the formatter's error, want its one:\n%s\n%s",
+						said, after, fixed)
+				}
+			}
+		})
 	}
-	if after, _ := runInProcess(test, root, nil, "--types", "--no-cache"); !strings.Contains(after, "TS2578") {
-		test.Errorf("the formatter leaves no error here, so this proves nothing:\n%s\n%s", after, fixed)
+}
+
+// Files that can't affect one another are searched in the same trials, so many broken files take as many trials as one.
+func TestFilesApartShareTheirTrials(test *testing.T) {
+	test.Parallel()
+	trialsOver := func(count int) string {
+		files := map[string]string{"Counter.ts": guardedCounter}
+		for index := range count {
+			files[fmt.Sprintf("Owns%d.ts", index)] = "let one = 1;\nexport const two = one;\n" + guardedOwns
+		}
+		output, _ := runInProcess(test, writeGuardedProject(test, files), nil, "--fix", "--format", "--verbose")
+		_, after, _ := strings.Cut(output, fmt.Sprintf("%d held, in 2 rounds, ", count))
+		trials, _, said := strings.Cut(after, " trials in ")
+		if !said {
+			test.Fatalf("a run over %d broken files doesn't say its trials:\n%s", count, output)
+		}
+		return trials
+	}
+	if one, eight := trialsOver(1), trialsOver(8); one != eight {
+		test.Errorf("eight broken files took %s trials, and one took %s", eight, one)
 	}
 }
 

@@ -14,45 +14,13 @@ import (
 type guardedFile struct {
 	index int
 	fixed edit.SettledFile
-	// made is the file as the run would leave it: fixed, less what holds names.
+	// made is the file as the run would leave it: settled without the fixes of the rules holds names.
 	made  edit.SettledFile
 	holds []*typeHold
 	// whole is whether every fix is held, so made is the file formatted alone.
 	whole bool
 	// variants is the file settled without some rules' fixes, by variantKey. The empty key is without any rule's.
 	variants map[string]edit.SettledFile
-}
-
-// fileVariant is a file to be settled without the fixes of the rules left out, or without any rule's when plain.
-type fileVariant struct {
-	file    *guardedFile
-	leftOut []string
-	plain   bool
-}
-
-// variantKey names a variant among its file's.
-func (variant fileVariant) variantKey() string {
-	if variant.plain {
-		return ""
-	}
-	return strings.Join(variant.leftOut, "\n")
-}
-
-// settle settles the variant from the text the walk read, with propose, which is asked afresh, and keeps nothing.
-func (variant fileVariant) settle(propose edit.Propose) (edit.SettledFile, error) {
-	if variant.plain {
-		return variant.file.fixed.WithoutFixes()
-	}
-	return variant.file.fixed.With(func(fileName string, text string) ([]edit.Proposal, error) {
-		proposals, proposeError := propose(fileName, text)
-		var kept []edit.Proposal
-		for _, proposal := range proposals {
-			if !slices.Contains(variant.leftOut, proposal.RuleName) {
-				kept = append(kept, proposal)
-			}
-		}
-		return kept, proposeError
-	})
 }
 
 // landing is the rules whose fixes made has, in the order they first landed. The removal of a dead directive is left
@@ -67,10 +35,11 @@ func (file *guardedFile) landing() []string {
 	return names
 }
 
-// without is the variant of file with the fixes of rules left out beside those held already. With every landing rule
-// among them it is the plain file, so that what a rule would first propose once they are gone isn't in it.
+// without is the variant of file with the fixes of rules left out beside those held already. With rules every one that
+// lands, it is the plain file, so that what a rule would first propose once they are gone isn't in it. With none, it is
+// what the holds leave, where a dead directive's removal still lands though no rule's fix does.
 func (file *guardedFile) without(rules []string) fileVariant {
-	if file.whole || !slices.ContainsFunc(file.landing(), func(name string) bool {
+	if file.whole || len(rules) > 0 && !slices.ContainsFunc(file.landing(), func(name string) bool {
 		return !slices.Contains(rules, name)
 	}) {
 		return fileVariant{file: file, plain: true}
@@ -89,18 +58,16 @@ func (file *guardedFile) heldAnd(rules []string) []string {
 }
 
 // holdWhole holds every fix of file for hold, whose rules it fills in: each that landed and isn't held already.
-//
-// Mutates: file every fix of it is held
 func (file *guardedFile) holdWhole(hold typeHold) {
-	held := file.heldAnd(nil)
+	held, whole := file.heldAnd(nil), hold
 	for _, applied := range slices.Concat(file.fixed.Result.Applied, file.made.Result.Applied) {
-		if !slices.Contains(held, applied.RuleName) && !slices.Contains(hold.rules, applied.RuleName) {
-			hold.rules = append(hold.rules, applied.RuleName)
+		if !slices.Contains(held, applied.RuleName) && !slices.Contains(whole.rules, applied.RuleName) {
+			whole.rules = append(whole.rules, applied.RuleName)
 		}
 	}
 	file.whole = true
-	if len(hold.rules) > 0 {
-		file.holds = append(file.holds, &hold)
+	if len(whole.rules) > 0 {
+		file.holds = append(file.holds, &whole)
 	}
 }
 

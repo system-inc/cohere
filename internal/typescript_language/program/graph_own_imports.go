@@ -5,19 +5,31 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
-// OwnImports is what each file of the program imports, a type's import and a re-export among them, in the order it
-// names them. A library's file and a bundled lib are left out on both sides, as is an import that resolves to nothing.
-// It holds paths alone, so it outlives the program.
-func (graph *Graph) OwnImports() map[tspath.PathKey][]tspath.PathKey {
+// OwnImports is how the types of a program's own files reach one another. A library's file and a bundled lib are left
+// out on both sides, as is an import that resolves to nothing. It holds paths alone, so it outlives the program.
+type OwnImports struct {
+	// Of is what each file imports, a type's import and a re-export among them, in the order it names them.
+	Of map[tspath.PathKey][]tspath.PathKey
+	// Everywhere is the files that can change another's types without being imported
+	// (program_facts.ReachesBeyondItsImports), as one that declares a global can.
+	Everywhere []tspath.PathKey
+}
+
+// OwnImports reads how the graph's own files reach one another.
+func (graph *Graph) OwnImports() OwnImports {
 	isOwn := func(sourceFile *ast.SourceFile) bool {
 		return !graph.Program.IsSourceFileFromExternalLibrary(sourceFile) && !graph.Program.IsLibFile(sourceFile)
 	}
-	imports := map[tspath.PathKey][]tspath.PathKey{}
+	imports := OwnImports{Of: map[tspath.PathKey][]tspath.PathKey{}}
 	for _, sourceFile := range graph.Program.GetSourceFiles() {
 		if !isOwn(sourceFile) {
 			continue
+		}
+		if program_facts.ReachesBeyondItsImports(sourceFile) {
+			imports.Everywhere = append(imports.Everywhere, sourceFile.PathKey())
 		}
 		for _, specifier := range sourceFile.Imports() {
 			resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)
@@ -25,7 +37,7 @@ func (graph *Graph) OwnImports() map[tspath.PathKey][]tspath.PathKey {
 				continue
 			}
 			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil && isOwn(target) {
-				imports[sourceFile.PathKey()] = append(imports[sourceFile.PathKey()], target.PathKey())
+				imports.Of[sourceFile.PathKey()] = append(imports.Of[sourceFile.PathKey()], target.PathKey())
 			}
 		}
 	}

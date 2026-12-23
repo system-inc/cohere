@@ -16,12 +16,12 @@ import (
 // table is.
 func TestATrialReplaysTheOneBefore(test *testing.T) {
 	test.Parallel()
-	const leaf, other = "export const leaf = 1;\n", "export const other: string = 2;\n"
+	const leaf = "export const leaf = 1;\n"
 	root := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
 		"leaf.ts":       leaf,
 		"reader.ts":     "import { leaf } from './leaf';\nexport const read: number = leaf;\n",
-		"other.ts":      other,
+		"other.ts":      "export const other: string = 2;\n",
 		"alone.ts":      "export const alone = 3;\n",
 	})
 	key := sha256.Sum256([]byte("compiler options"))

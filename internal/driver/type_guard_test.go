@@ -2,10 +2,12 @@ package driver
 
 import (
 	"bufio"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -52,5 +54,36 @@ func TestAHoldNoFindingNamesIsSaidOnItsFile(test *testing.T) {
 			test.Errorf("linting %t: the summary counts %d findings, %d of them warnings, want 2 that fail it",
 				lints, invocation.summary.Findings, invocation.summary.WarningFindings)
 		}
+	}
+}
+
+// A whole check and a check of each file alone count a file's errors alike, a binder's among them, which the whole
+// check says twice. Counted apart, a file that starts with one could take a new one like it for the old.
+func TestAWholeCheckCountsAsEachFilesDoes(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"types":[]},"include":["*.ts"]}`,
+		"twice.ts":      "export const one = 1;\nexport const one = 2;\nexport const wrong: string = 3;\n",
+	})
+	build := func() *program.Graph {
+		graph, buildError := program.Build(
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root},
+		)
+		if buildError != nil {
+			test.Fatal(buildError)
+		}
+		return graph
+	}
+	parts := build().AllDiagnosticParts(test.Context())
+	if len(parts.Bind) == 0 || len(parts.All()) == len(parts.Semantic) {
+		test.Fatalf("the whole check says no binder's error twice, so this proves nothing: %d and %d",
+			len(parts.Bind), len(parts.Semantic))
+	}
+	alone := build()
+	whole := countedByFile(parts.All())
+	each := countedByFile(alone.DiagnosticsOf(test.Context(), alone.ProjectFiles()))
+	if !reflect.DeepEqual(whole, each) || len(whole) != 1 {
+		test.Errorf("a whole check counts %v, and each file alone %v", whole, each)
 	}
 }

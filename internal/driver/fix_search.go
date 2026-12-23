@@ -37,8 +37,6 @@ type fixSearch struct {
 }
 
 // questions yields the fixes to leave out for each trial, and ends once the search is done or yield says to stop.
-//
-// Mutates: search what the answers show is kept on it
 func (search *fixSearch) questions(yield func(leftOut []fixUnit) bool) {
 	if !yield(search.suspects) || search.remains {
 		return
