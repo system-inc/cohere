@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -14,6 +15,9 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/go_types"
+	_ "github.com/system-inc/cohere/internal/typescript_language/every_rule"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // A rule claims TypeReach Shapes only where nothing it can run reads an imported declaration's text, and this is
@@ -53,6 +57,13 @@ import (
 // that no helper is called that way, any rule that reaches an interface method taking an *ast.Node fails:
 // a future visitor-style helper turns this red instead of blind.
 //
+// What it doesn't catch yet (#wa04x4f turns it round, to refuse any compiler call not known to be safe). It knows the
+// compiler's text and other files by the names and shapes listed here, so it admits a read by any other: a file's
+// OriginalText, a name's source by DeclarationNameToString, a file by GetSourceFileOfSymbol, a tuple member's or a
+// conditional type's own node, a file named by a resolved module. Nor does it see a read made by code nothing here
+// names: a String method the fmt package calls, a file handed to a function held in a variable of a package the scan
+// doesn't load, or a function variable set in an init. No rule on shapes makes any of these reads today.
+//
 // It reads the overlay `GOFLAGS` names, if any (guardOverlay), never the one `go test -overlay` names.
 func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 	test.Parallel()
@@ -79,6 +90,16 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 		test.Errorf("%s is trusted as a declaration reader, yet it or something it calls reaches a descent "+
 			"accessor or an initializer, which would carry another file's body into every rule calling it; "+
 			"read only files, kinds and identities there, or stop trusting it", name)
+	}
+	for _, claim := range scan.unwrittenClaims {
+		test.Error(claim)
+	}
+	if entries := registry.All(); len(entries) == 0 {
+		test.Error("the registry holds no rule, so no claim was compared with the one the rule runs by")
+	} else {
+		for _, difference := range claimsUnlikeTheRegistry(scan, entries) {
+			test.Error(difference)
+		}
 	}
 	for _, name := range scan.claims {
 		if scan.unread[name] != "" {
@@ -156,6 +177,33 @@ func shapesClaimRowNames(test *testing.T) map[string]bool {
 	return names
 }
 
+// claimsUnlikeTheRegistry says each rule whose claim the scan read otherwise than the registry holds it: what a rule
+// runs by is the registry's, and a claim the scan never saw is one it never judged.
+func claimsUnlikeTheRegistry(scan typeReachScan, entries []rule.Entry) []string {
+	var differences []string
+	registered := map[string]bool{}
+	for _, entry := range entries {
+		registered[entry.Name] = true
+		claims := entry.TypeReach != rule.TypeReachContents
+		if claims != slices.Contains(scan.claims, entry.Name) {
+			differences = append(differences, fmt.Sprintf("rule %q is registered with TypeReach %q, and the scan read "+
+				"its claim to Shapes as %v; write its TypeReach in the rule's own literal, and nowhere else",
+				entry.Name, entry.TypeReach, !claims))
+		}
+		if entry.HasProgramFingerprint != scan.fingerprinted[entry.Name] {
+			differences = append(differences, fmt.Sprintf("rule %q is registered with a ProgramFingerprint: %v, and "+
+				"the scan read %v; write it in the rule's own literal, and nowhere else",
+				entry.Name, entry.HasProgramFingerprint, !entry.HasProgramFingerprint))
+		}
+	}
+	for _, name := range scan.claims {
+		if !registered[name] {
+			differences = append(differences, fmt.Sprintf("rule %q claims TypeReach Shapes and isn't registered", name))
+		}
+	}
+	return differences
+}
+
 type typeReachScan struct {
 	claims              []string
 	mayReadImportedText map[string]bool
@@ -164,6 +212,10 @@ type typeReachScan struct {
 	// unread is each rule that reaches a function the scan can't answer for, one it holds no body of in a package that
 	// touches the compiler, by name, with its rule file and the way there.
 	unread map[string]string
+
+	// unwrittenClaims says each rule literal whose claim the scan can't read off it: a Name or a TypeReach that isn't
+	// written out, or a claim to Shapes by a file's second rule, since a file is judged for its first.
+	unwrittenClaims []string
 
 	// fingerprinted is each rule that has a program fingerprint, by name.
 	fingerprinted map[string]bool
@@ -357,7 +409,8 @@ func isImportedDeclarationField(selection *types.Selection) bool {
 // and hands back nodes, or any checker method that hands back nodes: Signature.Declaration,
 // Checker.GetTypeOnlyAliasDeclaration and GetIndexSignaturesAtLocation, and the compiler's own helpers,
 // like ast.GetDeclarationOfKind, that read a symbol's declarations where this scan does not follow.
-// Matched by shape rather than by a list of names, so a helper nobody listed still counts.
+// Matched by shape rather than by a list of names, so a helper of that shape nobody listed still counts. One that hands
+// back a source file, or takes another type, doesn't.
 func isImportedDeclarationAccessor(object types.Object) bool {
 	signature, ok := calledFunction(object)
 	if !ok {
@@ -883,11 +936,13 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		func(_ *ast.SelectorExpr, selection *types.Selection, _ *types.Info) bool {
 			return isOtherFileProgramRead(selection)
 		}, nil)
-	// A function the scan holds no body of is one it can't answer for. In a package that never touches the compiler it can
-	// read only what it is handed, words among them, whose reading is seen where it happens. In any other, reaching it
-	// is refused rather than taken for reaching nothing. An interface's method is read as every method that could answer
-	// it, and is one of these only when none is declared. rule.Program's are the exception: each is one of otherFileProgramMethods
-	// or answers nothing of a file.
+	// A function the scan holds no body of is one it can't answer for, so reaching one in a package that touches the
+	// compiler is refused rather than taken for reaching nothing. One in a package that never does is admitted, since
+	// most are the standard library's, handed words. It could still read a file it is handed as an interface, or the
+	// disk, and of those only package os is refused. An interface's method is read as every method that could answer
+	// it, and is one of these only when none is declared. rule.Program's are admitted by hand: otherFileProgramMethods
+	// are looked for by name, FileResolutions hands back files whose text is looked for as any other's, and FileShape
+	// is the shape.
 	reachesUnread := reaches(func(object types.Object) bool {
 		function, isFunction := declaredObject(object).(*types.Func)
 		if !isFunction || function.Pkg() == nil || compiler(function) || isTrustedReader(function) {
@@ -938,6 +993,9 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	sort.Strings(scan.missingTrustedReaders)
 	sort.Strings(scan.trustedReadersReachingBodies)
 	for _, entry := range ruleFiles {
+		for _, unwritten := range unwrittenClaims(entry.file) {
+			scan.unwrittenClaims = append(scan.unwrittenClaims, entry.path+": "+unwritten)
+		}
 		literal := readRuleLiteral(entry.file)
 		name := literal.name
 		if name == "" {
@@ -980,56 +1038,86 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	return scan
 }
 
-// ruleLiteral is the first rule.Rule literal in a file, as readRuleLiteral reads it: its Name, empty when the file has
-// none, whether it sets TypeReach to rule.TypeReachShapes, and whether it sets a ProgramFingerprint.
+// ruleLiteral is a rule.Rule literal as readRuleLiterals reads it: its Name, empty when it isn't a string written
+// there, whether it sets TypeReach to rule.TypeReachShapes, whether that is written as one of the rule package's two
+// values, and whether it sets a ProgramFingerprint.
 type ruleLiteral struct {
 	node            *ast.CompositeLit
 	name            string
 	claimsShapes    bool
+	isReachWritten  bool
 	isFingerprinted bool
 }
 
-// readRuleLiteral reads a file's first rule.Rule literal. Only a key in the literal counts, never a comment.
+// readRuleLiteral is a file's first rule.Rule literal that writes its Name, or the zero ruleLiteral.
 func readRuleLiteral(file *ast.File) ruleLiteral {
-	read := ruleLiteral{}
-	ast.Inspect(file, func(node ast.Node) bool {
-		if read.name != "" {
-			return false
+	for _, literal := range readRuleLiterals(file) {
+		if literal.name != "" {
+			return literal
 		}
-		literal, ok := node.(*ast.CompositeLit)
-		if !ok {
+	}
+	return ruleLiteral{}
+}
+
+// unwrittenClaims says what of a file's rule literals the scan can't judge a claim by.
+func unwrittenClaims(file *ast.File) []string {
+	var unwritten []string
+	for index, literal := range readRuleLiterals(file) {
+		if literal.name == "" {
+			unwritten = append(unwritten, "a rule whose Name isn't a string written in its literal is one no guard "+
+				"here judges; write the name out")
+		}
+		if !literal.isReachWritten {
+			unwritten = append(unwritten, fmt.Sprintf("rule %q sets a TypeReach that isn't written as "+
+				"rule.TypeReachShapes or rule.TypeReachContents, so its claim is never judged; write it out",
+				literal.name))
+		}
+		if index != 0 && literal.claimsShapes {
+			unwritten = append(unwritten, fmt.Sprintf("rule %q claims TypeReach Shapes in a file that holds another "+
+				"rule before it, and a file is judged for its first; give it a file of its own", literal.name))
+		}
+	}
+	return unwritten
+}
+
+// readRuleLiterals reads a file's rule.Rule literals. Only a key in a literal counts, never a comment.
+func readRuleLiterals(file *ast.File) []ruleLiteral {
+	var literals []ruleLiteral
+	ast.Inspect(file, func(node ast.Node) bool {
+		literal, isLiteral := node.(*ast.CompositeLit)
+		if !isLiteral {
 			return true
 		}
 		if _, isRule := ruleLiteralSelector(literal.Type); !isRule {
 			return true
 		}
-		read.node = literal
+		read := ruleLiteral{node: literal, isReachWritten: true}
 		for _, element := range literal.Elts {
-			pair, ok := element.(*ast.KeyValueExpr)
-			if !ok {
+			pair, isPair := element.(*ast.KeyValueExpr)
+			if !isPair {
 				continue
 			}
-			key, ok := pair.Key.(*ast.Ident)
-			if !ok {
+			key, isIdentifier := pair.Key.(*ast.Ident)
+			if !isIdentifier {
 				continue
 			}
 			switch key.Name {
 			case "Name":
-				// A Name that is not a string literal names nothing, and the scan goes on as if it were unset.
-				if nameLiteral, ok := pair.Value.(*ast.BasicLit); ok {
+				if nameLiteral, isWritten := pair.Value.(*ast.BasicLit); isWritten {
 					if unquoted, unquoteError := strconv.Unquote(nameLiteral.Value); unquoteError == nil {
 						read.name = unquoted
 					}
 				}
 			case "TypeReach":
-				if value, ok := pair.Value.(*ast.SelectorExpr); ok && value.Sel.Name == "TypeReachShapes" {
-					read.claimsShapes = true
-				}
+				value, isSelector := pair.Value.(*ast.SelectorExpr)
+				read.claimsShapes = isSelector && value.Sel.Name == "TypeReachShapes"
+				read.isReachWritten = read.claimsShapes || isSelector && value.Sel.Name == "TypeReachContents"
 			case "ProgramFingerprint":
 				read.isFingerprinted = true
 			}
 		}
+		literals = append(literals, read)
 		return false
 	})
-	return read
+	return literals
 }
