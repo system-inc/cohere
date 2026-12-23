@@ -318,7 +318,7 @@
                 "path": { "type": "string" },
                 "rule": {
                     "type": "string",
-                    "description": "The rule that crashed. Absent when the whole file was lost."
+                    "description": "The rule that crashed, or format where the formatter failed on the file. Absent when the whole file was lost."
                 },
                 "cause": { "type": "string", "description": "The panic, as cohere caught it." }
             }
@@ -1263,7 +1263,7 @@
                         },
                         "ruleCrashes": {
                             "type": "integer",
-                            "description": "Rules that crashed on a file, each leaving its verdict there missing. They fail the run."
+                            "description": "Rules that crashed on a file, each leaving its verdict there missing, and files the formatter failed on, each counted as the rule format. They fail the run."
                         },
                         "crashes": {
                             "type": "array",
@@ -1275,7 +1275,7 @@
                                     "path": { "type": "string", "description": "The file, as the child names it." },
                                     "rule": {
                                         "type": "string",
-                                        "description": "The rule that crashed. Absent when the whole file was lost."
+                                        "description": "The rule that crashed, or format where the formatter failed on the file. Absent when the whole file was lost."
                                     },
                                     "cause": { "type": "string", "description": "The panic, as cohere caught it." }
                                 }

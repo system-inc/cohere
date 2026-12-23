@@ -55,10 +55,10 @@ func (crashes *fixCrashes) sorted() []runCrash {
 	})
 }
 
-// nameFixCrashes names each crash of the fix phase that lint didn't, and counts it as lint counts its own, so it fails
-// the run. Lint asks the rules about the files as they stand, and on a run that writes nothing those are never the text
-// a rule crashed on, so without this such a crash would be said nowhere. Every end of a run comes through here, one
-// whose lint was never reached included.
+// nameFixCrashes names each crash of the fix phase that lint didn't, a rule's or the formatter's, and counts it as lint
+// counts its own, so it fails the run. Lint asks the rules about the files as they stand, and on a run that writes
+// nothing those are never the text a rule crashed on, so without this such a crash would be said nowhere. Every end of
+// a run comes through here, one whose lint was never reached included.
 //
 // Mutates: invocation the crashes join its summary's gaps
 // Mutates: report it says the run fell short when nothing else had
@@ -80,14 +80,33 @@ func nameFixCrashes(invocation *cohereInvocation, report *pipelineReport, out *b
 			writeCrashedNote(out, crash)
 		}
 	}
-	if gaps.Unread == "" {
-		gaps.Unread = counted(len(unnamed), "rule crash while fixing", "rule crashes while fixing")
-	} else if gaps.RuleCrashes > 0 {
-		gaps.Unread = counted(gaps.RuleCrashes+len(unnamed), "rule crash", "rule crashes")
+	formatting := 0
+	for _, crash := range unnamed {
+		if crash.Formatting {
+			formatting++
+		}
+	}
+	if fixing := len(unnamed) - formatting; fixing > 0 {
+		if gaps.Unread == "" {
+			gaps.Unread = counted(fixing, "rule crash while fixing", "rule crashes while fixing")
+		} else if gaps.RuleCrashes > 0 {
+			gaps.Unread = counted(gaps.RuleCrashes+fixing, "rule crash", "rule crashes")
+		}
+	}
+	if formatting > 0 {
+		failed := counted(formatting, "file the formatter failed on", "files the formatter failed on")
+		if gaps.Unread == "" {
+			gaps.Unread = failed
+		} else {
+			gaps.Unread += ", " + failed
+		}
 	}
 	gaps.RuleCrashes += len(unnamed)
 	gaps.Crashes = slices.Concat(gaps.Crashes, unnamed)
 	if report.incompleteBeyondPhases == "" {
 		report.incompleteBeyondPhases = namedRuleGapsSentence
+		if formatting == len(unnamed) {
+			report.incompleteBeyondPhases = namedFormatGapsSentence
+		}
 	}
 }
