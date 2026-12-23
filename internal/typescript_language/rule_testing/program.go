@@ -334,8 +334,20 @@ func RunTypedVerbatimFilesBound(
 	subjectFileName string,
 ) Result {
 	test.Helper()
-	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true}, nil)
+	return RunTypedVerbatimFilesBoundAt(test, func(string) rule.Bound { return subject }, files, subjectFileName)
+}
+
+// RunTypedVerbatimFilesBoundAt is RunTypedVerbatimFilesBound for a rule whose options hold where its project sits.
+// bindAt is handed the fixture's directory, which is named for its files and so differs from one edit to the next.
+func RunTypedVerbatimFilesBoundAt(
+	test *testing.T,
+	bindAt func(directory string) rule.Bound,
+	files map[string]string,
+	subjectFileName string,
+) Result {
+	test.Helper()
+	bind := func(directory string) (rule.Bound, *capturedRun) { return bindAt(directory), nil }
+	return runTypedFiles(test, bind, files, subjectFileName, nil, fixtureForm{verbatim: true}, nil)
 }
 
 // RunTypedScript is RunTyped for a file TypeScript reads as a script, not a module.
