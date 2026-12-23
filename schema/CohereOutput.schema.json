@@ -1384,6 +1384,30 @@
                             },
                             "description": "Each file a child's load reached in its project that its census never counted, as at a root or a go.work use reached through a symbolic link. No count of the run accounts for it, so the run fails. Absent when none."
                         },
+                        "findingsUnaccounted": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rule", "file", "count"],
+                                "properties": {
+                                    "rule": { "type": "string", "description": "The rule, in full." },
+                                    "file": {
+                                        "type": "string",
+                                        "description": "The file the findings are in, absolute."
+                                    },
+                                    "count": {
+                                        "type": "integer",
+                                        "description": "How many findings the rule made there that were never written nor dropped for a reason, or, below 0, how many were written or dropped that the rule never made. Never 0."
+                                    }
+                                }
+                            },
+                            "description": "Each rule and file of a Go run whose findings don't add up: a finding the run lost, or counted twice. The run fails, and is never replayed. Absent when every finding is accounted for."
+                        },
+                        "noFindingsAccount": {
+                            "type": "boolean",
+                            "description": "Whether a Go run that linted never said what became of its findings, so nothing says whether one was lost. The run fails, and is never replayed. Absent when it did."
+                        },
                         "nestedUnread": {
                             "type": "string",
                             "description": "Why the nested repositories could not be read for drift. Their files are never the run's to check, so the run went on. Absent when they were read."

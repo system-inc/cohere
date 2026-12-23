@@ -6,6 +6,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/suppression"
@@ -26,6 +27,8 @@ type buildOutcome struct {
 	directiveFindings []suppression.DirectiveFinding
 	crashes           []check.Crash
 	typeErrors        []load.Diagnostic
+	// account is what became of every finding the build made or took, up to those it kept.
+	account *findings_account.Account
 }
 
 // outcomeOf is run's findings in scope (writesFindingsIn) after its own //cohere:ignore comments, with only the
@@ -41,13 +44,8 @@ func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
 		}
 	}
 	slices.Sort(files)
-	var found []check.Finding
-	for _, each := range run.result.Findings {
-		if inScope(each.File) {
-			found = append(found, each)
-		}
-	}
-	suppressed := pipeline.suppress(ran, found, files, run.leftOut)
+	suppressed := pipeline.suppress(ran, scopeFindings(run.result, inScope, pipeline.described.reasonOutOfScope), files,
+		run.leftOut)
 	return buildOutcome{
 		said:              run.said,
 		kept:              suppressed.kept,
@@ -55,6 +53,7 @@ func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
 		directiveFindings: suppressed.directiveFindings,
 		crashes:           run.result.Crashes,
 		typeErrors:        run.typeErrors,
+		account:           suppressed.account,
 	}
 }
 
@@ -90,6 +89,8 @@ type mergedBuilds struct {
 	// first build, the host's, did not, and the findings the build kept that the merge left out.
 	added   []int
 	dropped []int
+	// account is every build's, joined, with what the merge itself dropped.
+	account *findings_account.Account
 }
 
 // findingIdentity is what makes two builds' findings one finding: its file, position, rule and message. Anything
@@ -123,6 +124,10 @@ func identityOf(found check.Finding) findingIdentity {
 //     reason, a malformed comment or an unknown rule, reads the same in every build, and is written once.
 //   - A finding withheld in any build counts once toward its rule's withheld count.
 //   - Crashes and type errors are every build's, each once.
+//
+// The account is every build's joined, so it counts a finding once for each build that made or took it, and says why of
+// each one the merge doesn't hand on: its build repeats it, another build's stands for it, or not every build reports
+// it. So its counts run past withheldByRule's, which counts a finding once however many builds hold it.
 func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds {
 	// sayers is how many builds have a say on each file, which a mergeIfAll finding must be kept by every one of.
 	sayers := map[string]int{}
@@ -134,6 +139,7 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 
 	merged := mergedBuilds{
 		withheldByRule: map[string]int{}, added: make([]int, len(builds)), dropped: make([]int, len(builds)),
+		account: findings_account.New(),
 	}
 	// keptIn is, by build, every finding the build kept, which says whom a finding that stands or falls is counted to.
 	keptIn := make([]map[findingIdentity]bool, len(builds))
@@ -146,17 +152,21 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 	crashed := map[check.Crash]bool{}
 	typeErrors := map[load.Diagnostic]bool{}
 	for buildIndex, build := range builds {
+		merged.account.Join(build.account)
 		// A build reports a finding once however its packages repeat it, so one build's say is counted once.
 		keptHere := map[findingIdentity]bool{}
 		keptIn[buildIndex] = keptHere
 		for _, found := range build.kept {
 			identity := identityOf(found)
 			if keptHere[identity] {
+				merged.account.Dropped(findings_account.Duplicate, found.Rule, found.File, 1)
 				continue
 			}
 			keptHere[identity] = true
 			if keptBy[identity] == 0 {
 				kept = append(kept, found)
+			} else {
+				merged.account.Dropped(findings_account.FromAnotherBuild, found.Rule, found.File, 1)
 			}
 			keptBy[identity]++
 		}
@@ -167,14 +177,25 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 				merged.withheldByRule[found.Rule]++
 			}
 		}
+		// Two alike in one build are one directive naming an unknown rule twice, which its build repeats.
+		directiveHere := map[suppression.DirectiveFinding]bool{}
 		for _, directiveFinding := range build.directiveFindings {
 			// A build with a say judged the file by every rule, so what one that leaves the file out says is no more.
 			if sayers[directiveFinding.File] > 0 && !build.said[directiveFinding.File] {
+				merged.account.Dropped(findings_account.JudgedWhereCompiled, directiveFinding.Rule,
+					directiveFinding.File, 1)
 				continue
 			}
+			repeated := findings_account.FromAnotherBuild
+			if directiveHere[directiveFinding] {
+				repeated = findings_account.Duplicate
+			}
+			directiveHere[directiveFinding] = true
 			if directiveFinding.MessageId == suppression.MessageIdUnused {
 				if unusedBy[directiveFinding] == 0 {
 					unused = append(unused, directiveFinding)
+				} else {
+					merged.account.Dropped(repeated, directiveFinding.Rule, directiveFinding.File, 1)
 				}
 				unusedBy[directiveFinding]++
 				continue
@@ -182,6 +203,8 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 			if !written[directiveFinding] {
 				written[directiveFinding] = true
 				merged.directiveFindings = append(merged.directiveFindings, directiveFinding)
+			} else {
+				merged.account.Dropped(repeated, directiveFinding.Rule, directiveFinding.File, 1)
 			}
 		}
 		for _, crash := range build.crashes {
@@ -205,6 +228,8 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 		stands := !mergeIfAll[found.Rule] || sayers[found.File] == 0 || keptBy[identity] == sayers[found.File]
 		if stands {
 			merged.kept = append(merged.kept, found)
+		} else {
+			merged.account.Dropped(findings_account.NotInEveryBuild, found.Rule, found.File, 1)
 		}
 		for buildIndex := range builds {
 			if !keptIn[buildIndex][identity] {
@@ -222,6 +247,8 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 	for _, directiveFinding := range unused {
 		if sayers[directiveFinding.File] == 0 || unusedBy[directiveFinding] == sayers[directiveFinding.File] {
 			merged.directiveFindings = append(merged.directiveFindings, directiveFinding)
+		} else {
+			merged.account.Dropped(findings_account.NotInEveryBuild, directiveFinding.Rule, directiveFinding.File, 1)
 		}
 	}
 

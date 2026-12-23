@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/canonical_function_hash"
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/findings_account"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
@@ -106,6 +107,7 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 			verdict = pipeline.mergeBuildRuns(runs, ran)
 			pipeline.request.timeline.Stamp("merge.end")
 			outcome = suppressedFindings{
+				account:           verdict.merged.account,
 				kept:              verdict.merged.kept,
 				directiveFindings: verdict.merged.directiveFindings,
 				withheldByRule:    verdict.merged.withheldByRule,
@@ -143,6 +145,10 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 		}
 	}
 
+	// The run's account is its own, since the outcome's may be the host's pass's, which a rename read too.
+	account := findings_account.New()
+	account.Join(outcome.account)
+	account.Join(placed.suppressed.account)
 	findings := make([]contract.FindingRecord, 0, len(outcome.kept)+len(outcome.directiveFindings))
 	for _, kept := range outcome.kept {
 		severity, _ := pipeline.severityOf(kept.Rule)
@@ -151,6 +157,7 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	for _, directiveFinding := range outcome.directiveFindings {
 		severity, on := pipeline.severityOf(directiveFinding.Rule)
 		if !on {
+			account.Dropped(findings_account.RuleOff, directiveFinding.Rule, directiveFinding.File, 1)
 			continue
 		}
 		findings = append(findings, contract.FindingRecord{
@@ -176,7 +183,9 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	})
 	for _, finding := range findings {
 		pipeline.write(finding)
+		account.Printed(finding.Rule, finding.File, 1)
 	}
+	pipeline.findingsAccount = account
 
 	pipeline.systemCache.failedAt(pipeline.session)
 	// Every build has read and written the system cache's store by now, so a trim takes nothing from under a build of
@@ -195,6 +204,11 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	record.WithheldBySuppression = outcome.withheldByRule
 	record.WithheldAsGenerated = withPlacedCounts(result.WithheldAsGenerated, placed.withheldAsGenerated)
 	record.WithheldAsCopied = withPlacedCounts(result.WithheldAsCopied, placed.withheldAsCopied)
+	settled := account.Settle(pipeline.described.inCensus)
+	record.FindingsAccount = findingsAccountRecord(settled)
+	if len(settled.Unaccounted) > 0 {
+		pipeline.incomplete = true
+	}
 	// The placed builds' compiler findings were written above, so the record counts every finding record of the phase.
 	record.TypeErrors += len(placed.compiler)
 	record.Cache = contract.LintCache{
@@ -416,7 +430,7 @@ func (pipeline *pipeline) lintPackages(
 			if pipeline.hostSuppressed != nil {
 				pipeline.hostSuppressed()
 			}
-			return pipeline.suppress(ran, pipeline.inScope(result.Findings),
+			return pipeline.suppress(ran, pipeline.inScope(result),
 				append(pipeline.described.readableWithAssembly(), pipeline.described.foreignJudgedIn(analyzed)...),
 				pipeline.described.leftOutJudgedIn(analyzed))
 		}),
@@ -472,14 +486,8 @@ func platformOf(goEnvironment *load.GoEnvironment) rule.Platform {
 
 // inScope are the host's findings in a file in scope, in order (writesFindingsIn): those in a file its build compiles,
 // and those of vet's buildtag and directive in one its build leaves out or another language's, which they judge there.
-func (pipeline *pipeline) inScope(found []check.Finding) []check.Finding {
-	inScope := make([]check.Finding, 0, len(found))
-	for _, each := range found {
-		if pipeline.described.writesFindingsIn(each.File) {
-			inScope = append(inScope, each)
-		}
-	}
-	return inScope
+func (pipeline *pipeline) inScope(result *check.Result) scopedFindings {
+	return scopeFindings(result, pipeline.described.writesFindingsIn, pipeline.described.reasonOutOfScope)
 }
 
 // enabledRules are the registered rules the settings leave on, which run, and the names of those they turn off.
@@ -561,8 +569,10 @@ func (pipeline *pipeline) cacheSession(
 	return check.NewCacheSession(caching, enabled)
 }
 
-// suppressedFindings is what the //cohere:ignore comments left of the lint phase's findings, and what they withheld.
+// suppressedFindings is what the //cohere:ignore comments left of the lint phase's findings, and what they withheld,
+// with the account of every finding up to here, the directives' own among them.
 type suppressedFindings struct {
+	account           *findings_account.Account
 	kept              []check.Finding
 	withheld          []check.Finding
 	directiveFindings []suppression.DirectiveFinding
@@ -575,10 +585,14 @@ type suppressedFindings struct {
 // them there (rules.JudgesLeftOutFiles). ran are the analyzer rules that ran: a directive naming a rule the settings
 // turned off is neither used nor unused. The files are indexed as many at once as there are cores, since each index is
 // its own file's, each through the run's indexes (suppressionIndexes), so a file every build compiles is indexed once
-// for the run rather than once a build (#qqyq61s).
+// for the run rather than once a build (#qqyq61s). What a directive withholds is counted here, in an account of this
+// outcome's own, and what is wrong with the directives themselves is made here, by no analyzer.
 func (pipeline *pipeline) suppress(
-	ran []string, inScope []check.Finding, files []string, leftOut []string,
+	ran []string, scoped scopedFindings, files []string, leftOut []string,
 ) suppressedFindings {
+	account := findings_account.New()
+	account.Join(scoped.account)
+	inScope := scoped.found
 	ranOnLeftOut := slices.DeleteFunc(slices.Clone(ran), func(ruleName string) bool {
 		return !rules.JudgesLeftOutFiles(ruleName)
 	})
@@ -607,6 +621,9 @@ func (pipeline *pipeline) suppress(
 	// (pipeline_duplicates.go).
 	known := append(knownRuleNames(pipeline.registered), duplicate_functions.GoRuleName)
 	applied := suppression.Apply(known, ran, indexes, located)
+	for where, count := range applied.DirectiveFindingsMade {
+		account.Made(where.Rule, where.File, count)
+	}
 
 	// Kept holds the located findings no directive covered, in the order given. Whether one is withheld depends
 	// only on its rule, file and line, so two findings alike in those are kept or withheld together, and walking
@@ -621,8 +638,10 @@ func (pipeline *pipeline) suppress(
 			continue
 		}
 		withheld = append(withheld, found)
+		account.Dropped(findings_account.Suppressed, found.Rule, found.File, 1)
 	}
 	return suppressedFindings{
+		account:           account,
 		kept:              kept,
 		withheld:          withheld,
 		directiveFindings: applied.DirectiveFindings,
