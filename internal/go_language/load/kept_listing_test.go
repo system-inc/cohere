@@ -496,7 +496,7 @@ func TestADirectorysFingerprintHoldsEveryBuildLineGoReads(test *testing.T) {
 		if writeError := os.WriteFile(file, []byte(onDisk), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
-		fingerprint, whole := directoryFingerprint(directory, held)
+		fingerprint, _, whole := directoryFingerprint(directory, held)
 		if !whole {
 			test.Fatalf("%s was not read", name)
 		}
@@ -536,13 +536,13 @@ func TestAnUnreadableSourceFileIsADoubt(test *testing.T) {
 		if writeError := os.WriteFile(file, []byte(contents), 0o000); writeError != nil {
 			test.Fatal(writeError)
 		}
-		if _, whole := directoryFingerprint(directory, nil); whole {
+		if _, _, whole := directoryFingerprint(directory, nil); whole {
 			test.Errorf("%s can't be read, and its directory's fingerprint says all of it was", name)
 		}
 		if modeError := os.Chmod(file, 0o600); modeError != nil {
 			test.Fatal(modeError)
 		}
-		if _, whole := directoryFingerprint(directory, nil); !whole {
+		if _, _, whole := directoryFingerprint(directory, nil); !whole {
 			test.Errorf("%s can be read, and its directory's fingerprint is a doubt", name)
 		}
 	}

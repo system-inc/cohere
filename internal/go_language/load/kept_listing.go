@@ -27,9 +27,10 @@ import (
 // is checked against the files it names itself (storedList), and every executable shares the store, so the version
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
-// go-language where 1 said go-engine (#9gjmwgs), and 3 is 2's naming every file go chooses versions by
-// (readModuleGraph, #hpz25fs).
-const listingFormatVersion = "go-language-listing-3"
+// go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
+// #hpz25fs), and 4 is 3's kept only where it names every file that was there (namesWhatIsThere, #ybe1md5), so one an
+// earlier cohere kept without a file is asked again.
+const listingFormatVersion = "go-language-listing-4"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -226,6 +227,8 @@ func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, pattern
 // fingerprint as it is now. It reports whether the listing may be kept at all: one with an error in it, an import that
 // does not resolve, say, or a fingerprint with anything unreadable, never is. Each file held holds is fingerprinted
 // from its held bytes, and the fingerprint read as listingFingerprint reads it, through fingerprints when it is set.
+// The fingerprint is read after the listing was made, so the two may be of different trees, and one whose fingerprint
+// read a file it doesn't name isn't kept either (namesWhatIsThere).
 func keepListing(
 	goEnvironment *GoEnvironment,
 	listed *listing,
@@ -236,9 +239,96 @@ func keepListing(
 	if !keepable {
 		return keptListing{}, false
 	}
-	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, fingerprints)
+	// The fingerprint and what it read are asked apart, so they share one read of each directory even when the caller
+	// shares none.
+	shared := fingerprints
+	if shared == nil {
+		shared = NewFingerprints()
+	}
+	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, shared)
 	kept.Fingerprint = fingerprint
-	return kept, certain
+	return kept, certain && kept.namesWhatIsThere(goEnvironment, held, shared)
+}
+
+// namesWhatIsThere reports whether kept names every file its fingerprint, read through fingerprints, read a header of,
+// and none it didn't (#ybe1md5). A file added once its directory was listed and before it was fingerprinted is in the
+// fingerprint alone, and one removed then is in the listing alone: kept, either listing would read as current in every
+// later run, which would leave the added file unchecked, or look for the removed one. A header saved then is told by
+// the bytes the run holds (storedList).
+//
+// A listing names each file of a directory it lists a package of, the ones its build leaves out too. It names no
+// package of a directory whose every file the build leaves out, so a file there is judged by its own constraints, and
+// one the build would hold means the directory was added, or is one go passes over: the run says nothing checked such
+// a file, and asks go list again each time.
+func (kept keptListing) namesWhatIsThere(goEnvironment *GoEnvironment, held Held, fingerprints *Fingerprints) bool {
+	// go/build tells a .syso file by its name alone, so the fingerprint opens none, and go list names no source only
+	// cgo compiles when cgo is off (go1.27.4's cmd/go/internal/load/pkg.go:2101), so its answer depends on none there.
+	passedOver := []string{".syso"}
+	if goEnvironment.value("CGO_ENABLED") != "1" {
+		passedOver = append(passedOver, cgoExtensions...)
+	}
+	isPassedOver := func(name string) bool { return slices.Contains(passedOver, filepath.Ext(name)) }
+	named := map[string]map[string]bool{}
+	for _, listedPackage := range kept.Packages {
+		if listedPackage.Directory == "" {
+			continue
+		}
+		names := named[listedPackage.Directory]
+		if names == nil {
+			names = map[string]bool{}
+			named[listedPackage.Directory] = names
+		}
+		for _, files := range headerFilesOf(listedPackage) {
+			for _, name := range files {
+				if !isPassedOver(name) {
+					names[name] = true
+				}
+			}
+		}
+	}
+	directories, _ := fingerprintedDirectories(kept.Roots, kept.Directories, fingerprints)
+	for _, directory := range directories {
+		_, read, _ := fingerprints.directory(directory, held)
+		opened := slices.DeleteFunc(slices.Clone(read), isPassedOver)
+		names, isListed := named[directory]
+		if !isListed && len(opened) > 0 {
+			// A walk can spell a directory by a link that go list resolves.
+			if resolved, resolveError := filepath.EvalSymlinks(directory); resolveError == nil {
+				names, isListed = named[resolved]
+			}
+		}
+		if isListed {
+			isUnnamed := func(name string) bool { return !names[name] }
+			if len(opened) != len(names) || slices.ContainsFunc(opened, isUnnamed) {
+				return false
+			}
+			continue
+		}
+		for _, name := range opened {
+			if filepath.Ext(name) != ".go" {
+				continue
+			}
+			reason, reasonError := exclusionReason(goEnvironment.buildContext, filepath.Join(directory, name))
+			if reasonError != nil || reason == "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// cgoExtensions are the extensions of the sources only cgo compiles, C, C++, Objective-C and SWIG, which go list leaves
+// out of a package when cgo is off, as it leaves out a Go file that imports "C".
+var cgoExtensions = []string{".c", ".cc", ".cpp", ".cxx", ".m", ".swig", ".swigcxx"}
+
+// headerFilesOf are the names of the files go/build read a header of to list listedPackage (opensHeader), by the list
+// each is in: every file go list names but those its `//go:embed` lines match, with any `.syso` one its build leaves
+// out.
+func headerFilesOf(listedPackage *listedPackage) [][]string {
+	return [][]string{listedPackage.GoFiles, listedPackage.CgoFiles, listedPackage.IgnoredGoFiles,
+		listedPackage.TestGoFiles, listedPackage.XTestGoFiles, listedPackage.IgnoredOtherFiles, listedPackage.CFiles,
+		listedPackage.CxxFiles, listedPackage.MFiles, listedPackage.HFiles, listedPackage.FFiles, listedPackage.SFiles,
+		listedPackage.SwigFiles, listedPackage.SwigCxxFiles}
 }
 
 // listingInputs is listed as the store keeps it but for its fingerprint: the roots the patterns walk, every directory
@@ -405,19 +495,11 @@ func steadyFingerprint(
 		fileDigest, absent, readable := fingerprints.moduleFile(file)
 		certain = hashModuleFile(digest, file, fileDigest, absent, readable) && certain
 	}
-	walked := map[string]bool{}
-	for _, directory := range directories {
-		walked[directory] = true
-	}
 	for _, root := range roots {
 		writeParts(digest, []string{"root", root})
-		rootDirectories, walkedWhole := fingerprints.root(root)
-		certain = certain && walkedWhole
-		for _, directory := range rootDirectories {
-			walked[directory] = true
-		}
 	}
-	ordered := sortedKeys(walked)
+	ordered, walkedWhole := fingerprintedDirectories(roots, directories, fingerprints)
+	certain = certain && walkedWhole
 	parts := make([][sha256.Size]byte, len(ordered))
 	readWhole := make([]bool, len(ordered))
 	var group sync.WaitGroup
@@ -428,7 +510,7 @@ func steadyFingerprint(
 		go func() {
 			defer group.Done()
 			defer func() { <-slots }()
-			parts[index], readWhole[index] = fingerprints.directory(directory, held)
+			parts[index], _, readWhole[index] = fingerprints.directory(directory, held)
 		}()
 	}
 	group.Wait()
@@ -437,6 +519,25 @@ func steadyFingerprint(
 		certain = certain && readWhole[index]
 	}
 	return [sha256.Size]byte(digest.Sum(nil)), certain
+}
+
+// fingerprintedDirectories are the directories a steady fingerprint of roots and directories reads, sorted:
+// directories, and every one each root's walk finds, read through fingerprints. It reports whether every walk was
+// whole.
+func fingerprintedDirectories(roots []string, directories []string, fingerprints *Fingerprints) ([]string, bool) {
+	walked := map[string]bool{}
+	for _, directory := range directories {
+		walked[directory] = true
+	}
+	whole := true
+	for _, root := range roots {
+		rootDirectories, walkedWhole := fingerprints.root(root)
+		whole = whole && walkedWhole
+		for _, directory := range rootDirectories {
+			walked[directory] = true
+		}
+	}
+	return sortedKeys(walked), whole
 }
 
 // moduleFileDigest is the sha256 of one module file's bytes, read from disk. It reports whether the file is absent,
@@ -476,20 +577,21 @@ func hashModuleFile(
 // go/build opens to list the directory (opensHeader): a Go file's (goFileHeader), and the leading comments of a C,
 // assembly or other file it can build, whose build line says whether the package holds it (otherFileHeader). A
 // directory with a `//go:embed` line has every entry below it hashed too, since the files a pattern embeds are listed,
-// and a pattern can reach into a subdirectory and into testdata. It reports whether it read all of it. A file held
-// holds is read from its held bytes.
+// and a pattern can reach into a subdirectory and into testdata. It gives the names of the files it read a header of,
+// in order, and reports whether it read all of it. A file held holds is read from its held bytes.
 //
 // A subdirectory go's walk leaves out (package_walk.Skips) is left out of the entries: no pattern's walk reaches it,
 // and a package's own listing never reads a subdirectory, since go/build's Import passes over every entry that is a
 // directory (go1.27.0's go/build/build.go:887). So the findings store's `.cache`, which the store's first write makes
 // in the root after the first run's fingerprint was read, moves no kept listing (#78whs52). The embed walk below still
 // hashes it, since `//go:embed` can name a dot directory and `all:` reaches one.
-func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool) {
+func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, []string, bool) {
 	digest := sha256.New()
 	entries, readError := os.ReadDir(directory)
 	if readError != nil {
-		return [sha256.Size]byte{}, false
+		return [sha256.Size]byte{}, nil, false
 	}
+	var opened []string
 	whole := true
 	embeds := false
 	for _, entry := range entries {
@@ -501,6 +603,7 @@ func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool)
 		if !opensHeader(file, entry) {
 			continue
 		}
+		opened = append(opened, entry.Name())
 		if filepath.Ext(entry.Name()) != ".go" {
 			header, readable := otherFileHeader(file, held)
 			writeParts(digest, []string{header})
@@ -525,7 +628,7 @@ func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool)
 		})
 		whole = whole && walkError == nil
 	}
-	return [sha256.Size]byte(digest.Sum(nil)), whole
+	return [sha256.Size]byte(digest.Sum(nil)), opened, whole
 }
 
 // opensHeader reports whether go/build opens entry, at file, as it lists the directory it is in: a Go file, or one of

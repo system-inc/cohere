@@ -80,6 +80,7 @@ type Fingerprints struct {
 type fingerprintedDirectory struct {
 	once   sync.Once
 	digest [sha256.Size]byte
+	opened []string
 	whole  bool
 }
 
@@ -213,8 +214,9 @@ func (fingerprints *Fingerprints) moduleFile(file string) ([sha256.Size]byte, bo
 	return read.digest, read.absent, read.readable
 }
 
-// directory is directoryFingerprint of directory, read once for the run, or read now when fingerprints is nil.
-func (fingerprints *Fingerprints) directory(directory string, held Held) ([sha256.Size]byte, bool) {
+// directory is directoryFingerprint of directory, read once for the run, or read now when fingerprints is nil. The
+// names it returns are every build's, so no caller may change them.
+func (fingerprints *Fingerprints) directory(directory string, held Held) ([sha256.Size]byte, []string, bool) {
 	if fingerprints == nil {
 		return directoryFingerprint(directory, held)
 	}
@@ -227,7 +229,7 @@ func (fingerprints *Fingerprints) directory(directory string, held Held) ([sha25
 	fingerprints.mutex.Unlock()
 	read.once.Do(func() {
 		fingerprints.computed.Add(1)
-		read.digest, read.whole = directoryFingerprint(directory, held)
+		read.digest, read.opened, read.whole = directoryFingerprint(directory, held)
 	})
-	return read.digest, read.whole
+	return read.digest, read.opened, read.whole
 }
