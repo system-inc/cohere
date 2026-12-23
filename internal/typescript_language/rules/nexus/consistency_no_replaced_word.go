@@ -61,6 +61,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-replaced-word",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
 		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
 		judge := func(node *ast.Node) {

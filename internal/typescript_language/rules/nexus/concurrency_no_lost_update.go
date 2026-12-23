@@ -137,6 +137,7 @@ var ConcurrencyNoLostUpdate = rule.Rule[rule.NoOptions]{
 	// Symbol identity is what makes a read and a write the same variable, and what tells an outer
 	// variable from a shadowing local of the same spelling.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
