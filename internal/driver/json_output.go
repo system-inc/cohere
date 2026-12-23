@@ -211,7 +211,8 @@ type summaryJson struct {
 	// a tsconfig that does not load (#9zqayzh). Present only then, and the verdict is fail.
 	Error string `json:"error,omitempty"`
 	// IgnorePatterns is the root's ignorePatterns, each with its reason, kind, file and the paths it matched, then
-	// cohere's defaults, present when the run discovered its project (#cxeq6jw).
+	// cohere's defaults, then the `ignore` lines of each go.mod the run checks, present when the run discovered its
+	// project (#cxeq6jw).
 	IgnorePatterns []ignoreAccount `json:"ignorePatterns,omitempty"`
 	// GoModulesIgnored are the Go modules discovery skipped, every Go file of each left out by its ignorePatterns, each
 	// with its directory and its count of Go files, absent when it skipped none (#en9z6vh).
