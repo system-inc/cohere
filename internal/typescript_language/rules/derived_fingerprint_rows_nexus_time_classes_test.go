@@ -44,7 +44,42 @@ func timeClassFingerprintRows() []fingerprintRow {
 			edit: writing(path, "export { "+class+" } from '../../../../source/Kept';\n"),
 		})
 	}
+	rows = append(rows, timeRoundTripFingerprintRows()...)
 	return append(rows, durationAtNameFingerprintRows(instantClass)...)
+}
+
+// timeRoundTripFingerprintRows are nexus/correctness-no-time-round-trip's rows: whether the program has each class it
+// judges. The judged file holds the class from the file that declares it, as the rows above do, so none of the modules
+// is in its types.
+func timeRoundTripFingerprintRows() []fingerprintRow {
+	rows := []fingerprintRow{}
+	for _, reach := range []struct {
+		module string
+		class  string
+		maker  string
+		reader string
+	}{
+		{"time/Instant", "Instant", "fromSecondsSinceUnixEpoch", "toSecondsSinceUnixEpoch"},
+		{"time/CalendarDate", "CalendarDate", "fromDaysSinceUnixEpoch", "toDaysSinceUnixEpoch"},
+	} {
+		path := "libraries/nexus/source/" + reach.module + ".ts"
+		rows = append(rows, fingerprintRow{
+			rule: "nexus/correctness-no-time-round-trip",
+			data: "whether " + reach.module + " exports the class " + reach.class,
+			files: map[string]string{
+				path: "export const version = 1;\n",
+				"source/Kept.ts": "export declare class " + reach.class + " {\n    private readonly held: number;\n" +
+					"    static " + reach.maker + "(count: number): " + reach.class + ";\n    " + reach.reader +
+					"(): number;\n}\n",
+			},
+			judged: "source/orders/Orders.ts",
+			source: "import { " + reach.class + " } from '../Kept';\n" +
+				"export const same = (held: " + reach.class + "): " + reach.class + " =>\n    " + reach.class + "." +
+				reach.maker + "(held." + reach.reader + "());\n",
+			edit: writing(path, "export { "+reach.class+" } from '../../../../source/Kept';\n"),
+		})
+	}
+	return rows
 }
 
 // durationAtNameFingerprintRows are nexus/consistency-no-duration-at-name's rows: whether the program has the Duration

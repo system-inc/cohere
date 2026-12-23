@@ -522,6 +522,12 @@
         "reason": "Swift `Regex` and `NSRegularExpression` carry no lastIndex state between calls."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-time-round-trip",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Instant and CalendarDate are TypeScript modules whose makers and readers pair up by the form they name, and Swift code has no nexus to call them from, while Foundation's Date holds a number of seconds that `Date(timeIntervalSince1970:)` and `timeIntervalSince1970` carry without cutting it to a unit."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-uncleared-race-timeout",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-no-uncleared-race-timeout",
