@@ -94,6 +94,10 @@ func (policy memoryPolicy) choose(live uint64, readRoom func() uint64) {
 	if memoryLiftedRoom.Swap(room) == room {
 		return
 	}
+	// One collection chooses at a time, since each watches for the next only once it has chosen.
+	if room > memoryHighestRoom.Load() {
+		memoryHighestRoom.Store(room)
+	}
 	limit, percent := policy.ceiling, -1
 	if room != 0 {
 		limit, percent = stopWithin(room), liftedCollectorPercent
@@ -159,6 +163,26 @@ func liveHeapBytes() uint64 {
 		return 0
 	}
 	return samples[0].Value.Uint64()
+}
+
+// memoryUse is what memory a run had, so a reader that compares two runs' cost knows whether either ran short: near its
+// limit a run spends CPU collecting that the same run with room does not.
+type memoryUse struct {
+	// LimitBytes is the limit the run started under, and AvailableBytes what was free as it started.
+	LimitBytes     uint64 `json:"limitBytes"`
+	AvailableBytes uint64 `json:"availableBytes"`
+	// RaisedToBytes is the highest limit the run was raised to, one it was put back from included. Absent when it never
+	// was.
+	RaisedToBytes uint64 `json:"raisedToBytes,omitempty"`
+}
+
+// use is what a run under policy says of its memory, highest being the most room it was ever lifted with.
+func (policy memoryPolicy) use(highest uint64) *memoryUse {
+	return &memoryUse{
+		LimitBytes:     policy.ceiling,
+		AvailableBytes: policy.available,
+		RaisedToBytes:  stopWithin(highest),
+	}
 }
 
 // line is the summary's account of the collector, so a run's memory use is never a surprise.

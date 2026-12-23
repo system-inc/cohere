@@ -29,6 +29,7 @@ var accountFields = map[string]string{
 	"graphSeconds":                "a time",
 	"formattingSeconds":           "a time",
 	"cache":                       "what the run reused, which a cold run never does",
+	"memory":                      "what was free as the run started, and the limits it ran under",
 	"checked":                     "the files examined fresh, the rest being replayed; the sum is compared (addUp)",
 	"cached":                      "the files replayed, none in a cold run; the sum is compared (addUp)",
 	"nodes":                       "the syntax nodes walked, in the files checked fresh alone",
