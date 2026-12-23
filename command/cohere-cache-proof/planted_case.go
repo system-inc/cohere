@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -22,8 +23,9 @@ import (
 // in the hunt for one: a type behind a module the tsconfig doesn't name, a package.json's `type`, an import that loads
 // a module earlier, a comment. A case is a txtar file. Its comment's first line says what it plants, and each line
 // after it is a setting, `name: value` (plantedCase). Its files are the project before the edit, `before/<path>`, and
-// what the edit does, `after/<path>` for a file written and `removed/<path>` for one taken away. A name ending in
-// ` -> <target>` is a symbolic link.
+// what the edit does, `after/<path>` for a file written and `removed/<path>` for one taken away. A hole that needs more
+// than one edit to open has the ones before it, `earlier-1/<path>`, then `earlier-2/<path>`, each run over but not
+// compared. A name ending in ` -> <target>` is a symbolic link.
 //
 //go:embed testdata/planted/*.txtar
 var plantedCases embed.FS
@@ -50,7 +52,17 @@ type plantedCase struct {
 	language string
 	// environment is added to every run's, `environment`, one variable a line, `{project}` in it the project's root.
 	environment []string
-	files       []txtar.File
+	// earlier is how many edits are made before the planted one, in order, every road running over each.
+	earlier int
+	files   []txtar.File
+}
+
+// earlierPrefix opens the kind of a file an earlier edit writes, before its number.
+const earlierPrefix = "earlier-"
+
+// earlierKind is the kind of the files the earlier edit at index, from 0, writes.
+func earlierKind(index int) string {
+	return earlierPrefix + strconv.Itoa(index+1)
 }
 
 // readPlantedCases reads every case, in name order.
@@ -114,16 +126,27 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 			"would excuse anything", name)
 	}
 	edits := 0
+	earlier := map[string]bool{}
 	for _, file := range archive.Files {
 		kind, inside, _ := strings.Cut(file.Name, "/")
-		if !slices.Contains([]string{"before", "after", "removed"}, kind) || !filepath.IsLocal(inside) {
-			return plantedCase{}, fmt.Errorf("%s holds %q, which is no before/, after/ or removed/ path", name,
-				file.Name)
+		isEarlier := strings.HasPrefix(kind, earlierPrefix)
+		if !isEarlier && !slices.Contains([]string{"before", "after", "removed"}, kind) || !filepath.IsLocal(inside) {
+			return plantedCase{}, fmt.Errorf("%s holds %q, which is no before/, earlier-1/, after/ or removed/ path",
+				name, file.Name)
 		}
-		if kind != "before" {
+		if isEarlier {
+			earlier[kind] = true
+		} else if kind != "before" {
 			edits++
 		}
 	}
+	for number := range len(earlier) {
+		if kind := earlierKind(number); !earlier[kind] {
+			return plantedCase{}, fmt.Errorf("%s has %d earlier edits and none is %s/: they are numbered from 1 with "+
+				"no gap, since they are made in that order", name, len(earlier), kind)
+		}
+	}
+	read.earlier = len(earlier)
 	if edits == 0 {
 		return plantedCase{}, fmt.Errorf("%s plants no edit: it holds no after/ or removed/ file", name)
 	}
@@ -190,9 +213,18 @@ func (planted plantedCase) layUnrelated(root string) error {
 	return writePlanted(filepath.Join(root, planted.directory), "UnrelatedApple.ts", []byte(unrelatedEdit))
 }
 
-// layEdited puts the project back as it stands after both edits.
+// layEarlier puts the project back as it stands after the unrelated edit and the first count of the earlier ones.
+func (planted plantedCase) layEarlier(root string, count int) error {
+	layError := errors.Join(planted.layBefore(root), planted.layUnrelated(root))
+	for index := range count {
+		layError = errors.Join(layError, planted.write(root, earlierKind(index)))
+	}
+	return layError
+}
+
+// layEdited puts the project back as it stands after every edit.
 func (planted plantedCase) layEdited(root string) error {
-	if layError := errors.Join(planted.layBefore(root), planted.layUnrelated(root)); layError != nil {
+	if layError := planted.layEarlier(root, planted.earlier); layError != nil {
 		return layError
 	}
 	return planted.layAfter(root)
@@ -275,9 +307,42 @@ func walkPlanted(given options, cases []plantedCase, record io.Writer, output io
 }
 
 // runPlanted lays one case, fills each road's cache, makes the edit and compares. The cache is filled over an edit
-// to a file nothing imports too, so the planted edit meets a cache that has already answered in part.
+// to a file nothing imports too, and then over each of the case's earlier edits, so the planted edit meets a cache that
+// has already answered in part.
+//
+// The roads that write have a project of their own. Putting back what one wrote moves those files' times, and then no
+// run of another road replays whole, so a whole replay that should have noticed the edit would never be seen.
 func runPlanted(given options, planted plantedCase, record io.Writer, shown io.Writer) ([]step, error) {
-	work := filepath.Join(given.work, "planted", planted.name)
+	steps := []step{}
+	for _, group := range []struct {
+		folder string
+		writes bool
+	}{{"reading", false}, {"writing", true}} {
+		made, runError := runPlantedRoads(given, planted, group.folder, group.writes, record, shown)
+		steps = append(steps, made...)
+		if runError != nil {
+			return steps, runError
+		}
+	}
+	return steps, nil
+}
+
+// runPlantedRoads is runPlanted for the roads that write, or for those that don't, in folder under the case's own.
+func runPlantedRoads(
+	given options,
+	planted plantedCase,
+	folder string,
+	writes bool,
+	record io.Writer,
+	shown io.Writer,
+) ([]step, error) {
+	work := filepath.Join(given.work, "planted", planted.name, folder)
+	taking := slices.DeleteFunc(roads(given, filepath.Join(work, "caches")), func(each road) bool {
+		return each.cold.writes != writes
+	})
+	if len(taking) == 0 {
+		return nil, nil
+	}
 	project, caches, kept := filepath.Join(work, "project"), filepath.Join(work, "caches"), filepath.Join(work, "kept")
 	for _, folder := range []string{project, caches, kept} {
 		if makeError := os.MkdirAll(folder, 0o755); makeError != nil {
@@ -288,7 +353,7 @@ func runPlanted(given options, planted plantedCase, record io.Writer, shown io.W
 		return nil, layError
 	}
 	root := filepath.Join(project, planted.directory)
-	taken := &walk{root: root, roads: roads(given, caches), kept: kept, record: record, shown: shown,
+	taken := &walk{root: root, roads: taking, kept: kept, record: record, shown: shown,
 		lastCold: map[string]answer{}, restore: func() error { return planted.layBefore(project) },
 		caches: func() ([]string, error) {
 			folders, folderError := laidTree{root: project}.cacheFolders()
@@ -303,16 +368,22 @@ func runPlanted(given options, planted plantedCase, record io.Writer, shown io.W
 	if settleError := taken.settle(); settleError != nil {
 		return nil, settleError
 	}
-	taken.restore = func() error { return errors.Join(planted.layBefore(project), planted.layUnrelated(project)) }
-	if writeError := planted.layUnrelated(project); writeError != nil {
-		return nil, writeError
-	}
-	for _, each := range taken.roads {
-		settled, runError := taken.runAndRestore(each, modeCached)
-		if runError != nil {
-			return nil, runError
+	for made := range planted.earlier + 1 {
+		taken.restore = func() error { return planted.layEarlier(project, made) }
+		edit := planted.layUnrelated
+		if made > 0 {
+			edit = func(root string) error { return planted.write(root, earlierKind(made-1)) }
 		}
-		taken.lastCold[each.name] = settled.answer
+		if writeError := edit(project); writeError != nil {
+			return nil, writeError
+		}
+		for _, each := range taken.roads {
+			settled, runError := taken.runAndRestore(each, modeCached)
+			if runError != nil {
+				return nil, runError
+			}
+			taken.lastCold[each.name] = settled.answer
+		}
 	}
 	if editError := planted.layAfter(project); editError != nil {
 		return nil, editError

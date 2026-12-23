@@ -57,6 +57,11 @@ type FindingsReuse struct {
 	readiness bool
 }
 
+// untoldDesignSystem is the DesignFingerprint of an entry whose design-system findings were made under a design system
+// that can't be told. It is no design system's fingerprint, so they never replay. An entry in hand with a zero one is
+// something else, one whose design-system rules ran this run and that Recorded still has to settle.
+var untoldDesignSystem = sha256.Sum256([]byte("a design system that can't be told"))
+
 // MeasureReadiness says this run measures Adamic readiness, so an entry recorded by a run that did not is a
 // miss: its file was never measured, and replaying it would read as measured and clean. Called before any
 // worker runs.
@@ -87,6 +92,18 @@ func NewFindingsReuse(key [sha256.Size]byte, previous *LintCache, anchor PathAnc
 		}
 	}
 	return reuse
+}
+
+// DeclareDesignSystem notes on recorder every path the previous run's design system read, when this run may replay
+// findings made under it. The run loads no stylesheet for a finding it replays, so without this it would be recorded
+// as resting on none of them, and an edit to one would replay the whole run (#0rat3hy).
+func (reuse *FindingsReuse) DeclareDesignSystem(recorder *InputRecorder) {
+	if reuse == nil || reuse.designFingerprint == [sha256.Size]byte{} {
+		return
+	}
+	for _, read := range reuse.previous.DesignSystem.Reads {
+		recorder.note(reuse.anchor.Spelled(read.Path), read.Present, true)
+	}
 }
 
 // NoteDesignSystem records what this run's design system read, from rule.DesignSystemReads after a walk. A run
@@ -136,9 +153,9 @@ func (reuse *FindingsReuse) Replayed() int {
 // this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree.
 //
 // The design system is settled here, once the walks are done. Entries whose design-system rules ran this run
-// carry a zero fingerprint until now; they take this run's. Entries that replayed theirs keep the previous one,
-// unless this run loaded a design system that differs from it, and then every entry's design-system findings
-// are dropped from replay, since which design system they saw can no longer be told.
+// carry a zero fingerprint until now; they take this run's. Every other entry keeps the previous one, unless this run
+// loaded a design system that differs from it, and then its design-system findings are dropped from replay, since
+// which design system they saw can no longer be told (untoldDesignSystem).
 func (reuse *FindingsReuse) Recorded() *LintCache {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
@@ -154,7 +171,7 @@ func (reuse *FindingsReuse) Recorded() *LintCache {
 		case entry.DesignFingerprint == [sha256.Size]byte{} && design != nil:
 			entry.DesignFingerprint = design.Fingerprint
 		case !keepReplayed:
-			entry.DesignFingerprint = [sha256.Size]byte{}
+			entry.DesignFingerprint = untoldDesignSystem
 		}
 		cache.Entries = append(cache.Entries, entry)
 	}

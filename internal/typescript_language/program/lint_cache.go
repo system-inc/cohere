@@ -125,8 +125,9 @@ type LintCacheEntry struct {
 	// findings replay while the design system is the one DesignFingerprint names. See DesignSystemKey.
 	DesignRules []string
 
-	// DesignFingerprint is the design system's fingerprint when DesignRules' findings were produced, zero when
-	// they cannot be replayed under any.
+	// DesignFingerprint is the design system's fingerprint when DesignRules' findings were produced, and
+	// untoldDesignSystem when which one can't be told. It is zero only within the run that produced them, until
+	// FindingsReuse.Recorded settles it.
 	DesignFingerprint [sha256.Size]byte
 
 	// DerivedRules is the rules applied to this file that declare rule.ProgramFingerprint. Each rule's findings
