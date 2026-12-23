@@ -13,11 +13,10 @@ type copyJoin struct {
 	numbers *copyNumbers
 	classes []copyClass
 	// roads is each road's two keys, and seeds a class's name with the key a value of it goes into.
-	roads                []numberPair
-	seeds                []numberPair
-	narrowedFromAnything []uint32
-	handed               []numberedHanded
-	uses                 []numberedUse
+	roads  []numberPair
+	seeds  []numberPair
+	handed []numberedHanded
+	uses   []numberedUse
 
 	// names is the number of each name in the table of the part being read, by its number there.
 	names []uint32
@@ -87,9 +86,6 @@ func (join *copyJoin) add(encoded []byte) bool {
 		join.seeds = append(join.seeds, numberPair{group: class, member: join.numbers.key(reader.key())})
 	}
 	for count := reader.number(); count > 0 && !reader.failed; count-- {
-		join.narrowedFromAnything = append(join.narrowedFromAnything, join.numbers.key(reader.key()))
-	}
-	for count := reader.number(); count > 0 && !reader.failed; count-- {
 		handed := numberedHanded{name: reader.name(), directory: reader.name()}
 		handed.key = join.numbers.key(reader.key())
 		join.handed = append(join.handed, handed)
@@ -116,15 +112,14 @@ func (join *copyJoin) joinedUses() *joinedUses {
 func (join *copyJoin) flow() *flowAdmissions {
 	numbers := join.numbers
 	admissions := &flowAdmissions{
-		classes:              map[string][]accessorClass{},
-		named:                map[string]accessorClass{},
-		numbers:              numbers,
-		roads:                groupNumbers(join.roads, len(numbers.keys)),
-		seeds:                groupNumbers(join.seeds, len(numbers.names)),
-		narrowedFromAnything: join.narrowedFromAnything,
-		handed:               map[flowPackage]numberSet{},
-		closures:             map[flowPackage]packageClosure{},
-		reached:              map[string]*flowReached{},
+		classes:  map[string][]accessorClass{},
+		named:    map[string]accessorClass{},
+		numbers:  numbers,
+		roads:    groupNumbers(join.roads, len(numbers.keys)),
+		seeds:    groupNumbers(join.seeds, len(numbers.names)),
+		handed:   map[flowPackage]numberSet{},
+		closures: map[flowPackage]packageClosure{},
+		reached:  map[string]*flowReached{},
 	}
 	var instantiations []numberPair
 	for key := range uint32(len(numbers.keys)) {

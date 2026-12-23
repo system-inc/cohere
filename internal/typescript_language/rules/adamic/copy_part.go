@@ -22,8 +22,6 @@ type copyPart struct {
 	roads []copyRoad
 	// seeds is each class a value of the file may be an instance of with each type of a slot that value goes into.
 	seeds []copySeed
-	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
-	narrowedFromAnything []flowKey
 	// handed is each of the default library's types the file takes a value of from an installed package.
 	handed []copyHanded
 	// uses is each use of a function or a const of the project.
@@ -90,7 +88,6 @@ func (part *copyPart) settle() {
 	part.seeds = sortedOnce(part.seeds, func(one copySeed, other copySeed) int {
 		return cmp.Or(cmp.Compare(one.class, other.class), one.to.compare(other.to))
 	})
-	part.narrowedFromAnything = sortedOnce(part.narrowedFromAnything, flowKey.compare)
 	part.handed = sortedOnce(part.handed, func(one copyHanded, other copyHanded) int {
 		return cmp.Or(cmp.Compare(one.from.name, other.from.name),
 			cmp.Compare(one.from.directory, other.from.directory), one.key.compare(other.key))
@@ -127,10 +124,6 @@ func (part *copyPart) encode() []byte {
 	for _, seed := range part.seeds {
 		writer.name(seed.class)
 		writer.key(seed.to)
-	}
-	writer.number(len(part.narrowedFromAnything))
-	for _, key := range part.narrowedFromAnything {
-		writer.key(key)
 	}
 	writer.number(len(part.handed))
 	for _, handed := range part.handed {

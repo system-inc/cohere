@@ -272,8 +272,7 @@ func TestTheClassesOfAnIndexAreInTheirFilesOrder(test *testing.T) {
 
 // TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame: a settled type's road to itself is left out of a part,
 // so an instantiation with no other road is none the index follows an open type to. Whether a class is admitted to it
-// is the same with that road and without, whether a class reaches the open type, every class does by a narrowing, or
-// none.
+// is the same with that road and without, whether a class reaches the open type or none does.
 func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.T) {
 	test.Parallel()
 	number := flowKey{declaration: "Case.ts#265:Box", text: "number"}
@@ -285,9 +284,6 @@ func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.
 	}{
 		"a class reaches the open type": {
 			part: copyPart{seeds: []copySeed{{class: class.name, to: open}}}, admits: true,
-		},
-		"a narrowing carries every class to the open type": {
-			part: copyPart{narrowedFromAnything: []flowKey{open}}, admits: true,
 		},
 		"nothing reaches the open type": {},
 	} {
@@ -332,14 +328,10 @@ var drawnKeys = []flowKey{
  * drawnReach is what a value of the class reaches by the sites themselves, each kept whole, worked out from what the
  * index says a road is and in no way it does it: a type reached is gone on from, with the open type of the same
  * declaration where it is an instantiation and with every instantiation where it is open, and each site whose value may
- * be a type gone on from reaches its slot's. narrowed is what a narrowing from anything gives, which every class
- * reaches.
+ * be a type gone on from reaches its slot's.
  */
-func drawnReach(sites []drawnSite, narrowed []flowKey) map[flowKey]bool {
+func drawnReach(sites []drawnSite) map[flowKey]bool {
 	reached, goneOnFrom := map[flowKey]bool{}, map[flowKey]bool{}
-	for _, key := range narrowed {
-		reached[key] = true
-	}
 	for _, site := range sites {
 		for _, key := range site.targets {
 			reached[key] = reached[key] || site.seeded
@@ -396,7 +388,6 @@ func TestRoadsSayWhatTheirSitesDo(test *testing.T) {
 	admitted, refused := 0, 0
 	for range 5_000 {
 		var sites []drawnSite
-		var narrowed []flowKey
 		parts := make([]copyPart, 2)
 		for index := range parts {
 			part := &parts[index]
@@ -412,10 +403,6 @@ func TestRoadsSayWhatTheirSitesDo(test *testing.T) {
 					}
 				}
 			}
-			if drawing.Intn(4) == 0 {
-				part.narrowedFromAnything = draw(1)
-				narrowed = append(narrowed, part.narrowedFromAnything...)
-			}
 			part.settle()
 			kept, whole := decodeCopyPart(part.encode())
 			if !whole {
@@ -426,12 +413,12 @@ func TestRoadsSayWhatTheirSitesDo(test *testing.T) {
 		index := joinCopyParts(parts)
 		index.declarations = &classDeclarations{}
 		packages := &packageReach{}
-		reached := drawnReach(sites, narrowed)
+		reached := drawnReach(sites)
 		for _, key := range drawnKeys {
 			admits, want := index.admits(class, []flowKey{key}, packages), drawnAdmits(reached, key)
 			if admits != want {
-				test.Fatalf("the index admits the class to %+v: %v, want %v, by the sites %+v, narrowed to %+v",
-					key, admits, want, sites, narrowed)
+				test.Fatalf("the index admits the class to %+v: %v, want %v, by the sites %+v", key,
+					admits, want, sites)
 			}
 			if want {
 				admitted++

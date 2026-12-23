@@ -307,7 +307,7 @@ func TestAGenericNamedApartByItsArguments(test *testing.T) {
 	test.Parallel()
 	narrowed := "declare function isMetric(value: unknown): value is Flattened<MetricFields>;\n" +
 		"export function read(value: unknown): Flattened<MetricFields> | undefined {\n" +
-		"\tif(isMetric(value)) {\n\t\treturn value;\n\t}\n\treturn undefined;\n}\n"
+		"\tif(isMetric(value)) {\n\t\treturn value;\n\t}\n\treturn undefined;\n}\nread(new Context());\n"
 	for name, fixture := range map[string]struct {
 		source string
 		class  string
@@ -431,9 +431,9 @@ export class First {
 }
 `
 
-// TestEveryRoadIsFollowedThoughEachIsReadOnce: a class's reach reads each site and each type once, and leaves out what
-// every class reaches (flowAdmissions.reach). A type read on the way to another is not yet reached, a class's walk
-// marks nothing for the next class's, and a type every class reaches ends only its own road.
+// TestEveryRoadIsFollowedThoughEachIsReadOnce: a class's reach reads each site and each type once
+// (flowAdmissions.reach). A type read on the way to another is not yet reached, a class's walk marks nothing for the
+// next class's, and a type narrowed from `unknown` ends no road.
 func TestEveryRoadIsFollowedThoughEachIsReadOnce(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {

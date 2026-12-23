@@ -24,8 +24,10 @@ import (
  * constraint, which is the type the function's own body copies.
  *
  * A narrowing is a site too, seen where a narrowed name or property is written into a slot: the value its declared
- * type held now holds the narrowed type. One whose declared type is `unknown`, `object` or `{}` receives every class,
- * so the narrowed type is admitted to all of them (everyClass).
+ * type held now holds the narrowed type. One whose declared type is `unknown`, `object` or `{}` is no different. Each
+ * of those is one type to the index (flowKey.holdsAnyClass), so a class the program carries into an `unknown` anywhere
+ * reaches every type narrowed from one, and a class it carries into none reaches no such type. What is thrown goes
+ * into a slot of its own, which only a catch clause's variable reads.
  *
  * A package's class has one more road, with no site naming it: a value the default library types, taken from the
  * declaration of its package or of one depending on it, may be one of its own (packageHandover, handedOver).
@@ -80,8 +82,6 @@ type flowAdmissions struct {
 	instantiations numberGroups
 	// seeds is, for each class, by its name, the types of the slots a value of it goes into.
 	seeds numberGroups
-	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
-	narrowedFromAnything []uint32
 	// handed is, for each installed package, the default library's types the program takes a value of from it.
 	handed map[flowPackage]numberSet
 
@@ -89,12 +89,8 @@ type flowAdmissions struct {
 	mutex sync.Mutex
 	// closures is each package's dependencies as handedOver first read them.
 	closures map[flowPackage]packageClosure
-	// reached is, for each class asked about, by its name, every type a value of it reaches beyond everyClass, made
-	// when first asked.
+	// reached is, for each class asked about, by its name, every type a value of it reaches, made when first asked.
 	reached map[string]*flowReached
-	// everyClass is every type the narrowings from `unknown`, `object` or `{}` reach, which every class reaches, made
-	// when first asked.
-	everyClass *flowReached
 }
 
 // admits is whether a value of class can reach a type named by any of keys. A class's reach is walked the first time a
@@ -103,9 +99,6 @@ type flowAdmissions struct {
 func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, packages *packageReach) bool {
 	admissions.mutex.Lock()
 	defer admissions.mutex.Unlock()
-	if admissions.everyClass == nil {
-		admissions.everyClass = admissions.reach(admissions.narrowedFromAnything)
-	}
 	reached, known := admissions.reached[class.name]
 	if !known {
 		from := admissions.handedOver(class, packages)
@@ -116,7 +109,7 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 		admissions.reached[class.name] = reached
 	}
 	for _, key := range keys {
-		if reached.holds(admissions.numbers, key) || admissions.everyClass.holds(admissions.numbers, key) {
+		if reached.holds(admissions.numbers, key) {
 			return true
 		}
 	}
@@ -154,8 +147,7 @@ func (admissions *flowAdmissions) handedOver(class accessorClass, packages *pack
  * value reaching a generic type goes on from each road that starts at that instantiation: from an open one's roads too,
  * and from every instantiation's when it is open itself.
  *
- * A type every class reaches (everyClass) is left out, with all it leads to, since everyClass holds those and a query
- * asks it too. Each type's roads are followed once, though an open type's are found again from each of its
+ * Each type's roads are followed once, though an open type's are found again from each of its
  * instantiations. Having followed an open type's roads that way is not having reached it: only a value that reaches it
  * goes on from every instantiation's.
  */
@@ -166,7 +158,7 @@ func (admissions *flowAdmissions) reach(from []uint32) *flowReached {
 	var queue []uint32
 	add := func(keys []uint32) {
 		for _, key := range keys {
-			if (admissions.everyClass != nil && admissions.everyClass.keys.holds(key)) || !reached.keys.add(key) {
+			if !reached.keys.add(key) {
 				continue
 			}
 			queue = append(queue, key)

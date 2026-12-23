@@ -46,9 +46,6 @@ func (join *copyJoin) part() copyPart {
 	for _, seed := range join.seeds {
 		part.seeds = append(part.seeds, copySeed{class: numbers.names[seed.group], to: numbers.flowKey(seed.member)})
 	}
-	for _, key := range join.narrowedFromAnything {
-		part.narrowedFromAnything = append(part.narrowedFromAnything, numbers.flowKey(key))
-	}
 	for _, handed := range join.handed {
 		from := flowPackage{name: numbers.names[handed.name], directory: numbers.names[handed.directory]}
 		part.handed = append(part.handed, copyHanded{from: from, key: numbers.flowKey(handed.key)})
@@ -67,12 +64,11 @@ func TestDamagedBytesLeaveAJoinAsItWas(test *testing.T) {
 	written := writtenCopyPart()
 	written.settle()
 	other := copyPart{
-		classes:              []copyClass{{file: "Other.ts", name: "Other.ts#264:Other", accessors: []string{"other"}}},
-		roads:                []copyRoad{{from: flowKey{declaration: "One"}, to: flowKey{declaration: "Two"}}},
-		seeds:                []copySeed{{class: "Other.ts#264:Other", to: flowKey{declaration: "One"}}},
-		narrowedFromAnything: []flowKey{{declaration: "Two", open: true}},
-		handed:               []copyHanded{{from: flowPackage{name: "other"}, key: flowKey{text: "[string]"}}},
-		uses:                 []copyUse{{of: "Other.ts#263:other", way: copyUseHandedOn, into: "Other.ts#261:into"}},
+		classes: []copyClass{{file: "Other.ts", name: "Other.ts#264:Other", accessors: []string{"other"}}},
+		roads:   []copyRoad{{from: flowKey{declaration: "One"}, to: flowKey{declaration: "Two"}}},
+		seeds:   []copySeed{{class: "Other.ts#264:Other", to: flowKey{declaration: "One"}}},
+		handed:  []copyHanded{{from: flowPackage{name: "other"}, key: flowKey{text: "[string]"}}},
+		uses:    []copyUse{{of: "Other.ts#263:other", way: copyUseHandedOn, into: "Other.ts#261:into"}},
 	}
 	encoded := other.encode()
 	for length := range encoded {

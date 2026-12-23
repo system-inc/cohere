@@ -26,7 +26,6 @@ func writtenCopyPart() copyPart {
 			{class: "source/Lazy.ts#264:Lazy", to: style}, {class: "source/Lazy.ts#264:Eager", to: style},
 			{class: "source/Lazy.ts#264:Lazy", to: style},
 		},
-		narrowedFromAnything: []flowKey{style, box, style},
 		handed: []copyHanded{
 			{from: carbon, key: style}, {from: carbon, key: box}, {from: carbon, key: style},
 		},
@@ -44,8 +43,8 @@ func TestACopyPartReadsBackAsItWasWritten(test *testing.T) {
 	test.Parallel()
 	written := writtenCopyPart()
 	written.settle()
-	if len(written.roads) != 4 || len(written.seeds) != 2 || len(written.narrowedFromAnything) != 2 ||
-		len(written.handed) != 2 || len(written.uses) != 3 {
+	if len(written.roads) != 4 || len(written.seeds) != 2 || len(written.handed) != 2 ||
+		len(written.uses) != 3 {
 		test.Fatalf("a settled part holds each entry once, with no road from a settled type to itself and the open "+
 			"one's kept, and this one holds %+v", written)
 	}
@@ -67,7 +66,6 @@ func TestACopyPartsBytesFollowNoOrderItWasReadIn(test *testing.T) {
 	forward, backward, reclassed := writtenCopyPart(), writtenCopyPart(), writtenCopyPart()
 	slices.Reverse(backward.roads)
 	slices.Reverse(backward.seeds)
-	slices.Reverse(backward.narrowedFromAnything)
 	slices.Reverse(backward.handed)
 	slices.Reverse(backward.uses)
 	slices.Reverse(reclassed.classes)

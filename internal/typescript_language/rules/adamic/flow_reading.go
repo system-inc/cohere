@@ -70,9 +70,18 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 			readsName := node.Kind == ast.KindIdentifier || node.Kind == ast.KindPropertyAccessExpression
 			if len(targets) != 0 || readsName {
 				valueType := typeChecker.GetTypeAtLocation(node)
-				sources := reading.names.keysOf(valueType)
+				sources := reading.readKeysOf(node, valueType)
+				if isInferredSlot(node) && slices.Contains(sources, thrownKey) {
+					// What was caught gives the slot its type, `unknown`, where nothing writes one.
+					targets = []flowKey{unknownKey}
+				}
 				if len(targets) != 0 {
 					carry(sources, targets)
+					if reading.names.holdsAnyType(valueType) {
+						carry([]flowKey{unknownKey}, slices.DeleteFunc(slices.Clone(targets), func(target flowKey) bool {
+							return !target.holdsAnyClass()
+						}))
+					}
 					for _, class := range reading.classesIn(valueType) {
 						for _, target := range targets {
 							part.seeds = append(part.seeds, copySeed{class: class, to: target})
@@ -80,12 +89,8 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 					}
 				}
 				if declared := flowDeclaredType(typeChecker, node); declared != nil && declared != valueType {
-					if receivesEveryClass(typeChecker, declared) {
-						part.narrowedFromAnything = append(part.narrowedFromAnything, sources...)
-					} else {
-						// The value the declared type held now holds the narrowed one: a road between the two.
-						carry(reading.names.keysOf(declared), sources)
-					}
+					// The value the declared type held now holds the narrowed one: a road between the two.
+					carry(reading.readKeysOf(node, declared), sources)
 				}
 			}
 		}
@@ -135,21 +140,45 @@ func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copy
  * in the declared slot's type parameter, the parameter's constraint, since that is the type the function's body reads
  * the value as. The constraint of a generic type whose own instantiation the slot names is left out: the body's
  * `Box<V>` joins every instantiation already, and naming it here would carry the value to all of them.
+ *
+ * An `unknown`, an `object`, a `{}` or an `any` that a declaration outside the project writes is no slot. The code
+ * behind `Object.keys(o: {})` or an assertion's `actual: unknown` hands the value back as no such type, and nearly every
+ * program passes its instances to some. One the program fills in, as `unknown[]` does its `push`, is a slot. An `any` is
+ * taken for an `unknown`, which is all it can be read back as with a check (carriedKeysOf).
  */
 func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
+	if node.Parent.Kind == ast.KindThrowStatement {
+		return []flowKey{thrownKey}
+	}
 	slot := flowSlotOf(reading.typeChecker, node, 0)
 	if slot.filled == nil {
 		return nil
 	}
-	keys := reading.names.keysOf(slot.filled)
-	if slot.declared == nil || slot.declared == slot.filled {
+	isOutside := slot.writer != nil && isOutsideProject(reading.program, ast.GetSourceFileOfNode(slot.writer))
+	isFilledIn := slot.declared != nil && slot.declared != slot.filled
+	keys, constraintsOf := reading.names.keysOf(slot.filled), reading.names.carriedKeysOf
+	if isOutside {
+		constraintsOf = reading.names.keysOf
+	}
+	if !isOutside || isFilledIn {
+		keys = reading.names.carriedKeysOf(slot.filled)
+		if !slices.Contains(keys, unknownKey) && reading.names.holdsAnyType(slot.filled) {
+			keys = append(keys, unknownKey)
+		}
+	} else {
+		keys = slices.DeleteFunc(keys, flowKey.holdsAnyClass)
+	}
+	if !isFilledIn {
 		return keys
 	}
 	filled := len(keys)
-	for _, key := range reading.names.constraintKeysOf(slot.declared) {
+	for _, key := range reading.names.constraintKeysOf(slot.declared, constraintsOf) {
 		if key.open && slices.ContainsFunc(keys[:filled], func(each flowKey) bool {
 			return each.declaration == key.declaration
 		}) {
+			continue
+		}
+		if isOutside && key.holdsAnyClass() {
 			continue
 		}
 		if !slices.Contains(keys, key) {
@@ -221,34 +250,39 @@ func (reading *flowReading) eachProperty(holder *checker.Type, key string) {
 // flowDeclaredType is the declared type of a name or property a slot's value reads, which a narrowing there may have
 // narrowed, and nil for any other value.
 func flowDeclaredType(typeChecker *checker.Checker, node *ast.Node) *checker.Type {
-	var symbol *ast.Symbol
-	switch node.Kind {
-	case ast.KindIdentifier:
-		symbol = typeChecker.GetSymbolAtLocation(node)
-		if node.Parent != nil && node.Parent.Kind == ast.KindShorthandPropertyAssignment {
-			symbol = typeChecker.GetShorthandAssignmentValueSymbol(node.Parent)
-		}
-	case ast.KindPropertyAccessExpression:
-		symbol = typeChecker.GetSymbolAtLocation(node.AsPropertyAccessExpression().Name())
-	default:
-		return nil
-	}
+	symbol := readSymbol(typeChecker, node)
 	if symbol == nil || symbol.Flags()&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty) == 0 {
 		return nil
 	}
 	return typeChecker.GetTypeOfSymbol(symbol)
 }
 
-// receivesEveryClass is a declared type a narrowing reads every class out of: `unknown`, `object` or `{}`.
-func receivesEveryClass(typeChecker *checker.Checker, declared *checker.Type) bool {
-	if declared.Flags()&(checker.TypeFlagsUnknown|checker.TypeFlagsNonPrimitive) != 0 {
-		return true
+// readSymbol is the symbol of a name or property a slot's value reads, and nil for any other value.
+func readSymbol(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {
+	switch node.Kind {
+	case ast.KindIdentifier:
+		if node.Parent != nil && node.Parent.Kind == ast.KindShorthandPropertyAssignment {
+			return typeChecker.GetShorthandAssignmentValueSymbol(node.Parent)
+		}
+		return typeChecker.GetSymbolAtLocation(node)
+	case ast.KindPropertyAccessExpression:
+		return typeChecker.GetSymbolAtLocation(node.AsPropertyAccessExpression().Name())
 	}
-	return declared.Flags()&checker.TypeFlagsObject != 0 && declared.ObjectFlags()&checker.ObjectFlagsAnonymous != 0 &&
-		len(typeChecker.GetPropertiesOfType(declared)) == 0 &&
-		len(typeChecker.GetSignaturesOfType(declared, checker.SignatureKindCall)) == 0 &&
-		len(typeChecker.GetSignaturesOfType(declared, checker.SignatureKindConstruct)) == 0 &&
-		len(typeChecker.GetIndexInfosOfType(declared)) == 0
+	return nil
+}
+
+// readKeysOf is flowTypeNames.carriedKeysOf of valueType, a type node's value has or was declared with. The `unknown` of
+// a catch clause's variable is what was thrown, and nothing else goes into it.
+func (reading *flowReading) readKeysOf(node *ast.Node, valueType *checker.Type) []flowKey {
+	keys := reading.names.carriedKeysOf(valueType)
+	if place := slices.Index(keys, unknownKey); place >= 0 {
+		symbol := readSymbol(reading.typeChecker, node)
+		if symbol != nil && symbol.ValueDeclaration() != nil && symbol.ValueDeclaration().Parent != nil &&
+			symbol.ValueDeclaration().Parent.Kind == ast.KindCatchClause {
+			keys[place] = thrownKey
+		}
+	}
+	return keys
 }
 
 // classesIn names every class whose value valueType may hold: the class of each instance type it is or holds, as

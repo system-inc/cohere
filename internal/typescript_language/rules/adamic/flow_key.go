@@ -17,6 +17,21 @@ type flowKey struct {
 	open        bool
 }
 
+// The keys of the types a value of any class may go into, which say nothing of what they hold: `unknown`, `object` and
+// `{}`, and what a `throw` throws, which only a catch variable holds. A narrowing out of one is a road like any other,
+// so a class reaches the narrowed type only where the program carries it in.
+var (
+	unknownKey = flowKey{text: "unknown"}
+	objectKey  = flowKey{text: "object"}
+	emptyKey   = flowKey{text: "{}"}
+	thrownKey  = flowKey{text: "thrown"}
+)
+
+// holdsAnyClass is whether key is `unknown`'s, `object`'s or `{}`'s.
+func (key flowKey) holdsAnyClass() bool {
+	return key == unknownKey || key == objectKey || key == emptyKey
+}
+
 // generic is whether key names one instantiation of a generic type, or an open one.
 func (key flowKey) generic() bool {
 	return key.declaration != "" && (key.open || key.text != "")

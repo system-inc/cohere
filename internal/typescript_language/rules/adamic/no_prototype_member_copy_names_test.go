@@ -104,7 +104,7 @@ func walkProbe(test *testing.T, graph *program.Graph, visit func(ruleContext rul
 }
 
 // indexContents is all the index of one program holds, a line each, in the order of the lines: each accessor's classes,
-// each site, each class's sites, each narrowing from anything, each generic type's instantiations and what is handed
+// each site, each class's sites, each generic type's instantiations and what is handed
 // over by each package. Every name is written as the index holds it.
 func indexContents(test *testing.T, files map[string]string, build indexBuild) string {
 	test.Helper()
@@ -140,9 +140,6 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 			for _, key := range flow.instantiations.of(uint32(number)) {
 				line("generic", name, written(key))
 			}
-		}
-		for _, key := range flow.narrowedFromAnything {
-			line("narrowed", written(key))
 		}
 		for from, keys := range flow.handed {
 			for _, key := range keys.numbers() {

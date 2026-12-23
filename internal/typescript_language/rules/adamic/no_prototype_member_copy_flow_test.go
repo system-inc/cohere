@@ -34,7 +34,7 @@ export class Lazy {
 
 // TestAClassReachesACopyOnlyByAWrittenRoad: step 2 of Adamic's second ruling. A program's class admits a copy's
 // source type only when a site carries one of its values there, directly, through further sites or a type argument,
-// or when a narrowing from `unknown` reads it there; with no such road the copy is quiet.
+// or through an `unknown` a narrowing reads it out of; with no such road the copy is quiet.
 func TestAClassReachesACopyOnlyByAWrittenRoad(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -79,7 +79,7 @@ func TestAClassReachesACopyOnlyByAWrittenRoad(test *testing.T) {
 		"a narrowing from unknown": {
 			source: "declare function isStyle(value: unknown): value is Style;\n" +
 				"export function read(value: unknown): object {\n\tif(isStyle(value)) {\n\t\treturn { ...value };\n" +
-				"\t}\n\treturn {};\n}\n",
+				"\t}\n\treturn {};\n}\nexport const copy = read(new Lazy());\n",
 			spans: []string{"...value"},
 		},
 	} {

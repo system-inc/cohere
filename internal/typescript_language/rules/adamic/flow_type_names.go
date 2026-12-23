@@ -128,12 +128,86 @@ func (names *flowTypeNames) keysOf(valueType *checker.Type) []flowKey {
 }
 
 /*
+ * carriedKeysOf is keysOf with a key for each part of valueType that says nothing of the class it holds, for a road to
+ * start or end at: `unknown` and `object` by themselves (flowKey.holdsAnyClass), and a type parameter constrained to no
+ * more than those by its own declaration, since the function declaring it reads the value as that parameter. An `any` is
+ * left out, since a value goes out of it with no check (holdsAnyType).
+ */
+func (names *flowTypeNames) carriedKeysOf(valueType *checker.Type) []flowKey {
+	keys := names.keysOf(valueType)
+	add := func(key flowKey) {
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	names.eachOpaque(valueType, func(opaque *checker.Type) {
+		switch {
+		case opaque.Flags()&checker.TypeFlagsUnknown != 0:
+			add(unknownKey)
+		case opaque.Flags()&checker.TypeFlagsNonPrimitive != 0:
+			add(objectKey)
+		case opaque.Flags()&checker.TypeFlagsTypeParameter != 0:
+			if symbol := opaque.Symbol(); !isUndeclared(symbol) {
+				add(flowKey{declaration: names.declarations.ofSymbol(names.program, symbol)})
+			}
+		}
+	})
+	return keys
+}
+
+// holdsAnyType is whether valueType is or holds `any`.
+func (names *flowTypeNames) holdsAnyType(valueType *checker.Type) bool {
+	holds := false
+	names.eachOpaque(valueType, func(opaque *checker.Type) {
+		holds = holds || opaque.Flags()&checker.TypeFlagsAny != 0
+	})
+	return holds
+}
+
+// eachOpaque calls visit with each part of valueType, read as eachObject reads it, that says nothing of the class it
+// holds: `unknown`, `any`, `object`, and a type parameter constrained to none, to `unknown`, `object` or `{}`.
+func (names *flowTypeNames) eachOpaque(valueType *checker.Type, visit func(opaque *checker.Type)) {
+	const opaque = checker.TypeFlagsAny | checker.TypeFlagsUnknown | checker.TypeFlagsNonPrimitive
+	var walk func(current *checker.Type, depth int)
+	walk = func(current *checker.Type, depth int) {
+		if current == nil || depth > flowTypeDepth {
+			return
+		}
+		switch {
+		case current.Flags()&opaque != 0:
+			visit(current)
+		case current.Flags()&checker.TypeFlagsUnionOrIntersection != 0:
+			for _, member := range current.Types() {
+				walk(member, depth+1)
+			}
+		case current.Flags()&checker.TypeFlagsInstantiable != 0:
+			constraint := checker.CheckerGetBaseConstraintOfType(names.typeChecker, current)
+			if current.Flags()&checker.TypeFlagsTypeParameter != 0 && (constraint == nil ||
+				constraint.Flags()&opaque != 0 || slices.Equal(names.keysOf(constraint), []flowKey{emptyKey})) {
+				visit(current)
+				return
+			}
+			walk(constraint, depth+1)
+		case current.Flags()&checker.TypeFlagsObject != 0:
+			for _, argument := range names.containerArguments(current) {
+				walk(argument, depth+1)
+			}
+		}
+	}
+	walk(valueType, 0)
+}
+
+/*
  * constraintKeysOf names each type a value filling one of declared's type parameters is read as in the function that
  * declares it: the constraint of each type parameter, or of a type computed from one, that declared is or holds, a
  * union's and an intersection's members and a default library container's type arguments read through. The rest of
- * declared is what the call's own instantiation names.
+ * declared is what the call's own instantiation names. keysOf names each constraint, or a parameter that has none
+ * (carriedKeysOf).
  */
-func (names *flowTypeNames) constraintKeysOf(declared *checker.Type) []flowKey {
+func (names *flowTypeNames) constraintKeysOf(
+	declared *checker.Type,
+	keysOf func(valueType *checker.Type) []flowKey,
+) []flowKey {
 	var keys []flowKey
 	var walk func(current *checker.Type, depth int)
 	walk = func(current *checker.Type, depth int) {
@@ -146,7 +220,7 @@ func (names *flowTypeNames) constraintKeysOf(declared *checker.Type) []flowKey {
 				walk(member, depth+1)
 			}
 		case current.Flags()&checker.TypeFlagsInstantiable != 0:
-			keys = append(keys, names.keysOf(current)...)
+			keys = append(keys, keysOf(current)...)
 		case current.Flags()&checker.TypeFlagsObject != 0:
 			for _, argument := range names.containerArguments(current) {
 				walk(argument, depth+1)
