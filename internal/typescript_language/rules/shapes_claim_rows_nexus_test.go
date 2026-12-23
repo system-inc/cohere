@@ -326,4 +326,156 @@ var nexusShapesClaimRows = []shapesClaimRow{
 			"Oven.ts": "export const shop = 'corner';\nexport declare const baking: string;\n",
 		},
 	},
+	// A parameter is a callback when its type can be called, which the file that declares the type says.
+	{
+		rule: "nexus/correctness-no-callback-in-parse-try",
+		files: map[string]string{
+			"Handler.ts": "export const shop = 'corner';\n// Hears each order.\n" +
+				"export type HandlerType = (order: unknown) => void;\n",
+			"Caller.ts": "import type { HandlerType } from './Handler';\n" +
+				"export function read(line: string, onOrder: HandlerType): void {\n\ttry {\n" +
+				"\t\tonOrder(JSON.parse(line));\n\t} catch {\n\t\treturn;\n\t}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Handler.ts": "export const shop = 'corner';\nexport type HandlerType = any;\n",
+		},
+	},
+	// An assertion names a particular control by the type its alias stands for, in the file that declares it.
+	{
+		rule: "nexus/correctness-no-global-listener-target-assertion",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Field.ts": "export const shop = 'corner';\n// Where a note is typed.\n" +
+				"export type FieldType = HTMLTextAreaElement;\n",
+			"Caller.ts": "import type { FieldType } from './Field';\n" +
+				"document.addEventListener('keydown', (event) => {\n" +
+				"\tconst field = event.target as FieldType;\n\tfield.focus();\n});\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Field.ts": "export const shop = 'corner';\nexport type FieldType = HTMLElement;\n",
+		},
+	},
+	// A call writes when the body of the function it calls does, read in the file that declares it.
+	{
+		rule: "nexus/correctness-no-process-exit-after-output",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the callers use.\ndeclare namespace NodeJS {\n" +
+				"\tinterface WriteStream {\n\t\twrite(text: string): boolean;\n\t}\n" +
+				"\tinterface Process {\n\t\tstdout: WriteStream;\n\t\texit(code?: number): never;\n\t}\n}\n" +
+				"declare var process: NodeJS.Process;\n",
+			"Help.ts": "export const shop = 'corner';\n// Says when the shop is open.\n" +
+				"export function showHelp(): void {\n\tprocess.stdout.write('Open at nine.');\n}\n",
+			"Caller.ts": "import { showHelp } from './Help';\n" +
+				"export function main(): void {\n\tshowHelp();\n\tprocess.exit(0);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Help.ts": "export const shop = 'corner';\nexport function showHelp(): void {}\n",
+		},
+	},
+	// A method the project also declares may do more than the library's, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-test-on-global-regex",
+		files: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\n// The shelf by the door.\nexport const shelf = 'A1';\n",
+			"Caller.ts": "import { shelf } from './Shelf';\nconst pattern = /[A-Z]1/g;\n" +
+				"export function isShelf(): boolean {\n\treturn pattern.test(shelf);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\nexport const shelf = 'A1';\n" +
+				"declare global {\n\tinterface RegExp {\n\t\ttest(text: string): boolean;\n\t}\n}\n",
+		},
+	},
+	// A timer is the platform's when only declaration files declare it, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-uncleared-race-timeout",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Wait.ts": "export const shop = 'corner';\n// How long an order may take.\n" +
+				"export const wait = 1000;\n",
+			"Caller.ts": "import { wait } from './Wait';\n" +
+				"export function load(order: Promise<string>): Promise<string> {\n\treturn Promise.race([\n" +
+				"\t\torder,\n\t\tnew Promise<string>((_resolve, reject) => {\n" +
+				"\t\t\tsetTimeout(() => reject(new Error('late')), wait);\n\t\t}),\n\t]);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Wait.ts": "export const shop = 'corner';\nexport const wait = 1000;\n" +
+				"declare global {\n\tfunction setTimeout(run: () => void, milliseconds: number): number;\n}\n",
+		},
+	},
+	// A method the project also declares may read the collection, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-write-only-collection",
+		files: map[string]string{
+			"Names.ts": "export const shop = 'corner';\n// Who has ordered.\nexport const names = ['ada'];\n",
+			"Caller.ts": "import { names } from './Names';\nexport function visit(): void {\n" +
+				"\tconst seen: string[] = [];\n\tfor (const name of names) {\n\t\tseen.push(name);\n\t}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Names.ts": "export const shop = 'corner';\nexport const names = ['ada'];\n" +
+				"declare global {\n\tinterface Array<T> {\n\t\tpush(...items: T[]): number;\n\t}\n}\n",
+		},
+	},
+	// A listener is for `'error'` by the type of the name it is given, which the file that declares the name gives.
+	{
+		rule: "nexus/correctness-require-child-process-error-listener",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\ndeclare module \"node:child_process\" {\n" +
+				"\tinterface ChildProcess {\n\t\ton(event: string, listener: () => void): this;\n\t}\n" +
+				"\texport function spawn(command: string): ChildProcess;\n}\n",
+			"Event.ts": "export const shop = 'corner';\n// What the shop listens for.\nexport const heard = 'exit';\n",
+			"Caller.ts": "import { spawn } from 'node:child_process';\nimport { heard } from './Event';\n" +
+				"export function print(done: () => void): void {\n\tconst printer = spawn('lp');\n" +
+				"\tprinter.on(heard, done);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Event.ts": "export const shop = 'corner';\nexport const heard = 'error';\n",
+		},
+	},
+	// A stream is a pipe by the type of the value `stdio` is given, which the file that declares the value gives.
+	{
+		rule: "nexus/correctness-require-drained-child-output",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\ndeclare module \"node:child_process\" {\n" +
+				"\tinterface ChildProcess {\n\t\ton(event: string, listener: () => void): this;\n\t}\n" +
+				"\texport function spawn(command: string, options?: { stdio?: string }): ChildProcess;\n}\n",
+			"Output.ts": "export const shop = 'corner';\n// Where the printer's words go.\n" +
+				"export const output = 'pipe';\n",
+			"Caller.ts": "import { spawn } from 'node:child_process';\nimport { output } from './Output';\n" +
+				"export function print(done: () => void): void {\n" +
+				"\tconst printer = spawn('lp', { stdio: output });\n\tprinter.on('close', done);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Output.ts": "export const shop = 'corner';\nexport const output = 'ignore';\n",
+		},
+	},
+	// A query's text is known when its type is one string literal, which the file that declares it gives.
+	{
+		rule: "nexus/correctness-require-literal-graphql",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/protocols/graphql/GraphQlDocument.ts": "export const shop = 'corner';\n" +
+				"// What every project's gql is.\nexport interface GraphQlTagInterface {\n" +
+				"\t(source: string): string;\n\treadonly fragment: (source: string) => string;\n}\n",
+			"Orders.ts": "import type { GraphQlTagInterface } from " +
+				"'@nexus/source/protocols/graphql/GraphQlDocument';\n// The shop's own.\n" +
+				"export declare const gql: GraphQlTagInterface;\n" +
+				"export const orders = 'query Orders { orders { id } }';\n",
+			"Caller.ts": "import { gql, orders } from './Orders';\nexport const loaded = gql(orders);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Orders.ts": "import type { GraphQlTagInterface } from " +
+				"'@nexus/source/protocols/graphql/GraphQlDocument';\n" +
+				"export declare const gql: GraphQlTagInterface;\n" +
+				"export const orders: string = 'query Orders { orders { id } }';\n",
+		},
+	},
 }

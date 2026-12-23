@@ -103,6 +103,7 @@ var CorrectnessRequireLiteralGraphql = rule.Rule[rule.NoOptions]{
 	// Whether a declaration is a module's is where the program's `paths` map its name. The declaration itself is in a
 	// module the file reaches through its imports, in its import closure.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	// A file in a program whose `paths` map neither module is declined, and so is one in a program that maps the
 	// older tag's alone and imports neither gql nor a namespace.

@@ -101,6 +101,7 @@ var CorrectnessNoCallbackInParseTry = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// Nexus's Json module is where the program's `paths` map `@nexus/source/structured-text/json/Json`.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
