@@ -159,8 +159,8 @@ func TestTheInterfacePrefixAndTypeSuffixRulesNameOneName(test *testing.T) {
 			prefix := rule_testing.Run(test, ConsistencyNoInterfacePrefix, interfacePrefixFile, reported)
 			suffix := rule_testing.Run(test, ConsistencyRequireTypeSuffix, interfacePrefixFile, reported)
 			if len(prefix.Diagnostics) != 1 || len(suffix.Diagnostics) != 1 {
-				test.Fatalf("the prefix rule reported %d and the suffix rule %d, want one each", len(prefix.Diagnostics),
-					len(suffix.Diagnostics))
+				test.Fatalf("the prefix rule reported %d and the suffix rule %d, want one each",
+					len(prefix.Diagnostics), len(suffix.Diagnostics))
 			}
 			if said := prefix.Diagnostics[0].Message.Description; !strings.Contains(said, quotedName) {
 				test.Errorf("the prefix rule says %q, want it to name %s", said, quotedName)
