@@ -28,8 +28,8 @@ import (
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
 // go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
-// #hpz25fs), and 4 is 3's kept only where it names every file that was there (namesWhatIsThere, #ybe1md5), so one an
-// earlier cohere kept without a file is asked again.
+// #hpz25fs), and 4 is 3's kept only where nothing it was read from moved as it was made (keepListing, #ybe1md5), with
+// the patterns each package embeds by, so one an earlier cohere kept without a file is asked again.
 const listingFormatVersion = "go-language-listing-4"
 
 // cgoExtensions are the extensions of the sources only cgo compiles, C, C++, Objective-C and the wrapper generator
@@ -231,8 +231,9 @@ func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, pattern
 // fingerprint as it is now. It reports whether the listing may be kept at all: one with an error in it, an import that
 // does not resolve, say, or a fingerprint with anything unreadable, never is. Each file held holds is fingerprinted
 // from its held bytes, and the fingerprint read as listingFingerprint reads it, through fingerprints when it is set.
-// The fingerprint is read after the listing was made, so the two may be of different trees, and one whose fingerprint
-// read a file it doesn't name isn't kept either (namesWhatIsThere).
+// The fingerprint is read after the listing was made, so the two may be of different trees, and one isn't kept either
+// where a module file moved since before it was made (moduleFilesMoved), or where it doesn't name the files that are
+// there now (namesWhatIsThere, embedsWhatIsThere).
 func keepListing(
 	goEnvironment *GoEnvironment,
 	listed *listing,
@@ -251,7 +252,8 @@ func keepListing(
 	}
 	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, shared)
 	kept.Fingerprint = fingerprint
-	return kept, certain && kept.namesWhatIsThere(goEnvironment, held, shared)
+	return kept, certain && !goEnvironment.moduleFilesMoved(shared) &&
+		kept.namesWhatIsThere(goEnvironment, held, shared) && kept.embedsWhatIsThere()
 }
 
 // namesWhatIsThere reports whether kept names every file its fingerprint, read through fingerprints, read a header of,
@@ -259,6 +261,9 @@ func keepListing(
 // fingerprint alone, and one removed then is in the listing alone: kept, either listing would read as current in every
 // later run, which would leave the added file unchecked, or look for the removed one. A header saved then is told by
 // the bytes the run holds (storedList).
+//
+// It answers for the sources of the directories alone, the files go/build opens there. The module files are
+// moduleFilesMoved's to answer for, and embedded files embedsWhatIsThere's.
 //
 // A listing names each file of a directory it lists a package of, the ones its build leaves out too. It names no
 // package of a directory whose every file the build leaves out, so a file there is judged by its own constraints, and
@@ -316,6 +321,25 @@ func (kept keptListing) namesWhatIsThere(goEnvironment *GoEnvironment, held Held
 			if reasonError != nil || reason == "" {
 				return false
 			}
+		}
+	}
+	return true
+}
+
+// embedsWhatIsThere reports whether each package kept fingerprinted embeds the files its `//go:embed` patterns match
+// now, asked once the fingerprint has read the folders they reach. One added or removed as go list ended is in the
+// fingerprint and not in the listing, as a source is (namesWhatIsThere): a removed one would be looked for in every
+// later run. Patterns go list resolves and resolveEmbedPatterns doubts, below a folder named with a glob's character
+// say, keep no listing, so each run asks go list again.
+func (kept keptListing) embedsWhatIsThere() bool {
+	for _, listedPackage := range kept.Packages {
+		if _, isRead := slices.BinarySearch(kept.Directories, listedPackage.Directory); !isRead ||
+			len(listedPackage.EmbedPatterns) == 0 {
+			continue
+		}
+		files, doubt := resolveEmbedPatterns(listedPackage.Directory, listedPackage.EmbedPatterns)
+		if doubt != "" || !slices.Equal(files, listedPackage.EmbedFiles) {
+			return false
 		}
 	}
 	return true

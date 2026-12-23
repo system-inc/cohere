@@ -662,6 +662,7 @@ func (lister *inProcessLister) readFrom(
 			return nil, nil, fmt.Sprintf("%s: %s", listed.ImportPath, embedDoubt)
 		}
 		listed.EmbedFiles = files
+		listed.EmbedPatterns = built.EmbedPatterns
 	}
 
 	written := slices.Clone(built.Imports)

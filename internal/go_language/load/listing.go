@@ -47,6 +47,10 @@ type listedPackage struct {
 	// variant lists the package's embedded files and not its tests' (see newNode).
 	EmbedFiles []string
 
+	// EmbedPatterns are those patterns as the package's files write them, which a kept listing is held to
+	// (embedsWhatIsThere).
+	EmbedPatterns []string
+
 	Imports   []string
 	ImportMap map[string]string
 	Deps      []string
@@ -70,7 +74,7 @@ type listedError struct {
 // listedFields are the fields asked of go list, so it computes nothing else.
 var listedFields = "ImportPath,Name,Dir,DepOnly,GoFiles,CgoFiles,IgnoredGoFiles,IgnoredOtherFiles,CFiles,CXXFiles," +
 	"MFiles,HFiles,FFiles,SFiles,SwigFiles,SwigCXXFiles,SysoFiles,Imports,ImportMap,Deps,Module,Error,TestGoFiles," +
-	"XTestGoFiles,TestImports,XTestImports,EmbedFiles"
+	"XTestGoFiles,TestImports,XTestImports,EmbedFiles,EmbedPatterns"
 
 // listing is every package the patterns name, everything they import, and everything their tests import, in an
 // order where each package comes after what it imports.

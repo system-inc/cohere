@@ -75,7 +75,8 @@ func (early *earlyListing) answering(goList printList, held Held, fingerprints *
 // printed it, both reads certain, read through held and fingerprints, the load's own, as storedList's keepListing reads
 // it next (#6tj6hxk). A listing a load keeps is then always one whose fingerprint was read after its bytes, as one it
 // listed itself is. The one window left is between go list's own read and the fingerprint right after it, the one
-// every load that runs go list has today: a file added there is in the fingerprint and not the bytes either way.
+// every load that runs go list has: what moves there is in the fingerprint and not the bytes, and keepListing refuses
+// such a listing.
 func (early *earlyListing) unmoved(held Held, fingerprints *Fingerprints) bool {
 	if !early.certain {
 		return false
