@@ -17,6 +17,8 @@ import (
 	"sync"
 
 	"golang.org/x/tools/txtar"
+
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // plantedCases are small projects with one edit each, every one an edit that once replayed a stale answer or was tried
@@ -47,6 +49,13 @@ type plantedCase struct {
 	// shows is what the open hole's difference is made of, `shows`, one part a line (differencePart). Any other part is
 	// a hole of its own behind the known one, and fails.
 	shows []string
+	// empty is why the case can test no cache on a road, `empty: <why> on <road>`, one line a road. The step is said
+	// and doesn't fail, and once a cache is tested there the mark itself fails, so it can't outlive its reason.
+	empty map[string]string
+	// types is how many files' types the caches hold before the edit, `types`, for a case with a runtime: a file counts
+	// once in each program that checks it, so one program's count would hide what another's cache lacked. Zero for a
+	// case of one program, whose files say it.
+	types int
 	// language is the language of a case that is no TypeScript project, `language`: it gets none of the files a
 	// TypeScript case is given beside its own.
 	language string
@@ -92,7 +101,8 @@ func readPlantedCases() ([]plantedCase, error) {
 func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	archive := txtar.Parse(contents)
 	about, settings, _ := strings.Cut(strings.TrimSpace(string(archive.Comment)), "\n")
-	read := plantedCase{name: name, about: about, files: archive.Files, open: map[string]string{}}
+	read := plantedCase{name: name, about: about, files: archive.Files, open: map[string]string{},
+		empty: map[string]string{}}
 	if about == "" {
 		return plantedCase{}, fmt.Errorf("%s says nothing of what it plants on its first line", name)
 	}
@@ -103,22 +113,32 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 			read.directory = value
 		case "still":
 			read.still = value
-		case "open":
-			task, on, _ := strings.Cut(value, " on ")
-			if !slices.Contains(roadNames, on) {
-				return plantedCase{}, fmt.Errorf("%s marks %q open, and it needs the road it shows on, `<task> on "+
-					"<road>`, one of %s", name, value, strings.Join(roadNames, ", "))
+		case "open", "empty":
+			at := strings.LastIndex(value, " on ")
+			if at < 1 || !slices.Contains(roadNames, value[at+len(" on "):]) {
+				return plantedCase{}, fmt.Errorf("%s marks %q %s, and it needs the road it is so on, `... on <road>`, "+
+					"one of %s", name, value, setting, strings.Join(roadNames, ", "))
 			}
-			read.open[on] = task
+			marked := read.open
+			if setting == "empty" {
+				marked = read.empty
+			}
+			marked[value[at+len(" on "):]] = value[:at]
 		case "shows":
 			read.shows = append(read.shows, value)
+		case "types":
+			count, countError := strconv.Atoi(value)
+			if countError != nil || count < 1 {
+				return plantedCase{}, fmt.Errorf("%s has %q for types, which is a count of files", name, value)
+			}
+			read.types = count
 		case "language":
 			read.language = value
 		case "environment":
 			read.environment = append(read.environment, value)
 		default:
-			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, language and "+
-				"environment are the ones there are", name, setting)
+			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, empty, types, "+
+				"language and environment are the ones there are", name, setting)
 		}
 	}
 	if (len(read.open) > 0) != (len(read.shows) > 0) {
@@ -128,6 +148,11 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	edits := 0
 	earlier := map[string]bool{}
 	for _, file := range archive.Files {
+		if strings.HasSuffix(source_name.TreatedAs(file.Name), "/Cohere.ts") &&
+			bytes.Contains(file.Data, []byte("runtimes:")) && read.types == 0 {
+			return plantedCase{}, fmt.Errorf("%s has a runtime and needs types, how many files' types its programs "+
+				"hold before the edit", name)
+		}
 		kind, inside, _ := strings.Cut(file.Name, "/")
 		isEarlier := strings.HasPrefix(kind, earlierPrefix)
 		if !isEarlier && !slices.Contains([]string{"before", "after", "removed"}, kind) || !filepath.IsLocal(inside) {
@@ -157,7 +182,8 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 // project's files need checking again cohere checks them all, so a case of two files would never replay one.
 var unrelatedFiles = []string{"Apple", "Birch", "Cedar", "Daisy", "Elder", "Fern", "Grass", "Hazel"}
 
-// plantedSettings is the Cohere.ts of a case that names none: one rule that reads types.
+// plantedSettings is the Cohere.ts of a case that names none: one rule that reads types, beside the sets cohere
+// detects, which a file that names no set keeps.
 const plantedSettings = `import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
 export default {
@@ -365,6 +391,7 @@ func runPlantedRoads(
 	if settleError := taken.settle(); settleError != nil {
 		return nil, settleError
 	}
+	before := map[string]account{}
 	for made := range planted.earlier + 1 {
 		taken.restore = func() error { return planted.layEarlier(project, made) }
 		edit := planted.layUnrelated
@@ -380,12 +407,16 @@ func runPlantedRoads(
 				return nil, runError
 			}
 			taken.lastCold[each.name] = settled.answer
+			before[each.name] = settled.answer.account
 		}
 	}
 	if editError := planted.layAfter(project); editError != nil {
 		return nil, editError
 	}
-	taken.judge = planted.judge
+	taken.judge = func(made *step, by road) {
+		planted.judge(made, by)
+		planted.judgeEmpty(made, by, before[by.name])
+	}
 	taken.restore = func() error { return planted.layEdited(project) }
 	compareError := taken.compare(planted.name)
 	return taken.steps, compareError
@@ -428,6 +459,79 @@ func (planted plantedCase) judge(made *step, by road) {
 		return
 	}
 	made.Outcome, made.Explanation = outcomeOpen, "a hole known and not closed yet, "+open
+}
+
+// judgeEmpty refuses a step that agrees and tested no cache, unless its case says why on the road. One that differs, a
+// known hole included, was answered from a cache, so it is no empty one.
+//
+// Mutates: made it is given the account before the edit, and its outcome and explanation when it is empty
+func (planted plantedCase) judgeEmpty(made *step, by road, before account) {
+	held := before
+	made.Before = &held
+	if made.Outcome != outcomeAgrees && made.Outcome != outcomeExplained {
+		return
+	}
+	found := planted.emptiness(by, before, made.Account)
+	why, isMarked := planted.empty[by.name]
+	switch {
+	case isMarked && found == "":
+		made.Outcome = outcomeDiffers
+		made.Differences = append(made.Differences, "the case tests a cache on this road now: take its empty mark off")
+	case isMarked:
+		made.Outcome, made.Explanation = outcomeSpared, "it tests no cache on this road: "+why
+	case found != "":
+		made.Outcome, made.Explanation = outcomeEmpty, "it tested no cache: "+found
+	}
+}
+
+// emptiness says why a step by the road tested no cache, and nothing when it did. A cache is tested when it held the
+// answer the edit makes wrong, so before the edit every file has to be answered from it but the ones edited just then
+// (editedBefore): a file it doesn't keep, one with a fix waiting say, is one too few. What was replayed after the edit
+// isn't asked: a run that checked everything again noticed.
+//
+// The findings are asked about only where lint ran before the edit and after it, since otherwise the answer that moved
+// is a type error. They aren't asked about on one checker, where cohere keeps none and only the types can go stale.
+func (planted plantedCase) emptiness(by road, before account, after account) string {
+	if before.ReplayedWhole {
+		return ""
+	}
+	untouched, types := before.FilesInScope-planted.editedBefore(), before.TypesReplayed
+	if planted.language != "" {
+		types = before.FilesInScope
+	}
+	typesHeld := max(untouched, planted.types)
+	isFindingsRoad := planted.language != "" || !by.cold.singleThreaded
+	switch {
+	case types < typesHeld:
+		return fmt.Sprintf("before the edit %d files' types were replayed, of the %d nothing had touched", types,
+			typesHeld)
+	case isFindingsRoad && before.LintReached && after.LintReached && before.FilesReplayed < untouched:
+		return fmt.Sprintf("before the edit %d files' findings were replayed, of the %d nothing had touched",
+			before.FilesReplayed, untouched)
+	}
+	return ""
+}
+
+// sourceExtensions are the files a run judges, of those a case holds.
+var sourceExtensions = []string{".a", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".go"}
+
+// editedBefore is how many files the last edit before the planted one wrote that a run judges: the unrelated file, or
+// what the last earlier edit wrote. A case of another language has no unrelated edit.
+func (planted plantedCase) editedBefore() int {
+	if planted.earlier == 0 {
+		if planted.language != "" {
+			return 0
+		}
+		return 1
+	}
+	edited := 0
+	for _, file := range planted.files {
+		if strings.HasPrefix(file.Name, earlierKind(planted.earlier-1)+"/") &&
+			slices.Contains(sourceExtensions, path.Ext(file.Name)) {
+			edited++
+		}
+	}
+	return edited
 }
 
 // differencePart is what difference, a line of a step's, is about, in words that hold from machine to machine and
