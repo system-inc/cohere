@@ -77,7 +77,7 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		return declaredTimeNameListeners(ruleContext, declaredTimeName{
+		return declaredTimeNameListeners(ruleContext, ruleContext.FilePathFromRoot(), declaredTimeName{
 			saysTime: func(name string) bool {
 				_, found := timeWordOfName(name)
 				return found

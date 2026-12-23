@@ -122,7 +122,7 @@ var ConsistencyNoDurationAtName = rule.Rule[rule.NoOptions]{
 			}
 			return nil
 		}
-		return declaredTimeNameListeners(ruleContext, declaredTimeName{
+		return declaredTimeNameListeners(ruleContext, ruleContext.FilePathFromRoot(), declaredTimeName{
 			saysTime:       endsInAt,
 			holdsWrongType: func(node *ast.Node) bool { return holdsDuration(judgment.kindsOf(node)) },
 			report: func(node *ast.Node, name string) {
