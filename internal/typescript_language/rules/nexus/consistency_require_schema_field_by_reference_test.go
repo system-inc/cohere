@@ -20,8 +20,10 @@ const (
 	schemaFieldUseFormFile   = "libraries/structure/source/components/forms/hooks/useForm.ts"
 	schemaFieldProviderFile  = "libraries/structure/source/components/forms/providers/FormSchemaProvider.tsx"
 	schemaFieldFormFile      = "libraries/structure/source/components/forms/Form.tsx"
-	// schemaFieldMutationFormFile is where Structure declares the form it generates from a GraphQL mutation.
+	// schemaFieldMutationFormFile is where Structure declares the form it generates from a GraphQL mutation, and
+	// schemaFieldFunctionFormFile the one from an API function's input.
 	schemaFieldMutationFormFile = "libraries/structure/source/api/graphql/forms/GraphQlMutationForm.tsx"
+	schemaFieldFunctionFormFile = "libraries/structure/source/api/functions/forms/ApiFunctionForm.tsx"
 )
 
 // schemaFieldTsconfig is a project that reaches Nexus and Structure by their aliases, as every Structure project does.
@@ -196,10 +198,14 @@ export function useForm<Fields extends ObjectFieldsType>(options: UseFormOptions
 }
 `
 
-// schemaFieldProvider stands in for Structure's FormSchemaProvider, a component whose properties take a schema.
+// schemaFieldProvider stands in for Structure's FormSchemaProvider, a component that hands a form's fields on to what
+// it holds, so its `schema` is only what has fields.
 const schemaFieldProvider = `
-import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
-export function FormSchemaProvider(properties: { schema?: ObjectSchema<ObjectFieldsType> }): JSX.Element | null {
+import type { ObjectFieldsType } from '@nexus/source/schema/ObjectSchema';
+export interface FormFieldSchemasInterface {
+    readonly fields: ObjectFieldsType;
+}
+export function FormSchemaProvider(properties: { schema?: FormFieldSchemasInterface }): JSX.Element | null {
     return properties.schema === undefined ? null : null;
 }
 `
@@ -220,6 +226,52 @@ export function GraphQlMutationForm<Document extends string>(properties: {
     readonly schema?: ObjectSchema<ObjectFieldsType>;
 }): JSX.Element | null {
     return properties.document === '' ? null : null;
+}
+`
+
+// schemaFieldFunctionForm stands in for Structure's ApiFunctionForm, a generic component that holds the fields of the
+// schema it is handed in place of its function's input fields.
+const schemaFieldFunctionForm = `
+import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
+export function ApiFunctionForm<Declaration extends string, FormFields extends ObjectFieldsType>(properties: {
+    readonly apiFunction: Declaration;
+    readonly schema?: ObjectSchema<FormFields>;
+}): JSX.Element | null {
+    return properties.apiFunction === '' ? null : null;
+}
+`
+
+// schemaFieldTakers is a module of the product whose functions each take a `schema`. The forms ask for Nexus's
+// ObjectSchema: optional in options that are optional too, through a type parameter that extends it, as a const holding
+// a component, and as a function that may be missing. The others take something else: any schema, any schema through a
+// type parameter, and a value of any type. describePost is both, a form in one of its overloads.
+const schemaFieldTakers = `
+import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
+import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+export function usePostDraft(options?: { schema?: ObjectSchema<ObjectFieldsType> | null }): void {
+    void options;
+}
+export function usePostSteps<Taken extends ObjectSchema<ObjectFieldsType>>(options: { schema?: Taken }): void {
+    void options;
+}
+export const PostPanel: (properties: { schema: ObjectSchema<ObjectFieldsType> }) => JSX.Element | null = () => null;
+export const openPostForm = usePostDraft as typeof usePostDraft | undefined;
+export function readPost(options: { schema: SchemaInterface<unknown> }): void {
+    void options;
+}
+export function readPostAs<Taken extends SchemaInterface<unknown>>(options: { schema: Taken }): void {
+    void options;
+}
+export function storePost(options: { schema: unknown }): void {
+    void options;
+}
+export function PostReader(properties: { schema: SchemaInterface<unknown> }): JSX.Element | null {
+    return properties.schema.typeName === '' ? null : null;
+}
+export function describePost(options: { kind: 'Any'; schema: SchemaInterface<unknown> }): void;
+export function describePost(options: { kind: 'Form'; schema: ObjectSchema<ObjectFieldsType> }): void;
+export function describePost(options: { kind: string; schema: SchemaInterface<unknown> }): void {
+    void options;
 }
 `
 
@@ -246,15 +298,11 @@ export function noteFields() {
 export const sharedFormSchema = Schema.object({ title: Schema.string() });
 `
 
-// schemaFieldLookAlikes is a module of the product declaring functions named as Nexus's builders and Structure's
-// useForm, which are neither.
+// schemaFieldLookAlikes is a module of the product declaring a function named as Nexus's input builder, which it isn't.
 const schemaFieldLookAlikes = `
-import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
+import type { ObjectFieldsType } from '@nexus/source/schema/ObjectSchema';
 export function input<Fields extends ObjectFieldsType>(fields: Fields): Fields {
     return fields;
-}
-export function useForm<Fields extends ObjectFieldsType>(options: { schema: ObjectSchema<Fields> }): Fields {
-    return options.schema.fields;
 }
 `
 
@@ -263,6 +311,7 @@ const schemaFieldImports = "import * as Schema from '@nexus/source/schema/Schema
 	"import { useForm } from '@structure/source/components/forms/hooks/useForm';\n" +
 	"import { FormSchemaProvider } from '@structure/source/components/forms/providers/FormSchemaProvider';\n" +
 	"import { Form } from '@structure/source/components/forms/Form';\n" +
+	"import { ApiFunctionForm } from '@structure/source/api/functions/forms/ApiFunctionForm';\n" +
 	"import { GraphQlMutationForm } from '@structure/source/api/graphql/forms/GraphQlMutationForm';\n" +
 	"import { PostEntitySchema, PostFields, PostInputSchema, PostOutputSchema, PostStatusKind, filledText, " +
 	"noteFields, sharedFormSchema } from './PostHomes';\n\n"
@@ -279,6 +328,8 @@ func schemaFieldFiles(subject string, source string) map[string]string {
 		schemaFieldProviderFile:          schemaFieldProvider,
 		schemaFieldFormFile:              schemaFieldForm,
 		schemaFieldMutationFormFile:      schemaFieldMutationForm,
+		schemaFieldFunctionFormFile:      schemaFieldFunctionForm,
+		"source/posts/PostTakers.tsx":    schemaFieldTakers,
 		"source/posts/PostHomes.ts":      schemaFieldHomes,
 		"source/posts/PostLookAlikes.ts": schemaFieldLookAlikes,
 		subject:                          schemaFieldImports + source,
@@ -375,10 +426,37 @@ func schemaFieldFiringCases() []schemaFieldCase {
 				"export function usePostForms() {\n" +
 				"    return [useForm({ schema: postFormSchema }), useForm({ schema: postFormSchema })];\n}\n",
 			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
-		{name: "a form's field built where FormSchemaProvider takes it",
-			source: "export const provider = <FormSchemaProvider schema={Schema.object({ note: Schema.number() })} " +
-				"/>;\n",
+		{name: "a form's field built where useForm takes it, through a namespace import",
+			source: "import * as Forms from '@structure/source/components/forms/hooks/useForm';\n" +
+				"export function usePostForm() {\n" +
+				"    return Forms.useForm({ schema: Schema.object({ title: Schema.string() }) });\n}\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where ApiFunctionForm takes it",
+			source: "export const edit = <ApiFunctionForm apiFunction=\"PostEdit\"\n" +
+				"    schema={Schema.object({ title: PostFields.title, slug: Schema.string() })} />;\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where the project's own function takes it, each part of it optional",
+			source: "import { usePostDraft } from './PostTakers';\n" +
+				"export function useDraft() {\n" +
+				"    usePostDraft({ schema: Schema.object({ note: Schema.string() }) });\n}\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where a type parameter that extends ObjectSchema takes it",
+			source: "import { usePostSteps } from './PostTakers';\n" +
+				"export function useSteps() {\n" +
+				"    usePostSteps({ schema: Schema.object({ note: Schema.string() }) });\n}\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where a component a const holds takes it",
+			source: "import { PostPanel } from './PostTakers';\n" +
+				"export const panel = <PostPanel schema={Schema.object({ note: Schema.number() })} />;\n",
 			reported: []string{"Schema.number()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where a function that may be missing takes it",
+			source: "import { openPostForm } from './PostTakers';\n" +
+				"openPostForm?.({ schema: Schema.object({ note: Schema.string() }) });\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
+		{name: "a form's field built where the overload that asks for ObjectSchema takes it",
+			source: "import { describePost } from './PostTakers';\n" +
+				"describePost({ kind: 'Form', schema: Schema.object({ note: Schema.string() }) });\n",
+			reported: []string{"Schema.string()"}, ids: []string{schemaFieldInPlaceId}},
 		{name: "a form's field built where GraphQlMutationForm takes it, under a quoted key",
 			source: "export const mutation = <GraphQlMutationForm document=\"PostCreate\"\n" +
 				"    schema={Schema.object({ 'input.title': PostFields.title, 'input.slug': Schema.string() })} />;\n",
@@ -461,11 +539,32 @@ func schemaFieldQuietCases() []schemaFieldCase {
 				"export const CommentEntitySchema = Schema.object({ body: Schema.string(), views: Schema.number() });\n"},
 		{name: "a plain object's merge",
 			source: "export const PostWithNoteSchema = PostEntitySchema.merge({ note: Schema.string() });\n"},
-		{name: "functions named as Nexus's input and Structure's useForm, declared elsewhere",
-			source: "import { input as lookAlikeInput, useForm as useLookAlikeForm } from './PostLookAlikes';\n" +
-				"export const fields = lookAlikeInput({ title: Schema.string() });\n" +
-				"export function useOtherForm() {\n" +
-				"    return useLookAlikeForm({ schema: Schema.object({ note: Schema.string() }) });\n}\n"},
+		{name: "a function named as Nexus's input, declared elsewhere",
+			source: "import { input as lookAlikeInput } from './PostLookAlikes';\n" +
+				"export const fields = lookAlikeInput({ title: Schema.string() });\n"},
+		{name: "a schema handed to a function that takes any schema",
+			source: "import { readPost } from './PostTakers';\n" +
+				"readPost({ schema: Schema.object({ note: Schema.string() }) });\n"},
+		{name: "a schema handed to a function that takes any schema through a type parameter",
+			source: "import { readPostAs } from './PostTakers';\n" +
+				"readPostAs({ schema: Schema.object({ note: Schema.string() }) });\n"},
+		{name: "a schema handed to a component that takes any schema",
+			source: "import { PostReader } from './PostTakers';\n" +
+				"export const reader = <PostReader schema={Schema.object({ note: Schema.string() })} />;\n"},
+		{name: "a schema handed to a component that hands a form's fields on",
+			source: "export const provider = <FormSchemaProvider schema={Schema.object({ note: Schema.number() })} " +
+				"/>;\n"},
+		{name: "a schema handed to a function whose schema is something other than a schema",
+			source: "import { storePost } from './PostTakers';\n" +
+				"storePost({ schema: 'public' });\n" +
+				"storePost({ schema: Schema.object({ note: Schema.string() }) });\n"},
+		{name: "a schema handed to the overload that takes any schema",
+			source: "import { describePost } from './PostTakers';\n" +
+				"describePost({ kind: 'Any', schema: Schema.object({ note: Schema.string() }) });\n"},
+		{name: "a component that passes the schema it was handed to a form",
+			source: "import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';\n" +
+				"export function PostPanel(properties: { schema: ObjectSchema<ObjectFieldsType> }) {\n" +
+				"    return <ApiFunctionForm apiFunction=\"PostEdit\" schema={properties.schema} />;\n}\n"},
 		{name: "a form whose schema is an input, taken by reference",
 			source: "export function usePostForm() {\n    return useForm({ schema: PostInputSchema });\n}\n"},
 		{name: "a form whose schema another file builds",
@@ -473,7 +572,8 @@ func schemaFieldQuietCases() []schemaFieldCase {
 		{name: "a form's fields taken by reference",
 			source: "export function usePostForm() {\n" +
 				"    return useForm({ schema: Schema.object({ title: PostFields.title.optional() }) });\n}\n" +
-				"export const provider = <FormSchemaProvider schema={Schema.object(PostFields)} />;\n" +
+				"export const edit = <ApiFunctionForm apiFunction=\"PostEdit\"\n" +
+				"    schema={Schema.object(PostFields)} />;\n" +
 				"export const mutation = <GraphQlMutationForm document=\"PostCreate\"\n" +
 				"    schema={Schema.object({ 'input.title': PostFields.title })} />;\n"},
 		{name: "an object handed to Structure's Form, which takes no schema",
@@ -594,8 +694,9 @@ func schemaFieldFingerprintOf(test *testing.T, files map[string]string) [sha256.
 	return fingerprint
 }
 
-// A change to what Nexus's Schema module or Structure's form modules export turns a file the rule passed into one it
-// reports, with the file's own bytes unchanged, so the modules' files are the cache's input.
+// A change to what Nexus's Schema or SchemaInterface module exports turns a file the rule passed into one it reports,
+// with the file's own bytes unchanged, so the modules' files are the cache's input. A form's module is no part of it:
+// the judged file imports the form, so its own type fingerprint holds what the form takes.
 func TestConsistencyRequireSchemaFieldByReferenceFingerprintsTheModulesItReads(test *testing.T) {
 	test.Parallel()
 	plain := schemaFieldFingerprintOf(test, schemaFieldFiles(schemaFieldSubject, schemaFieldInPlaceSource))
@@ -608,14 +709,17 @@ func TestConsistencyRequireSchemaFieldByReferenceFingerprintsTheModulesItReads(t
 	for name, files := range map[string]map[string]string{
 		"the Schema module":          edited(schemaFieldBuildersFile, schemaFieldBuilders+kept),
 		"the SchemaInterface module": edited(schemaFieldInterfaceFile, schemaFieldInterface+kept),
-		"Structure's useForm module": edited(schemaFieldUseFormFile, schemaFieldUseForm+kept),
 	} {
 		if schemaFieldFingerprintOf(test, files) == plain {
 			test.Errorf("an edit to %s left the fingerprint unchanged, so a file's verdict would replay", name)
 		}
 	}
-	if schemaFieldFingerprintOf(test, edited("source/world/World.ts", "export const world = 1;\n")) != plain {
-		test.Error("a module the rule never reads moved the fingerprint, so the findings cache walks files whose " +
-			"verdict can't change")
+	for name, files := range map[string]map[string]string{
+		"a module the rule never reads": edited("source/world/World.ts", "export const world = 1;\n"),
+		"a form's module":               edited(schemaFieldUseFormFile, schemaFieldUseForm+kept),
+	} {
+		if schemaFieldFingerprintOf(test, files) != plain {
+			test.Errorf("%s moved the fingerprint, so the findings cache walks files whose verdict can't change", name)
+		}
 	}
 }

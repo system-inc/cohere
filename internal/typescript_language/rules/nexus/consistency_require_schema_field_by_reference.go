@@ -15,7 +15,8 @@ import (
 const schemaFieldModule = "@nexus/source/schema/Schema"
 
 // The names schemaFieldModule exports the builders the rule reads under: the two whose fields it judges, the three
-// that hold a list of what they're handed, the object it reads through, and the two literal builders.
+// that hold a list of what they're handed, the object it reads through, whose class says which functions are forms,
+// and the two literal builders.
 const (
 	schemaFieldInputName    = "input"
 	schemaFieldOutputName   = "output"
@@ -30,25 +31,7 @@ const (
 // schemaFieldMergeName is the member of an input's and an output's class that lays more fields over its own.
 const schemaFieldMergeName = "merge"
 
-// schemaFieldFormFunction is one of Structure's form entry points, by the module that declares it and its name there.
-type schemaFieldFormFunction struct {
-	module string
-	name   string
-}
-
-// schemaFieldFormFunctions are Structure's form entry points: a form's schema is the value handed to the `schema`
-// property of one's first argument, an object literal or a JSX element's attributes. Today's Structure gives useForm,
-// FormSchemaProvider and GraphQlMutationForm, which lays its `schema` over the form it generates, a `schema`; Form and
-// Survey are read the same way should either take one.
-var schemaFieldFormFunctions = []schemaFieldFormFunction{
-	{module: "@structure/source/components/forms/hooks/useForm", name: "useForm"},
-	{module: "@structure/source/components/forms/providers/FormSchemaProvider", name: "FormSchemaProvider"},
-	{module: "@structure/source/components/forms/Form", name: "Form"},
-	{module: "@structure/source/components/forms/Survey", name: "Survey"},
-	{module: "@structure/source/api/graphql/forms/GraphQlMutationForm", name: "GraphQlMutationForm"},
-}
-
-// schemaFieldFormProperty is the property of a form entry point's first argument that hands it the form's schema.
+// schemaFieldFormProperty is the property of a form's first argument that hands it the form's schema.
 const schemaFieldFormProperty = "schema"
 
 // The rule's message ids.
@@ -82,12 +65,19 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 // on an input or an output, and to a form's `Schema.object({...})`. Each builder is told by its symbol, the function
 // `@nexus/source/schema/Schema` exports under that name, through any import alias or namespace import. A merge is
 // the `merge` member of the classes `input` and `output` return, read off their signatures, called on an instance of
-// either. A form's schema is the value handed to the `schema` property of the first argument of Structure's
-// `useForm`, `FormSchemaProvider`, `Form`, `Survey` or `GraphQlMutationForm`, each told by its symbol in the module
-// that declares it, by a call or a JSX element: the `Schema.object({...})` there, or the one a const of the same file
-// holds when the value names it. A form schema a const of another file holds, or one a function or a hook such as
-// `React.useMemo` builds, is not followed, since the rule reports where fields are written and reads one file. Entities
-// and `...Fields` homes are where fields are born, so the rule never looks there.
+// either.
+//
+// A form is a function whose first parameter has a `schema` that is Nexus's ObjectSchema, the class `Schema.object`
+// returns, read off its signature: Structure's `useForm`, the form it generates from an API function or a GraphQL
+// mutation, and any function of a project's own that asks for one. The parameter is read as the function declares it,
+// with undefined and null taken away and a type parameter read by what it extends. So a function that takes any
+// schema, a `SchemaInterface`, is no form, and neither is a component that hands on a form's fields, as Structure's
+// `FormSchemaProvider` does. No form is named here, so one that is renamed or moved is still found.
+//
+// A form's schema is the value handed to that `schema`, by a call or a JSX element: the `Schema.object({...})` there,
+// or the one a const of the same file holds when the value names it. A form schema a const of another file holds, or
+// one a function or a hook such as `React.useMemo` builds, is not followed, since the rule reports where fields are
+// written and reads one file. Entities and `...Fields` homes are where fields are born, so the rule never looks there.
 //
 // # A field's root
 //
@@ -127,8 +117,9 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 //
 // Only one whose `paths` map `@nexus/source/schema/Schema` to a file exporting the builders, and
 // `@nexus/source/schema/SchemaInterface` to one exporting the interface `SchemaInterface`, by which a chain is read.
-// Each part is judged only where its builder is exported, and forms only where Structure's modules are mapped. Those
-// files, and everything they import, are the rule's program fingerprint.
+// Each part is judged only where its builder is exported, and forms only where `object` is. Those files, and
+// everything they import, are the rule's program fingerprint. A form is told by the types the judged file reaches
+// through its own imports, which its type fingerprint holds.
 //
 // # No fix
 //
@@ -137,7 +128,7 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 var ConsistencyRequireSchemaFieldByReference = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-schema-field-by-reference",
 
-	// Each builder, merge and form entry point is told by its symbol, and a chain's links by their types.
+	// Each builder and merge is told by its symbol, and a form and a chain's links by their types.
 	NeedsTypeChecker: true,
 
 	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
@@ -171,9 +162,5 @@ var ConsistencyRequireSchemaFieldByReference = rule.Rule[rule.NoOptions]{
 // schemaFieldFingerprint is the rule's program fingerprint: each file the modules' names map to, and everything those
 // files import.
 func schemaFieldFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	moduleNames := []string{schemaFieldModule, schemaInterfaceModule}
-	for _, formFunction := range schemaFieldFormFunctions {
-		moduleNames = append(moduleNames, formFunction.module)
-	}
-	return mapped_module.FilesContentFingerprint(program, moduleNames)
+	return mapped_module.FilesContentFingerprint(program, []string{schemaFieldModule, schemaInterfaceModule})
 }

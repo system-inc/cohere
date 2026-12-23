@@ -11,8 +11,8 @@ import (
 // chain of consts naming each other still ends.
 const schemaFieldFollowDepth = 8
 
-// schemaFieldJudgment is one file's state: Nexus's builders, the merge of an input and an output, and Structure's form
-// entry points, read of the program on the first call or element the rule judges.
+// schemaFieldJudgment is one file's state: Nexus's builders, the merge of an input and an output, and the class of a
+// form's schema, read of the program on the first call or element the rule judges.
 type schemaFieldJudgment struct {
 	ruleContext rule.Context
 	// program is the rule's own, handed in by name so the rule declares what this reads of it: its `paths`, a
@@ -29,9 +29,9 @@ type schemaFieldJudgment struct {
 	// of their `merge` member, whichever class declares it.
 	fieldClasses      map[*ast.Symbol]bool
 	mergeDeclarations map[*ast.Node]bool
-	// formFunctions are Structure's form entry points the program's Structure exports. One whose first parameter takes
-	// no `schema` is never handed one in a program that type-checks, so none is told apart.
-	formFunctions map[*ast.Symbol]bool
+	// objectClasses are the classes `Schema.object` returns, Nexus's ObjectSchema: a function whose first parameter
+	// takes a `schema` of one is a form.
+	objectClasses map[*ast.Symbol]bool
 	// judged are the object literals whose fields were judged, so a form's schema two forms take is reported once.
 	judged map[*ast.Node]bool
 }
@@ -59,17 +59,15 @@ func (judgment *schemaFieldJudgment) readProgram() {
 	}
 	judgment.fieldClasses = map[*ast.Symbol]bool{}
 	judgment.mergeDeclarations = map[*ast.Node]bool{}
+	judgment.objectClasses = map[*ast.Symbol]bool{}
 	for builder, name := range judgment.builders {
-		if name == schemaFieldInputName || name == schemaFieldOutputName {
+		switch name {
+		case schemaFieldInputName, schemaFieldOutputName:
 			judgment.readFieldClasses(builder)
-		}
-	}
-	judgment.formFunctions = map[*ast.Symbol]bool{}
-	for _, formFunction := range schemaFieldFormFunctions {
-		declared := mapped_module.Export(judgment.program, typeChecker, formFunction.module, formFunction.name,
-			ast.SymbolFlagsFunction)
-		if declared != nil {
-			judgment.formFunctions[declared] = true
+		case schemaFieldObjectName:
+			for _, class := range classesReturned(typeChecker, builder) {
+				judgment.objectClasses[class] = true
+			}
 		}
 	}
 	judgment.judged = map[*ast.Node]bool{}
@@ -109,21 +107,23 @@ func (judgment *schemaFieldJudgment) checkCall(node *ast.Node) {
 		judgment.judgeFieldsOf(first)
 	case judgment.isFieldMerge(node):
 		judgment.judgeFieldsOf(first)
-	case judgment.formFunctions[judgment.calleeSymbol(call.Expression)]:
+	default:
 		literal := ast.SkipOuterExpressions(first, ast.OEKParentheses|ast.OEKAssertions)
 		if literal.Kind != ast.KindObjectLiteralExpression {
 			return
 		}
 		for _, property := range literal.AsObjectLiteralExpression().Properties.Nodes {
-			judgment.judgeFormProperty(property)
+			if schema := judgment.formSchemaOf(property); schema != nil && judgment.isForm(node, call.Expression) {
+				judgment.judgeFormSchema(schema)
+			}
 		}
 	}
 }
 
-// checkJsxElement judges the form schema a JSX element hands one of Structure's form entry points.
+// checkJsxElement judges the form schema a JSX element hands a form.
 func (judgment *schemaFieldJudgment) checkJsxElement(node *ast.Node) {
 	judgment.readProgram()
-	if judgment.schemaInterface == nil || !judgment.formFunctions[judgment.calleeSymbol(node.TagName())] {
+	if judgment.schemaInterface == nil {
 		return
 	}
 	attributes := node.Attributes()
@@ -140,29 +140,66 @@ func (judgment *schemaFieldJudgment) checkJsxElement(node *ast.Node) {
 			initializer == nil || initializer.Kind != ast.KindJsxExpression {
 			continue
 		}
-		if expression := initializer.AsJsxExpression().Expression; expression != nil {
+		if expression := initializer.AsJsxExpression().Expression; expression != nil &&
+			judgment.isForm(node, node.TagName()) {
 			judgment.judgeFormSchema(expression)
 		}
 	}
 }
 
-// judgeFormProperty judges the form schema one property of a form entry point's argument hands it, when the property
-// is its `schema`, written out or as a shorthand.
-func (judgment *schemaFieldJudgment) judgeFormProperty(property *ast.Node) {
+// isForm says whether the function a call or a JSX element reaches is a form: the `schema` of its first parameter is
+// Nexus's ObjectSchema. The signature is read off the callee as it is declared, since the one the checker resolves has
+// each type parameter filled in from what it was handed, by which a function that takes any schema would look like a
+// form wherever it is handed an object.
+func (judgment *schemaFieldJudgment) isForm(node *ast.Node, callee *ast.Node) bool {
+	typeChecker := judgment.ruleContext.TypeChecker
+	resolved := typeChecker.GetResolvedSignature(node)
+	calleeType := typeChecker.GetTypeAtLocation(callee)
+	if resolved == nil || resolved.Declaration() == nil || calleeType == nil {
+		return false
+	}
+	for _, signature := range typeChecker.GetSignaturesOfType(
+		typeChecker.GetNonNullableType(calleeType), checker.SignatureKindCall) {
+		if signature.Declaration() == resolved.Declaration() && judgment.takesFormSchema(signature) {
+			return true
+		}
+	}
+	return false
+}
+
+// takesFormSchema says whether a signature's first parameter has a `schema` that is Nexus's ObjectSchema, with
+// undefined and null taken away and a type parameter read by what it extends.
+func (judgment *schemaFieldJudgment) takesFormSchema(signature *checker.Signature) bool {
+	parameters := signature.Parameters()
+	if len(parameters) == 0 {
+		return false
+	}
+	typeChecker := judgment.ruleContext.TypeChecker
+	options := typeChecker.GetNonNullableType(checker.CheckerGetTypeOfSymbol(typeChecker, parameters[0]))
+	property := checker.CheckerGetPropertyOfType(typeChecker, options, schemaFieldFormProperty)
+	if property == nil {
+		return false
+	}
+	schema := checker.CheckerGetApparentType(typeChecker,
+		typeChecker.GetNonNullableType(checker.CheckerGetTypeOfSymbol(typeChecker, property)))
+	return judgment.objectClasses[schemaClassSymbol(schema)]
+}
+
+// formSchemaOf is what one property of an argument holds when it is the form's `schema`, written out or as a shorthand
+// for a const of this file, and nil for any other.
+func (judgment *schemaFieldJudgment) formSchemaOf(property *ast.Node) *ast.Node {
 	switch property.Kind {
 	case ast.KindPropertyAssignment:
 		if ast.GetPropertyNameForPropertyNameNode(property.Name()) == schemaFieldFormProperty {
-			judgment.judgeFormSchema(property.AsPropertyAssignment().Initializer)
+			return property.AsPropertyAssignment().Initializer
 		}
 	case ast.KindShorthandPropertyAssignment:
-		if property.Name().Text() != schemaFieldFormProperty {
-			return
-		}
-		if initializer := judgment.constInitializer(
-			judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(property)); initializer != nil {
-			judgment.judgeFormSchema(initializer)
+		if property.Name().Text() == schemaFieldFormProperty {
+			return judgment.constInitializer(
+				judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(property))
 		}
 	}
+	return nil
 }
 
 // judgeFormSchema judges the fields of the `Schema.object({...})` a form's schema is, written where the form takes it
@@ -313,8 +350,8 @@ func (judgment *schemaFieldJudgment) builderOf(call *ast.Node) string {
 	return judgment.builders[judgment.calleeSymbol(call.AsCallExpression().Expression)]
 }
 
-// calleeSymbol is the declaration a callee or a JSX tag names, followed through any import alias: the property's
-// symbol for `Schema.input`, and the name's own for `input` or `useForm`.
+// calleeSymbol is the declaration a callee names, followed through any import alias: the property's symbol for
+// `Schema.input`, and the name's own for `input`.
 func (judgment *schemaFieldJudgment) calleeSymbol(callee *ast.Node) *ast.Symbol {
 	if callee == nil {
 		return nil
