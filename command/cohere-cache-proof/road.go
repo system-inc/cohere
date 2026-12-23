@@ -102,7 +102,7 @@ const (
 	// modeCold reads and keeps none.
 	modeCold mode = "Cold"
 	// modeFilling is modeCached that fixes and formats whatever the road, as the bare runs a person makes between
-	// others do. It keeps things a --no-fix run doesn't, the compiler's own build info among them.
+	// others do.
 	modeFilling mode = "Filling"
 )
 
