@@ -1,0 +1,25 @@
+# A probe on a branch alone, never merged: how long GitHub takes to give each Apple silicon label a Mac, and which
+# Xcodes each holds (#gk8vs28). It holds no secret, checks nothing out and publishes nothing.
+name: probe-mac-labels
+
+on:
+    push:
+        branches: ['probe/mac-labels-gk8vs28*']
+
+permissions: {}
+
+jobs:
+    label:
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [macos-26, macos-15, macos-14]
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 5
+        steps:
+            - run: |
+                  echo "image ${ImageOS:-} ${ImageVersion:-}, $(uname -m), $(sysctl -n hw.ncpu) cores, macOS $(sw_vers -productVersion)"
+                  for xcode in /Applications/Xcode_*.app; do
+                      [ -L "$xcode" ] && continue
+                      echo "$xcode: $(DEVELOPER_DIR=$xcode/Contents/Developer xcrun swift --version 2>/dev/null | head -1)"
+                  done
