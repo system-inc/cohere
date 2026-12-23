@@ -80,7 +80,8 @@ func TestAFileChangedSinceItsRewriteWasMadeIsNotWritten(test *testing.T) {
 	if removeError := os.Remove(removed); removeError != nil {
 		test.Fatal(removeError)
 	}
-	requireChanged(test, putInPlace(staged), removed)
+	_, placeError := putInPlace(staged)
+	requireChanged(test, placeError, removed)
 	requireOnly(test, filepath.Dir(removed))
 }
 
@@ -112,10 +113,11 @@ func TestASetWithAFileSavedSinceIsNotStarted(test *testing.T) {
 	root, files, rewrites := threeFiles(test)
 	save(test, files[2], savedSource)
 	placements := 0
-	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, func(staged stagedFile) error {
+	counting := func(staged stagedFile) (bool, error) {
 		placements++
 		return putInPlace(staged)
-	})
+	}
+	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, counting)
 	requireChanged(test, writeError, files[2])
 	if placements != 0 || len(partlyWritten) != 0 {
 		test.Fatalf("want no file placed, got %d placed, partly written %v", placements, partlyWritten)
@@ -132,12 +134,13 @@ func TestAFileSavedBetweenTwoPlacementsPutsTheSetBack(test *testing.T) {
 	test.Parallel()
 
 	root, files, rewrites := threeFiles(test)
-	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, func(staged stagedFile) error {
+	savedBetween := func(staged stagedFile) (bool, error) {
 		if staged.file == files[1] {
 			save(test, files[1], savedSource)
 		}
 		return putInPlace(staged)
-	})
+	}
+	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, savedBetween)
 	requireChanged(test, writeError, files[1])
 	if len(partlyWritten) != 0 {
 		test.Fatalf("want every placed file put back, got partly written %v", partlyWritten)
@@ -155,13 +158,14 @@ func TestAFileSavedAfterItWasPlacedIsNotPutBack(test *testing.T) {
 
 	const savedOverPlaced = callSource + "\n// Mine is a line a person added while the run was on.\n"
 	root, files, rewrites := threeFiles(test)
-	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, func(staged stagedFile) error {
+	savedAfter := func(staged stagedFile) (bool, error) {
 		if staged.file == files[2] {
 			save(test, files[0], savedOverPlaced)
 			save(test, files[2], savedSource)
 		}
 		return putInPlace(staged)
-	})
+	}
+	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, savedAfter)
 	requireChanged(test, writeError, files[2])
 	if !slices.Equal(partlyWritten, files[:1]) {
 		test.Fatalf("want the first file alone partly written, got %v", partlyWritten)
@@ -203,4 +207,76 @@ func TestAFileASetNamesTwiceIsWrittenOnce(test *testing.T) {
 	}
 	requireContents(test, file, callSource)
 	requireOnly(test, root, "file.go", "link.go")
+}
+
+// A file that holds its new contents already was written by another run over the same tree, as two minds formatting one
+// checkout at once do, and is done: neither a write nor the wrap says it changed. Refused, the second of two runs that
+// agree would fail.
+func TestAFileAnotherRunWroteFirstIsDone(test *testing.T) {
+	test.Parallel()
+
+	file := writeFile(test, callSource)
+	rewrite := Rewrite{From: []byte(formattedSource), To: []byte(callSource)}
+	if writeError := WriteAtomically(rootOf(test, filepath.Dir(file)), file, rewrite); writeError != nil {
+		test.Fatalf("a file that holds its new contents was refused: %v", writeError)
+	}
+	requireContents(test, file, callSource)
+	requireOnly(test, filepath.Dir(file), "file.go")
+
+	wrapped := writeFile(test, callSource)
+	first := func(string, []byte) Wrapping {
+		save(test, wrapped, callWrapped)
+		return Wrapping{Output: []byte(callWrapped), Lines: 1}
+	}
+	result := RunWrap([]Source{{File: wrapped, Contents: []byte(callSource)}},
+		Options{Write: true, Root: rootOf(test, filepath.Dir(wrapped)), Wrap: first})
+	if len(result.WrapDeclined) != 0 || len(result.Changed) != 1 || !result.Changed[0].Written {
+		test.Fatalf("want the wrap another run wrote counted as written, got %+v", result)
+	}
+}
+
+// Two runs that write one set at once both finish it, whichever places each file: here the other run placed the first
+// file before this one began, and the last between two of this one's placements.
+func TestASetAnotherRunIsWritingTooIsFinished(test *testing.T) {
+	test.Parallel()
+
+	root, files, rewrites := threeFiles(test)
+	save(test, files[0], callSource)
+	besideAnother := func(staged stagedFile) (bool, error) {
+		if staged.file == files[2] {
+			save(test, files[2], callSource)
+		}
+		return putInPlace(staged)
+	}
+	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, besideAnother)
+	if writeError != nil || len(partlyWritten) != 0 {
+		test.Fatalf("want the set finished, got %v, partly written %v", writeError, partlyWritten)
+	}
+	for _, file := range files {
+		requireContents(test, file, callSource)
+	}
+	requireOnly(test, root, "first.go", "second.go", "third.go")
+}
+
+// A set that stops puts back only what it placed: the file another run wrote first keeps that run's contents, since
+// putting it back would undo a write this set never made.
+func TestASetThatStopsLeavesWhatAnotherRunWrote(test *testing.T) {
+	test.Parallel()
+
+	root, files, rewrites := threeFiles(test)
+	save(test, files[0], callSource)
+	stopped := func(staged stagedFile) (bool, error) {
+		if staged.file == files[2] {
+			save(test, files[2], savedSource)
+		}
+		return putInPlace(staged)
+	}
+	partlyWritten, writeError := writeAllAtomically(rootOf(test, root), rewrites, stopped)
+	requireChanged(test, writeError, files[2])
+	if len(partlyWritten) != 0 {
+		test.Fatalf("want the one file this set placed put back, got partly written %v", partlyWritten)
+	}
+	requireContents(test, files[0], callSource)
+	requireContents(test, files[1], formattedSource)
+	requireContents(test, files[2], savedSource)
 }

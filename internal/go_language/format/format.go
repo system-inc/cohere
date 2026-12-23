@@ -495,7 +495,7 @@ func firstDifferingLine(original, formatted []byte) int {
 // before the rename makes it the file. A symbolic link is written through to its target, and stays a link, but only
 // to a target inside root: one outside it is refused with a *write_root.OutsideRootError, and nothing is written. A
 // file that no longer holds the bytes rewrite was made from is refused with a *ChangedFileError, and keeps what it
-// holds.
+// holds, unless it holds rewrite's own bytes already, which another run wrote first and which leaves nothing to do.
 //
 // Nothing is synced to disk: the rename already guards against the run being stopped, and a sync per file
 // would cost every run to guard against the machine losing power mid-write.
@@ -504,7 +504,8 @@ func WriteAtomically(root write_root.WriteRoot, file string, rewrite Rewrite) er
 	if stageError != nil {
 		return stageError
 	}
-	return putInPlace(staged)
+	_, placeError := putInPlace(staged)
+	return placeError
 }
 
 // writesRefused is set once this process answers an editor's save (RefuseWrites), after which every write of a file
@@ -534,8 +535,9 @@ type stagedFile struct {
 	target    string
 	temporary string
 
-	// from is the bytes the new contents were made from, which target must still hold when temporary takes its place.
-	from []byte
+	// rewrite is the bytes the new contents were made from, which target must still hold when temporary takes its
+	// place, and the new contents.
+	rewrite Rewrite
 }
 
 // stage writes rewrite's bytes to a temporary file beside file, through any symbolic link, with the file's permissions,
@@ -577,39 +579,45 @@ func stage(root write_root.WriteRoot, file string, rewrite Rewrite) (stagedFile,
 		_ = os.Remove(temporary.Name())
 		return stagedFile{}, fillError
 	}
-	return stagedFile{file: file, target: target, temporary: temporary.Name(), from: rewrite.From}, nil
+	return stagedFile{file: file, target: target, temporary: temporary.Name(), rewrite: rewrite}, nil
 }
 
-// unchanged is nil while a staged file's target holds the bytes its new contents were made from, and otherwise the
-// *ChangedFileError naming it, or why it could not be read. A target removed since is one that changed: putting the new
-// contents there would bring back a file somebody deleted.
-func unchanged(staged stagedFile) error {
+// awaits is whether a staged file's target still holds the bytes its new contents were made from, so it waits to be
+// written. It is false with no error for one that holds the new contents already: another run over the same tree wrote
+// them first. Any other target changed, and the error is the *ChangedFileError naming it, or why it could not be read. A
+// target removed since is one that changed: putting the new contents there would bring back a file somebody deleted.
+func awaits(staged stagedFile) (bool, error) {
 	held, readError := os.ReadFile(staged.target)
-	if errors.Is(readError, fs.ErrNotExist) || readError == nil && !bytes.Equal(held, staged.from) {
-		return &ChangedFileError{File: staged.file}
+	switch {
+	case errors.Is(readError, fs.ErrNotExist):
+		return false, &ChangedFileError{File: staged.file}
+	case readError != nil:
+		return false, fmt.Errorf("reading %s before writing it: %w", staged.target, readError)
+	case bytes.Equal(held, staged.rewrite.From):
+		return true, nil
+	case bytes.Equal(held, staged.rewrite.To):
+		return false, nil
 	}
-	if readError != nil {
-		return fmt.Errorf("reading %s before writing it: %w", staged.target, readError)
-	}
-	return nil
+	return false, &ChangedFileError{File: staged.file}
 }
 
-// putInPlace renames a staged file's temporary over its target, and removes the temporary when it cannot. It is the one
-// step that replaces a project file, so it is where a file that changed since its new contents were made is refused
-// (unchanged), read here, right before the rename, and never only when the write was staged. A save that lands between
-// that read and the rename is still lost, since no rename asks what it replaces.
-func putInPlace(staged stagedFile) error {
-	if changedError := unchanged(staged); changedError != nil {
+// putInPlace renames a staged file's temporary over its target, and removes the temporary when it does not. It is the
+// one step that replaces a project file, so it is where a file that changed since its new contents were made is refused
+// (awaits), read here, right before the rename, and never only when the write was staged. A save that lands between
+// that read and the rename is still lost, since no rename asks what it replaces. It reports whether it placed the file,
+// false with no error for one that held the new contents already.
+func putInPlace(staged stagedFile) (bool, error) {
+	if waiting, changedError := awaits(staged); !waiting {
 		// Ignored: the temporary file is ours, and the error worth returning is why its target was left alone.
 		_ = os.Remove(staged.temporary)
-		return changedError
+		return false, changedError
 	}
 	if renameError := os.Rename(staged.temporary, staged.target); renameError != nil {
 		// Ignored: the temporary file is ours, and the error worth returning is the rename's.
 		_ = os.Remove(staged.temporary)
-		return fmt.Errorf("renaming %s over %s: %w", staged.temporary, staged.target, renameError)
+		return false, fmt.Errorf("renaming %s over %s: %w", staged.temporary, staged.target, renameError)
 	}
-	return nil
+	return true, nil
 }
 
 // fillTemporary writes contents to temporary, gives it permissions, and closes it, which it does whatever else
