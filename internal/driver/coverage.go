@@ -544,6 +544,10 @@ const namedGapsSentence = "the notes above name the files nothing checked"
 // than the whole file: the file's other rules ran, and saying nothing checked it would be its own lie.
 const namedRuleGapsSentence = "the notes above name the rules that could not finish a file"
 
+// namedFormatGapsSentence is the same fact when what went unchecked is a file's formatting, since the formatter failed
+// on it.
+const namedFormatGapsSentence = "the notes above name the files the formatter could not finish"
+
 // unportedConfiguredRules names the rules the config turns on that this binary does not implement.
 //
 // Names are compared on the `/` boundary the config resolver uses: plain suffix matching would let a

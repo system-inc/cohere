@@ -10,8 +10,8 @@ type runGaps struct {
 	// ProgramFiles is the program's size when the run was narrowed to fewer of its files, zero otherwise.
 	ProgramFiles int `json:"programFiles"`
 	CrashedFiles int `json:"crashedFiles"`
-	// RuleCrashes is each rule that crashed on a file, leaving its verdict there missing. Like a crashed
-	// file it fails the run: see runCrash.
+	// RuleCrashes is each rule that crashed on a file, leaving its verdict there missing, and each file the formatter
+	// failed on, counted as the rule `format`. Like a crashed file it fails the run: see runCrash.
 	RuleCrashes int `json:"ruleCrashes"`
 	// Crashes is each crash the two counts above count, named: the file, the rule for a rule crash, and the
 	// cause, a panic in a TypeScript run and the child's own sentence in a child's. A count with no reason

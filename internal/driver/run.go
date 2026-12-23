@@ -1411,9 +1411,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 		// A run whose verdict is formatting alone counts every file it could not read: an empty scope from
 		// a failed walk, or a file the formatter declined because it does not parse, or broke on, would
-		// otherwise read as a clean tree. Other runs leave those to the phases that report them.
+		// otherwise read as a clean tree. Other runs leave those that do not parse to the phases that report them, and
+		// say the ones the formatter broke on (reportFormatFailures).
 		if *formatOnly {
 			findings += reportFormatOnly(invocation, invocation.streams.output, fixSummary, scope, recordUniverse)
+		} else {
+			findings += reportFormatFailures(invocation, invocation.streams.output, fixSummary, formatter)
 		}
 		// Each format-ignore directive without a reason, or over a node the formatter prints the same, is a finding on
 		// every run that formats, a run that writes included: it removed the second kind, and the first has no fix.
