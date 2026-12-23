@@ -366,14 +366,20 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 			"worktree:\n%s\n", path, doing, unlanded)
 		return 2
 	}
+	// Last, since only a worktree everything above let go is about to go: a status that reads clean leaves out an edit
+	// git was told to pass by.
+	if passedByError := checkNothingPassedBy(path); passedByError != nil {
+		fmt.Fprintf(streams.Errors, "steward: not %s %s: %v\n", doing, path, passedByError)
+		return 2
+	}
 	return 0
 }
 
 // checkCopiedSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
-// copied submodule checkout (copySubmodules) holds changes or untracked files, or commits no ref holds: the status
-// above leaves submodules out, and a move would carry the submodule to a new pin under them, a removal would take
-// them. Read before anything moves, so a refusal changes nothing. A nonzero code is the exit code of a refusal or a
-// failure it has said.
+// copied submodule checkout (copySubmodules) holds changes or untracked files, or commits no ref holds, or is at
+// another commit than its pin: the status above leaves submodules out, and a move would carry the submodule to a new
+// pin under them, a removal would take them. Read before anything moves, so a refusal changes nothing. A nonzero code
+// is the exit code of a refusal or a failure it has said.
 func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing string) int {
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
@@ -430,6 +436,24 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 			fmt.Fprintf(streams.Errors, "steward: %s's submodule %s holds commits no branch, remote branch or tag "+
 				"holds, so it is not %s it; push them to a branch of the submodule's origin, or keep them on a "+
 				"branch:\n%s\n", path, link.Path, doing, unpushed)
+			return 2
+		}
+		// A copy at another commit than the pin is a change to the pin nobody has committed. The commit is kept by some
+		// ref, and which one it was is kept nowhere but here, where a removal and a move to the pin both take it.
+		held, heldError := gitOutput(directory, "rev-parse", "HEAD")
+		if heldError != nil {
+			fmt.Fprintf(streams.Errors, "steward: reading %s's head: %v\n", directory, heldError)
+			return 1
+		}
+		if held != link.Pin {
+			fmt.Fprintf(streams.Errors, "steward: %s's submodule %s is at %s, not its pin %s, so it is not %s it; "+
+				"commit the pin it is to have, or take it back with git -C %s checkout --detach %s\n", path, link.Path,
+				shortCommit(held), shortCommit(link.Pin), doing, shellQuoted(directory), link.Pin)
+			return 2
+		}
+		if passedByError := checkNothingPassedBy(directory); passedByError != nil {
+			fmt.Fprintf(streams.Errors, "steward: not %s %s, for its submodule %s: %v\n", doing, path, link.Path,
+				passedByError)
 			return 2
 		}
 	}
@@ -684,6 +708,9 @@ func moveCopiedSubmodule(repository string, directory string, link project.Gitli
 	if changes != "" {
 		return fmt.Errorf("%s has changes or untracked files, so it is not moving it to its pin %s; commit them or "+
 			"take them out:\n%s", directory, shortCommit(link.Pin), changes)
+	}
+	if passedByError := checkNothingPassedBy(directory); passedByError != nil {
+		return fmt.Errorf("not moving %s to its pin %s: %w", directory, shortCommit(link.Pin), passedByError)
 	}
 	held, gitOutputError := gitOutput(directory, "rev-parse", "HEAD")
 	if gitOutputError != nil {
