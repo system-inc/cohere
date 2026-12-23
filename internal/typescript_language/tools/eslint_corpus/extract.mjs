@@ -624,6 +624,13 @@ function reactHooksFamily() {
 // every `a` used
 const verdictHelperRules = new Set(['use-every-a']);
 
+// Rules whose rows lean on `console`, which upstream's fixtures take from @types/node and the vendored ones,
+// whose types are empty, do not have. Untyped, `console.log()` is an error type rather than void, and ESLint
+// said nothing on 55 of the 57 rows no-confusing-void-expression's authors call invalid. The DOM library
+// declares it as well, and upstream vendors a project with that library, which both linters can build.
+const consoleRules = new Set(['no-confusing-void-expression']);
+const consoleProject = './tsconfig.lib-dom.json';
+
 // typescript-eslint, whose tests are TypeScript run by its own RuleTester against a fixtures directory
 function typeScriptEslintFamily() {
     const pluginPackageDirectory = realpathSync(
@@ -805,6 +812,11 @@ function typeScriptEslintFamily() {
             );
             if(helperRule) return { skipped: `it turns on the tester's helper rule @rule-tester/${helperRule}` };
             const parserOptions = deepMerge(baseLanguage.parserOptions ?? {}, rowLanguage.parserOptions ?? {});
+            // A row that names its own project keeps it
+            if(consoleRules.has(ruleName) && !parserOptions.project) {
+                parserOptions.project = consoleProject;
+                parserOptions.projectService = false;
+            }
             const typed = Boolean(parserOptions.project || parserOptions.projectService);
             const rootDirectory = parserOptions.tsconfigRootDir ?? fixturesDirectory;
             const filename = row.filename ?? (parserOptions.ecmaFeatures?.jsx ? 'react.tsx' : 'file.ts');
