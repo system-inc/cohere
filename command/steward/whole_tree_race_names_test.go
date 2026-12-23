@@ -218,6 +218,9 @@ func TestARaceHeldApartRunsItsGitOutsideTheTree(test *testing.T) {
 	reader.GitArguments = [][]string{{"ls-files"}}
 	through := filepath.Join(parent, "through")
 	temporary_links.Make(test, tree, through)
+	indexLink := filepath.Join(outside, "index")
+	writeFixtureFile(test, filepath.Join(tree, "internal", "index"), "an index\n")
+	temporary_links.Make(test, filepath.Join(tree, "internal", "index"), indexLink)
 	job := &integrateJobRun{tree: through, scratch: resolvedTemporary(test), errorStream: discarded()}
 	job.readers = job.newWholeTreeStage()
 	job.readers.git = &wholeTreeGit{path: "/bin/echo", version: "v", digest: "d", run: "exec /bin/echo \"$@\"\n",
@@ -254,6 +257,8 @@ func TestARaceHeldApartRunsItsGitOutsideTheTree(test *testing.T) {
 			environment: []string{"GIT_WORK_TREE=" + tree}, refused: true},
 		{name: "the race's git handed an index in the tree", script: raced, directory: outside,
 			environment: []string{"GIT_INDEX_FILE=" + filepath.Join(tree, "internal", "index")}, refused: true},
+		{name: "the race's git handed a link to an index in the tree", script: raced, directory: outside,
+			environment: []string{"GIT_INDEX_FILE=" + indexLink}, refused: true},
 		{name: "the race's git handed the tree through a link", script: raced, directory: outside,
 			environment: []string{"GIT_DIR=" + filepath.Join(through, ".git")}, refused: true},
 		{name: "the race's git handed the tree by a relative path", script: raced, directory: outside,

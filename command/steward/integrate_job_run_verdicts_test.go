@@ -50,11 +50,12 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		return proof
 	}
 	if proveError := proving().proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
+		wholeTreeRunsRead{reads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Errorf("the plain run's read of a Go file was refused: %v", proveError)
 	}
 	// The -race run's proof alone, its plain run having left no log here.
-	raceRefusals, proveError := proving().readers.proveRaces(due, wholeTreeRunsRead{raceReads: fixture.walked()})
+	raceRefusals, proveError := proving().readers.proveRaces(due, wholeTreeRunsRead{raceReads: fixture.walked(),
+		ends: passedEnds(due)})
 	if proveError != nil || !strings.Contains(strings.Join(raceRefusals, "\n"), "open ../../top.go") {
 		test.Errorf("the -race run's read of a Go file was proven (%q, %v), want it refused", raceRefusals,
 			proveError)
@@ -67,7 +68,8 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		return strings.HasPrefix(line, "open ")
 	})
 	if raceRefusals, proveError := proving().readers.proveRaces(due,
-		wholeTreeRunsRead{raceReads: readingNothing}); proveError != nil || len(raceRefusals) != 0 {
+		wholeTreeRunsRead{raceReads: readingNothing,
+			ends: passedEnds(due)}); proveError != nil || len(raceRefusals) != 0 {
 		test.Errorf("the -race run that read nothing of the tree was refused: %q, %v", raceRefusals, proveError)
 	}
 }
@@ -133,14 +135,15 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	reading := fixture.walked()
 	reading[fixture.corpus] = append(reading[fixture.corpus], storeReads...)
 	// The job that made the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
-	if proveError := job.proveWholeTree(keeping, due, wholeTreeRunsRead{reads: reading}); proveError != nil {
+	if proveError := job.proveWholeTree(keeping, due, wholeTreeRunsRead{reads: reading,
+		ends: passedEnds(due)}); proveError != nil {
 		test.Errorf("the store's reads by a reader that keeps verdicts were refused: %v", proveError)
 	}
 	for _, read := range storeReads {
 		unkept := fixture.walked()
 		unkept[fixture.corpus] = append(unkept[fixture.corpus], read)
 		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue,
-			wholeTreeRunsRead{reads: unkept}); proveError == nil {
+			wholeTreeRunsRead{reads: unkept, ends: passedEnds(plainDue)}); proveError == nil {
 			test.Errorf("%s by a reader that keeps no verdicts was proven", read)
 		}
 	}

@@ -19,6 +19,11 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
+// wholeTreeProofVersion is the version of the rule a run is kept under: what wholeTreeReadsOutside refuses, which lines
+// reach it, and which ends keep a pass (wholeTreeStage.proveDueReader). It goes up with any change that would refuse or
+// not keep a run the rule before it kept.
+const wholeTreeProofVersion = 1
+
 // wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree copied at root, and the inputs it reads as,
 // for the integrate job's replay store (#zwaj870), or why it has none. Every part holds what an input is, never where
 // it lies on this machine (#zbaxvhs, whole_tree_places.go), so the same tree copied and the same tools installed at
@@ -37,6 +42,8 @@ import (
 //   - run: how the binary is run, runner, its flags and its wrapper, so a change to either reruns it.
 //   - root shape: whether the tree's root, as its test reads it, is reached through a link (wholeTreeRootShape).
 //   - host os: the operating system's build the readers ran on (`sw_vers -buildVersion`), from host.
+//   - proof: the version of the rule that decides which run is kept (wholeTreeProofVersion), so a stricter one replays
+//     no pass an older rule kept.
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing. For a reader whose walks skip dot directories
@@ -180,6 +187,7 @@ func wholeTreeKey(
 		"names " + names,
 		"root shape " + shape,
 		"host os " + host,
+		fmt.Sprintf("proof version %d", wholeTreeProofVersion),
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
 	}
 	if len(reader.JudgesGoHeaders) > 0 {

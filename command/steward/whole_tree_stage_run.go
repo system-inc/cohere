@@ -1064,13 +1064,17 @@ func refusalsError(refusals []string) error {
 
 // proveDueReader holds log, a due reader's test log, to its key: the reads outside what the key vouches for, each as a
 // refusal, and an error when what a proof reads of the tree can't be. A log read whole and clean of a test that
-// passed keeps the reader's pass for the job's end (keepWholeTreePasses). An empty log keeps none, and is held apart
-// (unloggedRefusal, by runs' replays): unless a pass kept of the same binary proves the result go replayed, it refuses
-// the job once the tests' verdict is green (wholeTreeUnprovenError).
+// passed, its end read as `pass` and none of its tests skipped, keeps the reader's pass for the job's end
+// (keepWholeTreePasses). An empty log keeps none, and is held apart (unloggedRefusal, by runs' replays): unless a pass
+// kept of the same binary proves the result go replayed, it refuses the job once the tests' verdict is green
+// (wholeTreeUnprovenError).
 //
-// A run that failed leaves its log whole, where one that passed may have trimmed it to the lines go reads back
-// (test_log.Trim), so its log is held to the key as that trim would have left it (test_log.KeptLines). Otherwise a
-// reader with one failing test is refused as well for each read outside its module that its passing run never shows.
+// The log opens when the tests start, so what a reader's package variables, `init` and TestMain read before
+// `tests.Run()` is in no log, and no proof sees it.
+//
+// A run that failed is judged by the reads of its log go would read back (test_log.KeptLines), so its red names the
+// failing test and not beside it each read outside the module (#kfrwbwk). It keeps no pass, so nothing rests on what
+// that leaves unsaid, and a run that passes is refused each of those reads.
 func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeTreeReader, log []string,
 	failed bool, runs wholeTreeRunsRead) ([]string, error) {
 	if len(log) == 0 {
@@ -1130,9 +1134,23 @@ func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeT
 		refusals = append(refusals, each.reader.Directory+raceSaid(each.race)+
 			" read what its key can't vouch for: "+read)
 	}
-	if len(outside) == 0 && !failed {
-		stage.passes = append(stage.passes, each)
+	if len(outside) > 0 || failed {
+		return refusals, nil
 	}
+	// A run nobody read to its end may have skipped a test, or not have passed.
+	if end := runs.ends.of(each); end != "pass" {
+		stage.say("whole tree %s%s's run was never read to a pass (its end reads %q), so no pass of it is kept",
+			each.reader.Directory, raceSaid(each.race), end)
+		return refusals, nil
+	}
+	// What made a test skip may be in no key, as the machine's one core isn't, so a pass kept without that test would
+	// replay where it would have run.
+	if skipped := runs.ends.skipped(each); len(skipped) > 0 {
+		stage.say("whole tree %s%s passed with %d of its tests skipped, so no pass of it is kept: %s",
+			each.reader.Directory, raceSaid(each.race), len(skipped), strings.Join(skipped, ", "))
+		return refusals, nil
+	}
+	stage.passes = append(stage.passes, each)
 	return refusals, nil
 }
 

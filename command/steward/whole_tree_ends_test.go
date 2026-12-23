@@ -289,6 +289,79 @@ func TestAFailedKeyedRunIsJudgedByTheReadsAPassingOneShows(test *testing.T) {
 	}
 }
 
+// A keyed run that passed with a test skipped keeps no pass, plain or under -race, and refuses nothing (#btmw4fe): what
+// made the test skip, one core among them, is in no key, so its pass would replay on a machine where the test runs. A
+// subtest's skip counts as its parent's would, though its parent says it passed, and another reader's skips count for
+// nothing here.
+func TestAKeyedRunThatSkippedATestKeepsNoPass(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		race bool
+		ends string
+		kept int
+	}{
+		{name: "every test passed", ends: "pass TestAWalk", kept: 1},
+		{name: "every test passed under -race", race: true, ends: "pass TestAWalk", kept: 1},
+		{name: "a test skipped", ends: "pass TestAWalk, skip TestBWalk"},
+		{name: "a test skipped under -race", race: true, ends: "pass TestAWalk, skip TestBWalk"},
+		{name: "a subtest skipped under -race", race: true, ends: "skip TestAWalk/on_two_cores, pass TestAWalk"},
+	} {
+		fixture := newWholeTreeJobFixture(test)
+		each, race := dueCorpus(test, fixture)
+		step, opened := wholeTreeJobStep, boxApartMarker
+		if row.race {
+			each, step, opened = race, wholeTreeRaceJobStep, boxRaceMarker
+		}
+		keyed := ""
+		for end := range strings.SplitSeq(row.ends, ", ") {
+			action, name, _ := strings.Cut(end, " ")
+			keyed += testEnd(fixture.corpus, action, name)
+		}
+		output := workOpened("go-build-tests") + testEnd(fixture.other, "skip", "TestElsewhere") +
+			packageEnd(fixture.other, "pass") + boxStepMarker + "tests 1\n" + opened + "\n" +
+			workOpened("go-build-keyed") + keyed + packageEnd(fixture.corpus, "pass") + boxStepMarker + step + " 1\n"
+		proof, _ := scriptProof(test, fixture, []dueWholeTreeReader{each}, output,
+			map[string]map[string][]string{"go-build-keyed": {fixture.corpus: fixture.walked()[fixture.corpus]}})
+		if proof.refused != nil || proof.passes != row.kept {
+			test.Errorf("%s: kept %d passes (%v), want %d", row.name, proof.passes, proof.refused, row.kept)
+		}
+	}
+}
+
+// A run whose log is clean keeps its pass only when its end was read as `pass`, plain and under -race (#btmw4fe): with
+// no end read, nobody can say no test skipped, and an end that says skip is a package that ran none. Neither refuses.
+func TestAKeyedRunWithNoPassReadKeepsNoPass(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	plain, race := dueCorpus(test, fixture)
+	for _, each := range []dueWholeTreeReader{plain, race} {
+		due := []dueWholeTreeReader{each}
+		skipped := wholeTreeEnds{plain: map[string]string{each.importPath: "skip"},
+			race: map[string]string{each.importPath: "skip"}}
+		for name, row := range map[string]struct {
+			ends wholeTreeEnds
+			kept int
+		}{
+			"an end read as pass": {ends: passedEnds(due), kept: 1},
+			"no end read":         {},
+			"an end read as skip": {ends: skipped},
+		} {
+			job := fixture.job(test)
+			prove := job.readers.provePlain
+			if each.race {
+				prove = job.readers.proveRaces
+			}
+			refusals, proveError := prove(due, wholeTreeRunsRead{reads: fixture.walked(), raceReads: fixture.walked(),
+				ends: row.ends})
+			if proveError != nil || len(refusals) != 0 || len(job.readers.passes) != row.kept {
+				test.Errorf("%s, -race %t: kept %d passes (%v, %q), want %d", name, each.race, len(job.readers.passes),
+					proveError, refusals, row.kept)
+			}
+		}
+	}
+}
+
 // The gate's own script, run one job after another in an integrate job, leaves the readers' runs with no end once the
 // module's run is red: it names the plain one stopped before it started and never prints the -race half, and both read
 // as stopped (wholeTreeEnds.stopped). With the module green each ends, and neither does.

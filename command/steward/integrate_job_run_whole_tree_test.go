@@ -123,17 +123,19 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	readingADocument := fixture.walked()
 	readingADocument[fixture.corpus] = append(readingADocument[fixture.corpus], "open ../../documentation/guide.md")
 	if proveError := refused.proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: readingADocument}); proveError == nil || len(refused.readers.passes) != 0 {
+		wholeTreeRunsRead{reads: readingADocument,
+			ends: passedEnds(due)}); proveError == nil || len(refused.readers.passes) != 0 {
 		test.Fatalf("a log reading a document it doesn't judge was proven (%v), keeping %d passes", proveError,
 			len(refused.readers.passes))
 	}
 	failing := fixture.job(test)
 	if proveError := failing.proveWholeTree(fixture.readers, due, wholeTreeRunsRead{reads: fixture.walked(),
-		failed: []string{fixture.corpus}}); proveError != nil || len(failing.readers.passes) != 0 {
+		failed: []string{fixture.corpus},
+		ends:   passedEnds(due)}); proveError != nil || len(failing.readers.passes) != 0 {
 		test.Fatalf("a reader whose test failed was kept: %v, %d passes", proveError, len(failing.readers.passes))
 	}
 	if proveError := first.proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
+		wholeTreeRunsRead{reads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	// The job hasn't passed yet, so the next one still finds no pass.
@@ -170,7 +172,7 @@ func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 		test.Fatal(wholeTreeError)
 	}
 	if proveError := first.proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
+		wholeTreeRunsRead{reads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()
@@ -372,7 +374,7 @@ func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
 		test.Errorf("a reader run apart noted %q for the why record, want the corpus alone", first.readers.taken)
 	}
 	if proveError := first.proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
+		wholeTreeRunsRead{reads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()
@@ -384,6 +386,20 @@ func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
 	if !slices.Equal(skipping.readers.taken, []string{fixture.corpus}) {
 		test.Errorf("a skipped reader noted %q for the why record, want the corpus alone", skipping.readers.taken)
 	}
+}
+
+// passedEnds is the ends of a run in which each of due passed, none of its tests skipped, as a whole tree run that
+// printed every end reads (wholeTreeEndsOf).
+func passedEnds(due []dueWholeTreeReader) wholeTreeEnds {
+	ends := wholeTreeEnds{plain: map[string]string{}, race: map[string]string{}}
+	for _, each := range due {
+		if each.race {
+			ends.race[each.importPath] = "pass"
+		} else {
+			ends.plain[each.importPath] = "pass"
+		}
+	}
+	return ends
 }
 
 // A keyed reader's -race run is keyed the same way (#24pasb6): the race token of a reader with no pass comes out of the
@@ -400,7 +416,7 @@ func TestAKeyedReadersRaceRunRunsApartUntilItsPassIsKept(test *testing.T) {
 	proveRaces := func(job *integrateJobRun, due []dueWholeTreeReader, raceReads map[string][]string,
 		raceFailed []string) error {
 		raceRefusals, proveError := job.readers.proveRaces(due, wholeTreeRunsRead{raceReads: raceReads,
-			raceFailed: raceFailed})
+			raceFailed: raceFailed, ends: passedEnds(due)})
 		return errors.Join(proveError, refusalsError(raceRefusals))
 	}
 	first := fixture.job(test)
