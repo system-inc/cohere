@@ -8,7 +8,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// flowPackage is an installed package, by its name and the directory it is installed in.
+// flowPackage is an installed package, by its name and the directory it is installed in, as rule.FingerprintPath spells
+// it, which packageReach.directoryOf reads back.
 type flowPackage struct {
 	name      string
 	directory string
@@ -216,11 +217,12 @@ func (handover *packageHandover) libraryKeys(declared *checker.Type) []flowKey {
 
 // packageOf is the installed package declaring declaration, and whether one does.
 func (handover *packageHandover) packageOf(declaration *ast.Node) (flowPackage, bool) {
-	file := ast.GetSourceFileOfNode(declaration)
+	file, program := ast.GetSourceFileOfNode(declaration), handover.names.program
 	from, known := handover.packages[file]
 	if !known {
-		if !rule.IsSourceFileDefaultLibrary(handover.names.program, file) {
-			from.name, from.directory, _ = rule.InstalledPackageOf(handover.names.program, file)
+		if name, directory, installed := rule.InstalledPackageOf(program, file); installed &&
+			!rule.IsSourceFileDefaultLibrary(program, file) {
+			from = flowPackage{name: name, directory: rule.FingerprintPath(program, directory)}
 		}
 		handover.packages[file] = from
 	}

@@ -10,8 +10,8 @@ import (
 )
 
 // flowAdmissionIndexes holds the index for one program. Its sites are read through the checkers, so it is made once
-// per program, when the first copy asks. What it holds is nodes, declarations and the names flowTypeNames gives types,
-// which every checker of the program reads alike.
+// per program, when the first copy asks. What it holds is the names flowTypeNames gives types and declarationNames
+// gives classes, which every checker of the program reads alike.
 var flowAdmissionIndexes struct {
 	sync.Mutex
 	program rule.ProgramIdentity
@@ -27,10 +27,10 @@ type flowAdmissionBuild struct {
 }
 
 // flowFileSites is what one file adds to the index: each site under the types its value may hold, each accessor
-// class's sites, and the types narrowings from `unknown`, `object` or `{}` give a value.
+// class's sites by its name, and the types narrowings from `unknown`, `object` or `{}` give a value.
 type flowFileSites struct {
 	bySource             map[flowKey][]*flowSite
-	seeds                map[*ast.Node][]*flowSite
+	seeds                map[string][]*flowSite
 	narrowedFromAnything []flowKey
 }
 
@@ -39,11 +39,11 @@ type flowSite struct {
 	targets []flowKey
 }
 
-// flowAdmissionsOf is the program's index for the accessor classes in classes, every file read by readEachFile, the
-// asking file's rule.Context.ReadEachFile.
+// flowAdmissionsOf is the program's index for the accessor classes in classes, each declaration with its name, every
+// file read by readEachFile, the asking file's rule.Context.ReadEachFile.
 func flowAdmissionsOf(
 	program rule.Program,
-	classes map[*ast.Node]bool,
+	classes map[*ast.Node]string,
 	readEachFile func(reads *rule.FileReads),
 ) *flowAdmissions {
 	cache := &flowAdmissionIndexes
@@ -51,11 +51,11 @@ func flowAdmissionsOf(
 	if cache.build == nil || cache.program != program.Identity() {
 		build := &flowAdmissionBuild{admissions: &flowAdmissions{
 			bySource:       map[flowKey][]*flowSite{},
-			instantiations: map[*ast.Node][]flowKey{},
-			seeds:          map[*ast.Node][]*flowSite{},
+			instantiations: map[string][]flowKey{},
+			seeds:          map[string][]*flowSite{},
 			handed:         map[flowPackage][]flowKey{},
 			closures:       map[flowPackage]packageClosure{},
-			reached:        map[*ast.Node]*flowReached{},
+			reached:        map[string]*flowReached{},
 		}}
 		for _, sourceFile := range program.SourceFiles() {
 			if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
