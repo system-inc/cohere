@@ -64,6 +64,11 @@ type Program interface {
 	// those. The hash names each path as FingerprintPath does.
 	FileResolutions(file *ast.SourceFile) ([sha256.Size]byte, []*ast.SourceFile)
 
+	// ReadsOtherFiles: the shape the run took of file (program.FileShape), for a program fingerprint to hold in place
+	// of its text. False for a rule that doesn't claim TypeReachShapes, whose fingerprint has to hold the text, and for
+	// a file the run took no shape of.
+	FileShape(file *ast.SourceFile) (string, bool)
+
 	// ReadsOtherFiles.
 	GetSourceFileForResolvedModule(fileName string) *ast.SourceFile
 	SourceFiles() []*ast.SourceFile
@@ -84,7 +89,32 @@ func ViewProgram(program *compiler.Program, sourceFile *ast.SourceFile, subject 
 	if program == nil {
 		return nil
 	}
-	return &programView{program: program, sourceFile: sourceFile, ruleName: subject.Name, reads: subject.ProgramReads}
+	return &programView{
+		program:    program,
+		sourceFile: sourceFile,
+		ruleName:   subject.Name,
+		reads:      subject.ProgramReads,
+		typeReach:  subject.TypeReach,
+	}
+}
+
+// ViewProgramToFingerprint is the view a rule's ProgramFingerprint is computed through: no file is the rule's own, and
+// shapeOf is the shape the run took of a file by its name, empty for one it took none of (Program.FileShape).
+func ViewProgramToFingerprint(
+	program *compiler.Program,
+	shapeOf func(fileName string) string,
+	subject Traits,
+) Program {
+	if program == nil {
+		return nil
+	}
+	return &programView{
+		program:   program,
+		shapeOf:   shapeOf,
+		ruleName:  subject.Name,
+		reads:     subject.ProgramReads,
+		typeReach: subject.TypeReach,
+	}
 }
 
 // ViewProgramUnder is program, a rule's view, viewed instead under subject's name and declared reads, for the
@@ -101,8 +131,10 @@ func ViewProgramUnder(program Program, subject Traits) Program {
 	return &programView{
 		program:    view.program,
 		sourceFile: view.sourceFile,
+		shapeOf:    view.shapeOf,
 		ruleName:   subject.Name,
 		reads:      subject.ProgramReads,
+		typeReach:  subject.TypeReach,
 	}
 }
 

@@ -116,8 +116,8 @@ const (
 	// TypeReachContents keys a type-aware rule's findings on the bytes of its file's whole import closure.
 	TypeReachContents TypeReach = ""
 
-	// TypeReachShapes keys them on the closure's shapes, for a rule that never reads into an imported
-	// function's body.
+	// TypeReachShapes keys them on the closure's shapes, for a rule that never reads another file's plain comments,
+	// raw text or places.
 	TypeReachShapes TypeReach = "Shapes"
 )
 
@@ -283,12 +283,14 @@ type Rule[Options any] struct {
 	// file a node sits, which a shape does not cover: a comment moves every offset and line below it. Comparing
 	// two nodes of one file by where they sit is safe, since their order holds.
 	//
+	// A rule with a ProgramFingerprint may claim it too. It is then held for the files the fingerprint covers as for
+	// the ones its file imports, since the fingerprint holds each by its shape (Program.FileShape).
+	//
 	// The claim is checked rather than trusted, twice. A scan of every rule and the helpers it reaches refuses
-	// Shapes on any rule that can reach both an imported declaration and what is inside it, its text included
-	// (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). That refuses a rule that reads only an imported body's nodes
-	// too, which a shape does cover. And the rule harness runs a claiming rule's every fixture of more than one
-	// file again with the other files' comments, spacing and places changed, and fails where a finding does
-	// (rule_testing's shapesClaimBreach), which sees the place the scan can't. Claiming wrongly replays a stale
+	// Shapes on any rule that can reach both an imported declaration and a file's text
+	// (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). And the rule harness runs a claiming rule's every fixture of
+	// more than one file again with the other files' comments, spacing and places changed, and fails where a finding
+	// does (rule_testing's shapesClaimBreach), which sees the place the scan can't. Claiming wrongly replays a stale
 	// finding; not claiming costs a re-run.
 	TypeReach TypeReach
 

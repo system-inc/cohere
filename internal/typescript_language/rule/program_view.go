@@ -18,6 +18,10 @@ type programView struct {
 	sourceFile *ast.SourceFile
 	ruleName   string
 	reads      ProgramRead
+	typeReach  TypeReach
+
+	// shapeOf is the shape the run took of a file, by name, nil outside a program fingerprint. See FileShape.
+	shapeOf func(fileName string) string
 
 	// ended is set once the file the view was given is over (ProgramViewSlot.Release).
 	ended bool
@@ -119,6 +123,15 @@ func (view *programView) FileResolutions(file *ast.SourceFile) ([sha256.Size]byt
 		files = append(files, view.program.GetSourceFileByPath(path))
 	}
 	return sum, files
+}
+
+func (view *programView) FileShape(file *ast.SourceFile) (string, bool) {
+	view.require(ReadsOtherFiles, "FileShape")
+	if view.typeReach != TypeReachShapes || view.shapeOf == nil {
+		return "", false
+	}
+	shape := view.shapeOf(file.FileName().AsString())
+	return shape, shape != ""
 }
 
 func (view *programView) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {
