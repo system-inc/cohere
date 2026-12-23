@@ -140,6 +140,19 @@ func TestAFixingRunNeverChangesWhatReadsATypeOrAnUnexportedField(test *testing.T
 	}
 }
 
+// A fixing run never renames a method net/rpc serves, whose clients call it by a name they send: this program calls its
+// own, and fails to once the method has another name.
+func TestAFixingRunNeverRenamesAMethodCalledByNameOverRpc(test *testing.T) {
+	test.Parallel()
+	requireUntouched(test, commandImporting("fmt net net/rpc")+"// Pages serves pages.\ntype Pages struct{}\n\n"+
+		"// FetchURL answers with the page's address.\n"+
+		"func (Pages) FetchURL(name string, address *string) error {\n\t*address = \"/\" + name\n\treturn nil\n}\n\n"+
+		"var register = rpc.Register\n\nfunc main() {\n\t_ = register(Pages{})\n"+
+		"\tserved, called := net.Pipe()\n\tgo rpc.ServeConn(served)\n\tvar address string\n"+
+		"\tfmt.Println(rpc.NewClient(called).Call(\"Pages.FetchURL\", \"x\", &address), address)\n}\n",
+		"func (Pages) FetchURL", consistency_no_uppercase_initialism.Name)
+}
+
 // requireUntouched runs with fixes over program and requires it byte for byte as it was, so it writes what it wrote,
 // with rule's finding still standing on the line that holds declaration.
 func requireUntouched(test *testing.T, program string, declaration string, rule string) {

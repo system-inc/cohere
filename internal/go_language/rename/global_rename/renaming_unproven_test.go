@@ -4,7 +4,7 @@ import "testing"
 
 // A type keeps its name where a value of it is handed to a reader by a way the encoding guard does not follow, and
 // takes its new one where the reader is there and no value goes to it. An exported method is refused in any workspace
-// that uses a template, which calls one by a name no Go file spells.
+// that uses a template or net/rpc, which call one by a name no Go file spells.
 func TestATypeOrMethodAnUnseenReaderCouldNameIsRefused(test *testing.T) {
 	test.Parallel()
 	typeUrl := target{PackageSuffix: "internal/a", Name: "PageURL", Kind: KindType, NewName: "PageUrl"}
@@ -33,6 +33,11 @@ func TestATypeOrMethodAnUnseenReaderCouldNameIsRefused(test *testing.T) {
 			reader: template + "\nvar written = encode(a.PageURL{})\n",
 		},
 		{name: "a template is handed none", refusesMethod: true, reader: template + "\nvar Held a.PageURL\n"},
+		{
+			name: "net/rpc is handed one", refusesType: true, refusesMethod: true,
+			reader: "import (\n\t\"net/rpc\"\n\n\t\"fixture/internal/a\"\n)\n\nvar register = rpc.Register\n\n" +
+				"var failed = register(a.PageURL{})\n",
+		},
 		{
 			name: "xml is handed none",
 			reader: "import (\n\t\"encoding/xml\"\n\n\t\"fixture/internal/a\"\n)\n\nvar encode = xml.Marshal\n\n" +

@@ -11,7 +11,7 @@ import (
 // So these are reported and a person renames them:
 //   - an exported field's, which every encoder reads. Four in five hold a value some door takes, so all are refused;
 //   - an unexported field's and a type's, where a value that holds it goes through a door (interfaceDoors);
-//   - an exported method's, in a workspace that uses a template, which calls it by name.
+//   - an exported method's, in a workspace that uses a package that calls one by its name (methodCallers).
 //
 // Options.RenameUnproven renames them all the same, for a caller whose person reads the result.
 func (renaming *renaming) refuseUnproven() {
@@ -25,7 +25,7 @@ func (renaming *renaming) refuseUnproven() {
 		}
 		return doors.refusal(candidate)
 	}
-	readers := renaming.encodersImported()
+	methodCaller := renaming.methodCallerImported()
 	for _, key := range renaming.sortedCandidateKeys() {
 		candidate := renaming.candidates[key]
 		if _, open := renaming.accepted[key]; !open {
@@ -44,9 +44,9 @@ func (renaming *renaming) refuseUnproven() {
 		case KindType:
 			reason = behindADoor(candidate)
 		case KindMethod:
-			if token.IsExported(candidate.OldName) && readers&encoderTemplate != 0 {
-				reason = "this workspace uses a template, which can call a method by its name, and cohere can't yet " +
-					"tell that nothing hands it this type: rename it by hand"
+			if token.IsExported(candidate.OldName) && methodCaller != "" {
+				reason = "this workspace uses " + methodCaller + ", which can call a method by its name, and " +
+					"cohere can't yet tell that nothing hands it this type: rename it by hand"
 			}
 		}
 		if reason != "" {
@@ -55,17 +55,22 @@ func (renaming *renaming) refuseUnproven() {
 	}
 }
 
-// encodersImported is every encoder family a file of the workspace imports.
-func (renaming *renaming) encodersImported() encoder {
-	families := encoder(0)
+// methodCallers are the standard library's packages that call an exported method by its name: a template by the name
+// its text spells, and net/rpc by the name a client sends.
+var methodCallers = map[string]bool{"html/template": true, "net/rpc": true, "text/template": true}
+
+// methodCallerImported is the first of methodCallers a file of the workspace imports, by path, or "".
+func (renaming *renaming) methodCallerImported() string {
+	first := ""
 	for _, rootsPackage := range renaming.roots {
 		for _, file := range rootsPackage.Syntax {
 			for _, spec := range file.Imports {
-				if path, unquoteError := strconv.Unquote(spec.Path.Value); unquoteError == nil {
-					families |= encoderOfPath(path)
+				path, unquoteError := strconv.Unquote(spec.Path.Value)
+				if unquoteError == nil && methodCallers[path] && (first == "" || path < first) {
+					first = path
 				}
 			}
 		}
 	}
-	return families
+	return first
 }
