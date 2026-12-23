@@ -77,36 +77,6 @@ func accessorMemberName(program rule.Program, typeChecker *checker.Checker, prop
 	return ast.InternalSymbolNamePrefix + "@" + declarationNamesOf(program).ofSymbol(program, key.Symbol())
 }
 
-// accessorClassesIn is each class of sourceFile whose instance type holds an accessor, its own or inherited, in the
-// order they are written, each with its accessors' names sorted, since the checker lists the members of a class that an
-// interface in another file declares more of by the order the two files loaded in.
-func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copyClass {
-	names, program := reading.names.declarations, reading.program
-	var classes []copyClass
-	for _, declaration := range accessorCandidatesIn(sourceFile) {
-		instance := classInstanceType(reading.typeChecker, declaration)
-		if instance == nil {
-			continue
-		}
-		var accessors []string
-		for _, property := range reading.typeChecker.GetPropertiesOfType(instance) {
-			if property.Flags()&ast.SymbolFlagsAccessor == 0 ||
-				slices.ContainsFunc(property.Declarations(), ast.IsPrivateIdentifierClassElementDeclaration) {
-				continue
-			}
-			accessors = append(accessors, accessorMemberName(program, reading.typeChecker, property))
-		}
-		if len(accessors) == 0 {
-			continue
-		}
-		slices.Sort(accessors)
-		classes = append(classes, copyClass{
-			file: names.of(program, sourceFile.AsNode()), name: names.of(program, declaration), accessors: accessors,
-		})
-	}
-	return classes
-}
-
 // isOutsideProject is whether a file isn't the project's own source: a declaration file, an installed package's or the
 // default library's.
 func isOutsideProject(program rule.Program, sourceFile *ast.SourceFile) bool {
