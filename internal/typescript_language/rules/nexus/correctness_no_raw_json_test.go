@@ -131,51 +131,6 @@ const (
 		"instead."
 )
 
-// The messages in a program whose nexus keeps the older structured-text module alone: a parse sent to its functions,
-// or to the module alone where it misses one, and a stringify sent to the module alone, since it has no plain write.
-const (
-	rawJsonParseOlderMessage = rawJsonParseOpening + "Read the text through " +
-		"'@nexus/source/structured-text/json/Json' instead: `parseJsonOrThrow(text, context, isValue)` with a guard " +
-		"from '@nexus/source/validation/Guard' when the code reads fields, or `parseJson(text, context)` and handle " +
-		"its 'Invalid' outcome where bad input already falls back. Name the source in `context`." + rawJsonParseClosing
-	rawJsonParseOlderModuleMessage = rawJsonParseOpening + "Read the text through " +
-		"'@nexus/source/structured-text/json/Json' instead, the one place this program's JSON text is read." +
-		rawJsonParseClosing
-	rawJsonStringifyOlderMessage = "`JSON.stringify` writes JSON text outside " +
-		"'@nexus/source/structured-text/json/Json', the one place this program's JSON is written and read, so how a " +
-		"value becomes JSON text is decided there once. Write it through '@nexus/source/structured-text/json/Json' " +
-		"instead."
-)
-
-// rawJsonOlderModuleFile is where the fixture's `paths` map the older `@nexus/source/structured-text/json/Json`.
-const rawJsonOlderModuleFile = "libraries/nexus/source/structured-text/json/Json.ts"
-
-// rawJsonOlderModule stands in for the older module as an older nexus keeps it: its parse calls exported as functions,
-// each reading through `JSON.parse`, and a sorted writer through `JSON.stringify`, but no plain write.
-const rawJsonOlderModule = `export type JsonParseOutcomeType =
-    { outcome: 'Parsed'; value: unknown } | { outcome: 'Invalid'; message: string };
-
-export function parseJson(text: string, context: string): JsonParseOutcomeType {
-    try {
-        const value: unknown = JSON.parse(text);
-        return { outcome: 'Parsed', value };
-    }
-    catch {
-        return { outcome: 'Invalid', message: context };
-    }
-}
-
-export function parseJsonOrThrow(text: string, context: string): unknown {
-    const result = parseJson(text, context);
-    if(result.outcome === 'Invalid') throw new Error(result.message);
-    return result.value;
-}
-
-export function stringifyJsonWithSortedKeys(value: Record<string, unknown>): string {
-    return JSON.stringify(value, Object.keys(value).sort());
-}
-`
-
 // rawJsonFinding is one finding a case expects: the text of the span it reports, and its message's id.
 type rawJsonFinding struct {
 	span string
@@ -378,11 +333,10 @@ type rawJsonProgramCase struct {
 	wantMessages []string
 }
 
-// rawJsonProgramCases are the programs the gate and the message read: a program whose `paths` map neither module, or
-// map it to no file, is not judged; one that has a module is, whatever it exports, and its messages name the calls it
-// has, the newer spelling where its `Json` has both; a program that is nexus itself, mapping its own root, declines its
-// module's file and judges its others; a program on the older module alone is sent to its functions, a stringify to
-// the module alone; and a program with both is judged by the newer, whose own file alone is declined.
+// rawJsonProgramCases are the programs the gate and the message read: a program whose `paths` don't map the module, or
+// map it to no file, is not judged; one that has it is, whatever it exports, and its messages name the calls it has,
+// the newer spelling where its `Json` has both; and a program that is nexus itself, mapping its own root, declines its
+// module's file and judges its others.
 func rawJsonProgramCases() []rawJsonProgramCase {
 	roundTrip := "export function roundTrip(value: unknown): unknown {\n" +
 		"    return JSON.parse(JSON.stringify(value));\n}\n"
@@ -394,16 +348,6 @@ func rawJsonProgramCases() []rawJsonProgramCase {
 	missing := strings.Replace(rawJsonTsconfig, `"./libraries/nexus/*"`, `"./libraries/absent/*"`, 1)
 	selfMapped := strings.Replace(rawJsonTsconfig, `"./libraries/nexus/*"`, `"./*"`, 1)
 	encodeMessages := []string{rawJsonParseEncodeMessage, rawJsonStringifyEncodeMessage}
-	// olderAlone is a program whose nexus keeps only the older module, with subject as the product's file, and both a
-	// program that keeps the two, which is judged by the newer.
-	olderAlone := func(subject string) map[string]string {
-		return map[string]string{
-			rawJsonModuleFile: "", rawJsonOlderModuleFile: rawJsonOlderModule, rawJsonSubject: subject,
-			"libraries/nexus/source/structured-text/json/StrictJson.ts": subject,
-		}
-	}
-	olderMessages := []string{rawJsonParseOlderMessage, rawJsonStringifyOlderMessage}
-	both := map[string]string{rawJsonOlderModuleFile: rawJsonOlderModule, rawJsonSubject: roundTrip}
 	return []rawJsonProgramCase{
 		{"no Json mapped", map[string]string{rawJsonModuleFile: "", rawJsonSubject: roundTrip}, rawJsonSubject, nil},
 		{"paths that don't map nexus", map[string]string{"tsconfig.json": unmapped, rawJsonSubject: roundTrip},
@@ -430,18 +374,6 @@ func rawJsonProgramCases() []rawJsonProgramCase {
 			"tsconfig.json": selfMapped, rawJsonModuleFile: "", "source/serialization/Json.ts": rawJsonEncodeModule,
 			"source/serialization/json/CanonicalJson.ts": roundTrip,
 		}, "source/serialization/json/CanonicalJson.ts", encodeMessages},
-		{"the older module alone: a module of the product", olderAlone(roundTrip), rawJsonSubject, olderMessages},
-		{"the older module alone: nexus's source beside it", olderAlone(roundTrip),
-			"libraries/nexus/source/structured-text/json/StrictJson.ts", olderMessages},
-		{"the older module alone: its own file", olderAlone(roundTrip), rawJsonOlderModuleFile, nil},
-		{"the older module alone, missing parseJsonOrThrow", map[string]string{
-			rawJsonModuleFile: "", rawJsonSubject: roundTrip,
-			rawJsonOlderModuleFile: strings.Replace(rawJsonOlderModule, "export function parseJsonOrThrow",
-				"function parseJsonOrThrow", 1),
-		}, rawJsonSubject, []string{rawJsonParseOlderModuleMessage, rawJsonStringifyOlderMessage}},
-		{"both modules: a module of the product", both, rawJsonSubject, encodeMessages},
-		{"both modules: the newer module's own file", both, rawJsonModuleFile, nil},
-		{"both modules: the older module's file", both, rawJsonOlderModuleFile, encodeMessages},
 	}
 }
 
@@ -494,64 +426,42 @@ func rawJsonFingerprintOf(test *testing.T, files map[string]string) [sha256.Size
 	return fingerprint
 }
 
-// The calls a module has change a finding's message with the subject's own bytes unchanged, so each module's file is
-// the cache's input. On a program mapping only one of the modules, an edit to that module's text that changes the
-// message moves the fingerprint, so a cached verdict naming the calls it no longer has never replays, and an edit to a
-// file the rule never reads holds it, so the cache doesn't walk files whose verdict can't change.
-func TestCorrectnessNoRawJsonFingerprintsEachModulesText(test *testing.T) {
+// The calls the module has change a finding's message with the subject's own bytes unchanged, so the module's file is
+// the cache's input. An edit to its text that changes the message moves the fingerprint, so a cached verdict naming the
+// calls it no longer has never replays, and an edit to a file the rule never reads holds it, so the cache doesn't walk
+// files whose verdict can't change.
+func TestCorrectnessNoRawJsonFingerprintsTheModulesText(test *testing.T) {
 	test.Parallel()
 	roundTrip := "export function roundTrip(value: unknown): unknown {\n" +
 		"    return JSON.parse(JSON.stringify(value));\n}\n"
-	cases := []struct {
-		name       string
-		moduleFile string
-		module     string
-		edited     string
-		other      string
-		before     string
-		after      string
-	}{
-		{"the newer module", rawJsonModuleFile, rawJsonEncodeModule,
-			strings.Replace(rawJsonEncodeModule, "    decodeOrThrow,\n", "", 1), rawJsonOlderModuleFile,
-			rawJsonParseEncodeMessage, rawJsonParseModuleMessage},
-		{"the older module", rawJsonOlderModuleFile, rawJsonOlderModule,
-			strings.Replace(rawJsonOlderModule, "export function parseJsonOrThrow", "function parseJsonOrThrow", 1),
-			rawJsonModuleFile, rawJsonParseOlderMessage, rawJsonParseOlderModuleMessage},
+	program := func(module string, world string) map[string]string {
+		files := rawJsonFiles(rawJsonSubject, roundTrip)
+		files[rawJsonModuleFile] = module
+		files["source/world/World.ts"] = world
+		return files
 	}
-	for _, fingerprintCase := range cases {
-		test.Run(fingerprintCase.name, func(test *testing.T) {
-			test.Parallel()
-			program := func(module string, world string) map[string]string {
-				files := rawJsonFiles(rawJsonSubject, roundTrip)
-				delete(files, fingerprintCase.other)
-				files[fingerprintCase.moduleFile] = module
-				files["source/world/World.ts"] = world
-				return files
-			}
-			base := program(fingerprintCase.module, rawJsonWorld)
-			edited := program(fingerprintCase.edited, rawJsonWorld)
-			// The edit is one that matters: the parse's message before it and after it differ.
-			verdicts := []struct {
-				files map[string]string
-				want  string
-			}{{base, fingerprintCase.before}, {edited, fingerprintCase.after}}
-			for _, verdict := range verdicts {
-				result := rule_testing.RunTypedFiles(test, CorrectnessNoRawJson, verdict.files, rawJsonSubject)
-				rule_testing.ExpectFindings(test, result, "jsonParse", "jsonStringify")
-				if description := result.Diagnostics[0].Message.Description; description != verdict.want {
-					test.Fatalf("the parse reads:\n%s\nwant:\n%s", description, verdict.want)
-				}
-			}
-			baseFingerprint := rawJsonFingerprintOf(test, base)
-			if rawJsonFingerprintOf(test, edited) == baseFingerprint {
-				test.Error("an edit to the module's text that changes the message left the fingerprint unchanged, " +
-					"so a cached verdict would replay the old message")
-			}
-			unrelated := program(fingerprintCase.module, rawJsonWorld+"export const world = 1;\n")
-			if rawJsonFingerprintOf(test, unrelated) != baseFingerprint {
-				test.Error("an edit to a file the rule never reads moved the fingerprint, so the cache walks files " +
-					"whose verdict can't change")
-			}
-		})
+	base := program(rawJsonEncodeModule, rawJsonWorld)
+	edited := program(strings.Replace(rawJsonEncodeModule, "    decodeOrThrow,\n", "", 1), rawJsonWorld)
+	// The edit is one that matters: the parse's message before it and after it differ.
+	verdicts := []struct {
+		files map[string]string
+		want  string
+	}{{base, rawJsonParseEncodeMessage}, {edited, rawJsonParseModuleMessage}}
+	for _, verdict := range verdicts {
+		result := rule_testing.RunTypedFiles(test, CorrectnessNoRawJson, verdict.files, rawJsonSubject)
+		rule_testing.ExpectFindings(test, result, "jsonParse", "jsonStringify")
+		if description := result.Diagnostics[0].Message.Description; description != verdict.want {
+			test.Fatalf("the parse reads:\n%s\nwant:\n%s", description, verdict.want)
+		}
+	}
+	baseFingerprint := rawJsonFingerprintOf(test, base)
+	if rawJsonFingerprintOf(test, edited) == baseFingerprint {
+		test.Error("an edit to the module's text that changes the message left the fingerprint unchanged, so a " +
+			"cached verdict would replay the old message")
+	}
+	unrelated := program(rawJsonEncodeModule, rawJsonWorld+"export const world = 1;\n")
+	if rawJsonFingerprintOf(test, unrelated) != baseFingerprint {
+		test.Error("an edit to a file the rule never reads moved the fingerprint, so the cache walks files whose " +
+			"verdict can't change")
 	}
 }
