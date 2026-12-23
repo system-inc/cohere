@@ -404,38 +404,16 @@ func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
 	return names
 }
 
-// libraryDebt closes the reason of each Off the time redo lifts.
-const libraryDebt = " #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the " +
-	"debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
-
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
 	{
-		Rule:      "nexus/correctness-no-date",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind " +
-			"Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae)." +
-			libraryDebt,
-	},
-	{
-		Rule:      "nexus/correctness-no-instant-operator",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two " +
-			"instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
-	},
-	{
-		Rule:      "nexus/correctness-no-unitless-instant-number",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto " +
-			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
-	},
-	{
 		Rule:      "nexus/consistency-require-boolean-name",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to " +
-			"questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy " +
-			"turns it on here once the library reads 0. The library keeps no settings file, so the debt is said " +
-			"here; consumers have it on and say their own debt in their Cohere.ts.",
+		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
+		Reason: "Off in Nexus's and Structure's sets until phi's boolean waves (#pwsp8vy) take each library's state " +
+			"booleans to questions with is, has or can, its options to plain names, and its should, did and was to " +
+			"0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings " +
+			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and consumers have it on and " +
+			"say their own debt in their Cohere.ts.",
 	},
 	{
 		Rule:      "nexus/consistency-require-time-unit",
@@ -453,6 +431,14 @@ var Offs = []Off{
 			"in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the " +
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
+	},
+	{
+		Rule:      "adamic/no-prototype-member-copy",
+		Libraries: librariesWithoutSettingsFile,
+		Reason: "Off in the library sets until each library's copies that can lose a member their type still " +
+			"promises are built from the members by name, or keep the instance (#31q5891). #31q5891 turns it on here " +
+			"once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said " +
+			"here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 }
 

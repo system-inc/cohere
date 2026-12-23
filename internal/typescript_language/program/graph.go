@@ -115,6 +115,9 @@ type Graph struct {
 	// and records this run's for the next. Nil walks everything, exactly as before it existed.
 	FindingsReuse *FindingsReuse
 
+	// keptParts is what rules kept of each file, for the walk under way, nil when nothing is kept (walkKeptParts).
+	keptParts *walkKeptParts
+
 	// Readiness, when set, measures every walked file against cohere:adamic for the run's readiness, whatever
 	// the project's chain enables. Nil measures nothing and the walk is exactly as before. See Readiness.
 	Readiness *Readiness
@@ -771,6 +774,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			shapeFingerprints = graph.OwnShapeFingerprints()
 		}
 	}
+	// Nil when no findings cache keeps parts, and then a rule that does reads every file itself.
+	graph.keptParts = nil
+	if fingerprints != nil {
+		graph.keptParts = graph.FindingsReuse.keptPartsFor(graph)
+		if askedLast := graph.FindingsReuse.askedLast(); askedLast != nil {
+			graph.askedLast = askedLast
+		}
+	}
 	listeningCounts := make(map[string]int, len(rules))
 	reportingCounts := make(map[string]int, len(rules))
 	offeredCounts := make(map[string]int, len(rules))
@@ -963,6 +974,15 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						classes,
 						graph.programFingerprints(selection, programFingerprints),
 					)
+					keys.keptParts, keys.keepsParts = graph.keptParts.ofRules(
+						selection,
+						classes.derivedRules,
+						keys.derivedFingerprints,
+					)
+					keys.ask = func(ruleName string, answer func(ruleContext rule.Context)) bool {
+						subject := classes.derivedRules[slices.Index(classes.derived, ruleName)]
+						return dispatcher.askBeforeWalk(sourceFile, subject, resolution, answer) != nil
+					}
 					if entry, found := reuse.lookup(
 						sourceFile.FileName().AsString(),
 						keys,
@@ -1125,6 +1145,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// A rule that crashed lost its verdict on this file and the rest of the file stands. The file
 				// is not recorded in the findings cache, so the next run walks it again and names the crash
 				// again rather than replaying a verdict with a hole in it.
+				if recording && len(ruleCrashes) == 0 {
+					ruleCrashes = takeQuestions(keys.keptParts, sourceFile.FileName().AsString())
+				}
 				localRuleCrashes = append(localRuleCrashes, ruleCrashes...)
 				if len(ruleCrashes) > 0 {
 					recording = false
@@ -1281,6 +1304,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		}()
 	}
 	waitGroup.Wait()
+	graph.keptParts.settle()
 	timings.closeAccount(processStart, processKnown)
 
 	// What the design system read, if any rule loaded it, so the cache can key this walk's design-system

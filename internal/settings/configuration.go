@@ -214,6 +214,14 @@ func (configuration *Configuration) KeepSettingsFingerprint(fingerprint [sha256.
 	configuration.settingsFingerprint = fingerprint
 }
 
+// SettingsFingerprint is the digest kept for this configuration alone, zero with none and for one never kept.
+func (configuration *Configuration) SettingsFingerprint() [sha256.Size]byte {
+	if configuration == nil {
+		return [sha256.Size]byte{}
+	}
+	return configuration.settingsFingerprint
+}
+
 // SettingsFingerprintFor is the settings fingerprint of the configuration that governs path: a nested repository's
 // when path is in one, the run's own otherwise (#r1wsj43). A file's cached findings are keyed on it, so an edit to
 // one repository's settings re-judges that repository's files alone. Zero with no configuration, and for one whose
