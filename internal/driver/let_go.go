@@ -3,13 +3,21 @@ package driver
 import (
 	"fmt"
 	"runtime"
+	"time"
 	"weak"
 
+	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // testLetGoVariable is the instrument letGoOf reads.
 const testLetGoVariable = "COHERE_TEST_LET_GO"
+
+// letGoWithin is how long a program let go has to be gone under that instrument. One something keeps waits all of it.
+const letGoWithin = time.Minute
+
+// longestLetGoPause is the most collectUntilGone waits between two collections.
+const longestLetGoPause = 50 * time.Millisecond
 
 // letGoOf lets go of graph's program, called name, once nothing reads it again (program.Graph.LetGo), and has it
 // collected, so what is built next takes its memory rather than more.
@@ -40,12 +48,36 @@ func letGoOf(invocation *cohereInvocation, graph *program.Graph, name string) {
 		<-collected
 	}
 	held := "gone"
-	if released.Value() != nil {
+	again, isGone := collectUntilGone(released)
+	switch {
+	case !isGone:
 		held = "still held"
+	case again > 0:
+		collector += " and " + counted(again, "more collection", "more collections")
 	}
 	fmt.Fprintf(invocation.streams.errors, "let go: the %s program is %s, collected by %s, under %s\n", name, held,
 		collector, testLetGoVariable)
 	showWarning(invocation)
+}
+
+// collectUntilGone collects until released is gone or letGoWithin has passed, and returns how many times it did and
+// whether it is gone. A goroutine that checked a file for the program can have told its caller it is done and not have
+// ended yet, and the collector takes what is left on its stack for a use. That passes once it runs again, which a busy
+// machine can put off, so the limit is a time and not a number of looks.
+func collectUntilGone(released weak.Pointer[compiler.Program]) (int, bool) {
+	started := time.Now()
+	pause := time.Millisecond
+	for again := 0; ; again++ {
+		if released.Value() == nil {
+			return again, true
+		}
+		if time.Since(started) > letGoWithin {
+			return again, false
+		}
+		time.Sleep(pause)
+		pause = min(2*pause, longestLetGoPause)
+		runtime.GC()
+	}
 }
 
 // collectWhatWasLetGo starts a collection where the run's own memory policy left the collector off, and returns at
