@@ -58,7 +58,8 @@ type writtenUse struct {
 /*
  * writtenUsesOf is every way an expression holding a function is used where it stands: rendered as a JSX tag name,
  * rendered as the component a React wrapper takes and then used as the wrapper's result is, or handed on to the const
- * it initializes. Anything else is a use of another kind.
+ * it initializes. Anything else is a use of another kind. A result of a condition is used as the condition is, whatever
+ * its other result: after `const Element = asChild ? Slot : 'div'`, Element's uses are Slot's.
  *
  * A default export of a bare name, `export default Card` or `UI.Card`, is none, since a file that imports it names Card
  * itself, and neither is one of a wrapper's result, which is another value. Any other, `export default Card as Shown`,
@@ -89,11 +90,31 @@ func writtenUsesOf(typeChecker *checker.Checker, program rule.Program, value *as
 				current = parent
 				continue
 			}
+		case slices.Contains(resultsOf(parent), current):
+			current = parent
+			continue
 		case namedConst(parent) && parent.Initializer() == current:
 			return append(uses, writtenUse{way: copyUseHandedOn, into: parent})
 		}
 		return append(uses, writtenUse{way: copyUseOther})
 	}
+}
+
+// resultsOf is each expression a condition may give as its value: the two of `asChild ? Slot : 'div'`, its test left
+// out, and either side of `??` and `||`. It is nil for any other expression, `&&` among them.
+func resultsOf(expression *ast.Node) []*ast.Node {
+	switch expression.Kind {
+	case ast.KindConditionalExpression:
+		condition := expression.AsConditionalExpression()
+		return []*ast.Node{condition.WhenTrue, condition.WhenFalse}
+	case ast.KindBinaryExpression:
+		binary := expression.AsBinaryExpression()
+		switch binary.OperatorToken.Kind {
+		case ast.KindQuestionQuestionToken, ast.KindBarBarToken:
+			return []*ast.Node{binary.Left, binary.Right}
+		}
+	}
+	return nil
 }
 
 // namedConst is whether a declaration is a const of a plain name with a value.
@@ -185,7 +206,8 @@ func (reading *flowReading) mayHoldComponent(declaration *ast.Node) bool {
 }
 
 // mayPassFunctionOn is whether a const's value is written as one a function may reach it by: a function, a name, a
-// namespace's member, or a call given one of these first, which may be a React wrapper's.
+// namespace's member, a call given one of these first, which may be a React wrapper's, or a condition with one of these
+// as a result.
 func mayPassFunctionOn(value *ast.Node) bool {
 	expression := ast.SkipOuterExpressions(value, ast.OEKAll)
 	switch expression.Kind {
@@ -197,10 +219,11 @@ func mayPassFunctionOn(value *ast.Node) bool {
 		wrapped := wrappedValue(expression)
 		return wrapped != nil && mayPassFunctionOn(wrapped)
 	}
-	return false
+	return slices.ContainsFunc(resultsOf(expression), mayPassFunctionOn)
 }
 
-// startsWithFunction is whether a const's value is a function written in place, or a React wrapper of one.
+// startsWithFunction is whether a const's value is a function written in place, a React wrapper of one, or a condition
+// with one of these as a result.
 func (reading *flowReading) startsWithFunction(value *ast.Node) bool {
 	expression := ast.SkipOuterExpressions(value, ast.OEKAll)
 	switch expression.Kind {
@@ -211,5 +234,5 @@ func (reading *flowReading) startsWithFunction(value *ast.Node) bool {
 		return wrapped != nil && reading.startsWithFunction(wrapped) &&
 			reactWrapper(reading.typeChecker, reading.program, expression)
 	}
-	return false
+	return slices.ContainsFunc(resultsOf(expression), reading.startsWithFunction)
 }

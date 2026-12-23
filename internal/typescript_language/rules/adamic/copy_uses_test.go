@@ -235,7 +235,91 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 	}
 }
 
-// TestAFunctionWrittenInPlaceIsUsedAsItsConstIs: a component a const holds, or a React wrapper is given, is used as its
+// TestAComponentAConditionPicksIsUsedAsTheConditionIs: a component that is either result of a condition, or either side
+// of `??` or `||`, is rendered when every use of the condition's value renders it, in whatever file. One use of another
+// kind leaves its props unproven, as does being the condition's own test or a side of `&&`.
+func TestAComponentAConditionPicksIsUsedAsTheConditionIs(test *testing.T) {
+	test.Parallel()
+	rendered := "export const page = <Element title=\"t\" />;\n"
+	called := "export const called = Element({ title: 't' });\n"
+	otherFile := func(statement string) map[string]string {
+		return map[string]string{"Other.tsx": "import { Element } from './Pick.tsx';\n" + statement}
+	}
+	for name, fixture := range map[string]struct {
+		picked   string
+		others   map[string]string
+		reported bool
+	}{
+		"the first result":           {picked: "const Element = flag ? Card : 'div';\n" + rendered},
+		"the second result":          {picked: "const Element = flag ? 'div' : Card;\n" + rendered},
+		"a condition in a condition": {picked: "const Element = flag ? 'a' : (flag ? Card : 'b');\n" + rendered},
+		"the left of ??":             {picked: "const Element = Card ?? given;\n" + rendered},
+		"the right of ??":            {picked: "const Element = given ?? Card;\n" + rendered},
+		"the left of ||":             {picked: "const Element = Card || given;\n" + rendered},
+		"the right of ||":            {picked: "const Element = given || Card;\n" + rendered},
+		"exported, rendered elsewhere": {
+			picked: "export const Element = flag ? Card : 'div';\n", others: otherFile(rendered),
+		},
+		"handed on to another const": {
+			picked: "const Picked = flag ? Card : 'div';\nconst Element = Picked;\n" + rendered,
+		},
+		"the result called": {picked: "const Element = flag ? Card : given;\n" + rendered + called, reported: true},
+		"a condition in a condition called": {
+			picked:   "const Element = flag ? given : (flag ? Card : given);\n" + rendered + called,
+			reported: true,
+		},
+		"?? called": {picked: "const Element = given ?? Card;\n" + rendered + called, reported: true},
+		"|| called": {picked: "const Element = given || Card;\n" + rendered + called, reported: true},
+		"exported, called elsewhere": {
+			picked:   "export const Element = flag ? Card : given;\n" + rendered,
+			others:   otherFile(called),
+			reported: true,
+		},
+		"handed on to another const that is called": {
+			picked:   "const Picked = flag ? Card : given;\nconst Element = Picked;\n" + rendered + called,
+			reported: true,
+		},
+		"passed on to a function": {
+			picked:   "const Element = flag ? Card : given;\n" + rendered + "export const passed = String(Element);\n",
+			reported: true,
+		},
+		"called with no const": {
+			picked:   "export const page = <Card title=\"t\" />;\n(flag ? Card : given)({ title: 't' });\n",
+			reported: true,
+		},
+		"a function's result": {
+			picked: "export const page = <Card title=\"t\" />;\nexport function pick(): unknown {\n" +
+				"\treturn flag ? Card : 'div';\n}\n",
+			reported: true,
+		},
+		"a let's value": {picked: "let Element = flag ? Card : given;\n" + rendered, reported: true},
+		"the condition's own test": {
+			picked: "const Element = Card ? given : 'div';\nexport const page = [<Element title=\"t\" />, " +
+				"<Card title=\"t\" />];\n",
+			reported: true,
+		},
+		"a side of &&": {
+			picked: "const Element = flag && Card;\nexport const page = [Element && <Element title=\"t\" />, " +
+				"<Card title=\"t\" />];\n",
+			reported: true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			picking := "import { Card } from './Case.tsx';\ndeclare const flag: boolean;\n" +
+				"declare function given(properties: { title: string }): JSX.Element;\n" + fixture.picked
+			result := runUses(test, cardCase, withFiles(map[string]string{"Pick.tsx": picking}, fixture.others))
+			if !fixture.reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "prototypeMethod")
+			expectSpans(test, cardCase, result, "{...properties}")
+		})
+	}
+}
+
+// TestAFunctionWrittenInPlaceIsUsedAsItsConstIs:a component a const holds, or a React wrapper is given, is used as its
 // own file writes it, then as other files use the const, and by its own name where it has one.
 func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	test.Parallel()
@@ -245,6 +329,10 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	wrapped := "memo(function Inner(properties: CardProperties): JSX.Element {\n\treturn <div {...properties} />;\n})"
 	inMemo := "export const Card = " + wrapped + ";\n"
 	inList := "export const listed = [" + wrapped + "];\n"
+	inCondition := "declare const flag: boolean;\nconst Card = flag ? (properties: CardProperties): JSX.Element => " +
+		"<div {...properties} /> : 'div';\nexport const page = <Card title=\"t\" />;\n"
+	calledInCondition := strings.Replace(inCondition, "'div';", "String;", 1) +
+		"export const called = Card({ title: 't' });\n"
 	callingItself := "export const Card = memo(function Inner(properties: CardProperties): JSX.Element {\n" +
 		"\treturn properties.title === '' ? Inner({ title: 't' }) : <div {...properties} />;\n});\n"
 	rendered := map[string]string{
@@ -266,6 +354,8 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 		"an arrow also called in another file":      {source: arrow, others: called, reported: true},
 		"a wrapped one also called in another file": {source: inMemo, others: called, reported: true},
 		"a wrapped one calling itself by name":      {source: callingItself, others: rendered, reported: true},
+		"an arrow a condition picks":                {source: inCondition},
+		"an arrow a condition picks, also called":   {source: calledInCondition, reported: true},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
