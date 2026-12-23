@@ -113,8 +113,13 @@ type Listeners map[ast.Kind]func(node *ast.Node)
 type TypeReach string
 
 const (
-	// TypeReachContents keys a type-aware rule's findings on the bytes of its file's whole import closure.
-	TypeReachContents TypeReach = ""
+	// TypeReachUnstated is a rule that doesn't say, which only one that reads no types may do. Its findings are keyed
+	// as one's on contents are, and the registry's check refuses a type-aware rule that leaves it so.
+	TypeReachUnstated TypeReach = ""
+
+	// TypeReachContents keys a type-aware rule's findings on the bytes of its file's whole import closure. The rule
+	// says why in TypeReachReason.
+	TypeReachContents TypeReach = "Contents"
 
 	// TypeReachShapes keys them on the closure's shapes, for a rule that never reads another file's plain comments,
 	// raw text or places.
@@ -252,11 +257,11 @@ type Rule[Options any] struct {
 	// ReadsOtherFiles without one is walked on every file, as before: the default is always the sound one.
 	ProgramFingerprint func(program Program, options Given[Options]) [sha256.Size]byte
 
-	// TypeReach declares what a type-aware rule can see of the files its file imports, and so what its
-	// cached findings are keyed on. Contents, the default, keys them on the bytes of every file in the
-	// import closure. Shapes keys them on each imported file's shape: all its text but its plain comments and
-	// spacing (program.FileShape), so a comment in a file imported by half the tree re-runs this rule on
-	// that one file rather than on half the tree.
+	// TypeReach declares what a type-aware rule can see of the files its file imports, and so what its cached findings
+	// are keyed on, and every rule that reads types states it. Contents keys them on the bytes of every file in the
+	// import closure. Shapes keys them on each imported file's shape: all its text but its plain comments and spacing
+	// (program.FileShape), so a comment in a file imported by half the tree re-runs this rule on that one file rather
+	// than on half the tree.
 	//
 	// Shapes is a claim that the rule never reads an imported file's plain comments or raw text, nor where in that
 	// file a node sits, which a shape does not cover: a comment moves every offset and line below it. Comparing
@@ -271,7 +276,14 @@ type Rule[Options any] struct {
 	// more than one file again with the other files' comments, spacing and places changed, and fails where a finding
 	// does (rule_testing's shapesClaimBreach), which sees the place the scan can't. Claiming wrongly replays a stale
 	// finding; not claiming costs a re-run.
+	//
+	// It costs a run of every file that imports the edited one, and the first rule to ask for a file's types pays for
+	// most of them, so one rule left on contents costs an edit nearly what all of them would (#b9t0ryq).
 	TypeReach TypeReach
+
+	// TypeReachReason is what a rule on contents reads of another file that a shape leaves out, so the next reader can
+	// tell when it stops being true. Empty for every other rule.
+	TypeReachReason string
 
 	// ResolvesReactValueTypes declares that this rule identifies a React value by asking the checker
 	// for its type, so a file where the hook call resolves to `any` costs it every finding it would

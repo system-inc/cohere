@@ -1,8 +1,20 @@
 package rules
 
 // nexusTimeShapesClaimRows are the rows of the nexus rules that judge what a value is by a type another file gives it:
-// a time, a transport's outcome and a schema. Each edit changes that type where it is declared.
+// a time, a transport's outcome and a schema. Each edit changes that type where it is declared. The first is of the
+// rule that reads the English table beside a file.
 var nexusTimeShapesClaimRows = []shapesClaimRow{
+	// A French value is untranslated while it is the English one, which the table beside it gives.
+	{
+		rule: "nexus/localization-no-untranslated-value",
+		files: map[string]string{
+			"tsconfig.json":             fingerprintRowConfiguration,
+			"source/translations/en.ts": "// What the shop says.\n" + fingerprintRowEnglishOther,
+			"source/translations/fr.ts": fingerprintRowFrench,
+		},
+		judged: "source/translations/fr.ts",
+		edited: map[string]string{"source/translations/en.ts": fingerprintRowEnglishSame},
+	},
 	// A property holds a Duration by its type, which the file that names it gives.
 	{
 		rule: "nexus/consistency-no-duration-at-name",
@@ -48,9 +60,11 @@ var nexusTimeShapesClaimRows = []shapesClaimRow{
 			"tsconfig.json": fingerprintRowConfiguration,
 			"source/Outcomes.ts": "export const shop = 'corner';\n// What a request comes back as.\n" +
 				"export interface TransportOutcomeInterface {}\n" +
-				"export interface ServerResponseInterface extends TransportOutcomeInterface {\n\tstatus: number;\n}\n" +
+				"export interface ServerResponseInterface extends TransportOutcomeInterface {\n" +
+				"\tstatus: number;\n}\n" +
 				"export declare function serve(path: string): ServerResponseInterface;\n",
-			"source/orders/Orders.ts": "import { serve } from '../Outcomes';\nexport const answer = serve('/orders');\n",
+			"source/orders/Orders.ts": "import { serve } from '../Outcomes';\n" +
+				"export const answer = serve('/orders');\n",
 		},
 		judged: "source/orders/Orders.ts",
 		edited: map[string]string{
@@ -69,7 +83,8 @@ var nexusTimeShapesClaimRows = []shapesClaimRow{
 			fingerprintRowSchemaInterface: fingerprintRowReexportsSchema,
 			fingerprintRowSchemaTypes:     fingerprintRowCrossingSchema,
 			"source/orders/OrderSchema.ts": "import type { SchemaInterface } " +
-				"from '@nexus/source/schema/SchemaTypes';\nexport const shop = 'corner';\n// What an order is.\n" +
+				"from '@nexus/source/schema/SchemaTypes';\n" +
+				"export const shop = 'corner';\n// What an order is.\n" +
 				"export declare const orderSchema: SchemaInterface<string>;\n",
 			"source/orders/Orders.ts": fingerprintRowImportsJson + "import { orderSchema } from './OrderSchema';\n" +
 				"export const write = (value: object): string => Json.encode(orderSchema.encode(value));\n",

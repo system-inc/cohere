@@ -223,7 +223,7 @@ func claimsUnlikeTheRegistry(scan typeReachScan, entries []rule.Entry) []string 
 	registered := map[string]bool{}
 	for _, entry := range entries {
 		registered[entry.Name] = true
-		claims := entry.TypeReach != rule.TypeReachContents
+		claims := entry.TypeReach == rule.TypeReachShapes
 		if claims != slices.Contains(scan.claims, entry.Name) {
 			differences = append(differences, fmt.Sprintf("rule %q is registered with TypeReach %q, and the scan read "+
 				"its claim to Shapes as %v; write its TypeReach in the rule's own literal, and nowhere else",
@@ -376,8 +376,8 @@ var keyedReaders = map[string]string{
 }
 
 // shapesDiskReaders read files off the disk whose bytes a key holds already, each with where. Nothing else a rule on
-// shapes judges by may read the disk (isDiskRead): a file read there is another file, whether or not the rule reached it by a
-// declaration, and what it says is in no shape.
+// shapes judges by may read the disk (isDiskRead): a file read there is another file, whether or not the rule reached
+// it by a declaration, and what it says is in no shape.
 var shapesDiskReaders = map[string]string{
 	"tailwind.DesignSystemForProgramAt": "every path the design system read is recorded, and its findings replay " +
 		"only while each still holds (program.DesignSystemKey)",

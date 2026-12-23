@@ -81,6 +81,8 @@ func messagePreferStringIncludes() rule.Message {
 var PreferIncludes = rule.Rule[rule.NoOptions]{
 	Name:             "@typescript-eslint/prefer-includes",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachContents,
+	TypeReachReason:  "two parameters another file declares are compared by their text, its spacing and comments included",
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {

@@ -11,6 +11,7 @@ type Traits struct {
 	NeedsTypeChecker        bool
 	ProgramReads            ProgramRead
 	TypeReach               TypeReach
+	TypeReachReason         string
 	ResolvesReactValueTypes bool
 	Guards                  []string
 

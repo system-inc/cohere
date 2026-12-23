@@ -15,6 +15,17 @@ const nexusPathsTsconfig = `{
 
 // baseShapesClaimRows are the base plugin's rows.
 var baseShapesClaimRows = []shapesClaimRow{
+	// A program is Base's once Base's worker runtime is a file it holds.
+	{
+		rule: "base/boundary-no-module-worker-import",
+		files: map[string]string{
+			"tsconfig.json":          withPaths(fingerprintRowBaseMappings),
+			fingerprintRowBaseWorker: fingerprintRowWorkerClass,
+			fingerprintRowBaseModule: fingerprintRowImportsApi,
+		},
+		judged: fingerprintRowBaseModule,
+		edited: map[string]string{fingerprintRowBaseRuntime: fingerprintRowBaseRuns},
+	},
 	// An adapter may write to the console, and it is one while the module that declares its interface defines a
 	// capability by it.
 	{

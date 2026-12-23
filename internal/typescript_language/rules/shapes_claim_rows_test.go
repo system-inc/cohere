@@ -109,7 +109,12 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 				if row.option == "" && entry.Arity != rule.OptionArityAt {
 					return entry.Unconfigured
 				}
-				base := rule.OptionsBase{ProjectRoot: directory}
+				// The folders Base keeps its modules and workers in, which only its own rules ask for.
+				base := rule.OptionsBase{
+					ProjectRoot:       directory,
+					BaseModulesFolder: directory + "/source/modules",
+					BaseWorkersFolder: directory + "/workers",
+				}
 				if row.worker != "" {
 					base.Workers = []workerd.Worker{{
 						Configuration: directory + "/wrangler.toml",

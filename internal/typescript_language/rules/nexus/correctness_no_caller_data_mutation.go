@@ -226,6 +226,9 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 	// Symbol identity ties the chain's root to a parameter through shadowing, and says where each
 	// written property and each mutating method is declared.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachContents,
+	TypeReachReason: "a note names a contract's parameter as the file that declares it writes it, with the comment " +
+		"before it",
 
 	// Whether `Record` and its kin and the mutating methods are the default library's, through
 	// type_checking.
