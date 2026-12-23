@@ -51,9 +51,16 @@ type methodLookups struct {
 	named map[string]string
 }
 
-// of says what can look the method name up, as a clause, or "" where nothing does.
-func (lookups *methodLookups) of(name string) string {
-	return cmp.Or(lookups.any, lookups.named[name])
+// of says what can look candidate up, as a clause, or "" where nothing does: by the name it has, or by the one it
+// would take, since what looked for that and found nothing would find this.
+func (lookups *methodLookups) of(candidate *candidate) string {
+	if clause := cmp.Or(lookups.any, lookups.named[candidate.OldName]); clause != "" {
+		return clause
+	}
+	if clause := lookups.named[candidate.NewName]; clause != "" {
+		return clause + ", which this one would become"
+	}
+	return ""
 }
 
 // find fills any, and named, which is whole only where any is "". What can't be read or resolved may look one up.
@@ -129,12 +136,13 @@ func unreadDependency(dependency *packages.Package, problem error) string {
 		problem)
 }
 
-// wantedNames is each exported method's name a candidate has, the only ones an interface elsewhere can find.
+// wantedNames is each exported name a method up for renaming has or would take, the only ones an interface elsewhere
+// can find. A rename never changes whether a name is exported.
 func (lookups *methodLookups) wantedNames() [][]byte {
 	names := map[string]bool{}
 	for _, candidate := range lookups.renaming.candidates {
 		if candidate.Kind == KindMethod && token.IsExported(candidate.OldName) {
-			names[candidate.OldName] = true
+			names[candidate.OldName], names[candidate.NewName] = true, true
 		}
 	}
 	wanted := make([][]byte, 0, len(names))
@@ -169,7 +177,7 @@ func (lookups *methodLookups) readInterfaces(dependency *packages.Package, wante
 				for _, name := range field.Names {
 					if lookups.named[name.Name] == "" {
 						where := lookups.where(dependency, name)
-						lookups.named[name.Name] = "an interface at " + where + " names this method"
+						lookups.named[name.Name] = "an interface at " + where + " names " + name.Name
 					}
 				}
 			}
@@ -215,7 +223,7 @@ func (lookups *methodLookups) inWorkspace() string {
 			}
 			place := where(identifier)
 			if name, isConstant := held[identifier]; isConstant {
-				clause := "reflect, at " + place + ", looks this method up"
+				clause := "reflect, at " + place + ", looks " + name + " up"
 				if known := lookups.named[name]; known == "" || clause < known {
 					lookups.named[name] = clause
 				}
