@@ -137,6 +137,10 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 	if heard.Packages == 0 {
 		test.Error("the trees hold no package")
 	}
+	if heard.Kept != 0 || len(heard.Uncounted) != 0 {
+		test.Errorf("once every tree had run, %d things heard of them were still held, and no tree took the reads of "+
+			"%v: each tree is let go as it ends, or a run holds them all at once", heard.Kept, heard.Uncounted)
+	}
 	for _, kind := range []string{kindContent, kindUnderlying, kindMethods, kindMethod, kindLookup, kindMethodSet,
 		kindAlias, kindParameters, kindConstraint} {
 		if heard.Heard[kind] == 0 {

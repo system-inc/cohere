@@ -28,14 +28,23 @@ type hearing struct {
 	heard *listener
 	rules []rule.Rule
 
-	// gathered are every action's collectors, and every answer's, whole once every tree has run.
+	// gathered are every action's collectors, and every answer's, by the package whose reads they are, each package's
+	// whole once its tree has run.
 	lock     sync.Mutex
-	gathered []*collector
+	gathered map[*types.Package][]*collector
 	report   report
 }
 
+// macThreads is the most threads the child runs on a Mac. Its trees come and go, so its heap keeps taking new pages,
+// and there the more threads ask for pages at once, the longer each waits: on 14 cores the main test took 107 s and
+// 1,074 s of CPU, 835 of them the system's, and with 3 threads 71 s and 229. With 2 or 6 it took longer than that.
+const macThreads = 3
+
 // runChild hears what the request at requestPath asks and writes the report it names.
 func runChild(requestPath string) error {
+	if runtime.GOOS == "darwin" {
+		runtime.GOMAXPROCS(min(runtime.GOMAXPROCS(0), macThreads))
+	}
 	encoded, readError := os.ReadFile(requestPath)
 	if readError != nil {
 		return readError
@@ -44,7 +53,8 @@ func runChild(requestPath string) error {
 	if decodeError := json.Unmarshal(encoded, &asked); decodeError != nil {
 		return fmt.Errorf("reading the request at %s: %w", requestPath, decodeError)
 	}
-	run := &hearing{rules: rules.All(), report: report{Findings: map[string]int{}, Heard: map[string]int{}}}
+	run := &hearing{rules: rules.All(), gathered: map[*types.Package][]*collector{},
+		report: report{Findings: map[string]int{}, Heard: map[string]int{}}}
 	heard, isInstrumented := newListener(run.keep)
 	if !isInstrumented {
 		return errors.New("this child was built without the overlay, so it hears nothing")
@@ -63,7 +73,7 @@ func runChild(requestPath string) error {
 		}
 		run.hearTrees(asked.Trees)
 	}
-	run.count()
+	run.report.Kept, run.report.Uncounted = heard.kept(), run.uncounted()
 	run.report.Entered = maps.Clone(heard.entered)
 	written, encodeError := json.Marshal(run.report)
 	if encodeError != nil {
@@ -72,18 +82,41 @@ func runChild(requestPath string) error {
 	return os.WriteFile(asked.Report, written, 0o600)
 }
 
-// keep keeps gathered, to be counted once every tree has run (count).
+// keep keeps gathered, to be counted once its tree has run (hearTree).
 func (run *hearing) keep(gathered *collector) {
 	run.lock.Lock()
 	defer run.lock.Unlock()
-	run.gathered = append(run.gathered, gathered)
+	run.gathered[gathered.own] = append(run.gathered[gathered.own], gathered)
 }
 
-// count adds each read every collector recorded of another package than its own to the report, by kind. It counts what
-// was recorded and not what go/types told of, so a listener that knows no package's types, or takes every read for the
-// action's own, or records those alone, counts none.
-func (run *hearing) count() {
-	for _, gathered := range run.gathered {
+// taken are the collectors of own's reads, which are the caller's from here.
+func (run *hearing) taken(own *types.Package) []*collector {
+	run.lock.Lock()
+	defer run.lock.Unlock()
+	taken := run.gathered[own]
+	delete(run.gathered, own)
+	return taken
+}
+
+// uncounted are the packages whose reads were gathered and no tree took, each by its path and whoever read them.
+func (run *hearing) uncounted() []string {
+	left := []string{}
+	for own, gathered := range run.gathered {
+		for _, each := range gathered {
+			left = append(left, own.Path()+" by "+each.by)
+		}
+	}
+	slices.Sort(left)
+	return slices.Compact(left)
+}
+
+// count adds each read every one of actions recorded of another package than its own to the report, by kind. It counts
+// what was recorded and not what go/types told of, so a listener that knows no package's types, or takes every read for
+// the action's own, or records those alone, counts none.
+func (run *hearing) count(actions []*collector) {
+	run.lock.Lock()
+	defer run.lock.Unlock()
+	for _, gathered := range actions {
 		isForeign := func(of *types.TypeName) bool { return of.Pkg() != gathered.own }
 		for key := range gathered.reads {
 			of := run.heard.ownersOf(key.under)
@@ -147,16 +180,24 @@ func (run *hearing) hearTree(heardTree tree) error {
 	if len(loaded.Packages) == 0 {
 		return errors.New("it holds no package")
 	}
+	declaring := map[*types.Package]bool{}
 	for owner := range loaded.Reads {
 		if owner.Types != nil {
 			run.heard.learn(owner.Types)
+			declaring[owner.Types] = true
 		}
 	}
+	defer run.heard.forget(declaring)
 	result, runError := check.Run(loaded.Packages, run.rules, check.Options{Reads: loaded.Reads})
 	if runError != nil {
 		return runError
 	}
 	result.ReadWalks.Wait()
+	for own := range declaring {
+		actions := run.taken(own)
+		run.count(actions)
+		run.heard.release(actions...)
+	}
 	run.lock.Lock()
 	defer run.lock.Unlock()
 	for _, crash := range result.Crashes {

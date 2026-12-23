@@ -38,6 +38,11 @@ type report struct {
 	Heard   map[string]int
 	Entered map[string]int
 
+	// Kept is how much the listener still held once every tree had run (listener.kept), and Uncounted each package that
+	// had reads heard as its own and no tree took, with who made them.
+	Kept      int
+	Uncounted []string
+
 	// Failures are each tree that could not be loaded or run or holds no package, and each rule that didn't finish on
 	// a package that type-checks, and why.
 	Failures []string

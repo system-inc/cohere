@@ -3,6 +3,7 @@ package recorded_reads
 import (
 	"go/types"
 	"runtime"
+	"slices"
 	"sync"
 	"unsafe"
 )
@@ -47,7 +48,8 @@ func (into *collector) add(key readKey) {
 	if _, known := into.reads[key]; known {
 		return
 	}
-	frames := make([]uintptr, stackDepth)
-	// The frames of runtime.Callers, add and record are no reader's.
-	into.reads[key] = frames[:runtime.Callers(3, frames)]
+	var frames [stackDepth]uintptr
+	// The frames of runtime.Callers, add and record are no reader's. What is kept is as long as the stack is, since a
+	// tree's packages make many reads.
+	into.reads[key] = slices.Clone(frames[:runtime.Callers(3, frames[:])])
 }
