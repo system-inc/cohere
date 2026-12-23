@@ -8,9 +8,10 @@ package intermediate_representation
 
 import "go/ast"
 
-// isBlankIdent returns true iff `expression` is an Ident with name "_".
+// isBlankIdent returns true iff `expression` is an Ident with name "_", in parentheses or not: `for key, (_) = range m`
+// is Go, and go/types records no type for the parentheses either.
 // They have no associated types.Object, and thus no type.
 func isBlankIdent(expression ast.Expr) bool {
-	id, ok := expression.(*ast.Ident)
+	id, ok := ast.Unparen(expression).(*ast.Ident)
 	return ok && id.Name == "_"
 }
