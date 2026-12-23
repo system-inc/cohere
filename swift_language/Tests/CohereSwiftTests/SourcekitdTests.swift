@@ -112,13 +112,14 @@ struct SourcekitdTests {
             defer { ended.signal() }
             return try session.diagnostics(file: file, arguments: arguments)
         }
-        let answeredInTime = ended.wait(timeout: .now() + .seconds(30)) == .success
+        /* Two minutes, since other tests' questions may be in line first: a bound for a session that is stuck, not slow. */
+        let answeredInTime = ended.wait(timeout: .now() + .seconds(120)) == .success
         let allBlocked = threads.allBlocked
         /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
         threads.release()
         #expect(allBlocked, "a shared thread was free before the answer came, so this showed nothing")
         /* Required, since reading the answer waits for it with no limit. */
-        try #require(answeredInTime, "sourcekitd gave no answer in 30s with every shared thread blocked")
+        try #require(answeredInTime, "sourcekitd gave no answer in 120s with every shared thread blocked")
         #expect(try answer.value().isEmpty)
     }
 
