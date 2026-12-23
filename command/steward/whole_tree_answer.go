@@ -29,10 +29,10 @@ var wholeTreeOutcomeWords = []string{wholeTreeSkipped, wholeTreePassed, wholeTre
 // base built, so the reader reads every writer a base may hold: a line after a red that is none of those is the red's
 // own, its failures as failureReport says them, whose last output line may end with no newline and run into the line
 // after it; and one after an unkept with a why is the rest of that why, an error's text an older writer said over
-// several lines, unless it opens as a line of the answer's own does (opensAsAnswer), since that is a line gone wrong and
-// no error's text. Any other such line is unread, one after a skip among them, whose why is always one line, and so is a
-// last line with no newline after it outside a red's failures, as a stream cut short leaves. A line a red holds can
-// never hide a red, since it is red already.
+// several lines, unless it opens as a line of the answer's own does (opensAsAnswer), since that is a line gone wrong
+// and no error's text. Any other such line is unread, one after a skip among them, whose why is always one line, and
+// so is a last line with no newline after it outside a red's failures, as a stream cut short leaves. A line a red
+// holds can never hide a red, since it is red already.
 func readWholeTreeAnswer(output string) wholeTreeAnswer {
 	answer := wholeTreeAnswer{}
 	// The outcome the lines after it belong to, -1 before the first and after a note.
@@ -72,8 +72,8 @@ func readWholeTreeAnswer(output string) wholeTreeAnswer {
 	return answer
 }
 
-// opensAsAnswer is whether text opens as a line of the answer's own does, whatever follows: with an outcome's word, with
-// `binaries`, or with the marker the runner's client says a refusal by (wholeTreeAskRefusedMarker).
+// opensAsAnswer is whether text opens as a line of the answer's own does, whatever follows: with an outcome's word,
+// with `binaries`, or with the marker the runner's client says a refusal by (wholeTreeAskRefusedMarker).
 func opensAsAnswer(text string) bool {
 	word, _, _ := strings.Cut(text, " ")
 	return word == "binaries" || slices.Contains(wholeTreeOutcomeWords, word) ||
