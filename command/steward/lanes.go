@@ -314,8 +314,7 @@ func (lanes *lanes) slotEnded(number int) {
 		token.waiting, plural(token.waiting, "run waits", "runs wait"), lanes.run.what, token.held.number)
 }
 
-// freeTokens is how many of the pool's tokens are free. One another run is testing at that moment reads as held, which
-// only leaves it for the next look.
+// freeTokens is how many of the pool's tokens are free, whoever else is looking at them (heldBy).
 func freeTokens(directory string, tokens int) int {
 	free := 0
 	for token := 1; token <= tokens; token++ {

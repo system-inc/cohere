@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,8 +85,18 @@ func (run *waitingRun) said(test *testing.T) string {
 	return string(readMaybeMissing(test, run.output))
 }
 
-// end waits for the run to end and returns how it ended.
+// end waits for the run to end and returns how it ended, or that it hadn't within waiterBound.
 func (run *waitingRun) end() error {
-	<-run.ended
-	return run.waitError
+	return run.endWithin(waiterBound)
+}
+
+// endWithin waits for the run to end and returns how it ended, or that it hadn't within bound, so a run that waits
+// forever fails its test in the test's own words rather than holding the whole package to go test's timeout.
+func (run *waitingRun) endWithin(bound time.Duration) error {
+	select {
+	case <-run.ended:
+		return run.waitError
+	case <-time.After(bound):
+		return fmt.Errorf("not at all: it still waited after %s", bound)
+	}
 }

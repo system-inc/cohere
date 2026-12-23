@@ -98,16 +98,51 @@ func newLineCase(test *testing.T, waiting int) *lineCase {
 	return line
 }
 
+// lineBound is how long a run of a lineCase may take to have its turn, once a token is free. The longest any waits is
+// a few linePatience, so a run still waiting then is stuck, and the test says what every run was waiting on.
+const lineBound = time.Minute
+
 // ran waits for the runs numbered to end and returns the order every run so far started in.
 func (line *lineCase) ran(test *testing.T, numbers ...int) []string {
 	test.Helper()
 	for _, number := range numbers {
-		run := line.runs[number-1]
-		if endError := run.end(); endError != nil {
-			test.Fatalf("run %d ended %v:\n%s", number, endError, run.said(test))
+		if endError := line.runs[number-1].endWithin(lineBound); endError != nil {
+			said := ""
+			for index, run := range line.runs {
+				said += fmt.Sprintf("\nrun %d, pid %d:\n%s", index+1, run.process.Pid, run.said(test))
+			}
+			test.Fatalf("run %d ended %v. The pool holds %d free tokens, and its line is %q.%s", number, endError,
+				freeTokens(line.slots, 4), waiters(line.slots), said)
 		}
 	}
 	return strings.Fields(string(readMaybeMissing(test, line.order)))
+}
+
+// A token two runs look at together is free to both, and one a run holds is held to each. Were a look an exclusive
+// lock, the second to look would take the first for a holder.
+func TestALookAtATokenIsNeverTakenForAHolder(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	held, takeSlotError := takeSlot(directory, 1, "a run that holds it")
+	if takeSlotError != nil || held == nil {
+		test.Fatalf("taking the token: %v", takeSlotError)
+	}
+	if holder := heldBy(directory, 1); !strings.Contains(holder, "a run that holds it") {
+		test.Errorf("a token held reads as held by %q", holder)
+	}
+	held.release()
+	looking, openError := os.OpenFile(lockPath(directory, 1), os.O_RDWR, 0)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	// Ignored: opened only to look at its lock, and never written.
+	defer looking.Close()
+	if free, lookError := tryShareLockFile(looking); lookError != nil || !free {
+		test.Fatalf("a look at a free token finds it free %t (%v)", free, lookError)
+	}
+	if free := freeTokens(directory, 1); free != 1 {
+		test.Errorf("while another run looks at the one free token, %d read as free", free)
+	}
 }
 
 // With one token of four freed and six runs waiting, the front of the line has it every time it comes free. Let at it

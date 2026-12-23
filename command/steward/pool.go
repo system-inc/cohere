@@ -767,7 +767,10 @@ func status() int {
 }
 
 // heldBy says who holds a token, or nothing when it is free: its lock is what says so, not its holder file,
-// which a run killed outright leaves behind.
+// which a run killed outright leaves behind. It looks with a shared lock, so any number of runs look at once and none
+// takes another's look for a holder: a waiter that counted a free token as held, because the waiter beside it was
+// looking too, would start its patience with the front of the line again (lineTurn), and with several looking often
+// it might never run out (#d2qqhsh).
 func heldBy(directory string, token int) string {
 	lock, openError := os.OpenFile(lockPath(directory, token), os.O_RDWR, 0)
 	if openError != nil {
@@ -777,7 +780,7 @@ func heldBy(directory string, token int) string {
 	defer lock.Close()
 	// Ignored: a lock that can't be tested reads as held, the side on which no borrower takes it and status
 	// never calls it free.
-	if taken, _ := tryLockFile(lock); taken {
+	if free, _ := tryShareLockFile(lock); free {
 		unlockFile(lock)
 		return ""
 	}
