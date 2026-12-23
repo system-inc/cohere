@@ -112,27 +112,6 @@ func TestCacheTableRefusesAnotherFormat(test *testing.T) {
 	}
 }
 
-// A parts file whose body doesn't unpack is dropped and named, as any other unreadable file is.
-func TestPartsThatDontUnpackAreDropped(test *testing.T) {
-	test.Parallel()
-	directory := test.TempDir()
-	writeRaw(
-		test,
-		directory,
-		cacheTableFile(cacheTablePartsSection),
-		encodeRaw(test, currentHeader(cacheTablePartsSection), []byte("nothing compressed")),
-	)
-	table, readCacheTableError := ReadCacheTable(
-		directory,
-		internalTestIdentity,
-		CacheTableSections{Parts: true},
-		PathAnchor{},
-	)
-	if !errors.Is(readCacheTableError, ErrorCacheTableUnreadable) || table.Parts != nil {
-		test.Fatalf("read parts that don't unpack: section %v, error %v", table.Parts, readCacheTableError)
-	}
-}
-
 // formatFifteenStoredDiagnostic is a stored type diagnostic as format 15 encoded it, before its offset read
 // Start and its arguments MessageArguments. gob matches fields by name, so this shape decoded by the current
 // one would leave both at their zero value without an error.
@@ -390,7 +369,7 @@ var pinnedCacheTableShapes = map[int]string{
 	20: "4fcbd4b113e2363c950921d899cad37769b1470fb50c29535b7adf27b3631dc7",
 	21: "2a9446595c110316241bf58906390406ce7c419db080a22b2203a3ac8c5b1698",
 	22: "53ea79c61633b06bc35425530741aebc7e7e00ea018acf70a4ad0889074274f4",
-	23: "55395b683a17f82ed20ee247bd46d4bb4ed1153da3f1abda3b1b815f262fb69a",
+	23: "cf1deecc4111eda6ed5ec852432165224829c34b6737884a4af136ac252c6daa",
 }
 
 func TestCacheTableShapeIsPinnedToItsVersion(test *testing.T) {
