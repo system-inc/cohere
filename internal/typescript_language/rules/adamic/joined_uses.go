@@ -12,15 +12,13 @@ type joinedUses struct {
 	byName numberGroups
 }
 
-// joinedUses is the uses joined.
-func (join *copyJoin) joinedUses() *joinedUses {
-	places := make([]numberPair, len(join.uses))
-	for place, use := range join.uses {
+// newJoinedUses is uses, numbered by numbers.
+func newJoinedUses(numbers *copyNumbers, uses []numberedUse) *joinedUses {
+	places := make([]numberPair, len(uses))
+	for place, use := range uses {
 		places[place] = numberPair{group: use.of, member: uint32(place)}
 	}
-	return &joinedUses{
-		numbers: join.numbers, uses: join.uses, byName: groupNumbers(places, len(join.numbers.names)),
-	}
+	return &joinedUses{numbers: numbers, uses: uses, byName: groupNumbers(places, len(numbers.names))}
 }
 
 // usesOf is copyUses.usesOf over the whole program's uses.
