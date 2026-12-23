@@ -55,18 +55,38 @@ func (crashes *fixCrashes) sorted() []runCrash {
 	})
 }
 
-// nameFixCrashes names each crash of the fix phase that lint didn't, and counts it as lint counts its own, so it fails
-// the run. Lint asks the rules about the files as they stand, and on a run that writes nothing those are never the text
-// a rule crashed on, so without this such a crash would be said nowhere. Every end of a run comes through here, one
-// whose lint was never reached included.
+// nameFixCrashes names each crash of the fix phase that lint didn't, once, and counts it as lint counts its own, so it
+// fails the run. Every end of a run comes through here.
+//
+// A crash on a file as the fix phase found it is lint's to name wherever lint ran, since lint asked every rule about
+// the file as it stands. A run that only fixes has no lint, and one a type error stopped never reached it (#51yf0eg).
+// A crash on what the fixes made of a file is named here on every run: one that writes nothing never has lint ask about
+// that text.
 //
 // Mutates: invocation the crashes join its summary's gaps
 // Mutates: report it says the run fell short when nothing else had
 func nameFixCrashes(invocation *cohereInvocation, report *pipelineReport, out *bufio.Writer) {
 	gaps := &invocation.summary.Gaps
-	unnamed := slices.DeleteFunc(slices.Clone(invocation.fixCrashes), func(crash runCrash) bool {
-		return slices.ContainsFunc(gaps.Crashes, crash.isSameRuleAndFile)
+	hasLinted := slices.ContainsFunc(report.records, func(phase phaseRecord) bool {
+		return phase.Name == phaseLint && (phase.Outcome == outcomeRan || phase.Outcome == outcomeReused)
 	})
+	var unnamed []runCrash
+	files, verdicts, fixes := 0, 0, 0
+	for _, crash := range invocation.fixCrashes {
+		if hasLinted && !crash.Fixing || slices.ContainsFunc(gaps.Crashes, crash.isSameRuleAndFile) ||
+			slices.ContainsFunc(unnamed, crash.isSameRuleAndFile) {
+			continue
+		}
+		unnamed = append(unnamed, crash)
+		switch {
+		case crash.Rule == "":
+			files++
+		case crash.Fixing:
+			fixes++
+		default:
+			verdicts++
+		}
+	}
 	invocation.fixCrashes = nil
 	if len(unnamed) == 0 {
 		return
@@ -80,14 +100,29 @@ func nameFixCrashes(invocation *cohereInvocation, report *pipelineReport, out *b
 			writeCrashedNote(out, crash)
 		}
 	}
-	if gaps.Unread == "" {
-		gaps.Unread = counted(len(unnamed), "rule crash while fixing", "rule crashes while fixing")
-	} else if gaps.RuleCrashes > 0 {
-		gaps.Unread = counted(gaps.RuleCrashes+len(unnamed), "rule crash", "rule crashes")
+	switch crashed := gaps.RuleCrashes + verdicts + fixes; {
+	case verdicts+fixes == 0 || gaps.Unread != "" && gaps.RuleCrashes == 0:
+		// No rule crashed, or the run already says what else it couldn't check.
+	case crashed == fixes:
+		gaps.Unread = counted(fixes, "rule crash while fixing", "rule crashes while fixing")
+	case crashed == verdicts:
+		gaps.Unread = missingVerdicts(verdicts)
+	default:
+		gaps.Unread = counted(crashed, "rule crash", "rule crashes")
 	}
-	gaps.RuleCrashes += len(unnamed)
+	gaps.CrashedFiles += files
+	gaps.RuleCrashes += verdicts + fixes
 	gaps.Crashes = slices.Concat(gaps.Crashes, unnamed)
-	if report.incompleteBeyondPhases == "" {
+	switch {
+	case report.incompleteBeyondPhases != "":
+	case files > 0:
+		report.incompleteBeyondPhases = namedGapsSentence
+	default:
 		report.incompleteBeyondPhases = namedRuleGapsSentence
 	}
+}
+
+// missingVerdicts is what the footer says of count rules that each crashed on a file.
+func missingVerdicts(count int) string {
+	return counted(count, "rule crash left a file's verdict missing", "rule crashes left files' verdicts missing")
 }
