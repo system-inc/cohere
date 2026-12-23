@@ -105,4 +105,23 @@ var structureShapesClaimRows = []shapesClaimRow{
 			"source/emails/Types.ts": "export type WelcomeEmailType = { readonly name: string };\n",
 		},
 	},
+	// An icon has no words, and a component is one while its properties are an svg's, which its own file says.
+	{
+		rule: "structure/react-element-require-accessible-name",
+		files: map[string]string{
+			"tsconfig.json": fingerprintRowConfiguration,
+			"types.d.ts": "declare namespace JSX {\n\tinterface Element { readonly kind: 'Element' }\n" +
+				"\tinterface IntrinsicElements { [name: string]: any }\n}\n// React's own types.\n" +
+				"declare module 'react' {\n\texport interface SVGAttributes { viewBox?: string }\n}\n",
+			"source/CloseIcon.tsx": "import type { SVGAttributes } from 'react';\n// A cross.\n" +
+				"export function CloseIcon(properties: SVGAttributes) {\n\treturn <svg {...properties} />;\n}\n",
+			"source/CloseButton.tsx": "import { CloseIcon } from './CloseIcon';\n" +
+				"export const closeButton = <button><CloseIcon /></button>;\n",
+		},
+		judged: "source/CloseButton.tsx",
+		edited: map[string]string{
+			"source/CloseIcon.tsx": "export function CloseIcon(properties: { size?: number }) {\n" +
+				"\treturn <b>{properties.size}</b>;\n}\n",
+		},
+	},
 }

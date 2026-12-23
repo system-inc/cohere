@@ -47,9 +47,11 @@ func traitsOf[Options any](subject Rule[Options]) Traits {
 		NeedsTypeChecker:        subject.NeedsTypeChecker,
 		ProgramReads:            subject.ProgramReads,
 		TypeReach:               subject.TypeReach,
+		TypeReachReason:         subject.TypeReachReason,
 		ResolvesReactValueTypes: subject.ResolvesReactValueTypes,
 		Guards:                  subject.Guards,
 		HasProgramFingerprint:   subject.ProgramFingerprint != nil,
+		KeepsParts:              subject.AnswerKept != nil,
 	}
 }
 

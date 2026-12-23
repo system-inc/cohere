@@ -14,6 +14,67 @@ const pageTsconfig = `{
 
 // adamicShapesClaimRows are the adamic plugin's rows.
 var adamicShapesClaimRows = []shapesClaimRow{
+	// A value is an instance of a class by what its own class extends, wherever that is declared.
+	{
+		rule: "adamic/nominal-class",
+		files: map[string]string{
+			"Shelter.ts": "export const shop = 'corner';\n// Where animals stay.\n" +
+				"export class Shelter {\n\tadmit(name: string): string {\n\t\treturn name;\n\t}\n}\n",
+			"Kennel.ts": "import { Shelter } from './Shelter';\n// A shelter for dogs.\n" +
+				"export class Kennel extends Shelter {}\n",
+			"Caller.ts": "import { Kennel } from './Kennel';\nimport { Shelter } from './Shelter';\n" +
+				"export const shelter: Shelter = new Kennel();\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Kennel.ts": "export class Kennel {\n\tadmit(name: string): string {\n\t\treturn name;\n\t}\n}\n",
+		},
+	},
+	// A function typed to return nothing is read for whether its body does, in the file that declares it.
+	{
+		rule: "adamic/no-void-widening",
+		files: map[string]string{
+			"Frame.ts": "const hidden: () => void = () => 'x';\n// Runs on each frame.\n" +
+				"export function onFrame(): void {\n\tvoid hidden;\n}\n",
+			"Caller.ts": "import { onFrame } from './Frame';\n" +
+				"function listen(handler: () => number | void): void {\n\tvoid handler;\n}\nlisten(onFrame);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Frame.ts": "const hidden: () => void = () => 'x';\n" +
+				"export function onFrame(): void {\n\treturn hidden();\n}\n",
+		},
+	},
+	// A const is exact by its initializer, read in the file that declares it.
+	{
+		rule: "adamic/no-optional-widening",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// The first order.\nexport const First = { total: 2 };\n",
+			"Caller.ts": "import { First } from './Order';\n" +
+				"export const wide: { readonly total: number; readonly note?: string } = First;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nconst source: { total: number } = { total: 2 };\n" +
+				"export const First = { ...source };\n",
+		},
+	},
+	// A copy of a call's result loses nothing when the function returns a literal, which is read in its body.
+	{
+		rule: "adamic/no-prototype-member-copy",
+		files: map[string]string{
+			"Built.ts": "export const shop = 'corner';\n// What a clock shows.\n" +
+				"export interface Clock {\n\tnext(): number;\n}\n" +
+				"export function built(clock: Clock): Clock {\n\treturn { next: () => clock.next() };\n}\n",
+			"Caller.ts": "import { built, type Clock } from './Built';\ndeclare const clock: Clock;\n" +
+				"export const copied = { ...built(clock) };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Built.ts": "export const shop = 'corner';\nexport interface Clock {\n\tnext(): number;\n}\n" +
+				"export function built(clock: Clock): Clock {\n\treturn clock;\n}\n",
+		},
+	},
 	// A slot is an indexed access by the type its alias stands for, which the file that declares it gives.
 	{
 		rule: "adamic/no-indexed-access-write",

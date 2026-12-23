@@ -395,6 +395,13 @@ func CheckerIsArrayOrTupleType(*checker.Checker, *checker.Type) bool
 //go:linkname CheckerGetDeclaredTypeOfSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getDeclaredTypeOfSymbol
 func CheckerGetDeclaredTypeOfSymbol(*checker.Checker, *ast.Symbol) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getPermissiveInstantiation, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: t.
+//
+//go:linkname CheckerGetPermissiveInstantiation github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getPermissiveInstantiation
+func CheckerGetPermissiveInstantiation(*checker.Checker, *checker.Type) *checker.Type
+
 // Unsafe: binds upstream's unexported method Checker.newSignature, which extra-shim.json lists under ExtraMethods. The
 // signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
 // declaration with no body reads none. Upstream names them, after the receiver: flags, declaration, typeParameters,

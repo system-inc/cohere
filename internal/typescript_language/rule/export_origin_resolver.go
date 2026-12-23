@@ -23,21 +23,32 @@ import (
 //     the rule, names it, and does not cache the file, so a later edit that widened these reads is loud on its first
 //     run instead of a stale verdict forever.
 func ExportNameIn(typeChecker *checker.Checker, expression *ast.Node, module string) string {
+	_, name := ExportMatching(typeChecker, expression, func(origin string, _ string) bool { return origin == module })
+	return name
+}
+
+// ExportMatching is the first module and export that matches along the chain ExportNameIn follows, both empty when none
+// does, so a caller with several modules to ask about walks the chain once rather than once for each.
+func ExportMatching(
+	typeChecker *checker.Checker,
+	expression *ast.Node,
+	matches func(module string, name string) bool,
+) (module string, name string) {
 	if typeChecker == nil || expression == nil {
-		return ""
+		return "", ""
 	}
 	resolver := exportOriginResolver{
 		checker: typeChecker,
 		home:    ast.GetSourceFileOfNode(expression),
-		module:  module,
+		matches: matches,
 		symbols: map[*ast.Symbol]bool{},
 		exports: map[moduleExport]bool{},
 	}
 	origin := resolver.expression(expression)
-	if origin.module != nil && origin.module.Text() == module {
-		return origin.name
+	if origin.module != nil && matches(origin.module.Text(), origin.name) {
+		return origin.module.Text(), origin.name
 	}
-	return ""
+	return "", ""
 }
 
 type moduleExport struct {
@@ -49,7 +60,7 @@ type exportOriginResolver struct {
 	checker *checker.Checker
 	// home is the file the expression is in, which a rule's findings key on whole.
 	home    *ast.SourceFile
-	module  string
+	matches func(module string, name string) bool
 	symbols map[*ast.Symbol]bool
 	exports map[moduleExport]bool
 }
@@ -184,14 +195,10 @@ func (resolver *exportOriginResolver) moduleSymbol(module *ast.Node) *ast.Symbol
 }
 
 func (resolver *exportOriginResolver) exportedSymbol(module *ast.Symbol, name string) *ast.Symbol {
-	if module != nil {
-		for _, symbol := range resolver.checker.GetExportsOfModule(module) {
-			if symbol.Name() == name {
-				return symbol
-			}
-		}
+	if module == nil {
+		return nil
 	}
-	return nil
+	return resolver.checker.TryGetMemberInModuleExports(name, module)
 }
 
 func (resolver *exportOriginResolver) resolvedSymbol(symbol *ast.Symbol) *ast.Symbol {
@@ -206,7 +213,7 @@ func (resolver *exportOriginResolver) export(module *ast.Node, name string) modu
 	if resolver.exports[key] {
 		return moduleExport{}
 	}
-	if module.Text() == resolver.module {
+	if resolver.matches(module.Text(), name) {
 		return key
 	}
 	resolver.exports[key] = true

@@ -433,17 +433,7 @@ var Dependencies = rule.Rule[DependenciesOptions]{
 			// this runs on.
 			root = ruleContext.Program.GetCurrentDirectory()
 		}
-		// The resolver returns a package's file by its real path and a project file by the path it was
-		// reached through, so under a root that is itself reached through a link the two disagree:
-		// measured in the test harness, `./b` resolved under /tmp and a package under /private/tmp.
-		// Measuring only against the root as written would put every package outside the project,
-		// where it is skipped for the wrong reason and the external check is never asked.
-		roots := []string{root}
-		if realRoot, resolveSymlinksError := filepath.EvalSymlinks(
-			root,
-		); resolveSymlinksError == nil && realRoot != root {
-			roots = append(roots, realRoot)
-		}
+		roots := rootSpellings(root)
 		relative := func(fileName string) (string, bool) {
 			for _, candidate := range roots {
 				path, relativePathError := filepath.Rel(candidate, fileName)

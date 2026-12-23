@@ -1,15 +1,16 @@
 package edit
 
 import (
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
@@ -27,40 +28,57 @@ import (
 // The rules come bound, so one call can hand rules of different options types.
 func proposeFromRules(rules ...rule.Bound) Propose {
 	return func(fileName string, text string) ([]Proposal, error) {
-		rooted := fileName
-		if !tspath.IsRootedDiskPath(rooted) {
-			rooted = "/" + strings.TrimPrefix(rooted, "/")
-		}
-		rooted = tspath.NormalizePath(rooted)
-
-		scriptKind := core.ScriptKindTS
-		if strings.HasSuffix(rooted, ".tsx") {
-			scriptKind = core.ScriptKindTSX
-		}
-
-		sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
-			FileName: tspath.RootedFilePath(rooted), PathKey: tspath.PathKey(rooted),
-		}, text, scriptKind)
-		if sourceFile == nil {
-			return nil, nil
-		}
-
-		var diagnostics []rule.Diagnostic
-		for _, subject := range rules {
-			currentRule := subject
-			context := rule.Context{
-				SourceFile: sourceFile,
-				Report: func(diagnostic rule.Diagnostic) {
-					diagnostic.RuleName = currentRule.Name
-					diagnostics = append(diagnostics, diagnostic)
-				},
-			}
-			listeners := currentRule.Run(context)
-			walkForRules(sourceFile.AsNode(), listeners)
-		}
-
-		return ProposalsFrom(diagnostics), nil
+		diagnostics, diagnosticsError := diagnosticsFromRules(fileName, text, rules...)
+		return ProposalsFrom(diagnostics), diagnosticsError
 	}
+}
+
+// diagnosticsFromRules is what rules report on one file, each handed a real program that holds it, as a run hands
+// them one: a rule that asks its program where an import leads offers no fix without it.
+//
+// The program is built from memory, at the file's own path, anew for the text each pass leaves. It has no library and
+// no types, which no rule driven here needs, so a build is cheap. rule_testing builds the same for a rule's own tests,
+// and imports this package.
+func diagnosticsFromRules(fileName string, text string, rules ...rule.Bound) ([]rule.Diagnostic, error) {
+	rooted := fileName
+	if !tspath.IsRootedDiskPath(rooted) {
+		rooted = "/repository/" + rooted
+	}
+	rooted = tspath.NormalizePath(rooted)
+	directory, base := path.Split(rooted)
+	configurationFileName := path.Join(directory, "tsconfig.json")
+
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: configurationFileName,
+		CurrentDirectory:      path.Clean(directory),
+		SingleThreaded:        true,
+		Overlay: map[string]string{
+			configurationFileName: `{ "compilerOptions": { "noLib": true, "types": [], "module": "esnext", ` +
+				`"moduleResolution": "bundler", "jsx": "preserve", "noEmit": true }, "files": ["` + base + `"] }`,
+			rooted: text,
+		},
+	})
+	if buildError != nil {
+		return nil, buildError
+	}
+	sourceFile := graph.Program.GetSourceFile(tspath.RootedFilePath(rooted))
+	if sourceFile == nil {
+		return nil, fmt.Errorf("the program built for %s doesn't hold it", rooted)
+	}
+
+	var diagnostics []rule.Diagnostic
+	for _, subject := range rules {
+		listeners := subject.Run(rule.Context{
+			SourceFile: sourceFile,
+			Program:    rule.ViewProgram(graph.Program, sourceFile, subject.Traits),
+			Report: func(diagnostic rule.Diagnostic) {
+				diagnostic.RuleName = subject.Name
+				diagnostics = append(diagnostics, diagnostic)
+			},
+		})
+		walkForRules(sourceFile.AsNode(), listeners)
+	}
+	return diagnostics, nil
 }
 
 // unconfigured is subject bound to the zero Given, as a bare severity runs it and as nil options used to.
@@ -238,6 +256,15 @@ func TestAFindingWithNoFixChangesNothing(test *testing.T) {
 
 	if writeError := os.WriteFile(fileName, []byte(source), 0o644); writeError != nil {
 		test.Fatal(writeError)
+	}
+
+	// A rule that reported nothing would leave the file alone as well, and prove nothing of a finding.
+	reported, reportedError := diagnosticsFromRules(fileName, source, unconfigured(nexus.ImportRequireNodeNamespace))
+	if reportedError != nil {
+		test.Fatal(reportedError)
+	}
+	if len(reported) != 1 || len(reported[0].Fixes) != 0 {
+		test.Fatalf("the rule reports %+v, want one finding with no fix", reported)
 	}
 
 	result, fixFileError := FixFile(

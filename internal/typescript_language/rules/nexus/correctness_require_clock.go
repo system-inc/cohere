@@ -220,6 +220,7 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: clockCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

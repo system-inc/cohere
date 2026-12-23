@@ -537,6 +537,86 @@ export function usePanel(value: PanelContextValueInterface): boolean { return va
 	})
 }
 
+// A member or a literal's key that opens with a verb of command, and says what it acts on, says what to do, so it may
+// be plain beside the content its type holds.
+func TestConsistencyRequireBooleanNameLeavesACommandAndWhatItActsOn(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{
+		"allowOverflow", "avoidCollisions", "disableSelection", "distributeLeftoverSpace", "enableSorting",
+		"fillTrailingColumn", "hideHeader", "keepExpanded", "showSettingsDialog",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectBooleanNameReports(test, "subject.ts",
+				"export interface ColumnInterface { readonly title: string; readonly "+name+"?: boolean }", []string{})
+		})
+	}
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a class's members, private and in its constructor",
+			source: `export class Column {
+    enableSorting = true;
+    #hideHeader = false;
+    constructor(private readonly fillTrailingColumn: boolean) {}
+    get showFooter(): boolean { return this.#hideHeader && this.fillTrailingColumn; }
+}`,
+			want: []string{},
+		},
+		{
+			name:   "a key of an untyped literal, quoted or not",
+			source: `export const column = { title: 'Name', enableSorting: true, 'hideHeader': false };`,
+			want:   []string{},
+		},
+		{
+			name:   "a participle after show says what to show",
+			source: `export interface ListInterface { title: string; showArchived: boolean; showSelected: boolean }`,
+			want:   []string{},
+		},
+		{
+			// A fill that is pending is a state. The rule doesn't read what follows the verb, so it misses this one.
+			name:   "a noun that is one of the verbs, which is missed",
+			source: `export interface PrescriptionInterface { name: string; fillPending: boolean }`,
+			want:   []string{},
+		},
+	})
+}
+
+// A name that only looks like a command is state, and is asked for a question: another form of the verb, the verb by
+// itself, a verb that names a state or a noun as well, and any name that says should, did or was.
+func TestConsistencyRequireBooleanNameReportsWhatIsNoCommand(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{
+		"showsWritten", "enabled", "enabledSorting", "allowed", "hidden", "show", "enable", "hide",
+		"open", "openPanel", "close", "closePanel", "clear", "clearFilters", "clean", "cleanOutput",
+		"empty", "emptyRows", "complete", "completeRows", "resetPending", "skipRequested",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectBooleanNameReports(test, "subject.ts",
+				"export interface ColumnInterface { readonly title: string; readonly "+name+"?: boolean }",
+				[]string{"stateQuestion " + name})
+		})
+	}
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "a word no boolean says, after the verb",
+			source: `export interface ColumnInterface { showShouldWrap: boolean; hideDidLoad: boolean;
+    keepWasSet: boolean }`,
+			want: []string{"refusedWord showShouldWrap", "refusedWord hideDidLoad", "refusedWord keepWasSet"},
+		},
+		{
+			name:     "a component's property that reports its changes",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    showPreview: boolean;
+    onShowPreviewChange(isShown: boolean): void;
+}
+export function Panel(properties: PanelProperties) { return <div>{String(properties.showPreview)}</div>; }`,
+			want: []string{"changeHandler showPreview"},
+		},
+	})
+}
+
 // A lone parameter may be plain or a question.
 func TestConsistencyRequireBooleanNameLeavesLoneParameters(test *testing.T) {
 	test.Parallel()

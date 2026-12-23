@@ -109,6 +109,7 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 
 	// Not for types: the binder's scopes, which come with the checked program, say which imports are used as values.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	// Where this file's imports resolve, and whether the program's `paths` reach Base's worker runtime, a compiler
 	// option and a file the program holds.

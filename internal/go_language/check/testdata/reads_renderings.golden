@@ -21,12 +21,12 @@ use Declared example.com/verdict/platform.Closer e36170dd91ea802bc609419c3eda39e
 candidate example.com/verdict/platform.Closer.Close 6225ead47d649ac44245e74b6d9a21dbf089080d018396818ef2ad0f269aa508
 	func() error
 	Close func() error
-measured example.com/verdict/platform.Handle 86d8a81022ff75cc1f799c24fa623a881bf3b2801451b70bc75a22549f3d9aa8
+measured example.com/verdict/platform.Handle df8b4a943c70fbb11a6b698ccf11f22bf0262e1a34e89c6e0a671b3b3b845d3e
 	type name of example.com/verdict/platform Handle
 	named example.com/verdict/platform.Handle
 	type Handle struct{current *example.com/verdict/platform.state} where field current of example.com/verdict/platform
 	methods of Handle in order 
-	observed field 1.0 current *example.com/verdict/platform.state: size 8 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 matches "", 28 fails "", 16 fails "", 1 fails "", 252 fails "", 26 fails "", 4 fails "", stringer false; binary false false; float false; basic false
+	observed field 1.0 current *example.com/verdict/platform.state: size 8 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 matches "", 28 fails "", 16 fails "", 1 fails "", 252 fails "", 26 fails "", 4 fails "", stringer false; binary false false; kind pointer; float false; basic false
 whole example.com/verdict/platform.Handle a75daf058d06f39d1b96782fc76a5b4b29ef78595d0225df0a1a7ad98c4660a2
 	type name of example.com/verdict/platform Handle
 	named example.com/verdict/platform.Handle
@@ -48,12 +48,12 @@ measured and whole example.com/verdict/platform.Name 3fa8c8a5099dae4733aed068d94
 	const of example.com/verdict/platform Name untyped string = string "darwin"
 use Member example.com/verdict/platform.Name 17b1649d8b48abf0c9e4068060a6da38975a9bc6d12d1c0b9998cd0bf0aaeaff
 	const of example.com/verdict/platform Name untyped string = string "darwin"
-measured example.com/verdict/platform.NewStable 8ccc7b65869398cc0cd0f5ba9946595b6bb88d37e9149359ba6a0a8fc039a2ef
+measured example.com/verdict/platform.NewStable cb9fff55addcd8ec12141c73c9247dc81013fbbe5632e5a29b559ca3a34ef628
 	func of example.com/verdict/platform NewStable receiver none func() example.com/verdict/platform.Stable
 	named example.com/verdict/platform.Stable
 	type Stable struct{count int; Label string} where field count of example.com/verdict/platform
 	methods of Stable in order 
-	observed field 1.0 count int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; float false; basic true
+	observed field 1.0 count int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; kind basic int; float false; basic true
 whole example.com/verdict/platform.NewStable 72a620e0d99997579b1a0f95835bb5b2af536c81722891d41e4594a12a11d587
 	func of example.com/verdict/platform NewStable receiver none func() example.com/verdict/platform.Stable
 	named example.com/verdict/platform.Stable
@@ -79,12 +79,12 @@ use Declared example.com/verdict/platform.Shared fe448721bfda85dcbefb4f613bfc943
 	methods of Shared in order Size
 candidate example.com/verdict/platform.Shared.Size 9e04ca65d6ac6294263bc30d8521c0738d2b9a360fbd1b21a87abc6cd63d8e59
 	func() int
-measured example.com/verdict/platform.Stable a0a49da98f692b45e77823c2e3892cda2963a83b567b20b45c8d8c58d5e11929
+measured example.com/verdict/platform.Stable 1e11089835bcbacfcb4a695d1d491c37261bf19afd650a8fa9426e0366553c5e
 	type name of example.com/verdict/platform Stable
 	named example.com/verdict/platform.Stable
 	type Stable struct{count int; Label string} where field count of example.com/verdict/platform
 	methods of Stable in order 
-	observed field 1.0 count int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; float false; basic true
+	observed field 1.0 count int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; kind basic int; float false; basic true
 whole example.com/verdict/platform.Stable 6018ea9d32576be7ff9c2b20bc09a9c450e5e0b5d7b8458a10076829f5773282
 	type name of example.com/verdict/platform Stable
 	named example.com/verdict/platform.Stable
@@ -95,12 +95,12 @@ use Name example.com/verdict/platform.Stable 48180f1deaf61103f21103169444e434b0d
 use Declared example.com/verdict/platform.Stable 71dac792f22ee606e682965fca0a0c192c681b0d63fd9e78d284a7b99f1d73dd
 	type Stable struct{count int; Label string} where field count of example.com/verdict/platform
 	methods of Stable in order 
-measured example.com/verdict/platform.state 0a5af2e99eccd0b1b9ae7ab8c77f2489cc156a92c94e6f6aa7c0b79176d48138
+measured example.com/verdict/platform.state 2d6d7ae6aa35f0408f129e30158f0a2c0c27092e46e84c93cdcb665e65efdaeb
 	type name of example.com/verdict/platform state
 	named example.com/verdict/platform.state
 	type state struct{descriptor int} where field descriptor of example.com/verdict/platform
 	methods of state in order 
-	observed field 1.0 descriptor int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; float false; basic true
+	observed field 1.0 descriptor int: size 8 align 8; comparable true; lock none; printf 228 matches "", 12 matches "", 132 matches "", 96 fails "", 128 fails "", 28 matches "", 16 fails "", 1 fails "", 252 matches "", 26 fails "", 4 matches "", stringer false; binary false false; kind basic int; float false; basic true
 whole example.com/verdict/platform.state 252bc672f30da19fd1c9e516879019bf9759ecff4165efec1c20a68e40cc5fe4
 	type name of example.com/verdict/platform state
 	named example.com/verdict/platform.state
@@ -136,7 +136,7 @@ measured and whole example.com/rendered.Large 13031cf731a92408a41bc286d937e20b87
 	const of example.com/rendered Large untyped int = int 1208925819614629174706176
 use Member example.com/rendered.Large 3aa9a4e96b3334a47453e2839f4ce89082fbc30df29d044dad7ec0178e141557
 	const of example.com/rendered Large untyped int = int 1208925819614629174706176
-measured example.com/rendered.Named 8952f779ca80375aa2d20299bf1ecc3923605536e433d680697c13b23f88752b
+measured example.com/rendered.Named 2fdb2e5d7b651504dda545d9df41b26f479fcd0a0b5a9fc470990fec1fb149e3
 	type name of example.com/rendered Named
 	named example.com/rendered.Base
 	type Base struct{Count int}
@@ -148,7 +148,7 @@ measured example.com/rendered.Named 8952f779ca80375aa2d20299bf1ecc3923605536e433
 	method Outer.Shown pointer *example.com/rendered.Outer func() string
 	method Outer.hidden value example.com/rendered.Outer func()
 	methods of Outer in order hidden Shown
-	observed field 1.1 label string: size 16 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 fails "", 28 matches "", 16 matches "", 1 fails "", 252 matches "", 26 matches "", 4 fails "", stringer false; binary false false; float false; basic true
+	observed field 1.1 label string: size 16 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 fails "", 28 matches "", 16 matches "", 1 fails "", 252 matches "", 26 matches "", 4 fails "", stringer false; binary false false; kind basic string; float false; basic true
 whole example.com/rendered.Named d879fb6190b480a2c8a5b042fa085d8c48d6e818bd43e840c5d5f5aeb8035d12
 	type name of example.com/rendered Named
 	named example.com/rendered.Base
@@ -180,7 +180,7 @@ candidate example.com/rendered.Named.hidden cb25b8920e025daa82c07a8fda69a74fca43
 	func()
 candidate example.com/rendered.Named.Shown d36af559a2a850b6e48e0ad0546e561a60cf097c3c3b46ac8d992c229b137a51
 	func() string
-measured example.com/rendered.Outer a0a0e8dfa9746c10e5d22e326e09a4c0d14dbba1ae721dfc1a7897280a2adc9a
+measured example.com/rendered.Outer cb10f784960340fbde6fd10cb16cc75b604b9753ec9526c1a949babb96a465d2
 	type name of example.com/rendered Outer
 	named example.com/rendered.Base
 	type Base struct{Count int}
@@ -190,7 +190,7 @@ measured example.com/rendered.Outer a0a0e8dfa9746c10e5d22e326e09a4c0d14dbba1ae72
 	method Outer.Shown pointer *example.com/rendered.Outer func() string
 	method Outer.hidden value example.com/rendered.Outer func()
 	methods of Outer in order hidden Shown
-	observed field 1.1 label string: size 16 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 fails "", 28 matches "", 16 matches "", 1 fails "", 252 matches "", 26 matches "", 4 fails "", stringer false; binary false false; float false; basic true
+	observed field 1.1 label string: size 16 align 8; comparable true; lock none; printf 228 fails "", 12 fails "", 132 fails "", 96 fails "", 128 fails "", 28 matches "", 16 matches "", 1 fails "", 252 matches "", 26 matches "", 4 fails "", stringer false; binary false false; kind basic string; float false; basic true
 whole example.com/rendered.Outer 13a2c5ffb407cbec55f6840cd0d818e1967a95dd6dbc59f6f9f401736cca764a
 	type name of example.com/rendered Outer
 	named example.com/rendered.Base

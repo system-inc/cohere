@@ -864,9 +864,15 @@ const dotDirectoryGuard = "TestItsWalkEntersNoDotDirectory"
 // plants a file in each and shows its walks pass them by (whole_tree_readers.Reader.SkipsDirectories).
 const skippedDirectoryGuard = "TestItsWalkEntersNoSkippedDirectory"
 
-// guardsMissing is why reader's skips stand unproven by tests, its package's test files, one line each, empty when
-// they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, and one whose walks skip directories
-// by name holds skippedDirectoryGuard, since its key trusts each word only as far as those tests show it. Its
+// goChildPackagesGuard is the test a reader that names the packages its go child starts from holds in its package,
+// which holds the closure of those to what go list says go reads (whole_tree_readers.Reader.GoChildPackages).
+const goChildPackagesGuard = "TestItsGoReadsNoPackageItsKeyLeavesOut"
+
+// guardsMissing is why reader's narrowings stand unproven by tests, its package's test files, one line each, empty
+// when they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, one whose walks skip directories
+// by name holds skippedDirectoryGuard, and one that names the packages its go child starts from starts go and holds
+// goChildPackagesGuard, among its gated tests when it has a gate, so it runs whenever the key it judges moves; since
+// its key trusts each word only as far as those tests show it. Its
 // NamesJudged is held to its own test by steward-go (gotest.NamesJudged.Unproven).
 func guardsMissing(reader whole_tree_readers.Reader, tests []string) []string {
 	holds := func(guard string) bool {
@@ -885,6 +891,11 @@ func guardsMissing(reader whole_tree_readers.Reader, tests []string) []string {
 			"says its walks skip %q, and none of its tests is %s, which shows they do", reader.SkipsDirectories,
 			skippedDirectoryGuard))
 	}
+	if len(reader.GoChildPackages) > 0 && (reader.StartsGo == "" || !holds(goChildPackagesGuard) ||
+		(reader.Gate != "" && !slices.Contains(reader.GatedTests, goChildPackagesGuard))) {
+		missing = append(missing, fmt.Sprintf("names the packages %q its go child starts from, and either starts no "+
+			"go or runs no test %s, which shows go reads no other", reader.GoChildPackages, goChildPackagesGuard))
+	}
 	return missing
 }
 
@@ -901,7 +912,15 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	}
 	without := written("without_test.go", "func TestItReads(test *testing.T) {}\n")
 	with := written("with_test.go", "func "+dotDirectoryGuard+"(test *testing.T) {}\n\nfunc "+skippedDirectoryGuard+
-		"(test *testing.T) {}\n")
+		"(test *testing.T) {}\n\nfunc "+goChildPackagesGuard+"(test *testing.T) {}\n")
+	starting := whole_tree_readers.Reader{Directory: "reader", StartsGo: "a fixture",
+		GoChildPackages: []string{"./reader"}, Reason: "a fixture"}
+	startingNoGo := starting
+	startingNoGo.StartsGo = ""
+	gated := starting
+	gated.Gate, gated.GatedTests = "COHERE_FIXTURE_TESTS", []string{"TestItReads"}
+	gatedWhole := gated
+	gatedWhole.GatedTests = []string{goChildPackagesGuard, "TestItReads"}
 	skipping := whole_tree_readers.Reader{Directory: "reader", SkipsDotDirectories: true, Reason: "a fixture"}
 	skippingByName := whole_tree_readers.Reader{
 		Directory:        "reader",
@@ -919,6 +938,13 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 		{name: "directories skipped by name, its test absent", reader: skippingByName, tests: []string{without},
 			missing: 1},
 		{name: "directories skipped by name, its test held", reader: skippingByName, tests: []string{with}},
+		{name: "its go child's packages named, its test absent", reader: starting, tests: []string{without},
+			missing: 1},
+		{name: "its go child's packages named, its test held", reader: starting, tests: []string{with}},
+		{name: "its go child's packages named, starting no go", reader: startingNoGo, tests: []string{with},
+			missing: 1},
+		{name: "its go child's packages named, its test ungated", reader: gated, tests: []string{with}, missing: 1},
+		{name: "its go child's packages named, its test gated", reader: gatedWhole, tests: []string{with}},
 		{name: "nothing declared", reader: whole_tree_readers.Reader{Directory: "reader", Reason: "a fixture"},
 			tests: []string{without}},
 	} {

@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/testing/go_types"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
@@ -219,7 +219,7 @@ func linuxTypesKey(toolchain func() (string, error)) func(root string) (string, 
 				listing.modes[entryPath] == git_tree.ModeGitlink:
 				inputs = append(inputs, entryPath+" "+object)
 			case path.Ext(entryPath) == ".go" ||
-				slices.Contains(whole_tree_readers.BuildSourceSuffixes, path.Ext(entryPath)):
+				slices.Contains(package_closure.BuildSourceSuffixes, path.Ext(entryPath)):
 				sources = append(sources, entryPath+" "+object)
 			}
 		}

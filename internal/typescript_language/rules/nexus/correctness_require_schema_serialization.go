@@ -104,6 +104,7 @@ var CorrectnessRequireSchemaSerialization = rule.Rule[rule.NoOptions]{
 
 	// `Json` and a schema are each known by a symbol, and a write's fix by the types on both sides of it.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	// Each module's file is where the program's `paths` map its name, a compiler option, and what it exports is a read
 	// of that other file, so their import closure is the program fingerprint. Whether a call's type holds `any` stops

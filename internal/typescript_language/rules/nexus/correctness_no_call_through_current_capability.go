@@ -123,6 +123,7 @@ var CorrectnessNoCallThroughCurrentCapability = rule.Rule[rule.NoOptions]{
 	// Whether a module is nexus's is where the program's `paths` map its name. Everything else the rule reads is in
 	// the module the file imports the function from, in its import closure.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {

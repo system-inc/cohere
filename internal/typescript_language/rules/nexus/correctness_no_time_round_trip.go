@@ -78,6 +78,7 @@ var CorrectnessNoTimeRoundTrip = rule.Rule[rule.NoOptions]{
 
 	// The value a reader is called on is known by its type.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
 	// read of those other files, so their import closure is the program fingerprint. The shared judgment asks which

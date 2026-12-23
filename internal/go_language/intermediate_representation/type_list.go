@@ -2,10 +2,11 @@ package intermediate_representation
 
 import "go/types"
 
-// A type for representing a canonized list of types.
+// A type for representing a canonized list of types: the canonizer keeps one for each spelling.
 type typeList []types.Type
 
-func (list *typeList) identical(ts []types.Type) bool {
+// spelled is whether list is ts, each type spelled the same.
+func (list *typeList) spelled(ts []types.Type) bool {
 	if list == nil {
 		return len(ts) == 0
 	}
@@ -15,7 +16,7 @@ func (list *typeList) identical(ts []types.Type) bool {
 	}
 	for index, left := range *list {
 		right := ts[index]
-		if !types.Identical(left, right) {
+		if !sameSpelling(left, right) {
 			return false
 		}
 	}

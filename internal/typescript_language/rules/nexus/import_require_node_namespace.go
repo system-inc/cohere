@@ -163,37 +163,31 @@ func expectedAlias(source string) string {
 
 // importRequireNodeNamespaceRequireNamespaceImportText is the rule's `requireNamespaceImport` message,
 // whose wording lives in `policy/messages/typescript/import-require-node-namespace.json`.
-var importRequireNodeNamespaceRequireNamespaceImportText = policy.MessageOf(
-	"nexus/import-require-node-namespace",
-	"requireNamespaceImport",
-)
+var importRequireNodeNamespaceRequireNamespaceImportText = nodeNameMessageOf("requireNamespaceImport")
 
-func messageRequireNamespaceImport(source string, expected string, bare string) rule.Message {
+func messageRequireNamespaceImport(source string, expected string, bare string, reach nodeNameReach) rule.Message {
 	return rule.Message{
 		Id: "requireNamespaceImport",
 		Description: importRequireNodeNamespaceRequireNamespaceImportText.Render(map[string]string{
 			"source":   source,
 			"expected": expected,
 			"bare":     bare,
-		}),
+		}, importRequireNodeNamespaceRequireNamespaceImportText.endings[reach]),
 	}
 }
 
 // importRequireNodeNamespaceRequireNodePrefixText is the rule's `requireNodePrefix` message,
 // whose wording lives in `policy/messages/typescript/import-require-node-namespace.json`.
-var importRequireNodeNamespaceRequireNodePrefixText = policy.MessageOf(
-	"nexus/import-require-node-namespace",
-	"requireNodePrefix",
-)
+var importRequireNodeNamespaceRequireNodePrefixText = nodeNameMessageOf("requireNodePrefix")
 
-func messageRequireNodePrefix(source string, expected string, bare string) rule.Message {
+func messageRequireNodePrefix(source string, expected string, bare string, reach nodeNameReach) rule.Message {
 	return rule.Message{
 		Id: "requireNodePrefix",
 		Description: importRequireNodeNamespaceRequireNodePrefixText.Render(map[string]string{
 			"source":   source,
 			"expected": expected,
 			"bare":     bare,
-		}),
+		}, importRequireNodeNamespaceRequireNodePrefixText.endings[reach]),
 	}
 }
 
@@ -277,8 +271,17 @@ func messageRequireCorrectAlias(expected string, actual string, bare string) rul
 //
 // Where a file imports one module in more than one declaration, each fix is widened over all of them,
 // so only one lands per pass and the next pass folds the others into the namespace it wrote.
+//
+// Every fix that writes `node:` over a bare name, or folds one spelling into the other, is offered only
+// where the bare name is Node's own module and the `node:` name is there too (nodeNameReachOf). Anywhere
+// else the import is reported all the same, its message says what to check first, and a note says why
+// there is no fix.
 var ImportRequireNodeNamespace = rule.Rule[ImportRequireNodeNamespaceOptions]{
 	Name: "nexus/import-require-node-namespace",
+	// Whether a bare name is Node's own module is asked of the disk and of what the program's files declare,
+	// which only the program fingerprint can hold, and it names each file from the project's root.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: nodeNamespaceFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[ImportRequireNodeNamespaceOptions]) rule.Listeners {
 		everyNodeImport := false
 		if settings, hasSettings := options.Read(); hasSettings {
@@ -298,11 +301,15 @@ var ImportRequireNodeNamespace = rule.Rule[ImportRequireNodeNamespaceOptions]{
 
 				bare := bareModuleName(source)
 				expected := expectedAlias(source)
+				reach := nodeNameReachOf(ruleContext.Program, ruleContext.SourceFile, declaration.ModuleSpecifier)
+				if withheld, isWithheld := nodeNameWithheld[reach]; isWithheld {
+					ruleContext.Note("no fix: " + withheld)
+				}
 
 				namespaceImport, hasNamespaceImport := namespaceImportOf(declaration)
 				if !hasNamespaceImport {
-					message := messageRequireNamespaceImport(source, expected, bare)
-					if !everyNodeImport {
+					message := messageRequireNamespaceImport(source, expected, bare, reach)
+					if !everyNodeImport || reach != nodeNameFound {
 						ruleContext.ReportNode(node, message)
 						return
 					}
@@ -327,11 +334,13 @@ var ImportRequireNodeNamespace = rule.Rule[ImportRequireNodeNamespaceOptions]{
 				// alias at the `* as alias` specifier (its `namespaceSpecifier`) rather than at the
 				// name alone.
 				if !strings.HasPrefix(source, "node:") {
-					ruleContext.ReportNodeWithFixes(
-						node,
-						messageRequireNodePrefix(source, expected, bare),
-						ruleContext.ReplaceNode(declaration.ModuleSpecifier, "'node:"+bare+"'"),
-					)
+					message := messageRequireNodePrefix(source, expected, bare, reach)
+					if reach == nodeNameFound {
+						ruleContext.ReportNodeWithFixes(node, message,
+							ruleContext.ReplaceNode(declaration.ModuleSpecifier, "'node:"+bare+"'"))
+					} else {
+						ruleContext.ReportNode(node, message)
+					}
 				}
 
 				if alias := namespaceImport.Name(); alias != nil && alias.Text() != expected {
@@ -553,7 +562,7 @@ func namespaceImportEditsOf(
 // spelled like alias at all.
 //
 // Any other declaration of alias refuses, wherever it is, since a use rewritten into its scope would
-// read it.
+// read it. A namespace import by the bare name is of the same module only where that name is Node's own.
 func sameModuleNamespaceOf(ruleContext rule.Context, alias string, bare string) (*ast.Node, bool) {
 	occurrences := reference.IdentifiersNamed(ruleContext, alias)
 	var existingNamespace *ast.Node
@@ -563,7 +572,9 @@ func sameModuleNamespaceOf(ruleContext rule.Context, alias string, bare string) 
 			isSameModule := importDeclaration.Kind == ast.KindImportDeclaration &&
 				importDeclaration.Parent.Kind == ast.KindSourceFile &&
 				ast.IsStringLiteral(importDeclaration.ModuleSpecifier()) &&
-				bareModuleName(importDeclaration.ModuleSpecifier().Text()) == bare
+				bareModuleName(importDeclaration.ModuleSpecifier().Text()) == bare &&
+				nodeNameReachOf(ruleContext.Program, ruleContext.SourceFile,
+					importDeclaration.ModuleSpecifier()) == nodeNameFound
 			if existingNamespace == nil && isSameModule {
 				existingNamespace = importDeclaration
 				continue

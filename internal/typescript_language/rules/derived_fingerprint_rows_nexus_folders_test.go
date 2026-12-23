@@ -77,8 +77,18 @@ var nexusFolderFingerprintRows = []fingerprintRow{
 		edit:   writing("go.mod", fingerprintRowGoModule+"\nignore ./formatoptions\n"),
 	},
 	{
-		// The rule's one datum past the file is where its repositoryRoot sits from the project: a root above the
-		// project measures paths through folders the findings key never names, so renaming one moves the verdict.
+		rule:   "nexus/import-require-path-alias",
+		data:   "a module declared by the name of an alias",
+		files:  map[string]string{"libraries/nexus/source/Thing.ts": "export const Thing = 1;\n"},
+		judged: "application/screens/Screen.ts",
+		source: "import { Thing } from '../../libraries/nexus/source/Thing';\nexport const Screen = Thing;\n",
+		option: `{"repositoryRoot": ".", "aliasesFromTsconfigPaths": true}`,
+		edit: writing("application/names.d.ts",
+			"declare module '@nexus/source/Thing' {\n    export const Thing: 1;\n}\n"),
+	},
+	{
+		// The rule measures paths from its repositoryRoot: a root above the project measures them through folders the
+		// findings key never names, so renaming one moves the verdict.
 		rule:   "nexus/import-require-path-alias",
 		data:   "the folders between the repository root and the project",
 		folder: "other/project",

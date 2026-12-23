@@ -139,8 +139,7 @@ func noOptionalWideningFingerprint(
  * resolved to lib's own declaration rather than matched by name are in readonly_view_function.go.
  * optionalWidening, an inexact source, is judged at those parameters as anywhere else.
  *
- * exactConst reads an imported const's initializer in its own file, so the rule stays on
- * TypeReachContents.
+ * exactConst reads an imported const's initializer in its own file, by its nodes, which that file's shape holds.
  *
  * # A key typed `unknown` (#835xbe4)
  *
@@ -185,6 +184,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noOptionalWideningFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 	// A part of an exact source is trusted only while the exact-const trust's guards are on everywhere.
 	Guards: exactConstGuards,
 

@@ -58,6 +58,10 @@ var observations = []observation{
 			encoded := BinaryEncodable(fieldType, func() bool { return true })
 			return fmt.Sprintf("binary %t %t", refused, encoded)
 		}},
+	{"its kind (the zero the representation gives a field a literal leaves out, and whether that is a nil)",
+		func(fieldType types.Type, _ types.Sizes) string {
+			return "kind " + KindOf(fieldType.Underlying())
+		}},
 	{"whether it may hold a float by value (SA4000's MayHoldFloat)",
 		func(fieldType types.Type, _ types.Sizes) string {
 			return fmt.Sprintf("float %t", MayHoldFloat(fieldType))

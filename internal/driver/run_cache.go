@@ -1316,6 +1316,8 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	}
 	session.caches = caches
 	session.caches.findings.DeclareDesignSystem(session.recorder)
+	caches := session.caches
+	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
 
 	// The types section is keyed on shapes, and so are some rules. They start from the table's, so only what changed
 	// since is computed.

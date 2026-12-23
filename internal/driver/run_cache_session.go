@@ -192,6 +192,8 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 	if session.caches != nil {
 		table.Findings, table.Types = session.caches.recorded()
 		sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
+		table.Parts = session.caches.findings.RecordedParts()
+		sections.Parts = table.Parts != nil
 		if session.caches.shapes != nil {
 			table.Shapes = session.caches.shapes
 			sections.Shapes = true

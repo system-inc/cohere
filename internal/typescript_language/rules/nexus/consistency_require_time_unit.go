@@ -38,15 +38,16 @@ var (
 //
 // A name is a time by its words, read by the house's word split (file_name_words.WordsOf), so `format` and
 // `heartbeat` are none and `createdAt` is one. The words are policy/TimeWords.json's: a name whose last word is at,
-// time, timeout, delay, ttl, age, interval, duration or elapsed, or whose first word is expires or elapsed. Its first
-// word decides before its last, so `elapsedTime` is a span. A span, a timeout, delay, ttl, age, interval, duration or
-// elapsed, is asked to be a Duration, and a moment, at, time or expires, an Instant. A name that says In and then a
-// unit, nanoseconds through years, names its unit and is left alone, as `expiresInSeconds` and `ageInYears` are. A
-// unit said without In, `millisecondsElapsed`, names none, since the house spells it `elapsedInMilliseconds`. An age
-// is often a count a schema reads, a person's in years, so its finding offers `ageInYears` beside the Duration (the
-// word's unitExample). A name whose initializer reads a position off the default library, `const insertAt =
-// text.indexOf(marker)` or `let at = pieces.length`, is told it holds a position under a time's name, to be named
-// `index` or `position`, since an At name reads as a moment.
+// time, timeout, delay, ttl, age, interval, duration or elapsed, whose last two are reset after, retry after, time
+// start or time end, or whose first word is expires or elapsed. Its first word decides before its last, so
+// `elapsedTime` is a span. A moment, at, time or expires, is asked to be an Instant, and every other, a span, a
+// Duration: `retryAfter` is how long to wait, and `timeStart` how far into a recording a part of it starts. A name
+// that says In and then a unit, nanoseconds through years, names its unit and is left alone, as `expiresInSeconds`
+// and `ageInYears` are. A unit said without In, `millisecondsElapsed`, names none, since the house spells it
+// `elapsedInMilliseconds`. An age is often a count a schema reads, a person's in years, so its finding offers
+// `ageInYears` beside the Duration (the word's unitExample). A name whose initializer reads a position off the
+// default library, `const insertAt = text.indexOf(marker)` or `let at = pieces.length`, is told it holds a position
+// under a time's name, to be named `index` or `position`, since an At name reads as a moment.
 //
 // What is judged is a declaration of our own whose type the checker reads as a number: a property, a private field, a
 // getter, a member of a type, a constructor's parameter property, a key of an object literal, a parameter, and a
@@ -163,7 +164,7 @@ func timeWordOfName(name string) (policy.TimeWord, bool) {
 	if entry, found := policy.TimeWords.Opening(lowered[0]); found {
 		return entry, true
 	}
-	return policy.TimeWords.Ending(lowered[len(lowered)-1])
+	return policy.TimeWords.Ending(lowered)
 }
 
 // timePositionMethods and timePositionProperties are the default library's members that answer a position or a count

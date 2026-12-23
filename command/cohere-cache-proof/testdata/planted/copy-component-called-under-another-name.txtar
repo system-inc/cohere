@@ -1,0 +1,55 @@
+`Page.tsx` now calls `Framed`, the name `Framed.ts` gives the component of `Card.tsx`, as a function and not only as JSX, so the unchanged spread of the component's props in `Card.tsx` should be reported.
+-- before/Card.tsx --
+export interface CardProperties {
+    title: string;
+    onCopy?: () => void;
+}
+
+export function Card(properties: CardProperties): JSX.Element {
+    return <div {...properties} />;
+}
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'adamic/no-prototype-member-copy': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Framed.ts --
+import { Card } from './Card';
+
+export const Framed = Card;
+-- before/Page.tsx --
+import { Framed } from './Framed';
+
+export const page = <Framed title="one" />;
+-- before/node_modules/@types/jsx/index.d.ts --
+declare namespace JSX {
+    interface Element {}
+    interface IntrinsicElements {
+        div: Record<string, unknown>;
+    }
+}
+-- before/node_modules/@types/jsx/package.json --
+{"name":"@types/jsx","version":"1.0.0","types":"index.d.ts","dependencies":{}}
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": ["jsx"],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
+-- after/Page.tsx --
+import { Framed } from './Framed';
+
+export const page = <Framed title="one" />;
+export const called = Framed({ title: 'one' });

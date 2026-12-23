@@ -14,13 +14,15 @@ import (
 // `File`, `Blob` and `Image`.
 func runAdamicWithDom[Options any](test *testing.T, subject rule.Rule[Options], source string) rule_testing.Result {
 	test.Helper()
+	configuration := strings.Replace(adamicConfiguration, `"lib": ["es2024"]`, `"lib": ["es2024", "dom"]`, 1)
+	if configuration == adamicConfiguration {
+		test.Fatal("adamicConfiguration no longer names its lib as this setup expects")
+	}
+	expectSteadyParts(test, subject.Name, map[string]string{"Case.ts": source}, configuration)
+	expectKeptFindings(test, subject.Name, map[string]string{"Case.ts": source}, configuration)
 	return rule_testing.RunTypedFilesWithSetup(test, subject, map[string]string{"Case.ts": source}, "Case.ts",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)
-			configuration := strings.Replace(adamicConfiguration, `"lib": ["es2024"]`, `"lib": ["es2024", "dom"]`, 1)
-			if configuration == adamicConfiguration {
-				test.Fatal("adamicConfiguration no longer names its lib as this setup expects")
-			}
 			path := filepath.Join(directory, "tsconfig.json")
 			if writeError := os.WriteFile(path, []byte(configuration), 0o644); writeError != nil {
 				test.Fatal(writeError)

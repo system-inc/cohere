@@ -12,6 +12,7 @@ import (
 const (
 	instructionInterfaceFile = "libraries/nexus/source/schema/SchemaInterface.ts"
 	instructionBooleanFile   = "libraries/nexus/source/schema/BooleanSchema.ts"
+	instructionLiteralFile   = "libraries/nexus/source/schema/LiteralSchema.ts"
 	instructionObjectFile    = "libraries/nexus/source/schema/ObjectSchema.ts"
 	instructionBuildersFile  = "libraries/nexus/source/schema/Schema.ts"
 )
@@ -52,6 +53,28 @@ export class BooleanSchema<Admitted extends null | undefined = never>
     required(): BooleanSchema<never> { return new BooleanSchema<never>(); }
     instruction(): BooleanSchema<Admitted> { return new BooleanSchema<Admitted>(); }
 }
+`
+
+// instructionLiteralMethod is the lines that declare a literal's mark, which a Nexus without it lacks.
+const instructionLiteralMethod = `    instruction<BooleanValue extends boolean>(
+        this: LiteralSchema<BooleanValue, Admitted>,
+    ): LiteralSchema<BooleanValue, Admitted>;
+`
+
+// instructionLiteral is Nexus's LiteralSchema as far as a chain is read through it. Every literal has the mark's
+// method, and only one whose every value is a boolean fits its `this`.
+const instructionLiteral = `import { BaseSchema } from '@nexus/source/schema/BooleanSchema';
+export type LiteralValueType = string | number | boolean | null;
+export declare class LiteralSchema<Value extends LiteralValueType, Admitted extends null | undefined = never>
+    extends BaseSchema<Value | Admitted, LiteralSchema<Value, Admitted>> {
+    readonly values: readonly Value[];
+    readonly decode: (value: unknown) => Value | Admitted;
+    readonly getDefault: () => Value | Admitted | undefined;
+    readonly optional: () => LiteralSchema<Value, Admitted | undefined>;
+    protected make(): LiteralSchema<Value, Admitted>;
+    nullable(): LiteralSchema<Value, Admitted | null>;
+    in<const Taken extends Value>(values: readonly Taken[]): LiteralSchema<Taken, Admitted>;
+` + instructionLiteralMethod + `}
 `
 
 // instructionObject is Nexus's object schema with the types its keys are read through, copied as Nexus writes them
@@ -111,8 +134,10 @@ export declare class ObjectSchema<Fields extends ObjectFieldsType>
 
 // instructionBuilders is Nexus's Schema module, the builders a file writes a field with.
 const instructionBuilders = `import { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
+import type { LiteralSchema, LiteralValueType } from '@nexus/source/schema/LiteralSchema';
 import type { ObjectFieldsType, ObjectSchema } from '@nexus/source/schema/ObjectSchema';
 export function boolean(): BooleanSchema { return new BooleanSchema(); }
+export declare function literal<const Value extends LiteralValueType>(...values: Value[]): LiteralSchema<Value>;
 export declare function input<Fields extends ObjectFieldsType>(fields: Fields): ObjectSchema<Fields>;
 export declare function entity<Fields extends ObjectFieldsType>(name: string, fields: Fields): ObjectSchema<Fields>;
 `
@@ -139,6 +164,7 @@ export const BillingFields = {
 			`"paths": { "@nexus/*": ["./libraries/nexus/*"] } }, "include": ["**/*.ts"] }`,
 		instructionInterfaceFile: instructionInterface,
 		instructionBooleanFile:   booleanSchema,
+		instructionLiteralFile:   instructionLiteral,
 		instructionObjectFile:    instructionObject,
 		instructionBuildersFile:  instructionBuilders,
 	}
@@ -553,6 +579,35 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
 			},
 		},
 		{
+			name: "a field named by a command and what it acts on, unmarked and marked",
+			source: `export const SettingsFields = {
+    enablePaymentEmail: Schema.boolean(),
+    allowZero: Schema.boolean().optional(),
+    hideReferralHero: Schema.boolean().instruction(),
+};`,
+			want: []string{},
+		},
+		{
+			name: "a field whose words are no command",
+			source: `export const SettingsFields = {
+    enabled: Schema.boolean(),
+    actionSucceeded: Schema.boolean(),
+    show: Schema.boolean(),
+    rebillNow: Schema.boolean(),
+};`,
+			want: []string{
+				"fieldQuestion enabled", "fieldQuestion actionSucceeded", "fieldQuestion show",
+				"fieldQuestion rebillNow",
+			},
+		},
+		{
+			name: "a member typed from a field, under a command of its own",
+			source: `const JobEntitySchema = Schema.entity('Job', { isTotaled: Schema.boolean() });
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+export interface ReportInterface { title: string; showTotals: JobType['isTotaled']; totals: JobType['isTotaled'] }`,
+			want: []string{"fieldQuestion totals"},
+		},
+		{
 			name: "a boolean a mapped type says of each field takes no mark",
 			source: `const FormFields = { pause: Schema.boolean() };
 type RefusedType = { [Key in keyof typeof FormFields]: boolean };
@@ -606,5 +661,115 @@ export interface RunInterface { tellUser: JobType['notifyUser']; isTold: JobType
 			}
 		}
 		expectInstructionReports(test, files, []string{})
+	})
+}
+
+// A field that is only ever true, or only ever false, takes the mark as a boolean's does, and one that may hold
+// anything else doesn't, so its message never names a mark that wouldn't compile (#e1b3m1e).
+func TestConsistencyRequireBooleanNameReadsALiteralsMark(test *testing.T) {
+	test.Parallel()
+	runInstructionCases(test, []instructionCase{
+		{
+			name: "under a plain name, before and after its modifiers",
+			source: `export const LandingFields = {
+    final: Schema.literal(true).instruction(),
+    stale: Schema.literal(false).instruction(),
+    pause: Schema.literal(true, false).instruction(),
+    rekey: Schema.literal(true).nullable().instruction(),
+    release: Schema.literal(true).optional().instruction().default(true).nullable(),
+    witness: Schema.literal(true, false).instruction().in([true]),
+};`,
+			want: []string{},
+		},
+		{
+			name: "under a question's name",
+			source: `export const LandingFields = {
+    isFinal: Schema.literal(true).instruction(),
+    isReleased: Schema.literal(true, false).nullable().instruction().optional(),
+};`,
+			want: []string{"instructionPlain isFinal", "instructionPlain isReleased"},
+		},
+		{
+			name: "unmarked, whose message names the mark",
+			source: `export const LandingFields = {
+    final: Schema.literal(true),
+    pause: Schema.literal(true, false),
+    release: Schema.literal(true).nullable().optional(),
+    isStale: Schema.literal(false),
+};`,
+			want: []string{"fieldQuestion final", "fieldQuestion pause", "fieldQuestion release"},
+		},
+		{
+			name: "of a boolean or null, which takes no mark",
+			source: `const LandingEntitySchema = Schema.entity('Landing', { final: Schema.literal(true, null) });
+type LandingType = SchemaOutputType<typeof LandingEntitySchema>;
+export interface RunInterface { release: LandingType['final'] }`,
+			want: []string{"stateQuestion final", "stateQuestion release"},
+		},
+		{
+			name: "through a const, another field and a member typed from it",
+			source: `const releaseSchema = Schema.literal(true).instruction();
+const HeldFields = { release: releaseSchema, final: Schema.literal(true) };
+export const KickFields = {
+    release: HeldFields.release,
+    isFreed: HeldFields.release,
+    isHeld: releaseSchema.optional(),
+};
+const LandingEntitySchema = Schema.entity('Landing', HeldFields);
+type LandingType = SchemaOutputType<typeof LandingEntitySchema>;
+export interface RunInterface {
+    isReleased: LandingType['release'];
+    free: LandingType['release'];
+    end: LandingType['final'];
+}`,
+			want: []string{
+				"fieldQuestion final", "instructionPlain isFreed", "instructionPlain isHeld",
+				"instructionPlain isReleased", "fieldQuestion end",
+			},
+		},
+		{
+			name: "that is one of two schemas, each of which takes it, and one that doesn't",
+			source: `declare const isExact: boolean;
+export const LandingFields = {
+    final: isExact ? Schema.boolean() : Schema.literal(true),
+    release: isExact ? Schema.boolean() : Schema.literal(true, null),
+};`,
+			want: []string{"fieldQuestion final", "stateQuestion release"},
+		},
+		{
+			name: "a call that doesn't compile marks nothing",
+			source: `export const LandingFields = {
+    // @ts-expect-error text is no boolean
+    isPlain: Schema.literal('Plain').instruction(),
+    // @ts-expect-error null is no boolean
+    isFinal: Schema.literal(true, null).instruction(),
+};`,
+			want: []string{},
+		},
+		{
+			name: "a literal class of the project's own",
+			source: `import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+declare class LiteralSchema<Value> implements SchemaInterface<Value, Value> {
+    readonly typeName: string;
+    readonly decode: (value: unknown) => Value;
+    readonly getDefault: () => Value | undefined;
+    readonly optional: () => SchemaInterface<Value | undefined, Value | undefined>;
+    instruction(): LiteralSchema<Value>;
+}
+declare const held: LiteralSchema<true>;
+export const LandingFields = { isFinal: held.instruction(), final: held };`,
+			want: []string{"stateQuestion final"},
+		},
+	})
+	test.Run("a Nexus whose literal has no mark", func(test *testing.T) {
+		test.Parallel()
+		files := instructionFixture(instructionBoolean, `export const LandingFields = {
+    final: Schema.literal(true),
+    isStale: Schema.literal(false),
+    pause: Schema.boolean().instruction(),
+    hold: Schema.boolean(),
+};`)
+		files[instructionLiteralFile] = strings.Replace(instructionLiteral, instructionLiteralMethod, "", 1)
+		expectInstructionReports(test, files, []string{"stateQuestion final", "fieldQuestion hold"})
 	})
 }

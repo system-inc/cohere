@@ -185,6 +185,7 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

@@ -187,7 +187,7 @@ const pen: { pet: Animal } = kennel;`, "kennel"},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -274,7 +274,7 @@ func TestInvariantMutableStaysCleanWhereNothingCanBeWrittenThrough(test *testing
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -303,7 +303,7 @@ const open: { readonly kennel: { pet: Animal } } = yard;`, "yard"},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "readonlyMadeWritable")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -356,7 +356,7 @@ func TestInvariantMutableFiresWhereADestructuringAssignmentWidens(test *testing.
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -375,7 +375,7 @@ func TestInvariantMutableStaysCleanWhereADestructuringAssignmentCannotWriteThrou
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -424,7 +424,7 @@ func TestInvariantMutableFiresWhereASpreadSharesAMutablePart(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -451,7 +451,7 @@ func TestInvariantMutableStaysCleanWhereASpreadSharesNothingWritable(test *testi
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -506,7 +506,7 @@ func TestInvariantMutableFiresWhereAMethodTakesANarrowerParameter(test *testing.
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "methodParameterNarrowed")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -551,7 +551,7 @@ func TestInvariantMutableFiresWhereAMethodReturnsWhatItHolds(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -638,7 +638,7 @@ func TestInvariantMutableStaysCleanWhereAMethodTakesWhatItIsGiven(test *testing.
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -696,7 +696,7 @@ func TestInvariantMutableFiresWhereASlotHoldsAClassInstance(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, fixture.id)
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -720,7 +720,11 @@ func TestInvariantMutableStaysCleanWhereAClassInstanceIsOnlyRead(test *testing.T
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			if name == "another type argument" {
+				expectLeftToNominalClass(test, source, "mutableWidening", "boxes")
+				return
+			}
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -741,7 +745,7 @@ func TestInvariantMutableStaysCleanWhereAReadOnlySlotStaysReadOnly(test *testing
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }
@@ -770,7 +774,7 @@ async function all(): Promise<Animal[]> { return pending; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runAdamic(test, InvariantMutable, fixture.source)
+			result := runInvariantMutable(test, fixture.source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
@@ -783,13 +787,13 @@ async function all(): Promise<Animal[]> { return pending; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 	test.Run("a generator, not measured yet", func(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test,
-			runAdamic(test, InvariantMutable, dogs+`function* all(): Generator<number, Animal[]> { return dogs; }`))
+			runInvariantMutable(test, dogs+`function* all(): Generator<number, Animal[]> { return dogs; }`))
 	})
 }
 
@@ -983,7 +987,7 @@ func TestInvariantMutableNamesTheSlot(test *testing.T) {
 	source := animals + `
 const kennel: { readonly dogs: Dog[] } = { dogs: [rex] };
 const pen: { readonly dogs: Animal[] } = kennel;`
-	result := runAdamic(test, InvariantMutable, source)
+	result := runInvariantMutable(test, source)
 	rule_testing.ExpectFindings(test, result, "mutableWidening")
 	description := result.Diagnostics[0].Message.Description
 	for _, want := range []string{"`kennel.dogs[]`", "'Dog'", "'Animal'"} {

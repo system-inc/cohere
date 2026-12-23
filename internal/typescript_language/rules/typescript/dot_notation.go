@@ -73,6 +73,7 @@ var DotNotation = rule.Rule[DotNotationOptions]{
 	NeedsTypeChecker: true,
 	// Whether noPropertyAccessFromIndexSignature is on
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[DotNotationOptions]) rule.Listeners {
 		resolved, isDotNotationOptions := options.Read()

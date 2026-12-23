@@ -6,13 +6,16 @@ import (
 
 // unaliasDeeply is given with every alias in it replaced by the type it stands for, however deep: through
 // pointers, slices, arrays, maps, channels, signatures, structs, tuples and the type arguments of instantiated
-// named types. A type parameter, a basic type, an uninstantiated named type and an interface are left as they are.
+// named types, and byte and rune by uint8 and int32. A type parameter, any other basic type, an uninstantiated named
+// type and an interface are left as they are.
 //
-// An instance is named from its type arguments unaliased (#6pt3bt8): identical type arguments one call spells
-// through an alias and another doesn't would otherwise name the one instance both share after whichever call
-// created it first, so a lazy or concurrent build would name it by its build order.
+// An instance is named from its type arguments unaliased (#6pt3bt8), so two calls alike but for an alias, which have an
+// instance each (canonizer), call functions of one name, and two functions alike but for that are duplicates
+// (canonical_function_hash).
 func unaliasDeeply(given types.Type) types.Type {
 	switch typed := given.(type) {
+	case *types.Basic:
+		return types.Typ[typed.Kind()]
 	case *types.Alias:
 		return unaliasDeeply(types.Unalias(typed))
 	case *types.Pointer:

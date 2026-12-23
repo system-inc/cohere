@@ -146,7 +146,7 @@ func TestExpectedAlias(test *testing.T) {
 func TestTheNodePrefixFixWritesTheSpecifierItPromises(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, ImportRequireNodeNamespace, "app/Probe.ts",
+	result := rule_testing.RunTyped(test, ImportRequireNodeNamespace, "app/Probe.ts",
 		"import * as NodeFileSystem from 'fs';\n")
 
 	rule_testing.ExpectFindings(test, result, "requireNodePrefix")
@@ -200,7 +200,7 @@ func TestImportRequireNodeNamespaceNamesTheModuleAndPointsWhereTheOriginalDoes(t
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 
-			result := rule_testing.Run(test, ImportRequireNodeNamespace, "probe.ts", testCase.source)
+			result := rule_testing.RunTyped(test, ImportRequireNodeNamespace, "probe.ts", testCase.source)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("want 1 finding, got %d", len(result.Diagnostics))
 			}
@@ -452,7 +452,8 @@ func TestTheNamespaceFixReRootsEveryUse(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := runEveryNodeImport(test, testCase.fileName, testCase.source)
+			result := rule_testing.RunTypedWithOptions(test, ImportRequireNodeNamespace, testCase.fileName,
+				testCase.source, ImportRequireNodeNamespaceOptions{EveryNodeImport: true})
 			rule_testing.ExpectFindings(test, result, "requireNamespaceImport")
 			rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
 		})

@@ -82,7 +82,7 @@ func shapesClaimBreach(
 		return editedRun
 	}
 
-	want := findingLines(written, 0)
+	want := findingLines(written, "")
 	heldBy := func(texts map[string]string) func(name string, text string) string {
 		return func(name string, text string) string {
 			if held, isInProgram := texts[nameInFixture(name)]; isInProgram {
@@ -92,17 +92,17 @@ func shapesClaimBreach(
 		}
 	}
 	reduced := runWithOthers(heldBy(syntaxOf))
-	if got := findingLines(reduced, 0); got != want {
+	if got := findingLines(reduced, ""); got != want {
 		return fmt.Sprintf("it reads another file's plain comments or spacing: reducing the other files to what "+
 			"their shapes hold changed what it found.\nas written:\n%s\nreduced:\n%s", want, got)
 	}
 	moved := runWithOthers(func(_ string, text string) string { return comment + text })
-	if got := findingLines(moved, 0); got != want {
+	if got := findingLines(moved, ""); got != want {
 		return fmt.Sprintf("it reads where something sits in another file, or that file's text: a plain comment "+
 			"above the other files changed what it found.\nas written:\n%s\nwith the comment:\n%s", want, got)
 	}
 	padded := runWithOthers(heldBy(paddedOf))
-	if got := findingLines(padded, 0); got != want {
+	if got := findingLines(padded, ""); got != want {
 		return fmt.Sprintf("it reads how long something in another file is, or how far apart two things are: plain "+
 			"comments between the other files' nodes changed what it found.\nas written:\n%s\npadded:\n%s", want, got)
 	}
@@ -113,7 +113,7 @@ func shapesClaimBreach(
 	subjectMoved := maps.Clone(files)
 	oneLine := strings.ReplaceAll(comment, "\n", " ")
 	subjectMoved[subjectFileName] = oneLine + files[subjectFileName]
-	if got := findingLines(run(subjectMoved), len(oneLine)); got != want {
+	if got := findingLines(run(subjectMoved), oneLine); got != want {
 		return fmt.Sprintf("it compares where things sit in this file with where they sit in another: moving this "+
 			"file down by a comment changed what it found.\nas written:\n%s\nwith the comment, moved back:\n%s",
 			want, got)
@@ -174,23 +174,29 @@ func takesAComment(name string, source string) bool {
 	return false
 }
 
-// findingLines writes out everything a run said, a line for each finding, edit and note, with every place
-// moved back by movedBy, but for the file's start, which stays where it is. The fixture's folder is named for its
-// contents, so a message naming it is written without it.
-func findingLines(run fixtureRun, movedBy int) string {
+// findingLines writes out everything a run said, a line for each finding, edit and note, with every place moved back by
+// the length of movedBy, the comment the judged file was moved down by, but for the file's start, which stays where it
+// is. An edit that rewrites the file from there holds that comment, and is written without it. The fixture's folder is
+// named for its contents, so a message or note naming it is written without it.
+func findingLines(run fixtureRun, movedBy string) string {
 	var lines strings.Builder
+	withoutFolder := func(words string) string { return strings.ReplaceAll(words, run.directory+"/", "") }
 	message := func(message rule.Message) string {
-		return message.Id + ": " + strings.ReplaceAll(message.Description, run.directory+"/", "")
+		return message.Id + ": " + withoutFolder(message.Description)
 	}
 	place := func(position int) int {
 		if position == 0 {
 			return 0
 		}
-		return position - movedBy
+		return position - len(movedBy)
 	}
 	edits := func(fixes []rule.Fix) {
 		for _, fix := range fixes {
-			fmt.Fprintf(&lines, "    edit %d-%d: %q\n", place(fix.Range.Pos()), place(fix.Range.End()), fix.Text)
+			replacement := fix.Text
+			if movedBy != "" && fix.Range.Pos() == 0 {
+				replacement = strings.Replace(replacement, movedBy, "", 1)
+			}
+			fmt.Fprintf(&lines, "    edit %d-%d: %q\n", place(fix.Range.Pos()), place(fix.Range.End()), replacement)
 		}
 	}
 	for _, diagnostic := range run.result.Diagnostics {
@@ -203,7 +209,7 @@ func findingLines(run fixtureRun, movedBy int) string {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(run.result.Notes)) {
-		fmt.Fprintf(&lines, "  note %s: %d\n", key, run.result.Notes[key])
+		fmt.Fprintf(&lines, "  note %s: %d\n", withoutFolder(key), run.result.Notes[key])
 	}
 	if lines.Len() == 0 {
 		return "  nothing\n"

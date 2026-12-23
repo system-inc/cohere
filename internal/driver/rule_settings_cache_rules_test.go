@@ -3,6 +3,7 @@
 package driver
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,6 +74,63 @@ func TestTogglingOneRulesOverrideForOneFileMovesTheFindingsCacheKey(test *testin
 
 	fixture.write("Cohere.ts", settingsWith("error"))
 	ruleSettingsCacheHoldWarmToCold(fixture, "no-var's override for a.ts turned it on")
+}
+
+// A guard's severity alone moves a cached verdict: adamic/no-indexed-access-write leaves a loosened bound to
+// adamic/invariant-mutable only where that rule is as severe (rule.Context.RuleAsSevereFor). With it at a warning the
+// site is an error of this rule's again, so a gate that was red stays red. Each run is warm over the one before, and
+// says what a cold one does. No rule turns off between an error and a warning, so only the file's own settings
+// fingerprint (program.LintCacheEntry.Settings) carries that change.
+func TestAGuardsSeverityMovesTheVerdictOnAWarmRun(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	settingsWith := func(severity string) string {
+		return settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], "rules": {` +
+			`"adamic/no-indexed-access-write": "error", "adamic/invariant-mutable": "` + severity + `"}}`)
+	}
+	// tsc accepts this and it throws in Node: `every.make({ kind: 'b' })` is typed 'b' and gives an 'a'.
+	fixture.write("source/a.ts", `interface Maker<K extends string> {
+    readonly make: <T extends { readonly kind: K }>(from: T) => { readonly kind: T['kind'] };
+}
+declare const only: Maker<'a'>;
+export const a = 1;
+export class Store {
+    static readonly every: Maker<string> = only;
+}
+`)
+	fixture.write("Cohere.ts", settingsWith("error"))
+	fixture.commit()
+	ruleSettingsCacheRecord(fixture)
+
+	const site = `"line":7,"column":44,"severity":`
+	left := site + `"error","rule":"adamic/invariant-mutable"`
+	warned := site + `"warn","rule":"adamic/invariant-mutable"`
+	own := site + `"error","rule":"adamic/no-indexed-access-write"`
+	for _, step := range []struct {
+		severity string
+		want     []string
+	}{
+		{"warn", []string{warned, own}},
+		{"error", []string{left}},
+		{"off", []string{own}},
+		{"error", []string{left}},
+	} {
+		fixture.write("Cohere.ts", settingsWith(step.severity))
+		warm, warmExit := fixture.run(true, "--no-fix", "--json")
+		cold, coldExit := fixture.run(false, "--no-fix", "--json")
+		found := ruleSettingsCacheFindings(warm)
+		if found != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
+			test.Errorf("with the guard at %s the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s"+
+				"\n--- cold\n%s", step.severity, warmExit, coldExit, found, ruleSettingsCacheFindings(cold))
+		}
+		for _, finding := range []string{left, warned, own} {
+			reported, want := strings.Contains(found, finding), slices.Contains(step.want, finding)
+			if reported != want {
+				test.Errorf("with the guard at %s, `%s` reported: %t, want %t, in\n%s", step.severity, finding,
+					reported, want, found)
+			}
+		}
+	}
 }
 
 // A file added where an override turns a rule off moves the key with no settings file changing, since RuleOnEverywhere

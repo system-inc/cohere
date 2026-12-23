@@ -54,7 +54,7 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 			selection.selectionType,
 		))
 	}
-	name, sig := maybeInstance(program, object.Name(), selectionSignature, targs)
+	name, sig := maybeInstance(object.Name(), selectionSignature, targs)
 
 	var description string
 	if selection.kind == types.MethodExpr {
@@ -83,22 +83,21 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 }
 
 // maybeInstance returns name and sig instantiated to reflect any type arguments in targs.
-func maybeInstance(program *Program, name string, sig *types.Signature, targs []types.Type) (string, *types.Signature) {
+func maybeInstance(name string, sig *types.Signature, targs []types.Type) (string, *types.Signature) {
 	instanceName, instanceSignature := name, sig
 	if len(targs) > 0 {
 		instanceName = fmt.Sprintf("%s%s", name, targstr(targs))
-		instSig, instantiateError := types.Instantiate(program.ctxt, sig, targs, false)
+		instSig, instantiateError := types.Instantiate(nil, sig, targs, false)
 		if instantiateError != nil {
 			// Invariant: with validate false, go/types documents that Instantiate never returns an error.
 			panic(instantiateError)
 		}
-		canonicalSignature, isSignature := program.canon.Type(instSig).(*types.Signature)
+		instantiated, isSignature := instSig.(*types.Signature)
 		if !isSignature {
-			// Invariant: an instance of a signature is a signature, and the canonizer returns a type identical to
-			// the one it is given.
+			// Invariant: types.Instantiate of a *types.Signature returns a *types.Signature.
 			panic(fmt.Sprintf("maybeInstance: instance %s of %s is not a signature", instSig, sig))
 		}
-		instanceSignature = canonicalSignature
+		instanceSignature = instantiated
 	}
 	return instanceName, instanceSignature
 }
@@ -144,7 +143,7 @@ func createBound(program *Program, object *types.Func, targs []types.Type) *Func
 		// Invariant: go/types gives every *types.Func a *types.Signature as its type.
 		panic(fmt.Sprintf("createBound: method %s has type %s, not a signature", object, object.Type()))
 	}
-	name, sig := maybeInstance(program, object.Name(), methodSignature, targs)
+	name, sig := maybeInstance(object.Name(), methodSignature, targs)
 
 	/* bound method wrapper */
 	function := &Function{

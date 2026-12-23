@@ -175,6 +175,18 @@ export function wait(row: { span: number }, pair: [number]): number {
 			want:   []string{"duration elapsedTime", "instant expiresAt", "duration jobElapsed"},
 		},
 		{
+			name: "a name ending in two words that say a time together",
+			source: `export interface LimitInterface { resetAfter: number; retryAfter?: number }
+export interface ClipInterface { timeStart: number; timeEnd: number | null }
+export interface WindowInterface { bucketResetAfter: number }
+export const RETRY_AFTER = 5;
+export interface PartInterface { clipTimeStart: number; clipTimeEnd: number }`,
+			want: []string{
+				"duration resetAfter", "duration retryAfter", "duration timeStart", "duration timeEnd",
+				"duration bucketResetAfter", "duration RETRY_AFTER", "duration clipTimeStart", "duration clipTimeEnd",
+			},
+		},
+		{
 			name:   "a name in capitals, its words split at underscores",
 			source: `export const DEFAULT_TIMEOUT = 5000; export const CACHE_TTL = 60;`,
 			want:   []string{"duration DEFAULT_TIMEOUT", "duration CACHE_TTL"},
@@ -274,6 +286,23 @@ export interface RowInterface { createdAt: Instant; updatedAt: string; delay: Du
 			name:   "no time word, by whole words",
 			source: `export interface PulseInterface { heartbeat: number; format: number; page: number; runtime: number; status: number }`,
 			want:   []string{},
+		},
+		{
+			name: "one word of two that say a time only together, or both with a word between or after",
+			source: `export interface CountInterface {
+    reset: number; retry: number; after: number; start: number; end: number; when: number;
+    rowsAfter: number; lineStart: number; lineEnd: number; resetCount: number; retryLimit: number;
+    timeZoneOffset: number; resetRowsAfter: number; timeOfStart: number;
+    retryAfterCount: number; timeStartIndex: number;
+}`,
+			want: []string{},
+		},
+		{
+			name: "two words that say a time together, with a unit, or held as a Duration or text",
+			source: `import type { Duration } from './time';
+export interface LimitInterface { retryAfterInSeconds: number; resetAfter: Duration }
+export interface ClipInterface { timeStartInMilliseconds: number; timeEnd: string }`,
+			want: []string{},
 		},
 		{
 			name:   "functions and methods are named by their verbs",

@@ -128,6 +128,7 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: standardStreamsCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

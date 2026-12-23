@@ -15,22 +15,30 @@ import (
 // The tests of the types for Linux in an integrate job (#pjrsrja): they start as go vet does, run beside the checks
 // before the tests, are collected just before the tests, and are stopped by a check that refuses.
 
-// linuxTypesStandIn stands in for go ahead of the fixture's own, whose path replaces besideShellOwn: go vet waits up to
-// 30 s for the type-check for Linux to have run go, every call of which opens with -C, writing `vet.saw-linux` when it
-// came. With `linux.hangs` that go beats a line into `linux.beats` ten times a second for 60 s, never answering. Every
-// other call is the fixture's go's.
+// linuxTypesStandIn stands in for go ahead of the fixture's own, whose path replaces besideShellOwn: go vet waits for
+// the type-check for Linux to have run go, every call of which opens with -C and writes `linux.started`, and writes
+// `vet.saw-linux` when it came. With `linux.hangs` that go beats a line into `linux.beats` ten times a second and never
+// answers, its first beat written before `linux.started`, so whatever follows vet finds it running. Both give up in the
+// end, so a job that is wrong ends: vet after a minute, and the go after two, writing `linux.waited-out`, past which
+// none hangs. Every other call is the fixture's go's.
 const linuxTypesStandIn = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 if [ "$1" = -C ]; then
-  touch "$replies/linux.started"
-  if [ -e "$replies/linux.hangs" ]; then
+  if [ -e "$replies/linux.hangs" ] && [ ! -e "$replies/linux.waited-out" ]; then
     beats=0
-    while [ "$beats" -lt 600 ]; do echo beat >> "$replies/linux.beats"; sleep 0.1; beats=$((beats + 1)); done
+    while [ "$beats" -lt 1200 ]; do
+      echo beat >> "$replies/linux.beats"
+      touch "$replies/linux.started"
+      sleep 0.1
+      beats=$((beats + 1))
+    done
+    touch "$replies/linux.waited-out"
   fi
+  touch "$replies/linux.started"
 fi
 case " $* " in *" vet "*)
   waited=0
-  while [ ! -e "$replies/linux.started" ] && [ "$waited" -lt 600 ]; do sleep 0.05; waited=$((waited + 1)); done
+  while [ ! -e "$replies/linux.started" ] && [ "$waited" -lt 1200 ]; do sleep 0.05; waited=$((waited + 1)); done
   [ ! -e "$replies/linux.started" ] || touch "$replies/vet.saw-linux" ;;
 esac
 exec besideShellOwn "$@"
@@ -95,8 +103,8 @@ func TestRedLinuxTypesEndTheJobBeforeAnyTest(test *testing.T) {
 	}
 }
 
-// A check that refuses while the types for Linux run stops them: with the go they run hanging for 60 s, a red vet and a
-// red self-check each end the job in seconds, that go stopped with it, and the job says so, its failed step the
+// A check that refuses while the types for Linux run stops them: with the go they run hanging, a red vet and a red
+// self-check each end the job without waiting it out, that go stopped with it, and the job says so, its failed step the
 // check's that refused.
 func TestARedCheckStopsTheLinuxTypesBesideIt(test *testing.T) {
 	test.Parallel()
@@ -110,19 +118,15 @@ func TestARedCheckStopsTheLinuxTypesBesideIt(test *testing.T) {
 			fixture := newIntegrateJobFixture(test)
 			fixture.withLinuxTypesStandIn()
 			fixture.reply("linux.hangs", "")
-			started := time.Now()
 			ran := fixture.integrateJob(fixture.merged(), row.red)
-			took := time.Since(started)
 			beats := len(readMaybeMissing(test, filepath.Join(fixture.replies, "linux.beats")))
 			if ran.exit != 1 || !fixture.stepFailed(ran, row.step) || !fixture.stepSkipped(ran, "LinuxTypes") {
 				test.Fatalf("the integrate job exited %d, want 1 with %s Failed and LinuxTypes Skipped:\n%s", ran.exit,
 					row.step, ran.errors)
 			}
-			// Timing assertion: a job that waited the go out takes its 60 s, and this one a few seconds, so 45 s leaves
-			// a loaded pool room.
-			if beats == 0 || took > 45*time.Second {
-				test.Errorf("the go beat %d bytes and the job took %s, want it running and the job ended in "+
-					"seconds:\n%s", beats, took, ran.errors)
+			if beats == 0 || fixture.replied("linux.waited-out") {
+				test.Errorf("the go beat %d bytes, waited out %t, want it running and stopped before its end:\n%s",
+					beats, fixture.replied("linux.waited-out"), ran.errors)
 			}
 			// Half a second is five beats of a go still running.
 			time.Sleep(500 * time.Millisecond)

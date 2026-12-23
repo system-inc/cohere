@@ -176,6 +176,25 @@ var nexusFingerprintedShapesClaimRows = []shapesClaimRow{
 			"Hours.ts": "export const shop = 'corner';\nexport declare const opened: { getTime(): number };\n",
 		},
 	},
+	// A call narrows what a catch handles when it answers a boolean, which the function's own file says.
+	{
+		rule: "nexus/correctness-require-narrow-catch",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/errors/Bug.ts": "export const shop = 'corner';\n// Sends a bug on up.\n" +
+				"export declare function rethrowIfBug(error: unknown): void;\n",
+			"Errors.ts": "export const shop = 'corner';\n// Whether an order was never placed.\n" +
+				"export declare function isMissing(error: unknown): boolean;\n",
+			"Caller.ts": "import { isMissing } from './Errors';\n" +
+				"export function read(load: () => string): string {\n\ttry {\n\t\treturn load();\n" +
+				"\t} catch(error) {\n\t\tif(isMissing(error)) return '';\n\t\tthrow error;\n\t}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Errors.ts": "export const shop = 'corner';\n" +
+				"export declare function isMissing(error: unknown): string;\n",
+		},
+	},
 	// A file next.config loads may import Node, so what next.config imports is read there.
 	{
 		rule: "nexus/import-no-node-builtin",

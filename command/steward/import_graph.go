@@ -1,16 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"go/parser"
-	"go/token"
 	"maps"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 )
 
 // importGraph is a tree's Go packages as git holds them, read without the go command: every directory holding a Go
@@ -38,7 +34,7 @@ func readImportGraph(listing *treeListing, worktree string) (importGraph, error)
 		testEmbeds: map[string]bool{}, imports: map[string][]string{}, testImports: map[string][]string{}}
 	sources := map[string]string{}
 	for entryPath, object := range listing.objects {
-		if strings.HasSuffix(entryPath, ".go") && !ignoredByGo(path.Dir(entryPath)) {
+		if strings.HasSuffix(entryPath, ".go") && !package_closure.IgnoredByGo(path.Dir(entryPath)) {
 			sources[entryPath] = object
 		}
 	}
@@ -50,25 +46,15 @@ func readImportGraph(listing *treeListing, worktree string) (importGraph, error)
 		directory := path.Dir(entryPath)
 		graph.packages[directory] = true
 		isTest := strings.HasSuffix(entryPath, "_test.go")
-		// Read whole rather than parsed: an embed line follows the imports, which a parse of the imports alone stops
-		// before, and a mention of one in a comment only counts a package as embedding, which reruns more, never less.
-		if bytes.Contains(contents[object], []byte("//go:embed")) {
+		if package_closure.Embeds(contents[object]) {
 			if isTest {
 				graph.testEmbeds[directory] = true
 			} else {
 				graph.embeds[directory] = true
 			}
 		}
-		file, parseError := parser.ParseFile(token.NewFileSet(), entryPath, contents[object], parser.ImportsOnly)
-		if parseError != nil {
-			continue
-		}
-		for _, imported := range file.Imports {
-			importPath, unquoteError := strconv.Unquote(imported.Path.Value)
-			if unquoteError != nil {
-				continue
-			}
-			reached, ours := ourDirectory(modules, importPath)
+		for _, importPath := range package_closure.Imports(contents[object]) {
+			reached, ours := package_closure.OurDirectory(modules, importPath)
 			if !ours || reached == directory {
 				continue
 			}
@@ -80,20 +66,6 @@ func readImportGraph(listing *treeListing, worktree string) (importGraph, error)
 		}
 	}
 	return graph, nil
-}
-
-// ignoredByGo reports whether go reads no package in directory: one under a testdata directory, or a directory whose
-// name, or a parent's, opens with a dot or an underscore.
-func ignoredByGo(directory string) bool {
-	if directory == "." {
-		return false
-	}
-	for element := range strings.SplitSeq(directory, "/") {
-		if element == "testdata" || strings.HasPrefix(element, ".") || strings.HasPrefix(element, "_") {
-			return true
-		}
-	}
-	return false
 }
 
 // owner is the package a path lies in, the nearest directory holding it that is one, and whether there is any.
@@ -128,7 +100,7 @@ func (graph importGraph) reruns(changed []string) (map[string]bool, int) {
 		switch {
 		case direct && strings.HasSuffix(name, "_test.go"):
 			tested[owner] = true
-		case direct && (strings.HasSuffix(name, ".go") || slices.ContainsFunc(whole_tree_readers.BuildSourceSuffixes,
+		case direct && (strings.HasSuffix(name, ".go") || slices.ContainsFunc(package_closure.BuildSourceSuffixes,
 			func(suffix string) bool { return strings.HasSuffix(name, suffix) })):
 			built[owner] = true
 		case graph.embeds[owner]:
