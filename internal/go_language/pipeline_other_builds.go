@@ -96,9 +96,6 @@ func (pipeline *pipeline) otherBuilds(loaded *load.Loaded, pass *lintPass) []bui
 			pipeline.standingConfined = pipeline.standingConfinedRules(enabled)
 		}
 	}
-	// And the host's dependence sets are in its memo, each computed as its package's walk ended, so no build computes
-	// one again beside the pass; the walks are over, so this waits for the last sets alone.
-	pass.result.Host.DependenceComputed()
 	// The host's facts, which each build's are compared with under `--build-dependence` (#0ghk7vj), indexed before any
 	// build starts.
 	pipeline.indexHostFacts(pass.result.Facts, pass.result.RestoredAnswers)
@@ -535,8 +532,8 @@ func checkingBuild(
 // host is what the host's run kept for the extra builds, nil when it kept nothing: the build restores from it each
 // package its own findings cache does not hold whose own inputs are the host's and whose reads hold here (#b2t9xmf),
 // unless the run renamed, whose build reads no cache, or measures under `--timing`, whose build has no session. Of
-// those, the walk leaves untouched each whose dependence set misses what changed in the build (#qbvtkfm): restored
-// unjudged and never analyzed, so the build has no say on its files and the host's findings stand there.
+// those, the walk leaves untouched each whose import closure holds nothing that changed in the build (#qbvtkfm):
+// restored unjudged and never analyzed, so the build has no say on its files and the host's findings stand there.
 //
 // A build restoring from host inherits too (#y6q1x2j): each of its syntax-only rules takes the host's findings on each
 // file the host checked, rather than walk the file again in a package the build checks from source

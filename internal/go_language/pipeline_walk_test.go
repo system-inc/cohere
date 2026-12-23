@@ -124,13 +124,9 @@ func copiesALock(run buildRun) bool {
 }
 
 // The Square's fixture (Square's edge 4 on #154dr43): u imports h alone, and copies the Outer h's Make returns, whose
-// s1.Inner holds a lock on windows alone. Nothing u imports directly differs on windows, but u's dependence set holds
-// s1 and s2, which the copy of Outer whole reads, so windows visits u, judges it, declines it at its load by Outer, and
-// finds the copy of the lock, which the host never finds. Under the walk's superset, a visited package's path joining
-// what changed, a walk that went by direct imports would visit u here too, by h, which reads s2: the mutant that
-// restores the direct imports is killed at the level of the set, by
-// TestADependenceSetHoldsWhatAWholeUseReachesPastTheDirectImports: at cohere-go's, every package between u and what
-// changed reads what it exposes, and is visited.
+// s1.Inner holds a lock on windows alone. Nothing u imports directly differs on windows, but h imports s2, which
+// imports s1, so windows visits u, judges it, declines it at its load by Outer, and finds the copy of the lock, which
+// the host never finds.
 func TestTheSquaresUserIsVisitedAndJudged(test *testing.T) {
 	test.Parallel()
 
@@ -149,10 +145,9 @@ func TestTheSquaresUserIsVisitedAndJudged(test *testing.T) {
 }
 
 // A Closure lookup that found nothing at a package outside the reader's import closure is no read: lonely imports
-// nothing, and a rule's Closure lookup of hash.Hash, which every package records, is all it reads of another package,
-// so its set is hash as an unfound path and its closure's membership. On windows, where hash's closure reaches what
-// windows changed, the walk visits hasher, which imports hash and reads it, and still leaves lonely untouched, as the
-// cohere_extra tag does; were the unfound path read as hash's own, windows would visit lonely for an absent package.
+// nothing, and a rule's Closure lookup of hash.Hash, which every package records, is all it reads of another package.
+// On windows, where hash's closure reaches what windows changed, the walk visits hasher, which imports hash, and still
+// leaves lonely untouched, as the cohere_extra tag does.
 func TestAClosureLookupOfAnAbsentPackageReadsNothing(test *testing.T) {
 	test.Parallel()
 
@@ -279,19 +274,17 @@ func TestAnUntouchedPackagesFilesAreTheHostsChecked(test *testing.T) {
 }
 
 // The walk-reload fixture's packages: platform, whose Logf forwards its format but under the cohere_extra tag, logger,
-// which hands it a format, and blank, which imports logger for its side effects alone. No package of it imports hash,
-// so blank's Closure lookup of hash.Hash, which every package records, found nothing at a path the build does not list,
-// which is no read.
+// which hands it a format, and blank, which imports logger for its side effects alone.
 const (
 	walkReloadLogger = "example.com/walkreload/logger"
 	walkReloadBlank  = "example.com/walkreload/blank"
 )
 
-// A package the walk left untouched above one the check declines stays untouched across the reload (#qbvtkfm): under
-// the cohere_extra tag, platform changes its Logf, with the host's imports and name, logger is visited and declined at
-// its check by the printf fact it read of Logf, and blank, which reads nothing of logger and whose closure's
-// membership did not change, is left untouched by the reload's walk too, which only logger's readers' sets meet.
-func TestAnUntouchedPackageAboveACheckDeclineStaysUntouched(test *testing.T) {
+// A package above one the check declines is judged again in the reload, even one that imports it for its side effects
+// alone: under the cohere_extra tag, platform changes its Logf, logger is declined at its check by the printf fact it
+// read of Logf, and blank, whose import closure holds logger, is visited by the reload's walk and restored from the
+// host's run, since it reads nothing of logger.
+func TestABlankImporterAboveACheckDeclineIsJudgedAgainAndRestored(test *testing.T) {
 	test.Parallel()
 
 	pipeline, _ := runOver(test, copyFixture(test, filepath.Join("testdata", "walk-reload")), exitFindings)
@@ -301,9 +294,9 @@ func TestAnUntouchedPackageAboveACheckDeclineStaysUntouched(test *testing.T) {
 		test.Fatalf("%s declined logger for %q over %v reloads, want at its check, by its fact, once", tagged.build,
 			tagged.result.FromHost.Declined[walkReloadLogger], tagged.result.Cache.ReloadRoundsBy)
 	}
-	if !slices.Contains(tagged.result.FromHost.Untouched, walkReloadBlank) {
-		test.Errorf("%s's last load left %q untouched, want blank among them", tagged.build,
-			tagged.result.FromHost.Untouched)
+	if !slices.Contains(tagged.result.FromHost.Restored, walkReloadBlank) {
+		test.Errorf("%s's last load restored %q and left %q untouched, want blank restored", tagged.build,
+			tagged.result.FromHost.Restored, tagged.result.FromHost.Untouched)
 	}
 }
 

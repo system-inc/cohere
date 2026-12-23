@@ -365,7 +365,6 @@ func (pipeline *pipeline) lintPackages(
 	options.KeepForBuilds = session != nil && options.Reads != nil && pipeline.keepsForBuilds()
 	options.Pool = pipeline.workPool()
 	options.Platform = platformOf(pipeline.described.goEnvironment)
-	options.KeptDependence, options.DependenceJoining = pipeline.keptDependence, pipeline.dependenceJoining
 	// The lint pass is the load's last reader of the packages' syntax: a rename loads the tree again to plan over,
 	// and what follows reads the files' contents the project description holds, and the types.
 	options.ReleaseAnalyzed = true

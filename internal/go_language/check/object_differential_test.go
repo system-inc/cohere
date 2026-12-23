@@ -275,9 +275,9 @@ func leftOutOf(host objectLoad, build objectLoad) []string {
 	return leftOut
 }
 
-// closureWholeReads are the objects a whole read of object reads, as dependenceReach.closure follows its closure digest
-// in memo: object itself, the type names the digest's walk enters from object's types and those of the types it
-// observes (follow), and from each, every type name its node's rendering names (typeNode.edges) and those of the types
+// closureWholeReads are the objects a whole read of object reads, following its closure digest in memo: object itself,
+// the type names the digest's walk enters from object's types and those of the types it observes (withObserved), and
+// from each, every type name its node's rendering names (typeNode.edges) and those of the types
 // it observes, to the end of the closure, each type name walked once.
 func closureWholeReads(memo *ReadsBuild, object types.Object) map[types.Object]bool {
 	sizes := memo.graph.sizesForWalk()

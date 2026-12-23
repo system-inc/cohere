@@ -97,9 +97,8 @@ func graphRun(
 			test.Fatalf("running windows %t: %v", windows, runError)
 		}
 		if !windows {
-			// The builds read the host's reads whole and its dependence sets in, as cohere-go has them.
+			// The builds read the host's reads whole, as cohere-go has them.
 			result.ReadWalks.Wait()
-			result.Host.DependenceComputed()
 		}
 		if len(result.Reloads) == 0 || !session.Reload(result.Reloads) {
 			if len(result.Crashes) > 0 {

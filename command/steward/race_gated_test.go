@@ -227,7 +227,7 @@ func TestConcurrencyTestsAreFoundByNameAndFile(test *testing.T) {
 	test.Parallel()
 	for name, want := range map[string]bool{
 		"TestConcurrentReadersNeverSeeAPartialFile":                             true,
-		"TestDependenceSetsComputedAtOnceOverOneHostAgree":                      true,
+		"TestVerdictsAtOnceOverOneHostsGenericTypesHold":                        true,
 		"TestRunCacheRecordsInParallelInTheSerialOrder":                         true,
 		"TestBuildConcurrently":                                                 true,
 		"TestExtraBuildsSideBySideWriteWhatOneAtATimeWrites":                    true,
@@ -242,7 +242,7 @@ func TestConcurrencyTestsAreFoundByNameAndFile(test *testing.T) {
 		}
 	}
 	for name, want := range map[string]bool{
-		"dependence_concurrency_test.go":                true,
+		"verdict_concurrency_test.go":                   true,
 		"parallel_build_test.go":                        true,
 		"fix_parallel_test.go":                          true,
 		"concurrency_no_lost_update_test.go":            false,
@@ -254,7 +254,7 @@ func TestConcurrencyTestsAreFoundByNameAndFile(test *testing.T) {
 		}
 	}
 	for directory, home := range map[string]string{
-		"internal/go_language/check": "TestDependenceSetsComputedAtOnceOverOneHostAgree",
+		"internal/go_language/check": "TestVerdictsAtOnceOverOneHostsGenericTypesHold",
 		// Its test of the early start's handoff can fail only under -race (#e8w514b), and the package's entry runs
 		// only the tests the guard calls concurrent, so the test's name says it runs code at once.
 		"internal/go_language": "TestTheHostsGoEnvironmentIsWholeWhenALoadReadsItAtOnceWithTheEarlyStart",

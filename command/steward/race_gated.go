@@ -8,8 +8,8 @@ import (
 
 // raceGated are the packages whose tests the integrate job runs a second time under -race (#bnabymg). A concurrency
 // test catches its race only under the race detector, and the gate's go test runs without it, so a change that put back
-// the race the test was written for landed green: TestDependenceSetsComputedAtOnceOverOneHostAgree was red with 26
-// races with its lock removed, but only by hand.
+// the race the test was written for landed green: a test over one memo that builds share was red with 26 races with the
+// memo's lock removed, but only by hand.
 //
 // The run is the tests' script's, after the module's plain run passes there (box_verdict.go): measured on Kirk's Mac
 // on 2026-11-12, the five heaviest of these took 591s of wall and about 1,050 CPU-seconds under -race one after
@@ -260,8 +260,8 @@ var raceGated = []raceEntry{
 	},
 	{
 		directory: "internal/go_language/check",
-		reason: "dependence sets and type graph digests are computed at once over one host " +
-			"(dependence_concurrency_test.go, type_graph_concurrency_test.go), a run beside the load saves and keeps " +
+		reason: "verdicts and type graph digests are computed at once over one host " +
+			"(verdict_concurrency_test.go, type_graph_concurrency_test.go), a run beside the load saves and keeps " +
 			"only what the load has made final (cache_session_beside_load_test.go, #641hyrh), and the cache " +
 			"session fans its restores, decides and writes out over the run's pool. Its -race run keeps the tests " +
 			"the guard calls concurrent and two for each place check starts goroutines, each driving it at least " +
@@ -270,10 +270,6 @@ var raceGated = []raceEntry{
 		kept: &raceKept{
 			census: "J-jt23dev",
 			concurrent: []raceKeptTest{
-				{
-					test:   "TestADependenceSetIsComputedOncePerPackage",
-					reason: "it starts goroutines itself (reads_build_dependence_test.go)",
-				},
 				{
 					test:   "TestALoadThatFindsNothingFailsTheObjectDifferential",
 					reason: "it starts goroutines itself (object_broken_load_test.go)",
@@ -293,10 +289,6 @@ var raceGated = []raceEntry{
 				{
 					test:   "TestBlockOnesWalkEndsOverAnInstanceThatExpandsWithoutEnd",
 					reason: "it starts goroutines itself (object_architecture_test.go)",
-				},
-				{
-					test:   "TestDependenceSetsComputedAtOnceOverOneHostAgree",
-					reason: "its name or file says it runs code at once and it starts goroutines itself (dependence_concurrency_test.go)",
 				},
 				{
 					test:   "TestEveryObjectWhoseLinesDifferByArchitectureHasItsBitSet",
@@ -337,6 +329,10 @@ var raceGated = []raceEntry{
 				{
 					test:   "TestTheFixturesJudgmentReportsABuildTheFixtureIsBrokenUnder",
 					reason: "it starts goroutines itself (object_broken_load_test.go)",
+				},
+				{
+					test:   "TestVerdictsAtOnceOverOneHostsGenericTypesHold",
+					reason: "its name or file says it runs code at once and it starts goroutines itself (verdict_concurrency_test.go)",
 				},
 				{
 					test:   "TestVerdictsDigestingAtOnceFinishWithTheDigestsOfOne",
@@ -390,11 +386,6 @@ var raceGated = []raceEntry{
 					claims: []raceClaim{
 						{test: "TestAPackagesTypeReadsAreEveryForeignObjectItReached", width: 8},
 						{test: "TestARunBesideTheLoadKeepsAPackageOnlyOnceTheLoadHasMadeItFinal", width: 8},
-					}},
-				{site: "host_run.go:HostRun.computeDependence#1", digest: "b8e89650",
-					claims: []raceClaim{
-						{test: "TestADeclineForAnswersSaysWhetherOneDiffersOrWentUnnamed", width: 77},
-						{test: "TestAPackageWithoutReadsIsUntouchedOnlyWhenItsClosureIsClean", width: 3},
 					}},
 			},
 		},

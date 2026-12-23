@@ -531,3 +531,14 @@ func TestNeverAndUnknownReadsNeverHold(test *testing.T) {
 		}
 	}
 }
+
+// amd64Sizes are the sizes a test's memo measures by, as a build's memo does, so another package's unexported field
+// renders by its properties and the whole twin renders apart.
+var amd64Sizes = types.SizesFor("gc", "amd64")
+
+// measuredReadsBuild is a memo told amd64Sizes.
+func measuredReadsBuild() *ReadsBuild {
+	memo := NewReadsBuild()
+	memo.measureBy(amd64Sizes)
+	return memo
+}

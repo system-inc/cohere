@@ -107,10 +107,6 @@ func hostSessionWith(
 	}
 	// The builds judge the host's reads, which are whole only once their walks end, as cohere-go waits for them.
 	result.ReadWalks.Wait()
-	// And they start only once the host's dependence sets are in, as cohere-go joins them before its first build
-	// (#ybjbqm2), so a test that changes a kept entry before its build changes nothing a set is still being computed
-	// from.
-	result.Host.DependenceComputed()
 	return result, session
 }
 
@@ -148,6 +144,13 @@ func buildWith(test *testing.T, root string, caching *Caching, host *HostRun, ru
 	test.Helper()
 	session := NewCacheSession(caching, rules)
 	session.RestoreFromHost(host)
+	return buildIn(test, root, session, rules), session
+}
+
+// buildIn is the result of windows's run over root in session, loaded again as cohere-go loads an extra build, until no
+// reload is asked.
+func buildIn(test *testing.T, root string, session *CacheSession, rules []rule.Rule) *Result {
+	test.Helper()
 	for {
 		loaded, loadError := load.PackagesCached(root, []string{"./..."}, []string{"GOWORK=off", "GOOS=windows"},
 			nil, load.Caching{Restorer: session})
@@ -163,7 +166,7 @@ func buildWith(test *testing.T, root string, caching *Caching, host *HostRun, ru
 			if len(result.Crashes) > 0 {
 				test.Fatalf("windows's build crashed: %+v", result.Crashes)
 			}
-			return result, session
+			return result
 		}
 	}
 }
