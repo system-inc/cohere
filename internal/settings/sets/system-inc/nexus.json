@@ -1,7 +1,6 @@
 {
     "extends": "cohere:typescript",
     "departures": {
-        "adamic/no-prototype-member-copy": "Off in the library sets until each library's copies that can lose a member their type still promises are built from the members by name, or keep the instance (#31q5891). #31q5891 turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "no-control-regex": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
         "no-implicit-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): the Base chain turns it on as written here and the Structure chain turns it off, and off is looser, so it is on, at error.",
         "no-restricted-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
@@ -29,7 +28,6 @@
         "@next/next/no-title-in-document-head": "error",
         "@next/next/no-typos": "error",
         "@next/next/no-unwanted-polyfillio": "error",
-        "adamic/no-prototype-member-copy": "off",
         "base/boundary-no-module-worker-import": "error",
         "base/consistency-no-bare-throw": "error",
         "base/consistency-no-console": "error",
