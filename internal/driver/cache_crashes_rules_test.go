@@ -192,10 +192,10 @@ func TestARuleThatCrashesPreparingTheCacheIsNamedWhenTypesEndTheRun(test *testin
 	}
 }
 
-// A rule that can't be fingerprinted, a rule that crashes on a file and a formatter that fails on one are three bugs of
-// cohere's, and one run that meets all three says each of them once, in its lines and in its footer, and says the same
-// when it's replayed (#hx41vaa). The last two leave something unchecked and fail the run, and stay counted apart from
-// the first, which leaves nothing unchecked.
+// A rule that can't be fingerprinted, a rule that crashes on a file and a formatter that fails on one are three bugs
+// of cohere's, and one run that meets all three says each of them once, in its lines and in its footer, and says the
+// same when it's run again and when it's replayed (#hx41vaa). The last two leave something unchecked and fail the
+// run, and stay counted apart from the first, which leaves nothing unchecked.
 func TestACacheCrashARuleCrashAndAFormatterFailureInOneRunAreEachSaid(test *testing.T) {
 	test.Parallel()
 	binary := buildPlantedPanicCohere(test)
@@ -206,21 +206,25 @@ func TestACacheCrashARuleCrashAndAFormatterFailureInOneRunAreEachSaid(test *test
 		"    debugger;\n    return !flag;\n}\n"
 
 	for _, fixture := range []struct {
-		name      string
-		source    string
-		arguments []string
+		name   string
+		source string
+		// isWritten is whether the run writes what it would change. The run after it then checks the files as written,
+		// and the run after one that writes nothing is its replay.
+		isWritten bool
 		// said is the words of the rule's crash line, and counted the footer's.
 		said    string
 		counted string
 	}{
 		{name: "a rule that crashes in lint", source: "// cohere-test: panic here\nexport const value = 1;\n",
 			said: "crashed on this file (planted", counted: "1 rule crash left a file's verdict missing"},
+		{name: "the same on a run that writes", source: "// cohere-test: panic here\nexport const value = 1;\n",
+			isWritten: true, said: "crashed on this file (planted",
+			counted: "1 rule crash left a file's verdict missing"},
 		{name: "a rule that crashes on the text its file's fixes leave", source: fixable,
-			arguments: []string{"--no-fix"}, said: "crashed on this file as its fixes leave it",
-			counted: "1 rule crash while fixing"},
-		{name: "the same where a type error stops the run before lint",
-			source: fixable + "export const wrong: number = 'text';\n", arguments: []string{"--no-fix"},
 			said: "crashed on this file as its fixes leave it", counted: "1 rule crash while fixing"},
+		{name: "that where a type error stops the run before lint",
+			source: fixable + "export const wrong: number = 'text';\n",
+			said:   "crashed on this file as its fixes leave it", counted: "1 rule crash while fixing"},
 	} {
 		for _, view := range []string{"", "--verbose", "--json"} {
 			test.Run(strings.TrimSpace(fixture.name+" "+view), func(test *testing.T) {
@@ -231,17 +235,20 @@ func TestACacheCrashARuleCrashAndAFormatterFailureInOneRunAreEachSaid(test *test
 					"broken.planted": plantedPanicText,
 				})
 				source, broken := filepath.Join(root, "Source.ts"), filepath.Join(root, "broken.planted")
-				arguments := slices.Clone(fixture.arguments)
+				arguments := []string{}
+				if !fixture.isWritten {
+					arguments = append(arguments, "--no-fix")
+				}
 				if view != "" {
 					arguments = append(arguments, view)
 				}
-				for _, isReplay := range []bool{false, true} {
+				for _, pass := range []string{"first", "second"} {
 					output, code := runPlanted(test, binary, root, arguments...)
 					if code != 1 {
-						test.Fatalf("replay %t: the run exited %d, want 1:\n%s", isReplay, code, output)
+						test.Fatalf("the %s run exited %d, want 1:\n%s", pass, code, output)
 					}
 					if view == "--json" {
-						requireThreeCrashesInJson(test, output, isReplay, [][2]string{
+						requireThreeCrashesInJson(test, output, pass == "second" && !fixture.isWritten, [][2]string{
 							{plantedOnFile, source}, {formatterRuleName, broken},
 						})
 						continue
@@ -257,7 +264,7 @@ func TestACacheCrashARuleCrashAndAFormatterFailureInOneRunAreEachSaid(test *test
 						"⚠ " + fixture.counted + ", 1 file the formatter failed on",
 					} {
 						if footer := lines[len(lines)-1]; !strings.Contains(footer, want) {
-							test.Errorf("replay %t: the footer is %q, want it to say %q", isReplay, footer, want)
+							test.Errorf("the %s run's footer is %q, want it to say %q", pass, footer, want)
 						}
 					}
 				}
