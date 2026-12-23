@@ -30,8 +30,9 @@ const (
 )
 
 // requireSettingsFindings fails unless the findings about settings a `--json` run printed are want, in order, each as
-// path:line:column and its message, with the path relative to root. A temporary directory can be reached through a link,
-// as macOS's is, and a run names a file above its own project by the real path, so either spelling of root will do.
+// path:line:column and its message, with the path relative to root. A temporary directory can be reached through a
+// link, as macOS's is, and a run names a file above its own project by the real path, so either spelling of root will
+// do.
 func requireSettingsFindings(test *testing.T, root string, output string, want ...string) {
 	test.Helper()
 	realRoot, realPathError := filepath.EvalSymlinks(root)
