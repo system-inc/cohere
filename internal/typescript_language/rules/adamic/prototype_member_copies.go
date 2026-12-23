@@ -20,6 +20,14 @@ type prototypeMemberLoss struct {
 	class  string
 }
 
+// unjudgedMembers are the members of its source's type a copy isn't judged for: the ones called a name in named, which
+// the copy doesn't take or writes itself, and, where reactCallbacks is set, React's own callbacks (declaredByReact),
+// which only a JSX spread leaves out.
+type unjudgedMembers struct {
+	named          []string
+	reactCallbacks bool
+}
+
 // plainFunction is a function whose returns were judged, and whether each `structuredClone` counted as plain then.
 type plainFunction struct {
 	function    *ast.Node
@@ -106,7 +114,7 @@ func (copies *prototypeMemberCopies) judgeAssignedRest(
 		named = append(named, key)
 	}
 	sourceType := copies.typeChecker.GetTypeAtLocation(binary.Right)
-	if lost, found := copies.lostFromType(sourceType, binary.Right, named); found {
+	if lost, found := copies.lostFromType(sourceType, binary.Right, unjudgedMembers{named: named}); found {
 		report(members[len(members)-1], "rest copy", lost)
 	}
 }
@@ -164,16 +172,19 @@ func (copies *prototypeMemberCopies) writtenKeys(members []*ast.Node) []string {
 
 // lostFrom is the member a copy of expression may not have, and whether there is one: none when the expression is
 // proven plain, and otherwise as its type says (lostFromType).
-func (copies *prototypeMemberCopies) lostFrom(expression *ast.Node, named []string) (prototypeMemberLoss, bool) {
-	return copies.lostFromType(copies.typeChecker.GetTypeAtLocation(expression), expression, named)
+func (copies *prototypeMemberCopies) lostFrom(
+	expression *ast.Node,
+	unjudged unjudgedMembers,
+) (prototypeMemberLoss, bool) {
+	return copies.lostFromType(copies.typeChecker.GetTypeAtLocation(expression), expression, unjudged)
 }
 
-// lostFromType is the first member a copy of a value of sourceType, from origin, may not have, the keys in named left
+// lostFromType is the first member a copy of a value of sourceType, from origin, may not have, the unjudged ones left
 // out, and whether there is one. A plain origin loses nothing. A union loses what any member does.
 func (copies *prototypeMemberCopies) lostFromType(
 	sourceType *checker.Type,
 	origin *ast.Node,
-	named []string,
+	unjudged unjudgedMembers,
 ) (prototypeMemberLoss, bool) {
 	if sourceType == nil || (origin != nil && copies.plainOrigin(origin, 0)) {
 		return prototypeMemberLoss{}, false
@@ -185,36 +196,40 @@ func (copies *prototypeMemberCopies) lostFromType(
 				continue
 			}
 			for member := range type_checking.UnionTypePartsSequence(part) {
-				if lost, found := copies.lostFromPart(member, origin, named); found {
+				if lost, found := copies.lostFromPart(member, origin, unjudged); found {
 					return lost, true
 				}
 			}
 			continue
 		}
-		if lost, found := copies.lostFromPart(part, origin, named); found {
+		if lost, found := copies.lostFromPart(part, origin, unjudged); found {
 			return lost, true
 		}
 	}
 	return prototypeMemberLoss{}, false
 }
 
-// lostFromPart is the first member a copy of a value of one union member, part, may not have, the keys in named left
+// lostFromPart is the first member a copy of a value of one union member, part, may not have, the unjudged ones left
 // out. `null`, `undefined`, `any`, `unknown`, a primitive and a class's own instance type lose nothing here, and an
-// origin that is plain or a clone (plainOrCloned) names no class.
+// origin that is plain or a clone (plainOrCloned) names no class. A callback of React's left out isn't judged as a data
+// member either, so no accessor holding one is looked for.
 func (copies *prototypeMemberCopies) lostFromPart(
 	part *checker.Type,
 	origin *ast.Node,
-	named []string,
+	unjudged unjudgedMembers,
 ) (prototypeMemberLoss, bool) {
 	if part.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 || isClassInstance(part) {
 		return prototypeMemberLoss{}, false
 	}
 	var dataMembers []*ast.Symbol
 	for _, property := range copies.typeChecker.GetPropertiesOfType(part) {
-		if slices.Contains(named, property.Name()) || droppedFromCopyType(property) {
+		if slices.Contains(unjudged.named, property.Name()) || droppedFromCopyType(property) {
 			continue
 		}
 		if copies.callableMember(property) {
+			if unjudged.reactCallbacks && copies.declaredByReact(property) {
+				continue
+			}
 			return prototypeMemberLoss{member: property.Name()}, true
 		}
 		dataMembers = append(dataMembers, property)
@@ -270,6 +285,17 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 		}
 	}
 	return false
+}
+
+// declaredByReact is whether every declaration of a member sits in a file of React's own types, the installed package
+// `react` or `@types/react` (reactPackageNames). One the program or another package declares too, by an intersection or
+// by adding to React's interface, isn't React's alone, and a member with no declaration is nobody's.
+func (copies *prototypeMemberCopies) declaredByReact(property *ast.Symbol) bool {
+	declarations := property.Declarations()
+	return len(declarations) != 0 && !slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
+		name, _, installed := rule.InstalledPackageOf(copies.program, ast.GetSourceFileOfNode(declaration))
+		return !installed || !slices.Contains(reactPackageNames, name)
+	})
 }
 
 // accessorClassAdmitted names the first class holding an accessor called name (accessorMemberName) whose value can
