@@ -131,6 +131,22 @@ var nexusInstantFingerprintRows = []fingerprintRow{
 		"whether Instant reads the text a Date is made from, which decides the fix",
 		"export const at = new Date('2026-01-16T09:00:00Z');\n",
 		"fromRfc3339DateTime(text: string): InstantInterface"),
+	// The finding is there on both sides of the edit under one message, each with a fix, and only what the fix writes
+	// differs.
+	{
+		rule: "nexus/correctness-require-instant",
+		data: "whether an instant gives its own milliseconds, which decides the call the fix writes",
+		files: map[string]string{
+			fingerprintRowInstant: "import type { HeldInterface } from './InstantInterface';\n" +
+				"export declare const Instant: { fromRfc3339DateTime(text: string): HeldInterface;\n" +
+				"  toMillisecondsSinceUnixEpoch(instant: HeldInterface): number };\n",
+			fingerprintRowInstantMembers: "export interface HeldInterface { readonly held: true }\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: "export const at = Date.parse('2026-01-16T09:00:00Z');\n",
+		edit: writing(fingerprintRowInstantMembers, "export interface HeldInterface { readonly held: true;\n"+
+			"  toMillisecondsSinceUnixEpoch(): number }\n"),
+	},
 	// The finding is there on both sides of the edit, and its message names the call Instant has.
 	instantMembersFingerprintRow("nexus/correctness-no-instant-operator",
 		"whether Instant has equals, which the message names",

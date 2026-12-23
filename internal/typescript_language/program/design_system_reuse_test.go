@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -268,14 +269,16 @@ func TestADesignSystemRuleThatReadsTypesReplaysUntilEitherChanges(test *testing.
 
 // twoStylesheetsRule is a design-system rule with a stylesheet for each file, as Tailwind's rules have when an override
 // or a nested repository names another: a.ts reads a.css and b.ts reads b.css. A stylesheet that says "slow" makes the
-// rule run out of time on a pattern in its file, and no entry is made from such a judging.
-func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
+// rule run out of time on a pattern in its file, and no entry is made from such a judging. beforeReading is called with
+// the stylesheet's name before each read of one.
+func twoStylesheetsRule(root string, beforeReading func(name string)) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:         "fixture/two-stylesheets",
 		ProgramReads: rule.ReadsDesignSystem,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
 				name := strings.TrimSuffix(filepath.Base(ruleContext.SourceFile.FileName().AsString()), ".ts")
+				beforeReading(name + ".css")
 				stylesheet, _ := ruleContext.Program.DesignSystemFileSystem().ReadFile(
 					tspath.RootedFilePath(filepath.Join(root, name+".css")),
 				)
@@ -289,8 +292,9 @@ func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
 	}
 }
 
-// A file whose finding was made under a design system the run can no longer name keeps nothing of it. The first edit
-// loads b's stylesheet alone, so which one a's finding was made under can't be told. After the second a pattern runs
+// A file whose finding was made under a design system the run can no longer name keeps nothing of it. b's stylesheet is
+// saved while the first run is judging b, after it found that both still held and replayed a, so the design system it
+// ends with isn't the one a's finding was made under. After the second a pattern runs
 // out of time on a, so the entry in hand stays, and it must not be taken for one judged that run and named after the
 // new stylesheet, or the third edit, to b, replays what the old one said (#0rat3hy).
 func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing.T) {
@@ -302,8 +306,16 @@ func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing
 		"a.ts":          "export const a = 1;\n",
 		"b.ts":          "export const b = 2;\n",
 	})
-	rules := rule_testing.EntriesOf(test, twoStylesheetsRule(root))
+	var savesDuringTheRun atomic.Bool
+	rules := rule_testing.EntriesOf(test, twoStylesheetsRule(root, func(name string) {
+		if name == "b.css" && savesDuringTheRun.CompareAndSwap(true, false) {
+			if writeError := os.WriteFile(filepath.Join(root, name), []byte("saved\n"), 0o644); writeError != nil {
+				test.Error(writeError)
+			}
+		}
+	}))
 	_, recorded := walkAndRecord(test, root, rules, nil)
+	savesDuringTheRun.Store(true)
 	for _, step := range []struct{ name, contents string }{
 		{"b.ts", "export const b = 3;\n"},
 		{"a.css", "slow this\n"},
@@ -322,6 +334,122 @@ func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing
 			test.Fatalf("after %s nothing was replayed, so this step shows nothing", step.name)
 		}
 		recorded = next
+	}
+	if savesDuringTheRun.Load() {
+		test.Fatal("no run read b.css, so none was saved under it and this shows nothing")
+	}
+}
+
+// A run that judges one file, and so reads one of two stylesheets, leaves the other file's finding to replay. Keyed on
+// what it read alone, its record dropped every finding it had replayed, so every second run on a project with two
+// stylesheets judged every file by the design-system rules again (#p6en9km). b.ts starts with nothing to judge, so the
+// first run reads a.css alone and the second adds b.css to what a's finding is kept under. An edit to either still runs
+// the rule on every file, whichever of the two the run before it read.
+func TestARunThatReadsOneOfTwoStylesheetsKeepsTheOthersFindings(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"a.css":         "plain\n",
+		"b.css":         "plain\n",
+		"a.ts":          "export const a = 1;\n",
+		"b.ts":          "export {};\n",
+	})
+	rules := rule_testing.EntriesOf(test, twoStylesheetsRule(root, func(string) { /* Nothing is saved meanwhile. */ }))
+	_, recorded := walkAndRecord(test, root, rules, nil)
+	for _, step := range []struct {
+		name, contents string
+		rerun          int
+	}{
+		{"b.ts", "export const b = 3;\n", 0},
+		{"b.ts", "export const b = 4;\n", 0},
+		{"a.ts", "export const a = 5;\n", 0},
+		{"a.css", "changed\n", 2},
+		{"b.ts", "export const b = 6;\n", 0},
+		{"a.css", "changed again\n", 2},
+		{"a.ts", "export const a = 7;\n", 0},
+		{"b.css", "changed\n", 2},
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, step.name), []byte(step.contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		result, next := walkAndRecord(test, root, rules, recorded)
+		truth := plainWalk(test, root, rules)
+		if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+			test.Errorf("after %s became %q the cached walk differs from an uncached one:\n cached %v\n truth  %v",
+				step.name, step.contents, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
+		}
+		if result.FilesReplayed == 0 || result.DesignSystemRerun != step.rerun {
+			test.Errorf("after %s became %q the rule ran again on %d of %d replayed files, want %d",
+				step.name, step.contents, result.DesignSystemRerun, result.FilesReplayed, step.rerun)
+		}
+		recorded = next
+	}
+}
+
+// Each of these leaves an entry in hand that isn't what the run's key describes, and the runs after it say what an
+// uncached one does (#p6en9km). In the first, a's judging runs out of time, so its entry stays under the key before
+// last and must not take the new one's name. In the second, a's stylesheet is saved as the run reads it and then put
+// back, so a run must record what it read and never what the run before it had.
+func TestAnEntryIsNeverNamedAfterStylesheetsItsFindingWasNotMadeUnder(test *testing.T) {
+	test.Parallel()
+	type edit struct {
+		name, contents string
+		// meanwhile is what a.css is saved as when the run first reads it, nothing when empty.
+		meanwhile string
+	}
+	for name, edits := range map[string][]edit{
+		"a judging that ran out of time": {
+			{name: "a.css", contents: "slow this\n"},
+			{name: "b.ts", contents: "export const b = 3;\n"},
+			{name: "b.ts", contents: "export const b = 4;\n"},
+		},
+		"a stylesheet saved during the run and put back": {
+			{name: "a.ts", contents: "export const a = 5;\n", meanwhile: "saved meanwhile\n"},
+			{name: "a.css", contents: "plain\n"},
+			{name: "b.ts", contents: "export const b = 3;\n"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := writeProject(test, map[string]string{
+				"tsconfig.json": minimalConfiguration,
+				"a.css":         "plain\n",
+				"b.css":         "plain\n",
+				"a.ts":          "export const a = 1;\n",
+				"b.ts":          "export const b = 2;\n",
+			})
+			write := func(name string, contents string) {
+				if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+					test.Error(writeError)
+				}
+			}
+			var meanwhile atomic.Pointer[string]
+			rules := rule_testing.EntriesOf(test, twoStylesheetsRule(root, func(name string) {
+				if name != "a.css" {
+					return
+				}
+				if contents := meanwhile.Swap(nil); contents != nil {
+					write(name, *contents)
+				}
+			}))
+			_, recorded := walkAndRecord(test, root, rules, nil)
+			for _, step := range edits {
+				write(step.name, step.contents)
+				if step.meanwhile != "" {
+					meanwhile.Store(&step.meanwhile)
+				}
+				result, next := walkAndRecord(test, root, rules, recorded)
+				if meanwhile.Load() != nil {
+					test.Fatal("the run never read a.css, so nothing was saved during it and this shows nothing")
+				}
+				truth := plainWalk(test, root, rules)
+				if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+					test.Errorf("after %s became %q cached and uncached walks differ:\n cached %v\n truth  %v",
+						step.name, step.contents, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
+				}
+				recorded = next
+			}
+		})
 	}
 }
 

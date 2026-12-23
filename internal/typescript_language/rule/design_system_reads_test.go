@@ -1,9 +1,11 @@
 package rule
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"weak"
 
@@ -49,6 +51,40 @@ func TestDesignSystemReadsAreKeptPerProgram(test *testing.T) {
 	}
 	runtime.KeepAlive(first)
 	runtime.KeepAlive(second)
+}
+
+// A path one load found missing and the next found there is handed back both ways, and one both found alike once, so a
+// key over them sees that no one state of the path is what every finding was made under. Kept as there alone, a finding
+// made while it was missing replayed as if it had been read (#p6en9km's reviewer).
+func TestDesignSystemReadsKeepAPathThatAppearedBetweenTwoLoads(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	theme, late := filepath.Join(directory, "theme.css"), filepath.Join(directory, "late.css")
+	write := func(path string) {
+		if writeError := os.WriteFile(path, []byte("@theme {}\n"), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	program := &compiler.Program{}
+	load := func() {
+		recorder := NewRecordingFileSystem(osvfs.FS())
+		recordDesignSystemFileSystem(program, recorder)
+		recorder.ReadFile(tspath.RootedFilePath(theme))
+		recorder.FileExists(tspath.RootedFilePath(late))
+	}
+	write(theme)
+	load()
+	write(late)
+	load()
+	reads, _ := DesignSystemReads(program)
+	var got []string
+	for _, read := range reads {
+		got = append(got, fmt.Sprintf("%s %t", filepath.Base(read.Path), read.Present))
+	}
+	if want := []string{"late.css false", "late.css true", "theme.css true"}; !slices.Equal(got, want) {
+		test.Errorf("two loads read %q, want %q", got, want)
+	}
+	runtime.KeepAlive(program)
 }
 
 // An entry does not keep its program alive, and an entry whose program is gone is swept on the next

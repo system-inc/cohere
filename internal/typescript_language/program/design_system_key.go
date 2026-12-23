@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -20,6 +22,7 @@ import (
 // few small reads, and replays the design-system rules only if every one still holds. Building the design
 // system to compare it would cost the run the replay exists to skip.
 type DesignSystemKey struct {
+	// Reads are the paths, each once, in path order, so what was read decides the key and never the order.
 	Reads []DesignSystemKeyRead
 
 	// Fingerprint covers every read, so entries can say which design system their findings were produced
@@ -41,7 +44,7 @@ type DesignSystemKeyRead struct {
 // moved between the load reading it and this hashing it: its bytes now might not be the bytes the rules saw,
 // and a key over the wrong bytes replays a finding against a stylesheet nobody read.
 func designSystemKeyFromReads(reads []rule.FileRead, anchor PathAnchor) (*DesignSystemKey, bool) {
-	key := &DesignSystemKey{Reads: make([]DesignSystemKeyRead, 0, len(reads))}
+	hashed := make([]DesignSystemKeyRead, 0, len(reads))
 	for _, read := range reads {
 		if read.Present {
 			fileInformation, statError := os.Stat(read.Path)
@@ -56,10 +59,32 @@ func designSystemKeyFromReads(reads []rule.FileRead, anchor PathAnchor) (*Design
 			return nil, false
 		}
 		current.Path = anchor.Stable(read.Path)
-		key.Reads = append(key.Reads, current)
+		hashed = append(hashed, current)
 	}
-	key.Fingerprint = designSystemFingerprint(key.Reads)
-	return key, true
+	return designSystemKeyOver(hashed)
+}
+
+// joinedWith is the key of both keys' reads, false when they disagree on what is at a path. Findings made under either
+// are true while the joined key holds, since it holds only while both do.
+func (key *DesignSystemKey) joinedWith(other *DesignSystemKey) (*DesignSystemKey, bool) {
+	return designSystemKeyOver(slices.Concat(key.Reads, other.Reads))
+}
+
+// designSystemKeyOver is the key over reads, each path once and in path order, false when two of them disagree on what
+// is at one path.
+func designSystemKeyOver(reads []DesignSystemKeyRead) (*DesignSystemKey, bool) {
+	ordered := slices.Compact(slices.SortedStableFunc(
+		slices.Values(reads),
+		func(left DesignSystemKeyRead, right DesignSystemKeyRead) int {
+			return strings.Compare(left.Path, right.Path)
+		},
+	))
+	for index := 1; index < len(ordered); index++ {
+		if ordered[index].Path == ordered[index-1].Path {
+			return nil, false
+		}
+	}
+	return &DesignSystemKey{Reads: ordered, Fingerprint: designSystemFingerprint(ordered)}, true
 }
 
 // emptyDesignSystemKey is the key of a run whose rules never loaded the design system. Its findings depend on
