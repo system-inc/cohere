@@ -24,6 +24,8 @@ type repositoryFixture struct {
 	environment []string
 	// shared is the folder steward worktree keeps its shared submodule checkouts in (sharedSubmodulesVariable).
 	shared string
+	// archives is the folder steward keeps the archives of worktrees in (worktreeArchivesVariable).
+	archives string
 }
 
 func newRepositoryFixture(test *testing.T) *repositoryFixture {
@@ -45,12 +47,15 @@ func newRepositoryFixture(test *testing.T) *repositoryFixture {
 	}
 	home := privatePool(test)
 	fixture.shared = writableAtCleanup(test, test.TempDir())
+	fixture.archives = test.TempDir()
 	fixture.environment = append(
 		outsideThePool(os.Environ()),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		homeVariable+"="+home,
 		// The shared submodule checkouts steward worktree links (#51bjpvt), the test's own, never the user cache's.
 		sharedSubmodulesVariable+"="+fixture.shared,
+		// And the archives of worktrees, never the account's own.
+		worktreeArchivesVariable+"="+fixture.archives,
 		tokensVariable+"=2",
 		"GIT_AUTHOR_NAME=test",
 		"GIT_AUTHOR_EMAIL=test@example.com",

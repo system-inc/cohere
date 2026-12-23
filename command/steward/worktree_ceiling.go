@@ -193,7 +193,7 @@ type standingWorktree struct {
 // retireLandedWorktrees retires up to worktreeRetiredAtMost of the named worktrees but except, the oldest idle first,
 // each idle for worktreeIdleAfter, clean and holding no commit base, origin/main's commit, doesn't hold. Each is read
 // quietly first, so a worktree in use is passed by without a word, and retired through retireWorktree, which checks
-// again and says what it does. It returns the named worktrees left, oldest first.
+// again and says what it does. One kept (keptReason) is passed by. It returns the named worktrees left, oldest first.
 func retireLandedWorktrees(mainCheckout string, base string, except string) ([]standingWorktree, error) {
 	named, namedError := namedWorktreesOf(mainCheckout)
 	if namedError != nil {
@@ -225,8 +225,9 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	left := []standingWorktree{}
 	retired := 0
 	for _, worktree := range standing {
-		if retired < worktreeRetiredAtMost && worktree.idle && !knownUnlanded(worktree.path) &&
-			quietlyLanded(worktree.path, base) && retireWorktree(mainCheckout, worktree.path, base) == 0 {
+		if retired < worktreeRetiredAtMost && worktree.idle && keptReason(worktree.path) == "" &&
+			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) &&
+			retireWorktree(mainCheckout, worktree.path, base) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
 			retired++
@@ -240,10 +241,15 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 // quietlyLanded reports whether the worktree at path is clean and holds no commit base doesn't (unlandedCommits),
 // saying nothing, so a worktree that holds work is passed by before retireWorktree would refuse it aloud. One that
 // holds commits is kept as unlanded, so the makes after this one pass it by without reading it (knownUnlanded). One
-// with a file git was told to pass changes by in, whose clean status may hide an edit (checkNothingPassedBy), is never
-// landed.
+// that holds only part of an archive, or whose marker of that can't be read (partialArchive), is clean of files it
+// should hold, so it is never landed. Nor is one with a file git was told to pass changes by in, whose clean status
+// may hide an edit (checkNothingPassedBy).
 func quietlyLanded(path string, base string) bool {
-	changes, statusError := gitOutput(path, "status", "--porcelain", "--ignore-submodules=all")
+	if folder, partialError := partialArchive(path); partialError != nil || folder != "" {
+		return false
+	}
+	// Without optional locks git leaves the index as it is, so a look here is never read as a touch (touchedSince).
+	changes, statusError := gitOutput(path, "--no-optional-locks", "status", "--porcelain", "--ignore-submodules=all")
 	if statusError != nil || changes != "" {
 		return false
 	}

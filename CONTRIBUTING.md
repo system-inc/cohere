@@ -244,6 +244,19 @@ means by git and by `steward`, which marks a worktree active at every command ru
 made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), it refuses to make another, naming the oldest idle ones to
 remove; worktrees made before it marked them don't count, and a move of one that stands is never refused.
 
+`steward worktree archive <name>` archives a worktree nobody has touched for a week, whoever's it is, and takes it out
+once the archive is proven to restore it: its commits, its changes and its untracked files, compared file by file
+(`command/steward/worktree_archive.go`). One in use, or holding what an archive can't, such as a file git ignores that
+isn't a cache, is left standing, saying why. No make archives one by itself. `worktree <name>` brings it back, once: after
+that the name makes a new worktree at `origin/main` again, though the archive is kept, and removing the `settled.json`
+in its folder has the name bring it back once more. A worktree a stopped restore left holding part of its draft is never
+moved, removed or archived, and asking for it says how to get the whole draft. `worktree list` shows what stands, why each
+is kept or was left, and what is archived, and `worktree list <name>` reads one whole and says whether it could be
+archived. `worktree keep <name> <reason>` keeps one standing, and `worktree keep <name> --end` ends that. The archives are
+in `~/.ahraos/branch-archives/cohere-worktrees`. One ends once it is past 90 days and all of them weigh over 5 GB, the
+oldest first, and only when somebody runs `worktree archive`. `worktree list` says how many are due, which can't end and
+why, and what keeps any from ending: an archive or a worktree's marker that can't be read stops them all.
+
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
 cache in the background, and when it is over the cap it trims the least recently used entries to three
