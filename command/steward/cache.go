@@ -217,6 +217,7 @@ func trimCache() int {
 	}
 	measured := go_cache.Total(listed)
 	if measured <= capBytes {
+		clearCacheFullNote(directory, measured, capBytes)
 		recordCacheLook(directory, fmt.Sprintf("%s under the cap, nothing trimmed", gigabytes(measured)))
 		return 0
 	}
@@ -241,6 +242,7 @@ func trimCache() int {
 		recordCacheLook(directory, trimError.Error())
 		return 1
 	}
+	noteCacheAfterTrim(directory, trimmed.After, capBytes)
 	recordCacheLook(
 		directory,
 		fmt.Sprintf(
