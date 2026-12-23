@@ -1166,9 +1166,8 @@ func nodesReplayedClause(coverage program.Coverage) string {
 // replayedFromCache says how much of a verdict was remembered rather than walked, so a reader can always
 // tell the two apart, and how many replayed files ran type-aware rules again because something they import
 // changed: content-keyed rules on every importer of a changed file, shape-keyed ones only where a shape
-// changed. The design-system rules are counted apart, since what re-runs them is a stylesheet rather than an
-// import, and so are the derived ones, re-run by the program-wide data their fingerprint covers. Empty when
-// nothing was replayed.
+// changed. The design-system rules are counted apart, since a stylesheet re-runs them too, and so are the derived
+// ones, re-run by the program-wide data their fingerprint covers. Empty when nothing was replayed.
 func replayedFromCache(result program.Result) string {
 	if result.FilesReplayed == 0 {
 		return ""

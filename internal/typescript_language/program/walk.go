@@ -400,9 +400,9 @@ type ruleClassNames struct {
 	// replays only while the file's type or shape fingerprint holds too. See derivedKeys.
 	derivedTypes []derivedTypes
 
-	// designReadsTypes is whether any design-system rule reads types, which makes the design-system rules replay
-	// only while the file's type fingerprint holds too. See FindingsReuse.lookup.
-	designReadsTypes bool
+	// designTypes is what the design-system rules together see of the file's types, so they replay only while the
+	// file's type or shape fingerprint holds too. See FindingsReuse.lookup.
+	designTypes derivedTypes
 
 	// derivedRules is the derived rules themselves, in derived's order, for their program fingerprints. See
 	// programFingerprints.

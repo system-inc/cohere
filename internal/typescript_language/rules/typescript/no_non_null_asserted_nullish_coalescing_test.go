@@ -435,3 +435,30 @@ func TestNoNonNullAssertedNullishCoalescingNeedsTheTypedHarness(test *testing.T)
 	rule_testing.ExpectClean(test, rule_testing.Run(test, NoNonNullAssertedNullishCoalescing,
 		noNonNullAssertedNullishCoalescingFile, "let x = foo();\nx! ?? '';"))
 }
+
+// A name another script declares is judged as one nothing declares, wherever that script puts it and whether or not it
+// gives it a value, since upstream sees neither. One a declaration file declares is the environment's, and silent.
+func TestNoNonNullAssertedNullishCoalescingReadsNoPlaceInAnotherScript(test *testing.T) {
+	test.Parallel()
+
+	run := func(other string, declaration string) rule_testing.Result {
+		return rule_testing.RunTypedVerbatimFilesBound(test,
+			rule_testing.EntryOf(test, NoNonNullAssertedNullishCoalescing).Unconfigured,
+			map[string]string{
+				"tsconfig.json": twoScriptsTsconfig,
+				other:           declaration,
+				"Caller.ts":     "const shop = 'corner';\nconst page = 'home';\nvisitor! ?? 'guest';\n",
+			}, "Caller.ts")
+	}
+	// Past the end of Caller.ts, where the first `visitor` with a value ends well above the assertion.
+	below := strings.Repeat(" ", 100)
+	for _, declaration := range []string{
+		"var a = 1;\n",
+		"var visitor = '';\n",
+		below + "var visitor = '';\n",
+		below + "var visitor: string;\n",
+	} {
+		rule_testing.ExpectFindings(test, run("Session.ts", declaration), "noNonNullAssertedNullishCoalescing")
+	}
+	rule_testing.ExpectClean(test, run("Environment.d.ts", "declare var visitor: string;\n"))
+}

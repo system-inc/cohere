@@ -431,9 +431,10 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 //
 // ReadsDesignSystem is keyed on the design system's read set, everything its load asked the file system about,
 // observed rather than listed (#pyhm2t2, #35nqkwc). A rule reading the design system and also the types is a
-// design-system rule whose findings replay only while the file's type fingerprint holds too, as a content-keyed
-// type-aware rule's do (#x8nwggv): the Tailwind rules read the checker to tell a theme's class strings from plain
-// strings, and a key over both holds when both do.
+// design-system rule whose findings replay only while what it sees of the types holds too (#x8nwggv): the file's shape
+// fingerprint when every design-system rule on the file claims rule.TypeReachShapes, and its type fingerprint when
+// any does not. The Tailwind rules read the checker to tell a theme's class strings from plain strings, and a key
+// over both holds when both do.
 //
 // A rule that declares a program fingerprint without reading other files is derived as well: the fingerprint is
 // what it says its verdict reads beyond its file, such as a setting whose meaning depends on where the tree sits

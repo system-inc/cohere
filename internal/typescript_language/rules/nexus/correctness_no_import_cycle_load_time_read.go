@@ -133,6 +133,7 @@ var CorrectnessNoImportCycleLoadTimeRead = rule.Rule[rule.NoOptions]{
 
 	// See correctnessNoImportCycleLoadTimeReadFingerprint for why the syntactic cycles are enough.
 	ProgramFingerprint: correctnessNoImportCycleLoadTimeReadFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// Only a file inside a runtime import cycle can hold a finding, and most files are in none.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -360,7 +361,7 @@ func correctnessNoImportCycleLoadTimeReadBuildSyntacticGraph(
 //
 // A file's verdict depends only on the cycle through it: whether there is one, which files share it,
 // the runtime edges inside it, and the names the message spells. Every file on a cycle through a file
-// is reachable from it, so it lies in that file's import closure, whose bytes and resolutions the
+// is reachable from it, so it lies in that file's import closure, whose shapes and resolutions the
 // file's type fingerprint already holds; that covers the checker's half, which edges survive elision
 // and which declaration a binding lands on. What this adds is the shape of the cycles themselves, so
 // an import that opens or closes a cycle anywhere moves it, and an edit that touches no cycle's

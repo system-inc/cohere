@@ -28,7 +28,8 @@ import (
 //     sits further down than anything in the subject;
 //   - every other file gets a plain comment in every gap between its nodes (program.PaddedSyntaxText), so a rule
 //     reading how long a node of another file is, or how far apart two are, answers differently;
-//   - the subject gets that comment instead, so everything in it sits further down than anything in them.
+//   - the subject gets one as long instead, all on its first line, so everything in it sits further along than anything
+//     in them while its own line numbers, which a message may name, stay.
 //
 // A rule that compares places across files answers one of the last two differently, whichever way round the
 // fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back, all but
@@ -71,7 +72,7 @@ func shapesClaimBreach(
 		editedRun := run(edited)
 		editedShapes, isShapeMoved := shapesOf(editedRun), false
 		for name, text := range others {
-			if editedShapes[filepath.ToSlash(name)] != writtenShapes[filepath.ToSlash(name)] {
+			if editedShapes[nameInFixture(name)] != writtenShapes[nameInFixture(name)] {
 				edited[name], isShapeMoved = text, true
 			}
 		}
@@ -84,7 +85,7 @@ func shapesClaimBreach(
 	want := findingLines(written, 0)
 	heldBy := func(texts map[string]string) func(name string, text string) string {
 		return func(name string, text string) string {
-			if held, isInProgram := texts[filepath.ToSlash(name)]; isInProgram {
+			if held, isInProgram := texts[nameInFixture(name)]; isInProgram {
 				return held
 			}
 			return text
@@ -110,8 +111,9 @@ func shapesClaimBreach(
 		return ""
 	}
 	subjectMoved := maps.Clone(files)
-	subjectMoved[subjectFileName] = comment + files[subjectFileName]
-	if got := findingLines(run(subjectMoved), len(comment)); got != want {
+	oneLine := strings.ReplaceAll(comment, "\n", " ")
+	subjectMoved[subjectFileName] = oneLine + files[subjectFileName]
+	if got := findingLines(run(subjectMoved), len(oneLine)); got != want {
 		return fmt.Sprintf("it compares where things sit in this file with where they sit in another: moving this "+
 			"file down by a comment changed what it found.\nas written:\n%s\nwith the comment, moved back:\n%s",
 			want, got)
@@ -142,6 +144,13 @@ func syntaxTexts(run fixtureRun, textOf func(sourceFile *ast.SourceFile) string)
 // fixtureName is a program's file named as the fixture names it, from its own folder.
 func fixtureName(run fixtureRun, fileName string) string {
 	return strings.TrimPrefix(filepath.ToSlash(fileName), run.directory+"/")
+}
+
+// nameInFixture is a name a fixture writes as fixtureName spells it. A fixture may name a file from the root,
+// `/repository/source/Order.ts`, which lands in the fixture's folder as any other does. Looked up as written, such a
+// file is in no program, so it would be left as it is and the checks that change it would hold nothing.
+func nameInFixture(name string) string {
+	return strings.TrimPrefix(filepath.ToSlash(filepath.Clean(name)), "/")
 }
 
 // movingComment is a plain comment longer than every file of the fixture together. It holds no `@`, since a

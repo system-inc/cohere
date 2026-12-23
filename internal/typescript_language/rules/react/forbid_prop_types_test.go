@@ -1872,3 +1872,23 @@ func TestForbidPropTypesObjectLiteralArmDoesNotFollowIdentifiers(test *testing.T
 		})
 	}
 }
+
+// `Page.propTypes = pageTypes` can name an object another script declares, whose properties sit in that file. A finding
+// on one would point at its offset there, in this file, so only an object this file writes is judged.
+func TestForbidPropTypesReportsNoPropertyAnotherScriptWrites(test *testing.T) {
+	test.Parallel()
+
+	bound := rule_testing.EntryOf(test, ForbidPropTypes).Unconfigured
+	run := func(types string, page string) rule_testing.Result {
+		return rule_testing.RunTypedVerbatimFilesBound(test, bound, map[string]string{
+			"tsconfig.json": twoScriptsTsconfig,
+			"Types.ts":      types,
+			"Page.tsx":      page,
+		}, "Page.tsx")
+	}
+	const page = "function Page() {\n\treturn <div />;\n}\nPage.propTypes = pageTypes;\n"
+	const pageTypes = "const pageTypes = { title: PropTypes.any };\n"
+	rule_testing.ExpectClean(test, run(pageTypes, page))
+	// The same object written here is reported, so the silence above is about the file it sits in.
+	rule_testing.ExpectFindings(test, run("declare const shop: string;\n", pageTypes+page), "forbiddenPropType")
+}

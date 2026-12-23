@@ -923,7 +923,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// keyed on the shape fingerprint, which a plain comment in an imported file does not move.
 				//
 				// Design-system rules replay while every path the design system read last time still holds and the
-				// entry was produced under that design system. See DesignSystemKey.
+				// entry was produced under that design system, and, when they read types, while the fingerprint those
+				// rest on is unchanged too. See DesignSystemKey and derivedTypesOfClass.
 				walkRules, walkSlots := selection.applicable, dispatcher.slotsFor(selection)
 				var replayed *LintCacheEntry
 				var replayedNotes RuleNotes
@@ -943,7 +944,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						shaped:           classes.shaped,
 						shapeFingerprint: shapeFingerprints[sourceFile.PathKey()],
 						design:           classes.design,
-						designReadsTypes: classes.designReadsTypes,
+						designTypes:      classes.designTypes,
 						derived:          classes.derived,
 
 						derivedTypes: classes.derivedTypes,

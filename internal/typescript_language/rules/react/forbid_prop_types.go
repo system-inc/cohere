@@ -169,6 +169,7 @@ var ForbidPropTypes = rule.Rule[ForbidPropTypesOptions]{
 	// and `resolveToObjectLiteral` guards for it. The fixture below pins that the typed harness is
 	// required, so a later revert fails loudly instead of silently losing one shape.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ForbidPropTypesOptions]) rule.Listeners {
 		settings, ok := options.Read()
 		if !ok {

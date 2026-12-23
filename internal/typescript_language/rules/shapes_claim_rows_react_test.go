@@ -102,4 +102,22 @@ var reactShapesClaimRows = []shapesClaimRow{
 		judged: "Page.tsx",
 		edited: map[string]string{"Memo.ts": "declare const shop: string;\n"},
 	},
+	// A function is a component when what it returns is made by React's `createElement`, which a script in another file
+	// can take from React.
+	{
+		rule: "react/boolean-prop-naming",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Element.ts": "declare const React: { createElement: (tag: string) => unknown };\n" +
+				"// How the shop's pages make an element.\nconst createElement = React.createElement;\n",
+			"Page.tsx": "interface PageProperties {\n\topen: boolean;\n}\n" +
+				"export function Page(properties: PageProperties) {\n\tvoid properties;\n" +
+				"\treturn createElement('div');\n}\n",
+		},
+		judged: "Page.tsx",
+		option: `{ "rule": "^(is|has)[A-Z]" }`,
+		edited: map[string]string{
+			"Element.ts": "declare function createElement(tag: string): unknown;\n",
+		},
+	},
 }

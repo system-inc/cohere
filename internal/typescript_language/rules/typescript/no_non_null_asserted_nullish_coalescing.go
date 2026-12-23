@@ -97,6 +97,7 @@ var NoNonNullAssertedNullishCoalescing = rule.Rule[rule.NoOptions]{
 	// manager instead, so seeing no `getParserServices` upstream is not evidence this can be
 	// answered without types here.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -172,6 +173,10 @@ var NoNonNullAssertedNullishCoalescing = rule.Rule[rule.NoOptions]{
 // behavior rather than a choice here: `findVariable` returns null for an unresolvable name, the
 // `variable && ...` guard fails, and the early return is skipped. Every one of upstream's failing
 // cases with a bare `foo!` relies on it, since `foo` is declared nowhere in them.
+//
+// So does a name only another source file declares, a script's global. Upstream reads one file and finds no variable
+// there, and no place in another file comes before or after one in this. A name only a declaration file declares is the
+// environment's, which upstream knows as a variable nothing here assigns, so it stays silent.
 func hasAssignmentBeforeNonNullAssertion(ruleContext rule.Context, identifier *ast.Node, assertion *ast.Node) bool {
 	if ruleContext.TypeChecker == nil {
 		return false
@@ -182,7 +187,11 @@ func hasAssignmentBeforeNonNullAssertion(ruleContext rule.Context, identifier *a
 		return true
 	}
 
-	for _, declaration := range symbol.Declarations() {
+	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
+	if len(declarations) == 0 && rule.IsDeclaredInASourceFile(symbol) {
+		return true
+	}
+	for _, declaration := range declarations {
 		if !ast.IsVariableDeclaration(declaration) {
 			continue
 		}
