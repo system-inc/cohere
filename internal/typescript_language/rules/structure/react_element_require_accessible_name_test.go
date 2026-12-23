@@ -243,6 +243,12 @@ func TestReactElementRequireAccessibleNameKnowsAComponentByItsExport(test *testi
 				"export function Outer() {\n    function Button(properties: ButtonProperties) {\n"+
 					"        return <Inner {...properties} />;\n    }\n    return <Button icon={CloseIcon} />;\n}"),
 			nil, false},
+		// Only the first is reported: the second is a component of its own that shadows the listed name.
+		{"a listed name an inner component shadows", accessibleNameFile,
+			page("import { Button } from '@structure/source/components/buttons/Button';", "Button") +
+				"export function Inner() {\n    function Button(properties: { icon: unknown }) {\n" +
+				"        return <b>{String(properties.icon)}</b>;\n    }\n    return <Button icon={CloseIcon} />;\n}\n",
+			nil, true},
 		{"a component of the same name from another module", accessibleNameFile,
 			page("import { Button } from '../Button';", "Button"),
 			map[string]string{"source/Button.tsx": accessibleNameButton}, false},
