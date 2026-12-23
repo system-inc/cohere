@@ -131,10 +131,7 @@ func correctnessRequireDrainedChildOutputMessage(stream string, event string) ru
 var CorrectnessRequireDrainedChildOutput = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/correctness-require-drained-child-output",
 	NeedsTypeChecker: true,
-
-	// Left on the default, Contents. The producer test resolves an import through to its declaration,
-	// and the dispatch scan cannot prove that read stops short of a body, so a shape-keyed replay is not
-	// claimed (TestRulesClaimShapesOnlyWhereTheScanAllowsIt).
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
