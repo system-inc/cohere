@@ -146,34 +146,16 @@ func exactHolderFingerprint(program rule.Program) [sha256.Size]byte {
 }
 
 // exactHolderAnswers keeps each checker's answers to holds for one program, so every file a checker walks reads a type
-// once: a type is one checker's, and the answers are cleared when the program changes. A checker's answers are read
-// and written under its own lock, held across a whole answer.
-var exactHolderAnswers struct {
-	sync.Mutex
-	program   rule.ProgramIdentity
-	byChecker map[*checker.Checker]*exactHolderAnswer
-}
+// once: a type is one checker's. A checker's answers are read and written under its own lock, held across a whole
+// answer.
+var exactHolderAnswers = rule.NewCheckerMemo("exactHolderAnswers", func() *exactHolderAnswer {
+	return &exactHolderAnswer{byType: map[*checker.Type]int{}}
+})
 
 // exactHolderAnswer is one checker's answers under its lock: each type's distance (exactHolders.distance).
 type exactHolderAnswer struct {
 	sync.Mutex
 	byType map[*checker.Type]int
-}
-
-// exactHolderAnswerFor is typeChecker's answers for program, made when first asked.
-func exactHolderAnswerFor(program rule.Program, typeChecker *checker.Checker) *exactHolderAnswer {
-	cache := &exactHolderAnswers
-	cache.Lock()
-	defer cache.Unlock()
-	if cache.byChecker == nil || cache.program != program.Identity() {
-		cache.program, cache.byChecker = program.Identity(), map[*checker.Checker]*exactHolderAnswer{}
-	}
-	answer := cache.byChecker[typeChecker]
-	if answer == nil {
-		answer = &exactHolderAnswer{byType: map[*checker.Type]int{}}
-		cache.byChecker[typeChecker] = answer
-	}
-	return answer
 }
 
 // exactHolders reads, for one file's walk, whether a type is in the set (holds): the checker, the program whose
@@ -198,7 +180,7 @@ func (holders *exactHolders) any() bool {
 		holders.read = true
 		if holders.program != nil {
 			holders.sets = exactHolderNameSets(holders.program, holders.typeChecker)
-			holders.answer = exactHolderAnswerFor(holders.program, holders.typeChecker)
+			holders.answer = exactHolderAnswers.For(holders.program, holders.typeChecker)
 		}
 	}
 	return len(holders.sets) > 0

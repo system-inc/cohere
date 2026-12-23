@@ -14,7 +14,7 @@ import (
 // built from its file list, and the next run's program builds its own.
 var testsRoutesByProgram struct {
 	sync.Mutex
-	program *compiler.Program
+	program ProgramIdentity
 	routes  source_name.TestsRoutes
 }
 
@@ -27,9 +27,10 @@ func TestsRoutesOf(program *compiler.Program) source_name.TestsRoutes {
 	if program == nil {
 		return nil
 	}
+	identity := identityOf(program)
 	testsRoutesByProgram.Lock()
 	defer testsRoutesByProgram.Unlock()
-	if testsRoutesByProgram.program == program {
+	if testsRoutesByProgram.program == identity {
 		return testsRoutesByProgram.routes
 	}
 	sourceFiles := program.SourceFiles()
@@ -38,7 +39,7 @@ func TestsRoutesOf(program *compiler.Program) source_name.TestsRoutes {
 		fileNames = append(fileNames, sourceFile.FileName().AsString())
 	}
 	root := ProjectRoot(&programView{program: program, ruleName: "TestsRoutesOf", reads: ReadsCompilerOptions})
-	testsRoutesByProgram.program = program
+	testsRoutesByProgram.program = identity
 	testsRoutesByProgram.routes = next_js.TestsRoutes(root, fileNames, func(directory string) bool {
 		return slices.ContainsFunc(fileNames, func(fileName string) bool {
 			return strings.HasPrefix(fileName, directory)

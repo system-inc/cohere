@@ -156,7 +156,7 @@ type Graph struct {
 	// Nil answers from this graph's own ProjectFiles.
 	RuleSettingsFrom *Graph
 
-	// retired is set when the graph has been replaced, by Retire. See there.
+	// retired is set when the graph describes bytes the run has replaced, by Retire. See there.
 	retired atomic.Bool
 
 	// walked is set when Walk begins, from when a rule may have asked any checker of this graph anything. See
@@ -164,7 +164,7 @@ type Graph struct {
 	walked atomic.Bool
 }
 
-// Retire marks a graph replaced: the fix phase rewrote files and a new graph was built from the new bytes.
+// Retire marks a graph out of date: the fix phase rewrote files, so a new graph is built from the new bytes.
 //
 // What a check of this graph found is never recorded into the run cache's types section, since it describes bytes
 // that no longer exist. A check still running on it is left to finish rather than cancelled, because the compiler's
@@ -179,6 +179,25 @@ func (graph *Graph) Retire() {
 // Retired reports whether Retire was called.
 func (graph *Graph) Retired() bool {
 	return graph.retired.Load()
+}
+
+// LetGo drops the program, its checkers and its type check, and everything the rules' caches keep of them, so the
+// next collection frees them. They are nearly all of what a run holds once it has walked: 4.1 of ahra's 4.9 GiB
+// (#a29cv84), which a graph built from the fixed text would otherwise be held beside.
+//
+// What the graph found stays: its project files, shapes, findings cache and settings, which a rebuilt graph is handed
+// (carryCaches). Nothing may ask the graph about its program afterwards, and no rule may still be running over it.
+func (graph *Graph) LetGo() {
+	if graph.Program == nil {
+		return
+	}
+	rule.LetGoOf(graph.Program)
+	graph.Program, graph.CompilerHost, graph.FusedCheck = nil, nil, nil
+}
+
+// IsLetGo reports whether the graph let go of its program (LetGo). A nil graph never held one.
+func (graph *Graph) IsLetGo() bool {
+	return graph != nil && graph.Program == nil
 }
 
 // yield takes the files a nearer tsconfig owns out of ProjectFiles, and counts them.
