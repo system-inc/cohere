@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "subject.ts",
-        "source": "export const entry: Partial<PerformanceEntry> = { startTime: 0, duration: 5 };\n"
+        "source": "export const openTimeout = setTimeout(() => undefined);\n"
     },
     "assertedMessageIds": ["duration", "instant", "position", "unitOrDuration"]
 }
