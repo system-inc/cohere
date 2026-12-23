@@ -19,7 +19,7 @@ import (
 // Swift encoder's tests read, so this side cannot drift from them either.
 var (
 	contractDocument = filepath.Join("..", "..", "..", "documentation", "contract", "Contract.md")
-	contractFixtures = filepath.Join("..", "..", "..", "documentation", "contract", "fixtures", "*.jsonl")
+	contractFixtures = filepath.Join("..", "..", "..", "documentation", "contract", "testdata", "*.jsonl")
 )
 
 // kindsNotWritten are the contract's record kinds cohere-go does not write, each with why.

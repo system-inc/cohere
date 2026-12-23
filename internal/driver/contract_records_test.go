@@ -15,7 +15,7 @@ import (
 )
 
 // contractFixtureDirectory holds the fixtures documentation/contract/Contract.md defines, relative to this package.
-var contractFixtureDirectory = filepath.Join("..", "..", "documentation", "contract", "fixtures")
+var contractFixtureDirectory = filepath.Join("..", "..", "documentation", "contract", "testdata")
 
 // contractFixture reads one of the fixtures documentation/contract/Contract.md defines, from the same files the Swift
 // encoder's tests read, so neither side can drift without the other's test failing.
