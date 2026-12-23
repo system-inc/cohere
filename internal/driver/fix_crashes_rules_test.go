@@ -11,7 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/core"
 )
 
 // A rule that crashes on the text a fix leaves costs its own next fixes and nothing else (#wpgcwea): the run names the
@@ -104,6 +109,70 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 				}
 			})
 		}
+	}
+}
+
+// A save is answered with the other rules' fixes, exit 0, and the crash is said once on stderr.
+func TestASaveWhoseRuleCrashesIsAnsweredWithTheOtherFixes(test *testing.T) {
+	test.Parallel()
+	binary := buildPlantedPanicCohere(test)
+	const planted = "cohere-test/panics-on-marked-file"
+	root := test.TempDir()
+	const kept = "// cohere-test: panic once fixed\nexport function check(flag: boolean): boolean {\n"
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"crashes.ts"`, 1),
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"` + planted + `":"error","no-debugger":"error"}}`),
+		"crashes.ts": "",
+	})
+	command := exec.Command(binary, "--fix", "--no-format", "--stdin-filepath", "crashes.ts")
+	command.Dir = root
+	command.Stdin = strings.NewReader(kept + "\tdebugger;\n\treturn !flag;\n}\n")
+	var errorOutput strings.Builder
+	command.Stderr = &errorOutput
+	answered, runError := command.Output()
+	if runError != nil {
+		test.Fatalf("the save ended with %v:\n%s", runError, errorOutput.String())
+	}
+	if text := string(answered); !strings.HasPrefix(text, kept) || strings.Contains(text, "debugger;") {
+		test.Errorf("the save was answered with %q, want no-debugger's fix in it", text)
+	}
+	if said := strings.Count(errorOutput.String(), "cohere's rule "+planted+" crashed"); said != 1 {
+		test.Errorf("stderr says the crash %d times, want once:\n%s", said, errorOutput.String())
+	}
+}
+
+// A rule that crashed never finished the file, so nothing it proposed for it is applied, a directive that names it is
+// not called dead for its silence, and the rules beside it are heard.
+func TestARelintDropsWhatACrashedRuleProposed(test *testing.T) {
+	test.Parallel()
+	const crashing = "test-crashes-after-reporting"
+	entries := []rule.Entry{
+		rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{Name: crashing, Run: func(ruleContext rule.Context,
+			_ rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{ast.KindDebuggerStatement: func(node *ast.Node) {
+				ruleContext.ReportNodeWithFixes(node, rule.Message{Id: "planted", Description: "planted"},
+					ruleContext.RemoveNode(node))
+				//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
+				panic("planted")
+			}}
+		}}),
+		rule_testing.EntryOf(test, core.NoDebugger),
+	}
+	crashes := &fixCrashes{}
+	asked := newRelinter(&program.Graph{}, entries, crashes.add)
+	for range 2 {
+		proposals, proposalsError := asked.proposals("/Probe.ts",
+			"// cohere-disable-next-line "+crashing+"\nexport const value = 1;\ndebugger;\n")
+		if proposalsError != nil {
+			test.Fatal(proposalsError)
+		}
+		if len(proposals) != 1 || proposals[0].RuleName != core.NoDebugger.Name {
+			test.Errorf("the proposals are %+v, want no-debugger's alone", proposals)
+		}
+	}
+	if found := crashes.sorted(); len(found) != 1 || found[0].Rule != crashing || !found[0].Fixing {
+		test.Errorf("asked twice, the crashes kept are %+v, want the one", found)
 	}
 }
 

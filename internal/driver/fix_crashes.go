@@ -18,9 +18,10 @@ type fixCrashes struct {
 	found []runCrash
 }
 
-// add keeps crash, once for each rule on each file: a file is asked about again after every pass that changed it, and
-// a rule that crashed on one pass's text usually crashes on the next's.
-func (crashes *fixCrashes) add(crash program.RuleCrash) {
+// keep keeps crash, once for each rule on each file, and returns it as the run says it, with whether it is new. A file
+// is asked about again after every pass that changed it, and a rule that crashed on one pass's text usually crashes on
+// the next's.
+func (crashes *fixCrashes) keep(crash program.RuleCrash) (runCrash, bool) {
 	made := runCrash{
 		Path:   filepath.Clean(crash.FileName),
 		Rule:   crash.RuleName,
@@ -29,9 +30,17 @@ func (crashes *fixCrashes) add(crash program.RuleCrash) {
 	}
 	crashes.lock.Lock()
 	defer crashes.lock.Unlock()
-	if !slices.ContainsFunc(crashes.found, made.isSameRuleAndFile) {
-		crashes.found = append(crashes.found, made)
+	if slices.ContainsFunc(crashes.found, made.isSameRuleAndFile) {
+		return made, false
 	}
+	crashes.found = append(crashes.found, made)
+	return made, true
+}
+
+// add is keep for a caller that names every crash later, from sorted.
+func (crashes *fixCrashes) add(crash program.RuleCrash) {
+	// Ignored: what was kept, and whether it is new, are sorted's to say.
+	_, _ = crashes.keep(crash)
 }
 
 // sorted is every crash kept, by file and then by rule, whichever worker met it first.
