@@ -138,8 +138,8 @@ func TestNoModuleIsACopyOfAnother(test *testing.T) {
 	}
 }
 
-// No two modules have one name, since a file imports another's exports by name alone. The modules a module holds are all
-// of a lower index, so the imports make no circle, and exactly plantedCount modules hold the function a run finds
+// No two modules have one name, since a file imports another's exports by name alone. The modules a module holds are
+// all of a lower index, so the imports make no circle, and exactly plantedCount modules hold the function a run finds
 // something in.
 func TestTheModulesAreLayersAndAFewArePlanted(test *testing.T) {
 	test.Parallel()
