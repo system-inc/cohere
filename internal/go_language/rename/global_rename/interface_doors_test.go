@@ -1,0 +1,210 @@
+package global_rename
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// doorRow is one way a value of the type the row declares, `T` in its code, is used. The row's type and its one field,
+// `field` in its code, are both proposed for a rename.
+type doorRow struct {
+	name string
+	code string
+	// kept is the row whose value goes through no door, so both are renamed.
+	kept bool
+}
+
+// doorRows hold one row for each place the language converts a value to an interface, spelled or implied, each other way
+// a value's names can be read, and each use beside them that is neither.
+var doorRows = []doorRow{
+	{name: "Assigned", code: "func use() { var held any; held = T{}; _ = held }"},
+	{name: "Declared", code: "func use() { var held any = T{}; _ = held }"},
+	{name: "AtPackageLevel", code: "var use any = T{}"},
+	{name: "InAPackageLevelLiteral", code: "var use = func() any { return T{} }"},
+	{name: "ManyAssigned", code: "func make2() (T, error) { return T{}, nil }\n" +
+		"func use() { var held any; var failed error; held, failed = make2(); _, _ = held, failed }"},
+	{name: "ManyDeclared", code: "func make2() (T, error) { return T{}, nil }\n" +
+		"func use() { var held, failed any = make2(); _, _ = held, failed }"},
+	{name: "ManyAtPackageLevel", code: "func make2() (T, error) { return T{}, nil }\nvar use, failed any = make2()"},
+	{name: "ManyReturned", code: "func make2() (T, error) { return T{}, nil }\nfunc use() (any, error) { return make2() }"},
+	{name: "ManyPassed", code: "func make2() (T, error) { return T{}, nil }\nfunc take(any, error) {}\n" +
+		"func use() { take(make2()) }"},
+	{name: "Passed", code: "func take(any) {}\nfunc use() { take(T{}) }"},
+	{name: "PassedVariadic", code: "func take(...any) {}\nfunc use() { take(1, T{}) }"},
+	{name: "PassedToAValue", code: "func use(take func(any)) { take(T{}) }"},
+	{name: "PassedToAMethod", code: "func use(taker interface{ Take(any) }) { taker.Take(T{}) }"},
+	{name: "Returned", code: "func use() any { return T{} }"},
+	{name: "ReturnedNamed", code: "func use() (held any) { held = T{}; return }"},
+	{name: "Sent", code: "func use(events chan any) { events <- T{} }"},
+	{name: "SentInSelect", code: "func use(events chan any) { select { case events <- T{}: default: } }"},
+	{name: "InASlice", code: "func use() { _ = []any{T{}} }"},
+	{name: "InAnArray", code: "func use() { _ = [2]any{1: T{}} }"},
+	{name: "InAMapsValue", code: "func use() { _ = map[string]any{\"\": T{}} }"},
+	{name: "InAMapsKey", code: "func use() { _ = map[any]string{T{}: \"\"} }"},
+	{name: "InAStruct", code: "func use() { _ = struct{ held any }{T{}} }"},
+	{name: "InAKeyedStruct", code: "func use() { _ = struct{ held any }{held: T{}} }"},
+	{name: "StoredInAField", code: "func use(into *struct{ held any }) { into.held = T{} }"},
+	{name: "StoredInAMap", code: "func use(into map[string]any) { into[\"\"] = T{} }"},
+	{name: "AsAMapsIndex", code: "func use(from map[any]string) string { return from[T{}] }"},
+	{name: "DeletedFromAMap", code: "func use(from map[any]string) { delete(from, T{}) }"},
+	{name: "Appended", code: "func use(into []any) []any { return append(into, T{}) }"},
+	{name: "RangedOver", code: "func use(from []T) { var held any; for _, held = range from { _ = held } }"},
+	{name: "RangedKey", code: "func use(from map[T]int) { var held any; for held = range from { _ = held } }"},
+	{name: "Received", code: "func use(from chan T) { var held any; held = <-from; _ = held }"},
+	{name: "Compared", code: "func use(held any) bool { return held == T{} }"},
+	{name: "ComparedFirst", code: "func use(held any) bool { return T{} != held }"},
+	{name: "Switched", code: "func use(held any) int { switch held { case T{}: return 1 }; return 0 }"},
+	{name: "Panicked", code: "func use() { panic(T{}) }"},
+	{name: "Deferred", code: "func take(any) {}\nfunc use() { defer take(T{}) }"},
+	{name: "Started", code: "func take(any) {}\nfunc use() { go take(T{}) }"},
+	{name: "Converted", code: "func use() { _ = any(T{}) }"},
+	{name: "AsAnotherInterface", code: "func (T) Close() {}\nfunc use() { var held interface{ Close() } = T{}; _ = held }"},
+	{name: "AsAnError", code: "func (T) Error() string { return \"\" }\nfunc use() error { return T{} }"},
+	{name: "AMethodsValue", code: "func (T) get() T { return T{} }\nfunc use() any { return T{}.get }"},
+	{name: "AMethodsExpression", code: "func (T) get() T { return T{} }\nfunc use() any { return T.get }"},
+	{name: "AFunctionsResult", code: "func find() T { return T{} }\nfunc use() any { return find }"},
+	{name: "AFunctionsParameter", code: "func handle(T) {}\nfunc use() any { return handle }"},
+	{name: "APointer", code: "func use() any { return &T{} }"},
+	{name: "AnElement", code: "func use() any { return []*T{} }"},
+	{name: "AnArraysElement", code: "func use() any { return [1]T{} }"},
+	{name: "AMapsKey", code: "func use() any { return map[T]int{} }"},
+	{name: "AMapsElement", code: "func use() any { return map[int]T{} }"},
+	{name: "AChannelOfIt", code: "func use() any { return make(chan T) }"},
+	{name: "AFieldOfAnother", code: "func use() any { return struct{ held T }{} }"},
+	{name: "AnExportedMethodsResult", code: "type outer struct{ other int }\nfunc (outer) Owner() T { return T{} }\n" +
+		"func use() any { return outer{} }"},
+	{name: "AnExportedMethodsParameter", code: "type outer struct{ other int }\nfunc (*outer) Serve(T) {}\n" +
+		"func use() any { return &outer{} }"},
+	{name: "AnInterfacesMethod", code: "func use() any { return []interface{ At(T) }{} }"},
+	{name: "AnAliasOfIt", code: "type other = T\nfunc use() any { return other{} }"},
+	{name: "AsATypeArgument", code: "func take[Element any](Element) {}\nfunc use() { take(T{}) }"},
+	{name: "InATypeArgument", code: "type list[Element any] struct{ held []Element }\nvar use list[map[string]T]"},
+	{name: "InAGenericsOwnConversion", code: "type box[Element any] struct{ T; more Element }\n" +
+		"func use() any { return box[int]{} }"},
+	{name: "Unsafely", code: "func use(held *T) unsafe.Pointer { return unsafe.Pointer(held) }"},
+	{name: "InACallback", code: "func use(do func(func())) { do(func() { var held any = T{}; _ = held }) }"},
+	{name: "InAnIterator", code: "func use(each func(func(T) bool)) { var held any; for held = range each { _ = held } }"},
+
+	{name: "OnlyUsed", code: "func use() int { return T{}.field }", kept: true},
+	{name: "SentAsItself", code: "func use(events chan T) { events <- T{}; _ = <-events }", kept: true},
+	{name: "CalledAsItself", code: "func (T) get() T { return T{} }\nfunc use() T { return T{}.get() }", kept: true},
+	{name: "HeldAsItself", code: "func use() map[string][]T { return map[string][]T{\"\": {T{}}} }", kept: true},
+	{name: "BesideADoor", code: "type outer struct{ other int }\nfunc (outer) owner() T { return T{} }\n" +
+		"func use() any { return outer{} }", kept: true},
+	{name: "NilOfIt", code: "func use(held *T) bool { return held == nil }", kept: true},
+	{name: "AFieldsOwnValue", code: "func use() any { return T{}.field }", kept: true},
+}
+
+// wholeT is the word T, a row's type where its code says it.
+var wholeT = regexp.MustCompile(`\bT\b`)
+
+// doorFixture is one package per row, its type named src<row> and its field src<row>Field, so no two rows' structs spell
+// alike, and the proposals to rename both.
+func doorFixture(rows []doorRow) (map[string]string, []target) {
+	files := map[string]string{}
+	var targets []target
+	for _, row := range rows {
+		typeName, fieldName := "src"+row.name, "src"+row.name+"Field"
+		header := ""
+		if strings.Contains(row.code, "unsafe.") {
+			header = "import \"unsafe\"\n\n"
+		}
+		code := wholeT.ReplaceAllString(strings.ReplaceAll(row.code, ".field", "."+fieldName), typeName) + "\n"
+		directory := strings.ToLower(row.name)
+		files["internal/"+directory+"/row.go"] = fmt.Sprintf("package %s\n\n%stype %s struct{ %s int }\n\n%s", directory,
+			header, typeName, fieldName, code)
+		targets = append(targets,
+			target{PackageSuffix: "internal/" + directory, Name: typeName, Kind: KindType, NewName: "source" + row.name},
+			target{
+				PackageSuffix: "internal/" + directory, Name: fieldName, Kind: KindField,
+				NewName: "source" + row.name + "Field",
+			})
+	}
+	return files, targets
+}
+
+// Every place the language makes an interface of a value refuses the rename of its type and its field, and so does each
+// other way its names can be read; a value that goes through no door leaves both renamed. No encoder is imported, so
+// the refusal is the doors' alone.
+func TestEveryWayAValueBecomesAnInterfaceRefusesItsNames(test *testing.T) {
+	test.Parallel()
+	files, targets := doorFixture(doorRows)
+	loaded := newFixture(test, files).load(test)
+	result := Plan(loaded, propose(test, loaded, targets...), Options{})
+	reasons := map[string]string{}
+	for _, rejection := range result.Rejections {
+		reasons[rejection.OldName] = rejection.Class + ": " + rejection.Reason
+	}
+	for _, row := range doorRows {
+		for _, name := range []string{"src" + row.name, "src" + row.name + "Field"} {
+			reason, refused := reasons[name]
+			place := "internal/" + strings.ToLower(row.name) + "/row.go:"
+			switch {
+			case refused == row.kept:
+				test.Errorf("%s: refused %t, %q", name, refused, reason)
+			case refused && (!strings.HasPrefix(reason, "encoding guard: a value ") || !strings.Contains(reason, place)):
+				test.Errorf("%s was refused as %q, want the door at %s", name, reason, place)
+			}
+		}
+	}
+}
+
+// Two structs one is converted to must spell their fields alike, so a door the one goes through keeps the other's name
+// too.
+func TestAFieldTiedToOneBehindADoorIsRefusedWithIt(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype first struct{ srcField int }\n\ntype second struct{ srcField int }\n\n" +
+			"func use() any { return second(first{}) }\n",
+	}).load(test)
+	proposals := propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, Owner: "first", NewName: "sourceField"},
+		target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, Owner: "second", NewName: "sourceField"})
+	requireAccepted(test, Plan(loaded, proposals, Options{}), 0)
+}
+
+// A library outside internal/ hands what it exports to code no load holds, so what an exported function returns keeps
+// its names, and a package under internal/ or a workspace that says it is the whole world does not.
+func TestWhatALibraryExportsKeepsItsNames(test *testing.T) {
+	test.Parallel()
+	source := "\n\ntype record struct{ srcField int }\n\nfunc Find() record { return record{} }\n"
+	loaded := newFixture(test, map[string]string{
+		"library/library.go": "package library" + source, "internal/a/a.go": "package a" + source,
+	}).load(test)
+	inLibrary := target{PackageSuffix: "library", Name: "srcField", Kind: KindField, NewName: "sourceField"}
+	inside := target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, NewName: "sourceField"}
+	// Each alone, since both structs spell their field alike and are renamed together or not at all.
+	refused := Plan(loaded, propose(test, loaded, inLibrary), Options{})
+	requireRefused(test, refused, "srcField", "encoding guard")
+	if !strings.Contains(refused.Rejections[0].Reason, "leaves the workspace through Find at library/library.go:") {
+		test.Errorf("refused as %q", refused.Rejections[0].Reason)
+	}
+	requireAccepted(test, Plan(loaded, propose(test, loaded, inLibrary, inside),
+		Options{PinnedLibraries: map[string]string{"fixture/library": "the whole world"}}), 2)
+}
+
+// A package whose representation can't be built is one nobody read, so every name it can reach is refused, saying so,
+// and a name it can't reach is not.
+func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype Held struct{ srcField int }\n",
+		"internal/b/b.go": "package b\n\nimport \"fixture/internal/a\"\n\nvar held a.Held\n",
+		"internal/c/c.go": "package c\n\ntype apart struct{ srcOther int }\n",
+	}).load(test)
+	doors := (&renaming{workspace: loaded, keyer: newKeyer(loaded.Roots[0].Fset)}).readInterfaceDoors()
+	doors.unbuilt["fixture/internal/b"] = "planted"
+	of := func(wanted target) *candidate {
+		proposal := propose(test, loaded, wanted)[0]
+		return &candidate{Rename: Rename{Key: doors.renaming.keyer.key(proposal.Object), Kind: wanted.Kind}}
+	}
+	reached := doors.refusal(of(target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField}))
+	if !strings.Contains(reached, "fixture/internal/b") || !strings.Contains(reached, "planted") {
+		test.Errorf("a name the package can reach reads %q", reached)
+	}
+	if apart := doors.refusal(of(target{PackageSuffix: "internal/c", Name: "srcOther", Kind: KindField})); apart != "" {
+		test.Errorf("a name the package can't reach is refused: %q", apart)
+	}
+}

@@ -2,29 +2,42 @@ package global_rename
 
 import "testing"
 
-// A type is refused where the workspace uses what can read a type's name, and an exported method where it uses a
-// template, each reached by a way the guard does not follow; without those imports both are renamed.
+// A type keeps its name where a value of it is handed to a reader by a way the encoding guard does not follow, and takes
+// its new one where the reader is there and no value goes to it. An exported method is refused in any workspace that
+// uses a template, which calls one by a name no Go file spells.
 func TestATypeOrMethodAnUnseenReaderCouldNameIsRefused(test *testing.T) {
 	test.Parallel()
 	typeUrl := target{PackageSuffix: "internal/a", Name: "PageURL", Kind: KindType, NewName: "PageUrl"}
 	readUrl := target{PackageSuffix: "internal/a", Name: "ReadURL", Kind: KindMethod, NewName: "ReadUrl"}
 	source := "package a\n\ntype PageURL struct{}\n\nfunc (PageURL) ReadURL() string { return \"\" }\n"
+	template := "import (\n\t\"io\"\n\t\"text/template\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
+		"var encode = func(given any) error { return (&template.Template{}).Execute(io.Discard, given) }\n"
 	for _, row := range []struct {
 		name          string
 		reader        string
 		refusesType   bool
 		refusesMethod bool
 	}{
-		{name: "xml", reader: "import \"encoding/xml\"\n\nvar encode = xml.Marshal\n", refusesType: true},
 		{
-			name: "gob", reader: "import \"encoding/gob\"\n\nvar encode = gob.NewEncoder(nil).Encode\n",
-			refusesType: true,
+			name: "xml is handed one", refusesType: true,
+			reader: "import (\n\t\"encoding/xml\"\n\n\t\"fixture/internal/a\"\n)\n\nvar encode = xml.Marshal\n\n" +
+				"var written, _ = encode(a.PageURL{})\n",
 		},
 		{
-			name: "template", reader: "import \"text/template\"\n\nvar show = (&template.Template{}).Execute\n",
-			refusesType: true, refusesMethod: true,
+			name: "gob is handed one", refusesType: true,
+			reader: "import (\n\t\"encoding/gob\"\n\t\"os\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
+				"var encode = gob.NewEncoder(os.Stdout).Encode\n\nvar written = encode(a.PageURL{})\n",
 		},
-		{name: "json", reader: "import \"encoding/json\"\n\nvar encode = json.Marshal\n"},
+		{
+			name: "a template is handed one", refusesType: true, refusesMethod: true,
+			reader: template + "\nvar written = encode(a.PageURL{})\n",
+		},
+		{name: "a template is handed none", refusesMethod: true, reader: template + "\nvar Held a.PageURL\n"},
+		{
+			name: "xml is handed none",
+			reader: "import (\n\t\"encoding/xml\"\n\n\t\"fixture/internal/a\"\n)\n\nvar encode = xml.Marshal\n\n" +
+				"var Held a.PageURL\n",
+		},
 	} {
 		loaded := newFixture(test, map[string]string{
 			"internal/a/a.go": source, "internal/b/b.go": "package b\n\n" + row.reader,

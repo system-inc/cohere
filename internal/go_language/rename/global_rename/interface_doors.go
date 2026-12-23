@@ -1,0 +1,262 @@
+package global_rename
+
+import (
+	"cmp"
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/system-inc/cohere/internal/go_language/intermediate_representation"
+
+	"golang.org/x/tools/go/packages"
+)
+
+// interfaceDoors answers whether anything running could read a field's or a type's name. Everything that reads one
+// (json, gob, a template, reflect, %T) is handed an interface, or a type argument it makes one from, so a name no type
+// that ever goes through either door holds is read by nothing. It asks nothing of where a value goes from there: a
+// channel, a map of functions, a dependency. A name behind a door may be read, and the plan refuses it.
+//
+// The doors are read from cohere-go's own intermediate representation, which writes each conversion of a concrete value
+// to an interface, spelled or implied, as one MakeInterface, and from the instances go/types records.
+//
+// Not seen: a function's own name, which runtime.FuncForPC and a stack trace spell with its receiver's type.
+type interfaceDoors struct {
+	renaming *renaming
+	// mutex guards doors and unbuilt, which every package's reading adds to.
+	mutex sync.Mutex
+	doors []interfaceDoor
+	// unbuilt is why each package no representation could be built of, by path: nothing says what it reads.
+	unbuilt map[string]string
+	// behind is the first door each field and type is behind, by key.
+	behind map[Key]interfaceDoor
+}
+
+// readInterfaceDoors reads every door of the workspace and what is behind it.
+func (renaming *renaming) readInterfaceDoors() *interfaceDoors {
+	doors := &interfaceDoors{renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}}
+	var group sync.WaitGroup
+	running := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for _, analyzedPackage := range renaming.workspace.Analyzed {
+		running <- struct{}{}
+		group.Go(func() {
+			defer func() { <-running }()
+			doors.readPackage(analyzedPackage)
+		})
+	}
+	group.Wait()
+	// In source order, so the door a reason names is the same one every run.
+	slices.SortFunc(doors.doors, func(left, right interfaceDoor) int {
+		return cmp.Or(cmp.Compare(left.where, right.where), cmp.Compare(left.how, right.how),
+			cmp.Compare(types.TypeString(left.goType, nil), types.TypeString(right.goType, nil)))
+	})
+	visited := map[types.Type]bool{}
+	for _, door := range doors.doors {
+		doors.hold(door, visited)
+	}
+	return doors
+}
+
+// add records a door at position.
+func (doors *interfaceDoors) add(goPackage *packages.Package, goType types.Type, position token.Pos, how string) {
+	where := goPackage.PkgPath
+	if position.IsValid() {
+		where = doors.renaming.relativePosition(positionString(goPackage.Fset.PositionFor(position, false)))
+	}
+	doors.mutex.Lock()
+	defer doors.mutex.Unlock()
+	doors.doors = append(doors.doors, interfaceDoor{goType: goType, where: where, how: how})
+}
+
+// readPackage reads one package's doors. A package whose representation can't be built is kept in unbuilt.
+func (doors *interfaceDoors) readPackage(goPackage *packages.Package) {
+	defer func() {
+		// Recovered because a package the builder gives up on has doors nobody saw, which refuses a rename (unbuilt)
+		// and need not end the run that would have made it.
+		if failure := recover(); failure != nil {
+			doors.mutex.Lock()
+			defer doors.mutex.Unlock()
+			doors.unbuilt[goPackage.PkgPath] = fmt.Sprint(failure)
+		}
+	}()
+	program := intermediate_representation.NewProgram(goPackage.Fset)
+	for _, imported := range goPackage.Types.Imports() {
+		program.CreatePackage(imported, nil, nil, true)
+	}
+	built := program.CreatePackage(goPackage.Types, goPackage.Syntax, goPackage.TypesInfo, false)
+	built.Build()
+	seen := map[*intermediate_representation.Function]bool{}
+	pending := slices.Clone(built.Functions)
+	for len(pending) > 0 {
+		function := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if function == nil || seen[function] {
+			continue
+		}
+		seen[function] = true
+		pending = append(pending, function.AnonymousFunctions...)
+		for _, block := range function.Blocks {
+			for _, instruction := range block.Instructions {
+				doors.readInstruction(goPackage, function, instruction)
+			}
+		}
+	}
+	for identifier, instance := range goPackage.TypesInfo.Instances {
+		for argument := range instance.TypeArgs.Types() {
+			doors.add(goPackage, argument, identifier.Pos(), "is given to "+identifier.Name+" as a type argument")
+		}
+	}
+	doors.readDeclarations(goPackage)
+}
+
+// readInstruction records the door an instruction is, if it is one.
+func (doors *interfaceDoors) readInstruction(
+	goPackage *packages.Package,
+	function *intermediate_representation.Function,
+	instruction intermediate_representation.Instruction,
+) {
+	position := instruction.Pos()
+	if made, isMade := instruction.(*intermediate_representation.MakeInterface); isMade && !position.IsValid() {
+		// The initializer of a package-level variable has no position of its own.
+		position = made.X.Pos()
+	}
+	if !position.IsValid() {
+		position = function.Pos()
+	}
+	switch typed := instruction.(type) {
+	case *intermediate_representation.MakeInterface:
+		doors.add(goPackage, typed.X.Type(), position, "becomes an interface")
+	case *intermediate_representation.Convert:
+		basic, isBasic := typed.Type().Underlying().(*types.Basic)
+		if isBasic && basic.Kind() == types.UnsafePointer {
+			doors.add(goPackage, typed.X.Type(), position, "becomes an unsafe.Pointer")
+		}
+	}
+}
+
+// readDeclarations records what a package hands to code no load holds: the signature of a function with no Go body, and,
+// from a library outside internal/, the type of each exported declaration, whose importers may do anything with it.
+func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
+	for _, file := range goPackage.Syntax {
+		for _, declaration := range file.Decls {
+			function, isFunction := declaration.(*ast.FuncDecl)
+			if !isFunction || function.Body != nil {
+				continue
+			}
+			if object := goPackage.TypesInfo.Defs[function.Name]; object != nil {
+				doors.add(goPackage, object.Type(), function.Pos(), "is taken by a function with no Go body")
+			}
+		}
+	}
+	_, pinned := doors.renaming.options.PinnedLibraries[goPackage.PkgPath]
+	if pinned || isInternal(goPackage.PkgPath) || goPackage.Name == "main" || strings.HasSuffix(goPackage.Name, "_test") {
+		return
+	}
+	scope := goPackage.Types.Scope()
+	for _, name := range scope.Names() {
+		object := scope.Lookup(name)
+		filename := goPackage.Fset.PositionFor(object.Pos(), false).Filename
+		if token.IsExported(name) && !strings.HasSuffix(filename, "_test.go") {
+			doors.add(goPackage, object.Type(), object.Pos(), "leaves the workspace through "+name)
+		}
+	}
+}
+
+// hold marks every field and named type door's type holds, or that a value of it can be asked for as the program runs:
+// through its fields, elements and keys, what a function of it takes and gives, and the same of every exported method.
+// What is already behind a door keeps it.
+//
+// Mutates: visited gains each type entered, so a recursive one ends
+func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]bool) {
+	pending := []types.Type{door.goType}
+	mark := func(object types.Object) {
+		key := doors.renaming.keyer.key(object)
+		if _, known := doors.behind[key]; !known {
+			doors.behind[key] = door
+		}
+	}
+	signature := func(signature *types.Signature) {
+		for _, tuple := range []*types.Tuple{signature.Params(), signature.Results()} {
+			for index := range tuple.Len() {
+				pending = append(pending, tuple.At(index).Type())
+			}
+		}
+	}
+	for len(pending) > 0 {
+		current := types.Unalias(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if visited[current] {
+			continue
+		}
+		visited[current] = true
+		switch typed := current.(type) {
+		case *types.Named:
+			for argument := range typed.TypeArgs().Types() {
+				pending = append(pending, argument)
+			}
+			// The generic declaration once, whatever its arguments, since an instance may hold a larger one of itself.
+			if typed.Origin() != typed {
+				pending = append(pending, typed.Origin())
+				continue
+			}
+			mark(typed.Obj())
+			pending = append(pending, typed.Underlying())
+			for index := range typed.NumMethods() {
+				if method := typed.Method(index); method.Exported() {
+					signature(method.Signature())
+				}
+			}
+		case *types.Struct:
+			for index := range typed.NumFields() {
+				mark(typed.Field(index))
+				pending = append(pending, typed.Field(index).Type())
+			}
+		case *types.Interface:
+			// Its methods' signatures are part of the type's own spelling, unexported ones among them.
+			for index := range typed.NumMethods() {
+				signature(typed.Method(index).Signature())
+			}
+		case *types.Signature:
+			signature(typed)
+		case *types.Pointer:
+			pending = append(pending, typed.Elem())
+		case *types.Slice:
+			pending = append(pending, typed.Elem())
+		case *types.Array:
+			pending = append(pending, typed.Elem())
+		case *types.Chan:
+			pending = append(pending, typed.Elem())
+		case *types.Map:
+			pending = append(pending, typed.Key(), typed.Elem())
+		}
+	}
+}
+
+// refusal is why something running may read a candidate's name, or "" when nothing can.
+func (doors *interfaceDoors) refusal(candidate *candidate) string {
+	const byHand = "cohere can't tell that nothing reads the name there: rename it by hand"
+	if door, behind := doors.behind[candidate.Key]; behind {
+		if candidate.Kind == KindType {
+			return fmt.Sprintf("a value of this type, or of one that holds it, %s at %s, and %s", door.how, door.where,
+				byHand)
+		}
+		return fmt.Sprintf("a value that holds this field %s at %s, and %s", door.how, door.where, byHand)
+	}
+	for _, analyzedPackage := range doors.renaming.workspace.Analyzed {
+		reason, isUnbuilt := doors.unbuilt[analyzedPackage.PkgPath]
+		if !isUnbuilt {
+			continue
+		}
+		for _, visible := range importClosure(analyzedPackage.Types) {
+			if visible.Path() == candidate.Key.PackagePath {
+				return fmt.Sprintf("package %s can reach it, and cohere could not read what that package does with it "+
+					"(%s), so %s", analyzedPackage.PkgPath, reason, byHand)
+			}
+		}
+	}
+	return ""
+}
