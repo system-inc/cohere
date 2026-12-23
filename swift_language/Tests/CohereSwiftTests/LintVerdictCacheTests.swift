@@ -43,8 +43,11 @@ struct LintVerdictCacheTests {
             ]
         }
 
-        /* One run with these arguments after `--root`: what it wrote, read as records. */
-        func run(_ arguments: [String]) async throws -> Run {
+        /*
+         One run with these arguments after `--root`: what it wrote, read as records. `heard` is handed each record as the
+         run writes it, for a test that acts at a moment of the run.
+         */
+        func run(_ arguments: [String], heard: @escaping ([String: Any]) -> Void = { _ in }) async throws -> Run {
             let options = try CommandOptions.parse(
                 ["--contract", "\(ProgramVersion.contract)", "--root", root.path] + arguments,
                 workingDirectory: root,
@@ -52,7 +55,12 @@ struct LintVerdictCacheTests {
             var stream = Data()
             _ = try await Pipeline(
                 options: options,
-                writer: ContractWriter { stream.append($0) },
+                writer: ContractWriter { data in
+                    stream.append(data)
+                    if let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        heard(record)
+                    }
+                },
                 workingDirectory: root,
             )
             .run()

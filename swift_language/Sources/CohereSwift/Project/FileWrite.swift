@@ -16,9 +16,15 @@ public enum FileWrite {
      or an interrupted run sees the old contents or the new, never half of either. The temporary file is removed when
      anything fails, and its name starts with a dot, so a walk that finds one a crash left skips it as it skips every
      hidden file. `permissions` are the new file's whole mode; nil, it gets what a new file gets, `0o666` less the
-     umask, as Foundation's atomic write gives it.
+     umask, as Foundation's atomic write gives it. `unless` is asked as the last step before the rename, once the
+     temporary file is whole, and what it throws refuses the write: the target keeps what it holds.
      */
-    public static func atomically(_ data: Data, to url: URL, permissions: mode_t? = nil) throws {
+    public static func atomically(
+        _ data: Data,
+        to url: URL,
+        permissions: mode_t? = nil,
+        unless refusing: () throws -> Void = {},
+    ) throws {
         let temporary = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).cohere-\(UUID().uuidString)")
         let descriptor = unsafe open(temporary.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o666)
@@ -30,6 +36,7 @@ public enum FileWrite {
             }
             try handle.write(contentsOf: data)
             try handle.close()
+            try refusing()
             guard unsafe rename(temporary.path, url.path) == 0 else { throw Self.failure() }
         }
         catch {
