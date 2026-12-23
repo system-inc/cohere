@@ -5,7 +5,7 @@ import Testing
 
 /*
  A package's own plugins (#19c4rxr): SwiftPM compiles each itself, against `PackagePlugin`, and its build server gives no
- arguments for one, so `PluginTypesPhase` checks them. Before it, a clean package with a plugin exited 1 for want of a
+ arguments for one, so `PluginTypesPhase` checks them. Without it, a clean package with a plugin exits 1 for want of a
  compiler record.
 
  The pipeline tests run the whole of cohere-swift over a package. Serialized, because each runs a check, and several at
@@ -83,8 +83,8 @@ struct PluginTypesPhaseTests {
 
     /*
      The package both kinds of plugin are clean in exits 0, its plugins counted as checked and their index read. Red
-     when a plugin's files are left without a record, as they were with no `PluginTypesPhase`, when a plugin's two files
-     are checked apart, and when no layout names the plugins' index, which leaves the unused report nothing to read.
+     when a plugin's files are left without a record, when a plugin's two files are checked apart, and when no layout
+     names the plugins' index, which leaves the unused report nothing to read.
      */
     @Test func aCleanPackageWithBothKindsOfPluginPasses() async throws {
         let root = try CheckProofTests.package(Self.files, named: "plugins")
@@ -160,10 +160,11 @@ struct PluginTypesPhaseTests {
     }
 
     /*
-     A package of plugins alone is checked and passes. Red when its build server is started, which has no target to list
-     and so reads as a check that failed.
+     A package of plugins alone, whether or not a product names the plugin, is checked and passes. Red when its build
+     server, which has no target of ours to give arguments for, is taken for one that failed.
      */
-    @Test func aPackageOfPluginsAlonePasses() async throws {
+    @Test(arguments: ["products: [.plugin(name: \"Make\", targets: [\"Make\"])],", ""])
+    func aPackageOfPluginsAlonePasses(products: String) async throws {
         let root = try CheckProofTests.package(
             [
                 "Package.swift": """
@@ -172,7 +173,7 @@ struct PluginTypesPhaseTests {
 
                 let package = Package(
                     name: "Make",
-                    products: [.plugin(name: "Make", targets: ["Make"])],
+                    \(products)
                     targets: [
                         .plugin(
                             name: "Make",
