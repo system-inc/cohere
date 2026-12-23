@@ -77,9 +77,13 @@ const (
 )
 
 // settle puts a part in the form its bytes are made from: each list but the classes sorted, and each entry once. A
-// road from a type to itself carries nothing and is left out.
+// road from a settled type to itself carries nothing and is left out. One from an open type to itself stays: a value of
+// `Box<number>` goes on from `Box<V>`'s roads without having reached `Box<V>`, and this road is what reaches it, and
+// with it every other instantiation (flowAdmissions.reach).
 func (part *copyPart) settle() {
-	part.roads = slices.DeleteFunc(part.roads, func(road copyRoad) bool { return road.from == road.to })
+	part.roads = slices.DeleteFunc(part.roads, func(road copyRoad) bool {
+		return road.from == road.to && !road.from.open
+	})
 	part.roads = sortedOnce(part.roads, func(one copyRoad, other copyRoad) int {
 		return cmp.Or(one.from.compare(other.from), one.to.compare(other.to))
 	})

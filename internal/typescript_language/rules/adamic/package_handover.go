@@ -52,24 +52,36 @@ type packageHandover struct {
 	names *flowTypeNames
 	// packages is each file's installed package, and the zero package for any other file.
 	packages map[*ast.SourceFile]flowPackage
-	// seen is each package declaration already read, by the way the program takes a value from it.
+	// seen is each package declaration already read, by the way the file takes a value from it. It is one file's, since
+	// a second file that takes the same value takes it too.
 	seen map[packageTaking]bool
-	// taken is the default library's types the program takes from each package, by the files read so far.
+	// taken is the default library's types the file takes from each package.
 	taken map[flowPackage][]flowKey
 }
 
-// newPackageHandover reads through names, with nothing taken yet.
-func newPackageHandover(names *flowTypeNames) *packageHandover {
+// newPackageHandover is one file's, read through names, with nothing taken yet. packages is kept from file to file.
+func newPackageHandover(names *flowTypeNames, packages map[*ast.SourceFile]flowPackage) *packageHandover {
 	return &packageHandover{
 		names:    names,
-		packages: map[*ast.SourceFile]flowPackage{},
+		packages: packages,
 		seen:     map[packageTaking]bool{},
 		taken:    map[flowPackage][]flowKey{},
 	}
 }
 
+// handed is what the file takes from every package, in no order (copyPart.settle).
+func (handover *packageHandover) handed() []copyHanded {
+	var handed []copyHanded
+	for from, keys := range handover.taken {
+		for _, key := range keys {
+			handed = append(handed, copyHanded{from: from, key: key})
+		}
+	}
+	return handed
+}
+
 // read adds what node takes from a package. A call's and a JSX element's signature is resolved before anything inside
-// it is read (flowReading.sitesOf), so no callback's parameter is typed before inference.
+// it is read (flowReading.partOf), so no callback's parameter is typed before inference.
 func (handover *packageHandover) read(node *ast.Node) {
 	typeChecker := handover.names.typeChecker
 	switch node.Kind {
