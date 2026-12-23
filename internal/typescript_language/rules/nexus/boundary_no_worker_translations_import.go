@@ -89,6 +89,7 @@ var BoundaryNoWorkerTranslationsImport = rule.Rule[WorkersOptions]{
 	// resolve to the files it loads; and the fingerprint names files from the run's directory.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: boundaryNoWorkerTranslationsImportFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// A program with no workers, a file no worker loads, a translations file, a file loading none and a file only
 	// rendering workers run are declined.

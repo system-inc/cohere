@@ -108,6 +108,7 @@ var CorrectnessNoRawJson = rule.Rule[rule.NoOptions]{
 	// of that other file, so its import closure is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: rawJsonFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// The module's own file is declined by its path, and so is a file that never writes `JSON`.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

@@ -182,6 +182,7 @@ var ConsistencyRequireConstantCasing = rule.Rule[ConsistencyRequireConstantCasin
 	// and whether it is a root, so the index and the roots are the fingerprint (#f96cnry). See
 	// constantCasingFingerprint.
 	ProgramFingerprint: constantCasingFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyRequireConstantCasingOptions]) rule.Listeners {
 		frameworkConstantNames := map[string]bool{}
 		if settings, hasSettings := options.Read(); hasSettings {

@@ -144,6 +144,7 @@ var ConsistencyNoNodeBuffer = rule.Rule[rule.NoOptions]{
 	// whether a file sits there, a read of the program's other files.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: consistencyNoNodeBufferFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// Nexus's encoding folder is declined, so is a file that never writes `Buffer`, and every file of a
 	// program without the byte encodings.

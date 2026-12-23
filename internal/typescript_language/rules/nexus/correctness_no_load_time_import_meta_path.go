@@ -89,6 +89,7 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 	// the project root is the tsconfig's directory, a compiler option.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: correctnessNoLoadTimeImportMetaPathFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// No listeners for a test file, which Node runs unbundled, so it costs its name test and nothing more.
