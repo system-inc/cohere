@@ -267,6 +267,22 @@ struct UnusedImportsTests {
         #expect(found.contains("Sources/Control/Unused.swift import Foundation"), "\(found)")
     }
 
+    /*
+     The modules a declaration's signature names: a Swift one the demangler cannot read names nobody knows which, which is
+     not none, and leaves its file unchecked. A C declaration has no Swift signature, and names none. Red with the unread
+     one read as none: an import only it needs is then unused.
+     */
+    @Test func aSignatureThatCannotBeReadIsNotOneThatNamesNoModule() throws {
+        let resolver = UnusedImports.ModuleResolver(
+            units: [],
+            referenced: [],
+            demangler: try SwiftDemangler.shared(),
+        )
+        #expect(resolver.modulesNamed(inSignatureOf: "s:10Foundation3URLV_unreadable") == nil)
+        #expect(resolver.modulesNamed(inSignatureOf: "s:Sa5countSivp") == [])
+        #expect(resolver.modulesNamed(inSignatureOf: "c:objc(cs)NSURL") == [])
+    }
+
     /* The source with the removal of the import naming `module` applied. */
     static func removing(_ module: String, from source: String) throws -> String {
         let file = ParsedFile(

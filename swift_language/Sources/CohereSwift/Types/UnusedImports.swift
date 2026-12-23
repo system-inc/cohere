@@ -70,7 +70,8 @@ struct UnusedImports {
 
     static let notCompiled = "the build has not compiled it as it stands"
     static let conditional = "it has #if, and the index describes only the configuration the build compiled"
-    static let unresolvedReference = "a reference in it resolves to no module the index declares"
+    static let unresolvedReference =
+        "a reference in it resolves to no module the index declares, or to a declaration that cannot be read"
 
     /* The words for a file of ours whose text could not be read. */
     static func unreadFile(_ path: String, error: String) -> String {
@@ -144,11 +145,13 @@ struct UnusedImports {
             var needs: [Need] = []
             var unresolved = 0
             for reference in entry.references {
-                guard let declaring = resolver.declaringModules(of: reference) else {
+                guard let declaring = resolver.declaringModules(of: reference),
+                    let named = resolver.modulesNamed(inSignatureOf: reference.symbol)
+                else {
                     unresolved += 1
                     continue
                 }
-                let modules = declaring.union(resolver.modulesNamed(inSignatureOf: reference.symbol))
+                let modules = declaring.union(named)
                 /*
                  The standard library is every file's without an import, and every system module imports it, so
                  a reference into it credits no import through a re-export. Found by the fixture: `Int` kept
@@ -512,9 +515,14 @@ struct UnusedImports {
             return []
         }
 
-        /* Every module of the build the declaration's demangled signature names, `CoreFoundation.CGFloat` and the like. */
-        func modulesNamed(inSignatureOf symbol: String) -> Set<String> {
-            guard let demangler, let declaration = demangler.declaration(ofSymbol: symbol) else { return [] }
+        /*
+         Every module of the build the declaration's demangled signature names, `CoreFoundation.CGFloat` and the like. A C
+         or Objective-C declaration has no Swift signature, so it names none. Nil for a Swift one the demangler cannot
+         read: what it names is not known, and an import it needs could otherwise read as unused.
+         */
+        func modulesNamed(inSignatureOf symbol: String) -> Set<String>? {
+            guard let demangler, symbol.hasPrefix("s:"), !symbol.hasPrefix("s:e:") else { return [] }
+            guard let declaration = demangler.declaration(ofSymbol: symbol) else { return nil }
             var modules: Set<String> = []
             var identifier = ""
             for character in declaration {
