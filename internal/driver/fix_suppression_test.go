@@ -72,7 +72,8 @@ func TestFixPathHonoursADisableComment(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			rules := []rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)}
-			proposals, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/Probe.ts", testCase.text)
+			asked := newRelinter(&program.Graph{}, rules, noCrash(test))
+			proposals, proposalsError := asked.proposals("/Probe.ts", testCase.text)
 			if proposalsError != nil {
 				test.Fatalf("asking the rules again: %v", proposalsError)
 			}

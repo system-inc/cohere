@@ -402,8 +402,9 @@ func applyProposedFixes(
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
+	crashes := &fixCrashes{}
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
-		relint := newRelinter(graph, rules).proposals
+		relint := newRelinter(graph, rules, crashes.add).proposals
 		return fileSettler{
 			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
 			keep: func(settled edit.SettledFile) bool {
@@ -429,6 +430,7 @@ func applyProposedFixes(
 			},
 		}
 	})
+	invocation.fixCrashes = crashes.sorted()
 
 	results := make([]edit.FileResult, 0, len(fileNames))
 	for index, fileName := range fileNames {
