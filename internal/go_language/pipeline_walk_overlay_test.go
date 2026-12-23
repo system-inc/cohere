@@ -60,41 +60,38 @@ func requireCopiesOnWindowsAlone(test *testing.T, pipeline *pipeline, when strin
 	}
 }
 
-// A go flags overlay's replacement can make the change only another platform sees (#8ckjpag), and the walk visits what
-// is above it by the bytes go compiles, never the disk's: Held is a lock on windows alone, by a windows file only the
-// overlay has, or by a replacement whose build line takes a file every build compiles on the disk from all but
-// windows. windows finds the copy in near, which imports held, and the one in far, which reaches it through between.
-// The first run's replacement changes nothing, and it is then edited under the same overlay, so a run with the store
-// must tell the replacement's new bytes from its old ones.
+// A go flags overlay can add the change only another platform sees (#8ckjpag), and the walk visits what is above it
+// by the bytes go compiles, never the disk's: Held is a lock on windows alone, by a file the overlay adds to held
+// whose name says windows, or whose build line does. An overlay that replaces a file on the disk is refused, so an
+// added file is the one shape there is. windows finds the copy in near, which imports held, and the one in far,
+// which reaches it through between. The first run's replacement gives Held no lock, and it is then edited under the
+// same overlay, so a run with the store must tell the replacement's new bytes from its old ones.
 // Not parallel: it sets the go environment of the process, which every go command of the run in it reads
 func TestAnOverlaysChangeOnAnotherPlatformIsFoundAboveIt(test *testing.T) {
 	for _, each := range []struct {
 		name string
-		// replaced is the file of held's the overlay replaces, on the disk whether or not onDisk, and replacement what
-		// it holds once edited.
-		replaced    string
-		onDisk      bool
-		replacement string
+		// added is the name of the file the overlay adds to held, and its replacement's own, which must say the same
+		// platform, and buildLine what each of the replacement's contents starts with.
+		added     string
+		buildLine string
 	}{
-		{"a windows file only the overlay has", "lock_windows.go", false, heldLock},
-		{"a build line only the overlay has", "lock.go", true, "//go:build windows\n\n" + heldLock},
+		{"a file whose name says windows", "lock_windows.go", ""},
+		{"a file whose build line says windows", "lock.go", "//go:build windows\n\n"},
 	} {
 		test.Run(each.name, func(test *testing.T) {
 			root := test.TempDir()
 			writeFixtureFiles(test, root, lockedElsewhere)
 			// Below testdata, which no walk of go's or the census's enters, so it is a member by the overlay alone.
-			const replacement = "replacements/testdata/lock.go"
-			writeFixtureFiles(test, root, map[string]string{replacement: "package held\n"})
-			replaced := filepath.Join(root, "held", each.replaced)
-			if each.onDisk {
-				writeFixtureFiles(test, root, map[string]string{"held/" + each.replaced: "package held\n"})
-			}
-			setFlagsOverlay(test, map[string]string{replaced: filepath.Join(root, filepath.FromSlash(replacement))})
+			replacement := "replacements/testdata/" + each.added
+			writeFixtureFiles(test, root, map[string]string{replacement: each.buildLine + "package held\n"})
+			setFlagsOverlay(test, map[string]string{
+				filepath.Join(root, "held", each.added): filepath.Join(root, filepath.FromSlash(replacement)),
+			})
 
 			before, _, _, _ := runOverExiting(test, root, rules.All(), nil, "--no-fix")
 			requireCopiesOnWindowsAlone(test, before, "before the replacement is edited")
 
-			writeFixtureFiles(test, root, map[string]string{replacement: each.replacement})
+			writeFixtureFiles(test, root, map[string]string{replacement: each.buildLine + heldLock})
 			warm, _, _, _ := runOverExiting(test, root, rules.All(), nil, "--no-fix")
 			requireCopiesOnWindowsAlone(test, warm, "with the store of the run before", "far.go", "near.go")
 
