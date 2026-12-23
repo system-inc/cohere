@@ -64,10 +64,10 @@ var (
  *     its type parameters' constraints, is assignable to the source type. The classes are every class of the program,
  *     declaration files and installed packages included (accessor_class_index.go). A program's class reaches the type
  *     only by a road a site of the program writes, a narrowing from `unknown`, `object` or `{}` reaching it for every
- *     class (flow_admissions.go); a package's also when its package or one it depends on declares the type, or its
- *     manifest can't be read (package_reach.go). The default library is no package's dependency: a package's class
- *     reaches one of its types by a site, or where the program takes a value of that type from the package, or from
- *     one depending on it, `defaults(): ResponseInit` returning a class of its own (package_handover.go).
+ *     class (flow_admissions.go); a package's also when its package declares the type (package_reach.go). It reaches a
+ *     type of the default library's or of another package's by a site, or where the program takes a value of that type
+ *     from the package, or from one depending on it, `defaults(): ResponseInit` or `attributes(): HTMLAttributes`
+ *     returning a class of its own (package_handover.go).
  *
  * One finding per copy, naming one member that would be lost: a callable member before a data member, and the first of
  * its kind in the source type's order. For a data member it names the class whose accessor would lose it. A union
@@ -140,15 +140,17 @@ var (
  * value a site carries whole, `{ inner: Lazy }` into `{ inner: Style }`, which only a literal field's own site names. A
  * road through a tuple's element, `[Lazy]` into `[Style]`, and a narrowed name read inside a conditional rather than
  * written where the value goes. A package's class seen through a type its package declares and carried on to a type of
- * the program's own, handed to a method a program's class implements for the package, or taken from the package by a
- * destructuring assignment or by a read whose key is not written out. A package that calls a global with an instance of
- * its own class while the program has a function of its own in that global's place, `globalThis.fetch = stub`. A clone
- * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
- * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
- * which shows none of Map's methods. A class that implements a component's props with real methods, handed to that
- * component whole, as said above. A component called through its module's namespace where nothing names it: the
- * namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a rest, or read by a key
- * that is not written out.
+ * the program's own or of another package's, handed to a method a program's class implements for the package, or taken
+ * from the package by a destructuring assignment or by a read whose key is not written out. A package that hands its
+ * class over under another package's type, a React package's under HTMLAttributes, where the program takes no such
+ * value from it that the rule sees, as when the package renders a component of the program's with one. A package that
+ * calls a global with an instance of its own class while the program has a function of its own in that global's place,
+ * `globalThis.fetch = stub`. A clone of a platform object a package declares as a class, as workers-types does Blob and
+ * File, or of a DOMException: it stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map
+ * seen as `{ size: number }`, which shows none of Map's methods. A class that implements a component's props with real
+ * methods, handed to that component whole, as said above. A component called through its module's namespace where
+ * nothing names it: the namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a
+ * rest, or read by a key that is not written out.
  *
  * # No fix
  *

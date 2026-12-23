@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -8,58 +9,42 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// packageReach is a file's judgment of which types an installed package's class can reach inside its package's own
-// bodies, for adamic/no-prototype-member-copy's step 2: the program, and each installed package's directory, read once
-// for the file.
+// packageReach is what the installed packages say of which types their classes reach, for
+// adamic/no-prototype-member-copy's step 2: the program, and each installed package's directory, read once for the
+// file.
 type packageReach struct {
 	program     rule.Program
 	directories map[string][]string
 }
 
 /*
- * namesType is whether a package's class can reach a type inside its package's own bodies, which a program's sites
- * never show (Adamic's second ruling on #bhn8acw): only if the package can name the type. So a class an installed
- * package declares admits a type declared in that package or in one it depends on, transitively, by the package.json
- * of each (rule.InstalledPackageDependencies). One that can't be read fails closed and admits. The default library is
- * no package's dependency, though every package can name its types: a package's class reaches one of those only where
- * the program takes such a value from the package, or carries one there (flowAdmissions). A default library's generic
- * type is read through to its type arguments, so `Omit<Failure, 'type'>` is declared where Failure is. A class the
- * default library declares can name only the default library's types. A type of the program's own can't be named by
- * any package.
+ * declaresType is whether a package's class can reach a type inside its package's own bodies, which a program's sites
+ * never show (Adamic's second ruling on #bhn8acw): only if its package declares the type. A package can name the types
+ * of each package it depends on too, and nearly every one built on React can name HTMLAttributes, so naming one says
+ * nothing of a class of its reaching it. A package's class reaches a type another package or the default library
+ * declares only where the program takes such a value from the package, or carries one there (flowAdmissions). A default
+ * library's generic type is read through to its type arguments, so `Omit<Failure, 'type'>` is declared where Failure
+ * is. A class the default library declares reaches the default library's own types.
  *
  * names is the judged file's, and classFile the file that declares the class.
  */
-func (reach *packageReach) namesType(names *flowTypeNames, classFile *ast.SourceFile, part *checker.Type) bool {
+func (reach *packageReach) declaresType(names *flowTypeNames, classFile *ast.SourceFile, part *checker.Type) bool {
 	program := reach.program
-	classPackage, classDirectory, installed := rule.InstalledPackageOf(program, classFile)
+	classPackage, _, installed := rule.InstalledPackageOf(program, classFile)
 	classIsLibrary := rule.IsSourceFileDefaultLibrary(program, classFile)
-	if !installed && !classIsLibrary {
-		return false
-	}
-	var closure packageClosure
-	for _, declaration := range names.declarationsOf(part) {
+	return slices.ContainsFunc(names.declarationsOf(part), func(declaration *ast.Node) bool {
 		file := ast.GetSourceFileOfNode(declaration)
-		if rule.IsSourceFileDefaultLibrary(program, file) {
-			if classIsLibrary {
-				return true
-			}
-			continue
-		}
-		if classIsLibrary {
-			continue
+		if classIsLibrary || rule.IsSourceFileDefaultLibrary(program, file) {
+			return classIsLibrary && rule.IsSourceFileDefaultLibrary(program, file)
 		}
 		typePackage, _, typeInstalled := rule.InstalledPackageOf(program, file)
-		if !typeInstalled {
-			continue
-		}
-		if closure.reachable == nil {
-			closure.reachable, closure.readable = reach.dependencyClosure(classPackage, classDirectory)
-		}
-		if closure.holds(typePackage) {
-			return true
-		}
-	}
-	return false
+		return installed && typeInstalled && isSamePackage(classPackage, typePackage)
+	})
+}
+
+// isSamePackage is whether two names are one package's, a `@types/` package being the one it types.
+func isSamePackage(one string, other string) bool {
+	return strings.TrimPrefix(one, "@types/") == strings.TrimPrefix(other, "@types/")
 }
 
 // dependencyClosure is the installed package named name in directory, every package it depends on, transitively,

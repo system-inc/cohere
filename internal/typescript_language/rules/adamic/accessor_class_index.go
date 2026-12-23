@@ -137,7 +137,7 @@ func classInstanceAtConstraints(typeChecker *checker.Checker, class *ast.Node) *
 /*
  * prototypeMemberCopyFingerprint is adamic/no-prototype-member-copy's program fingerprint, what a copy's verdict reads
  * that neither its file's import closure nor its questions hold: the package.json of each installed package the program
- * loads a file from, by its directory and text, which says whether a package can name a type (packageReach). What the
+ * loads a file from, by its directory and text, which says which packages it depends on (packageReach). What the
  * rest of the program says, which classes hold an accessor, where their values are carried and how a function is used,
  * a judged file asks of the index, and its findings replay while the answers are the same (copyQuestions). The rule
  * takes no options, so none reach it.

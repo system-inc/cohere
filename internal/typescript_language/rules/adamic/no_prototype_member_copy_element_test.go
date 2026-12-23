@@ -12,7 +12,7 @@ var elementDeclarations = map[string]string{
 	"node_modules/@types/react/package.json": `{ "name": "@types/react", "types": "index.d.ts" }`,
 	"node_modules/@types/react/index.d.ts": "export interface DOMAttributes {\n\tonClick?: (event: object) => void;\n" +
 		"\tonCopy?(event: object): void;\n}\n" +
-		"export interface HTMLAttributes extends DOMAttributes {\n\ttitle?: string;\n}\n" +
+		"export interface HTMLAttributes extends DOMAttributes {\n\tid?: string;\n\ttitle?: string;\n}\n" +
 		"export interface ClassAttributes {\n\tref?: ((element: object | null) => void) | null;\n}\n" +
 		"export interface ElementProperties {\n\tdiv: ClassAttributes & HTMLAttributes;\n}\n" +
 		"export type ComponentProps<Element> =\n" +
@@ -228,6 +228,64 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, fixture.id)
 			expectSpans(test, source, result, fixture.span)
 			expectDescriptionSays(test, result, fixture.says)
+		})
+	}
+}
+
+// TestAPackageBuiltOnReactReachesItsAttributesByARoadAlone: a package built on React, whose class has `get id()`, can
+// name HTMLAttributes, and that alone says nothing of a `<div {...given} />`. It is reported when a value of the class
+// is passed there, when the package hands over attributes the program takes, and for the package's own type.
+func TestAPackageBuiltOnReactReachesItsAttributesByARoadAlone(test *testing.T) {
+	test.Parallel()
+	box := "import type { HTMLAttributes } from 'react';\nimport { Badge } from 'badges';\n" +
+		"export const kept = Badge;\nexport function Box(own: { given: HTMLAttributes }): JSX.Element {\n" +
+		"\treturn <div {...own.given} />;\n}\n"
+	passing := box + "export const page = <Box given={new Badge()} />;\n"
+	taking := "import { attributes } from 'badges';\n" + box + "export const page = <Box given={attributes()} />;\n"
+	const boxSpan = "{...own.given}"
+	for name, fixture := range map[string]struct {
+		dependencies string
+		source       string
+		span         string
+	}{
+		"React its dependency, installed and imported": {dependencies: `"dependencies"`, source: box},
+		"React its peer, installed and imported":       {dependencies: `"peerDependencies"`, source: box},
+		"the class passed to the copy, React its dependency": {
+			dependencies: `"dependencies"`, source: passing, span: boxSpan,
+		},
+		"the class passed to the copy, React its peer": {
+			dependencies: `"peerDependencies"`, source: passing, span: boxSpan,
+		},
+		"attributes taken from the package, React its dependency": {
+			dependencies: `"dependencies"`, source: taking, span: boxSpan,
+		},
+		"attributes taken from the package, React its peer": {
+			dependencies: `"peerDependencies"`, source: taking, span: boxSpan,
+		},
+		"a type the package declares, with nothing taken": {
+			dependencies: `"peerDependencies"`, span: boxSpan,
+			source: "import type { BadgeProperties } from 'badges';\n" +
+				"export function Box(own: { given: BadgeProperties }): JSX.Element {\n" +
+				"\treturn <div {...own.given} />;\n}\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runElementCopies(test, fixture.source, map[string]string{
+				"node_modules/badges/package.json": `{ "name": "badges", "types": "index.d.ts", ` +
+					fixture.dependencies + `: { "react": "19.0.0" } }`,
+				"node_modules/badges/index.d.ts": "import type { HTMLAttributes } from 'react';\n" +
+					"export declare class Badge {\n\tget id(): string;\n}\n" +
+					"export interface BadgeProperties {\n\tid?: string;\n}\n" +
+					"export declare function attributes(): HTMLAttributes;\n",
+			})
+			if fixture.span == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "prototypeAccessor")
+			expectSpans(test, fixture.source, result, fixture.span)
+			expectDescriptionSays(test, result, "'Badge'")
 		})
 	}
 }

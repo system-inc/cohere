@@ -324,7 +324,7 @@ func (copies *prototypeMemberCopies) elementPropertiesOf(spread *ast.Node) *chec
 // accessorClassAdmitted names the first class holding an accessor called name (accessorMemberName) whose value can
 // reach part and whose instance type, at its type parameters' constraints, is assignable to it, and "" when no class is
 // (step 2 of the rulings). A program's class reaches part only by a road the program writes (flowAdmissions); a
-// package's, or the default library's, also when its package can name part (packageReach). A free type parameter in
+// package's, or the default library's, also when its package declares part (packageReach). A free type parameter in
 // part stands for whatever a caller fills it with, so it is judged as `any`: a `Box<V>` admits a class a Box<number>
 // does. A class the checker gives no instance type, and a part still generic past that, can't be decided, and is taken
 // as admitted, failing closed.
@@ -337,10 +337,10 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 	flow := copies.answers.joined().flow
 	for _, className := range classes {
 		holding := flow.named[className]
-		// Whether the package can name the type is no question for the index: the manifests, which the rule's program
-		// fingerprint holds, and the judged file's own types say it.
+		// Whether the class's package declares the type is no question for the index: the class's own path and the
+		// judged file's own types say it.
 		if !copies.questions.reaches(className, keys) &&
-			!copies.answers.packages.namesType(
+			!copies.answers.packages.declaresType(
 				copies.names, flow.declarations.file(copies.program, holding.file), part) {
 			continue
 		}

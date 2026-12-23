@@ -24,7 +24,7 @@ type copyPart struct {
 	seeds []copySeed
 	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
 	narrowedFromAnything []flowKey
-	// handed is each of the default library's types the file takes a value of from an installed package.
+	// handed is each type the file takes a value of from an installed package that doesn't declare it.
 	handed []copyHanded
 	// uses is each use of a function or a const of the project.
 	uses []copyUse
@@ -50,7 +50,7 @@ type copySeed struct {
 	to    flowKey
 }
 
-// copyHanded is a type of the default library's a value is taken from an installed package under.
+// copyHanded is a type a value is taken from an installed package under, the default library's or another package's.
 type copyHanded struct {
 	from flowPackage
 	key  flowKey

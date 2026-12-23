@@ -27,8 +27,9 @@ import (
  * type held now holds the narrowed type. One whose declared type is `unknown`, `object` or `{}` receives every class,
  * so the narrowed type is admitted to all of them (everyClass).
  *
- * A package's class has one more road, with no site naming it: a value the default library types, taken from the
- * declaration of its package or of one depending on it, may be one of its own (packageHandover, handedOver).
+ * A package's class has one more road, with no site naming it: a value the default library or another package types,
+ * taken from the declaration of its package or of one depending on it, may be one of its own (packageHandover,
+ * handedOver).
  *
  * # What a type is here
  *
@@ -82,7 +83,7 @@ type flowAdmissions struct {
 	seeds numberGroups
 	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
 	narrowedFromAnything []uint32
-	// handed is, for each installed package, the default library's types the program takes a value of from it.
+	// handed is, for each installed package, the types it doesn't declare that the program takes a value of from it.
 	handed map[flowPackage]numberSet
 
 	// mutex guards what each query fills in below, since every checker of the program asks.
@@ -123,8 +124,8 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 	return false
 }
 
-// handedOver is every type of the default library's a package may have handed the program a value of class under: the
-// types the program takes from the class's own package, and from each package that depends on it. A package whose
+// handedOver is every type a package may have handed the program a value of class under that it doesn't declare: those
+// the program takes from the class's own package, and from each package that depends on it. A package whose
 // dependencies can't be read may depend on any, so it fails closed.
 func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []uint32 {
 	if len(admissions.handed) == 0 {

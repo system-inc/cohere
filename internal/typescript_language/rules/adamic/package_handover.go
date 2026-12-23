@@ -34,12 +34,13 @@ const (
 )
 
 /*
- * packageHandover reads where a program takes a value the default library types from an installed package's
- * declaration (Adamic's third ruling on #bhn8acw, item 4). A package can hand over a class of its own under such a
- * type, `defaults(): ResponseInit` returning a Carrier, and no site of the program names the class. The default
- * library is no package's dependency, so this is the one road by which a package's class reaches a library type that
- * no site of the program writes: the type taken admits every accessor class of that package and of each package it
- * depends on (flowAdmissions.handedOver).
+ * packageHandover reads where a program takes a value from an installed package's declaration under a type that package
+ * doesn't declare: the default library's (Adamic's third ruling on #bhn8acw, item 4) or another package's. A package
+ * can hand over a class of its own under such a type, `defaults(): ResponseInit` or `attributes(): HTMLAttributes`
+ * returning a Carrier, and no site of the program names the class. So this is the one road by which a package's class
+ * reaches such a type that no site of the program writes: the type taken admits every accessor class of that package
+ * and of each package it depends on (flowAdmissions.handedOver). A type the package declares itself needs none
+ * (packageReach.declaresType).
  *
  * A program takes such a value three ways, each read from what the package declares: a call's result, by the called
  * signature's return type; a read of a property or of a value the package exports, by its declared type; and a
@@ -55,7 +56,7 @@ type packageHandover struct {
 	// seen is each package declaration already read, by the way the file takes a value from it. It is one file's, since
 	// a second file that takes the same value takes it too.
 	seen map[packageTaking]bool
-	// taken is the default library's types the file takes from each package.
+	// taken is the types the file takes from each package that the package doesn't declare.
 	taken map[flowPackage][]flowKey
 }
 
@@ -93,7 +94,7 @@ func (handover *packageHandover) read(node *ast.Node) {
 		declaration := signature.Declaration()
 		if from, installed := handover.packageOf(declaration); installed {
 			handover.take(from, packageTaking{declaration, packageResultTaken}, func() []flowKey {
-				return handover.libraryKeys(typeChecker.GetReturnTypeOfSignature(
+				return handover.foreignKeys(from, typeChecker.GetReturnTypeOfSignature(
 					checker.CheckerGetSignatureFromDeclaration(typeChecker, declaration)))
 			})
 			for _, parameter := range declaration.Parameters() {
@@ -138,7 +139,7 @@ func (handover *packageHandover) takeValue(symbol *ast.Symbol) {
 	for _, declaration := range symbol.Declarations() {
 		if from, installed := handover.packageOf(declaration); installed {
 			handover.take(from, packageTaking{declaration, packageValueRead}, func() []flowKey {
-				return handover.libraryKeys(handover.declaredType(declaration))
+				return handover.foreignKeys(from, handover.declaredType(declaration))
 			})
 		}
 	}
@@ -165,7 +166,7 @@ func (handover *packageHandover) takeCallback(from flowPackage, slot *ast.Node) 
 		handover.names.eachObject(handover.declaredType(slot), func(object *checker.Type, _ bool) {
 			for _, signature := range typeChecker.GetSignaturesOfType(object, checker.SignatureKindCall) {
 				for _, parameter := range signature.Parameters() {
-					keys = append(keys, handover.libraryKeys(typeChecker.GetTypeOfSymbol(parameter))...)
+					keys = append(keys, handover.foreignKeys(from, typeChecker.GetTypeOfSymbol(parameter))...)
 				}
 			}
 		})
@@ -173,7 +174,7 @@ func (handover *packageHandover) takeCallback(from flowPackage, slot *ast.Node) 
 	})
 }
 
-// take adds the default library's types keysOf gives for one taking to what is taken from a package, each read once.
+// take adds the types keysOf gives for one taking to what is taken from a package, each read once.
 func (handover *packageHandover) take(from flowPackage, taking packageTaking, keysOf func() []flowKey) {
 	if handover.seen[taking] {
 		return
@@ -195,10 +196,10 @@ func (handover *packageHandover) declaredType(declaration *ast.Node) *checker.Ty
 	return handover.names.typeChecker.GetTypeOfSymbol(symbol)
 }
 
-// libraryKeys names each type the default library declares that a package's declared type is or holds: a union or
-// intersection member and a type argument, a package's own generic type's included, since the value it holds is read
-// out of it under a type parameter. The package's own type parameters are passed over.
-func (handover *packageHandover) libraryKeys(declared *checker.Type) []flowKey {
+// foreignKeys names each type the default library or another package declares that a type from declares is or holds: a
+// union or intersection member and a type argument, a package's own generic type's included, since the value it holds
+// is read out of it under a type parameter. The package's own type parameters are passed over.
+func (handover *packageHandover) foreignKeys(from flowPackage, declared *checker.Type) []flowKey {
 	names := handover.names
 	var keys []flowKey
 	var walk func(current *checker.Type, depth int)
@@ -213,10 +214,14 @@ func (handover *packageHandover) libraryKeys(declared *checker.Type) []flowKey {
 			}
 		case current.Flags()&checker.TypeFlagsObject != 0:
 			arguments := names.containerArguments(current)
-			if len(arguments) == 0 && names.declaredByLibrary(flowTypeSymbol(current)) {
-				keys = append(keys, names.keyOf(current, 0))
-			} else if len(arguments) == 0 {
-				arguments = names.heldArguments(current)
+			if symbol := flowTypeSymbol(current); len(arguments) == 0 {
+				isLibrary := names.declaredByLibrary(symbol)
+				if isLibrary || handover.declaredByAnother(from, symbol) {
+					keys = append(keys, names.keyOf(current, 0))
+				}
+				if !isLibrary {
+					arguments = names.heldArguments(current)
+				}
 			}
 			for _, argument := range arguments {
 				walk(argument, depth+1)
@@ -225,6 +230,15 @@ func (handover *packageHandover) libraryKeys(declared *checker.Type) []flowKey {
 	}
 	walk(declared, 0)
 	return keys
+}
+
+// declaredByAnother is whether an installed package other than from declares symbol, by its first declaration.
+func (handover *packageHandover) declaredByAnother(from flowPackage, symbol *ast.Symbol) bool {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
+		return false
+	}
+	declaring, installed := handover.packageOf(symbol.Declarations()[0])
+	return installed && !isSamePackage(declaring.name, from.name)
 }
 
 // packageOf is the installed package declaring declaration, and whether one does.

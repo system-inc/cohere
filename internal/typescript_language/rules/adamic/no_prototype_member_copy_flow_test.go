@@ -112,16 +112,33 @@ func TestAClassReachesACopyOnlyByAWrittenRoad(test *testing.T) {
 	}
 }
 
-// TestAPackagesClassReachesWhatItsPackageNames: a class an installed package declares can reach a type inside the
-// package's own bodies, so it admits a type its package, or one it depends on, declares, and fails closed when its
-// manifest can't be read; a type no package of its can name, as React's CSSProperties for postcss, is quiet.
-func TestAPackagesClassReachesWhatItsPackageNames(test *testing.T) {
+// TestAPackagesClassReachesWhatItsPackageDeclaresOrHandsOver: a class an installed package declares can reach a type
+// inside the package's own bodies, so it admits a type its package declares. A type another package declares it admits
+// only where the program takes such a value from its package, or from one that depends on it, or carries the class
+// there. Depending on the package that declares the type is no road, whichever way the manifest says it.
+func TestAPackagesClassReachesWhatItsPackageDeclaresOrHandsOver(test *testing.T) {
 	test.Parallel()
 	lazyLibrary := "export declare class LazyResult {\n\tget content(): string;\n}\n"
 	shape := "export interface Shape {\n\tcontent?: string;\n\tcolor?: string;\n}\n"
 	copying := "import type { LazyResult } from 'lazy-lib';\nimport type { Shape } from 'style-lib';\n" +
 		"export type Held = LazyResult;\n" +
 		"export function copied(shape: Shape): object {\n\treturn { ...shape };\n}\n"
+	// handing is lazy-lib, whose manifest has dependencies, handing something over by what it declares, and source
+	// taking it.
+	handing := func(dependencies string, declared string, source string) map[string]string {
+		return map[string]string{
+			"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts"` + dependencies + ` }`,
+			"node_modules/lazy-lib/index.d.ts": "import type { Shape } from 'style-lib';\n" + lazyLibrary +
+				declared,
+			"node_modules/style-lib/package.json": `{ "name": "style-lib", "types": "index.d.ts" }`,
+			"node_modules/style-lib/index.d.ts":   shape + "export interface Holder<Value> {\n\theld: Value;\n}\n",
+			"Case.ts":                             source + copying,
+		}
+	}
+	dependency := `, "dependencies": { "style-lib": "1.0.0" }`
+	peer := `, "peerDependencies": { "style-lib": "1.0.0" }`
+	shaped := "export declare function shaped(): Shape;\n"
+	taking := "import { shaped } from 'lazy-lib';\nexport const taken = shaped();\n"
 	for name, fixture := range map[string]struct {
 		files    map[string]string
 		reported bool
@@ -135,44 +152,84 @@ func TestAPackagesClassReachesWhatItsPackageNames(test *testing.T) {
 			},
 			reported: true,
 		},
-		"a type a package it depends on declares": {
-			files: map[string]string{
-				"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts", ` +
-					`"dependencies": { "style-lib": "1.0.0" } }`,
-				"node_modules/lazy-lib/index.d.ts":    lazyLibrary,
-				"node_modules/style-lib/package.json": `{ "name": "style-lib", "types": "index.d.ts" }`,
-				"node_modules/style-lib/index.d.ts":   shape,
-				"Case.ts":                             copying,
-			},
+		"a type a package it depends on declares":      {files: handing(dependency, shaped, "")},
+		"a type a package it wants as a peer declares": {files: handing(peer, shaped, "")},
+		"a type of another package's, its own manifest unread": {
+			files: withFiles(handing("", shaped, ""), map[string]string{
+				"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts", `,
+			}),
+		},
+		"a dependency's type, by a value the program takes from it": {
+			files: handing(dependency, shaped, taking), reported: true,
+		},
+		"a peer's type, by a value the program takes from it": {
+			files: handing(peer, shaped, taking), reported: true,
+		},
+		"by a value it exports": {
+			files: handing(peer, "export declare const kept: { shape?: Shape };\n",
+				"import { kept } from 'lazy-lib';\nexport const taken = kept.shape;\n"),
 			reported: true,
 		},
-		// The copy at the root loads first and depends on nothing; the one lazy-lib holds depends on style-lib.
-		"a type a dependency installed twice depends on, by its second copy": {
-			files: map[string]string{
-				"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts", ` +
+		"by what it calls a callback with": {
+			files: handing(peer, "export declare function each(visit: (shape: Shape) => void): void;\n",
+				"import { each } from 'lazy-lib';\neach((shape) => void shape);\n"),
+			reported: true,
+		},
+		"by a promise of one": {
+			files: handing(peer, "export declare function later(): Promise<Shape | undefined>;\n",
+				"import { later } from 'lazy-lib';\nexport const taken = later();\n"),
+			reported: true,
+		},
+		"by a third package's generic holding one": {
+			files: handing(peer, "export declare function holding(): import('style-lib').Holder<Shape>;\n",
+				"import { holding } from 'lazy-lib';\nexport const taken = holding();\n"),
+			reported: true,
+		},
+		"by a site of the program that carries the class there": {
+			files: handing(peer, "", "import { LazyResult as Result } from 'lazy-lib';\n"+
+				"import type { Shape as Shown } from 'style-lib';\nexport const shown: Shown = new Result();\n"),
+			reported: true,
+		},
+		"by the package that declares the type, which knows nothing of the class": {
+			files: withFiles(handing(peer, "", "import { made } from 'style-lib';\nexport const taken = made();\n"),
+				map[string]string{
+					"node_modules/style-lib/index.d.ts": shape + "export declare function made(): Shape;\n",
+				}),
+		},
+		// The copy at the root loads first and depends on nothing; the one outer holds depends on lazy-lib.
+		"by a package whose dependency, installed twice, depends on it by its second copy": {
+			files: withFiles(handing(peer, "", "import { outer } from 'outer';\nexport const taken = outer();\n"+
+				"import type { Middle } from 'middle';\nexport type Kept = Middle;\n"), map[string]string{
+				"node_modules/outer/package.json": `{ "name": "outer", "types": "index.d.ts", ` +
 					`"dependencies": { "middle": "2.0.0" } }`,
-				"node_modules/lazy-lib/index.d.ts": "export type { Middle } from 'middle';\n" + lazyLibrary,
-				"node_modules/lazy-lib/node_modules/middle/package.json": `{ "name": "middle", ` +
-					`"version": "2.0.0", "types": "index.d.ts", "dependencies": { "style-lib": "1.0.0" } }`,
-				"node_modules/lazy-lib/node_modules/middle/index.d.ts": "export type Middle = 'second';\n",
+				"node_modules/outer/index.d.ts": "export type { Middle } from 'middle';\n" +
+					"export declare function outer(): import('style-lib').Shape;\n",
+				"node_modules/outer/node_modules/middle/package.json": `{ "name": "middle", ` +
+					`"version": "2.0.0", "types": "index.d.ts", "dependencies": { "lazy-lib": "1.0.0" } }`,
+				"node_modules/outer/node_modules/middle/index.d.ts": "export type Middle = 'second';\n",
 				"node_modules/middle/package.json": `{ "name": "middle", "version": "1.0.0", ` +
 					`"types": "index.d.ts" }`,
-				"node_modules/middle/index.d.ts":      "export type Middle = 'first';\n",
-				"node_modules/style-lib/package.json": `{ "name": "style-lib", "types": "index.d.ts" }`,
-				"node_modules/style-lib/index.d.ts":   shape,
-				"Case.ts": "import type { Middle } from 'middle';\n" +
-					"export type Kept = Middle;\n" + copying,
-			},
+				"node_modules/middle/index.d.ts": "export type Middle = 'first';\n",
+			}),
 			reported: true,
 		},
-		"a package whose manifest can't be read": {
+		"a type the package handing it over declares, which the class's knows nothing of": {
 			files: map[string]string{
-				"node_modules/lazy-lib/package.json":  `{ "name": "lazy-lib", "types": "index.d.ts", `,
-				"node_modules/lazy-lib/index.d.ts":    lazyLibrary,
-				"node_modules/style-lib/package.json": `{ "name": "style-lib", "types": "index.d.ts" }`,
-				"node_modules/style-lib/index.d.ts":   shape,
-				"Case.ts":                             copying,
+				"node_modules/lazy-lib/package.json": `{ "name": "lazy-lib", "types": "index.d.ts" }`,
+				"node_modules/lazy-lib/index.d.ts":   lazyLibrary,
+				"node_modules/outer/package.json": `{ "name": "outer", "types": "index.d.ts", ` +
+					`"dependencies": { "lazy-lib": "1.0.0" } }`,
+				"node_modules/outer/index.d.ts": shape + "export declare function outer(): Shape;\n",
+				"Case.ts": "import { LazyResult } from 'lazy-lib';\nimport { outer } from 'outer';\n" +
+					"export const held = LazyResult;\nexport const copy = { ...outer() };\n",
 			},
+		},
+		"by a package whose manifest can't be read, which may depend on it": {
+			files: withFiles(handing(peer, "", "import { outer } from 'outer';\nexport const taken = outer();\n"),
+				map[string]string{
+					"node_modules/outer/package.json": `{ "name": "outer", "types": "index.d.ts", `,
+					"node_modules/outer/index.d.ts":   "export declare function outer(): import('style-lib').Shape;\n",
+				}),
 			reported: true,
 		},
 		"postcss's LazyResult and React's CSSProperties, a type no package of its names": {
@@ -196,6 +253,17 @@ func TestAPackagesClassReachesWhatItsPackageNames(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, "prototypeAccessor")
 			expectDescriptionSays(test, result, "'LazyResult'")
 		})
+	}
+}
+
+// TestAPackagesTypesAreItsOwn: a `@types/` package is the package it types, and no other.
+func TestAPackagesTypesAreItsOwn(test *testing.T) {
+	test.Parallel()
+	if !isSamePackage("@types/react", "react") || !isSamePackage("react", "@types/react") {
+		test.Error("`@types/react` and `react` are told apart")
+	}
+	if isSamePackage("@types/react", "react-dom") || isSamePackage("@example/react", "react") {
+		test.Error("two packages are taken for one")
 	}
 }
 
