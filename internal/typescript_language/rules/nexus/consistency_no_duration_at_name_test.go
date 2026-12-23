@@ -125,6 +125,8 @@ func TestConsistencyNoDurationAtNameLeavesLengthsMomentsAndOtherTypes(test *test
 			"expiresIn: Duration; createdAtOffset: Duration }\n", nil},
 		{"a word that only ends in the letters",
 			"export interface RowInterface { heartbeat: Duration; flat: Duration; format: Duration }\n", nil},
+		{"a last word of several that only ends in the letters",
+			"export interface RowInterface { lastHeartbeat: Duration; responseFormat: Duration }\n", nil},
 		{"At alone", "export const at = Duration.fromSeconds(1);\nexport const below = Duration.fromSeconds(2);\n",
 			nil},
 		{"a quoted key no identifier could spell",
