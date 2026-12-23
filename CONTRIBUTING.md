@@ -733,6 +733,13 @@ run in progress is never cancelled. A download that hangs is cut at five minutes
 lost a machine, or never got one, is run again by `release-retry.yml` (#1pc6gwf). There is no button and no rehearsal
 (#cxm3z2q, Kirk's ruling): a change to `release.yml` is proven by the first release after it lands.
 
+When GitHub has no Apple silicon Mac to give, the arm64 package can be built, signed and notarized on an Intel one
+(#wb3mv9z): `gh variable set ARM64_ON_INTEL --body true -R system-inc/cohere`, and `--body false` to go back. An Intel
+Mac can't run what it built, so each such release stops before npm, up to an hour, until its package has been run on an
+Apple silicon Mac of ours: `bash .github/scripts/arm64-proof.sh prove <run id> --post`, about a minute and a half.
+Publish then refuses any file but the one that was proven. `warm-arm64-on-intel.yml` builds the caches first, since a
+cold build there takes most of an hour.
+
 **Keys.** None is stored. The GitHub release and the attestations use the run's own token. npm uses trusted
 publishing: GitHub proves to npm which repository and workflow are running, so no npm key exists to leak, and
 provenance comes with it. Each of the seven packages trusts `release.yml` to publish directly, set by a
