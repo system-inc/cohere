@@ -143,7 +143,7 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 			line("narrowed", written(key))
 		}
 		for from, keys := range flow.handed {
-			for _, key := range keys.appendTo(nil) {
+			for _, key := range keys.numbers() {
 				line("handed", from.name, from.directory, written(key))
 			}
 		}

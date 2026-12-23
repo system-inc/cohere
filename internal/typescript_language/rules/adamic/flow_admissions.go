@@ -143,7 +143,7 @@ func (admissions *flowAdmissions) handedOver(class accessorClass, packages *pack
 			admissions.closures[from] = closure
 		}
 		if closure.holds(classPackage) {
-			handed = keys.appendTo(handed)
+			handed = append(handed, keys.numbers()...)
 		}
 	}
 	return handed
