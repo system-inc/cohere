@@ -74,6 +74,10 @@ type fixTrials struct {
 	imports *program.OwnImports
 	reached map[tspath.PathKey]map[tspath.PathKey]bool
 
+	// forgiven is the errors no fix leaves that only a trial sees, of which the whole check is told nothing
+	// (forgiveSeen).
+	forgiven map[errorInFile]int
+
 	// count is how many trials were made, of limit, and took how long they took together.
 	count int
 	limit int
@@ -115,7 +119,9 @@ func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 			sought := errorInFile{pathKey: search.broken, signature: search.leaves}
 			switch {
 			case search.scope == noFix:
-				forgiven, forgiveError := trials.forgive(sought)
+				seen := countOf(errorsIn(remaining, search.broken), search.leaves)
+				seenWhole := countOf(errorsIn(broken, search.broken), search.leaves)
+				forgiven, forgiveError := trials.forgive(sought, seen, seenWhole)
 				if forgiveError != nil {
 					return false, forgiveError
 				}
@@ -162,8 +168,9 @@ func (trials *fixTrials) findCauses(broken []brokenFile) (bool, error) {
 }
 
 // forgive takes the errors like sought that are in its file with every fix of the run left out for ones no fix leaves,
-// the formatting's or one that was there and shows only now, and says whether there were any.
-func (trials *fixTrials) forgive(sought errorInFile) (bool, error) {
+// the formatting's or one that was there and shows only now, and says whether there were any. seen is how many the last
+// trial had with the fixes in, and seenWhole how many the last whole check had.
+func (trials *fixTrials) forgive(sought errorInFile, seen int, seenWhole int) (bool, error) {
 	if trials.count >= trials.limit {
 		return false, nil
 	}
@@ -176,8 +183,17 @@ func (trials *fixTrials) forgive(sought errorInFile) (bool, error) {
 		return false, askError
 	}
 	times := countOf(errorsIn(left, sought.pathKey), sought.signature)
-	trials.guard.forgive(sought, times)
+	trials.forgiveSeen(sought, times, seen, seenWhole)
 	return times > 0, nil
+}
+
+// forgiveSeen forgives times of sought in every later trial, and in the whole check only as many as it can have seen.
+// A file asked alone can have an error the whole check doesn't, and one forgiven there for it would let a fix's own
+// error of the same words through.
+func (trials *fixTrials) forgiveSeen(sought errorInFile, times int, seen int, seenWhole int) {
+	whole := max(times-max(seen-seenWhole, 0), 0)
+	trials.guard.forgive(sought, whole)
+	trials.forgiven[sought] += times - whole
 }
 
 // heldSearch is a finished search with the holds its causes got.
@@ -429,7 +445,7 @@ func (trials *fixTrials) ask(files []tspath.PathKey, leftOut []fixUnit) ([]broke
 			sourceFiles = append(sourceFiles, sourceFile)
 		}
 	}
-	broken := guard.newErrors(built.DiagnosticsOf(guard.callerContext, sourceFiles))
+	broken := guard.newErrors(built.DiagnosticsOf(guard.callerContext, sourceFiles), trials.forgiven)
 	built.Retire()
 	letGoOf(guard.invocation, built, "trial")
 	return slices.DeleteFunc(broken, func(file brokenFile) bool { return !wanted[file.pathKey] }), nil

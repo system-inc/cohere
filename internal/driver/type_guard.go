@@ -190,7 +190,9 @@ func (guard *typeGuard) judge(
 		files:   files,
 		links:   links,
 		reached: map[tspath.PathKey]map[tspath.PathKey]bool{},
-		limit:   fixTrialsAllowed(guard.invocation),
+
+		forgiven: map[errorInFile]int{},
+		limit:    fixTrialsAllowed(guard.invocation),
 		textsOf: func(made func(file *guardedFile) edit.SettledFile) map[string]string {
 			tried := slices.Clone(results)
 			for _, file := range files {
@@ -350,12 +352,13 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 		}
 		guard.before = before
 	}
-	return guard.newErrors(errors), nil
+	return guard.newErrors(errors, nil), nil
 }
 
 // newErrors is each file with one of errors the program before the fixes had not, in name order, an error in no file
-// left out. That program's own were asked for already.
-func (guard *typeGuard) newErrors(errors []*ast.Diagnostic) []brokenFile {
+// left out. That program's own were asked for already. forgiven is how many more of an error are taken for its own, nil
+// for none.
+func (guard *typeGuard) newErrors(errors []*ast.Diagnostic, forgiven map[errorInFile]int) []brokenFile {
 	seen := map[tspath.PathKey]map[string]int{}
 	byFile := map[tspath.PathKey]*brokenFile{}
 	for _, diagnostic := range eachOnce(errors) {
@@ -365,7 +368,8 @@ func (guard *typeGuard) newErrors(errors []*ast.Diagnostic) []brokenFile {
 			seen[pathKey] = map[string]int{}
 		}
 		seen[pathKey][signature]++
-		if seen[pathKey][signature] <= guard.before[pathKey][signature] {
+		here := errorInFile{pathKey: pathKey, signature: signature}
+		if seen[pathKey][signature] <= guard.before[pathKey][signature]+forgiven[here] {
 			continue
 		}
 		if byFile[pathKey] == nil {
