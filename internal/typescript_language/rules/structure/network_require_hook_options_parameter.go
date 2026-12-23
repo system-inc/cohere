@@ -117,6 +117,7 @@ var NetworkRequireHookOptionsParameter = rule.Rule[rule.NoOptions]{
 	// sits in, which the program's `paths`, a compiler option, decide.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions,
+	TypeReach:        rule.TypeReachShapes,
 
 	NoListener: rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
