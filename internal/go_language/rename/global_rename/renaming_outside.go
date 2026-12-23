@@ -17,31 +17,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// outsideFiles is what the Go files the load does not type-check can name. A file excluded by a build
-// constraint (a _windows.go file, a //go:build tag) belongs to a loaded package yet is never checked, so any
-// identifier in it may name a declaration a rename would move; so may a file outside every package (testdata,
-// the compiler submodule) that imports a workspace package.
-type outsideFiles struct {
-	// names maps an identifier name to the files outside the load that spell it, relative to the root. A
-	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
-	// name, not ours, and is not counted.
-	names map[string][]string
-	// files describes each file whose identifiers were read, by its relative name.
-	files map[string]*outsideFile
-	// fileSet positions the files read.
-	fileSet *token.FileSet
-	// seenFrom maps a workspace package path to a file outside the load that imports it, directly or through
-	// other workspace packages, when that file's identifiers were not read.
-	seenFrom map[string]string
-	// direct maps a workspace package path to a file that imports it itself, among those seenFrom tells of.
-	direct map[string]string
-	// unparsed is why each file that does not parse is outside the load, by its name relative to the root. Nothing says
-	// what one spells or imports.
-	unparsed map[string]string
-	// scanned counts the files read.
-	scanned int
-}
-
 // whyOutside is what keeps file out of the load, as a clause: its own build constraint, its name, or the module it is
 // in.
 func whyOutside(file *ast.File, isIgnored bool) string {
@@ -99,8 +74,12 @@ type outsideFile struct {
 	declarations map[string][]outsideDeclaration
 	// spellings counts each name's identifiers in the file, declarations included.
 	spellings map[string]int
+	// wanted holds each name an interface written in the file gives a method.
+	wanted map[string]bool
 	// why is what keeps the file out of the load, as a clause.
 	why string
+	// isBroken is whether it does not parse, so nothing says what it spells or imports.
+	isBroken bool
 }
 
 // outsideDeclaration is one top-level declaration in a file outside the load.
@@ -116,11 +95,18 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		files:    map[string]*outsideFile{},
 		seenFrom: map[string]string{},
 		direct:   map[string]string{},
-		unparsed: map[string]string{},
+		assembly: map[string][]*assemblyFile{},
+		directed: map[string]string{},
+		symbols:  map[string][]symbolUse{},
+		links:    map[string][]string{},
 	}
 	loaded := map[string]bool{}
 	ignored := map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
+		for _, file := range rootsPackage.Syntax {
+			filename := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
+			outside.addDirectives(file, renaming.relative(filename), filepath.Dir(filename))
+		}
 		for _, list := range [][]string{rootsPackage.GoFiles, rootsPackage.CompiledGoFiles, rootsPackage.OtherFiles} {
 			for _, filename := range list {
 				loaded[filepath.Clean(filename)] = true
@@ -143,8 +129,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		}
 		file, parseError := parser.ParseFile(fileSet, filename, nil, mode)
 		if parseError != nil {
-			outside.unparsed[renaming.relative(filename)] = "which does not parse"
 			if file == nil {
+				outside.noteUnread(renaming.relative(filename), parseError)
 				renaming.result.Notes = append(
 					renaming.result.Notes,
 					"outside the load, unparsable: "+renaming.relative(filename),
@@ -153,6 +139,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			}
 		}
 		outside.scanned++
+		outside.addDirectives(file, renaming.relative(filename), filepath.Dir(filename))
 		importsWorkspace := false
 		for _, spec := range file.Imports {
 			path, unquoteError := strconv.Unquote(spec.Path.Value)
@@ -165,6 +152,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 				}
 			}
 		}
+		// A file in no package's folder that imports none of ours reaches nothing here. A compiler's own tests keep many
+		// broken ones there.
 		if !identifiers || (!importsWorkspace && !ignored[filename]) {
 			return
 		}
@@ -172,10 +161,10 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		described := &outsideFile{
 			filename: filename, directory: filepath.Dir(filename), packageName: file.Name.Name,
 			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
-			why: whyOutside(file, ignored[filename]),
+			why: whyOutside(file, ignored[filename]), wanted: map[string]bool{}, isBroken: parseError != nil,
 		}
-		if parseError != nil {
-			described.why = outside.unparsed[relative]
+		if described.isBroken {
+			described.why = "which does not parse"
 		}
 		outside.files[relative] = described
 		foreignPackageNames := map[string]bool{}
@@ -241,6 +230,13 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 					foreignSelections[selector.Sel] = true
 				}
 			}
+			if written, isInterface := node.(*ast.InterfaceType); isInterface {
+				for _, field := range written.Methods.List {
+					for _, name := range field.Names {
+						described.wanted[name.Name] = true
+					}
+				}
+			}
 			return true
 		})
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -260,6 +256,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
+			outside.noteUnread(renaming.relative(path), pathError)
 			return nil
 		}
 		if entry.IsDir() {
@@ -269,8 +266,26 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			}
 			return nil
 		}
+		if isAssembly(path) {
+			assembly, readError := readAssembly(path, renaming.relative(path))
+			if readError != nil {
+				outside.noteUnread(renaming.relative(path), readError)
+				return nil
+			}
+			directory := filepath.Dir(path)
+			outside.assembly[directory] = append(outside.assembly[directory], assembly)
+			for _, symbol := range assembly.symbols {
+				outside.addSymbol(symbol, "named in "+assembly.relative+", and nothing type-checks assembly")
+			}
+			return nil
+		}
 		if !strings.HasSuffix(path, ".go") {
 			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			if target, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
+				outside.links[target] = append(outside.links[target], renaming.relative(path))
+			}
 		}
 		readFile(filepath.Clean(path), true)
 		return nil

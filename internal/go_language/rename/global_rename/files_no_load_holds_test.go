@@ -25,6 +25,14 @@ func TestAFileNoLoadHoldsKeepsWhatItSees(test *testing.T) {
 			},
 			why: "is seen by internal/a/extra.go, which //go:build extra keeps out of this load, through ",
 		},
+		"one behind a tag, beside a command": {
+			files: map[string]string{
+				"internal/a/a.go": strings.Replace(held, "package a", "package main", 1) + "\nfunc main() {}\n",
+				"internal/a/extra.go": "//go:build extra\n\npackage main\n\nimport \"fmt\"\n\n" +
+					"func init() { fmt.Println(make2()) }\n",
+			},
+			why: "is seen by internal/a/extra.go, which //go:build extra keeps out of this load, through ",
+		},
 		"another platform's, by its name": {
 			files: map[string]string{
 				"internal/a/a.go":       held,
@@ -124,7 +132,11 @@ func TestATypeAnotherPlatformsSignatureHidesKeepsItsNames(test *testing.T) {
 func TestAFileNoLoadHoldsMayLookAMethodUp(test *testing.T) {
 	test.Parallel()
 	const extra = "//go:build extra\n\npackage b\n\n"
-	for name, row := range map[string]struct{ file, reason string }{
+	for name, row := range map[string]struct {
+		file, reason string
+		// elsewhere is another file of the tree, in a folder no package is in.
+		elsewhere string
+	}{
 		"nothing": {file: "func use(given any) { _ = given }\n"},
 		"reflect's lookup": {
 			file:   "import \"reflect\"\n\nfunc use(given any, name string) { reflect.ValueOf(given).MethodByName(name) }\n",
@@ -137,12 +149,23 @@ func TestAFileNoLoadHoldsMayLookAMethodUp(test *testing.T) {
 		"one that does not parse": {
 			file: "func use( {\n", reason: "which does not parse, may look a method up by its name",
 		},
+		"one that does not parse, in a folder of no package": {
+			file: "func use(given any) { _ = given }\n", elsewhere: "package broken\n\nfunc use( {\n",
+		},
+		"one that does not parse and imports one of ours, in a folder of no package": {
+			file:      "func use(given any) { _ = given }\n",
+			elsewhere: "package broken\n\nimport \"fixture/internal/b\"\n\nfunc use( {\n",
+			reason:    "internal/b/testdata/broken/broken.go, which does not parse, may look a method up by its name",
+		},
 		"an interface that names it": {
 			file:   "func use(given any) { _, _ = given.(interface{ RunHTTP() }) }\n",
-			reason: "the name appears in internal/b/extra.go",
+			reason: "an interface in internal/b/extra.go, which //go:build extra keeps out of this load, names RunHTTP",
 		},
 	} {
 		files, wanted := lookupFixture("func Keep() {}\n", map[string]string{"internal/b/extra.go": extra + row.file})
+		if row.elsewhere != "" {
+			files["internal/b/testdata/broken/broken.go"] = row.elsewhere
+		}
 		files["internal/c/c.go"] = "package c\n\nimport _ \"reflect\"\n"
 		loaded := newFixture(test, files).load(test)
 		result := Plan(loaded, propose(test, loaded, wanted), Options{})
