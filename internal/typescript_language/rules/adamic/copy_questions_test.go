@@ -78,7 +78,7 @@ func TestCopyQuestionsAnswerAlikeWhileTheirAnswersHold(test *testing.T) {
 		edit  func(answers writtenCopyAnswers)
 		holds bool
 	}{
-		"nothing moved": {func(writtenCopyAnswers) {}, true},
+		"nothing moved": {holds: true},
 		"what nothing asked moved": {func(answers writtenCopyAnswers) {
 			answers.holding["depth"] = []string{lazyClass}
 			answers.reached[lazyClass] = append(answers.reached[lazyClass], flowKey{text: "{ width: number; }"})
@@ -113,7 +113,9 @@ func TestCopyQuestionsAnswerAlikeWhileTheirAnswersHold(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			answers := newWrittenCopyAnswers()
-			row.edit(answers)
+			if row.edit != nil {
+				row.edit(answers)
+			}
 			digest, isAnswered := answerAgain(asked, answers)
 			if !isAnswered || (digest == recorded) != row.holds {
 				test.Errorf("answered %v, the digest held %v, want it to hold %v",
@@ -276,7 +278,9 @@ func TestCopyQuestionsSpellEachNameWhole(test *testing.T) {
 	test.Parallel()
 	const file = "/linked/repository/node_modules/carbon/index.d.ts"
 	questions := newCopyQuestions(writtenCopyAnswers{}, true)
-	questions.reaches(file+"#264:Carbon", []flowKey{{declaration: file + "#265:Options"}, {text: "import(" + file + ")"}})
+	questions.reaches(file+"#264:Carbon", []flowKey{
+		{declaration: file + "#265:Options"}, {text: "import(" + file + ")"},
+	})
 	questions.asksFit(file)
 	asked, _ := questions.kept()
 	if count := bytes.Count(asked, []byte(file)); count != 4 {
