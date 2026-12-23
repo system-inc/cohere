@@ -14,7 +14,9 @@
 # started for it. Only the newest run is worth reading, since a newer run releases an older one's changes too.
 #
 # It re-runs only when all of these hold, and says which one did not otherwise:
-#   - the run failed, on its first or second attempt, so a Mac shortage costs at most two more tries
+#   - the run failed, before its sixth attempt. A newer merge's release asks for a Mac as well, so it is the evening's
+#     last one that needs them all: from Dec 15 to 22, 49 asks of 286 got no Mac, and two of those needed more than
+#     three asks after it (#rgqvfkz)
 #   - every failed or cancelled job of its latest attempt ran no step, and at least one carries GitHub's notice that
 #     no runner took it, so a job that ran and failed is never retried as if the machine were to blame
 #   - no newer release run exists on main, since the newer one releases this one's changes too, and a re-run of an
@@ -60,7 +62,7 @@ if [ "$branch" != main ] || [ "$event" != push ]; then
     echo "run $run is a $event on $branch, and only a push to main releases"
     exit 0
 fi
-if [ "$attempt" -ge 3 ]; then
+if [ "$attempt" -ge 6 ]; then
     echo "run $run has had $attempt attempts, so it is left failed for a person to read"
     exit 0
 fi
