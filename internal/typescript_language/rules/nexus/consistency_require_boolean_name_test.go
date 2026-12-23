@@ -514,6 +514,14 @@ export function Table(properties: TableProperties<TableRowInterface>): null { re
 			want: []string{"stateQuestion sortable", "stateQuestion selected", "stateQuestion sticky"},
 		},
 		{
+			name:     "a member of an object handed to it that shares the name of its own property",
+			fileName: "Menu.tsx",
+			source: `export interface MenuItemInterface { selected: boolean }
+export interface MenuProperties { selected?: boolean; items: MenuItemInterface[]; footer: { selected: boolean } }
+export function Menu(properties: MenuProperties): null { return null; }`,
+			want: []string{"stateQuestion selected", "stateQuestion selected"},
+		},
+		{
 			name:     "a type no component takes, a context's value among them",
 			fileName: "Panel.tsx",
 			source: `export interface PanelContextValueInterface { open: boolean; onOpenChange(open: boolean): void }
