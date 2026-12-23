@@ -560,6 +560,192 @@ export const saved = stamped(patchSchema.parse(JSON.parse('{}')));
 	})
 }
 
+// TestZzHuntApplication is the rest of an ordinary program: stores, events, clients, injection, mixins and mocks.
+func TestZzHuntApplication(test *testing.T) {
+	session := `
+=== src/session.ts
+export class Session { #name = 'a'; get name(): string { return this.#name; } get expires(): number { return 1; } }
+export const session = new Session();
+`
+	runHunt(test, []huntProgram{huntControl,
+		{name: "a factory's Partial of an entity with a method", text: `
+=== User.ts
+export class User { id = ''; name = ''; greet(): string { return this.name; } }
+export function makeUser(overrides: Partial<User>): User { return Object.assign(new User(), overrides); }
+export const ada = makeUser({ name: 'Ada' });
+`},
+		{name: "a zustand store that spreads its state", text: `
+=== node_modules/zustand/package.json
+{ "name": "zustand", "types": "index.d.ts" }
+=== node_modules/zustand/index.d.ts
+export type SetState<T> = (partial: T | Partial<T> | ((state: T) => T | Partial<T>)) => void;
+export declare function create<T>(initializer: (set: SetState<T>, get: () => T) => T): () => T;
+=== Store.ts
+import { create } from 'zustand';
+interface Counter { count: number; add: () => void }
+export const useCounter = create<Counter>((set) => ({ count: 0, add: () => set((state) => ({ ...state, count: state.count + 1 })) }));
+`},
+		{name: "a reducer over a discriminated action", text: session + `
+=== src/reducer.ts
+import type { Session } from './session';
+export interface State { name: string; session: Session | null }
+export type Action = { type: 'signedIn'; session: Session } | { type: 'renamed'; name: string };
+export function reducer(state: State, action: Action): State {
+	switch (action.type) {
+		case 'signedIn': return { ...state, session: action.session };
+		case 'renamed': return { ...state, name: action.name };
+	}
+}
+export const next = reducer({ name: '', session: null }, { type: 'renamed', name: 'b' });
+`},
+		{name: "a context holding a class, beside its plain fields", text: session + `
+=== src/context.tsx
+import { createContext, useContext } from 'react';
+import { session, type Session } from './session';
+export interface Value { session: Session; name: string }
+export const SessionContext = createContext<Value>({ session, name: 'a' });
+export function useRenamed(name: string): Value { const value = useContext(SessionContext); return { ...value, name }; }
+`},
+		{name: "a custom event's detail and an options bag", text: session + `
+=== src/events.ts
+import { session, type Session } from './session';
+export interface Described { type: string; name?: string }
+export function report(event: Described): Described { return { type: event.type }; }
+export const event = new CustomEvent<Session>('session', { detail: session });
+report(event);
+export function named(described: Described, name: string): Described { return { ...described, name }; }
+`},
+		{name: "an http client that hands the program its request options", text: `
+=== node_modules/client/package.json
+{ "name": "client", "types": "index.d.ts" }
+=== node_modules/client/index.d.ts
+export interface Hooks { beforeRequest?: (url: string, init: RequestInit) => RequestInit }
+export declare class Aborter { get signal(): AbortSignal; abort(): void; }
+export declare function client(hooks: Hooks): (url: string) => Promise<Response>;
+=== src/client.ts
+import { client } from 'client';
+export const ask = client({ beforeRequest: (url, init) => ({ ...init, headers: { from: url } }) });
+`},
+		{name: "a dependency injected by its interface", text: `
+=== src/clock.ts
+export interface Clock { readonly now: number; readonly zone?: string }
+export class SystemClock implements Clock { get now(): number { return Date.now(); } }
+export class Scheduler { constructor(private readonly clock: Clock) {} at(): number { return this.clock.now; } }
+export const scheduler = new Scheduler(new SystemClock());
+`},
+		{name: "a mixin over a base with a getter", text: `
+=== src/mixin.ts
+type Constructor<T = object> = new (...values: any[]) => T;
+export function Timestamped<Base extends Constructor>(base: Base) { return class extends base { get createdAt(): number { return 1; } }; }
+export class Post { title = ''; }
+export const TimestampedPost = Timestamped(Post);
+export const post = new TimestampedPost();
+export interface PostRow { title: string; createdAt: number }
+export function retitled(row: PostRow, title: string): PostRow { return { ...row, title }; }
+`},
+		{name: "a polymorphic component", text: `
+=== src/Box.tsx
+import type { ComponentProps, ElementType, ReactNode } from 'react';
+export type BoxProps = { as?: 'div' | 'span'; children?: ReactNode } & Omit<ComponentProps<'div'>, 'ref'>;
+export function Box({ as, ...rest }: BoxProps) { return as === 'span' ? <span {...rest} /> : <div {...rest} />; }
+export const page = <Box as="span">a</Box>;
+export type Any = ElementType;
+`},
+		{name: "a higher-order component that takes a prop out", text: `
+=== src/with.tsx
+import type { FC, HTMLAttributes } from 'react';
+export interface Tone { tone: string }
+export function withTone<P extends HTMLAttributes<HTMLDivElement>>(Inner: FC<P>) {
+	return function Toned({ tone, ...rest }: P & Tone) { return <div title={tone}><Inner {...(rest as unknown as P)} /></div>; };
+}
+const Plain: FC<HTMLAttributes<HTMLDivElement>> = (props) => <div {...props} />;
+export const Shown = withTone(Plain);
+export const page = <Shown tone="a" />;
+`},
+		{name: "a typed event map's listeners", text: session + `
+=== src/emitter.ts
+import { session, type Session } from './session';
+export interface Events { signedIn: Session; renamed: { name: string; expires?: number } }
+export class Emitter<Map> { emit<K extends keyof Map>(_key: K, _value: Map[K]): void {} on<K extends keyof Map>(_key: K, _listener: (value: Map[K]) => void): void {} }
+export const emitter = new Emitter<Events>();
+emitter.emit('signedIn', session);
+emitter.on('renamed', (value) => { console.log({ ...value, at: 1 }); });
+`},
+		{name: "a function that takes any one entry of the event map", text: session + `
+=== src/log.ts
+import { session, type Session } from './session';
+export interface Renamed { name: string; expires?: number }
+export type Entry = { kind: 'session'; value: Session } | { kind: 'renamed'; value: Renamed };
+export function record(entry: Entry): Renamed | undefined { return entry.kind === 'renamed' ? { ...entry.value, expires: 2 } : undefined; }
+record({ kind: 'session', value: session });
+`},
+		{name: "state typed as either, the class set and the plain one copied", text: session + `
+=== src/Profile.tsx
+import { useState } from 'react';
+import { session, Session } from './session';
+export interface Draft { name: string; expires: number }
+export function Profile() {
+	const [person, setPerson] = useState<Session | Draft>({ name: 'a', expires: 1 });
+	const load = () => setPerson(session);
+	const rename = (name: string) => { if (!(person instanceof Session)) setPerson({ ...person, name }); };
+	return <button onClick={load} onChange={() => rename('b')}>{person.name}</button>;
+}
+`},
+	})
+}
+
+// TestZzHuntLiterals is values written as literals and handed through one ordinary step before the copy.
+func TestZzHuntLiterals(test *testing.T) {
+	handlers := "{ save: () => 1, undo: () => 2 }"
+	runHunt(test, []huntProgram{huntControl,
+		{name: "a frozen literal", text: "=== A.ts\nexport const base = Object.freeze(" + handlers + ");\nexport const all = { ...base, redo: () => 3 };\n"},
+		{name: "a const literal", text: "=== A.ts\nexport const base = " + handlers + ";\nexport const all = { ...base, redo: () => 3 };\n"},
+		{name: "a let literal", text: "=== A.ts\nlet base = " + handlers + ";\nexport const all = { ...base, redo: () => 3 };\nbase = " + handlers + ";\n"},
+		{name: "a merge by Object.assign", text: "=== A.ts\nconst base = Object.assign({}, " + handlers + ", { redo: () => 3 });\nexport const all = { ...base, name: 'a' };\n"},
+		{name: "a literal from an async function", text: "=== A.ts\nasync function load() { return " + handlers + "; }\nexport async function all() { return { ...(await load()), name: 'a' }; }\n"},
+		{name: "a loop over a literal list", text: "=== A.ts\nconst list = [" + handlers + "];\nexport const all: object[] = [];\nfor (const each of list) all.push({ ...each, name: 'a' });\n"},
+		{name: "a literal kept in a class field", text: "=== A.ts\nexport class Keys { readonly #base = " + handlers + "; all() { return { ...this.#base, name: 'a' }; } }\n"},
+		{name: "a default by ?? of two literals", text: "=== A.ts\nconst given = " + handlers + ";\nexport function all(on: boolean) { return { ...((on ? given : null) ?? { save: () => 0, undo: () => 0 }), name: 'a' }; }\n"},
+		{name: "a reducer's payloads under one name", text: `
+=== src/session.ts
+export class Session { get name(): string { return 'a'; } get expires(): number { return 1; } }
+=== src/reducer.ts
+import { Session } from './session';
+export interface Draft { name: string; expires: number }
+export type Action = { type: 'signedIn'; payload: Session } | { type: 'drafted'; payload: Draft };
+export interface State { name: string; draft: Draft | null }
+export function reducer(state: State, action: Action): State {
+	switch (action.type) {
+		case 'signedIn': return { ...state, name: action.payload.name };
+		case 'drafted': return { ...state, draft: { ...action.payload, expires: 2 } };
+	}
+}
+export const next = reducer({ name: '', draft: null }, { type: 'signedIn', payload: new Session() });
+`},
+		{name: "a date input, a Date found in an unknown", text: `
+=== Dates.ts
+export interface DateParts { year: number; month?: number }
+export class Calendar { get year(): number { return 2026; } }
+export const calendar = new Calendar();
+export function stamp(input: Date | DateParts): string { if (input instanceof Date) return input.toISOString(); return JSON.stringify({ ...input, day: 1 }); }
+export function any(value: unknown): string { return value instanceof Date ? stamp(value) : ''; }
+`},
+		{name: "a memo with a displayName, and a story's meta", text: `
+=== Chip.tsx
+import { memo, type HTMLAttributes } from 'react';
+export const Chip = memo(function Chip({ title, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div title={title} {...rest} />; });
+Chip.displayName = 'Chip';
+=== Tag.tsx
+import type { HTMLAttributes } from 'react';
+export function Tag({ title, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div title={title} {...rest} />; }
+export const page = <Tag />;
+=== Tag.stories.tsx
+import { Tag } from './Tag';
+export default { title: 'Tag', component: Tag };
+`},
+	})
+}
+
 // TestZzHuntContrasts is a found shape beside the same one with its supposed cause taken out.
 func TestZzHuntContrasts(test *testing.T) {
 	workers := `
