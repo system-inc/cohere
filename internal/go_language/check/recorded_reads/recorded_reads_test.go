@@ -8,14 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/go_language/check/recorded_reads/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
 // Each planted read is heard as what it reads and nothing else: a read a helper of go/types makes for its caller, and
 // one on a goroutine the pass starts, are the pass's, and what the type checker fills in or asks for itself on the
 // way is no one's. Red with any of silencings left out that a planted read reaches, as hasInvalidEmbeddedFields.
+//
+// It is also the test the child runs as (childTest).
 func TestEachPlantedReadIsHeardWhole(test *testing.T) {
 	test.Parallel()
+	if requestPath := os.Getenv(childVariable); requestPath != "" {
+		if childError := runChild(requestPath); childError != nil {
+			test.Fatal(childError)
+		}
+		return
+	}
 	heard := hear(test, request{Planted: true})
 	if len(heard.Planted) != len(plantedReads) {
 		test.Fatalf("the child made %d reads, want the %d planted", len(heard.Planted), len(plantedReads))
@@ -44,8 +53,7 @@ var wordFixtures = []string{"misaligned_atomic_field/testdata/src"}
 
 // fixtureTrees are the trees of the rules' fixtures under root, cohere's: each rule's testdata laid out by import path
 // under src, each module of its own among them that holds a Go file past its vendor folder, since a rule's own test may
-// write the rest as it runs, and wordFixtures for a 32-bit target. Each file of theirs is opened,
-// since the child's own reads leave no log for the proof of what this test reads.
+// write the rest as it runs, and wordFixtures for a 32-bit target.
 func fixtureTrees(test *testing.T, root string) []tree {
 	test.Helper()
 	rulesDirectory := filepath.Join(root, "internal", "go_language", "rules")
@@ -62,9 +70,6 @@ func fixtureTrees(test *testing.T, root string) []tree {
 		case walkError != nil:
 			return walkError
 		case entry.Type().IsRegular() && strings.Contains(filepath.ToSlash(path), "/testdata/"):
-			if openError := opened(path); openError != nil {
-				return openError
-			}
 			if strings.HasSuffix(path, ".go") && !strings.Contains(filepath.ToSlash(path), "/vendor/") {
 				for directory := filepath.Dir(path); directory != rulesDirectory; directory = filepath.Dir(directory) {
 					goFiles[directory]++
@@ -83,15 +88,6 @@ func fixtureTrees(test *testing.T, root string) []tree {
 		test.Fatal(walkError)
 	}
 	trees = slices.DeleteFunc(trees, func(each tree) bool { return goFiles[each.Root] == 0 })
-	// The child looks for a staticcheck.conf in each directory above a tree, and leaves no log of it either.
-	for directory := rulesDirectory; ; directory = filepath.Dir(directory) {
-		if openError := opened(directory); openError != nil {
-			test.Fatal(openError)
-		}
-		if directory == root {
-			break
-		}
-	}
 	for _, fixture := range wordFixtures {
 		source := filepath.Join(rulesDirectory, filepath.FromSlash(fixture))
 		if _, statError := os.Stat(source); statError != nil {
@@ -100,6 +96,20 @@ func fixtureTrees(test *testing.T, root string) []tree {
 		trees = append(trees, byImportPath(source, "GOOS=linux", "GOARCH=386", "CGO_ENABLED=0"))
 	}
 	return trees
+}
+
+// openEach opens each file and directory below root.
+func openEach(test *testing.T, root string) {
+	test.Helper()
+	walkError := filepath.WalkDir(root, func(path string, _ fs.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		return opened(path)
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
 }
 
 // opened opens the file or directory at path and closes it, so the test's log holds it.
@@ -111,18 +121,25 @@ func opened(path string) error {
 	return file.Close()
 }
 
-// Every rule makes a finding over the rules' own fixtures while its reads are heard, so a rule is heard from the day it
+// Every read a rule or the type checker makes of another package, over the rules' own fixtures and the engine's
+// packages, is one a verdict compares (requireHeld), and so is all a rule may ask of any expression there (askingRule).
+//
+// And every rule makes a finding over the fixtures while its reads are heard, so a rule is heard from the day it
 // is added, with the fixture every rule brings: one that makes none fails here by name, and so does one that crashes on
 // a package that type-checks, whose reads there are lost. And every way of hearing is used, every kind of read and
 // every reason an action's reads are left for, so an overlay whose lines are never reached can't pass for one with
 // nothing to say.
+//
+// And the child read nothing of cohere's tree but what the reader's key holds, which steward's read proof judges, since
+// this test opens each path the child did (openChildReads).
 func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 	test.Parallel()
-	trees := fixtureTrees(test, coheresRoot(test))
-	heard := hear(test, request{Trees: trees, Options: fixtureOptions})
-	for _, failure := range heard.Failures {
-		test.Errorf("not heard whole: %s", failure)
-	}
+	root := coheresRoot(test)
+	// The engine's own packages are loaded as a run at cohere's root loads them.
+	trees := append(fixtureTrees(test, root), tree{Root: root, Patterns: tree_tests.EnginePatterns})
+	heard := hear(test, request{Trees: trees, Options: fixtureOptions, Asking: true, Beneath: root})
+	openChildReads(test, root, heard)
+	requireHeld(test, heard)
 	for _, each := range rules.All() {
 		if heard.Findings[each.Name] == 0 {
 			test.Errorf("%s makes no finding over the rules' fixtures, so nothing shows its reads were heard: give it "+
@@ -137,9 +154,13 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 	if heard.Packages == 0 {
 		test.Error("the trees hold no package")
 	}
-	if heard.Kept != 0 || len(heard.Uncounted) != 0 {
-		test.Errorf("once every tree had run, %d things heard of them were still held, and no tree took the reads of "+
-			"%v: each tree is let go as it ends, or a run holds them all at once", heard.Kept, heard.Uncounted)
+	if heard.IllTyped[root] != 0 {
+		test.Errorf("%d of the engine's own packages have type errors, so nothing they read is judged",
+			heard.IllTyped[root])
+	}
+	illTyped := 0
+	for _, count := range heard.IllTyped {
+		illTyped += count
 	}
 	for _, kind := range []string{kindContent, kindUnderlying, kindMethods, kindMethod, kindLookup, kindMethodSet,
 		kindAlias, kindParameters, kindConstraint} {
@@ -147,14 +168,11 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 			test.Errorf("no read of kind %s was recorded of any rule", kind)
 		}
 	}
-	for _, reason := range []string{enteredHome, enteredNamed, enteredLookup, enteredAnswered} {
+	for _, reason := range []string{enteredHome, enteredNamed, enteredLookup, enteredAnswered, enteredAsked} {
 		if heard.Entered[reason] == 0 {
 			test.Errorf("no action's reads were ever left for %s, so the lines that say so are never reached", reason)
 		}
 	}
 	test.Logf("%d rules over %d packages of %d trees, %d with type errors; reads recorded %v; left for %v",
-		len(heard.Findings), heard.Packages, len(trees), heard.IllTyped, heard.Heard, heard.Entered)
-	if len(heard.Findings) != len(rules.All()) {
-		test.Errorf("the child ran %d rules, want the registry's %d", len(heard.Findings), len(rules.All()))
-	}
+		len(rules.All()), heard.Packages, len(trees), illTyped, heard.Heard, heard.Entered)
 }

@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"go/parser"
-	"go/token"
 	"io"
 	"maps"
 	"os/exec"
@@ -17,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/steward-go/source/tree"
 	"golang.org/x/mod/modfile"
 )
@@ -343,16 +342,8 @@ func (listing *treeListing) importClosureOf(worktree string, starts []string, te
 			return nil, readError
 		}
 		for _, object := range objects {
-			file, parseError := parser.ParseFile(token.NewFileSet(), "", contents[object], parser.ImportsOnly)
-			if parseError != nil {
-				continue
-			}
-			for _, imported := range file.Imports {
-				importPath, unquoteError := strconv.Unquote(imported.Path.Value)
-				if unquoteError != nil {
-					continue
-				}
-				reached, ours := ourDirectory(modules, importPath)
+			for _, importPath := range package_closure.Imports(contents[object]) {
+				reached, ours := package_closure.OurDirectory(modules, importPath)
 				if ours && !seen[reached] {
 					seen[reached] = true
 					queue = append(queue, reached)
@@ -365,21 +356,6 @@ func (listing *treeListing) importClosureOf(worktree string, starts []string, te
 		directories = append(directories, directory)
 	}
 	return directories, nil
-}
-
-// ourDirectory is the directory of an import path in one of our modules, by the longest module path that holds it.
-func ourDirectory(modules map[string]string, importPath string) (string, bool) {
-	longest := ""
-	for modulePath := range modules {
-		if (importPath == modulePath || strings.HasPrefix(importPath, modulePath+"/")) &&
-			len(modulePath) > len(longest) {
-			longest = modulePath
-		}
-	}
-	if longest == "" {
-		return "", false
-	}
-	return path.Join(modules[longest], strings.TrimPrefix(importPath, longest)), true
 }
 
 // readObjects reads objects by name, blobs or commits alike, through one `git cat-file --batch`, each as the object

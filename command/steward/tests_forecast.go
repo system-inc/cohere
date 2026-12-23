@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	treestamp "github.com/system-inc/steward-go/source/tree"
+
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 )
 
 // Whether the integrate job's test parts run beside each other (#ca09g8n). The Tests step runs the module's go test,
@@ -121,7 +123,7 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 	listed, followed, unfollowed := map[string]bool{}, 0, 0
 	moved := openedKeysMoved(last, now, changed)
 	for _, importPath := range packages {
-		directory, ours := ourDirectory(graph.modules, importPath)
+		directory, ours := package_closure.OurDirectory(graph.modules, importPath)
 		read, recorded := opened[importPath]
 		switch {
 		case !ours:
@@ -138,7 +140,7 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 	plain, forListings := []string{}, 0
 	for _, importPath := range packages {
 		// A package the graph can't place is counted as a rerun, since nothing says it replays.
-		directory, ours := ourDirectory(graph.modules, importPath)
+		directory, ours := package_closure.OurDirectory(graph.modules, importPath)
 		if !ours || reruns[directory] || listed[directory] {
 			plain = append(plain, importPath)
 		}
@@ -163,7 +165,8 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 		if len(fields) == 0 || !slices.Contains(packages, fields[0]) {
 			continue
 		}
-		if directory, ours := ourDirectory(graph.modules, fields[0]); !ours || reruns[directory] || listed[directory] {
+		directory, ours := package_closure.OurDirectory(graph.modules, fields[0])
+		if !ours || reruns[directory] || listed[directory] {
 			return testsForecast{why: fields[0] + " is forecast to rerun, a package of the shard table, whose " +
 				"shards are sized to the whole box" + listings, reruns: plain, raceReruns: raced}
 		}

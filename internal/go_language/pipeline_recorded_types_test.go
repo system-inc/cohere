@@ -93,6 +93,8 @@ func TestAnExtraBuildFindsWhatTurnsOnAnotherPackagesTypes(test *testing.T) {
 		{"defined_shift", "shift"},
 		{"defined_string_conversion", "stringintconv"},
 		{"dropped_result", "correctness-require-handled-error"},
+		{"handed_channel", "SA1003"},
+		{"hidden_lock", "copylocks"},
 		{"interface_example", "tests"},
 		{"interface_methods", "stdmethods"},
 		{"literal_element_destination", "consistency-no-any"},
@@ -166,6 +168,8 @@ func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 		return slices.Compact(found)
 	}
 	for name, says := range map[string]string{
+		"array_type_argument":       "does not satisfy comparable",
+		"compared_result":           "cannot be compared",
 		"dot_import_conflict":       "Start already declared",
 		"dot_imports_collide":       "redeclared in this block",
 		"embedded_comparable":       "outside a type constraint",
@@ -173,6 +177,7 @@ func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 		"embedded_type_terms":       "outside a type constraint",
 		"generic_alias_constraint":  "int8 does not satisfy platform.Small",
 		"literal_element":           "platform.Handler",
+		"map_key":                   "invalid map key",
 		"nil_element":               "cannot use nil",
 		"nil_parameter":             "cannot use nil",
 		"nil_sent":                  "cannot use nil",
@@ -185,6 +190,8 @@ func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 		"range_map_value":           "missing method Run",
 		"range_slice_element":       "missing method Run",
 		"range_yield_result":        "yield func does not return bool",
+		"sized_result":              "overflows",
+		"unexported_method":         "missing method sealed",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

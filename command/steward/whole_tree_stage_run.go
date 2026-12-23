@@ -16,6 +16,7 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/executable_file"
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
@@ -280,7 +281,7 @@ func (stage *wholeTreeStage) plan(
 	}
 	listed := map[string]string{}
 	for _, importPath := range packages {
-		if directory, ours := ourDirectory(modules, importPath); ours {
+		if directory, ours := package_closure.OurDirectory(modules, importPath); ours {
 			listed[directory] = importPath
 		}
 	}
@@ -405,10 +406,15 @@ func (stage *wholeTreeStage) plan(
 			kept = append(kept, importPath)
 			continue
 		}
-		key, inputs, keyError := wholeTreeKey(stage.tree, listing, reader, func(name string) string {
-			return stage.wholeTreeValue(reader, name, false)
-		}, binary, stage.wholeTreeRunnerOf(reader), stage.goTool, stage.git, stage.cc, repository, childReads,
-			stage.host)
+		readerReads, keyError := goChildReadsOf(reader, stage.tree, listing, childReads)
+		var key string
+		var inputs []string
+		if keyError == nil {
+			key, inputs, keyError = wholeTreeKey(stage.tree, listing, reader, func(name string) string {
+				return stage.wholeTreeValue(reader, name, false)
+			}, binary, stage.wholeTreeRunnerOf(reader), stage.goTool, stage.git, stage.cc, repository, readerReads,
+				stage.host)
+		}
 		if keyError != nil {
 			stage.say("whole tree %s runs in Tests: %v", reader.Directory, keyError)
 			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, why: keyError.Error()})
@@ -462,10 +468,15 @@ func (stage *wholeTreeStage) plan(
 			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, token: token, why: why})
 			continue
 		}
-		key, inputs, keyError := wholeTreeKey(stage.tree, listing, reader, func(name string) string {
-			return stage.wholeTreeValue(reader, name, true)
-		}, binary, stage.wholeTreeRaceRunner(run), stage.goTool, stage.git, stage.cc, repository,
-			raceChildReads(reader, childReads), stage.host)
+		readerReads, keyError := goChildReadsOf(reader, stage.tree, listing, childReads)
+		var key string
+		var inputs []string
+		if keyError == nil {
+			key, inputs, keyError = wholeTreeKey(stage.tree, listing, reader, func(name string) string {
+				return stage.wholeTreeValue(reader, name, true)
+			}, binary, stage.wholeTreeRaceRunner(run), stage.goTool, stage.git, stage.cc, repository,
+				raceChildReads(reader, readerReads), stage.host)
+		}
 		if keyError != nil {
 			stage.say("whole tree %s -race runs in Tests: %v", reader.Directory, keyError)
 			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, token: token,
@@ -1087,7 +1098,12 @@ func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeT
 			return nil, fmt.Errorf("the packages %s's go reads couldn't be read to prove its reads: %w",
 				each.reader.Directory, graphError)
 		}
-		allowed.child, allowed.pins, allowed.childReads = stage.goTool, pins, goChildReads(graph)
+		readerReads, readsError := goChildReadsOf(each.reader, stage.tree, listing, goChildReads(graph))
+		if readsError != nil {
+			return nil, fmt.Errorf("what %s's go reads couldn't be read to prove its reads: %w",
+				each.reader.Directory, readsError)
+		}
+		allowed.child, allowed.pins, allowed.childReads = stage.goTool, pins, readerReads
 		if each.reader.RacedApart {
 			// Its go child reads nothing of the tree (raceChildReads), so its test's own reads there are vouched only
 			// as RaceJudges are.

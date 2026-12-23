@@ -21,13 +21,10 @@ import (
 	rules_reach_tree_tests "github.com/system-inc/cohere/internal/go_language/rules_reach_repository/tree_tests"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/steward-go/source/gotest"
 )
-
-// BuildSourceSuffixes are the files other than Go's that go builds into a package, beside its .go files.
-var BuildSourceSuffixes = []string{".c", ".cc", ".cxx", ".cpp", ".m", ".h", ".hh", ".hpp", ".hxx", ".f", ".F",
-	".for", ".f90", ".s", ".S", ".sx", ".swig", ".swigcxx", ".syso"}
 
 // Reader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
 // judges every Go file of the repository, which go's test cache can only key on every directory it lists, each
@@ -83,6 +80,17 @@ type Reader struct {
 	// it judges pins (wholeTreeOutside). What the go child reads in the tree, which no test log shows, its key holds by
 	// construction (goChildReads): the one place a key stands on our reading of go rather than on what a log proves.
 	StartsGo string
+	// GoChildPackages are the packages the go child of a reader that starts go starts from, each as go takes it,
+	// `./internal/text` or `./internal/text/...` (#xc18hvv), none for one whose go child may read any package. Then its
+	// key holds, of what go reads in the tree, those packages' files, tests included, those of every package of ours
+	// they import, to the end (package_closure), and every module file, so an edit to any other package replays it. The
+	// closure is read afresh from each tree, so an import added inside it, or a package that arrives under a `/...`,
+	// moves the key by itself. A tree holding a symbolic link gives such a reader no key, since the key would hold a
+	// linked file by its name alone. No test log shows what a go child reads, so what the declaration leaves out must
+	// be shown: the reader's package holds a gated test that holds the closure of these to go list's own answer for
+	// what its go child compiles, and what else its go child or any child of its test reads in the tree, its test opens
+	// too, for the read proof to refuse what the key doesn't hold.
+	GoChildPackages []string
 	// StartsCc is why its go child runs cc, empty when it runs none (#tbhxvrw): cgo fixtures that compile C. Only a
 	// reader that starts go may say it, since cc runs as go's child under go's `CGO_` settings, which the go part keys.
 	// Then the wrapper's `PATH` adds a directory of the job's own holding one script, named as `go env CC` answers,
@@ -456,7 +464,7 @@ var Readers = []Reader{
 		JudgesGoHeaders:      []string{"**/*.go"},
 		NamesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
 			"**/vendor", "**/vendor/modules.txt", "Cohere.*", "**/.gitignore"},
-			everyFileEndingIn(BuildSourceSuffixes)),
+			everyFileEndingIn(package_closure.BuildSourceSuffixes)),
 		NamesJudgedReason: "its walks, the lister's, go/build's reads of each directory, the census's and go's walk " +
 			"of ./..., act on a name only as go/build and go match it: a Go file, a kind go/build reads a build line " +
 			"of or lists by name, a .syso among them (buildSourceSuffixes), a module file, a `vendor` directory, " +
@@ -537,20 +545,19 @@ var Readers = []Reader{
 	{
 		Directory: "internal/go_language/check/recorded_reads",
 		Keyed:     true,
-		// The policy files are what the packages its go child compiles embed, and the rules' directory holds the
-		// fixtures it loads, a staticcheck.conf among them.
-		Judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "policy/**",
+		// The module files are judged so its proof reads the versions they pin, the rules' directory since it holds the
+		// fixtures the child loads, and each staticcheck.conf since the child looks for one in every directory above a
+		// package, ahead of the rules' since a path counts for the first pattern it matches. What its go child compiles
+		// is held by GoChildPackages, with what each of those packages embeds.
+		Judges: []string{"**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "**/staticcheck.conf",
 			"internal/go_language/rules/**", typescript_submodule.Path},
-		// By their headers alone, only the directories its go child compiles nothing of, so an edit to a TypeScript
-		// rule or the formatter leaves it skipped: the key of a reader that starts go holds every Go file whatever
-		// Judges says (goChildReads). Never one it compiles: the bodies of the engine and the rules decide what a rule
-		// reads, and a key of their headers would replay a pass over a rule that has come to read more (#qca0fjc).
-		JudgesGoHeaders: []string{"command/**/*.go", "internal/driver/**/*.go", "internal/format/**/*.go",
-			"internal/typescript_language/ecmascript/**/*.go", "internal/typescript_language/program/**/*.go",
-			"internal/typescript_language/registry/**/*.go", "internal/typescript_language/rule/**/*.go",
-			"internal/typescript_language/rules/**/*.go", "internal/typescript_language/type_checking/**/*.go",
-			"tools/**/*.go"},
-		JudgesBuildLineKinds: true,
+		GoChildPackages: recorded_reads_tree_tests.EnginePatterns,
+		NamesJudged:     []string{"**/staticcheck.conf", "**/vendor"},
+		NamesJudgedReason: "beside the files its key holds by content, each by its path, so a go.mod or a package's " +
+			"Go file that arrives among them moves it, its child looks for a staticcheck.conf above each package " +
+			"and for a vendor directory at a module's root; every other name in a directory it lists it passes " +
+			"by, and its test opens what the child looked for, so the proof refuses an absence of any name its " +
+			"key doesn't hold",
 		Environment: []string{"COHERE_TEST_POOL_NESTED", recorded_reads_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
 			"TMPDIR", "COHERE_TESTS_GO_CACHE", "COHERE_RECORDED_READS_CHILD", "CGO_ENABLED", "GOAMD64", "GOARCH",
 			"GOARM64", "GOEXPERIMENT", "GOFLAGS", "GOOS", "GOTOOLCHAIN", "GOWORK"},
@@ -563,13 +570,15 @@ var Readers = []Reader{
 		StartsCc: "the fixtures that import \"C\" are translated by go, which runs cc; the key stands on cc, the " +
 			"SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
 		Reason: "its tree tests (recorded_reads' tree_tests.Names) hear every rule's reads of other packages' types " +
-			"over each rule's fixtures, which lie all over the rules' directories. It judges Go source by content, " +
-			"since the child it builds compiles the engine, the rules and every package of ours they import with " +
-			"what each embeds, and a body changed in any may change what a rule reads; a directory it compiles " +
-			"nothing of is judged by its files' headers: " +
-			"TestTheRecordedReadsReaderJudgesWhatItsChildCompiles holds the declaration to what that build lists. " +
-			"The fixtures' module files and each file of a kind go/build reads a build line of are judged as go's " +
-			"own reads are, and the TypeScript submodule the workspace uses by its gitlink's commit. It reads no " +
+			"over each rule's fixtures, which lie all over the rules' directories, and over the engine's own " +
+			"packages (tree_tests.EnginePatterns), and hold each, with those of every package they load, to " +
+			"what the engine's verdict compares. It judges Go source by content, since the child it builds " +
+			"compiles the engine, the rules and every package of ours they import with what each embeds, and a " +
+			"body changed in any may change what a rule reads or what a verdict compares, and no other package's: " +
+			"TestItsGoReadsNoPackageItsKeyLeavesOut holds the packages it is keyed by to what go lists. What the " +
+			"child it builds reads as it runs, its test opens too, so the proof judges it. The module files are " +
+			"judged as go's own reads are, and the TypeScript submodule the workspace uses by its gitlink's " +
+			"commit. It reads no " +
 			"ignore file, no settings file and no repository, and starts no git",
 	},
 	{
@@ -679,7 +688,7 @@ var Readers = []Reader{
 		StatedByName: []string{typescript_submodule.Path},
 		NamesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
 			"**/vendor", "**/vendor/modules.txt", "modules/*", "libraries/typescript_shim",
-			"**/" + settings_file.FileName}, everyFileEndingIn(BuildSourceSuffixes)),
+			"**/" + settings_file.FileName}, everyFileEndingIn(package_closure.BuildSourceSuffixes)),
 		NamesJudgedReason: "its walks, its own of the module's Go files, the shelf's, the settings files' and " +
 			"go list's of the module's packages, through build_inputs and go_types, act on a name only as one of " +
 			"these: a Go file, a module file, a kind go/build lists by name, a .syso among them " +

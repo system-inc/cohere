@@ -9,13 +9,12 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
-// childVariable, set, has this package's test binary run as the child that hears (runChild): its value is the path of
+// childVariable, set, has childTest run as the child that hears (runChild) in place of itself: its value is the path of
 // the request the parent wrote.
 const childVariable = "COHERE_RECORDED_READS_CHILD"
 
 // TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
-// program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration, and runs
-// the child in place of the tests when a test of this package started it.
+// program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration.
 func TestMain(suite *testing.M) {
 	sealError := own_go_cache.Seal()
 	if sealError != nil {
@@ -23,14 +22,6 @@ func TestMain(suite *testing.M) {
 		// else to go.
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(2)
-	}
-	if request := os.Getenv(childVariable); request != "" {
-		if childError := runChild(request); childError != nil {
-			// Ignored: as above, the line is the child's whole report.
-			_, _ = fmt.Fprintln(os.Stderr, childError)
-			os.Exit(2)
-		}
-		os.Exit(0)
 	}
 	code := suite.Run()
 	if fixtureCopiesError := fixture_copy.Remove(); fixtureCopiesError != nil {

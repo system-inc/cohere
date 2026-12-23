@@ -21,7 +21,7 @@ const typesPath = "go/types"
 // then the field's, each with the function that tells the listener of it. A read of one anywhere in the package is
 // heard, so an accessor a later Go release adds is too, and so is a read a helper of go/types makes for its caller.
 // An alias keeps what it stands for in actual as well, read in unalias alone, which tells of the alias itself
-// (silencings).
+// (silencings). A package's name and the names its scope holds are read of no type, and heard of the package.
 var heardFields = map[string]map[string]string{
 	"Struct":    {"fields": "heardContent", "tags": "heardContent"},
 	"Interface": {"methods": "heardContent", "embeddeds": "heardContent", "tset": "heardContent"},
@@ -34,6 +34,8 @@ var heardFields = map[string]map[string]string{
 	"Alias":     {"fromRHS": "heardAlias"},
 	"Named":     {"methods": "heardMethods", "underlying": "heardUnderlying", "tparams": "heardParameters"},
 	"TypeParam": {"bound": "heardConstraint"},
+	"Package":   {"name": "heardPackageName"},
+	"Scope":     {"elems": "heardNames"},
 }
 
 // silencing is how one function of go/types is silenced: what it hears of its call before it is, and the text in it the
@@ -58,14 +60,39 @@ var silencings = map[string]silencing{
 	"Alias.cleanup":           {},
 	"unalias":                 {hearing: "heardAlias(a0)"},
 	"computeInterfaceTypeSet": {hearing: "heardContent(ityp)"},
-	"Checker.checkFiles":      {},
-	"Named.methodIndex":       {},
+	// What the type checker reads of other packages as it checks one decides that one's type errors, so they are the
+	// package's reads as a rule's are.
+	"Checker.checkFiles": {instead: "if listener != nil { defer listener.Resume(listener.Check(check.pkg)) }"},
+	// Each asks an imported package's name for the words of an error, or whether it is one at all.
+	"Checker.importPackage": {},
+	"Checker.qualifier":     {},
+	"Checker.markImports":   {},
+	"Scope.Lookup":          {hearing: "heardNameIn(s, name)"},
+	"Named.methodIndex":     {},
 	// Asked when a method is missing: whether an embedded field's type is invalid, which none is in a tree that
 	// type-checks.
 	"hasInvalidEmbeddedFields": {},
-	"lookupFieldOrMethod":      {instead: answeredWhole(`heardOf("lookup", T, name)`)},
-	"lookupFieldOrMethodImpl":  {instead: answeredWhole(`heardOf("lookup", T, name)`)},
-	"NewMethodSet":             {instead: answeredWhole(`heardOf("methodset", T, "")`)},
+	// Hands back the first of two identical instances it made (ownProgramPlacings).
+	"Instantiate":             {instead: "if listener != nil { ctxt = listener.ContextOf(ctxt) }"},
+	"lookupFieldOrMethod":     {instead: answeredWhole(`heardOf("lookup", T, name)`)},
+	"lookupFieldOrMethodImpl": {instead: answeredWhole(`heardOf("lookup", T, name)`)},
+	// Each asks a type for a part of its own that only a type parameter could bring in: one of the package being
+	// checked, so that a type holds itself, or one whose size no build knows.
+	"Checker.validType":  {instead: walked("closed", "typ")},
+	"Checker.hasVarSize": {instead: walked("closed", "t")},
+	// Each asks a type what a hidden field's written properties answer, and its own fields in turn.
+	"Config.offsetsof": {instead: walked("properties", "T")},
+	"comparableType":   {instead: walked("properties", "T")},
+	"gcSizes.Sizeof":   {instead: walked("properties", "T")},
+	"gcSizes.Alignof":  {instead: walked("properties", "T")},
+	"NewMethodSet":     {instead: answeredWhole(`heardOf("methodset", T, "")`)},
+}
+
+// walked is the line that has what the rest of a function reads heard as the walk of the type asked names, asking
+// question.
+func walked(question string, asked string) string {
+	return "if listener != nil { if held := listener.Walk(\"" + question + "\", " + asked +
+		"); held != nil { defer listener.Resume(held) } }"
 }
 
 // answeredWhole is the line that silences the rest of a function when heard, a call that tells the listener of a read
@@ -75,57 +102,106 @@ func answeredWhole(heard string) string {
 }
 
 // placing is a line the overlay adds to a file of cohere's own under internal/go_language: added, after the text after,
-// which the file must hold once.
+// which the file must hold once, as it must each of stands: what the line says of the code is true only while the code
+// holds them.
 type placing struct {
-	file  string
-	after string
-	added string
+	file   string
+	after  string
+	added  string
+	stands []string
 }
 
 // placings are the lines of cohere's own whose reads are not the running action's.
 var placings = []placing{
 	// An answer is computed in the package that declares what it is about, whose own verdict its reads are held to.
-	{"fact_resolver/resolver_store.go",
-		"\t// made from a placeholder would answer a later question without asking again.\n",
-		"\tleaveReads := types.EnterReads(\"home\", home.Types)\n"},
-	{"fact_resolver/resolver_store.go", "\tanswer := compute(home)\n", "\tleaveReads()\n"},
+	{file: "fact_resolver/resolver_store.go",
+		after: "\t// made from a placeholder would answer a later question without asking again.\n",
+		added: "\tleaveReads := types.EnterReads(\"home\", home.Types)\n"},
+	{file: "fact_resolver/resolver_store.go", after: "\tanswer := compute(home)\n", added: "\tleaveReads()\n"},
 	// An object's place in its package names the object, in every build that declares it, and decides nothing.
-	{"fact_resolver/resolver_reads.go", ") pathOf(object types.Object) (objectpath.Path, bool) {\n",
-		"\tdefer types.EnterReads(\"named\", nil)()\n"},
-	{"intermediate_representation/package_members.go",
-		"func declaresValue(packageTypes *types.Package, object types.Object) bool {\n",
-		"\tdefer types.EnterReads(\"named\", nil)()\n"},
+	{file: "fact_resolver/resolver_reads.go", after: ") pathOf(object types.Object) (objectpath.Path, bool) {\n",
+		added: "\tdefer types.EnterReads(\"named\", nil)()\n"},
+	{file: "intermediate_representation/package_members.go",
+		after: "func declaresValue(packageTypes *types.Package, object types.Object) bool {\n",
+		added: "\tdefer types.EnterReads(\"named\", nil)()\n"},
 	// What fixes a method's name is recorded as a Method or Interface lookup, judged by the one bit its rule reads,
 	// which rules_source_repository's methodLookupRules pin rule by rule: these are theirs, each answering one or
 	// reading, once a load, what a package declares for it (load_memo). The helper itself is silenced nowhere, so a
 	// rule that comes to read by it is heard.
-	{"rules/declared_ownership/foreign_interfaces.go", ") fixedBy(method *types.Func) *types.TypeName {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
-	{"rules/consistency_no_abbreviated_identifier/analyzer.go",
-		"func fixingMethod(reachable reach, method *types.Func) *types.Func {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
-	{"rules/consistency_no_abbreviated_identifier/analyzer.go",
-		"func declaredMethodsOf(declaring *types.Package) map[string][]foreignMethod {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
-	{"rules/consistency_no_any/foreign_methods.go",
-		"func declaredMethodsOf(declaring *types.Package) *foreignMethods {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
-	{"rules/consistency_no_any/flow_analysis.go", ") matchingForeignMethod(method *types.Func) *types.Func {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/declared_ownership/foreign_interfaces.go", after: ") fixedBy(method *types.Func) *types.TypeName {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go",
+		after: "func fixingMethod(reachable reach, method *types.Func) *types.Func {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	// Whether any package it reaches has a name is recorded as a PackageName lookup, of the one name it asks about.
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go",
+		after: "\treachable := reach{packageNames: map[string]bool{}, reads: reads}\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go",
+		after: "func declaredMethodsOf(declaring *types.Package) map[string][]foreignMethod {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/consistency_no_any/foreign_methods.go",
+		after: "func declaredMethodsOf(declaring *types.Package) *foreignMethods {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/consistency_no_any/flow_analysis.go",
+		after: ") matchingForeignMethod(method *types.Func) *types.Func {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
 	// A sealed interface's variants are recorded as a Variants lookup, whose question a verdict asks again.
-	{"rules/correctness_require_every_sealed_variant/sealing_package.go",
-		"func sealingPackageOf(declaring *types.Package) *sealingPackage {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
-	{"rules/correctness_require_every_sealed_variant/sealing_package.go",
-		") variantsOf(sealed *types.Named) ([]variant, bool) {\n",
-		"\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/correctness_require_every_sealed_variant/sealing_package.go",
+		after: "func sealingPackageOf(declaring *types.Package) *sealingPackage {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/correctness_require_every_sealed_variant/sealing_package.go",
+		after: "func variantsAnswer(declaring *types.Package, name string) string {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
+	{file: "rules/correctness_require_every_sealed_variant/sealing_package.go",
+		after: ") variantsOf(sealed *types.Named) ([]variant, bool) {\n",
+		added: "\tdefer types.EnterReads(\"lookup\", nil)()\n"},
 	// Whether a type holds a type parameter no argument fills: one declared at package level holds none past its own
 	// arguments, which are searched before this, so what it declares answers no in every build.
-	{"rules/vet/iface_assert/free_type_parameters.go",
-		"\t\t// A type declared inside a generic function can hold the function's type parameters in its " +
+	{file: "rules/vet/iface_assert/free_type_parameters.go",
+		after: "\t\t// A type declared inside a generic function can hold the function's type parameters in its " +
 			"underlying type.\n",
-		"\t\tif declared := typed.Obj(); declared.Pkg() != nil && declared.Parent() == declared.Pkg().Scope() {\n" +
+		added: "\t\tif declared := typed.Obj(); declared.Pkg() != nil && " +
+			"declared.Parent() == declared.Pkg().Scope() {\n" +
 			"\t\t\tdefer types.EnterReads(\"answered\", nil)()\n\t\t}\n"},
+}
+
+// recordedLookups are the lines that record the lookups placings leaves reads to (enteredLookup), each with nothing
+// added: a silence is true only while its rule still records the question.
+var recordedLookups = []placing{
+	{file: "rules/declared_ownership/foreign_interfaces.go", after: "\tfixedBy := interfaces.fixedBy(method)\n" +
+		"\tinterfaces.reads.AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryInterface,\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go", after: "\tfixing := fixingMethod(reachable, " +
+		"method)\n\tcontext.Reads().AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryMethod,\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go",
+		after: "\ttaken := reachable.packageNames[name]\n\treachable.reads.AddLookup(build_reads.Lookup{" +
+			"Query: build_reads.QueryPackageName, "},
+	{file: "rules/consistency_no_any/flow_analysis.go", after: "\tmatched := flows.matchingForeignMethod(method)\n" +
+		"\tflows.context.Reads().AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryMethod,\n"},
+	{file: "rules/correctness_require_every_sealed_variant/analyzer.go", after: "\tif reads := context.Reads(); " +
+		"sealing != context.Package && reads != nil {\n\t\tname := sealed.Obj().Name()\n" +
+		"\t\treads.AddLookup(build_reads.Lookup{Query: build_reads.QueryVariants, "},
+}
+
+// walkPlacings mark each walk of a type a rule makes that type_predicates.Observe writes the answer of for a hidden
+// field, so what the walk reads behind such a field is told from what a rule reads any other way.
+var walkPlacings = []placing{
+	walkOf("type_predicates/locks/lock_path.go", "func Of(typed types.Type) Path {\n", "typed"),
+	walkOf("type_predicates/binary_encodable.go",
+		"func BinaryEncodable(judged types.Type, boolEncodable func() bool) bool {\n", "judged"),
+	walkOf("type_predicates/may_hold_float.go", "func MayHoldFloat(valueType types.Type) bool {\n", "valueType"),
+	walkOf("type_predicates/only_basic_values.go", "func OnlyBasicValues(valueType types.Type) bool {\n", "valueType"),
+	walkOf("type_predicates/verbs/argument_matcher.go",
+		"func Match(accepted Kinds, passedType types.Type) (string, bool) {\n", "passedType"),
+	walkOf("type_predicates/verbs/argument_matcher.go",
+		"func MatchNested(accepted Kinds, nestedType types.Type) (string, bool) {\n", "nestedType"),
+	walkOf("type_predicates/verbs/argument_matcher.go", "func IsConvertibleToString(valueType types.Type) bool {\n",
+		"valueType"),
+}
+
+// walkOf is the placing that marks the function of file declared as the walk of the type its parameter asked is.
+func walkOf(file string, declared string, asked string) placing {
+	return placing{file: file, after: declared, added: "\tdefer types.EnterWalk(" + asked + ")()\n"}
 }
 
 // hearingSource is the file the overlay adds to go/types: the listener, how a test sets it by a method the toolchain's
@@ -136,10 +212,25 @@ import "unsafe"
 
 type readListener interface {
 	Heard(kind string, read Type, name string)
+	HeardIn(kind string, read *Scope, name string)
+	Walk(question string, asked Type) unsafe.Pointer
+	Entering() bool
+	Judging() bool
+	StartLine()
+	FinishLine() string
+	LineRead(kind string, object Object)
+	Mark(kind string, object Object, asked Type) string
+	Digested(digest []byte, parts [][]byte)
+	Compared(digest []byte)
+	ComparedRead(kind string, object Object, name string)
+	ComparedIn(kind string, of *Scope, name string)
+	Check(own *Package) unsafe.Pointer
 	Silence() unsafe.Pointer
 	Resume(unsafe.Pointer)
 	Of(kind string, read Type, name string) unsafe.Pointer
 	Enter(why string, own *Package) unsafe.Pointer
+	Reader() *Package
+	ContextOf(shared *Context) *Context
 }
 
 var listener readListener
@@ -147,10 +238,25 @@ var listener readListener
 // ListenToReads has each read of what a type is told to heard.
 func (*StdSizes) ListenToReads(heard interface {
 	Heard(kind string, read Type, name string)
+	HeardIn(kind string, read *Scope, name string)
+	Walk(question string, asked Type) unsafe.Pointer
+	Entering() bool
+	Judging() bool
+	StartLine()
+	FinishLine() string
+	LineRead(kind string, object Object)
+	Mark(kind string, object Object, asked Type) string
+	Digested(digest []byte, parts [][]byte)
+	Compared(digest []byte)
+	ComparedRead(kind string, object Object, name string)
+	ComparedIn(kind string, of *Scope, name string)
+	Check(own *Package) unsafe.Pointer
 	Silence() unsafe.Pointer
 	Resume(unsafe.Pointer)
 	Of(kind string, read Type, name string) unsafe.Pointer
 	Enter(why string, own *Package) unsafe.Pointer
+	Reader() *Package
+	ContextOf(shared *Context) *Context
 }) {
 	listener = heard
 }
@@ -165,6 +271,109 @@ func EnterReads(why string, own *Package) func() {
 		return func() {}
 	}
 	return func() { listener.Resume(held) }
+}
+
+// Reader is the package whose reads the running goroutine makes, nil for none.
+func Reader() *Package {
+	if listener == nil {
+		return nil
+	}
+	return listener.Reader()
+}
+
+// EnterWalk has what the caller reads until the function it returns is called heard as the walk of asked.
+func EnterWalk(asked Type) func() {
+	if listener == nil {
+		return func() {}
+	}
+	held := listener.Walk("properties", asked)
+	if held == nil {
+		return func() {}
+	}
+	return func() { listener.Resume(held) }
+}
+
+// Entering reports whether a verdict called a function that writes a line or makes a digest, which then calls itself.
+func Entering() bool { return listener != nil && listener.Entering() }
+
+// Judging reports whether a verdict is running.
+func Judging() bool { return listener != nil && listener.Judging() }
+
+// Written is what write writes, each line of it with the mark of what was read for them all.
+func Written[Text string | []string](write func() Text) Text {
+	listener.StartLine()
+	text := write()
+	mark := listener.FinishLine()
+	switch text := any(text).(type) {
+	case string:
+		return any(text + mark).(Text)
+	case []string:
+		marked := make([]string, len(text))
+		for index, line := range text {
+			marked[index] = line + mark
+		}
+		return any(marked).(Text)
+	}
+	return text
+}
+
+// LineRead tells of a read of object for the line being written.
+func LineRead(kind string, object Object) {
+	if listener != nil {
+		listener.LineRead(kind, object)
+	}
+}
+
+// Mark is the mark of a read of object, or of the type asked, for a list whose every part is written.
+func Mark(kind string, object Object, asked Type) string {
+	if listener == nil {
+		return ""
+	}
+	return listener.Mark(kind, object, asked)
+}
+
+// Digested tells what digest was made of.
+func Digested(digest [32]byte, parts [][]byte) { listener.Digested(digest[:], parts) }
+
+// ComparedDigest tells that a verdict compared digest with the other build's.
+func ComparedDigest(digest [32]byte) {
+	if listener != nil {
+		listener.Compared(digest[:])
+	}
+}
+
+// ComparedRead tells that a verdict asked both builds what name is in object, and compared the answers.
+func ComparedRead(kind string, object Object, name string) {
+	if listener != nil {
+		listener.ComparedRead(kind, object, name)
+	}
+}
+
+// ComparedIn tells that a verdict asked both builds the name of a package, or name of its scope.
+func ComparedIn(kind string, of *Package, name string) {
+	if listener != nil {
+		listener.ComparedIn(kind, of.scope, name)
+	}
+}
+
+func heardPackageName(read *Package) *Package {
+	if listener != nil && read.scope != nil {
+		listener.HeardIn("package", read.scope, "")
+	}
+	return read
+}
+
+func heardNames(read *Scope) *Scope {
+	if listener != nil && read.parent == Universe {
+		listener.HeardIn("names", read, "")
+	}
+	return read
+}
+
+func heardNameIn(read *Scope, name string) {
+	if listener != nil && read.parent == Universe {
+		listener.HeardIn("scope", read, name)
+	}
 }
 
 func heardOf(kind string, read Type, name string) unsafe.Pointer {
@@ -288,6 +497,9 @@ func writeOverlay(root string, languageDirectory string, directory string) (stri
 		return "", total, placeError
 	}
 	addedError := errors.Join(
+		write(filepath.Join(languageDirectory, "intermediate_representation", "recorded_reads_own_program.go"),
+			"own_program.go", []byte(ownProgramSource)),
+		plantEarly(root, write),
 		write(filepath.Join(root, "src", "go", "types", "recorded_reads_hearing.go"), "hearing.go",
 			[]byte(hearingSource)),
 		write(filepath.Join(root, "src", "runtime", "pprof", "recorded_reads_labels.go"), "labels.go",
@@ -371,9 +583,16 @@ func insertionsIn(
 		if isSilenced && silenced.instead == "" {
 			continue
 		}
+		written := map[ast.Expr]bool{}
 		ast.Inspect(function.Body, func(node ast.Node) bool {
+			if assignment, isAssignment := node.(*ast.AssignStmt); isAssignment {
+				for _, target := range assignment.Lhs {
+					written[ast.Unparen(target)] = true
+				}
+			}
 			selector, isSelector := node.(*ast.SelectorExpr)
-			if !isSelector {
+			// A field the type checker writes is one of a type it is making, and no read.
+			if !isSelector || written[selector] {
 				return true
 			}
 			if heard, field := heardBy(information.Selections[selector]); heard != "" {
@@ -451,7 +670,7 @@ func inserted(content []byte, insertions []insertion) []byte {
 // plantPlacings writes, by write, each file placings names under languageDirectory with its lines added.
 func plantPlacings(languageDirectory string, write func(path string, name string, content []byte) error) error {
 	contents := map[string]string{}
-	for _, each := range placings {
+	for _, each := range slices.Concat(placings, ownProgramPlacings, recordedLookups, walkPlacings, comparedPlacings) {
 		path := filepath.Join(languageDirectory, filepath.FromSlash(each.file))
 		content, held := contents[path]
 		if !held {
@@ -464,6 +683,12 @@ func plantPlacings(languageDirectory string, write func(path string, name string
 		if count := strings.Count(content, each.after); count != 1 {
 			return fmt.Errorf("%s holds %q %d times, want once: the overlay adds a line after it", each.file,
 				each.after, count)
+		}
+		for _, stood := range each.stands {
+			if strings.Count(content, stood) != 1 {
+				return fmt.Errorf("%s no longer holds %q once, which a line the overlay adds stands on", each.file,
+					stood)
+			}
 		}
 		contents[path] = strings.Replace(content, each.after, each.after+each.added, 1)
 	}

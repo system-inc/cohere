@@ -50,7 +50,7 @@ import (
 //     refuses it every other read of the tree.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
-//     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
+//     go child reads (goChildReadsOf) and every gitlink's commit, since its go child reads a submodule's modules
 //     through go.work, each by construction. A Go file the reader judges by its header (JudgesGoHeaders), none under
 //     a `testdata` segment, is held by the sha256 of its header span's keyed bytes (build.HeaderKeyed), read at root,
 //     instead of its object: the span less the comments and spaces skipped after the last import, with the byte that
