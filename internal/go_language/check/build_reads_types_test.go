@@ -71,7 +71,8 @@ func readsOfPath(test *testing.T, reads map[*packages.Package]*build_reads.Reads
 // its check reached, each with the kind of use it made of it, the field it reached only through a selection's path and
 // the generic it instantiated among them, and the selection itself, from the first named type of base on its way, with
 // the embedded field it passes through selected by its own name from there too, and never an object of its own or of
-// the universe. Outer is named and taken by value, a use of it whole.
+// the universe. Outer is named and taken by value, a use of it whole beside the one every expression's type gets, of
+// what it declares.
 func TestAPackagesTypeReadsAreEveryForeignObjectItReached(test *testing.T) {
 	test.Parallel()
 
@@ -92,6 +93,7 @@ func TestAPackagesTypeReadsAreEveryForeignObjectItReached(test *testing.T) {
 	}
 	want := []string{
 		"example.com/reads/base.Identity Member",
+		"example.com/reads/base.Outer Declared",
 		"example.com/reads/base.Outer Name",
 		"example.com/reads/base.Outer Whole",
 		"example.com/reads/base.Value Member",

@@ -13,9 +13,15 @@ import (
 	"testing"
 )
 
-// fieldWalks are the calls that reach into a struct's fields: go/types' Field, NumFields and Fields, and
-// staticcheck's FlattenFields. strings.Fields and bytes.Fields split text, and are no walk.
-var fieldWalks = []string{"Field", "NumFields", "Fields", "FlattenFields"}
+// fieldWalks are the calls that reach into a struct's fields: go/types' Field, NumFields and Fields, its
+// LookupFieldOrMethod, which finds one by name through every struct embedded, and staticcheck's FlattenFields.
+// strings.Fields and bytes.Fields split text, and are no walk.
+var fieldWalks = []string{"Field", "NumFields", "Fields", "FlattenFields", "LookupFieldOrMethod"}
+
+// lookedUpByName is why a rule that looks a member up by name on an expression's type depends on nothing past what is
+// recorded.
+const lookedUpByName = "looks a member up by name on the type of an expression, which is read for what it declares, " +
+	"every method and exported field it promotes among it"
 
 // predicateWalkers are the packages whose functions walk a type's fields for a rule: this one and its locks and verbs,
 // by the names a rule imports them under, and staticcheck's fake reflection, which reads a type the way
@@ -52,7 +58,8 @@ var fieldWalkers = []fieldWalker{
 	{
 		file: "consistency_no_any/flow_analysis.go",
 		why: "pairs the fields of the package's own composite literals and struct declarations with their " +
-			"values, which another package's unexported field never is",
+			"values, which another package's unexported field never is, and asks of a value's destination only " +
+			"whether it is an interface, which every move reads",
 	},
 	{
 		file: "consistency_no_boolean_outcome/analyzer.go",
@@ -88,8 +95,8 @@ var fieldWalkers = []fieldWalker{
 
 	{
 		file: "misaligned_atomic_field/analyzer.go",
-		why: "places a field of the package's own struct by Offsetsof over the fields before it, each of another " +
-			"package's type held by value a read of that type whole, and judges nothing past a type parameter",
+		why: "places a field whose address is taken by Offsetsof over the fields before it in its struct, which " +
+			"the address reads whole, another package's as the package's own, and judges nothing past a type parameter",
 	},
 
 	{
@@ -153,6 +160,42 @@ var fieldWalkers = []fieldWalker{
 	},
 	{file: "vet/struct_tag/analyzer.go", row: "structtag"},
 
+	{file: "buffer_string_conversion/analyzer.go", why: lookedUpByName},
+	{file: "print_of_sprintf/analyzer.go", why: lookedUpByName},
+	{file: "testing_require_failure_path/analyzer.go", why: lookedUpByName},
+	{file: "vet/string_integer_conv/prints_itself.go", why: lookedUpByName},
+	{
+		file: "vet/tests/analyzer.go",
+		why: "looks a member up by name on what the package itself declares, whose type an expression of the " +
+			"package wrote, read for what it declares, every method and exported field it promotes among it",
+	},
+	{
+		file: "consistency_no_screaming_snake_case/analyzer.go",
+		why: "looks a member up by name on a type of the package under test: its own, as vet/tests does, or " +
+			"another's found by a recorded lookup, whose answer is read whole",
+	},
+	{
+		file: "vet/sql_rows_err/analyzer.go",
+		why:  "looks a member up on a type found by a recorded lookup, whose answer is read whole",
+	},
+	{
+		file: "vet/std_version/analyzer.go",
+		why:  "looks a member up on a type found by a recorded lookup, whose answer is read whole",
+	},
+	{
+		file: "vet/printf/wrapper_search.go",
+		why: "finds the method by which a value satisfies an interface of the package's own, and the value's type " +
+			"is an expression's, read for what it declares",
+	},
+	{
+		file: "declared_ownership/foreign_interfaces.go",
+		why:  "looks methods up on the package's own types, for an interface found by a recorded lookup",
+	},
+	{
+		file: "correctness_require_every_sealed_variant/sealing_package.go",
+		why: "looks methods up on the types of the package that seals the interface, which a recorded Variants " +
+			"lookup asks again in the build",
+	},
 	{
 		file: "vet/unsafe_ptr/analyzer.go",
 		why: "follows a field selection's path through embedded fields, each read by its own line and the " +

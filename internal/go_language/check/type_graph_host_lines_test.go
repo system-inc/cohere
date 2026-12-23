@@ -37,7 +37,7 @@ func hostLinesPlatform(word string) string {
 
 // hostLinesOver is restored's source over platform: defined types declared over platform's (T and U), a struct
 // holding platform's Handle in an unexported field, which renders by its properties, a recursive struct of its own
-// with an unexported method no importer sees, and an alias of platform's Handle.
+// with an unexported method no importer sees, an alias of platform's Handle, and a struct whose line writes that alias.
 const hostLinesOver = `package restored
 
 import "example.com/hostlines/platform"
@@ -61,6 +61,8 @@ type Plain struct {
 func (plain Plain) describe() string { return plain.Name }
 
 type Tied = platform.Handle
+
+type Tally struct{ Counted Tied }
 `
 
 // hostLinesAlone is restored's source reading nothing of platform: a recursive struct of its own.
@@ -188,6 +190,10 @@ func TestARestoredPackageRendersAsTheBuildWouldWithTheHostsLines(test *testing.T
 			if reusing.closureDigest(object) != rendering.closureDigest(object) {
 				test.Errorf("%s.%s digests apart with the host's lines", path, labels[index])
 			}
+			if reusing.useDigest(object, build_reads.UseDeclared) != rendering.useDigest(object,
+				build_reads.UseDeclared) {
+				test.Errorf("%s.%s declares otherwise with the host's lines", path, labels[index])
+			}
 		}
 	}
 	restoredNodes, nodes := 0, 0
@@ -269,7 +275,7 @@ func TestOnlyARestoredPackageTakesTheHostsLines(test *testing.T) {
 		want   string
 	}{
 		{"plain", ""},
-		{"handle", "T object " + hostLinesPlatformPath + ".Handle renders differently"},
+		{"handle", "T object " + hostLinesPlatformPath + ".Handle: what it declares differs"},
 	} {
 		_, restoring := hostLinesChecked(test, token.NewFileSet(), hostLinesReaderPath, hostLinesReaders[step.reader],
 			host)
@@ -328,7 +334,7 @@ func TestAPackageAboveADeclinedOneIsJudgedAgainstItsOwnRendering(test *testing.T
 	fromHost := decideBuild(test, root, host, 4)
 	for identifier, want := range map[string]string{
 		"example.com/hostlines/p": "T object example.com/hostlines/platform.X",
-		"example.com/hostlines/c": "T object example.com/hostlines/p.T renders differently",
+		"example.com/hostlines/c": "T object example.com/hostlines/p.T: what it declares differs",
 	} {
 		if why := fromHost.Declined[identifier]; !strings.HasPrefix(why, want) {
 			test.Errorf("windows declined %s for %q, want a reason starting %q", identifier, why, want)

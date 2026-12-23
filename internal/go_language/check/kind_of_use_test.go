@@ -9,6 +9,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
@@ -23,31 +24,40 @@ const (
 	kindUser       = "example.com/kind/user"
 )
 
-// kindFiles are dependency and format. On windows, Record holds a lock and a slice, so it is neither safe to copy nor
-// comparable there, and Wrapper declares a field Close that shadows the method Close it promotes from Base everywhere
-// else. T embeds common, as testing.T does, whose unexported start field differs by target, as testing.common's does,
-// and nothing else of T or common does. Count is an int everywhere but windows, where it is a complex128, which a
-// `json` tag's `string` option does not take. Names is a slice of strings everywhere but windows, where it holds ints,
-// and Sizer's Size returns an int64 there, so each differs only in its underlying type or its method set.
+// kindFiles are dependency and format. On windows, the state a Record holds has a lock and a slice, so Record, which
+// declares the same everywhere, is neither safe to copy nor comparable there, and Base, which Wrapper embeds, declares
+// a field Name that shadows the Name it promotes from Label everywhere else. T embeds common, as testing.T does, whose
+// unexported start field differs by target, as testing.common's does, and nothing else of T or common does. Count is an
+// int everywhere but windows, where it is a complex128, which a `json` tag's `string` option does not take. Names is a
+// slice of strings everywhere but windows, where it holds ints, and Sizer's Size returns an int64 there, so each
+// differs only in its underlying type or its method set.
 var kindFiles = map[string]string{
 	"dependency/dependency.go": "package dependency\n\n" +
 		"type mutex struct{ state int32 }\n\nfunc (*mutex) Lock() {}\n\nfunc (*mutex) Unlock() {}\n\n" +
-		"func Consume(Record) {}\n\n" +
-		"type Base struct{}\n\nfunc (Base) Close() error { return nil }\n\n" +
+		"type Record struct {\n\tName  string\n\tstate state\n}\n\nfunc Consume(Record) {}\n\n" +
+		"type Counters struct {\n\tHead  Head\n\tTotal int64\n}\n\n" +
+		"type Handlers []Handler\n\nfunc (Handlers) Run() {}\n\n" +
+		"type Label struct{ Name string }\n\ntype Wrapper struct{ Base }\n\n" +
 		"type T struct{ common }\n\ntype common struct {\n\tstart stamp\n\tname  string\n}\n\n" +
 		"func (*common) Errorf(format string, arguments ...any) {}\n\n" +
-		"type Failure interface{ error }\n",
+		"type Failure interface{ error }\n\n" +
+		"type Link *Target\n\nfunc Find() Link { return nil }\n\n" +
+		"type Outer struct{ Held }\n\nfunc Open() *Outer { return nil }\n",
 	"dependency/dependency_windows.go": "package dependency\n\n" +
-		"type Record struct {\n\tName    string\n\tlock    mutex\n\thandles []uintptr\n}\n\n" +
-		"type Wrapper struct {\n\tBase\n\tClose int\n}\n\n" +
+		"type state struct {\n\tlock    mutex\n\thandles []uintptr\n}\n\n" +
+		"type Head struct{ First int32 }\n\ntype Handler func(value string)\n\n" +
+		"type Base struct {\n\tLabel\n\tName string\n}\n\n" +
 		"type stamp struct{ ticks int64 }\n\n" +
 		"type Count complex128\n\n" +
+		"type Target struct{ Value int64 }\n\ntype Held int\n\n" +
 		"type Names []int\n\ntype Sizer struct{}\n\nfunc (Sizer) Size() int64 { return 0 }\n",
 	"dependency/dependency_other.go": "//go:build !windows\n\npackage dependency\n\n" +
-		"type Record struct {\n\tName  string\n\tcount int\n}\n\n" +
-		"type Wrapper struct{ Base }\n\n" +
+		"type state struct{ count int }\n\n" +
+		"type Head struct{ First, Second int32 }\n\ntype Handler func(value any)\n\n" +
+		"type Base struct{ Label }\n\n" +
 		"type stamp struct {\n\twall uint64\n\text  int64\n}\n\n" +
 		"type Count int\n\n" +
+		"type Target struct{ Value int }\n\ntype Held struct{ Value int }\n\n" +
 		"type Names []string\n\ntype Sizer struct{}\n\nfunc (Sizer) Size() int { return 0 }\n",
 	"format/format.go": "package format\n\n" +
 		"func Sprintf(format string, arguments ...any) string { return format }\n",
@@ -62,13 +72,17 @@ var kindUsers = map[string]string{
 	"printed": "import \"example.com/kind/format\"\n\n" +
 		"func Show(record *dependency.Record) string { return format.Sprintf(\"%d\", record) }\n",
 	"passed":   "func Keep(record *dependency.Record) { dependency.Consume(*record) }\n",
-	"shadowed": "func Shut(wrapper *dependency.Wrapper) error { return wrapper.Close() }\n",
+	"shadowed": "func Read(wrapper *dependency.Wrapper) string { return wrapper.Name }\n",
 	"instantiated": "func index[Value comparable](values []Value) int { return len(values) }\n\n" +
 		"func Count(records []dependency.Record) int { return index(records) }\n",
 	"member":       "func Check(t *dependency.T) { t.Errorf(\"x %d\", 1) }\n",
 	"stringOption": "type Holder struct {\n\tCount *dependency.Count `json:\",string\"`\n}\n",
 	"underlying":   "func Size(names *dependency.Names) int { return len(*names) }\n",
 	"methodSet":    "func Hand(sizer *dependency.Sizer) interface{ Size() int } { return sizer }\n",
+	"pointed":      "func Follow() { dependency.Find() }\n",
+	"embedded":     "func Use() { dependency.Open() }\n",
+	"addressed":    "func Total(counters *dependency.Counters) *int64 { return &counters.Total }\n",
+	"destined":     "func handle(value any) {}\n\nfunc Start() { dependency.Handlers{handle}.Run() }\n",
 	"linknamed": "import _ \"unsafe\"\n\n//go:linkname now runtime.nanotime\nfunc now() int64\n\n" +
 		"func Say(failure dependency.Failure) string { return failure.Error() }\n",
 }
@@ -169,17 +183,23 @@ func kindHolds(test *testing.T, user string, goos string) (bool, string) {
 
 // Each use of a type that sees all of it is judged by the type's closure, so a user that compares, sizes, prints or
 // passes by value a Record, which on windows holds a lock and a slice, is declined on windows by Record, as is one that
-// instantiates a comparable generic with it, which windows would refuse; a selection of a method that a windows-only
-// field shadows at a shallower depth is declined by its index path; and a field that points to Count, tagged with
-// `json`'s `string` option, which SA5008 judges by the basic kind it points to, is declined by Count's name and kind,
-// an int on the host and a complex128 on windows. An operation on Names reads its underlying type, and handing a Sizer
-// to a non-empty interface reads its method set, each of which windows declares its own way. Each holds on the host's
-// twin, darwin checked again, so the decline is the difference and nothing else. Judged by the members each names,
-// every one would be restored on windows, and its type error or its findings lost (#mjdf7ah).
+// instantiates a comparable generic with it, which windows would refuse; a selection of a field that a windows-only
+// field of the type between shadows at a shallower depth is declined by what the type it starts from promotes; and a
+// field that points to Count, tagged with `json`'s `string` option, which SA5008 judges by the basic kind it points to,
+// an operation on Names, and a Sizer handed to a non-empty interface are each declined by what the type declares, its
+// underlying type or its method set, which windows declares its own way. So is a call whose result is dropped, by the
+// struct the named pointer it returns points to, and by the kind of the type the struct it points to embeds. A value
+// put in a slice of another package's is declined by the type the slice holds, which nothing names, and the address of
+// a field by the whole struct it is in, whose earlier fields' sizes place it. Each holds on the host's twin, darwin
+// checked again, so the decline is the difference and nothing else. Judged by the members each names, every one would
+// be restored on windows, and its type error or its findings lost (#mjdf7ah).
 func TestAUseOfAWholeTypeIsDeclinedWhereTheTypeDiffers(test *testing.T) {
 	test.Parallel()
 
 	recordDiffers := "T object " + kindDependency + ".Record renders differently"
+	declaredDiffers := func(name string) string {
+		return "T object " + kindDependency + "." + name + ": what it declares differs"
+	}
 	for _, step := range []struct {
 		user string
 		want string
@@ -189,10 +209,14 @@ func TestAUseOfAWholeTypeIsDeclinedWhereTheTypeDiffers(test *testing.T) {
 		{"printed", recordDiffers},
 		{"passed", recordDiffers},
 		{"instantiated", recordDiffers},
-		{"shadowed", "T selection " + kindDependency + ".Wrapper.Close: the build finds it at [1], the host at [0 0]"},
-		{"stringOption", "T object " + kindDependency + ".Count: its name or kind differs"},
-		{"underlying", "T object " + kindDependency + ".Names: its underlying type differs"},
-		{"methodSet", "T object " + kindDependency + ".Sizer: its method set differs"},
+		{"shadowed", declaredDiffers("Wrapper")},
+		{"stringOption", declaredDiffers("Count")},
+		{"underlying", declaredDiffers("Names")},
+		{"methodSet", declaredDiffers("Sizer")},
+		{"pointed", declaredDiffers("Target")},
+		{"destined", declaredDiffers("Handler")},
+		{"addressed", "T object " + kindDependency + ".Counters renders differently"},
+		{"embedded", declaredDiffers("Outer")},
 	} {
 		test.Run(step.user, func(test *testing.T) {
 			test.Parallel()
@@ -204,6 +228,31 @@ func TestAUseOfAWholeTypeIsDeclinedWhereTheTypeDiffers(test *testing.T) {
 				test.Errorf("on the host's twin, want the %s user restored, got %q", step.user, why)
 			}
 		})
+	}
+}
+
+// A selection is judged by the way to what it selects, whatever its receiver's and its member's own reads say: the
+// shadowed user's Name, judged alone, is found at another index path on windows, where Base declares a Name of its own,
+// and at the host's on the host's twin.
+func TestASelectionIsJudgedByItsIndexPath(test *testing.T) {
+	test.Parallel()
+
+	selections := kindRestoring(test, "shadowed").Reads.Selections()
+	named := slices.IndexFunc(selections, func(selection build_reads.Selection) bool {
+		return selection.Name == "Name"
+	})
+	if named < 0 {
+		test.Fatalf("the shadowed user records no selection of Name: %v", selections)
+	}
+	for goos, want := range map[string]string{
+		"windows": "selection " + kindDependency + ".Wrapper.Name: the build finds it at [0 1], the host at [0 0 0]",
+		"darwin":  "",
+	} {
+		judged := verdict{host: NewReadsBuild(), build: NewReadsBuild(),
+			closure: closureLookupOf(kindPackages(test, goos))}
+		if holds, why := judged.selectionHolds(selections[named], false); holds != (want == "") || why != want {
+			test.Errorf("on %s, want the selection to hold %t, %q, got %t, %q", goos, want == "", want, holds, why)
+		}
 	}
 }
 

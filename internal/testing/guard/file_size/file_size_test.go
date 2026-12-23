@@ -207,7 +207,7 @@ var (
 		},
 		{
 			path: "internal/go_language/testdata",
-			reason: "136 fixtures, each named by a go_language test, one per end-to-end or engine case, the largest " +
+			reason: "139 fixtures, each named by a go_language test, one per end-to-end or engine case, the largest " +
 				"31 KB; half the bytes are expected streams and rewritten trees, kept readable, never digested",
 		},
 		{

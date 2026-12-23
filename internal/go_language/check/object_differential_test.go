@@ -419,7 +419,7 @@ func fieldSetDifferences(host map[string]selectedField, build map[string]selecte
 //   - the build declares an object of the name of another kind (objectKind), and its bit is unset;
 //   - a member, any object but a type name, has its own line differ and its bit unset (a UseMember read, judged by
 //     its own line, and gated by its own bit alone);
-//   - a type name has its name line (UseName) or its method set lines (UseMethodSet) differ and its name bit unset;
+//   - a type name has its name line (UseName) or its method set lines (methodSetLines) differ and its name bit unset;
 //   - a type name has a field selectable on it, promoted ones at every depth, differ (fieldSet) and its name bit
 //     unset, which carries what its embedded fields promote (#dj5csr5): where the selection itself differs, its depth,
 //     its path or whether the name selects a field at all, or where it is alike and the selected field's own line
@@ -494,22 +494,32 @@ func objectDifferences(
 				}
 				continue
 			}
-			for _, kind := range []build_reads.UseKind{build_reads.UseName, build_reads.UseMethodSet} {
-				differs, isDifferent := firstDifference(hostMemo.useLines(typeName, kind),
-					buildMemo.useLines(counterpart, kind))
-				switch {
-				case !isDifferent:
-				case !bits.Name:
-					tally.failures = append(tally.failures, named+": "+useDiffers[kind]+", "+differs+
-						", and its name bit is unset")
-				default:
-					tally.differedCovered++
-				}
-			}
 			counterpartTypeName, isCounterpartTypeName := counterpart.(*types.TypeName)
 			if !isCounterpartTypeName {
 				// Invariant: the kinds compared alike above, so the counterpart of a type name is one.
 				panic(fmt.Sprintf("check: the counterpart of the type name %s is a %T", named, counterpart))
+			}
+			for _, read := range []struct {
+				differs string
+				lines   func(memo *ReadsBuild, typeName *types.TypeName) []string
+			}{
+				{useDiffers[build_reads.UseName], func(memo *ReadsBuild, typeName *types.TypeName) []string {
+					return memo.useLines(typeName, build_reads.UseName)
+				}},
+				{"its method set differs", func(memo *ReadsBuild, typeName *types.TypeName) []string {
+					return memo.methodSetLines(typeName)
+				}},
+			} {
+				differs, isDifferent := firstDifference(read.lines(hostMemo, typeName),
+					read.lines(buildMemo, counterpartTypeName))
+				switch {
+				case !isDifferent:
+				case !bits.Name:
+					tally.failures = append(tally.failures, named+": "+read.differs+", "+differs+
+						", and its name bit is unset")
+				default:
+					tally.differedCovered++
+				}
 			}
 			for _, differs := range fieldSetDifferences(fieldSet(typeName), fieldSet(counterpartTypeName)) {
 				switch {

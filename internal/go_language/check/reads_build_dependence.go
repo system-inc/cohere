@@ -71,9 +71,11 @@ type DependenceSet struct {
 //
 //   - a use of the whole, and every read of a package with assembly files (Restoring.Assembly), judged by the memo's
 //     whole twin: every package the closure digest's walk visits (closure);
-//   - a member: its owner and the types its own line renders by their properties, read whole (member);
-//   - a type name named, or its underlying type: its owner and every alias of its chain (typeName);
-//   - a method set: that, and every package of a type embedded at any depth (methodSet);
+//   - a member: its owner, the aliases its own line writes, and the types it renders by their properties, read whole
+//     (member);
+//   - a type name named: its owner and every alias of its chain (typeName);
+//   - what a type declares: that, every alias its lines write, and every package of a type embedded at any depth
+//     (declared);
 //   - a selection: the receiver's owner, every package of a type embedded in the receiver at any depth, and the
 //     selected member's own line (selection);
 //   - a Scope lookup: its path, the answer's closure, and the closure's membership; a Closure lookup: the membership,

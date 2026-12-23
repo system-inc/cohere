@@ -40,6 +40,8 @@ func wholeDeclarationTypeReads(own *types.Package, typeInformation *types.Info, 
 		contexts:        map[ast.Expr]useContext{},
 		emptyInterface:  types.Universe.Lookup("any").Type(),
 		seen:            map[*types.Named]bool{},
+		constrained:     map[*types.Named]bool{},
+		reached:         map[types.Type]bool{},
 		wholeOperands:   map[*ast.SelectorExpr]bool{},
 	}
 	for _, file := range files {

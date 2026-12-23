@@ -575,7 +575,7 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 					Subject: methodSetMember(host.user, "Mine", "Close")})
 			},
 			typeReads: true,
-			want:      "T object " + methodForeignPath + ".Thing renders differently",
+			want:      "T object " + methodForeignPath + ".Thing: what it declares differs",
 		},
 		{
 			name: "an unanswered generic interface whose type parameters change under the same signature",

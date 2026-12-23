@@ -1,7 +1,9 @@
 package check
 
 import (
+	"fmt"
 	"go/types"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,15 +35,44 @@ func (reach *dependenceReach) add(reached *types.Package) {
 	}
 }
 
-// use adds what the verdict reads of use (useHolds): a whole use by its closure, a member by its own line, and a use
-// of a type name by what its kind reads of it, each with the object's counterpart. A kind about a type asked of an
-// object that is no type name reads its closure, as useLines does.
+// useReach is what one use adds to a dependence set, whichever package makes it: the paths, and the packages the
+// closures it followed reach (dependenceReach.reached).
+type useReach struct {
+	paths   []string
+	reached packageBits
+}
+
+// use adds what the verdict reads of use (useHolds). A whole use is its closure, which the memo holds already
+// (typeReach); every other is worked out once for the memo, since a thousand packages use the same few types.
 func (reach *dependenceReach) use(use build_reads.ObjectUse) {
-	switch use.Kind {
-	case build_reads.UseWhole:
+	if use.Kind == build_reads.UseWhole {
 		reach.closure(use.Object)
 		return
-	case build_reads.UseMember:
+	}
+	key := useKey{object: use.Object, kind: use.Kind}
+	known, isKnown := reach.memo.useReaches.Load(key)
+	if !isKnown {
+		alone := &dependenceReach{memo: reach.memo, sizes: reach.sizes, paths: map[string]bool{}}
+		alone.readsOf(use)
+		known, _ = reach.memo.useReaches.LoadOrStore(key,
+			useReach{paths: slices.Collect(maps.Keys(alone.paths)), reached: alone.reached})
+	}
+	added, isReach := known.(useReach)
+	if !isReach {
+		// Invariant: use stores only a useReach.
+		panic(fmt.Sprintf("check: the reach of a use of %s is a %T", use.Object.Name(), known))
+	}
+	for _, path := range added.paths {
+		reach.paths[path] = true
+	}
+	reach.reached = unitedBits(reach.reached, added.reached)
+}
+
+// readsOf adds what the verdict reads of use, no whole one: a member by its own line, and a use of a type name by what
+// its kind reads of it, each with the object's counterpart. A kind about a type asked of an object that is no type
+// name reads its closure, as useLines does.
+func (reach *dependenceReach) readsOf(use build_reads.ObjectUse) {
+	if use.Kind == build_reads.UseMember {
 		reach.counterpart(use.Object)
 		reach.member(use.Object)
 		return
@@ -52,8 +83,21 @@ func (reach *dependenceReach) use(use build_reads.ObjectUse) {
 		return
 	}
 	reach.typeName(typeName)
-	if use.Kind == build_reads.UseMethodSet {
+	if use.Kind == build_reads.UseDeclared {
+		reach.declared(typeName)
+	}
+}
+
+// declared adds what a use of what typeName declares reads past its name (ReadsBuild.declaredLines): the aliases its
+// lines write, and for one that promotes methods, what its method set reads.
+func (reach *dependenceReach) declared(typeName *types.TypeName) {
+	if promotes(typeName.Type()) {
+		reach.aliases([]types.Type{typeName.Type().Underlying()})
 		reach.methodSet(typeName)
+		return
+	}
+	for _, alias := range aliasesOfNode(reach.memo.graph.renderedNode(typeName, reach.sizes)) {
+		reach.standsFor(alias)
 	}
 }
 
@@ -92,10 +136,11 @@ func withObserved(pending []*types.TypeName, observed []types.Type) []*types.Typ
 }
 
 // member adds what object's own line reads as a use of it as a member (useLines): its package, and the types the
-// line renders by their properties, the unexported fields of an unnamed struct its type holds, each read whole. Every
-// other type the line writes is written by name.
+// line renders by their properties, the unexported fields of an unnamed struct its type holds, each read whole, and
+// each alias the line writes. Every other type the line writes is written by name.
 func (reach *dependenceReach) member(object types.Object) {
 	reach.add(object.Pkg())
+	reach.aliases(rootTypes(object))
 	reach.follow(closureStep{observedTypes: closureWalkStep(rootTypes(object), reach.sizes, false).observedTypes})
 }
 
@@ -104,6 +149,19 @@ func (reach *dependenceReach) member(object types.Object) {
 // defined type's underlying type is written in its own package's line, whatever package it was declared from.
 func (reach *dependenceReach) typeName(typeName *types.TypeName) {
 	reach.counterpart(typeName)
+	reach.standsFor(typeName)
+	reach.aliases(typesNamed(typeName))
+}
+
+// aliases adds what the lines of the aliases a line that writes each of written names read (aliasLines).
+func (reach *dependenceReach) aliases(written []types.Type) {
+	for _, alias := range aliasesWritten(written) {
+		reach.standsFor(alias)
+	}
+}
+
+// standsFor adds the package of every alias of typeName's chain, itself first, and of the defined type it ends at.
+func (reach *dependenceReach) standsFor(typeName *types.TypeName) {
 	current := typeName.Type()
 	for {
 		alias, isAlias := current.(*types.Alias)
@@ -119,10 +177,31 @@ func (reach *dependenceReach) typeName(typeName *types.TypeName) {
 }
 
 // methodSet adds what a use of typeName's method set reads past its name (methodSetLines): every package of a type
-// embedded in it at any depth, whose fields and methods decide which methods are promoted. Every method of the set is
-// declared by the type or by one of those, so their packages hold each method's package too.
+// embedded in it at any depth, whose fields and methods decide which are promoted, and each alias the line of a method
+// or of an embedded type's field writes. Every method of the set is declared by the type or by one of those, so their
+// packages hold each method's package too.
 func (reach *dependenceReach) methodSet(typeName *types.TypeName) {
-	reach.embedded(typeName.Type())
+	for _, embedded := range embeddedTypeNames(typeName.Type()) {
+		reach.add(embedded.Pkg())
+		if embedded.Pkg() == nil {
+			continue
+		}
+		for _, alias := range reach.memo.embeddedRead(embedded).aliases {
+			reach.standsFor(alias)
+		}
+	}
+	pointedTo := typeName.Type()
+	if !types.IsInterface(pointedTo) {
+		// A pointer's method set holds the type's own.
+		pointedTo = types.NewPointer(pointedTo)
+	}
+	for selection := range types.NewMethodSet(pointedTo).Methods() {
+		if method, isMethod := selection.Obj().(*types.Func); isMethod {
+			for _, alias := range reach.memo.methodRead(method).aliases {
+				reach.standsFor(alias)
+			}
+		}
+	}
 }
 
 // selection adds what the verdict reads of selection (selectionHolds): the receiver's counterpart, every package of a
@@ -131,7 +210,7 @@ func (reach *dependenceReach) methodSet(typeName *types.TypeName) {
 func (reach *dependenceReach) selection(selection build_reads.Selection) {
 	reach.counterpart(selection.Receiver)
 	reach.embedded(selection.Receiver.Type())
-	reach.member(selection.Selected)
+	reach.use(build_reads.ObjectUse{Object: selection.Selected, Kind: build_reads.UseMember})
 }
 
 // lookup adds what the verdict reads of lookup (lookupHolds and deprecationHolds), and reports whether it could: every
@@ -218,13 +297,27 @@ func pathIndexesNoInterface(object types.Object) bool {
 	return isNamed && !types.IsInterface(named)
 }
 
-// embedded adds the package of every named type walked is or embeds, at any depth, through pointers, aliases, the
-// embedded fields of structs and the embedded types of interfaces, and of every alias on the way: what a lookup of a
-// field or method from it (types.LookupFieldOrMethod) and its method set (types.NewMethodSet) can read, since a field
+// embedded adds the package of every type name walked is or embeds, at any depth (embeddedTypeNames): what a lookup of
+// a field or method from it (types.LookupFieldOrMethod) and its method set (types.NewMethodSet) can read, since a field
 // or method at any depth can shadow, promote or make ambiguous another of its name. Both are go/types' own walks,
 // which tell no one what they visit, so this is the walk of the same embedded types.
 func (reach *dependenceReach) embedded(walked types.Type) {
+	for _, typeName := range embeddedTypeNames(walked) {
+		reach.add(typeName.Pkg())
+	}
+}
+
+// embeddedTypeNames are every named type walked is or embeds, at any depth, through pointers, aliases, the embedded
+// fields of structs and the embedded types of interfaces, and every alias on the way, each once, in the order the walk
+// meets them, a named type as its generic declares it.
+func embeddedTypeNames(walked types.Type) []*types.TypeName {
+	var typeNames []*types.TypeName
 	seen := map[types.Type]bool{}
+	add := func(typeName *types.TypeName) {
+		if !slices.Contains(typeNames, typeName) {
+			typeNames = append(typeNames, typeName)
+		}
+	}
 	var walk func(walked types.Type)
 	walk = func(walked types.Type) {
 		if seen[walked] {
@@ -233,12 +326,12 @@ func (reach *dependenceReach) embedded(walked types.Type) {
 		seen[walked] = true
 		switch current := walked.(type) {
 		case *types.Alias:
-			reach.add(current.Obj().Pkg())
+			add(current.Obj())
 			walk(current.Rhs())
 		case *types.Pointer:
 			walk(current.Elem())
 		case *types.Named:
-			reach.add(current.Origin().Obj().Pkg())
+			add(current.Origin().Obj())
 			walk(current.Underlying())
 		case *types.Struct:
 			for field := range current.Fields() {
@@ -257,6 +350,7 @@ func (reach *dependenceReach) embedded(walked types.Type) {
 		}
 	}
 	walk(walked)
+	return typeNames
 }
 
 // objectPathInterfaces is the object path, an objectpath of an object of owner, names, and the interfaces it indexes a

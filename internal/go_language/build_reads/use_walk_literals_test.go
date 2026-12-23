@@ -85,38 +85,38 @@ var placedUsers = map[string]struct {
 	"a call's results spread over parameters": {
 		source: "func two() (dependency.Box, int) { return dependency.Box{}, 0 }\n\n" +
 			"func take(shape dependency.Shape, count int) {}\n\nfunc use() { take(two()) }\n",
-		name: "Shape", kind: UseMethodSet,
+		name: "Shape", kind: UseDeclared,
 	},
 	"a call's results spread over targets": {
 		source: "func two() (dependency.Box, int) { return dependency.Box{}, 0 }\n\n" +
 			"var shape dependency.Shape\n\nvar count int\n\nfunc use() { shape, count = two() }\n",
-		name: "Shape", kind: UseMethodSet,
+		name: "Shape", kind: UseDeclared,
 	},
 	"a call's results spread over names": {
 		source: "func two() (dependency.Box, dependency.Box) { return dependency.Box{}, dependency.Box{} }\n\n" +
 			"var first, second dependency.Shape = two()\n",
-		name: "Shape", kind: UseMethodSet,
+		name: "Shape", kind: UseDeclared,
 	},
 	"a call's results spread over results": {
 		source: "func two() (dependency.Box, int) { return dependency.Box{}, 0 }\n\n" +
 			"func use() (dependency.Shape, int) { return two() }\n",
-		name: "Shape", kind: UseMethodSet,
+		name: "Shape", kind: UseDeclared,
 	},
 	"a keyed field": {
 		source: "var holder = dependency.Holder{Shape: dependency.Box{}}\n",
-		name:   "Shape", kind: UseMethodSet,
+		name:   "Shape", kind: UseDeclared,
 	},
 	"an unkeyed field": {
 		source: "var holder = dependency.Holder{dependency.Box{}}\n",
-		name:   "Shape", kind: UseMethodSet,
+		name:   "Shape", kind: UseDeclared,
 	},
 	"a slice literal's element": {
 		source: "var shapes = []dependency.Shape{dependency.Box{}}\n",
-		name:   "Shape", kind: UseMethodSet,
+		name:   "Shape", kind: UseDeclared,
 	},
 	"a map literal's key": {
 		source: "var counts = map[dependency.Shape]int{dependency.Box{}: 1}\n",
-		name:   "Shape", kind: UseMethodSet,
+		name:   "Shape", kind: UseDeclared,
 	},
 	"a struct literal with elements": {
 		source: "func keep(*dependency.Holder) {}\n\nfunc use() { keep(&dependency.Holder{Shape: nil}) }\n",

@@ -115,13 +115,10 @@ const (
 	// its type and signature written by name, and a constant's value.
 	UseMember UseKind = "Member"
 
-	// UseUnderlying is an operation on a named type's underlying type, `+`, `len`, an index, `range`: the underlying
-	// type's line, its components by name.
-	UseUnderlying UseKind = "Underlying"
-
-	// UseMethodSet is a named type's method set checked statically, an interface satisfied or asserted: every method of
-	// the type and of a pointer to it an importer can see, promoted ones included, by name, index and signature.
-	UseMethodSet UseKind = "MethodSet"
+	// UseDeclared is a named type an expression's type reaches, which a rule handed the expression can ask anything one
+	// step deep (#ecravkb): its underlying type, its components by name, and every method of the type and of a pointer
+	// to it an importer can see, promoted ones included, by name, index and signature.
+	UseDeclared UseKind = "Declared"
 
 	// UseWhole is a use that sees all of a named type, a copy of its value, its size, a comparison, a conversion, a
 	// value of it or a pointer to it handed to an empty interface: the type's whole closure, as every read was judged
