@@ -25,11 +25,10 @@ type packageReach struct {
  * the program takes such a value from the package, or carries one there (flowAdmissions). A default library's generic
  * type is read through to its type arguments, so `Omit<Failure, 'type'>` is declared where Failure is. A class the
  * default library declares can name only the default library's types. A type of the program's own can't be named by
- * any package.
+ * any package. classFile is the file that declares the class.
  */
-func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
+func (reach *packageReach) namesType(classFile *ast.SourceFile, part *checker.Type) bool {
 	program := reach.copies.program
-	classFile := ast.GetSourceFileOfNode(class)
 	classPackage, classDirectory, installed := rule.InstalledPackageOf(program, classFile)
 	classIsLibrary := rule.IsSourceFileDefaultLibrary(program, classFile)
 	if !installed && !classIsLibrary {
