@@ -347,6 +347,10 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 			test.Errorf("%s may read imported text: %v, want %v (%s)", name, got, want, scan.reason[name])
 		}
 	}
+	// The fixture's tree loads no other package, so what a rule here calls of package rule is a function it can't read.
+	if scan.unread["guard-overlay/reads-every-file"] == "" {
+		test.Error("a rule that calls a function the scan holds no body of was taken for one that reaches nothing")
+	}
 	if !scan.fingerprinted["guard-overlay/fingerprints-text"] || scan.fingerprinted["guard-overlay/calls-back-first"] {
 		test.Error("the scan misread which rule has a program fingerprint")
 	}
@@ -371,7 +375,15 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 		{everyFile, "reads_every_file.go", everyFileRead,
 			"if scanner.GetScannerForSourceFile(sourceFile, 0).Text() == \"\" {",
 			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if (struct{ *ast.SourceFile }{sourceFile}).Text() == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "words := scanner.GetScannerForSourceFile(sourceFile, 0)\n" +
+			"words.SetSkipTrivia(false)\nif words.TokenText() == \"\" {",
+			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
+		{everyFile, "reads_every_file.go", everyFileRead, "if (genericReader[string]{}).isEmpty(sourceFile) {", ""},
 		// A context framed on another file reads it as the rule's own.
+		{everyFile, "reads_every_file.go", everyFileRead, "framed := struct{ rule.Context }{ruleContext}\n" +
+			"framed.SourceFile = sourceFile\nif framed.Context.SourceFile.Text() == \"\" {", ""},
 		{everyFile, "reads_every_file.go", everyFileRead, "framed := ruleContext\nframed.SourceFile = sourceFile\n" +
 			"if framed.SourceFile.Text() == \"\" {", ""},
 		{everyFile, "reads_every_file.go", everyFileRead,
