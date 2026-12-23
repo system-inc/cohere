@@ -81,8 +81,8 @@ import (
 //     is in the key of its findings, so the scan leaves it out of every question, and it is not in the key of its part.
 //     The rule's own fixtures hold that, each part read twice, the second time with comments added: expectSteadyParts
 //     does for adamic/no-prototype-member-copy;
-//   - a part made from the nodes of a file other than the one it is kept for, whose key may not hold that file. The scan
-//     refuses such a file's text and not its nodes, and the store can't tell where a part came from.
+//   - a part made from the nodes of a file other than the one it is kept for, whose key may not hold that file. The
+//     scan refuses such a file's text and not its nodes, and the store can't tell where a part came from.
 //     adamic/no-prototype-member-copy reads each file for its own part.
 //
 // It reads the overlay `GOFLAGS` names, if any (guardOverlay), never the one `go test -overlay` names.
