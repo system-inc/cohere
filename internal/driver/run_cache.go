@@ -367,7 +367,8 @@ func beginRunCacheSession(
 	prepareCacheDirectory(invocation, root)
 	directory := invocation.cacheDirectory(root)
 	printPreviousNotes(invocation, directory)
-	invocation.notesPath = previousNotesPath(directory)
+	printPreviousCrash(invocation, directory)
+	invocation.crashPath = previousCrashPath(directory)
 	// The run before this one may still be writing the table after answering its caller, and reading
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
@@ -1123,19 +1124,15 @@ func previousNotesPath(directory string) string {
 
 // printPreviousNotes says, once, what the last run recorded after it had already returned, and clears it.
 // A cache write that failed in the background otherwise fails silently forever, the saving quietly gone.
-//
-// The file is emptied rather than removed, and one already empty is left alone: the last run may still be finishing
-// with its stderr on it (Request.ReleaseStandardFiles), and a crash it has yet to write must stay where the run
-// after this one reads.
 func printPreviousNotes(invocation *cohereInvocation, directory string) {
 	path := previousNotesPath(directory)
 	contents, readError := os.ReadFile(path)
-	if readError != nil || len(contents) == 0 {
+	if readError != nil {
 		return
 	}
 	// Ignored: notes that cannot be cleared are said again by the next run, which repeats what is true rather
 	// than losing it.
-	_ = os.Truncate(path, 0)
+	_ = os.Remove(path)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(contents)), "\n") {
 		if line != "" {
 			fmt.Fprintf(
@@ -1145,6 +1142,41 @@ func printPreviousNotes(invocation *cohereInvocation, directory string) {
 			)
 		}
 	}
+	showWarning(invocation)
+}
+
+// previousCrashPath is where the stderr of a run that has answered its caller goes (Request.ReleaseStandardFiles). Such
+// a run says what it has to in its notes, so whatever lands here is a crash.
+func previousCrashPath(directory string) string {
+	return filepath.Join(directory, "crash-after-return.txt")
+}
+
+// keptCrashPath is where the last crash said is kept whole, for whoever reads it.
+func keptCrashPath(directory string) string {
+	return filepath.Join(directory, "last-crash.txt")
+}
+
+// printPreviousCrash says once, in every view, that the last run crashed after it had returned: its first line, and
+// where the whole of it is kept. Its caller was given a right answer, so it is a warning and changes no exit code.
+//
+// The file is emptied rather than removed, and one already empty is left alone: the last run may still be finishing
+// with its stderr on it, and a crash it has yet to write must stay where the run after this one reads.
+func printPreviousCrash(invocation *cohereInvocation, directory string) {
+	path := previousCrashPath(directory)
+	contents, readError := os.ReadFile(path)
+	if readError != nil || len(contents) == 0 {
+		return
+	}
+	kept := keptCrashPath(directory)
+	if writeError := os.WriteFile(kept, contents, 0o644); writeError != nil {
+		// Left where it is, and said again by the next run, rather than emptied with nothing kept.
+		kept = path
+	} else {
+		// Ignored: a crash that cannot be cleared is said again by the next run, which repeats what is true.
+		_ = os.Truncate(path, 0)
+	}
+	fmt.Fprintf(invocation.streams.errors, "warning: cohere crashed after the last run had returned, so what it "+
+		"checked may not be in the cache: %s (all of it is in %s)\n", firstLine(string(contents)), kept)
 	showWarning(invocation)
 }
 

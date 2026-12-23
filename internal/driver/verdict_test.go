@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
@@ -178,14 +179,14 @@ func TestAVerdictSocketIsTakenAndAnswered(test *testing.T) {
 	}
 }
 
-// The process lets go of its stdout and stderr once the verdict is sent, once, told where the next run reads notes
+// The process lets go of its stdout and stderr once the verdict is sent, once, told where the next run reads a crash
 // from, and a run nobody listens to keeps both, since its caller is still reading them.
 // Not parallel: sendVerdict sets the process's disposition for an interrupt, as the runs beside it would see.
 func TestTheStandardFilesAreReleasedOnlyOnceTheVerdictIsSent(test *testing.T) {
 	var released []string
 	invocation := newCohereInvocation(testInvocation.streams, nil, nil, processStart)
-	invocation.notesPath = "notes"
-	invocation.releaseStandardFiles = func(notesPath string) { released = append(released, notesPath) }
+	invocation.crashPath = "crash"
+	invocation.releaseStandardFiles = func(crashPath string) { released = append(released, crashPath) }
 	if sendVerdict(invocation, 0) || len(released) != 0 {
 		test.Fatalf("a run nobody listens to released its standard files, handing on %q", released)
 	}
@@ -198,18 +199,117 @@ func TestTheStandardFilesAreReleasedOnlyOnceTheVerdictIsSent(test *testing.T) {
 	invocation.verdictFile = writer
 	sendVerdict(invocation, 0)
 	sendVerdict(invocation, 0)
-	if !slices.Equal(released, []string{"notes"}) {
-		test.Errorf("the standard files were released with %q, want once, with the notes' path", released)
+	if !slices.Equal(released, []string{"crash"}) {
+		test.Errorf("the standard files were released with %q, want once, with the crash's path", released)
 	}
 }
 
-// What a run that has answered its caller writes to its stderr late, a crash say, is said by a later run even when a
-// run in between has read the notes already: the file is emptied and never replaced, and an empty one says nothing.
-func TestANoteWrittenLateIsStillSaid(test *testing.T) {
+// listeningPair is a verdict descriptor and its listener's end: a pipe, as cohere-dispatch opens, or a socket pair, as
+// the npm launcher's Node does.
+func listeningPair(test *testing.T, socket bool) (listener *os.File, verdict *os.File) {
+	test.Helper()
+	if !socket {
+		reader, writer, pipeError := os.Pipe()
+		if pipeError != nil {
+			test.Fatal(pipeError)
+		}
+		return reader, writer
+	}
+	pair, socketpairError := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if socketpairError != nil {
+		test.Fatal(socketpairError)
+	}
+	syscall.CloseOnExec(pair[0])
+	syscall.CloseOnExec(pair[1])
+	return os.NewFile(uintptr(pair[0]), "listener"), os.NewFile(uintptr(pair[1]), "verdict")
+}
+
+// A run whose listener ends before the answer stops, its children first: that listener is the process a caller kills,
+// and the run would otherwise go on, a `--fix` still rewriting files for nobody (#r246brh). One whose listener left
+// with its answer goes on to write its cache.
+// Not parallel: a child another test starts between a socket pair's making and its close-on-exec would hold the
+// listener's end open, and this would wait for that child.
+func TestARunWhoseListenerIsGoneStops(test *testing.T) {
+	for name, socket := range map[string]bool{"a pipe": false, "a socket": true} {
+		test.Run(name, func(test *testing.T) {
+			listener, verdict := listeningPair(test, socket)
+			defer verdict.Close() // Ignored: never written.
+			invocation := newCohereInvocation(testInvocation.streams, verdict, nil, processStart)
+			interrupts := make(chan os.Signal, 1)
+			ended := invocation.listener.tellChild(interrupts)
+			stopped := make(chan struct{})
+			invocation.listener.watch(verdict, func() { close(stopped) })
+
+			// Ignored: nothing was written to it, and its close is what the run is to notice.
+			_ = listener.Close()
+			select {
+			case received := <-interrupts:
+				if received != syscall.SIGTERM {
+					test.Errorf("the child was told %v, want a termination", received)
+				}
+			case <-time.After(30 * time.Second):
+				test.Fatal("the run never told its child to stop, so it goes on for nobody")
+			}
+			select {
+			case <-stopped:
+				test.Error("the run stopped before its child had ended")
+			default:
+			}
+			ended()
+			select {
+			case <-stopped:
+			case <-time.After(30 * time.Second):
+				test.Fatal("the run never stopped once its child had ended")
+			}
+		})
+	}
+}
+
+// Answering and dropping the descriptor each settle it, so a listener that leaves afterward is not a lost one.
+// Not parallel: sendVerdict sets the process's disposition for an interrupt, as the runs beside it would see.
+func TestAListenerThatLeavesOnceAnsweredStopsNothing(test *testing.T) {
+	for name, settle := range map[string]func(invocation *cohereInvocation){
+		"answered": func(invocation *cohereInvocation) { sendVerdict(invocation, 0) },
+		"dropped":  dropVerdict,
+	} {
+		listener, verdict := listeningPair(test, false)
+		invocation := newCohereInvocation(testInvocation.streams, verdict, nil, processStart)
+		if invocation.listener.settled.Load() {
+			test.Fatalf("%s: the descriptor was settled before it was", name)
+		}
+		settle(invocation)
+		if !invocation.listener.settled.Load() {
+			test.Errorf("%s: the listener leaving would stop the run before it wrote its cache", name)
+		}
+		// Ignored: read or not, the test is done with it.
+		_ = listener.Close()
+	}
+
+	// Gone before anyone watched, too, as when the launcher is stopped while cohere is starting.
+	for name, socket := range map[string]bool{"a pipe": false, "a socket": true} {
+		listener, verdict := listeningPair(test, socket)
+		// Ignored: never read, and its close is what lost waits for.
+		_ = listener.Close()
+		run := &verdictListener{}
+		if !run.lost(int(verdict.Fd())) {
+			test.Errorf("%s: a listener that left with no answer is not a lost one", name)
+		}
+		run.settled.Store(true)
+		if run.lost(int(verdict.Fd())) {
+			test.Errorf("%s: a listener that left with its answer is a lost one", name)
+		}
+		_ = verdict.Close() // Ignored: never written.
+	}
+}
+
+// What a run that has answered its caller writes to its stderr late, a crash, is said by a later run in the view a
+// person sees, once, and kept whole, even when a run in between has read the file already: it is emptied and never
+// replaced, and an empty one says nothing.
+func TestACrashAfterTheVerdictIsSaidOnceAndKept(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	// The last run's stderr, as releaseStandardFiles leaves it, still open while other runs start.
-	late, openError := os.OpenFile(previousNotesPath(directory), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	late, openError := os.OpenFile(previousCrashPath(directory), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if openError != nil {
 		test.Fatal(openError)
 	}
@@ -223,8 +323,7 @@ func TestANoteWrittenLateIsStillSaid(test *testing.T) {
 		}
 		defer errorsFile.Close() // Ignored: shown before it is read back by name.
 		invocation := newCohereInvocation(newRunStreams(nil, errorsFile, errorsFile), nil, nil, processStart)
-		invocation.output = outputSettings{Mode: outputVerbose}
-		printPreviousNotes(invocation, directory)
+		printPreviousCrash(invocation, directory)
 		contents, readError := os.ReadFile(errorsPath)
 		if readError != nil {
 			test.Fatal(readError)
@@ -232,17 +331,23 @@ func TestANoteWrittenLateIsStillSaid(test *testing.T) {
 		return string(contents)
 	}
 	if first := said(); first != "" {
-		test.Fatalf("an empty notes file said %q", first)
+		test.Fatalf("an empty crash file said %q", first)
 	}
 	for _, crash := range []string{"panic: the first", "panic: the second"} {
-		if _, writeError := late.WriteString(crash + "\n"); writeError != nil {
+		if _, writeError := late.WriteString(crash + "\n\ngoroutine 1 [running]:\n"); writeError != nil {
 			test.Fatal(writeError)
 		}
-		if next := said(); next != "note: after the last run returned, "+crash+"\n" {
-			test.Errorf("the next run said %q, want %q once", next, crash)
+		next := said()
+		if !strings.Contains(next, crash+" (all of it is in "+keptCrashPath(directory)+")") ||
+			strings.Contains(next, "goroutine") {
+			test.Errorf("the next run said %q, want one line naming %q and where it is kept", next, crash)
 		}
 		if again := said(); again != "" {
 			test.Errorf("the run after it said %q again", again)
+		}
+		kept, readError := os.ReadFile(keptCrashPath(directory))
+		if readError != nil || string(kept) != crash+"\n\ngoroutine 1 [running]:\n" {
+			test.Errorf("the crash was kept as %q (%v), want all of it", kept, readError)
 		}
 	}
 }

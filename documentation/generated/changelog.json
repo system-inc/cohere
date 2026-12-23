@@ -626,8 +626,9 @@
             "cache on its own, which takes a tenth off a run after an edit: 618 ms to 549 in a project of 4,000 files. A caller that",
             "captures the output, a git hook or an editor among them, isn't held either: cohere lets go of stdout and stderr as it",
             "answers, and a crash after that is said by the next run. `CI=true` or `COHERE_WAIT=1` waits for all of it, for a script",
-            "that saves or deletes `.cache/cohere` right after a run. When a signal kills cohere before it answers, the exit code is",
-            "128 plus the signal's number (#r246brh).",
+            "that saves or deletes `.cache/cohere` right after a run. A run stopped before it answers, by a signal, a caller's time",
+            "limit or a person's interrupt, still stops whole, `--fix` included. `COHERE_BINARY` naming a file that is no program is",
+            "refused, where on Linux an empty one passed as a clean run under older Nodes (#r246brh).",
             ""
         ]
     },

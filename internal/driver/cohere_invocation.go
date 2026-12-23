@@ -50,10 +50,12 @@ type cohereInvocation struct {
 	verdictSent bool
 	// releaseStandardFiles lets go of the process's stdout and stderr once the verdict is sent, nil when the process
 	// is not this run's alone. See Request.ReleaseStandardFiles.
-	releaseStandardFiles func(notesPath string)
-	// notesPath is the file whose notes the next run says (printPreviousNotes), empty until this run has a cache
+	releaseStandardFiles func(crashPath string)
+	// crashPath is the file whose crash the next run says (printPreviousCrash), empty until this run has a cache
 	// directory, and for a run that keeps none.
-	notesPath string
+	crashPath string
+	// listener is whoever listens for the verdict, watched so a run nobody waits for any more stops.
+	listener verdictListener
 	// discoveredIgnores are the root's ignorePatterns as this run's discovery counted them, then cohere's defaults,
 	// nil when the run did not discover.
 	discoveredIgnores []ignoreAccount

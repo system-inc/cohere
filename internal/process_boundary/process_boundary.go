@@ -54,6 +54,7 @@ func Run() {
 		Errors:                 os.Stderr,
 		VerdictFile:            verdictFile,
 		ReleaseStandardFiles:   releaseStandardFiles,
+		StopUnheard:            stopUnheard,
 		Started:                driver.ProcessStart(),
 		Provenance:             provenance.Current(),
 	}))

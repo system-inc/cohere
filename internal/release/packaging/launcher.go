@@ -90,7 +90,37 @@ function resolveOverride(requested) {
             'unset it.',
         );
     }
+    if (!isProgram(real)) {
+        fail(
+            overrideVariable + ' points at ' + resolved + ', which is no program for this system, so nothing would ' +
+            'be checked. Point it at a cohere binary you built, or unset it.',
+        );
+    }
     return resolved;
+}
+
+// isProgram says whether the file at path opens as a program for this system does: Mach-O on a Mac, one processor's or
+// several's, and ELF on Linux. A file that is neither, an empty one above all, can't be left to the system to refuse:
+// Linux's spawn hands it to a shell, which runs an empty file as a script that succeeds. Windows refuses it itself.
+function isProgram(file) {
+    const magics = { darwin: ['cffaedfe', 'cafebabe', 'cafebabf'], linux: ['7f454c46'] }[process.platform];
+    if (magics === undefined) {
+        return true;
+    }
+    const opening = Buffer.alloc(4);
+    let descriptor;
+    try {
+        descriptor = fs.openSync(file, 'r');
+        fs.readSync(descriptor, opening, 0, 4, 0);
+        return magics.includes(opening.toString('hex'));
+    } catch {
+        // Unreadable: running it will say why, in the system's own words.
+        return true;
+    } finally {
+        if (descriptor !== undefined) {
+            fs.closeSync(descriptor);
+        }
+    }
 }
 
 // isScript says whether the file at path is a script rather than a native binary: one that opens with #!,
@@ -474,6 +504,10 @@ function failToRun(error) {
 // caller has no reason to wait for. Every byte the caller reads comes from the child's own inherited stdout and
 // stderr, which cohere lets go of once it answers. A child that ends without a verdict, crashing or killed, answers
 // with its own status, never a zero in its place.
+//
+// No signal is taken here. One that ends this process before the answer ends it as it would any program, so a script
+// stops when its person interrupts it, and cohere stops too: it watches for this end of the descriptor to close, which
+// comes however this process ends, a kill that can't be passed on included.
 function runUntilVerdict() {
     let child;
     try {
@@ -485,11 +519,6 @@ function runUntilVerdict() {
         failToRun(error);
     }
     child.on('error', failToRun);
-    // A signal sent to this process alone reaches cohere too, as it would had cohere replaced it. One from the
-    // terminal reaches both already, and a second copy changes nothing.
-    for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-        process.on(name, () => child.kill(name)); // signal: own-child
-    }
     // A child that never started may have no streams, and its error above is the answer.
     const verdict = child.stdio && child.stdio[3];
     if (verdict) {

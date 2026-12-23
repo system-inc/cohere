@@ -8,7 +8,7 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds twenty-seven cases rather than twenty-nine. Eight of them are the update notice's, which a
+# elsewhere the script holds twenty-nine cases rather than thirty-one. Eight of them are the update notice's, which a
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
@@ -26,11 +26,11 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=27
+cases=29
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=29
+        cases=31
         ships_swift=true
         ;;
 esac
@@ -318,6 +318,17 @@ elif refused "$name" "$root/cohere-shim" "a script rather than a cohere binary";
     pass "$name"
 fi
 
+# Linux's spawn hands a file that is no program to a shell, and an empty one is a script that succeeds: a gate over
+# nothing, green.
+name="an override that is no program is refused"
+install no-program
+: > "$root/empty"
+chmod +x "$root/empty"
+launch run COHERE_BINARY="$root/empty"
+if refused "$name" "$root/empty" "no program for this system"; then
+    pass "$name"
+fi
+
 # The early return (#r246brh). The launcher runs cohere as a child, exits with the code cohere writes to descriptor 3
 # the moment it writes it, and leaves cohere to finish alone, as cohere-dispatch does.
 #
@@ -424,28 +435,55 @@ if [ "$waits" = true ]; then
     pass "$name"
 fi
 
-# The launcher alone is told to stop, by the id this shell started it under, as a supervisor stops one process.
-name="a signal sent to the launcher reaches cohere"
-install signalled
-(cd "$root" && exec env -u CI -u COHERE_WAIT -u COHERE_VERDICT_FD HOME="$home" ROOT="$root" \
-    COHERE_BINARY="$node_binary" node "$launcher" -e '
-        const fs = require("node:fs");
-        process.on("SIGTERM", () => process.exit(8));
-        setTimeout(() => process.exit(9), 20000);
-        fs.writeFileSync(process.env.ROOT + "/ready", "");
-    ') > "$root/run.out" 2> "$root/run.err" &
-launcher_pid=$!
-log="$root/run"
-if wait_for_file "$root/ready"; then
-    kill -TERM "$launcher_pid"
-    status=0
-    wait "$launcher_pid" || status=$?
-    if exited "$name" 8; then
-        pass "$name"
-    fi
+# stop_launcher <ready file> <launcher argument>... starts the launcher as a supervisor does, tells it alone to stop once
+# the ready file is there, or once it has a child when that is -, and prints how it ended and whether its child then did.
+# -15 is an end by the signal itself, which a shell can't tell from an exit of 143, and stops a script only for the
+# first. The child has ended once its stdout, a pipe it holds alone by then, ends. Its stdin is held open and never
+# written, so one that reads it waits for as long as it is let live.
+stop_launcher() {
+    (cd "$root" && env -u CI -u COHERE_WAIT -u COHERE_VERDICT_FD HOME="$home" ROOT="$root" python3 -c '
+import os, select, subprocess, sys, time
+
+launcher, ready, arguments = sys.argv[1], sys.argv[2], sys.argv[3:]
+
+
+def started(process):
+    if ready != "-":
+        return os.path.exists(ready)
+    return subprocess.run(["pgrep", "-P", str(process.pid)], stdout=subprocess.DEVNULL).returncode == 0
+
+
+process = subprocess.Popen(["node", launcher, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+until = time.time() + 15
+while not started(process) and time.time() < until:
+    time.sleep(0.02)
+if not started(process):
+    process.kill()
+    sys.exit("the child never started")
+process.terminate()
+code = process.wait()
+until, ended = time.time() + 15, False
+while not ended and time.time() < until:
+    if select.select([process.stdout], [], [], 0.2)[0]:
+        ended = not os.read(process.stdout.fileno(), 4096)
+print(code, "ended" if ended else "running")
+' "$launcher" "$@")
+}
+
+name="a launcher told to stop dies of the signal, and its child sees it gone"
+install stopped
+# The stand-in's own descriptor 3 ends when the launcher does, which is what cohere watches for.
+ended=$(COHERE_BINARY="$node_binary" stop_launcher "$root/ready" -e '
+    const verdict = new (require("node:net").Socket)({ fd: Number(process.env.COHERE_VERDICT_FD) });
+    verdict.on("close", () => process.exit(0));
+    verdict.resume();
+    setTimeout(() => process.exit(9), 40000);
+    require("node:fs").writeFileSync(process.env.ROOT + "/ready", "");
+') || true
+if [ "$ended" = "-15 ended" ]; then
+    pass "$name"
 else
-    fail "$name: the child never started"
-    cat "$log.out" "$log.err"
+    fail "$name: want \"-15 ended\", got \"$ended\""
 fi
 
 # project <case> <text> installs the packages into a small project whose Module.ts holds the text, written as the
@@ -526,6 +564,16 @@ same_as_waited "a finding answered early says what a waited one says" finding 1 
     $'export function stop() {\n    debugger;\n}'
 same_as_waited "a type error answered early says what a waited one says" type-error 1 "TS2322" \
     "export const broken: number = 'text';"
+
+# The real cohere, reading a file from a stdin that never ends, so it ends only by noticing.
+name="cohere stops when its launcher is stopped before the answer"
+project unheard 'export const clean = 1;'
+ended=$(stop_launcher - --fix --stdin-filepath Module.ts) || true
+if [ "$ended" = "-15 ended" ]; then
+    pass "$name"
+else
+    fail "$name: want \"-15 ended\", got \"$ended\""
+fi
 
 # What the early return must not cost. The cache is written after the caller has gone, and the next run starts at once,
 # so by the third run a comment added to a file its importer reads re-checks that file alone and every other file's types

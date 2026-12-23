@@ -39,6 +39,7 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 	}
 	file := invocation.verdictFile
 	invocation.verdictFile = nil
+	invocation.listener.settled.Store(true)
 	_, writeError := file.Write([]byte{byte(exitCode)})
 	// Ignored: a pipe's write is not buffered, so the byte arrived or the write's own error, checked below, says
 	// it did not, and the close can lose nothing.
@@ -56,7 +57,7 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 	// one run alone.
 	signal.Ignore(os.Interrupt, syscall.SIGHUP)
 	if invocation.releaseStandardFiles != nil {
-		invocation.releaseStandardFiles(invocation.notesPath)
+		invocation.releaseStandardFiles(invocation.crashPath)
 	}
 	return true
 }
@@ -67,6 +68,7 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 // Mutates: invocation the verdict descriptor is the run's, closed unanswered here
 func dropVerdict(invocation *cohereInvocation) {
 	if invocation.verdictFile != nil {
+		invocation.listener.settled.Store(true)
 		// Ignored: nothing was written, and the dispatcher reads the descriptor's end as the answer however the
 		// close goes, since this process's exit closes it too.
 		_ = invocation.verdictFile.Close()
