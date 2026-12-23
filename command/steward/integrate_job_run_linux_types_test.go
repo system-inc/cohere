@@ -19,12 +19,12 @@ import (
 // the type-check for Linux to have run go, every call of which opens with -C and writes `linux.started`, and writes
 // `vet.saw-linux` when it came. With `linux.hangs` that go beats a line into `linux.beats` ten times a second and never
 // answers, its first beat written before `linux.started`, so whatever follows vet finds it running. Both give up in the
-// end, so a job that is wrong ends: vet after a minute, and the go after two, writing `linux.waited-out`. Every other
-// call is the fixture's go's.
+// end, so a job that is wrong ends: vet after a minute, and the go after two, writing `linux.waited-out`, past which
+// none hangs. Every other call is the fixture's go's.
 const linuxTypesStandIn = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 if [ "$1" = -C ]; then
-  if [ -e "$replies/linux.hangs" ]; then
+  if [ -e "$replies/linux.hangs" ] && [ ! -e "$replies/linux.waited-out" ]; then
     beats=0
     while [ "$beats" -lt 1200 ]; do
       echo beat >> "$replies/linux.beats"
