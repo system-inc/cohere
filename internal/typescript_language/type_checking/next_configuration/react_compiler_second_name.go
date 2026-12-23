@@ -246,8 +246,8 @@ func importedAgain(
 	if reading.comparing {
 		return nil
 	}
-	reading.comparing = true
-	defer func() { reading.comparing = false }()
+	reading.setComparing(true)
+	defer reading.setComparing(false)
 	var target *ast.Node
 	for _, statement := range file.Statements.Nodes {
 		if statement.Kind != ast.KindImportDeclaration ||
@@ -287,8 +287,9 @@ func importedAgain(
 
 // heldBy follows a value through the names that hold it to the expression that makes it, or nil when one can't be read.
 func heldBy(program rule.Program, reading *reactCompilerReading, value *ast.Node, depth int) *ast.Node {
+	held := value
 	for followed := depth; followed <= maximumDepth; followed++ {
-		written := ast.SkipOuterExpressions(value, ast.OEKAll)
+		written := ast.SkipOuterExpressions(held, ast.OEKAll)
 		if written.Kind != ast.KindIdentifier {
 			return written
 		}
@@ -296,7 +297,7 @@ func heldBy(program rule.Program, reading *reactCompilerReading, value *ast.Node
 		if reason != "" {
 			return nil
 		}
-		value = bound
+		held = bound
 	}
 	return nil
 }

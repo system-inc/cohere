@@ -42,6 +42,11 @@ func (reading *reactCompilerReading) noteUse(function *ast.Node, use *ast.Node) 
 	}
 }
 
+// setComparing says whether the reader is following a second import only to compare it with the first.
+func (reading *reactCompilerReading) setComparing(comparing bool) {
+	reading.comparing = comparing
+}
+
 // note records a fact the answer rests on beyond the files' text.
 func (reading *reactCompilerReading) note(fact string) {
 	reading.facts = append(reading.facts, fact)
