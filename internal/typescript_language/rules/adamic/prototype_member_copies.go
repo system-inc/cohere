@@ -340,7 +340,8 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 		// Whether the package can name the type is no question for the index: the manifests, which the rule's program
 		// fingerprint holds, and the judged file's own types say it.
 		if !copies.questions.reaches(className, keys) &&
-			!copies.answers.packages.namesType(copies.names, flow.declarations.files[holding.file], part) {
+			!copies.answers.packages.namesType(
+				copies.names, flow.declarations.file(copies.program, holding.file), part) {
 			continue
 		}
 		copies.questions.asksFit(holding.file)
