@@ -407,9 +407,10 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "command/cohere/default.pgo",
-		ceilingKilobytes: 260,
+		ceilingKilobytes: 300,
 		reason: "The CPU profile a release's Go is compiled with (release/packaging/profile.go), trained by " +
-			"train_profile.sh from fixed trees and committed so a build from a commit reproduces.",
+			"train_profile.sh from fixed trees and committed so a build from a commit reproduces. It holds the calls " +
+			"Go's compiler reads and nothing else (compact_profile), of Go and TypeScript both.",
 	},
 	{
 		path:             "THIRD_PARTY_NOTICES.md",
