@@ -1,3 +1,5 @@
+//go:build cohere_rules
+
 package driver
 
 import (
