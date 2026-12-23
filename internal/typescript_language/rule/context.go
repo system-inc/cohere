@@ -60,6 +60,10 @@ type Context struct {
 	// walk leaves it nil for a rule that has no checker because it declares none.
 	ReadFiles func(reads *FileReads)
 
+	// KeptParts is what the rule kept of each file, for a rule that declares AnswerKept on a run with a findings cache.
+	// Nil otherwise, and then the rule reads every file itself and keeps nothing.
+	KeptParts KeptParts
+
 	// ComponentFingerprint is a hash of everything the types of a file can depend on: its own shape, that of each file
 	// it reaches, and what is global. A file outside the project has the one hash of everything outside. A rule that
 	// keeps a type's answer past the run keeps this beside it, for the file the type is declared in, and the answer
