@@ -30,9 +30,9 @@ const swapBackLimit = 16
 //
 // A rename doesn't ask what it replaces, so a file compared and then renamed over loses a save that lands between the
 // two: formatting 200 files under a burst of saves lost 513 of 59,400 that way, and 7 of 58,400 this way (#bd8rr0j). So
-// the two files are swapped in one step instead, and what came out is read: if it isn't what the target was thought to hold, it's a save, and is
-// swapped back. Where the file system has no swap, and on Windows, the comparison right before the rename is what there
-// is.
+// the two files are swapped in one step instead, and what came out is read: if it isn't what the target was thought to
+// hold, it's a save, and is swapped back. Where the file system has no swap, and on Windows, the comparison right before
+// the rename is what there is.
 //
 // One save still escapes, and those 7 were all of it: a program that opened the file before the swap and writes into it
 // after what came out was read is writing into a file no name reaches any more. A save through a rename never is.
@@ -101,6 +101,8 @@ func putBack(
 	placed []byte,
 	saved []byte,
 ) error {
+	// What the target holds, and what temporary does, before each swap.
+	inTarget, aside := placed, saved
 	for range swapBackLimit {
 		swapError := swapFiles(temporary, target)
 		if errors.Is(swapError, fs.ErrNotExist) {
@@ -116,12 +118,12 @@ func putBack(
 		if readError != nil {
 			return fmt.Errorf("reading what %s held, now in %s: %w", target, temporary, readError)
 		}
-		if bytes.Equal(cameOut, placed) {
+		if bytes.Equal(cameOut, inTarget) {
 			// Ignored: temporary is ours, and the target holds what was saved.
 			_ = os.Remove(temporary)
 			return nil
 		}
-		placed, saved = saved, cameOut
+		inTarget, aside = aside, cameOut
 	}
 	return fmt.Errorf("%s was saved again each of %d times its last save was put back; one save is kept in %s", target,
 		swapBackLimit, temporary)
