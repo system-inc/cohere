@@ -172,14 +172,17 @@ struct StandardSwiftFormatTests {
     @Test func aSwiftFormatIsOneFindingAmongTheRest() async throws {
         let (run, root, onDisk) = try await Self.run(source: Self.faultySource, leftover: true)
         let leftover = root.appendingPathComponent(".swift-format").path
+        /* The compiler's by its source, since the name it gives this warning differs by toolchain. */
         let findings = run.of("finding").map {
-            "\($0["file"] as? String == leftover ? ".swift-format" : "Control.swift"):\($0["line"] as? Int ?? 0) \($0["rule"] as? String ?? "")/\($0["messageId"] as? String ?? "")"
+            let rule = $0["source"] as? String == "compiler" ? "compiler" : $0["rule"] as? String ?? ""
+            return
+                "\($0["file"] as? String == leftover ? ".swift-format" : "Control.swift"):\($0["line"] as? Int ?? 0) \(rule)/\($0["messageId"] as? String ?? "")"
         }
         #expect(
             findings.sorted()
                 == [
                     ".swift-format:1 cohere-swift/consistency-require-formatting/leftoverConfiguration",
-                    "Control.swift:5 VariableNeverMutated/",
+                    "Control.swift:5 compiler/",
                     "Control.swift:6 cohere-swift/force-unwrapping/forceUnwrap",
                 ].sorted(),
             "the leftover, the compiler's warning and lint's finding, and no format finding: \(findings)",

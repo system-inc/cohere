@@ -371,8 +371,9 @@ final class BuildServerClient {
 
     /*
      Every target the server can build, the package manifest left out. None is a failure, never an empty package: a
-     server whose build description could not be generated still answers, with the manifest alone, and says why only
-     in its log and on standard error. Measured 2026-11-06 with a dependency and no Package.resolved under
+     server whose build description could not be generated says why only in its log and on standard error, and answers
+     with the manifest alone on Swift 6.4, with error -32001 "No build description" on 6.3 (#esapaab). So either failure
+     carries the end of standard error. Measured 2026-11-06 with a dependency and no Package.resolved under
      `--disable-automatic-resolution`: "Error generating build description", and SwiftPM's "a resolved file is
      required when automatic dependency resolution is disabled" on standard error.
 
@@ -395,7 +396,14 @@ final class BuildServerClient {
             catch {
                 /* A server that went silent or exited will not answer better the next time. */
                 switch error.reason {
-                    case .serverError, .unusable:
+                    case .serverError(let code, let message):
+                        guard attempt < attempts else {
+                            throw failure(
+                                .buildTargets,
+                                .serverError(code: code, message: "\(message): \(standardErrorTail())"),
+                            )
+                        }
+                    case .unusable:
                         guard attempt < attempts else { throw error }
                     case .timedOut, .serverExited:
                         throw error

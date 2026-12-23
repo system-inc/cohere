@@ -47,6 +47,13 @@ rules for shell commands and SQL text ask the same question. Expect findings the
 the name from the compiler's index, which holds every target, and when no record names a target's module, each file a
 rule had to ask about is reported as not checked by that rule, with why.
 
+Three answers cohere gave on Xcode 26.6 (Swift 6.3) now match what it gives on Swift 6.4 (#esapaab). A package that can't
+be checked under `--no-fix` because its Package.resolved isn't committed says so and says what to do, where it said only
+"No build description". And a package that `swift build` has already built no longer has the build's generated files
+named as Swift files nothing checked when its `.gitignore` leaves out `.build`: SwiftPM 6.3 doesn't mark that folder as a
+cache, so cohere now also knows it by the record SwiftPM keeps there. And a compiler warning keeps its name, such as
+`#no-usage`, in the run right after a small edit, where it had none.
+
 A Go run no longer crashes on a generic method that returns its own type, which Go 1.27 allows (#3y3vs57). From 0.2.620,
 a package with `func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed]`, or one that
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in

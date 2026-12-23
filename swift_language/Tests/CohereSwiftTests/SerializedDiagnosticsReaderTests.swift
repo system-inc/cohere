@@ -50,17 +50,21 @@ struct SerializedDiagnosticsReaderTests {
         try SerializedDiagnosticsReader(libraryPath: SerializedDiagnosticsReader.toolchainLibraryPath())
     }
 
+    /*
+     Line 3 drops a function's result, which Swift 6.3 and 6.4 both warn of in a group: `no-usage` as 6.3 spells it,
+     `NoUsage` as 6.4 does. A variable never mutated is in a group on 6.4 alone.
+     */
+    static let warningSource = "func measured() -> Int { 3 }\nfunc subject() {\n    measured()\n}\n"
+
     @Test func aWarningCarriesItsGroupAndPosition() throws {
-        let record = try Self.serializedDiagnostics(
-            for: "func subject() -> Int {\n    var neverMutated = 3\n    return neverMutated\n}\n"
-        )
+        let record = try Self.serializedDiagnostics(for: Self.warningSource)
         defer { TemporaryFolder.remove(record.deletingLastPathComponent()) }
         let diagnostics = try Self.reader().read(record).filter { $0.severity != nil }
         #expect(diagnostics.count == 1)
         #expect(diagnostics.first?.severity == .warning)
-        #expect(diagnostics.first?.group == "VariableNeverMutated")
-        #expect(diagnostics.first?.line == 2)
-        #expect(diagnostics.first?.column == 9)
+        #expect(diagnostics.first.map { TypesOracle.pascalCase($0.group) } == "NoUsage")
+        #expect(diagnostics.first?.line == 3)
+        #expect(diagnostics.first?.column == 5)
         #expect(diagnostics.first?.file.hasSuffix("Subject.swift") == true)
     }
 

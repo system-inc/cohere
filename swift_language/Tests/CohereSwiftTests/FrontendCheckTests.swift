@@ -158,7 +158,7 @@ struct FrontendCheckTests {
         defer { TemporaryFolder.remove(root) }
         let scratch = CheckFixture.scratch()
         defer { TemporaryFolder.remove(scratch) }
-        let checked = try CheckFixture.check(root, scratch: scratch)
+        _ = try CheckFixture.check(root, scratch: scratch)
         let buildScratch = CheckFixture.scratch()
         defer { TemporaryFolder.remove(buildScratch) }
         let build = try CheckFixture.build(root, scratch: buildScratch)
@@ -167,7 +167,7 @@ struct FrontendCheckTests {
         let welcome = root.appendingPathComponent("Sources/Feature/Welcome.swift")
         let checkedOccurrences = try CheckFixture.occurrences(
             of: welcome,
-            storePath: checked.description.indexStorePath,
+            storePath: IndexStore.storePath(layout: .check(scratchPath: scratch)),
         )
         let builtOccurrences = try CheckFixture.occurrences(
             of: welcome,
