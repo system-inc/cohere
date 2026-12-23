@@ -3,8 +3,10 @@ package driver
 import (
 	"fmt"
 	"runtime"
+	"time"
 	"weak"
 
+	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -40,12 +42,32 @@ func letGoOf(invocation *cohereInvocation, graph *program.Graph, name string) {
 		<-collected
 	}
 	held := "gone"
-	if released.Value() != nil {
+	if again := collectUntilGone(released); again == collectionLimit {
 		held = "still held"
+	} else if again > 0 {
+		collector += " and " + counted(again, "more collection", "more collections")
 	}
 	fmt.Fprintf(invocation.streams.errors, "let go: the %s program is %s, collected by %s, under %s\n", name, held,
 		collector, testLetGoVariable)
 	showWarning(invocation)
+}
+
+// collectionLimit is how many more collections collectUntilGone makes.
+const collectionLimit = 20
+
+// collectUntilGone collects until released is gone, up to collectionLimit times, and returns how many times it did. A
+// goroutine that checked a file for the program can have told its caller it is done and not have ended yet, and the
+// collector takes what is left on its stack for a use. That passes as soon as it runs again, and a program something
+// keeps is there however often the collector looks.
+func collectUntilGone(released weak.Pointer[compiler.Program]) int {
+	for again := range collectionLimit {
+		if released.Value() == nil {
+			return again
+		}
+		time.Sleep(time.Millisecond)
+		runtime.GC()
+	}
+	return collectionLimit
 }
 
 // collectWhatWasLetGo starts a collection where the run's own memory policy left the collector off, and returns at
