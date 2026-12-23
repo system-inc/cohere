@@ -69,8 +69,9 @@ func worktreeInUse(path string) (string, error) {
 // time given, empty when none was, and an error when one can't be read. Folders count, since a file moved in keeps its
 // old time and one taken out leaves none, and both write the folder. A copy of a submodule and its git directory are
 // read too. Left out are a submodule that is a link, whose files are every worktree's, the cache at the top of each
-// checkout, which any run of cohere writes, and in a git directory its own folder's time and every marker of steward's
-// but stewardActiveMarker, since steward writes those while it only looks.
+// checkout, which any run of cohere writes, what Finder writes as someone looks at a folder (firstTouched), and in a
+// git directory its own folder's time and every marker of steward's but stewardActiveMarker, since steward writes those
+// while it only looks.
 //
 // It refuses a repository standing inside the worktree, any `.git` it meets that isn't the worktree's or a submodule's
 // (strayRepository): git may list such a folder as files of the worktree's own, and never lists what makes it a
@@ -141,8 +142,10 @@ func inUnarchivedCache(file string) bool {
 }
 
 // firstTouched is the first file or folder beneath root, root itself among them, written since the time given, passing
-// by those in passed and, for a folder of them other than root, everything in it. met, when it isn't nil, is handed
-// each before its time is read, and stops the walk with an error.
+// by those in passed and, for a folder of them other than root, everything in it, and by what Finder wrote: its
+// folderNotes, and a folder last written by their birth (finderLastWrote). A file taken out before Finder looked leaves
+// no other trace, and isn't seen. met, when it isn't nil, is handed each before its time is read, and stops the walk
+// with an error.
 func firstTouched(root string, since time.Time, passed map[string]bool, met func(path string) error) (string, error) {
 	touched := ""
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
@@ -164,11 +167,12 @@ func firstTouched(root string, since time.Time, passed map[string]bool, met func
 		if informationError != nil {
 			return informationError
 		}
-		if !information.ModTime().Before(since) {
-			touched = path
-			return fs.SkipAll
+		if information.ModTime().Before(since) || information.Mode().IsRegular() && entry.Name() == folderNotes ||
+			entry.IsDir() && finderLastWrote(path, information.ModTime()) {
+			return nil
 		}
-		return nil
+		touched = path
+		return fs.SkipAll
 	})
 	return touched, walkError
 }
