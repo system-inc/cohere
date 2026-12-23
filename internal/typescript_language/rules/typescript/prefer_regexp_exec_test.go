@@ -390,6 +390,11 @@ func TestPreferRegexpExecFoldsAWrittenOnceBindingRegardlessOfKeyword(test *testi
 		{"let, reassigned before use", "declare const a: string;\nlet r = /x/;\nr = /y/g;\na.match(r);", false},
 		{"let, reassigned after use", "declare const a: string;\nlet r = /x/;\na.match(r);\nr = /y/g;", false},
 		{
+			"let, reassigned through a cast",
+			"declare const a: string;\nlet r = /x/;\n(r as unknown) = /y/g;\na.match(r);",
+			false,
+		},
+		{
 			"let, reassigned inside a function",
 			"declare const a: string;\nlet r = /x/;\nfunction f() {\n  r = /y/g;\n}\na.match(r);",
 			false,

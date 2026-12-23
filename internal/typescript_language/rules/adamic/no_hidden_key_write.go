@@ -452,11 +452,11 @@ func (writes noHiddenKeyWrite) exactResultKeyWrite(node *ast.Node, target *ast.N
 }
 
 // resultAssignment reports an access written as a plain or compound assignment's target, `++`, `--` or a
-// destructuring target, that names an instance method or getter declaring its result exact on a receiver whose type
-// holds it, or a key the rule can't name onto one (exactResultKeyWrite). The library's writes are the call
-// listener's.
+// destructuring target, through a cast or not, that names an instance method or getter declaring its result exact on
+// a receiver whose type holds it, or a key the rule can't name onto one (exactResultKeyWrite). The library's writes
+// are the call listener's.
 func (writes noHiddenKeyWrite) resultAssignment(access *ast.Node) {
-	if !ast.IsWriteAccess(access) {
+	if !type_checking.IsWriteTarget(access) {
 		return
 	}
 	receiver := access.Expression()

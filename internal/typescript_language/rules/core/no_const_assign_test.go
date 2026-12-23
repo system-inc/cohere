@@ -253,15 +253,22 @@ func TestNoConstAssignPointsAtTheWrite(test *testing.T) {
 		{"a shorthand destructuring target", "const x = 0; ({x} = {x: 1});", []string{"x"}},
 		{"a destructuring target with a default", "const x = 0; ({a: x = 1} = {});",
 			[]string{"x"}},
-		// The rest shapes, which are the ones `ast.IsWriteAccess` declines on its own and which
-		// `reference.WritesToBinding` reaches through a spread wrapper. A port reporting the spread element
-		// rather than the identifier inside it would still produce one finding with the right id.
+		// The rest shapes. A port reporting the spread element rather than the identifier inside it would
+		// still produce one finding with the right id.
 		{"a nested rest element as a destructuring target",
 			"const d = 123; [a, b, ...[c, ...d]] = [1, 2, 3, 4, 5]", []string{"d"}},
 		{"an object rest as a destructuring target",
 			"const b = 0; ({a, ...b} = {a: 1, c: 2, d: 3})", []string{"b"}},
 		{"a using binding reassigned", "using x = foo(); x = 1;", []string{"x"}},
 		{"an await using binding reassigned", "await using x = foo(); x = 1;", []string{"x"}},
+		// Through a wrapper TypeScript erases, each of which throws when it runs. typescript-eslint unwraps one `as`,
+		// `<T>` or `!` and misses `satisfies` and a cast inside a cast, so the last two are departures.
+		{"a write through a cast", "const x: unknown = 0; (x as unknown) = 1;", []string{"x"}},
+		{"a write through a non-null assertion", "const x: unknown = 0; x! = 1;", []string{"x"}},
+		{"an increment through a cast", "const x: unknown = 0; (x as number)++;", []string{"x"}},
+		{"a write through satisfies", "const x: unknown = 0; (x satisfies unknown) = 1;", []string{"x"}},
+		{"a write through a cast inside a cast", "const x: unknown = 0; ((x as unknown) as number) = 1;",
+			[]string{"x"}},
 		// Two findings in one file, so the ordering of the reported spans is asserted too.
 		{"two reassignments of the same binding", "const x = 0; x = 1; x = 2;",
 			[]string{"x", "x"}},

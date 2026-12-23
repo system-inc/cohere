@@ -632,13 +632,12 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 			if resolved != symbol {
 				return false
 			}
-			parent := node.Parent
-			if parent == nil || parent.Kind != ast.KindBinaryExpression || parent.AsBinaryExpression().Left != node ||
-				parent.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken {
+			assigned := type_checking.AssignedValue(node)
+			if assigned == nil {
 				valid = false
 				return true
 			}
-			accept(parent.AsBinaryExpression().Right)
+			accept(assigned)
 		}
 		node.ForEachChild(visit)
 		return false

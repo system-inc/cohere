@@ -774,6 +774,11 @@ func TestCorrectnessNoCallerDataMutationArrayBoundaries(test *testing.T) {
 			nil,
 		},
 		{
+			"reassigned parameter through a cast",
+			"(entries as unknown) = entries.map(entry => ({ ...entry })); entries.slice()[0]!.status = 'done';",
+			nil,
+		},
+		{
 			"nested collection",
 			"const queue = entries.slice(); queue[0]!.child!.status = 'done';",
 			[]string{"queue[0]!.child!.status"},
@@ -941,6 +946,11 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 			[]string{"batch.finished"},
 		},
 		{
+			"initialized pop while, popped through a cast",
+			"const queue = state.batches.slice(); let batch = queue.pop(); while(batch !== undefined) { batch.finished = true; (batch as unknown) = queue.pop(); }",
+			[]string{"batch.finished"},
+		},
+		{
 			"splice indexed",
 			"const queue = state.batches.slice(); queue.splice(0, 1)[0]!.itemsShelved = 1;",
 			[]string{"queue.splice(0, 1)[0]!.itemsShelved"},
@@ -978,6 +988,11 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 		{
 			"reassigned fresh element",
 			"const queue = state.batches.slice(); let batch = queue.shift(); batch = { itemsShelved: 0, finished: false }; batch.finished = true;",
+			nil,
+		},
+		{
+			"reassigned fresh element through a cast",
+			"const queue = state.batches.slice(); let batch = queue.shift(); (batch as unknown) = { itemsShelved: 0, finished: false }; batch!.finished = true;",
 			nil,
 		},
 		{

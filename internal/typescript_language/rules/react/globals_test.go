@@ -95,6 +95,21 @@ func TestGlobalsStaysSilent(test *testing.T) {
 	}
 }
 
+// TestGlobalsStaysSilentOnAnAngleBracketCast: `(<T>g) = 1` is silent as the other wrapped targets are, measured on
+// 7.1.1 with a control. It parses only in a `.ts` file, where a hook call makes the function one React compiles; the
+// plain write beside it reports, so the function is judged.
+func TestGlobalsStaysSilentOnAnAngleBracketCast(test *testing.T) {
+	test.Parallel()
+
+	source := "import { useState } from 'react';\nlet g: unknown = 0;\nlet h = 0;\n" +
+		"export function useThing() {\n  useState(0);\n  h = 1;\n  (<unknown>g) = 1;\n}\n"
+	result := rule_testing.RunTyped(test, Globals, "Subject.ts", source)
+	rule_testing.ExpectFindings(test, result, "globalReassignment")
+	if at := result.Diagnostics[0].Range.Pos(); at != strings.Index(source, "h = 1") {
+		test.Errorf("reported offset %d, want the plain write of h", at)
+	}
+}
+
 func globalsFiresCases() []globalsCase {
 	return []globalsCase{
 		{
@@ -476,6 +491,28 @@ func globalsSilentCases() []globalsCase {
 		{
 			name:   "forOfHeadWithoutDeclaration",
 			source: "function Component(props) {\n  for (item of props.items) {}\n  return <div />;\n}\n",
+		},
+		// upstream takes the whole function silent on a target inside any wrapper TypeScript erases, control included,
+		// as it does on the head above; measured on 7.1.1 with a control
+		{
+			name:   "writeThroughACast",
+			source: "let g: unknown = 0;\nfunction Component() {\n  (g as unknown) = 1;\n  return <div />;\n}\n",
+		},
+		{
+			name:   "compoundWriteThroughACast",
+			source: "let g: unknown = 0;\nfunction Component() {\n  (g as number) += 1;\n  return <div />;\n}\n",
+		},
+		{
+			name:   "writeThroughANonNullAssertion",
+			source: "let g: unknown = 0;\nfunction Component() {\n  g! = 1;\n  return <div />;\n}\n",
+		},
+		{
+			name:   "writeThroughSatisfies",
+			source: "let g: unknown = 0;\nfunction Component() {\n  (g satisfies unknown) = 1;\n  return <div />;\n}\n",
+		},
+		{
+			name:   "destructuringWriteThroughACast",
+			source: "let g: unknown = 0;\nfunction Component() {\n  [(g as unknown)] = [1];\n  return <div />;\n}\n",
 		},
 		// a declaration is not an assignment
 		{

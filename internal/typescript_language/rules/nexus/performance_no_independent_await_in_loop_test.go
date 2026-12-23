@@ -381,6 +381,10 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 			"    let cursor = '';",
 			"    for (const item of items) { cursor = String(await fetchItem(item + cursor)); }",
 		}},
+		{"an outer variable reassigned from the await through a cast", []string{
+			"    let latest: unknown = 0;",
+			"    for (const item of items) { (latest as unknown) = await fetchItem(item); }",
+		}},
 		{"an outer counter incremented", []string{
 			"    let count = 0;",
 			"    for (const item of items) { await fetchItem(item); count++; }",

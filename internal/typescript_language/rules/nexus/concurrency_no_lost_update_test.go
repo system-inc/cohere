@@ -191,6 +191,9 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		{"a local a nested function writes", concurrencyNoLostUpdateSource(
 			"export async function f() { let total = 0; register(() => { total = 5; }); total = total + await next(); }",
 		), 1},
+		{"a local a nested function writes through a cast", concurrencyNoLostUpdateSource(
+			"export async function f() { let total = 0; register(() => { (total as unknown) = 5; }); total = total + await next(); }",
+		), 1},
 		{"the read precedes a fork that suspends", concurrencyNoLostUpdateSource(
 			"export async function f() { state.count = state.count + (flag ? await next() : 1); }"), 1},
 		{"a method called on the stale value", concurrencyNoLostUpdateSource(
@@ -460,6 +463,9 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		), 0},
 		{"a key the function reassigns names no one entry", concurrencyNoLostUpdateSource(
 			"export async function f(accountKey: string) { const account = getAccount(accountKey); await save(); accountKey = 'other'; updateAccount(accountKey, { ...account }); }",
+		), 0},
+		{"a key the function reassigns through a cast", concurrencyNoLostUpdateSource(
+			"export async function f(accountKey: string) { const account = getAccount(accountKey); await save(); (accountKey as unknown) = 'other'; updateAccount(accountKey, { ...account }); }",
 		), 0},
 		{"a member read as the key is not judged", concurrencyNoLostUpdateSource(
 			"export async function f(options: { key: string }) { const account = getAccount(options.key); await save(); updateAccount(options.key, { ...account }); }",

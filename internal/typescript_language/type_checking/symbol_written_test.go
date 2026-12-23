@@ -71,6 +71,56 @@ func TestSymbolWrittenUnderSeesAWriteThroughEveryWrapper(test *testing.T) {
 	}
 }
 
+// TestAssignedValueIsAPlainAssignmentsAlone: a plain `=` gives its target its right side, through any wrapper and as a
+// value of its own. No other write says what the name holds after it: a compound one, an update, a loop, a pattern,
+// or a default in one, which the list may override.
+func TestAssignedValueIsAPlainAssignmentsAlone(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		statement string
+		assigned  string
+	}{
+		"plain":                     {"value = given;", "given"},
+		"parentheses":               {"(value) = given;", "given"},
+		"through a cast":            {"(value as unknown) = given;", "given"},
+		"through nested wrappers":   {"((value as unknown)! satisfies unknown) = given;", "given"},
+		"inside an argument's list": {"use([value = given]);", "given"},
+		"a compound assignment":     {"value += given;", ""},
+		"a logical assignment":      {"value ??= given;", ""},
+		"an update":                 {"value++;", ""},
+		"a loop":                    {"for(value of given) {}", ""},
+		"an array pattern":          {"[value] = given;", ""},
+		"an object pattern":         {"({ value } = given);", ""},
+		"an element's default":      {"[value = given] = [];", ""},
+		"a property's default":      {"({ at: value = given } = {});", ""},
+		"a read":                    {"other = value;", ""},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			var answers []string
+			probe := rule.Rule[rule.NoOptions]{
+				Name: "probe/assigned-value",
+				Run: func(rule.Context, rule.Given[rule.NoOptions]) rule.Listeners {
+					return rule.Listeners{ast.KindIdentifier: func(node *ast.Node) {
+						if node.Text() != "value" {
+							return
+						}
+						answer := ""
+						if assigned := AssignedValue(node); assigned != nil {
+							answer = assigned.Text()
+						}
+						answers = append(answers, answer)
+					}}
+				},
+			}
+			rule_testing.Run(test, probe, "subject.ts", row.statement)
+			if len(answers) != 1 || answers[0] != row.assigned {
+				test.Errorf("%s: answered %q, want %q once", row.statement, answers, row.assigned)
+			}
+		})
+	}
+}
+
 // TestSymbolWrittenUnderFailsClosedOnANilSymbol: a binding the checker couldn't name reads as written, so a caller
 // asking whether it may trust the binding is told no. The answer comes before the checker or the node is read.
 func TestSymbolWrittenUnderFailsClosedOnANilSymbol(test *testing.T) {

@@ -329,7 +329,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				if node.Parent != nil && node.Parent.Kind == ast.KindShorthandPropertyAssignment {
 					symbol = ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(node.Parent)
 				}
-				if guard.libraryConstructor(symbol) && !guard.acceptedWrite(symbol, instanceofAssignedValue(node)) {
+				if guard.libraryConstructor(symbol) && !guard.acceptedWrite(symbol, type_checking.AssignedValue(node)) {
 					report(node, "globalAssigned", globalAssignedText)
 				}
 			},
@@ -339,12 +339,13 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 				// On the global object the key is the name as written, whatever type a cast gives the object.
 				if guard.globalObject(node.Expression(), map[*ast.Symbol]bool{}) {
-					reportGlobalKey(node, nil, node.Name().Text(), true, instanceofAssignedValue(node))
+					reportGlobalKey(node, nil, node.Name().Text(), true, type_checking.AssignedValue(node))
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(node.Name())
 				reportPredicate(node, builtin)
-				if guard.libraryConstructor(builtin) && !guard.acceptedWrite(builtin, instanceofAssignedValue(node)) {
+				if guard.libraryConstructor(builtin) &&
+					!guard.acceptedWrite(builtin, type_checking.AssignedValue(node)) {
 					report(node, "globalAssigned", globalAssignedText)
 				}
 			},
@@ -356,12 +357,13 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				reportHasInstance(argument)
 				if guard.globalObject(node.Expression(), map[*ast.Symbol]bool{}) {
 					name, readable := instanceofLiteralKey(argument)
-					reportGlobalKey(node, argument, name, readable, instanceofAssignedValue(node))
+					reportGlobalKey(node, argument, name, readable, type_checking.AssignedValue(node))
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(argument)
 				reportPredicate(node, builtin)
-				if guard.libraryConstructor(builtin) && !guard.acceptedWrite(builtin, instanceofAssignedValue(node)) {
+				if guard.libraryConstructor(builtin) &&
+					!guard.acceptedWrite(builtin, type_checking.AssignedValue(node)) {
 					report(node, "globalAssigned", globalAssignedText)
 				}
 			},
@@ -794,21 +796,6 @@ func instanceofMemberObject(node *ast.Node) *ast.Node {
 // never computed: only those set the prototype as `__proto__` does.
 func instanceofNamedKey(key *ast.Node, name string) bool {
 	return key != nil && (key.Kind == ast.KindIdentifier || key.Kind == ast.KindStringLiteral) && key.Text() == name
-}
-
-// instanceofAssignedValue is the value a plain `=` gives target, a name or a member written to, through a cast or not,
-// and nil for every other write: a destructuring, a compound or logical assignment, `++`, or a `for...in` head.
-func instanceofAssignedValue(target *ast.Node) *ast.Node {
-	assignment := type_checking.WriteOf(target)
-	if assignment == nil || assignment.Kind != ast.KindBinaryExpression {
-		return nil
-	}
-	binary := assignment.AsBinaryExpression()
-	if binary.OperatorToken.Kind != ast.KindEqualsToken ||
-		ast.SkipOuterExpressions(binary.Left, ast.OEKParentheses|ast.OEKAssertions) != target {
-		return nil
-	}
-	return binary.Right
 }
 
 // instanceofDescriptorValue is the value a property descriptor gives, when the descriptor is an object literal of a
