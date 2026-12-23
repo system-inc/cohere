@@ -140,6 +140,8 @@ interface Loop { readonly self: Loop }`
 		"more steps first": {
 			{"left", 3, true}, {"left", 1, false}, {"right", 3, true}, {"right", 0, false}, {"left", 2, true},
 		},
+		// Nothing in far leads back to it, so no question under the first has answered it for fewer steps.
+		"more steps first, of a type nothing leads back to": {{"far", 3, true}, {"far", 1, false}, {"far", 2, true}},
 		"a type that holds only itself": {
 			{"loop", 3, false}, {"loop", maximumDepth, false}, {"loop", 1, false},
 		},
@@ -149,7 +151,10 @@ interface Loop { readonly self: Loop }`
 			withTypes(
 				test,
 				declarations,
-				map[string]string{"left": "Left<T['value']>", "right": "Right<T['value']>", "loop": "Loop"},
+				map[string]string{
+					"left": "Left<T['value']>", "right": "Right<T['value']>", "loop": "Loop",
+					"far": "{ readonly near: { readonly held: T['value'] } }",
+				},
 				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
 					walker := NewWalker(typeChecker)
 					for index, asked := range questions {
