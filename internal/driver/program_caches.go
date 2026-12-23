@@ -20,8 +20,10 @@ type programCaches struct {
 	table *program.CacheTable
 
 	// findings is the findings cache this program consults and records, the run cache's second layer. Nil when
-	// the graph never reached a walk, and for a run the run cache does not record.
+	// the graph never reached a walk, and for a run the run cache does not record, unless it only fixes.
 	findings *program.FindingsReuse
+	// findingsReadOnly is a run that only fixes, which replays findings and records none (attachSavedFindings).
+	findingsReadOnly bool
 	// findingsKeyParts is the findings key's parts, recorded with the section. See runCacheSession.keyParts.
 	findingsKeyParts program.RunCacheKeyParts
 	// findingsMissed is why this program's files' findings were not replayed, when the findings section as a whole
@@ -62,7 +64,7 @@ func (caches *programCaches) readParts(invocation *cohereInvocation) *program.Ke
 // records only when it computed any.
 func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSection) {
 	var findings *program.LintCache
-	if caches.findings != nil {
+	if caches.recordsFindings() {
 		findings = caches.findings.Recorded()
 		findings.KeyParts = caches.findingsKeyParts
 	}
@@ -73,6 +75,12 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	return findings, types
 }
 
+// recordsFindings is whether this program's findings, and the parts rules kept beside them, are written for the next
+// run.
+func (caches *programCaches) recordsFindings() bool {
+	return caches.findings != nil && !caches.findingsReadOnly
+}
+
 // write puts the types section, and the shapes when any was computed, into their files, and writes nothing when
 // neither moved. For a run the run cache does not record, which carries no recording; those runs pay the table
 // only for what changed (#hfv0ae3). And for every runtime's slot, in every run, since the run cache records the
@@ -80,15 +88,17 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 func (caches *programCaches) write(invocation *cohereInvocation) {
 	// A runtime's slot on a recorded run holds its findings, which move with every walk, as the session's always
 	// written findings do.
-	if (caches.types == nil || caches.types.Unchanged()) && caches.computedShapes == 0 && caches.findings == nil {
+	if (caches.types == nil || caches.types.Unchanged()) && caches.computedShapes == 0 && !caches.recordsFindings() {
 		return
 	}
 	table := program.NewCacheTable()
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
 	sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
-	table.Parts = caches.findings.RecordedParts()
-	sections.Parts = table.Parts != nil
+	if caches.recordsFindings() {
+		table.Parts = caches.findings.RecordedParts()
+		sections.Parts = table.Parts != nil
+	}
 	if caches.computedShapes > 0 {
 		table.Shapes = caches.shapes
 		sections.Shapes = true
