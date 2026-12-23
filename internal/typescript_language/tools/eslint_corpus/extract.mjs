@@ -943,6 +943,10 @@ const ruleNames = execFileSync(argumentValues.cohere, ['--rules'], { encoding: '
             : name.startsWith(familyDefinition.prefix) && !name.slice(familyDefinition.prefix.length).includes('/'),
     )
     .map((name) => name.slice(familyDefinition.prefix.length));
+if(ruleNames.length === 0) {
+    // `cohere --rules` answers for the project it is run from, so one of another language has none of these
+    throw new Error(`cohere --rules names no rule of ${family} from ${process.cwd()}: run this from another directory`);
+}
 
 // The authority's verdict on one row, as each finding's message id and source range, the row's source
 // after one pass of its fixes, and each finding's suggestions
@@ -1009,6 +1013,7 @@ const summary = {
     skipped: 0,
     skippedFor: {},
     withoutTests: [],
+    mostlySilent: [],
     unreadable: [],
 };
 for(const ruleName of ruleNames) {
@@ -1029,6 +1034,7 @@ for(const ruleName of ruleNames) {
     }
     // One row per line, so a re-extract reads as a diff of the rows that changed
     const vendoredRows = [];
+    const invalidRows = [];
     const fixable = Boolean(familyDefinition.meta(ruleName)?.fixable);
     for(const { row, base, runRule } of familyDefinition.rows(ruleName, runs)) {
         if(row.code.length > largestVendoredRow) {
@@ -1070,9 +1076,19 @@ for(const ruleName of ruleNames) {
             if(verdict.findings.some((finding) => finding.suggestions.length > 0)) {
                 vendored.suggestions = verdict.findings.map((finding) => finding.suggestions);
             }
+            // A test's `errors` is its list of findings, or how many there are
+            if(row.errors?.length > 0 || row.errors > 0) invalidRows.push(vendored);
             summary.replayed += 1;
         }
         vendoredRows.push(vendored);
+    }
+    // A row ESLint's own test calls invalid and ESLint says nothing on leans on something the replay leaves
+    // out, a package's types for one. When most of a rule's do, the recording lacks what the rule looks for,
+    // and a port that never reported would agree with it, so the rule is not written.
+    const silent = invalidRows.filter((row) => row.eslint.length === 0).length;
+    if(silent > invalidRows.length / 2) {
+        summary.mostlySilent.push(`${ruleName}: silent on ${silent} of its ${invalidRows.length} invalid rows`);
+        continue;
     }
     const modeKeys = matrixRules[family]?.[ruleName];
     writeFileSync(
@@ -1085,4 +1101,4 @@ for(const ruleName of ruleNames) {
     summary.rows += vendoredRows.length;
 }
 console.log(JSON.stringify(summary, null, 1));
-if(summary.unreadable.length > 0) process.exitCode = 1;
+if(summary.unreadable.length > 0 || summary.mostlySilent.length > 0) process.exitCode = 1;
