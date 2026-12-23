@@ -338,9 +338,6 @@ func (pipeline *pipeline) lintPackages(
 	started := time.Now()
 	enabled, turnedOff := pipeline.enabledRules()
 	session := pipeline.session
-	if pipeline.renamed {
-		session = nil
-	}
 	options.SingleThreaded = pipeline.request.switches["single-threaded"]
 	options.Cache = session
 	// A generated file our own generator writes is judged, and one another party's tool writes withheld (#fbvjw2m).

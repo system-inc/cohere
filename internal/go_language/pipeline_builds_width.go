@@ -236,7 +236,7 @@ func heaviestFirst(host project.Build, extras []project.Build) []int {
 // each build's dependence still keeps the host's entries, and its builds run at the width a plain run's would, measured
 // by its first build rather than at the share gate (takesShareGate).
 func (pipeline *pipeline) wouldRestoreFromHost(host *check.HostRun) bool {
-	return host.EntriesKept() > 0 && !pipeline.keepsHostRestoreOff && !pipeline.renamed
+	return host.EntriesKept() > 0 && !pipeline.keepsHostRestoreOff
 }
 
 // buildPeakOverLoadEndWithStore and buildPeakOverLoadEndWithoutStore are how many times what a build holds as its load

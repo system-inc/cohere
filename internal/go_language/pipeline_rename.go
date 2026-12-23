@@ -166,14 +166,11 @@ func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load
 		pipeline.fix.elapsed += time.Since(started) - first.elapsed
 		return loaded, &first, loadError
 	}
-	pipeline.renamed = true
 	// The first load and its lint pass served only the rename, and the load of what it wrote is the types phase's. The
 	// last round's proof is unread from here, so it goes as the written tree loads.
 	pipeline.fix.elapsed += loaded.Elapsed + time.Since(started)
-	// A load of the host's, counted for the round of the lint pass over it under `--timeline`, though it stamps
-	// nothing.
-	pipeline.hostLoads.Add(1)
-	reloaded, reloadError := pipeline.loadPackages(loadRequest{environment: pipeline.described.workspace.Environment()})
+	pipeline.openSession()
+	reloaded, reloadError := pipeline.loadWorkspace(true)
 	return reloaded, nil, reloadError
 }
 

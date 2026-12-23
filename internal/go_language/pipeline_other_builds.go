@@ -585,49 +585,46 @@ func (pipeline *pipeline) extraBuildRun(
 	var session *check.CacheSession
 	enabled, _ := pipeline.enabledRules()
 	var inheritance *check.HostInheritance
-	// As the host's lint does, a run that renamed reads no findings cache, whose keys are of the bytes it replaced.
-	if !pipeline.renamed {
-		var hostFiles cache.FileDigests
-		if pipeline.session != nil {
-			hostFiles = pipeline.session.Files()
+	var hostFiles cache.FileDigests
+	if pipeline.session != nil {
+		hostFiles = pipeline.session.Files()
+	}
+	// The build reads and writes the run's system cache in every run, one judging each build's dependence too
+	// (#wzre5eg): its standard library is then loaded as a plain run's build loads it, restored where the system
+	// cache holds it under the build's own key and checked from source and written there where it does not, so the
+	// body reach's load mode rule compares the two loads a plain run has (bodyReacher.loadModeReaches). The facts
+	// census compares no fact of a package the build restored, and counts each (compareFacts).
+	session = pipeline.cacheSession(environment, goEnvironment, hostFiles, notes)
+	// Each extra build reads one pack of each store rather than open every record it hits (#b2t9xmf); the host's
+	// session keeps none.
+	if session != nil {
+		session.KeepBuildPacks(pipeline.described.workspace.Root)
+	}
+	if session != nil && !pipeline.keepsHostRestoreOff && !pipeline.censusKeepsHostRestoreOff {
+		session.RestoreFromHost(host)
+		if pipeline.keepsWalkOff {
+			session.VisitEvery()
 		}
-		// The build reads and writes the run's system cache in every run, one judging each build's dependence too
-		// (#wzre5eg): its standard library is then loaded as a plain run's build loads it, restored where the system
-		// cache holds it under the build's own key and checked from source and written there where it does not, so the
-		// body reach's load mode rule compares the two loads a plain run has (bodyReacher.loadModeReaches). The facts
-		// census compares no fact of a package the build restored, and counts each (compareFacts).
-		session = pipeline.cacheSession(environment, goEnvironment, hostFiles, notes)
-		// Each extra build reads one pack of each store rather than open every record it hits (#b2t9xmf); the host's
-		// session keeps none.
-		if session != nil {
-			session.KeepBuildPacks(pipeline.described.workspace.Root)
+		if pipeline.declinedAtLoad != nil {
+			session.TellDeclinesAtLoad(func(identifier string, why string) {
+				pipeline.declinedAtLoad(extra, identifier, why)
+			})
 		}
-		if session != nil && !pipeline.keepsHostRestoreOff && !pipeline.censusKeepsHostRestoreOff {
-			session.RestoreFromHost(host)
-			if pipeline.keepsWalkOff {
-				session.VisitEvery()
-			}
-			if pipeline.declinedAtLoad != nil {
-				session.TellDeclinesAtLoad(func(identifier string, why string) {
-					pipeline.declinedAtLoad(extra, identifier, why)
-				})
-			}
-			if pipeline.judgedSkipped != nil {
-				session.JudgeSkipped(func(identifier string) {
-					if pipeline.skippedAtLoad != nil {
-						pipeline.skippedAtLoad(extra, identifier)
-					}
-				}, func(identifier string, judgment check.SkippedJudgment, why string) {
-					pipeline.judgedSkipped(extra, identifier, judgment, why)
-				})
-				if pipeline.forcedThrough != "" {
-					session.ForceThrough(pipeline.forcedThrough)
+		if pipeline.judgedSkipped != nil {
+			session.JudgeSkipped(func(identifier string) {
+				if pipeline.skippedAtLoad != nil {
+					pipeline.skippedAtLoad(extra, identifier)
 				}
+			}, func(identifier string, judgment check.SkippedJudgment, why string) {
+				pipeline.judgedSkipped(extra, identifier, judgment, why)
+			})
+			if pipeline.forcedThrough != "" {
+				session.ForceThrough(pipeline.forcedThrough)
 			}
-			// Only a build restoring from the host's run inherits from it: the same run read the same bytes for both.
-			if !pipeline.keepsInheritanceOff {
-				inheritance = host.Inheritance(enabled)
-			}
+		}
+		// Only a build restoring from the host's run inherits from it: the same run read the same bytes for both.
+		if !pipeline.keepsInheritanceOff {
+			inheritance = host.Inheritance(enabled)
 		}
 	}
 	// As the host's load does (loadWorkspace), a package with no file in scope is loaded and never analyzed. A root no

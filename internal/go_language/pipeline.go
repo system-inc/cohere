@@ -528,28 +528,7 @@ func (pipeline *pipeline) run() int {
 		return pipeline.finish(nil)
 	}
 	if needsTypes || wraps {
-		pipeline.session = pipeline.cacheSession(pipeline.described.workspace.Environment(),
-			pipeline.described.goEnvironment, cache.FileDigests{}, pipeline.standardError)
-		// The host's build keeps its packages' entries for the extra builds to restore from (#b2t9xmf).
-		if pipeline.session != nil && pipeline.keepsForBuilds() {
-			pipeline.session.KeepForBuilds()
-			// Under `--build-dependence` the host's graph is read from the records the store keeps of the packages it
-			// restores, and the records of those it checks are written beside their entries (#6a3kjvz).
-			if pipeline.request.judgesDependence() && pipeline.request.requests(contract.PhaseLint) {
-				pipeline.session.KeepDependenceRecords(decodeWholeRecord)
-			}
-			// A plain run asked for the must-check census reads its declarations-only graph's records of the packages
-			// it restores instead, and writes those it builds once its walks end (#anfjtr3).
-			if pipeline.mustCheckCensus != "" && !pipeline.request.judgesDependence() &&
-				pipeline.request.requests(contract.PhaseLint) {
-				pipeline.session.KeepDeclarationsRecords(decodeDeclarationsRecord)
-			}
-		}
-		// Asked at the host's first restore whatever the builds, so the reason's own judgment of them is the one that
-		// decides whether the host reads its store cold (#s8e6z0n).
-		if pipeline.session != nil {
-			pipeline.session.ReadColdWhen(pipeline.hostReadColdReason)
-		}
+		pipeline.openSession()
 	}
 	// Every go command the run's builds need starts now, before the first load grows the heap (#sktb2y8), and is joined
 	// on every way out, a return or a panic, so none outlives the run.
@@ -596,6 +575,34 @@ func (pipeline *pipeline) run() int {
 	// load is let go before a reload loads again.
 	loaded = pipeline.runLint(loaded, loadError, linted)
 	return pipeline.finish(loaded)
+}
+
+// openSession is the host's session of the findings cache, set as every load of the run needs it. A run opens one before
+// its first load, and another once a rename wrote (runRename), so that load's keys, and all the session learns, are of
+// the bytes the rename left and none of those it replaced.
+func (pipeline *pipeline) openSession() {
+	pipeline.session = pipeline.cacheSession(pipeline.described.workspace.Environment(),
+		pipeline.described.goEnvironment, cache.FileDigests{}, pipeline.standardError)
+	// The host's build keeps its packages' entries for the extra builds to restore from (#b2t9xmf).
+	if pipeline.session != nil && pipeline.keepsForBuilds() {
+		pipeline.session.KeepForBuilds()
+		// Under `--build-dependence` the host's graph is read from the records the store keeps of the packages it
+		// restores, and the records of those it checks are written beside their entries (#6a3kjvz).
+		if pipeline.request.judgesDependence() && pipeline.request.requests(contract.PhaseLint) {
+			pipeline.session.KeepDependenceRecords(decodeWholeRecord)
+		}
+		// A plain run asked for the must-check census reads its declarations-only graph's records of the packages
+		// it restores instead, and writes those it builds once its walks end (#anfjtr3).
+		if pipeline.mustCheckCensus != "" && !pipeline.request.judgesDependence() &&
+			pipeline.request.requests(contract.PhaseLint) {
+			pipeline.session.KeepDeclarationsRecords(decodeDeclarationsRecord)
+		}
+	}
+	// Asked at the host's first restore whatever the builds, so the reason's own judgment of them is the one that
+	// decides whether the host reads its store cold (#s8e6z0n).
+	if pipeline.session != nil {
+		pipeline.session.ReadColdWhen(pipeline.hostReadColdReason)
+	}
 }
 
 // nothingToList reports whether the root holds no Go file of ours, by two witnesses that must both read none
