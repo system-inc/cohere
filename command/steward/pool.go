@@ -510,6 +510,7 @@ func waitInLine(
 	lastHolders := ""
 	// The commit gates already said to have gone ahead of this run, by ticket, so each is said once.
 	passedBy := map[string]bool{}
+	turn := lineTurn{}
 	saidHold := false
 	for {
 		ahead, waiting := 0, 0
@@ -521,8 +522,9 @@ func waitInLine(
 			}
 			ahead, waiting = place.ahead, place.waiting
 		}
-		// Only the first in line, as many as there are slots, may take one, so no one later in line passes them. On a
-		// nearly full disk that is the very first alone, and only once every slot is free (pool_free_space.go).
+		// Only as many of the first in line as there are free slots may take one, counted after the place was read, so
+		// no one later in line passes them (line_turn.go). On a nearly full disk that is the very first alone, and only
+		// once every slot is free (pool_free_space.go).
 		hold, holdError := freeSpaceHold(directory, floor)
 		if holdError != nil {
 			return nil, holdError
@@ -531,12 +533,25 @@ func waitInLine(
 			fmt.Fprintf(streams.Errors, "steward: %s\n", hold)
 			saidHold = true
 		}
-		if hold == "" && ahead < slots || hold != "" && ahead == 0 && !anyHeld(directory, slots) {
+		mine, passing := hold != "" && ahead == 0 && !anyHeld(directory, slots), false
+		if hold == "" {
+			mine, passing = turn.mine(ahead, freeTokens(directory, slots), time.Now())
+		}
+		if mine {
+			front := ""
+			// Read while this run's own ticket stands behind it, so the first is the run it passes.
+			if line := waiters(directory); passing && len(line) > 0 {
+				front = line[0]
+			}
 			held, takeSlotError := takeSlot(directory, slots, what)
 			if takeSlotError != nil {
 				return nil, fmt.Errorf("taking a %s: %w", noun, takeSlotError)
 			}
 			if held != nil {
+				if passing {
+					fmt.Fprintf(streams.Errors, "steward: went ahead of the front of the line, which left a free %s "+
+						"untaken: %s\n", noun, front)
+				}
 				if ticket != nil {
 					ticket.leave()
 					ticket = nil

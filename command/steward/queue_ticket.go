@@ -15,9 +15,9 @@ import (
 // Waiters used to poll the slot's lock once a second, and whichever polled first after a release took it,
 // so there was no order: at 04:26 on 2026-10-05 five members' runs were waiting, one of them for twenty
 // minutes behind runs that arrived after it. Now each waiter holds a ticket, a file in the queue directory
-// named so the names sort by arrival, and only the oldest live tickets may take a slot. The ticket is held
-// under a lock, which the kernel drops however its run ends, so a ticket whose lock can be taken belongs to
-// a waiter that is gone and is removed rather than waited on.
+// named so the names sort by arrival, and only the oldest live tickets, as many as slots are free, may take one
+// (line_turn.go). The ticket is held under a lock, which the kernel drops however its run ends, so a ticket
+// whose lock can be taken belongs to a waiter that is gone and is removed rather than waited on.
 //
 // A commit gate's ticket goes ahead of every other (#ga69426): a commit is the short loop someone waits on, and
 // turns per hour is the measure, so a gate takes the next token freed rather than the one after every long run in

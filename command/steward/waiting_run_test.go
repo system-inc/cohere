@@ -12,7 +12,8 @@ import (
 // waitingRun is a steward run a test started to wait in line, with what it says going to a file of its own, so
 // the test can read that it waits while it still does, rather than sleep long enough to guess it does.
 type waitingRun struct {
-	output string
+	output  string
+	process *os.Process
 	// ended closes once the run has ended, and waitError holds how, written before the close.
 	ended     chan struct{}
 	waitError error
@@ -37,6 +38,7 @@ func startWaitingRun(test *testing.T, environment []string, path string, argumen
 	if startError != nil {
 		return nil, startError
 	}
+	run.process = command.Process
 	go func() {
 		run.waitError = command.Wait()
 		close(run.ended)

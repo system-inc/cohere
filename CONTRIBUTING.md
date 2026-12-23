@@ -82,8 +82,10 @@ a `replace` of the root `go.mod` too. `internal/testing/guard` refuses a `go.mod
 Heavy Go work goes through `steward`, which takes a token from the machine's pool and runs with Go
 held to the token's share of the cores, niced (#qhg0ntb): `go run ./command/steward test ./...` for the
 landing gate, `test <package>` or `verify --fast` while editing, `build` and `vet`, and `exec -- <command>`
-for anything else heavy, a bench or a cohere run. A run that finds every token held waits its turn in
-arrival order and names who holds them; `steward status` shows the pool and the line. Plain `go test`,
+for anything else heavy, a bench or a cohere run. A run that finds every token held waits its turn, commit gates
+first and then in arrival order, and names who holds them; `steward status` shows the pool and the line. A freed token
+goes to the front of the line, and only past a run there that leaves it untaken for five seconds, as a stopped one
+does (`command/steward/line_turn.go`, #d2qqhsh). Plain `go test`,
 `go build` and `go vet` run unbudgeted on every core, and a dozen of them at once held the machine at load
 110 to 180, made a 27s gate take 7 to 10 minutes, and failed tests on their deadlines. Inside a token's run
 nothing more is held back: its packages and `t.Parallel` tests use the whole share. The share's -p goes on the
