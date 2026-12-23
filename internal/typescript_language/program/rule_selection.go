@@ -18,7 +18,7 @@ type ruleSelection struct {
 	// optionsKeys is each applicable rule's option elements as the config wrote them, joined, and
 	// optionsRegistry the settings file whose registry decoded them, empty for the run's own (Graph.Bind). The walk's
 	// program fingerprints are keyed on both: a nested repository's registry resolves a relative option against its
-	// own folder, so equal bytes under two registries are two options (#54xcjd8). See programFingerprintMemo.
+	// own folder, so equal bytes under two registries may be two options (#54xcjd8). See programFingerprintMemo.
 	optionsKeys     map[string]string
 	optionsRegistry string
 

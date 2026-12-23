@@ -119,10 +119,7 @@ func TestSelectionsFingerprintADerivedRuleOncePerOptionsForTheWholeWalk(test *te
 			return rule.Bind(derived, rule.Configured(marker)), nil
 		}}},
 	}
-	memo := &programFingerprintMemo{
-		entries:      map[programFingerprintKey]*programFingerprintEntry{},
-		isSideBySide: true,
-	}
+	memo := newProgramFingerprintMemo(true)
 
 	const workers = 16
 	var wait sync.WaitGroup

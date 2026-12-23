@@ -44,7 +44,8 @@ type workerdMember struct {
 	reachedBy []workerd.Worker
 }
 
-// workerdClosure is one program's files that run on workerd, by path, for one list of workers.
+// workerdClosure is one program's files that run on workerd, by path, for one list of workers. Nothing writes to it
+// once it is built, so it is read without the cache's lock.
 type workerdClosure struct {
 	members map[tspath.PathKey]workerdMember
 }
@@ -74,10 +75,16 @@ func workerdMembership(
 	if program == nil || sourceFile == nil {
 		return workerdMember{}, false
 	}
+	member, found := workerdClosureOf(program, workers).members[sourceFile.PathKey()]
+	return member, found
+}
+
+// workerdClosureOf is workerdClosureFor for a caller that doesn't hold the cache's lock, which is held only to find or
+// build the closure: a fingerprint that read every member's text under it kept each other rule on workers waiting.
+func workerdClosureOf(program rule.Program, workers []workerd.Worker) *workerdClosure {
 	workerdClosureCache.Lock()
 	defer workerdClosureCache.Unlock()
-	member, found := workerdClosureFor(program, workers).members[sourceFile.PathKey()]
-	return member, found
+	return workerdClosureFor(program, workers)
 }
 
 // workerdClosureFor returns the program's closure for workers, building it on the first ask. The caller holds the

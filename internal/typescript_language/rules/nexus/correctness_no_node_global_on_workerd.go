@@ -348,8 +348,7 @@ func correctnessNoNodeGlobalOnWorkerdFingerprint(
 	for _, worker := range settings.Workers {
 		hash.Write([]byte("worker\x00" + workerFact(worker) + "\x00"))
 	}
-	workerdClosureCache.Lock()
-	closure := workerdClosureFor(program, settings.Workers)
+	closure := workerdClosureOf(program, settings.Workers)
 	var members []string
 	for _, member := range closure.members {
 		if len(workerdNamedGlobals(member.file.Text())) == 0 {
@@ -363,7 +362,6 @@ func correctnessNoNodeGlobalOnWorkerdFingerprint(
 			rule.FingerprintPath(program, member.file.FileName().AsString()), member.nodeGlobals,
 			workerFact(member.worker), strings.Join(reachedBy, "\x02")))
 	}
-	workerdClosureCache.Unlock()
 	slices.Sort(members)
 	for _, member := range members {
 		hash.Write([]byte("member\x00" + member + "\x00"))
