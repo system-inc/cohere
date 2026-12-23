@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,25 @@ func TestAnAskWhoseRunnerLeavesItsOutputHeldIsNoAnswer(test *testing.T) {
 	output, _, _, askError := job.askWholeTree()
 	if askError == nil || output != "" || !strings.Contains(askError.Error(), "still held its output") {
 		test.Errorf("a runner leaving its output held answered %q (%v), want the ask's failure", output, askError)
+	}
+}
+
+// An answer past wholeTreeAnswerMost is the ask's failure and never read, though what was kept of it opens as an answer
+// does and the runner ended green (#s1f8sm3, the review's S3).
+func TestAnAskAnsweredPastItsBoundIsNoAnswer(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "head", "the runner's stand-in writes its answer's bytes with it")
+	runner := filepath.Join(test.TempDir(), "loom-job-runner")
+	runnerStandIn := "#!/bin/sh\necho 'binaries /work/whole-tree-binaries'\nhead -c " +
+		strconv.Itoa(wholeTreeAnswerMost) + " /dev/zero\n"
+	if writeError := executable_testing.WriteFile(runner, []byte(runnerStandIn), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	job := &integrateJobRun{goTestRunner: runner, scratch: test.TempDir(), errorStream: discarded()}
+	output, _, _, askError := job.askWholeTree()
+	if askError == nil || output != "" || !strings.Contains(askError.Error(), "ran past") {
+		test.Errorf("an answer past its bound was read, %d bytes of it (%v), want the ask's failure", len(output),
+			askError)
 	}
 }
 

@@ -57,6 +57,21 @@ func TestRootsWholeTreeAnswerReadsRedForEveryWayItCanFail(test *testing.T) {
 			want: "opened with no binaries line"},
 		{name: "a line it can't read", output: binaries + judged + "something else\n",
 			want: `reads as none of its own: "something else"`},
+		{name: "a red gone wrong after a skip", output: binaries + "skipped internal/a -race: unchanged since abc, " +
+			"key k (r)\nred internal/b : its test failed\npassed internal/a\npassed internal/b\n",
+			want: `reads as none of its own: "red internal/b : its test failed"`},
+		{name: "a line it can't read after a skip", output: binaries + "passed internal/a\npassed internal/b\n" +
+			"skipped internal/a -race: unchanged since abc, key k (r)\nsomething else\n",
+			want: `reads as none of its own: "something else"`},
+		{name: "a red gone wrong after an unkept", output: binaries + judged +
+			"unkept internal/b: its record couldn't be kept:\nred internal/b : its test failed\n",
+			want: `reads as none of its own: "red internal/b : its test failed"`},
+		{name: "a second binaries line after an unkept", output: binaries + judged +
+			"unkept internal/b: its record couldn't be kept:\n" + binaries,
+			want: `reads as none of its own: "binaries /work/whole-tree-binaries"`},
+		{name: "the runner's own line after an unkept", output: binaries + judged +
+			"unkept internal/b: its record couldn't be kept:\nloom-job-runner: whole-tree: WholeTreeRequestRefused\n",
+			want: `reads as none of its own: "loom-job-runner: whole-tree: WholeTreeRequestRefused"`},
 		{name: "exit 0 and no lines", want: "opened with no binaries line"},
 		{name: "the command's own refusal, exit 2 and no lines", errorsSaid: "steward whole-tree: --merge \"\" is " +
 			"no whole lowercase sha\n", exit: 2, want: "root's steward whole-tree ended with exit 2"},

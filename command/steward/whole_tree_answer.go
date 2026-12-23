@@ -20,14 +20,19 @@ type wholeTreeAnswer struct {
 // wholeTreeNoteWords open the notes steward whole-tree says after its outcomes, one word each (wholeTreeNotes).
 var wholeTreeNoteWords = []string{"gated", "unkeyed", "unlisted"}
 
+// wholeTreeOutcomeWords open the outcome lines, one word each (wholeTreeOutcome.line).
+var wholeTreeOutcomeWords = []string{wholeTreeSkipped, wholeTreePassed, wholeTreeRed, wholeTreeUnkept}
+
 // readWholeTreeAnswer reads output, what root's run of steward whole-tree wrote on its standard output, as
 // sayWholeTreeCommand and sayWholeTreeOutcomes write it: `binaries <folder>` first, then each outcome line,
 // `<said> <directory>[ -race][: <why>]`, each red one's failures after it, then the notes. Root runs the steward the
-// base built, so the reader reads every writer a base may hold: a line after an outcome that is none of those is that
-// outcome's own, a red's failures as failureReport says them, whose last output line may end with no newline and run
-// into the line after it, or, after an outcome with a why, the rest of a why said over several lines. Any other such
-// line is unread, and so is a last line with no newline after it outside a red's failures, as a stream cut short
-// leaves. A line a red holds can never hide a red, since it is red already.
+// base built, so the reader reads every writer a base may hold: a line after a red that is none of those is the red's
+// own, its failures as failureReport says them, whose last output line may end with no newline and run into the line
+// after it; and one after an unkept with a why is the rest of that why, an error's text an older writer said over
+// several lines, unless it opens as a line of the answer's own does (opensAsAnswer), since that is a line gone wrong and
+// no error's text. Any other such line is unread, one after a skip among them, whose why is always one line, and so is a
+// last line with no newline after it outside a red's failures, as a stream cut short leaves. A line a red holds can
+// never hide a red, since it is red already.
 func readWholeTreeAnswer(output string) wholeTreeAnswer {
 	answer := wholeTreeAnswer{}
 	// The outcome the lines after it belong to, -1 before the first and after a note.
@@ -57,7 +62,8 @@ func readWholeTreeAnswer(output string) wholeTreeAnswer {
 		switch {
 		case open >= 0 && answer.outcomes[open].said == wholeTreeRed:
 			answer.outcomes[open].failures += line
-		case open >= 0 && answer.outcomes[open].why != "" && ended:
+		case open >= 0 && answer.outcomes[open].said == wholeTreeUnkept && answer.outcomes[open].why != "" && ended &&
+			!opensAsAnswer(text):
 			answer.outcomes[open].why += "\n" + text
 		default:
 			answer.unread = append(answer.unread, text)
@@ -66,12 +72,20 @@ func readWholeTreeAnswer(output string) wholeTreeAnswer {
 	return answer
 }
 
+// opensAsAnswer is whether text opens as a line of the answer's own does, whatever follows: with an outcome's word, with
+// `binaries`, or with the marker the runner's client says a refusal by (wholeTreeAskRefusedMarker).
+func opensAsAnswer(text string) bool {
+	word, _, _ := strings.Cut(text, " ")
+	return word == "binaries" || slices.Contains(wholeTreeOutcomeWords, word) ||
+		strings.HasPrefix(text, wholeTreeAskRefusedMarker)
+}
+
 // readWholeTreeOutcomeLine reads text as an outcome's line (wholeTreeOutcome.line), its failures empty, and whether it
 // is one: one of the outcomes' words, a space, a directory holding no space, ` -race` for a -race run, and `: ` and
 // its why when it has one.
 func readWholeTreeOutcomeLine(text string) (wholeTreeOutcome, bool) {
 	said, rest, spaced := strings.Cut(text, " ")
-	if !spaced || !slices.Contains([]string{wholeTreeSkipped, wholeTreePassed, wholeTreeRed, wholeTreeUnkept}, said) {
+	if !spaced || !slices.Contains(wholeTreeOutcomeWords, said) {
 		return wholeTreeOutcome{}, false
 	}
 	head, why, _ := strings.Cut(rest, ": ")
