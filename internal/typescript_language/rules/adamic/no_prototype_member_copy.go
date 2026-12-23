@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
 )
@@ -143,7 +144,10 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 		}
 		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, ruleContext.Program, ruleContext.ReadEachFile)
 		report := func(node *ast.Node, copyKind string, lost prototypeMemberLoss) {
-			text, values := prototypeMethodCopyText, map[string]string{"copy": copyKind, "member": lost.member}
+			// The compiler's own name for a member under a unique symbol holds the symbol's id, which moves each run.
+			text, values := prototypeMethodCopyText, map[string]string{
+				"copy": copyKind, "member": type_checking.StablePropertyName(lost.member),
+			}
 			if lost.class != "" {
 				text, values["class"] = prototypeAccessorCopyText, lost.class
 			}
