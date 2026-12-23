@@ -82,12 +82,15 @@ func TestPacksMostlyDeadAreFolded(test *testing.T) {
 	}
 }
 
-// A pack that is gone or cut short drops every part and says so, and none is read as something else.
+// A pack that is gone, or isn't the length or the bytes that were written, drops every part and says so, and none is
+// read as something else.
 func TestAMissingPackDropsTheParts(test *testing.T) {
 	test.Parallel()
 	for name, harm := range map[string]func(path string) error{
 		"gone":      os.Remove,
 		"cut short": func(path string) error { return os.Truncate(path, 3) },
+		"grown":     func(path string) error { return os.Truncate(path, 300) },
+		"changed":   func(path string) error { return os.WriteFile(path, []byte("the part of Colon.ts"), 0o644) },
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

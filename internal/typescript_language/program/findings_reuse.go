@@ -399,9 +399,12 @@ func (reuse *FindingsReuse) lookup(
 				keys.designTypes.typesHold(entry, keys)),
 	}.withDerived(entry, keys)
 	// Kept as it is in case the file's rules run again and leave nothing to record (refreshClasses), but for the
-	// answers that don't hold: under PartsKeys an entry's answers are all this run's, and these aren't.
+	// answers that don't hold: under PartsKeys an entry's answers are all this run's, and these aren't. Its own answers
+	// are asked, never what the file was answered this run, which its old findings weren't made under.
 	kept := entry
-	kept.Answers = answersOf(keys.keptParts, path)
+	kept.Answers = slices.DeleteFunc(slices.Clone(entry.Answers), func(answer LintCacheAnswer) bool {
+		return !slices.Contains(hits.derivedReplays, answer.Rule)
+	})
 	reuse.keep(kept)
 	return entry, hits
 }

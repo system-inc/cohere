@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,10 +27,12 @@ type KeptPartsSection struct {
 
 // KeptPack is a file of parts' bytes, one after another. It is written once, under a name made of its contents, and
 // never changed, so an edit writes the parts whose bytes moved and no others, and two runs at once can't write into
-// each other's. Size is how long it was written.
+// each other's. Size is how long it was written, and Checksum its CRC-32C, which a read holds it to: a power cut can
+// leave a file of the right name and length with other bytes in it.
 type KeptPack struct {
-	Name string
-	Size int
+	Name     string
+	Size     int
+	Checksum uint32
 }
 
 // maximumKeptPacks is how many packs a run may leave. One more, or more dead bytes than live ones, and every part is
@@ -141,12 +144,16 @@ func (section *KeptPartsSection) writePacks(directory string) error {
 	}
 	sum := sha256.Sum256(contents)
 	name := fmt.Sprintf("parts-%x.pack", sum[:12])
-	section.Packs = append(slices.Clone(section.Packs), KeptPack{Name: name, Size: len(contents)})
+	section.Packs = append(slices.Clone(section.Packs), KeptPack{
+		Name:     name,
+		Size:     len(contents),
+		Checksum: crc32.Checksum(contents, castagnoli),
+	})
 	return writeCacheTableFile(filepath.Join(directory, name), contents)
 }
 
-// readPacks gives each part its bytes from the packs in directory. A pack that is gone or of another length fails the
-// whole section, since nothing then says which parts it held.
+// readPacks gives each part its bytes from the packs in directory. A pack that is gone, of another length or of other
+// bytes fails the whole section, since nothing then says which parts it held.
 func (section *KeptPartsSection) readPacks(directory string) error {
 	packs := make([][]byte, len(section.Packs))
 	for index, pack := range section.Packs {
@@ -156,6 +163,9 @@ func (section *KeptPartsSection) readPacks(directory string) error {
 		}
 		if len(contents) != pack.Size {
 			return fmt.Errorf("%s is %d bytes, written as %d", pack.Name, len(contents), pack.Size)
+		}
+		if crc32.Checksum(contents, castagnoli) != pack.Checksum {
+			return fmt.Errorf("%s holds other bytes than were written", pack.Name)
 		}
 		packs[index] = contents
 	}
