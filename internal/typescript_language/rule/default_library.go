@@ -53,18 +53,11 @@ var bundledLibraryInterfaceMembers = sync.OnceValue(func() map[string]map[string
 	return interfaces
 })
 
-// defaultLibraryGlobals remembers DefaultLibraryGlobalsCarrying's answers for each checker of one program.
-//
-// Merged symbols belong to one checker and a program has several, so the memo is kept per checker and
-// cleared when another program asks. The memo holds the old program and its checkers' pointers, so a
-// later program cannot reuse either address while the entry exists, and a stale entry is never served.
-// It pins the last program until another one asks. A checker is held by one worker at a time (the
-// graph's CheckerForFile), so its entry is filled outside the lock.
-var defaultLibraryGlobals struct {
-	sync.Mutex
-	program   ProgramIdentity
-	byChecker map[*checker.Checker]*defaultLibraryCheckerGlobals
-}
+// defaultLibraryGlobals remembers DefaultLibraryGlobalsCarrying's answers for each checker of one program, since
+// merged symbols belong to one checker and a program has several.
+var defaultLibraryGlobals = NewCheckerMemo("defaultLibraryGlobals", func() *defaultLibraryCheckerGlobals {
+	return &defaultLibraryCheckerGlobals{carriersByMember: map[string][]*ast.Symbol{}}
+})
 
 // defaultLibraryCheckerGlobals is one checker's entry in defaultLibraryGlobals: the default library's
 // global interfaces and classes once scanned, and which of them carry each member name asked.
@@ -561,8 +554,8 @@ func isLibraryFile(program Program, file *ast.SourceFile) bool {
 // declarations is asked as merged.
 //
 // The scan over the checker's globals is done once per checker, and each name once more, remembered
-// until another program asks (defaultLibraryGlobals). It reads lib and whatever merges into lib's
-// globals, all of which the type fingerprint's global component hashes.
+// until another program asks or the run lets go of this one (defaultLibraryGlobals). It reads lib and
+// whatever merges into lib's globals, all of which the type fingerprint's global component hashes.
 //
 // The rule declares NeedsTypeChecker and ReadsCompilerOptions | ReadsDefaultLibrary. With no checker or
 // program it answers nil.
@@ -572,18 +565,7 @@ func DefaultLibraryGlobalsCarrying(ruleContext Context, memberName string) []*as
 		return nil
 	}
 
-	defaultLibraryGlobals.Lock()
-	if defaultLibraryGlobals.byChecker == nil || defaultLibraryGlobals.program != ruleContext.Program.Identity() {
-		defaultLibraryGlobals.program = ruleContext.Program.Identity()
-		defaultLibraryGlobals.byChecker = map[*checker.Checker]*defaultLibraryCheckerGlobals{}
-	}
-	entry := defaultLibraryGlobals.byChecker[typeChecker]
-	if entry == nil {
-		entry = &defaultLibraryCheckerGlobals{carriersByMember: map[string][]*ast.Symbol{}}
-		defaultLibraryGlobals.byChecker[typeChecker] = entry
-	}
-	defaultLibraryGlobals.Unlock()
-
+	entry := defaultLibraryGlobals.For(ruleContext.Program, typeChecker)
 	if carriers, found := entry.carriersByMember[memberName]; found {
 		return carriers
 	}

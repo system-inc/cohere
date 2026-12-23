@@ -135,15 +135,13 @@ struct SourcekitdTests {
 
     /* The `.dia` test's warning, at the `.dia` test's position, so the two readers place a diagnostic the same way. */
     @Test func aWarningCarriesItsPositionAndGroupLink() throws {
-        let module = try Self.module(
-            use: "func subject() -> Int {\n    var neverMutated = 3\n    return neverMutated\n}\n"
-        )
+        let module = try Self.module(use: SerializedDiagnosticsReaderTests.warningSource)
         defer { TemporaryFolder.remove(module.directory) }
         let diagnostics = try Self.session().diagnostics(file: module.use, arguments: module.arguments)
         #expect(diagnostics.map(\.findingSeverity) == [.warning])
-        #expect(diagnostics.first?.line == 2)
-        #expect(diagnostics.first?.column == 9)
-        #expect(diagnostics.first.map(TypesOracle.group(of:)) == "VariableNeverMutated")
+        #expect(diagnostics.first?.line == 3)
+        #expect(diagnostics.first?.column == 5)
+        #expect(diagnostics.first.map(TypesOracle.group(of:)) == "NoUsage")
     }
 
     /* Without the module's other file, `Shape` would not resolve: the session must check a file in its module. */
@@ -185,7 +183,10 @@ struct SourcekitdTests {
         let checked = try CheckFixture.check(root, scratch: scratch)
         try #require(checked.swift.failedJobs.isEmpty, "the fixture must check: \(checked.swift.failedJobs)")
         let library = try IndexStore.toolchainLibraryPath()
-        let checkStore = try IndexStore(libraryPath: library, storePath: checked.description.indexStorePath)
+        let checkStore = try IndexStore(
+            libraryPath: library,
+            storePath: IndexStore.storePath(layout: .check(scratchPath: scratch)),
+        )
         let commands = try CompileCommands.read(layout: .check(scratchPath: scratch))
         let files = CheckFixture.ownedFiles(root).filter { $0.url.pathExtension == "swift" }.map(\.url)
         try #require(files.count == 4, "\(files)")

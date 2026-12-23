@@ -348,6 +348,9 @@ func askRuntime(
 	if buildError != nil {
 		return fmt.Errorf("building the %s runtime's type graph to ask about a repair: %w", label, buildError)
 	}
+	// Let go however this ends, since the rules' caches keep what they derived from the program they last walked.
+	letGoOfBuilt := func() { letGoOf(hold.invocation, built, label+" runtime's") }
+	defer letGoOfBuilt()
 	configureLintFrom(built, hold.configuration, hold.location.Root, hold.invocation)
 	built.RuleSettingsFrom = hold.graph
 	ownFiles := map[tspath.PathKey]*ast.SourceFile{}
@@ -421,6 +424,7 @@ func askRuntime(
 		spans[sourceFile.PathKey()] = fileSpans
 	}
 	// The unrepaired program is not read past here, so the repaired one is built in its place, not beside it.
+	letGoOfBuilt()
 	options.Overlay = overlay
 	repaired, repairedError := program.Build(options)
 	if repairedError != nil {
