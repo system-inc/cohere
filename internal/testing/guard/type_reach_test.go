@@ -516,6 +516,12 @@ func declaredObject(object types.Object) types.Object {
 	return object
 }
 
+// isInterfaceMethod reports a method an interface declares, which has no body of its own.
+func isInterfaceMethod(object types.Object) bool {
+	function, isFunction := object.(*types.Func)
+	return isFunction && function.Signature().Recv() != nil && types.IsInterface(function.Signature().Recv().Type())
+}
+
 // isProgramMethod reports a method of rule.Program.
 func isProgramMethod(function *types.Func) bool {
 	receiver := function.Signature().Recv()
@@ -619,6 +625,9 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	}
 	bodies := map[types.Object]body{}
 	trustedBodies := map[string]body{}
+	// methodsNamed is every method the packages declare, by its own name, so a call through one of our interfaces is
+	// followed into each method it could be.
+	methodsNamed := map[string][]types.Object{}
 	type ruleFile struct {
 		path            string
 		file            *ast.File
@@ -636,6 +645,9 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 				case *ast.FuncDecl:
 					if object := loadedPackage.TypeInformation.Defs[typed.Name]; object != nil && typed.Body != nil {
 						bodies[object] = body{typed, loadedPackage.TypeInformation}
+						if typed.Recv != nil {
+							methodsNamed[object.Name()] = append(methodsNamed[object.Name()], object)
+						}
 						if typed.Recv == nil && ownFileDeclarationReaders[object.Pkg().Name()+"."+object.Name()] {
 							trustedBodies[object.Pkg().Name()+
 								"."+
@@ -724,7 +736,11 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 					if object != nil && matches(object) {
 						touches.accessor = object.Name()
 					} else if object != nil {
-						touches.refersTo = append(touches.refersTo, declaredObject(object))
+						declared := declaredObject(object)
+						touches.refersTo = append(touches.refersTo, declared)
+						if isInterfaceMethod(declared) && !compiler(declared) {
+							touches.refersTo = append(touches.refersTo, methodsNamed[declared.Name()]...)
+						}
 					}
 				}
 				return touches.accessor == ""
@@ -828,16 +844,19 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 			return isOtherFileProgramRead(selection)
 		}, nil)
 	// A function the scan holds no body of is one it can't answer for. In a package that never touches the compiler it can
-	// read only what it is handed, words among them, whose reading is seen where it happens. In any other, reaching it is
-	// refused rather than taken for reaching nothing, an interface's method among them. rule.Program's are the exception:
-	// each is one of otherFileProgramMethods or answers nothing of a file.
+	// read only what it is handed, words among them, whose reading is seen where it happens. In any other, reaching it
+	// is refused rather than taken for reaching nothing. An interface's method is read as every method of its name, and is
+	// one of these only when none is declared. rule.Program's are the exception: each is one of otherFileProgramMethods
+	// or answers nothing of a file.
 	reachesUnread := reaches(func(object types.Object) bool {
 		function, isFunction := declaredObject(object).(*types.Func)
 		if !isFunction || function.Pkg() == nil || compiler(function) || isTrustedReader(function) {
 			return false
 		}
 		_, hasBody := bodies[function]
-		return !hasBody && !isProgramMethod(function) && importsCompiler(function.Pkg(), map[*types.Package]bool{})
+		isAnswered := hasBody || isProgramMethod(function) ||
+			isInterfaceMethod(function) && len(methodsNamed[function.Name()]) != 0
+		return !isAnswered && importsCompiler(function.Pkg(), map[*types.Package]bool{})
 	}, nil, nil)
 	reachesNodeInterface := reaches(nothing,
 		func(selector *ast.SelectorExpr, selection *types.Selection, typeInformation *types.Info) bool {

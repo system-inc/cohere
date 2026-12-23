@@ -11,3 +11,8 @@ type genericReader[Word any] struct {
 func (reader genericReader[Word]) isEmpty(sourceFile *ast.SourceFile) bool {
 	return sourceFile.Text() == ""
 }
+
+// emptinessReader is an interface genericReader answers, so a call through it names no body.
+type emptinessReader interface {
+	isEmpty(sourceFile *ast.SourceFile) bool
+}

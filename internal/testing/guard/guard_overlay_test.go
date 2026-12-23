@@ -381,6 +381,8 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 			"words.SetSkipTrivia(false)\nif words.TokenText() == \"\" {",
 			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
 		{everyFile, "reads_every_file.go", everyFileRead, "if (genericReader[string]{}).isEmpty(sourceFile) {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "var reader emptinessReader = genericReader[string]{}\n" +
+			"if reader.isEmpty(sourceFile) {", ""},
 		// A context framed on another file reads it as the rule's own.
 		{everyFile, "reads_every_file.go", everyFileRead, "framed := struct{ rule.Context }{ruleContext}\n" +
 			"framed.SourceFile = sourceFile\nif framed.Context.SourceFile.Text() == \"\" {", ""},
