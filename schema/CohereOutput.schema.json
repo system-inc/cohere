@@ -1523,6 +1523,23 @@
                             },
                             "description": "Files a child's run listed as not checked for a reason other than the ones nobody expects checked. In a Swift run those are git ignoring them, Vendor/ or being a package manifest, so this today means no target of the package compiles them and they are no standalone script the run checks alone (a file of declarations only, or a script whose imports name two platforms), less those under a Swift project below it that runs on its own. In a Go run the expected reasons are git ignoring them and another build having checked the file (\"checked by the windows/arm64 build\"), so this means only a file no build the run checked compiles. Under --host-build-only it means a file only another platform builds, or one that imports \"C\" while cgo is off, since cohere-go then checks the host's build alone. Each is listed, however many share a reason. They fail nothing. Absent when there are none."
                         },
+                        "notJudged": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["file", "reason", "language"],
+                                "properties": {
+                                    "file": { "type": "string", "description": "The file, as the child names it." },
+                                    "reason": {
+                                        "type": "string",
+                                        "description": "Why, in the child's words, a clause that follows \"since\". Files left for one reason carry the same words."
+                                    },
+                                    "language": { "type": "string", "description": "The language, \"Swift\"." }
+                                }
+                            },
+                            "description": "Files a Swift run's typed rules did not judge, though nothing of cohere's failed on them: under --lint, one that doesn't type-check or uses code that doesn't, and in any run, one the check never reached or one that asks about a module that may be the project's own. Every other rule judged each, so they are among the checked files. The run fails, and is never replayed. Absent when there are none."
+                        },
                         "notWritten": {
                             "type": "array",
                             "items": {

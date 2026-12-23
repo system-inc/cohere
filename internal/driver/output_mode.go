@@ -180,7 +180,8 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// each path that finds one sets Gaps with its count. A gap nothing counted still shows, saying where
 	// to look, so no run falls short in silence.
 	if report.incompleteBeyondPhases != "" && summary.Gaps.Unread == "" && summary.Gaps.CrashedFiles == 0 &&
-		len(summary.Gaps.NotWritten) == 0 && len(summary.Gaps.FindingsUnaccounted) == 0 &&
+		len(summary.Gaps.NotJudged) == 0 && len(summary.Gaps.NotWritten) == 0 &&
+		len(summary.Gaps.FindingsUnaccounted) == 0 &&
 		!summary.Gaps.NoFindingsAccount {
 		summary.Gaps.Unread = "the run fell short of checking everything; --verbose says where"
 	}
@@ -198,7 +199,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	}
 	if invocation.open != nil {
 		invocation.open.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
-			!summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
+			len(summary.Gaps.NotJudged) == 0 && !summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
 	}
 	recordRunSummary(invocation, summary)
 	// After the record, since it is what this invocation's discovery found and not part of the run: discovery's

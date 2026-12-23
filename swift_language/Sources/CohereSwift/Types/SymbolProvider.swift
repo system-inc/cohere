@@ -19,6 +19,8 @@ struct SymbolProvider {
         var symbols: [String: FileSymbols]
         /* Files no source could describe, by path, with why. */
         var unavailable: [String: String]
+        /* Of `unavailable`, the files only a check could have described: no compile arguments were kept for them, or only ones for a module that is no more. Nothing failed on them. */
+        var undescribed: Set<String> = []
         var fromIndex: Int
         var fromSourcekitd: Int
         /* The record each file the index described was read from, by path; a file sourcekitd described has none. */
@@ -188,6 +190,7 @@ struct SymbolProvider {
             guard let command = tables.lazy.compactMap({ $0.command(for: file.url) }).first else {
                 result.unavailable[file.url.path] =
                     "the index does not describe it as it stands, and no check or build kept how to compile it\(unread.isEmpty ? "" : " (\(unread.joined(separator: "; ")))")"
+                result.undescribed.insert(file.url.path)
                 continue
             }
             /*
@@ -200,6 +203,7 @@ struct SymbolProvider {
             if let gone = command.files.first(where: { !FileManager.default.fileExists(atPath: $0) }) {
                 result.unavailable[file.url.path] =
                     "the last check or build compiled its module with \(gone), which no longer exists, so its arguments describe another module"
+                result.undescribed.insert(file.url.path)
                 continue
             }
             do {

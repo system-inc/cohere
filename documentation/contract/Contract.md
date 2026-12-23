@@ -29,6 +29,7 @@ test failing.
 | `FormatOnly.jsonl`          | `--no-fix --format-only`, a real run: the fix phase ran with no fix proposed and found one file the formatter would change, which is the one finding; types, lint and unused skipped as `not requested`, and the summary calls the run complete. Exit 1, for the finding.                                     |
 | `GoClean.jsonl`             | A clean run as cohere-go writes it: its provenance names a go toolchain and no swift-syntax or swift-format, and the driver renders it in Go's words, with nothing in the output saying Swift. Exit 0.                                                                                                        |
 | `GoFindingsLost.jsonl`      | cohere-go lost four findings of three rules: every phase ran and nothing was found, and the lint record's `findingsAccount` names each place under `unaccounted`, so the run is incomplete and the driver's footer names the first of them. Exit 1.                                                           |
+| `NotJudged.jsonl`           | `--lint` over code that doesn't type-check: the lint record's `notJudged` names two files for one reason and one for another, every requested phase ran, nothing was found, and the run is incomplete. Exit 1.                                                                                                |
 | `NotWritten.jsonl`          | A bare run whose fix phase reached one file through a link to outside the root: `notWritten` names it with its real path, its formatting is a `format` finding and the fix it was not given a `rule` finding, the file inside beside it is written, and the run is incomplete. Exit 1.                        |
 | `Unused.jsonl`              | `--unused`: after lint, each rule's `unused` records then its `unusedCoverage`, `unused-import` first and `unused-declaration` second (the declaration section names every skip reason the rule has), the unused phase ran, and the summary counts no findings and exits 0, because the report is not a gate. |
 
@@ -1015,6 +1016,7 @@ run under `--timeline` prints another run's clock if replayed, so the run cache 
     "rulesSilent": ["cohere-swift/consistency-no-print"],
     "rulesWatchedAndQuiet": 9,
     "crashes": [{ "file": "/…/X.swift", "error": "…" }],
+    "notJudged": [{ "file": "/…/Y.swift", "reason": "…" }],
     "rulesScopedOff": { "cohere-swift/consistency-no-print": 12 },
     "rulesNotConfigured": [],
     "configNote": "",
@@ -1026,6 +1028,28 @@ Rendered by the existing lint line and coverage printers:
 `lint: 3 findings — 15 rules over 149 files, 412233 nodes visited, in 96ms`, followed by the rule
 coverage, crash, and config notes. `reusedFrom` names the phase whose walk was reused (`fix`), and
 the line then says so instead of printing a duration.
+
+`notJudged` names each file cohere-swift's typed rules did not judge where nothing of its own failed on it, and
+why (#qbwphz7). It is additive within contract 4 and left out when there are none; cohere-go writes none. The
+file's code does not type-check, or it uses code of ours that does not, which only a `--lint` run meets, since a
+type error stops lint in a run whose types phase ran; the check that would have described it never started or
+failed; or a rule asked whether a module is the project's own while a target's could not be told. What is
+cohere-swift's to mend stays in `crashes`: SourceKit failing on a file, a demangler that will not load, a symbol it
+cannot place or read, an Xcode target's settings nobody could read, and a file nothing describes in a run whose
+check finished. A file is in one of the two, never both, and `crashes` wins; the driver refuses a record that names
+one in both. Only a file some typed rule applies to is named, and its typed verdict is neither read from the store
+below nor kept. Every other rule judged it, so it is in `filesWalked` and counted as checked.
+
+`reason` is a clause that follows "since", worded for one file or many, and never names the file, so the driver
+groups by it and prints it as it came, once with its count, and the files below it under `--verbose`:
+
+```
+  3 Swift files not judged by the typed rules, since the code there, or code it uses, doesn't type-check; `cohere --types` shows why
+```
+
+The footer counts them, `⚠ 3 Swift files not judged by the typed rules`, and `--json` lists them in the summary's
+`gaps.notJudged`, each with `file`, `reason` and `language`. Any makes the run incomplete, so it exits 1 and is never
+replayed, and a summary calling the run complete over one is a protocol error.
 
 `filesReplayed` counts the files of `filesWalked` whose every rule's verdict was read from the
 child's lint verdict store, `<scratch>/lint-verdicts.json`, rather than computed this run
@@ -1572,7 +1596,7 @@ note goes to stderr, as it does for TypeScript.
   finding did not run. A phase skipped as `not requested` is not one of them. The
   driver prints `this run did not check everything` from its own phase records anyway. A summary
   calling the run complete over a gap its records show (a requested phase not run, a file without a compiler
-  record, a rule crash, an `unreadable` file) is a protocol error. The other direction is believed: a
+  record, a rule crash, a file not judged, an `unreadable` file) is a protocol error. The other direction is believed: a
   child that says it fell short where no record shows it is taken at its word.
 - `exitCode` is what the child will exit with.
 

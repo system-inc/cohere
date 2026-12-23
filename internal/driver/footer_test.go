@@ -477,8 +477,8 @@ var uncheckedConditions = []struct {
 }
 
 // TestACrashFailsTheFooterAndKeepsItsMarker is the gap a run cannot pass with (#v1ah2qq): a file nothing
-// checked, or a rule's verdict on a file lost, because cohere crashed. The run fails, so the footer turns
-// red, and it still says what was lost.
+// checked, or a rule's verdict on a file lost, because cohere crashed, or since the typed rules could not judge it
+// (#qbwphz7). The run fails, so the footer turns red, and it still says what was lost.
 func TestACrashFailsTheFooterAndKeepsItsMarker(test *testing.T) {
 	test.Parallel()
 	for _, crash := range []struct {
@@ -491,6 +491,12 @@ func TestACrashFailsTheFooterAndKeepsItsMarker(test *testing.T) {
 			summary.Gaps.RuleCrashes = 1
 			summary.Gaps.Unread = "1 rule crash left a file's verdict missing"
 		}, "⚠ 1 rule crash left a file's verdict missing"},
+		{"the typed rules left files unjudged", func(summary *runSummary) {
+			summary.Gaps.NotJudged = []uncheckedContractFile{
+				{File: "/package/Sources/A.swift", Reason: "it doesn't type-check", Language: "Swift"},
+				{File: "/package/Sources/B.swift", Reason: "the check they need failed", Language: "Swift"},
+			}
+		}, "⚠ 2 Swift files not judged by the typed rules"},
 	} {
 		summary := cleanSummary()
 		crash.plant(&summary)
