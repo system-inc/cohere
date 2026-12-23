@@ -35,6 +35,16 @@ guard.isValid([1, { extra: true }]);
 guard.isValid(({ extra: true }));`,
 		},
 		{
+			name: "handed to any: JSON.stringify's text, by its own name, by one of ours and by a const, and a rest of any",
+			source: madeUpKeyCalls + `const serialize = JSON.stringify;
+declare function log(...values: any[]): void;
+JSON.stringify({ name: 'example', private: true });
+serialize({ messages: [{ stream: true }] });
+const row = { notNull: true };
+JSON.stringify(row);
+log('row', { stray: true });`,
+		},
+		{
 			name: "handed to a parameter that declares something of it",
 			source: madeUpKeyCalls + `const tick = { kind: 'tick', extra: true };
 holdFrame(tick);
@@ -110,13 +120,17 @@ export const row = { extra: true };`,
 	})
 }
 
-// Outside a test an object sent off as unknown is one nobody typed, so its keys are judged.
+// Outside a test an object sent off as unknown or any is one nobody typed, so its keys are judged.
 func TestConsistencyRequireBooleanNameJudgesAKeyHandedToUnknownOutsideATest(test *testing.T) {
 	test.Parallel()
 	for _, fileName := range []string{"subject.ts", "SubjectTest.ts"} {
 		runFieldNameCasesIn(test, ConsistencyRequireBooleanName, fileName, []fieldNameCase{{
 			name:   "in " + fileName,
 			source: madeUpKeyCalls + `guard.isValid({ extra: true });`,
+			want:   []string{"stateQuestion extra"},
+		}, {
+			name:   "in the JSON text " + fileName + " writes",
+			source: `export const text = JSON.stringify({ extra: true });`,
 			want:   []string{"stateQuestion extra"},
 		}})
 	}
@@ -129,6 +143,7 @@ func TestConsistencyRequireTimeUnitLeavesATestsMadeUpKey(test *testing.T) {
 		{
 			name: "handed to unknown, straight and by its name",
 			source: madeUpKeyCalls + `guard.isValid({ timeout: 5 });
+JSON.stringify({ timeout: 5 });
 const user = { name: 'Ada', age: 36 };
 guard.isValid(user);`,
 		},
