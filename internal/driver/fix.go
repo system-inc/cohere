@@ -405,6 +405,8 @@ func applyProposedFixes(
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
 	crashes := &fixCrashes{}
+	// Once the guard is done too, since it asks the rules again about each file it leaves a fix out of.
+	defer func() { invocation.fixCrashes = crashes.sorted() }()
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
 		relint := newRelinter(graph, rules, crashes.add).proposals
 		return fileSettler{
@@ -432,7 +434,6 @@ func applyProposedFixes(
 			},
 		}
 	})
-	invocation.fixCrashes = crashes.sorted()
 
 	results := make([]edit.FileResult, 0, len(fileNames))
 	for index, fileName := range fileNames {
@@ -460,11 +461,12 @@ func applyProposedFixes(
 	}
 
 	if len(judged.files) > 0 {
+		guard.settleAgainWith(rules, crashes.add, propose)
 		holds, judgeError := guard.judge(results, judged, aliases, write)
 		if judgeError != nil {
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError
 		}
-		held = append(held, guard.heldRepairs(holds, proposedBy)...)
+		held = append(held, guard.heldRepairs(holds, proposedBy, aliases)...)
 		if write {
 			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
 				edit.FileResult, error) {

@@ -15,16 +15,23 @@ const plantedPanicMarker = "cohere-test: panic here"
 // it judges the file as found and crashes on what no-debugger's fix makes of it.
 const plantedFixedPanicMarker = "cohere-test: panic once fixed"
 
-// A rule that panics on any file holding plantedPanicMarker, or on the fixed text of one holding
-// plantedFixedPanicMarker, so a test can watch a whole run survive a rule's crash and say so. Compiled only under the
-// cohere_planted_panic tag, which only the binary buildPlantedPanicCohere makes carries: no shipped binary has it.
+// plantedHeldPanicMarker is the text that makes the planted rule panic on a file with prefer-const's fix in it and
+// prefer-object-has-own's left out, which it is only once the type guard holds the second.
+const plantedHeldPanicMarker = "cohere-test: panic with one fix held"
+
+// A rule that panics on any file holding plantedPanicMarker, or on what the fixes make of one holding
+// plantedFixedPanicMarker or plantedHeldPanicMarker, so a test can watch a whole run survive a rule's crash and say so.
+// Compiled only under the cohere_planted_panic tag, which only the binary buildPlantedPanicCohere makes carries: no
+// shipped binary has it.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: rule.Rule[rule.NoOptions]{
 		Name: "cohere-test/panics-on-marked-file",
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			text := ruleContext.SourceFile.Text()
 			if strings.Contains(text, plantedPanicMarker) ||
-				strings.Contains(text, plantedFixedPanicMarker) && !strings.Contains(text, "debugger;") {
+				strings.Contains(text, plantedFixedPanicMarker) && !strings.Contains(text, "debugger;") ||
+				strings.Contains(text, plantedHeldPanicMarker) && strings.Contains(text, "const counter") &&
+					strings.Contains(text, "hasOwnProperty") {
 				//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
 				panic("planted: Unhandled case in Node.Text: *ast.ComputedPropertyName")
 			}
