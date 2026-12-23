@@ -84,6 +84,101 @@ func TestNoOptionalWideningJudgesAUnionNeitherRuleWouldReport(test *testing.T) {
 	}
 }
 
+// TestNoOptionalWideningReportsAValueClassOrItsInit: a parameter that takes a class, its init or a number, given an
+// object that may hide the init's optional member, is reported whatever nominal-class is at, an error too: that rule
+// clears the site for the init, and this one used to clear it for the class. Node calls `toUpperCase` on 840.
+func TestNoOptionalWideningReportsAValueClassOrItsInit(test *testing.T) {
+	test.Parallel()
+	source := `class Money {
+	readonly amount: number;
+	readonly currency?: string;
+	constructor(amount: number, currency?: string) {
+		this.amount = amount;
+		if(currency !== undefined) { this.currency = currency; }
+	}
+}
+interface MoneyInit { amount: number; currency?: string }
+function money(value: Money | MoneyInit | number): Money {
+	return typeof value === 'number' ? new Money(value) : new Money(value.amount, value.currency);
+}
+export function price(row: { amount: number }): string { return money(row).currency?.toUpperCase() ?? 'none'; }
+const row = { amount: 1, currency: 840 };
+price(row);
+`
+	expectNoTypeErrors(test, map[string]string{"Case.ts": source})
+	for name, setting := range classSettings {
+		result := runWideningBeside(test, source, setting.classes, setting.own)
+		expectOneFinding(test, name, source, result, "optionalWidening", "row", "row")
+	}
+}
+
+// TestNoOptionalWideningSaysWhatIsWrongWithTheMemberItNames: a union whose every member is wrong is reported by its
+// first, so the message gives that member's own fault and not the last one's.
+func TestNoOptionalWideningSaysWhatIsWrongWithTheMemberItNames(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		types, seen, id string
+		says            []string
+	}{
+		"a class with an optional member, then a record": {
+			types: "class Failure { message = ''; code?: number; }\n", seen: "Failure | Record<string, unknown>",
+			id: "exactWidening", says: []string{"'Failure'", "`code`"},
+		},
+		"an interface with an optional member, then a record": {
+			types: "interface Failure { message: string; code?: number }\n", seen: "Failure | Record<string, unknown>",
+			id: "exactWidening", says: []string{"'Failure'", "`code`"},
+		},
+		"a type with an index signature, then one with an optional member": {
+			// The compiler lists a union's members by name, so Detail comes first.
+			types: "interface Detail { [key: string]: unknown }\n" +
+				"interface Failure { message: string; code?: number }\n",
+			seen: "Detail | Failure", id: "exactIndexWidening", says: []string{"'Detail'"},
+		},
+		"two with an optional member each": {
+			types: "interface Failure { message: string; code?: number }\n" +
+				"interface Warning { message: string; level?: number }\n",
+			seen: "Failure | Warning", id: "exactWidening", says: []string{"'Failure'", "`code`"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := row.types + "const context = { message: 'slow', user: 'ada' };\n" +
+				"export const seen: " + row.seen + " = context;\n"
+			expectNoTypeErrors(test, map[string]string{"Case.ts": source})
+			for settingName, setting := range classSettings {
+				result := runWideningBeside(test, source, setting.classes, setting.own)
+				expectOneFinding(test, settingName, source, result, row.id, "context", "context")
+				for _, words := range row.says {
+					expectDescriptionSays(test, result, words)
+				}
+			}
+		})
+	}
+}
+
+// TestNoOptionalWideningReportsAPrivateListNothingLeaves is a known false report: `#entries` is added to and counted,
+// so nobody reads an entry as another type. invariant-mutable and nominal-class report the shape too (p5 there).
+func TestNoOptionalWideningReportsAPrivateListNothingLeaves(test *testing.T) {
+	test.Parallel()
+	source := `class Log<Entry> {
+	readonly #entries: Entry[] = [];
+	add(entry: Entry): void { this.#entries.push(entry); }
+	get size(): number { return this.#entries.length; }
+}
+const log = new Log<{ id: string }>();
+export const seen: Log<{ id: string; note?: string }> = log;
+`
+	expectNoTypeErrors(test, map[string]string{"Case.ts": source})
+	for name, setting := range classSettings {
+		result := runWideningBeside(test, source, setting.classes, setting.own)
+		if setting.takesOver {
+			expectOneFinding(test, name, source, result, "optionalWidening", "log", "log.#entries[]")
+		} else if len(result.Diagnostics) != 0 {
+			test.Errorf("%s: expected no findings, got\n%s", name, messagesOf(result))
+		}
+	}
+}
+
 // TestNoOptionalWideningLeavesAClassNominalClassAccepts: a subclass seen as its base, a literal and a fresh `new` are
 // silent however nominal-class is set, so turning it off adds no finding to them.
 func TestNoOptionalWideningLeavesAClassNominalClassAccepts(test *testing.T) {

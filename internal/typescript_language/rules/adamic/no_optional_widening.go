@@ -82,8 +82,14 @@ func noOptionalWideningFingerprint(
  * `Box<{ x: number }>` as a `Box<{ x: number; y?: number }>`, are both its to report. Where it's off nobody else would,
  * and where it only warns its warning would stand in for this rule's error, so there this rule judges the class as any
  * object (classSites, #pkjhz78). It does too where nominal-class finds nothing wrong at the site, as in a union whose
- * other member only this rule reports. A subclass seen as its base, which nominal-class accepts, isn't gone into at any
+ * other member only this rule reports: an object without `currency`, given to a parameter typed `Money | MoneyInit`,
+ * whatever that rule's severity. A subclass seen as its base, which nominal-class accepts, isn't gone into at any
  * severity, as invariant-mutable has it, so turning that rule off adds no finding there.
+ *
+ * A `declare readonly` field that nothing creates, an injection token's `declare readonly type?: Value`, holds no value
+ * to misdescribe, so the walk passes it by (flow.Walker's isNeverCreated). A `#` field the class only ever adds to and
+ * never hands out runs right and is reported all the same, as nominal-class and invariant-mutable report it: proving
+ * that nothing leaves would mean reading every use in the class.
  *
  * # A key the source's index signature types (#wpgc9jy)
  *
@@ -237,10 +243,9 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			}
 			return partsTrust.held
 		}
-		judge := func(pair flow.Pair) (bool, bool) {
-			if !sites.goesInto(pair) {
-				return false, false
-			}
+		// widens is the judge of one pair, whatever class it holds. It leaves what it finds in missing and
+		// exactMissing, or in writableIndex.
+		widens := func(pair flow.Pair) (bool, bool) {
 			if pair.Target.Flags()&checker.TypeFlagsObject == 0 ||
 				pair.Source.Flags()&(checker.TypeFlagsUnion|checker.TypeFlagsAny) != 0 {
 				return false, true
@@ -296,6 +301,12 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			}
 			return false, true
 		}
+		judge := func(pair flow.Pair) (bool, bool) {
+			if !sites.goesInto(pair) {
+				return false, false
+			}
+			return widens(pair)
+		}
 		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
@@ -307,8 +318,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			// A member path, or a binding of one, is exact only while its readonly members are kept so.
 			exactAtTop = exactConst(typeChecker, site.Node) &&
 				(!exactThroughMember(typeChecker, site.Node) || partsTrusted())
-			missing, writableIndex = nil, nil
-			exactSource, exactMissing = site.Source, false
+			exactSource = site.Source
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			indexTyped = false
 			found, wrong := sites.walk(site, judge)
@@ -318,6 +328,10 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				}
 				return
 			}
+			// Asked again of the pair found, since the walk may have judged others after it: a union whose every
+			// member is wrong is reported by its first.
+			missing, exactMissing, writableIndex = nil, false, nil
+			widens(found)
 			slot := slotText(ruleContext, site.Node, found.Path)
 			source := type_checking.StableTypeText(typeChecker, found.Source)
 			target := type_checking.StableTypeText(typeChecker, found.Target)
