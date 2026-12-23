@@ -249,23 +249,24 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	// whether the member a predicate sits in merges with a library's under its own name.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// Contents, since an inferred claim forwarding to an imported function is proven on that function's body
-	// (noTypePredicateInferredJudge.provenCallee) in a context whose SourceFile is that function's file (frame), so a
-	// helper reading the text of its context's file reads another file's, comments and spacing included.
-	TypeReach: rule.TypeReachContents,
+	// An inferred claim forwarding to an imported function is proven on that function's body
+	// (noTypePredicateInferredJudge.provenCallee), by its nodes and types, which that file's shape holds, body and
+	// all. predicateScope is what keeps a proof there from that file's text.
+	TypeReach: rule.TypeReachShapes,
 	Guards:    exactConstGuards,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		scope := predicateScopeOf(ruleContext)
 		trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, ruleContext.Program)
 		// The cell verifier's fixed point over this file's predicates, run the first time a predicate asks for it.
 		var cellProofs *predicateCellProofs
 		proofs := func() *predicateCellProofs {
 			if cellProofs == nil {
-				cellProofs = predicateCellFixedPoint(ruleContext, trustsBuiltin)
+				cellProofs = predicateCellFixedPoint(scope, trustsBuiltin)
 			}
 			return cellProofs
 		}
-		judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, proofs)
+		judge := newNoTypePredicateInferredJudge(scope, ruleContext.Program, proofs)
 		inferred := func(node *ast.Node) {
 			// With no checker there is no inferred claim to ask for.
 			if ruleContext.TypeChecker == nil || !predicateInferenceCandidate(node) {
@@ -301,7 +302,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 					)
 					return
 				}
-				refusal := predicateRefusal(ruleContext, trustsBuiltin, node, proofs, judge.provenFunction)
+				refusal := predicateRefusal(scope, trustsBuiltin, node, proofs, judge.provenFunction)
 				if refusal != nil {
 					ruleContext.ReportNode(node, rule.Message{
 						Id:          "unprovenPredicate",
@@ -379,17 +380,17 @@ func predicateInferenceCandidate(function *ast.Node) bool {
 // isn't boolean, where the cell verifier's reason names what the body leaves unmet. provenFunction is the judge's
 // answer to which callees an object shape may lean on (noTypePredicateInferredJudge.provenFunction).
 func predicateRefusal(
-	ruleContext rule.Context,
+	scope predicateScope,
 	trustsBuiltin predicateBuiltinTrust,
 	node *ast.Node,
 	proofs func() *predicateCellProofs,
 	provenFunction func(callee *ast.Node) *ast.Node,
 ) error {
-	flowRefusal := predicateFlowRefusal(ruleContext, trustsBuiltin, node, provenFunction)
+	flowRefusal := predicateFlowRefusal(scope, trustsBuiltin, node, provenFunction)
 	if flowRefusal == nil {
 		return nil
 	}
-	cellRefusal := predicateCellRefusal(ruleContext, trustsBuiltin, node, proofs)
+	cellRefusal := predicateCellRefusal(scope, trustsBuiltin, node, proofs)
 	if cellRefusal == nil {
 		return nil
 	}

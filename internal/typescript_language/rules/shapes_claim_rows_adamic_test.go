@@ -29,6 +29,22 @@ var adamicShapesClaimRows = []shapesClaimRow{
 				"export type HeldType<Box extends { readonly value: number }> = number;\n",
 		},
 	},
+	// A claim forwarded to another function is proven on that function's body, in the file that declares it.
+	{
+		rule: "adamic/no-type-predicate",
+		files: map[string]string{
+			"Text.ts": "export const shop = 'corner';\n// Whether a value is text.\n" +
+				"export function isText(value: unknown): value is string {\n\treturn typeof value === 'string';\n}\n",
+			"Caller.ts": "import { isText } from './Text';\n" +
+				"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Text.ts": "export const shop = 'corner';\n" +
+				"export function isText(value: unknown): value is string {\n" +
+				"\treturn typeof value === 'string' || value === null;\n}\n",
+		},
+	},
 	// A write must fit every member of the union it may reach, which is read where the union is declared.
 	{
 		rule: "adamic/union-write",

@@ -228,7 +228,7 @@ func (proof *noTypePredicateFlowProof) returnedObjectShape(shape objectShapeRetu
 // objectShapeRefusal is why the object test and the member tests don't prove the claim member by member, or nil when
 // they do.
 func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeReturned) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if !shape.functions {
 		return errors.New("the object test turns every function away, and a function can be a value of the claim, " +
 			"through a class's statics or a namespace merging into it, which no probe of the claim can see: test " +
@@ -308,7 +308,7 @@ func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeRetur
 	// admitted, and each member test reads what the array actually holds, so true is the right answer for it, whatever
 	// an intersection hid from its type. The primitive probe applies either way, since the object test always turns
 	// every primitive away.
-	if off, isOff := proof.ruleContext.RuleOffSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isOff {
+	if off, isOff := proof.scope.ruleOffSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isOff {
 		return errors.New("`!Array.isArray(value)` turns away no value of the claim only where " +
 			NoHiddenKeyWrite.Name + " is on for every linted file, since it alone keeps an array from carrying a " +
 			"member the claim names, and the settings turn it off for " + off.Where())
@@ -321,7 +321,7 @@ func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeRetur
 // and no function-typed member, a method among them, since a method's type has a call signature. No trusted test
 // proves a signature, so a function-typed member is refused here by name rather than left to its test's refusal.
 func (proof *noTypePredicateFlowProof) objectShapeClaimRefusal() error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	target := proof.target
 	if target.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 		return errors.New("the claim isn't one object type to prove field by field")
@@ -362,7 +362,7 @@ func (proof *noTypePredicateFlowProof) objectShapeClaimRefusal() error {
 
 // objectShapeMemberRefusal is why a member's test doesn't make exactly its declared type, or nil when it does.
 func (proof *noTypePredicateFlowProof) objectShapeMemberRefusal(property *ast.Symbol, entry *objectShapeMember) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	name := property.Name()
 	accepted := typeChecker.GetUnionType(entry.test.types)
 	absent := entry.test.absent
@@ -445,7 +445,7 @@ func (proof *noTypePredicateFlowProof) objectShapeBranch(written *ast.Node) (obj
 // `typeof value.k` with a primitive's name; `value.k ===` a literal, `undefined` or `null`; `Array.isArray(value.k)`;
 // a proven predicate's call on it; or `(Array.isArray(value.k) && value.k.every(p))`. A refusal for anything else.
 func (proof *noTypePredicateFlowProof) objectShapeDisjunct(node *ast.Node) (objectShapeTest, error) {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	// `!('k' in value)`, `=== undefined`, `=== null` and `typeof` read as the Error fields proof reads them.
 	if key, absent, accepted := proof.errorFieldDisjunct(node); key != "" {
 		if absent {
@@ -494,7 +494,7 @@ func (proof *noTypePredicateFlowProof) objectShapeDisjunct(node *ast.Node) (obje
 			return objectShapeTest{key: key, types: []*checker.Type{claim}}, nil
 		}
 	}
-	return objectShapeTest{}, errors.New("`" + proof.ruleContext.SourceFile.Text()[node.Pos():node.End()] +
+	return objectShapeTest{}, errors.New("`" + proof.scope.quote(node) +
 		"` is no trusted test of one member of " + proof.parameter.Name().Text())
 }
 
@@ -520,7 +520,7 @@ func (proof *noTypePredicateFlowProof) objectShapeArrayOf(node *ast.Node) string
 // predicate itself or a function of this file the gate proves, an opaque check among them. "" when node isn't such a
 // call at all.
 func (proof *noTypePredicateFlowProof) objectShapeEvery(node *ast.Node) (string, *checker.Type, bool, error) {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if node.Kind != ast.KindCallExpression || node.Flags&ast.NodeFlagsOptionalChain != 0 {
 		return "", nil, false, nil
 	}
@@ -539,13 +539,13 @@ func (proof *noTypePredicateFlowProof) objectShapeEvery(node *ast.Node) (string,
 		return key, proof.target, true, nil
 	}
 	opaque := errors.New("`" + key + "`'s elements are checked by `" +
-		proof.ruleContext.SourceFile.Text()[element.Pos():element.End()] +
+		proof.scope.quote(element) +
 		"`, which is neither this predicate nor a predicate of this file the gate proves")
 	if element.Kind != ast.KindIdentifier || proof.provenFunction == nil {
 		return key, nil, false, opaque
 	}
 	declaration := proof.provenFunction(element)
-	if declaration == nil || ast.GetSourceFileOfNode(declaration) != proof.ruleContext.SourceFile {
+	if declaration == nil || ast.GetSourceFileOfNode(declaration) != proof.scope.sourceFile {
 		return key, nil, false, opaque
 	}
 	signature := typeChecker.GetSignatureFromDeclaration(declaration)
@@ -563,7 +563,7 @@ func (proof *noTypePredicateFlowProof) objectShapeEvery(node *ast.Node) (string,
 // objectShapeProvenCall is the member a call hands, at its claimed parameter with no spread before it, to a program
 // function the gate proves (provenFunction), and that function's claim, under the forwarder rule; "" otherwise.
 func (proof *noTypePredicateFlowProof) objectShapeProvenCall(node *ast.Node) (string, *checker.Type) {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if proof.provenFunction == nil || node.Flags&ast.NodeFlagsOptionalChain != 0 {
 		return "", nil
 	}
@@ -595,7 +595,7 @@ func (proof *noTypePredicateFlowProof) objectShapeProvenCall(node *ast.Node) (st
 // objectShapeUnknownArray is `unknown[]`, what `Array.isArray` alone proves of a member, read as builtinReading reads
 // lib's `any[]`: the checker's array of unknown, interned, so every bare test reads the same type.
 func (proof *noTypePredicateFlowProof) objectShapeUnknownArray() *checker.Type {
-	return proof.objectShapeArrayOfType("Array", proof.ruleContext.TypeChecker.GetUnknownType())
+	return proof.objectShapeArrayOfType("Array", proof.scope.typeChecker.GetUnknownType())
 }
 
 // objectShapeReadonlyArrayOf is `readonly element[]`, what an `every` with a proven predicate proves of a member.
@@ -606,7 +606,7 @@ func (proof *noTypePredicateFlowProof) objectShapeReadonlyArrayOf(element *check
 // objectShapeArrayOfType is lib's generic global, Array or ReadonlyArray, of element, or unknown when lib doesn't
 // declare it as the generic it is, which then matches no member's type.
 func (proof *noTypePredicateFlowProof) objectShapeArrayOfType(global string, element *checker.Type) *checker.Type {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	symbol := checker.GlobalsOfChecker(typeChecker).Get(global)
 	if symbol == nil {
 		return typeChecker.GetUnknownType()

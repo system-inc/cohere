@@ -6,7 +6,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 /*
@@ -78,7 +77,7 @@ type predicateCellPath struct {
 // truths, by cell, keyed by its declaration, and is nil for a condition assertion, whose cells no helper's summary
 // is made over. trustsBuiltin answers whether a call is to a built-in predicate Adamic trusts.
 type noTypePredicateCells struct {
-	ruleContext   rule.Context
+	scope         predicateScope
 	trustsBuiltin predicateBuiltinTrust
 	truthiness    bool
 	cells         []string
@@ -97,7 +96,7 @@ type predicateCellProofs struct {
 // until a pass proves nothing new. Only a body verified with the summaries already proven gets one, and a summary
 // is never dropped, so each pass but the last proves at least one more and the passes are at most the predicates
 // and one.
-func predicateCellFixedPoint(ruleContext rule.Context, trustsBuiltin predicateBuiltinTrust) *predicateCellProofs {
+func predicateCellFixedPoint(scope predicateScope, trustsBuiltin predicateBuiltinTrust) *predicateCellProofs {
 	var declarations []*ast.Node
 	var visit ast.Visitor
 	visit = func(node *ast.Node) bool {
@@ -110,9 +109,9 @@ func predicateCellFixedPoint(ruleContext rule.Context, trustsBuiltin predicateBu
 		node.ForEachChild(visit)
 		return false
 	}
-	ruleContext.SourceFile.AsNode().ForEachChild(visit)
+	scope.sourceFile.AsNode().ForEachChild(visit)
 	verifier := &noTypePredicateCells{
-		ruleContext:   ruleContext,
+		scope:         scope,
 		trustsBuiltin: trustsBuiltin,
 		cells:         predicateTypeofCells,
 		summaries:     map[*ast.Node][]predicateTruth{},
@@ -143,7 +142,7 @@ func predicateCellFixedPoint(ruleContext rule.Context, trustsBuiltin predicateBu
 // predicateCellRefusal is why the cell verifier doesn't prove a predicate predicateHasBodyToProve takes, or nil
 // when it does. proofs is this file's fixed point, run the first time a claimed type asks for it.
 func predicateCellRefusal(
-	ruleContext rule.Context,
+	scope predicateScope,
 	trustsBuiltin predicateBuiltinTrust,
 	node *ast.Node,
 	proofs func() *predicateCellProofs,
@@ -151,11 +150,11 @@ func predicateCellRefusal(
 	annotation := node.AsTypePredicateNode()
 	if annotation.Type == nil {
 		if annotation.AssertsModifier != nil {
-			return predicateConditionAssertionRefusal(ruleContext, trustsBuiltin, node)
+			return predicateConditionAssertionRefusal(scope, trustsBuiltin, node)
 		}
 		return errors.New("an assertion without a target type is not proved")
 	}
-	if !predicatePrimitiveTarget(ruleContext.TypeChecker.GetTypeAtLocation(annotation.Type)) {
+	if !predicatePrimitiveTarget(scope.typeChecker.GetTypeAtLocation(annotation.Type)) {
 		return errors.New("the target has an unsupported runtime contract")
 	}
 	point := proofs()
@@ -172,13 +171,13 @@ func predicateCellRefusal(
 // falsy, and a normal return must be reachable in the truthy cell alone. Neither the parameter's type nor the
 // annotation is trusted.
 func predicateConditionAssertionRefusal(
-	ruleContext rule.Context,
+	scope predicateScope,
 	trustsBuiltin predicateBuiltinTrust,
 	node *ast.Node,
 ) error {
 	declaration := node.Parent
 	verifier := &noTypePredicateCells{
-		ruleContext:   ruleContext,
+		scope:         scope,
 		trustsBuiltin: trustsBuiltin,
 		truthiness:    true,
 		cells:         predicateTruthinessCells,
@@ -242,7 +241,7 @@ func (verifier *noTypePredicateCells) parameter(declaration *ast.Node) *ast.Symb
 	}
 	for _, parameter := range declaration.Parameters() {
 		if ast.IsIdentifier(parameter.Name()) && parameter.Name().Text() == predicate.ParameterName.Text() {
-			return verifier.ruleContext.TypeChecker.GetSymbolAtLocation(parameter.Name())
+			return verifier.scope.typeChecker.GetSymbolAtLocation(parameter.Name())
 		}
 	}
 	return nil
@@ -291,7 +290,7 @@ func (verifier *noTypePredicateCells) verify(declaration *ast.Node) ([]predicate
 	if name := predicateDynamicScopeName(declaration.Body()); name != "" {
 		return nil, fmt.Errorf("the body names `%s`, which can rewrite a parameter the body tests", name)
 	}
-	target := verifier.ruleContext.TypeChecker.GetTypeAtLocation(predicate.Type)
+	target := verifier.scope.typeChecker.GetTypeAtLocation(predicate.Type)
 	summary := make([]predicateTruth, len(verifier.cells))
 	for index, cell := range verifier.cells {
 		wanted, ok := verifier.wanted(target, cell)
@@ -372,7 +371,7 @@ func (verifier *noTypePredicateCells) expression(
 			}
 			return predicateFalse, nil
 		}
-		if value, bound := path.locals[verifier.ruleContext.TypeChecker.GetSymbolAtLocation(bare)]; bound {
+		if value, bound := path.locals[verifier.scope.typeChecker.GetSymbolAtLocation(bare)]; bound {
 			return value, nil
 		}
 		return predicateEither, nil
@@ -446,12 +445,12 @@ func (verifier *noTypePredicateCells) expression(
 			!ast.IsIdentifier(call.Expression) {
 			break
 		}
-		if helper := predicateSameFileFunction(verifier.ruleContext, call.Expression); helper != nil {
+		if helper := predicateSameFileFunction(verifier.scope, call.Expression); helper != nil {
 			if values, proven := verifier.summaries[helper]; proven {
 				// This summary partitions the helper's predicate parameter, not an arbitrary argument with the
 				// same caller symbol.
-				claim := verifier.ruleContext.TypeChecker.GetTypePredicateOfSignature(
-					verifier.ruleContext.TypeChecker.GetSignatureFromDeclaration(helper),
+				claim := verifier.scope.typeChecker.GetTypePredicateOfSignature(
+					verifier.scope.typeChecker.GetSignatureFromDeclaration(helper),
 				)
 				if claim == nil || claim.ParameterIndex() != 0 {
 					return 0, errors.New("helper argument 0 does not occupy its predicate parameter; pass the " +
@@ -474,7 +473,7 @@ func (verifier *noTypePredicateCells) expression(
 // sameParameter reports whether node, past parentheses, names the predicate's parameter.
 func (verifier *noTypePredicateCells) sameParameter(node *ast.Node, parameter *ast.Symbol) bool {
 	bare := ast.SkipParentheses(node)
-	return ast.IsIdentifier(bare) && verifier.ruleContext.TypeChecker.GetSymbolAtLocation(bare) == parameter
+	return ast.IsIdentifier(bare) && verifier.scope.typeChecker.GetSymbolAtLocation(bare) == parameter
 }
 
 // pure reports whether an operand of a comparison is a name or a literal.
@@ -535,7 +534,7 @@ func (verifier *noTypePredicateCells) statements(
 					}
 					branchPath := copyPredicateCellPath(path)
 					if side.body != nil &&
-						predicateNeverStatement(verifier.ruleContext, side.body, map[*ast.Node]bool{}) {
+						predicateNeverStatement(verifier.scope, side.body, map[*ast.Node]bool{}) {
 						continue
 					}
 					if side.body == nil {
@@ -564,12 +563,12 @@ func (verifier *noTypePredicateCells) statements(
 					if expressionError != nil {
 						return nil, expressionError
 					}
-					path.locals[verifier.ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name())] = value
+					path.locals[verifier.scope.typeChecker.GetSymbolAtLocation(declaration.Name())] = value
 				}
 				next = append(next, path)
 			case ast.KindExpressionStatement:
 				expression := statement.AsExpressionStatement().Expression
-				if predicateNeverCall(verifier.ruleContext, expression, map[*ast.Node]bool{}) {
+				if predicateNeverCall(verifier.scope, expression, map[*ast.Node]bool{}) {
 					continue
 				}
 				if verifier.truthiness && expression.Kind == ast.KindCallExpression {

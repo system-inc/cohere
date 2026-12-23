@@ -67,7 +67,7 @@ func (proof *noTypePredicateFlowProof) recursiveReturn(expression *ast.Node) (*a
 // recursiveEvery reports whether call is `value.every(<this predicate>)`: lib's `every` (predicateArrayEvery) read off
 // the unchanged parameter with no optional chain, handed the predicate itself (recursiveSelf) and nothing else.
 func (proof *noTypePredicateFlowProof) recursiveEvery(call *ast.Node) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if call.Kind != ast.KindCallExpression || call.Flags&ast.NodeFlagsOptionalChain != 0 {
 		return false
 	}
@@ -87,7 +87,7 @@ func (proof *noTypePredicateFlowProof) recursiveEvery(call *ast.Node) bool {
 // recursiveSelf reports whether written names the function this proof judges, by symbol: a function declaration's
 // name, when nothing in its file writes the name, or a `const` bound to the function, past parentheses.
 func (proof *noTypePredicateFlowProof) recursiveSelf(written *ast.Node) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if written.Kind != ast.KindIdentifier {
 		return false
 	}
@@ -120,7 +120,7 @@ func (proof *noTypePredicateFlowProof) recursiveSelf(written *ast.Node) bool {
 // the true sides never make it, so the union of the true returns proveBody holds identical to the claim misses it, and
 // the false side keeps it (returnedRecursive).
 func (proof *noTypePredicateFlowProof) recursiveArrayMember() (*checker.Type, error) {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	readonlyArray := checker.GlobalsOfChecker(typeChecker).Get("ReadonlyArray")
 	for _, member := range hasOwnMembers(proof.target) {
 		if !proof.recursiveHoldsClaim(member) {
@@ -141,7 +141,7 @@ func (proof *noTypePredicateFlowProof) recursiveArrayMember() (*checker.Type, er
 // recursiveHoldsClaim reports whether member is an array whose one type argument is the claim itself: the claim's
 // array member the induction proves, read-only or, as mutableArrays reads it for the false side, not.
 func (proof *noTypePredicateFlowProof) recursiveHoldsClaim(member *checker.Type) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if !checker.CheckerIsArrayOrTupleType(typeChecker, member) {
 		return false
 	}
@@ -153,7 +153,7 @@ func (proof *noTypePredicateFlowProof) recursiveHoldsClaim(member *checker.Type)
 // each path both ways: the true side is the claim's readonly array member, by induction, and the false side, from the
 // claim, joins `Array.isArray`'s false side to its true side less the arrays of the claim, and must hold nothing.
 func (proof *noTypePredicateFlowProof) returnedRecursive(isArray *ast.Node, paths []predicateFlowPath) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	arrayMember, refusal := proof.recursiveArrayMember()
 	if refusal != nil {
 		return refusal
