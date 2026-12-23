@@ -205,6 +205,7 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 	// A bug function is known by the file its declaration sits in, one the program's `paths` map nexus's
 	// bug modules to, a compiler option.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -224,7 +225,7 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 				return
 			}
 			ruleContext.ReportRange(
-				independentAwaitLoopHeaderRange(ruleContext.SourceFile, node, analysis.body),
+				independentAwaitLoopHeaderRange(ruleContext, node, analysis.body),
 				messagePerformanceNoIndependentAwaitInLoop(),
 			)
 		}
@@ -694,9 +695,9 @@ func independentAwaitLoopPathsOverlap(first []string, second []string) bool {
 }
 
 // independentAwaitLoopHeaderRange spans `for (...)`, from the keyword to the closing parenthesis.
-func independentAwaitLoopHeaderRange(sourceFile *ast.SourceFile, loop *ast.Node, body *ast.Node) core.TextRange {
-	start := rule.TokenRange(sourceFile, loop).Pos()
-	bodyStart := rule.TokenRange(sourceFile, body).Pos()
-	header := strings.TrimRight(sourceFile.Text()[start:bodyStart], " \t\r\n")
+func independentAwaitLoopHeaderRange(ruleContext rule.Context, loop *ast.Node, body *ast.Node) core.TextRange {
+	start := rule.TokenRange(ruleContext.SourceFile, loop).Pos()
+	bodyStart := rule.TokenRange(ruleContext.SourceFile, body).Pos()
+	header := strings.TrimRight(ruleContext.SourceFile.Text()[start:bodyStart], " \t\r\n")
 	return core.NewTextRange(start, start+len(header))
 }
