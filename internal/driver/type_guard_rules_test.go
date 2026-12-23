@@ -249,3 +249,30 @@ func TestTheGuardsCheckIsKeptForTheNextRun(test *testing.T) {
 		}
 	}
 }
+
+// A held repair of a rule at `warn` is said and fails no run, in each way a run fixes: `--fix` alone counts its held
+// findings itself, and once counted the warnings among them as failures.
+func TestAHeldWarningFailsNoRun(test *testing.T) {
+	test.Parallel()
+	for _, arguments := range [][]string{nil, {"--fix"}, {"--no-fix"}} {
+		root := writeGuardedProject(test, map[string]string{
+			"Owns.ts": guardedOwnsFormatted,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"extends":[],"rules":{"prefer-object-has-own":"warn"}}`),
+		})
+		output, exitCode := runInProcess(test, root, nil, append(slices.Clone(arguments), "--no-format")...)
+		if exitCode != 0 || !strings.HasPrefix(lastLineOf(output), "✓") {
+			test.Errorf("%v: exit %d with only a warning held, want 0 and a passing footer\n%s",
+				arguments, exitCode, output)
+		}
+		if !strings.Contains(output, "warn prefer-object-has-own") || !strings.Contains(output, "· not fixed: ") {
+			test.Errorf("%v: the run doesn't say the warning and that it wasn't fixed\n%s", arguments, output)
+		}
+	}
+}
+
+// lastLineOf is output's last line, a run's footer.
+func lastLineOf(output string) string {
+	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+	return lines[len(lines)-1]
+}

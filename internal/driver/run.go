@@ -1353,9 +1353,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
 		recordFixedFiles(invocation, fixSummary, location.Root, mutate)
 		findings += reportLeftAsSaved(invocation, invocation.streams.output, fixSummary.LeftAsSaved)
-		if !runLint {
-			findings += reportHeldFixes(invocation, invocation.streams.output, heldRepairs, lintConfiguration)
-		}
+		findings += guard.reportHeld(invocation.streams.output, heldRepairs, lintConfiguration, runLint)
 		// The fix phase's line is out before the format record's write.
 		streams.Show(invocation.streams.output)
 

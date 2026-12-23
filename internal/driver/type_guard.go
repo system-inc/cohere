@@ -64,6 +64,8 @@ type typeGuard struct {
 	checked *guardedProgram
 	// kept is whether checked is what the disk holds, so later phases read it rather than build their own.
 	kept bool
+	// unnamed is the held files with rules no finding of the walk names, for reportHeld.
+	unnamed []unnamedHold
 }
 
 // guardedProgram is a program over fixes and its finished type check, with what the check left for the next run.
@@ -483,7 +485,9 @@ func (guard *typeGuard) named(sourceFile *ast.SourceFile) string {
 }
 
 // keepWhenLanded keeps the checked program for later phases when the disk holds what it was built over: every result
-// the run would write was written, and nobody saved a file under it. What its check recorded is the run's then.
+// the run would write was written, and nobody saved a file under it that the fix phase had a result for. A file it had
+// none for, saved since the walk, is read by later phases as the walk read it. What the program's check recorded is the
+// run's then.
 func (guard *typeGuard) keepWhenLanded(results []edit.FileResult) {
 	if guard == nil || guard.checked == nil || slices.ContainsFunc(results, func(result edit.FileResult) bool {
 		return result.LeftAsSaved || result.ChangedDuringRun || result.NotWritten != "" || result.Failed
@@ -538,25 +542,92 @@ func heldByTypes(holds map[string]typeHold, proposed map[string][]rule.Diagnosti
 	return held
 }
 
-// reportHeldFixes prints the finding of each held repair, with why it was held, on a run that doesn't lint, counts
-// it in the summary, and returns how many there were. The lint phase says them on any other run.
+// unnamedHold is a held file with fixes from rules that found nothing in it before this run's other fixes and its
+// formatting, so no finding says those were held.
+type unnamedHold struct {
+	fileName string
+	rules    []string
+	reason   string
+}
+
+// holdsNoFindingNames is each held file with a fix from a rule none of proposed, its findings, is of, in name order.
+func holdsNoFindingNames(holds map[string]typeHold, proposed map[string][]rule.Diagnostic) []unnamedHold {
+	var unnamed []unnamedHold
+	for fileName, hold := range holds {
+		var rules []string
+		for _, ruleName := range hold.rules {
+			if !slices.ContainsFunc(proposed[fileName], func(diagnostic rule.Diagnostic) bool {
+				return diagnostic.RuleName == ruleName
+			}) {
+				rules = append(rules, ruleName)
+			}
+		}
+		if len(rules) > 0 {
+			unnamed = append(unnamed, unnamedHold{fileName: fileName, rules: rules, reason: hold.reason()})
+		}
+	}
+	sort.Slice(unnamed, func(left int, right int) bool { return unnamed[left].fileName < unnamed[right].fileName })
+	return unnamed
+}
+
+// reportHeld prints what the fix phase held and nothing later will say, counts it in the summary, and returns how many
+// of them fail the run. A held file's rules that no finding names are said here on every run. The finding of each held
+// repair is the lint phase's to say, with why it was held, so it is said here only on a run that doesn't lint.
 //
-// A finding, so the run fails and every view names the rule: the file still needs what the rule asked for, and a fix
-// nobody can make is a bug in cohere a person would otherwise never hear of.
-//
-// Mutates: invocation each finding is counted in the run's summary
-func reportHeldFixes(
-	invocation *cohereInvocation,
+// Each is a finding, so the run fails and every view names the rule: the file still needs what the rule asked for, and
+// a fix nobody can make is a bug in cohere a person would otherwise never hear of. A rule the settings have at `warn`
+// is said and doesn't fail the run, as in lint.
+func (guard *typeGuard) reportHeld(
 	out *bufio.Writer,
 	held []heldRepair,
 	lintConfiguration *settings.Configuration,
+	lints bool,
 ) int {
-	diagnostics := make([]rule.Diagnostic, 0, len(held))
-	for _, repair := range held {
-		diagnostics = append(diagnostics, repair.diagnostic)
-		printRuleDiagnostic(invocation, out, repair.diagnostic, lintConfiguration, nil, repair.held)
+	if guard == nil {
+		return 0
 	}
-	invocation.summary.Findings += len(diagnostics)
-	invocation.summary.WarningFindings += lintWarningCount(diagnostics, lintConfiguration)
-	return len(diagnostics)
+	said, warnings := 0, 0
+	for _, unnamed := range guard.unnamed {
+		finding := unnamedHoldFinding(unnamed, lintConfiguration)
+		printFinding(guard.invocation, out, finding,
+			fmt.Sprintf("%s:1:1 - %s [fix/held]%s\n", finding.Path, finding.Message, fixHeldClause(finding.FixHeld)))
+		said++
+		if finding.Severity == "warn" {
+			warnings++
+		}
+	}
+	if !lints {
+		diagnostics := make([]rule.Diagnostic, 0, len(held))
+		for _, repair := range held {
+			diagnostics = append(diagnostics, repair.diagnostic)
+			printRuleDiagnostic(guard.invocation, out, repair.diagnostic, lintConfiguration, nil, repair.held)
+		}
+		said += len(diagnostics)
+		warnings += lintWarningCount(diagnostics, lintConfiguration)
+	}
+	guard.invocation.summary.Findings += said
+	guard.invocation.summary.WarningFindings += warnings
+	return said - warnings
+}
+
+// unnamedHoldFinding is unnamed as a finding on its file, a warning when every rule it names is one there.
+func unnamedHoldFinding(unnamed unnamedHold, lintConfiguration *settings.Configuration) runFinding {
+	severity := "warn"
+	for _, ruleName := range unnamed.rules {
+		if lintConfiguration == nil ||
+			lintConfiguration.Resolve(unnamed.fileName).Rules[ruleName].Severity != settings.SeverityWarn {
+			severity = "error"
+		}
+	}
+	return runFinding{
+		Path:      unnamed.fileName,
+		Line:      1,
+		Column:    1,
+		Severity:  severity,
+		Rule:      "fix",
+		MessageId: "held",
+		Message: "this file has more to fix once its other fixes are in, by " + strings.Join(unnamed.rules, ", ") +
+			", and none of them was made",
+		FixHeld: fixHeld{Reason: unnamed.reason},
+	}
 }

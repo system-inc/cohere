@@ -469,6 +469,7 @@ func applyProposedFixes(
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError
 		}
 		held = append(held, heldByTypes(holds, proposedBy)...)
+		guard.unnamed = holdsNoFindingNames(holds, proposedBy)
 	}
 	for index, result := range results {
 		if !result.Deferred {
