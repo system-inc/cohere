@@ -4,13 +4,13 @@
     },
     "messages": {
         "stateQuestion": {
-            "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
+            "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. If it says what to do, it may be a command and what it acts on, as `enableSorting` is: allow, avoid, disable, distribute, enable, fill, hide, keep or show, with another word after it."
         },
         "changeHandler": {
             "text": "Boolean \"{{name}}\" has a change handler of its own, `{{handler}}`, so it is state rather than an instruction to the component, and it reads as a question: start it with is, has or can, as `isOpen` beside `onOpenChange` does."
         },
         "fieldQuestion": {
-            "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. It is a schema field, or typed from one: if the field says what to do, mark it `.instruction()` and name it plainly."
+            "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. It is a schema field, or typed from one: if the field says what to do, mark it `.instruction()` and name it plainly, or name it by a command and what it acts on, as `enableSorting` is."
         },
         "optionPlain": {
             "text": "Boolean \"{{name}}\" is an option of {{owner}}, a setting the caller hands in, so it names its behavior plainly, without \"{{word}}\", as `{ recursive: true }` and `{ once: true }` do."
