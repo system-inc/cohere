@@ -138,9 +138,13 @@ type Graph struct {
 	typeGraphOnce  sync.Once
 	typeGraphParts typeGraphParts
 
-	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask.
+	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask with shapeComponents, what it is made of.
 	shapeFingerprintsOnce sync.Once
 	shapeFingerprints     map[tspath.PathKey][sha256.Size]byte
+	shapeComponents       ComponentFingerprints
+	// textComponents stands in for shapeComponents in a graph with no Shapes. See ComponentFingerprints.
+	textComponentsOnce sync.Once
+	textComponents     ComponentFingerprints
 
 	// WalkOnForeignCheckers walks every file on a checker other than its own: a test instrument, for holding a
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
