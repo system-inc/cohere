@@ -4,6 +4,8 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -124,6 +126,70 @@ func TestAMergeOfMainAtAShallowEdgeNeedsNoArea(test *testing.T) {
 	}
 	if subjectsError := checkSubjects(commits, vocabulary); subjectsError != nil {
 		test.Errorf("the merge of main was refused: %v", subjectsError)
+	}
+}
+
+// A head cut from a merge main holds brings its own commits alone, though that merge jumped the queue and is dated
+// after the ones above it on main (#cnwe6m2). A walk by date lists the merge and its branch too, once main also holds a
+// merge whose branch left before it: that branch reaches the commit below first, so everything left looks like main's
+// before the walk comes down to the merge. The history is held to showing that, with no commit graph, or this proves
+// nothing.
+func TestAHeadCutFromAMergeThatJumpedTheQueueBringsItsOwnCommitsAlone(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	repository := fixture.repository
+	second := 1700000000
+	dated := func(after int, arguments ...string) {
+		test.Helper()
+		when := strconv.Itoa(second+after) + " +0000"
+		dating := *fixture
+		dating.environment = append(slices.Clip(fixture.environment), "GIT_AUTHOR_DATE="+when, "GIT_COMMITTER_DATE="+when)
+		dating.git(repository, arguments...)
+	}
+	commit := func(after int, subject string) {
+		test.Helper()
+		dated(after, "commit", "-q", "--allow-empty", "-m", subject)
+	}
+	fixture.git(repository, "switch", "-q", "--orphan", "trunk")
+	commit(0, "base: before")
+	fixture.git(repository, "switch", "-q", "-c", "jumping")
+	commit(8950, "base: the jumped merge's own")
+	fixture.git(repository, "switch", "-q", "-c", "other", "trunk")
+	commit(8900, "base: another's own")
+	fixture.git(repository, "switch", "-q", "trunk")
+	dated(9000, "merge", "-q", "--no-ff", "-m", "base: jumped", "jumping")
+	fixture.git(repository, "branch", "cut")
+	for index := range 8 {
+		commit(100+index, "base: main "+strconv.Itoa(index))
+	}
+	dated(9050, "merge", "-q", "--no-ff", "-m", "base: another lands", "other")
+	fixture.git(repository, "switch", "-q", "cut")
+	commit(9100, "base: first of its own")
+	commit(9200, "base: second of its own")
+
+	if walked := fixture.git(repository, "-c", "core.commitGraph=false", "log", "--topo-order", "--format=%s",
+		"trunk..cut"); strings.Count(walked, "\n") != 3 {
+		test.Fatalf("a walk by date lists\n%s\nand not the jumped merge and its branch too, so this proves nothing", walked)
+	}
+	want := []string{"base: first of its own", "base: second of its own"}
+	commits, commitsError := branchCommits(repository, "trunk", "cut")
+	if commitsError != nil {
+		test.Fatal(commitsError)
+	}
+	subjects := []string{}
+	for _, each := range commits {
+		subjects = append(subjects, each.Subject)
+	}
+	if !slices.Equal(subjects, want) {
+		test.Errorf("the head brings %q, want its own %q", subjects, want)
+	}
+	graphless := func(arguments ...string) (string, error) {
+		return gitOutput(repository, append([]string{"-c", "core.commitGraph=false"}, arguments...)...)
+	}
+	count, countError := graphless(append([]string{"rev-list", "--count"},
+		broughtRevisions(graphless, "trunk", "cut")...)...)
+	if countError != nil || count != "2" {
+		test.Errorf("git counts %q of the head's own commits with no commit graph (%v), want 2", count, countError)
 	}
 }
 

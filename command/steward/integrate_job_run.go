@@ -1067,7 +1067,8 @@ func (job *integrateJobRun) sayHistoryCount() {
 	} else if found := pullRequestMergeSubject.FindStringSubmatch(subject); found != nil {
 		pullRequest = "for pull request #" + found[1]
 	}
-	count, countError := job.historyGit("rev-list", "--count", job.running+".."+job.candidate)
+	count, countError := job.historyGit(append([]string{"rev-list", "--count"},
+		broughtRevisions(job.historyGit, job.running, job.candidate)...)...)
 	if countError != nil {
 		job.say("history commits unread from main %s to %s in %s: %v, %s", shortCommit(job.running),
 			shortCommit(job.candidate), job.historyRepository, countError, pullRequest)
