@@ -6,13 +6,13 @@ go 1.27
 tool github.com/system-inc/cohere/command/steward
 
 replace (
+	github.com/microsoft/TypeScript/tsc => ./libraries/typescript_go/tsc
 	github.com/microsoft/TypeScript/tsc/shim/ast => ./libraries/typescript_shim/ast
 	github.com/microsoft/TypeScript/tsc/shim/bundled => ./libraries/typescript_shim/bundled
 	github.com/microsoft/TypeScript/tsc/shim/checker => ./libraries/typescript_shim/checker
 	github.com/microsoft/TypeScript/tsc/shim/compiler => ./libraries/typescript_shim/compiler
 	github.com/microsoft/TypeScript/tsc/shim/core => ./libraries/typescript_shim/core
 	github.com/microsoft/TypeScript/tsc/shim/format => ./libraries/typescript_shim/format
-	github.com/microsoft/TypeScript/tsc/shim/incremental => ./libraries/typescript_shim/incremental
 	github.com/microsoft/TypeScript/tsc/shim/locale => ./libraries/typescript_shim/locale
 	github.com/microsoft/TypeScript/tsc/shim/parser => ./libraries/typescript_shim/parser
 	github.com/microsoft/TypeScript/tsc/shim/scanner => ./libraries/typescript_shim/scanner
@@ -55,7 +55,6 @@ require (
 	github.com/microsoft/TypeScript/tsc/shim/compiler v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/core v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/format v0.0.0
-	github.com/microsoft/TypeScript/tsc/shim/incremental v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/locale v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/parser v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/scanner v0.0.0

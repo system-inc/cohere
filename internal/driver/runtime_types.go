@@ -149,8 +149,7 @@ func runtimeProgramRoots(graph *program.Graph, roots []string) []string {
 //
 // projectFiles is the run's scope: a runtime reports on the files it holds inside it, less those a plain ignore
 // matched, as the base program does (typeCheckedFiles). inputs is the run cache's recorder, nil when the run is not
-// recorded, so a runtime's tsconfig and everything its build reads are the run's inputs too. persist is the base
-// check's (finishScopedTypeCheck).
+// recorded, so a runtime's tsconfig and everything its build reads are the run's inputs too.
 //
 // A runtime that roots none of this run's files is refused before any is built, since a runtime that checks nothing
 // can't read green, when no file its settings govern roots it either (runtimeRootedAnywhere): its roots are wrong
@@ -169,7 +168,6 @@ func checkRuntimes(
 	projectFiles []*ast.SourceFile,
 	singleThreaded bool,
 	inputs *program.InputRecorder,
-	persist bool,
 	lint *runtimeLintRequest,
 	unused bool,
 ) (runtimePrograms, error) {
@@ -250,8 +248,7 @@ func checkRuntimes(
 			baseCheck.wait()
 			checkStart := time.Now()
 			slot = attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)
-			check := startTypeCheck(invocation, callerContext, runtimeGraph,
-				runtimeBuildInformationStore(invocation, location.Root, slot), slot)
+			check := startTypeCheck(callerContext, runtimeGraph, slot)
 			var reported []*ast.SourceFile
 			for _, sourceFile := range checked {
 				found.held[sourceFile.PathKey()] = struct{}{}
@@ -260,7 +257,7 @@ func checkRuntimes(
 				}
 			}
 			reported, _ = typeCheckedFiles(reported, configuration)
-			diagnostics := finishTypeCheck(invocation, callerContext, check, reported, persist)
+			diagnostics := finishTypeCheck(check, reported)
 			replayed := 0
 			if check.replayed > 0 {
 				replayed = check.reuse.ReplayedAmong(reported)
@@ -440,26 +437,6 @@ func runtimeTypeChecksFile(graph *program.Graph, sourceFile *ast.SourceFile) boo
 		return false
 	}
 	return !ast.IsPlainJSFile(sourceFile, graph.Program.Options().CheckJs)
-}
-
-// runtimeBuildInformationStore is where a runtime's program keeps its incremental build info: its slot's own
-// directory, under the identity the project's own program keeps its build info under (typesBuildInformationStore).
-// The file is named by the tsconfig's path, so a runtime that names the project's tsconfig, or two that share one,
-// would read and overwrite each other's in one directory. The zero store, so a full check that writes none, with no
-// slot.
-func runtimeBuildInformationStore(
-	invocation *cohereInvocation,
-	root string,
-	slot *programCaches,
-) program.BuildInformationStore {
-	if slot == nil {
-		return program.BuildInformationStore{}
-	}
-	store := typesBuildInformationStore(invocation, root)
-	if store.Directory != "" {
-		store.Directory = slot.directory
-	}
-	return store
 }
 
 // typeFindingIdentity is what makes two programs' type errors one finding: the file, the range, the code and the

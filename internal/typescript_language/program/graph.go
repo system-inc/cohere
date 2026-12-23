@@ -47,16 +47,6 @@ type Graph struct {
 	// that two spellings of one directory fingerprint every file alike (#547dhjz). See PathAnchor.
 	Anchor PathAnchor
 
-	// CompilerHost is the filesystem view the program was built through, kept because the
-	// incremental machinery needs the same one.
-	//
-	// ReadBuildInformationProgram takes a host and a ParsedCommandLine, and it has to be the host the
-	// program was built with rather than a fresh one: the build info's file paths are resolved
-	// relative to it, and a second host with a different current directory or a cold cache
-	// would resolve them somewhere else and report every file as changed. Silently, and in the
-	// direction that looks like a cold cache rather than like a bug.
-	CompilerHost compiler.CompilerHost
-
 	// contentPack is the pack the program read its files through, and readIdentities the stats it read them
 	// under when there was none. See ReadUnchanged.
 	contentPack    *ContentPack
@@ -192,7 +182,7 @@ func (graph *Graph) LetGo() {
 		return
 	}
 	rule.LetGoOf(graph.Program)
-	graph.Program, graph.CompilerHost, graph.FusedCheck = nil, nil, nil
+	graph.Program, graph.FusedCheck = nil, nil
 }
 
 // IsLetGo reports whether the graph let go of its program (LetGo). A nil graph never held one.

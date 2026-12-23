@@ -7,7 +7,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -20,7 +19,6 @@ import (
 // anything), and their findings are dropped here because nobody working in this repo can act on them.
 type typeCheck struct {
 	graph   *program.Graph
-	session *program.IncrementalSession
 	checked []*ast.Diagnostic
 	done    chan struct{}
 
@@ -48,36 +46,20 @@ type typeCheck struct {
 // a checker the walk's rules have asked (#hd4yar8). Any other graph is checked here, with nothing walking it: a
 // rebuilt graph, a run that does not fix, a runtime's program.
 //
-// buildInformation is where a runtime's program keeps its incremental build info, its slot's own directory (see
-// runtimeBuildInformationStore), and the zero store for the project's own program, whose warm runs replay through
-// the types section. With a store, files whose contents have not changed since the last run are not re-checked:
-// measured on the ahra tree, 1149ms cold against 380ms warm, with the finding set identical in both directions. A
-// tsconfig without `incremental` falls back to the full pass, as does the first run, a toolchain version change, and
-// any time the build info cannot be read. finishTypeCheck writes it, even when the run reports findings: it records
-// which files were checked, not whether they passed, and discarding it on failure would make the slow path the one a
-// person hits while iterating on an error. It is never the config's own build-info path, which is in the tree being
-// judged (see program.Graph.NewIncrementalSession).
+// A warm check replays through the types section alone, never through the compiler's own incremental build info,
+// whatever the tsconfig's `incremental` says. That build info knows less than the section's key does: it takes no
+// notice of a referenced project's options, so a runtime reported a clean check that a cold one contradicts (#4xc7d6v).
 //
 // Nothing ever cancels it. The compiler's whole-program check is not cancellable part way: a checker that
 // sees its context end marks itself cancelled and the compiler hands it the next file anyway, where it
 // panics on a goroutine nothing here can recover. A check whose graph is replaced is retired instead (see
 // program.Graph.Retire), left to finish, and its result dropped.
-func startTypeCheck(
-	invocation *cohereInvocation,
-	callerContext context.Context,
-	graph *program.Graph,
-	buildInformation program.BuildInformationStore,
-	caches *programCaches,
-) *typeCheck {
+func startTypeCheck(callerContext context.Context, graph *program.Graph, caches *programCaches) *typeCheck {
 	checkContext := callerContext
 	check := &typeCheck{graph: graph, done: make(chan struct{})}
 	if caches != nil {
 		check.reuse = caches.types
 	}
-	// One session across check-then-write. The build info has to be emitted from the same
-	// incremental program that did the checking: that program's snapshot is what records which
-	// files were checked, and emitting from a second one writes a build info that skips nothing
-	// while looking correct. See program.IncrementalSession.
 	go func() {
 		start := time.Now()
 		defer close(check.done)
@@ -102,14 +84,7 @@ func startTypeCheck(
 				return
 			}
 		}
-		// Begun here rather than before, since reading the build info and snapshotting the program is work too.
-		check.session = graph.NewIncrementalSession(buildInformation)
-		var parts program.TypeDiagnosticParts
-		if check.session != nil {
-			parts = check.session.DiagnosticParts(checkContext)
-		} else {
-			parts = graph.AllDiagnosticParts(checkContext)
-		}
+		parts := graph.AllDiagnosticParts(checkContext)
 		check.take(parts)
 		if check.reuse != nil {
 			graph.RecordFull(checkContext, check.reuse, parts)
@@ -128,53 +103,9 @@ func (check *typeCheck) wait() {
 	<-check.done
 }
 
-// typesBuildInformationStore is where a runtime's program keeps its incremental build info for the project at root:
-// the run's cache directory for it, under this binary's identity, or none under `--no-cache`, which reads and writes
-// no cache. runtimeBuildInformationStore names each runtime's slot below it.
-//
-// The identity is the run cache's binary part, its resolved path, size and modification time, and the build a run in
-// process runs as (Request.Provenance), as beginRunCacheSession keys a run: a build info another cohere wrote holds
-// its checker's verdicts, which this one must never take. A binary it cannot read is no store, so a cold check.
-func typesBuildInformationStore(invocation *cohereInvocation, root string) program.BuildInformationStore {
-	if invocation.cacheOff {
-		return program.BuildInformationStore{}
-	}
-	keyParts, keyError := program.RunCacheKeyPartsOfRunning(
-		invocation.executable, invocation.runningExecutable, nil, "", fmt.Sprintf("build=%#v", invocation.provenance),
-	)
-	if keyError != nil {
-		return program.BuildInformationStore{}
-	}
-	return program.BuildInformationStore{
-		Directory: invocation.cacheDirectory(root),
-		Binary:    keyParts.Binary + " " + keyParts.Facts,
-	}
-}
-
-// finishTypeCheck waits for the check, writes the build info if asked, and returns the diagnostics that
-// belong to files, plus the program's own. persist is false under `--no-fix`, which promises not to write a byte: the
-// build info is still read, so the run is as warm as the last writing run left it, and only the write is withheld.
-func finishTypeCheck(
-	invocation *cohereInvocation,
-	callerContext context.Context,
-	check *typeCheck,
-	files []*ast.SourceFile,
-	persist bool,
-) []*ast.Diagnostic {
-	<-check.done
-
-	// The read already happened when the session began; only the write is conditional.
-	if check.session != nil && persist {
-		if writeDiagnostics := check.session.Write(callerContext); len(writeDiagnostics) > 0 {
-			// A failed build-info write must not pass silently. The next run would be cold while
-			// this one reported success, and the symptom is a saving that quietly never appears.
-			for _, diagnostic := range writeDiagnostics {
-				fmt.Fprintf(invocation.streams.errors, "cohere: %s\n",
-					sentence.Of(fmt.Sprintf("writing the incremental cache: %s", diagnostic.MessageKey())))
-			}
-			showWarning(invocation)
-		}
-	}
+// finishTypeCheck waits for the check and returns the diagnostics that belong to files, plus the program's own.
+func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnostic {
+	check.wait()
 
 	ours := make(map[*ast.SourceFile]struct{}, len(files))
 	for _, sourceFile := range files {
@@ -213,14 +144,12 @@ func finishTypeCheck(
 // Mutates: invocation the files the type check judged are the run's summary counts
 func finishScopedTypeCheck(
 	invocation *cohereInvocation,
-	callerContext context.Context,
 	check *typeCheck,
 	graph *program.Graph,
 	location projectLocation,
 	projectSettings *settings.Configuration,
 	projectFiles []*ast.SourceFile,
 	heldByRuntimes map[tspath.PathKey]struct{},
-	persist bool,
 ) ([]*ast.SourceFile, []*ast.Diagnostic) {
 	typeChecked, typesOnly := typeCheckedFiles(projectFiles, projectSettings)
 	invocation.summary.FilesInScope = len(typeChecked) - typesOnly
@@ -237,7 +166,7 @@ func finishScopedTypeCheck(
 			}
 		}
 	}
-	return typeChecked, finishTypeCheck(invocation, callerContext, check, reported, persist)
+	return typeChecked, finishTypeCheck(check, reported)
 }
 
 // typesPhaseSettings is the settings the types phase reads, which say which files a plain ignore keeps out of every

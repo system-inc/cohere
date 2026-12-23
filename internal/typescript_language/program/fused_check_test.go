@@ -12,6 +12,24 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
+// messagesOf renders diagnostics into a comparable form. Comparing pointers would compare
+// identity rather than content, and two runs never share pointers.
+//
+// The identity is file, code, and position rather than message text: MessageText is empty for
+// a compiler diagnostic (the text is assembled at render time from a key and args), so keying
+// on it would make every diagnostic compare equal and every comparison here vacuous.
+func messagesOf(diagnostics []*ast.Diagnostic) []string {
+	rendered := make([]string, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		name := ""
+		if file := diagnostic.File(); file != nil {
+			name = filepath.Base(file.FileName().AsString())
+		}
+		rendered = append(rendered, fmt.Sprintf("%s:%d:TS%d", name, diagnostic.Pos(), diagnostic.Code()))
+	}
+	return rendered
+}
+
 // A walk that type-checks each file it visits (program.FusedCheck) reports the diagnostics the compiler's
 // whole-program check reports, part for part: the files the walk checked, the declaration it never visited,
 // an unused @ts-expect-error, and an error whose related information sits in another file.

@@ -127,10 +127,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			"so is one the formatter could not read, and the exit is 0 only when there are none")
 	// A cold run on purpose: for measuring one, and for anyone who suspects a cache. Every cache cohere
 	// keeps for a project is named here, so a cold number cannot be read as a warm one: the cache table
-	// (the run replay, the per-file findings, the signatures, the format record) and the tsconfig's
-	// incremental build info.
+	// (the run replay, the per-file findings, the shapes, the type errors, the format record).
 	noCache := commandLine.Bool("no-cache", false,
-		"read nothing from and write nothing to this project's caches (the cache table and the tsconfig's incremental build info), so every phase computes from source")
+		"read nothing from and write nothing to this project's caches (the cache table), so every phase computes from source")
 	// For a judge step beside others, which may write nothing into the tree it judges (#hc8kmzc).
 	cacheDirectory := commandLine.String("cache-directory", "",
 		"keep every cache of the run in this absolute folder in place of <root>/.cache/cohere, each project's "+
@@ -1538,10 +1537,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		report.record(phaseTypes, outcomeSkipped, 0, "not requested")
 	} else {
 		typesStart := time.Now()
-		// The project's own program keeps no build info: its warm runs replay through the types section, and its
-		// check was done in the fix phase's walk, which the check here assembles. See program.FusedCheck.
-		check := startTypeCheck(invocation, backgroundContext, graph, program.BuildInformationStore{},
-			invocation.baseCaches())
+		// The project's own check was done in the fix phase's walk, which the check here assembles. See
+		// program.FusedCheck.
+		check := startTypeCheck(backgroundContext, graph, invocation.baseCaches())
 		typesSettings, typesSettingsError := typesPhaseSettings(graph, location, lintConfiguration)
 		if typesSettingsError != nil {
 			return runEnd{}, typesSettingsError
@@ -1550,13 +1548,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// left, and the files a runtime holds are its to report, and the files it loads its to lint. See
 		// checkRuntimes.
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, check,
-			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
+			typesSettings, projectFiles, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}
 		runtimeChecks = checkedRuntimes
-		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
-			typesSettings, projectFiles, runtimeChecks.held, !*noFix)
+		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, check, graph, location,
+			typesSettings, projectFiles, runtimeChecks.held)
 		// The check's own time plus what finishing it took, rather than the wait here. The checking the fix phase's
 		// walk did is the walk's (program.FusedCheck), so the phase line can add up to more than the run, and says by
 		// how much.
@@ -1640,7 +1638,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// A run that lints and doesn't type-check builds each runtime's program for its walk alone. See checkRuntimes.
 	if runLint && !runTypes {
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, nil,
-			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
+			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}

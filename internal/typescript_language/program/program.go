@@ -582,10 +582,6 @@ func buildOnce(options Options) (*Graph, error) {
 	// a 88ms types phase and 0.10s of 0.12s user CPU, every cold run of every small project and about 260
 	// launches of the test suite (#fay5rd1). A diagnostic about a file the tsconfig names comes from
 	// checking that file, and the globals every checker merges at startup are merged either way.
-	//
-	// The incremental build info compares the option only to decide whether the lib files' diagnostics
-	// can be copied, so a project's own tsc or tsgo sharing that build info rechecks the lib files after a
-	// cohere run and nothing else.
 	parsedCommandLine.CompilerOptions().SkipDefaultLibCheck = core.TSTrue
 
 	// JSDocParsingMode used to be set here to parse JSDoc only where it can carry types. The option
@@ -655,7 +651,6 @@ func buildOnce(options Options) (*Graph, error) {
 		Program:               builtProgram,
 		Configuration:         parsedCommandLine,
 		ConfigurationFileName: configurationFileName,
-		CompilerHost:          compilerHost,
 		Anchor:                NewPathAnchor(currentDirectory),
 		namedRoots:            namedRoots,
 		emptyProject:          emptyProject,
