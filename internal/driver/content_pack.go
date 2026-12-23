@@ -69,7 +69,14 @@ func saveContentPack(invocation *cohereInvocation) {
 			damaged,
 		))
 	}
-	release := holdTableLock(directory)
+	if !pack.HasUnsaved() {
+		return
+	}
+	release, isHeld := invocation.writeTable(directory)
+	if !isHeld {
+		cacheNote(invocation, directory, "the content pack was not written: "+tableHeld)
+		return
+	}
 	saveError := pack.Save()
 	release()
 	if saveError != nil {

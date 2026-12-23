@@ -1378,16 +1378,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			streams.Show(invocation.streams.output)
 		}
 
-		// Not writing the record costs the next run a format of files already formatted, never a skip,
-		// so it is a note rather than a failure.
-		if saveError := record.save(recordUniverse); saveError != nil {
-			fmt.Fprintf(
-				accountOutput(invocation, invocation.streams.errors),
-				"note: the format record could not be written: %v\n",
-				firstLine(saveError.Error()),
-			)
-			showWarning(invocation)
-		}
+		saveFormatRecord(invocation, record, recordUniverse)
 
 		// A run that rewrote files must not be replayed. The run cache stats inputs when it records, which
 		// is after the rewrite, so the manifest would match the fixed tree and the next run would replay

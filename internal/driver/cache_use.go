@@ -34,9 +34,25 @@ type cacheUse struct {
 	// (#547dhjz).
 	MissReason         string `json:"missReason,omitempty"`
 	FindingsMissReason string `json:"findingsMissReason,omitempty"`
+
+	// Held is whether another run held a cache directory of this one's for longer than a run waits (tableWriterWait, or
+	// tableAnswerWait for a write before the answer), so this run read there without the lock, or left something
+	// unwritten (#yxryg7y).
+	Held bool `json:"held,omitempty"`
+	// LastRun is what the last run to use this cache had to say of it once its own report was out, a line each: a
+	// table it could not write, or did not because another run held it. Empty when it had nothing to say.
+	LastRun []string `json:"lastRun,omitempty"`
 }
 
-// missLine is the --verbose line that says why the cache did not answer, empty when there is nothing to say.
+// withRuns is the cache's use with what other runs did to it, as invocation met them.
+func (cache cacheUse) withRuns(invocation *cohereInvocation) cacheUse {
+	cache.Held = invocation.tableWaits.hasGivenUp()
+	cache.LastRun = invocation.lastRunNotes
+	return cache
+}
+
+// missLine is the --verbose line that says why the cache did not answer, or that another run held it, empty when there
+// is nothing to say.
 func (cache cacheUse) missLine() string {
 	var parts []string
 	if cache.MissReason != "" {
@@ -44,6 +60,9 @@ func (cache cacheUse) missLine() string {
 	}
 	if cache.FindingsMissReason != "" {
 		parts = append(parts, "findings: "+cache.FindingsMissReason)
+	}
+	if cache.Held {
+		parts = append(parts, tableHeld)
 	}
 	if len(parts) == 0 {
 		return ""

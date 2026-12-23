@@ -44,7 +44,7 @@ type programCaches struct {
 // needs it. Only a project that turns one on pays for it. A section that can't be read is one nobody kept, said when
 // the rest of the table was read.
 func (caches *programCaches) readParts(invocation *cohereInvocation) *program.KeptPartsSection {
-	release, _ := holdTableReadLock(caches.directory, tableWriterWait)
+	release := invocation.readTable(caches.directory)
 	defer release()
 	// Ignored: the parts are read again from the files they came from, and why they were dropped was said with the
 	// rest.
@@ -73,16 +73,18 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	return findings, types
 }
 
-// write puts the types section, and the shapes when any was computed, into their files, and writes nothing when
-// neither moved. For a run the run cache does not record, which carries no recording; those runs pay the table
-// only for what changed (#hfv0ae3). And for every runtime's slot, in every run, since the run cache records the
-// base program's table alone (attachRuntimeTypesCache). The caller holds the table's lock.
+// hasUnsaved is whether write would write anything: types that moved, a shape computed, or findings, which a runtime's
+// slot holds on a recorded run and which move with every walk, as the session's always written findings do. A run with
+// nothing to save has no lock to wait for.
+func (caches *programCaches) hasUnsaved() bool {
+	return caches.types != nil && !caches.types.Unchanged() || caches.computedShapes > 0 || caches.findings != nil
+}
+
+// write puts the types section, and the shapes when any was computed, into their files. For a run the run cache does
+// not record, which carries no recording; those runs pay the table only for what changed (#hfv0ae3, hasUnsaved). And
+// for every runtime's slot, in every run, since the run cache records the base program's table alone
+// (attachRuntimeTypesCache). The caller holds the table's lock.
 func (caches *programCaches) write(invocation *cohereInvocation) {
-	// A runtime's slot on a recorded run holds its findings, which move with every walk, as the session's always
-	// written findings do.
-	if (caches.types == nil || caches.types.Unchanged()) && caches.computedShapes == 0 && caches.findings == nil {
-		return
-	}
 	table := program.NewCacheTable()
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
