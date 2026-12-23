@@ -1,0 +1,22 @@
+{
+    "rule": "structure/react-element-require-accessible-name",
+    "firing": {
+        "file": "CloseButton.tsx",
+        "source": "declare function closeDialog(): void;\nexport const closeButton = (\n    <button onClick={closeDialog}>\n        <svg viewBox=\"0 0 24 24\" />\n    </button>\n);\n",
+        "findings": [
+            {
+                "line": 3,
+                "column": 6,
+                "endLine": 3,
+                "endColumn": 12,
+                "messageId": "unnamedControl",
+                "message": "This <button> holds no words, so a screen reader can't say what it does. Give it an aria-label that says what it does, or put words inside it. If a tip around it already says so, the aria-label can hold the same words: a tip describes a control and doesn't name it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "CloseButton.tsx",
+        "source": "declare function closeDialog(): void;\nexport const closeButton = (\n    <button aria-label=\"Close\" onClick={closeDialog}>\n        <svg viewBox=\"0 0 24 24\" />\n    </button>\n);\n"
+    },
+    "assertedMessageIds": ["unnamedComponent", "unnamedControl"]
+}

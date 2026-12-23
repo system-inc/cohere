@@ -480,6 +480,7 @@ var Rows = slices.Concat(
 		{Name: "structure/react-component-require-properties-type-suffix"},
 		{Name: "structure/react-element-no-anchor"},
 		{Name: "structure/react-element-no-horizontal-rule"},
+		{Name: "structure/react-element-require-accessible-name", Arity: rule.OptionArityOne},
 		{Name: "structure/react-hook-no-any-type"},
 		{Name: "structure/react-hook-no-destructuring"},
 		{Name: "structure/react-hook-no-properties-in-dependencies"},
