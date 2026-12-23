@@ -267,8 +267,8 @@ func TestADesignSystemRuleThatReadsTypesReplaysUntilEitherChanges(test *testing.
 }
 
 // twoStylesheetsRule is a design-system rule with a stylesheet for each file, as Tailwind's rules have when an override
-// or a nested repository names another: a.ts reads a.css and b.ts reads b.css. A stylesheet that says "fix" makes its
-// file's finding one that carries an edit, which no entry may hold.
+// or a nested repository names another: a.ts reads a.css and b.ts reads b.css. A stylesheet that says "slow" makes the
+// rule run out of time on a pattern in its file, and no entry is made from such a judging.
 func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
 	return rule.Rule[rule.NoOptions]{
 		Name:         "fixture/two-stylesheets",
@@ -280,9 +280,8 @@ func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
 					tspath.RootedFilePath(filepath.Join(root, name+".css")),
 				)
 				message := rule.Message{Id: "says", Description: "the stylesheet says " + strings.TrimSpace(stylesheet)}
-				if strings.Contains(stylesheet, "fix") {
-					ruleContext.ReportNodeWithFixes(node, message, rule.RemoveRange(node.Loc))
-					return
+				if strings.Contains(stylesheet, "slow") {
+					ruleContext.PatternTimedOut("(a+)+$")
 				}
 				ruleContext.ReportNode(node, message)
 			}}
@@ -291,9 +290,9 @@ func twoStylesheetsRule(root string) rule.Rule[rule.NoOptions] {
 }
 
 // A file whose finding was made under a design system the run can no longer name keeps nothing of it. The first edit
-// loads b's stylesheet alone, so which one a's finding was made under can't be told. The second gives a's finding a
-// fix, so the entry in hand stays, and it must not be taken for one judged that run and named after the new
-// stylesheet, or the third edit, to b, replays what the old one said (#0rat3hy).
+// loads b's stylesheet alone, so which one a's finding was made under can't be told. After the second a pattern runs
+// out of time on a, so the entry in hand stays, and it must not be taken for one judged that run and named after the
+// new stylesheet, or the third edit, to b, replays what the old one said (#0rat3hy).
 func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing.T) {
 	test.Parallel()
 	root := writeProject(test, map[string]string{
@@ -307,7 +306,7 @@ func TestAFindingOfAnUntoldDesignSystemIsNeverNamedAfterTheNextOne(test *testing
 	_, recorded := walkAndRecord(test, root, rules, nil)
 	for _, step := range []struct{ name, contents string }{
 		{"b.ts", "export const b = 3;\n"},
-		{"a.css", "fix this\n"},
+		{"a.css", "slow this\n"},
 		{"b.ts", "export const b = 4;\n"},
 	} {
 		if writeError := os.WriteFile(filepath.Join(root, step.name), []byte(step.contents), 0o644); writeError != nil {
