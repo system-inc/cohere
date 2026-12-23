@@ -30,6 +30,37 @@ func TestLintIsReachedOnlyWhereASummarySaysSo(test *testing.T) {
 	}
 }
 
+// TestTheRulesThatReadOtherFilesAreCountedApart: a run replayed every such rule when it took some from the cache and
+// ran none again, over all its projects, and one that says nothing of them, or took none, didn't.
+func TestTheRulesThatReadOtherFilesAreCountedApart(test *testing.T) {
+	test.Parallel()
+	const every = `{"kind":"summary","cache":{"projectWideRules":{"replayed":5,"ranAgain":0}}}`
+	const other = `{"kind":"summary","cache":{"projectWideRules":{"replayed":2,"ranAgain":3}}}`
+	for _, row := range []struct {
+		name, printed      string
+		replayed, ranAgain int
+		want               bool
+	}{
+		{"all of them", every, 5, 0, true},
+		{"some ran again in another project", every + "\n" + other, 7, 3, false},
+		{"none was replayed", `{"kind":"summary","cache":{"projectWideRules":{"replayed":0,"ranAgain":0}}}`, 0, 0,
+			false},
+		{"it doesn't say", `{"kind":"summary","cache":{"filesReplayed":3}}`, 0, 0, false},
+	} {
+		read, readError := readAnswer(".", 0, []byte(row.printed), nil)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		total := read.account
+		if total.RulesReplayed != row.replayed || total.RulesRanAgain != row.ranAgain ||
+			total.isReplayingEveryRule() != row.want {
+			test.Errorf("%s: %d replayed, %d run again, every one replayed %t, want %d, %d and %t", row.name,
+				total.RulesReplayed, total.RulesRanAgain, total.isReplayingEveryRule(), row.replayed, row.ranAgain,
+				row.want)
+		}
+	}
+}
+
 // TestEachProjectOfARunReachesLint: in a run of several projects one that couldn't be loaded reached no lint, whatever
 // the others did, and one with no lint to reach, a check of folders' names or of format alone, takes nothing away.
 func TestEachProjectOfARunReachesLint(test *testing.T) {

@@ -43,6 +43,14 @@ const (
 	standInSecond = "Second"
 	// standInMiswriting answers honestly, and a cached bare run of it writes other bytes than a cold one.
 	standInMiswriting = "Miswriting"
+	// standInKeptFix answers honestly, and a bare run of it writes other bytes when a run that only checks filled its
+	// cache: a wrong fix kept beside a finding.
+	standInKeptFix = "KeptFix"
+	// standInRecounting says a bare run of it replayed nothing when a run that only checks filled its cache, as cohere
+	// counts the files of the text it leaves.
+	standInRecounting = "Recounting"
+	// standInUncachedCheck says a run of it that only checks replayed nothing.
+	standInUncachedCheck = "UncachedCheck"
 	// standInNoting says a line on stderr when it is cached, and no cold run does.
 	standInNoting = "Noting"
 	// standInForgetting says a line on stderr when it is cold, and no cached run does.
@@ -125,15 +133,20 @@ func standIn(behavior string, arguments []string) int {
 		(!isCold || os.Getenv(checkersVariable) == "2") {
 		words = "in another order"
 	}
-	if !slices.Contains(arguments, "--no-fix") {
-		standInWrites(behavior == standInMiswriting && !isCold)
+	folder := ".cache"
+	if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
+		folder = arguments[index+1]
+	}
+	isWriting, isChecked := !slices.Contains(arguments, "--no-fix"), false
+	if isWriting {
+		if !isCold {
+			// Used up, as cohere keeps the findings of the text a writing run leaves in place of the ones it fixed.
+			isChecked = os.Remove(filepath.Join(folder, "checked.txt")) == nil
+		}
+		standInWrites(!isCold && (behavior == standInMiswriting || behavior == standInKeptFix && isChecked))
 	}
 	replayed, isWhole := 0, false
 	if !isCold {
-		folder := ".cache"
-		if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
-			folder = arguments[index+1]
-		}
 		place := filepath.Join(folder, "kept.txt")
 		if behavior == standInThemed {
 			place = filepath.Join(folder, "kept-"+standInTimes("answer.ts", "made.txt"))
@@ -155,8 +168,14 @@ func standIn(behavior string, arguments []string) int {
 		if writeError := os.WriteFile(place, []byte(said), 0o644); writeError != nil {
 			panic(writeError)
 		}
+		if !isWriting {
+			if writeError := os.WriteFile(filepath.Join(folder, "checked.txt"), nil, 0o644); writeError != nil {
+				panic(writeError)
+			}
+		}
 	}
-	if behavior == standInUncached || behavior == standInUnkept && said == "waiting" {
+	if behavior == standInUncached || behavior == standInUnkept && said == "waiting" ||
+		behavior == standInRecounting && isChecked || behavior == standInUncachedCheck && !isWriting {
 		replayed = 0
 	}
 	if behavior == standInOrderedVerdict && (!isCold || os.Getenv(checkersVariable) == "2") {

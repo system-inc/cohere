@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,5 +155,26 @@ func TestARewrittenFileIsReadInItsOwnProject(test *testing.T) {
 	if len(read.lines) != 2 || read.lines[0] == read.lines[1] ||
 		!strings.Contains(read.lines[1], "now holding sha256") {
 		test.Errorf("two projects' files of one name read as %q", read.lines)
+	}
+}
+
+// TestFixedFilesAreCountedApartFromFormattedOnes: a file only formatted was never a finding's to fix.
+func TestFixedFilesAreCountedApartFromFormattedOnes(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	printed := ""
+	for index, kind := range []string{"fixed", "fixed", "fixed", "formatted", "formatted"} {
+		name := fmt.Sprintf("File%d.ts", index)
+		if writeError := writePlanted(root, name, []byte("written")); writeError != nil {
+			test.Fatal(writeError)
+		}
+		printed += fmt.Sprintf(`{"kind":%q,"path":%q}`+"\n", kind, name)
+	}
+	read, readError := readAnswer(root, 0, []byte(printed+`{"kind":"summary","checked":1,"cached":9}`), nil)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if read.account.FilesFixed != 3 {
+		test.Errorf("%d files fixed, want 3", read.account.FilesFixed)
 	}
 }
