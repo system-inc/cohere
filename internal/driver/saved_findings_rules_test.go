@@ -86,8 +86,9 @@ func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 			want: map[string]string{"Counter.ts": guardedCounterFixed, "Taken.ts": takenGivenFixed}, held: 1},
 		{name: "an edit to the file itself that makes a fix due", files: map[string]string{"Stops.ts": stops},
 			older: map[string]string{"Stops.ts": stopsFixed}, want: map[string]string{"Stops.ts": stopsFixed}},
-		{name: "an edit elsewhere that makes a fix due", files: sound, older: map[string]string{"Given.ts": givenUnknown},
-			want: map[string]string{"Counter.ts": guardedCounterFixed, "Taken.ts": takenGivenFixed}, held: 1},
+		{name: "an edit elsewhere that makes a fix due", files: sound,
+			older: map[string]string{"Given.ts": givenUnknown},
+			want:  map[string]string{"Counter.ts": guardedCounterFixed, "Taken.ts": takenGivenFixed}, held: 1},
 		{name: "an edit elsewhere that makes a recorded fix wrong",
 			files: map[string]string{"Given.ts": givenUnknown, "Taken.ts": takenGiven},
 			older: map[string]string{"Given.ts": givenBoolean}},
@@ -162,7 +163,8 @@ func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 					writeTree(test, root, found)
 					verbose, _ := runInProcess(test, root, nil, slices.Concat(arguments, []string{"--verbose"})...)
 					if replayed := findingsReplayed(test, verbose); replayed < others {
-						test.Errorf("%d files' findings were replayed, want the %d nothing touched at least", replayed, others)
+						test.Errorf("%d files' findings were replayed, want the %d nothing touched at least",
+							replayed, others)
 					}
 					if test.Failed() {
 						test.Logf("cached:\n%s\nwith no cache:\n%s\nverbose:\n%s", cached, cold, verbose)
@@ -273,8 +275,8 @@ func changedBetween(before map[string]string, after map[string]string) map[strin
 	return changed
 }
 
-// findingsOnRecord is the bytes of every file the project at root keeps findings in, and what rules kept beside them, by
-// its name.
+// findingsOnRecord is the bytes of every file the project at root keeps findings in, and what rules kept beside them,
+// by its name.
 func findingsOnRecord(test *testing.T, root string) map[string]string {
 	test.Helper()
 	record := map[string]string{}
