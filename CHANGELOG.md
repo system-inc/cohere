@@ -21,13 +21,14 @@ error was cohere's, not the package's, and no Swift file's types were checked, s
 them. Swift 6.4 was never affected. cohere now names the build system in the one form both take, and no setting changes
 (#4cvjh1a).
 
-An Xcode project whose product has another name than its target no longer misses findings on Xcode 26.6 (#esapaab). A
-target `App` with `PRODUCT_NAME` set to `Capture` compiles into a module named `Capture`, and cohere read that name from
-a list only Xcode 27 writes. Without the list it took none of the project's declarations for the project's own, so
-`correctness-no-default-for-owned-enum` found nothing in such a target and the run still said it was complete. The rules
-for shell commands and SQL text ask the same question. Expect findings there that were always due. cohere now reads the
-name from the compiler's index, for every target on either Xcode, and when no record names a target's module, each file
-a rule had to ask about is reported as not checked by that rule, with why.
+An Xcode project whose product has another name than its target no longer misses findings (#esapaab). A target `App`
+with `PRODUCT_NAME` set to `Capture` compiles into a module named `Capture`, and cohere read that name from the last
+build Xcode described. On Xcode 26.6 it never found that description, and on any Xcode the description held only the
+target built last and what it depends on. A module it didn't name was taken for somebody else's, so
+`correctness-no-default-for-owned-enum` found nothing in that target's enums and the run still said it was complete. The
+rules for shell commands and SQL text ask the same question. Expect findings there that were always due. cohere now reads
+the name from the compiler's index, which holds every target, and when no record names a target's module, each file a
+rule had to ask about is reported as not checked by that rule, with why.
 
 A Go run no longer crashes on a generic method that returns its own type, which Go 1.27 allows (#3y3vs57). From 0.2.620,
 a package with `func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed]`, or one that
