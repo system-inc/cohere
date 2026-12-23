@@ -17,9 +17,11 @@ import SwiftSyntax
  synthesized memberwise initializer passes it: on ahraos-macos the index records `KingdomSidebar(...)` as a
  call of that initializer and records no reference to the `livePaneProfileIds:` it passes.
 
- The package's records do not hold everything: an inactive `#if` branch was never compiled, and a file the
- build has not compiled as it stands has no record that describes it. A declaration whose name appears in either
- is never reported, whatever the records say.
+ The package's records do not hold everything: an inactive `#if` branch was never compiled, a file the build has not
+ compiled as it stands has no record that describes it, and a record may not be readable. A declaration whose name
+ appears in any of them is never reported, whatever the records say. Where not even the names can be read, a file of
+ ours whose text cannot be, or a file we do not check whose record cannot be, any name may be there, so only what is
+ private to its own file is still reported.
 
  What the index cannot see is treated as used, and counted by reason rather than reported, after Periphery's
  list: protocol witnesses and overrides; anything the Objective-C runtime reaches (`@objc`, `@IBAction`,
@@ -50,8 +52,8 @@ import SwiftSyntax
  that descends from an Objective-C class can be found by name, from a nib, a plist or `NSClassFromString`, and an
  XCTest method is run by name, so neither is reported.
 
- A file is left unchecked, and counted, when the index cannot vouch for it: no unit newer than the file, or any
- `#if` in it, since an inactive branch may be the only user of a declaration. Only the outermost declaration
+ A file is left unchecked, and counted, when the index cannot vouch for it: no unit newer than the file, a record
+ that cannot be read, or any `#if` in it, since an inactive branch may be the only user of a declaration. Only the outermost declaration
  is reported when an unused one holds others, so every declaration reported can go together.
  */
 struct UnusedDeclarations {
@@ -94,13 +96,26 @@ struct UnusedDeclarations {
     static let unplaced = "the index records no definition at its name"
     static let publicAPI = "public API of a library product, used by whoever depends on the package"
     static let hiddenName =
-        "its name appears where the index cannot see (inside #if, or in a file the build has not compiled as it stands)"
+        "its name appears where the index cannot see (inside #if, or in a file the build has not compiled as it stands or whose index record cannot be read)"
     static let objectiveCClass = "a class the Objective-C runtime can find by name (a nib, a plist, NSClassFromString)"
     static let testMethod = "an XCTest method, which XCTest finds and runs by name"
     static let viewStorage =
         "a stored property of a SwiftUI view or one of its kin, which SwiftUI compares to decide when to draw again"
     static let foreignStorage =
         "a stored property of a type that inherits from or conforms to another package's type, which may read it by reflection (MLX's Module does)"
+
+    static let unreadConformance =
+        "a stored property or coding keys of a type that a file whose index record cannot be read may extend, with a conformance that reads them"
+
+    /* The words for a stored property of a type whose ancestor is no module known to be ours, while one of ours is not known (`OwnedModules.unknown`). */
+    static func unknownOwnerStorage(_ unknown: String) -> String {
+        "a stored property of a type that inherits from or conforms to a type whose module could not be told to be ours or another package's, which may read it by reflection: \(unknown)"
+    }
+
+    /* The words for a declaration a file nobody could read the names in may refer to. */
+    static func unreadUser(_ reasons: [String]) -> String {
+        "it may be used where nothing could be read: \(reasons.joined(separator: "; "))"
+    }
 
     /* The words for public API in an Xcode target whose product type cohere-swift does not know, which fails closed. */
     static func unknownProductAPI(_ productType: String) -> String {
@@ -112,8 +127,8 @@ struct UnusedDeclarations {
     let apiTargets: Set<String>
     /* Those of an Xcode project whose product type is unknown, as `packageRoot|target`, to the type. */
     let unknownProductTypes: [String: String]
-    /* The modules this package owns, vendored packages left out. An Xcode root adds the ones its compiles name (`OwnedModules`). */
-    var ownedModules: Set<String>
+    /* The modules this package owns, vendored packages left out, and why one may be missing. An Xcode root adds the ones its compiles name (`OwnedModules`). */
+    var ownedModules: OwnedModules
 
     init(stores: [IndexStore], package: PackageModel? = nil) {
         self.stores = stores
@@ -129,7 +144,7 @@ struct UnusedDeclarations {
             }
         }
         self.unknownProductTypes = unknownProductTypes
-        self.ownedModules = package.map(Pipeline.ownedModules) ?? []
+        self.ownedModules = OwnedModules(names: package.map(Pipeline.ownedModules) ?? [], unknown: nil)
     }
 
     /* A target's name as the compiler spells its module: anything that is not an identifier character made `_`. */
@@ -173,8 +188,24 @@ struct UnusedDeclarations {
         }
     }
 
-    func run(files: [ParsedFile]) -> Result {
+    /* What no record says of who uses what, and why. */
+    struct Unseen {
+        /* Every name inside `#if`, and in a file whose record is stale or cannot be read. */
+        var names: Set<String> = []
+        /* Every name in a file whose record cannot be read, whose conformances are not in the graph either. */
+        var namesInUnreadRecords: Set<String> = []
+        /* Whether neither the record nor the names of some file can be read, so any type may gain a conformance there. */
+        var mayExtendAnyType = false
+        /* The files whose names cannot be read at all, each in words. */
+        var unreadUsers: [String] = []
+    }
+
+    /* The report over `files`, and the files of ours whose text could not be read, by path, with why. */
+    func run(files: [ParsedFile], unread: [String: String]) -> Result {
         var result = Result()
+        for (path, error) in unread {
+            result.filesUnchecked[path] = UnusedImports.unreadFile(path, error: error)
+        }
         /*
          A library product's API is also every target its targets re-export with `@_exported import`: VRMKit's
          VRMRealityKit product hands on VRMKitRuntime whole, so what VRMKitRuntime declares public is the product's.
@@ -205,9 +236,21 @@ struct UnusedDeclarations {
         var graph = ConformanceGraph(stores: stores)
         var occurrencesByFile: [String: [IndexStore.RecordOccurrence]] = [:]
         var references = References()
+        /* Each file whose record cannot be read, as the index names it, with why. */
+        var unreadRecords: [String: String] = [:]
         for (path, described) in IndexStore.newestUnits(in: stores) {
-            let occurrences = described.unit.ownRecords.flatMap {
-                described.store.occurrences(inRecord: $0, relations: true) ?? []
+            let occurrences: [IndexStore.RecordOccurrence]
+            do {
+                occurrences = try described.unit.ownRecords.flatMap {
+                    try described.store.occurrences(inRecord: $0, relations: true)
+                }
+            }
+            catch {
+                /* A file since deleted uses nothing, and no build will write its record again. */
+                if FileManager.default.fileExists(atPath: path) {
+                    unreadRecords[path] = "\(error)"
+                }
+                continue
             }
             occurrencesByFile[path] = occurrences
             graph.add(occurrences)
@@ -215,23 +258,38 @@ struct UnusedDeclarations {
         }
         /*
          Names used where the index cannot look: every name inside `#if`, whose inactive branches it never saw, and
-         every name in a file the build has not compiled as it stands. A declaration the package can name is never
-         reported under one of them.
+         every name in a file the build has not compiled as it stands or whose record cannot be read. A declaration the
+         package can name is never reported under one of them.
          */
-        var hiddenNames: Set<String> = []
+        var unseen = Unseen()
+        var unreadWithoutNames = unreadRecords
         for file in files {
-            if fresh[file.url.path] == nil {
-                hiddenNames.formUnion(Self.names(in: Syntax(file.tree)))
+            let path = file.url.resolvingSymlinksInPath().path
+            unreadWithoutNames[path] = nil
+            if unreadRecords[path] != nil {
+                let names = Self.names(in: Syntax(file.tree))
+                unseen.names.formUnion(names)
+                unseen.namesInUnreadRecords.formUnion(names)
+            }
+            else if fresh[file.url.path] == nil {
+                unseen.names.formUnion(Self.names(in: Syntax(file.tree)))
             }
             else if UnusedImports.hasConditionalCompilation(file.tree) {
                 for conditional in Self.conditionals(in: file.tree) {
-                    hiddenNames.formUnion(Self.names(in: Syntax(conditional)))
+                    unseen.names.formUnion(Self.names(in: Syntax(conditional)))
                 }
             }
         }
+        unseen.mayExtendAnyType = !unreadWithoutNames.isEmpty
+        unseen.unreadUsers =
+            (unread.map { UnusedImports.unreadFile($0.key, error: $0.value) } + unreadWithoutNames.values).sorted()
         for file in files {
             guard let described = fresh[file.url.path] else {
                 result.filesUnchecked[file.url.path] = UnusedImports.notCompiled
+                continue
+            }
+            if let unreadRecord = unreadRecords[described.unit.mainFile] {
+                result.filesUnchecked[file.url.path] = unreadRecord
                 continue
             }
             if UnusedImports.hasConditionalCompilation(file.tree) {
@@ -245,7 +303,7 @@ struct UnusedDeclarations {
                 path: described.unit.mainFile,
                 occurrences: occurrences,
                 references: references,
-                hiddenNames: hiddenNames,
+                unseen: unseen,
                 apiTargets: apiTargets,
                 graph: &graph,
                 into: &result,
@@ -263,7 +321,7 @@ struct UnusedDeclarations {
         path: String,
         occurrences: [IndexStore.RecordOccurrence],
         references: References,
-        hiddenNames: Set<String>,
+        unseen: Unseen,
         apiTargets: Set<String>,
         graph: inout ConformanceGraph,
         into result: inout Result,
@@ -301,6 +359,17 @@ struct UnusedDeclarations {
             /* The type holding it, by the index's child-of relation, and what that type descends from. */
             let holder = definition.relations.first { $0.roles & IndexStore.childOfRole != 0 }?.symbol
             let holderAncestors = holder.map { graph.ancestors(of: $0) } ?? []
+            /* An extension in a file whose record cannot be read may add a conformance to the type, which the graph does not hold. */
+            if candidate.isCodingKeys || candidate.isInstanceStorage,
+                unseen.mayExtendAnyType
+                    || (!unseen.namesInUnreadRecords.isEmpty
+                        && occurrences.contains {
+                            $0.isDeclaration && $0.symbol == holder && unseen.namesInUnreadRecords.contains($0.name)
+                        })
+            {
+                result.skipped[Self.unreadConformance, default: 0] += 1
+                continue
+            }
             /* Coding keys are read by the synthesized conformance, so they are used wherever one may be synthesized: only a holder that clearly is not Codable leaves them to the references. */
             if candidate.isCodingKeys, (holder.map { graph.reach(of: $0) } ?? .unseen) != .clear {
                 result.skipped[Self.codingKeys, default: 0] += 1
@@ -339,11 +408,12 @@ struct UnusedDeclarations {
                         }
                         let foreign = holderAncestors.contains { ancestor in
                             ConformanceGraph.swiftModule(of: ancestor).map {
-                                graph.compiledModules.contains($0) && !ownedModules.contains($0)
+                                graph.compiledModules.contains($0) && !ownedModules.names.contains($0)
                             } ?? false
                         }
                         if foreign {
-                            result.skipped[Self.foreignStorage, default: 0] += 1
+                            let reason = ownedModules.unknown.map(Self.unknownOwnerStorage) ?? Self.foreignStorage
+                            result.skipped[reason, default: 0] += 1
                             continue
                         }
                         if let exemption = candidate.storageExemption {
@@ -353,8 +423,12 @@ struct UnusedDeclarations {
                 }
             }
             let name = candidate.name.text.trimmingCharacters(in: CharacterSet(charactersIn: "`"))
-            if candidate.reach != .file && hiddenNames.contains(name) {
+            if candidate.reach != .file && unseen.names.contains(name) {
                 result.skipped[Self.hiddenName, default: 0] += 1
+                continue
+            }
+            if candidate.reach != .file && !unseen.unreadUsers.isEmpty {
+                result.skipped[Self.unreadUser(unseen.unreadUsers), default: 0] += 1
                 continue
             }
             result.declarationsChecked += 1

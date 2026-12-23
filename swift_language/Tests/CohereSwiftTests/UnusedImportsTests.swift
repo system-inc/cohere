@@ -220,6 +220,53 @@ struct UnusedImportsTests {
         #expect(run.findings == 0, "unused-import findings must be unused records, never finding records")
     }
 
+    /*
+     A run narrowed to one file still reads every other for the report, and one it cannot read is counted unchecked in
+     both rules' coverage with its path. Bridge's `@_exported import Base` is then unseen, so ViaBridge's `import Bridge`,
+     which it needs, is not reported, where Unused.swift's Foundation still is. The same narrowed run with every file
+     readable counts no such file. Red with the parse's unread files dropped: no reason names Exports.swift, and
+     `import Bridge` is reported in ViaBridge.swift. The file's bytes and time do not move, so the types phase reads the
+     last check's records and the run reaches the report.
+     */
+    @Test func aFileOutsideTheScopeThatCannotBeReadIsCountedUnchecked() async throws {
+        let package = try LintVerdictCacheTests.Package(
+            manifest: Self.manifest,
+            files: Dictionary(uniqueKeysWithValues: Self.files.map { ("Sources/\($0.key)", $0.value) }),
+        )
+        defer { TemporaryFolder.remove(package.root) }
+        let arguments = ["--no-fix", "--unused", package.root.appendingPathComponent("Sources/Base/Item.swift").path]
+        let exports = package.root.appendingPathComponent("Sources/Bridge/Exports.swift").path
+        func reported(_ run: LintVerdictCacheTests.Run) -> [String] {
+            run.records.filter {
+                $0["kind"] as? String == "unused" && $0["rule"] as? String == UnusedImports.ruleName
+            }
+            .map {
+                "\(CheckFixture.relative($0["file"] as? String ?? "", to: run.root)) \($0["subject"] as? String ?? "")"
+            }
+        }
+        /* The reasons that name Exports.swift as unread, by rule, with how many files each counts. */
+        func unread(_ run: LintVerdictCacheTests.Run) -> [String: [Int]] {
+            var counts: [String: [Int]] = [:]
+            for record in run.records where record["kind"] as? String == "unusedCoverage" {
+                let reasons = record["filesNotChecked"] as? [String: Int] ?? [:]
+                counts[record["rule"] as? String ?? ""] =
+                    reasons.filter { $0.key.contains("Bridge/Exports.swift could not be read: ") }.map(\.value)
+            }
+            return counts
+        }
+
+        let readable = try await package.run(arguments)
+        #expect(unread(readable) == [UnusedImports.ruleName: [], UnusedDeclarations.ruleName: []])
+        #expect(!reported(readable).contains("Sources/Control/ViaBridge.swift import Bridge"))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: exports)
+        let run = try await package.run(arguments)
+        #expect(unread(run) == [UnusedImports.ruleName: [1], UnusedDeclarations.ruleName: [1]], "\(run.typesBuild)")
+        let found = reported(run)
+        #expect(!found.contains("Sources/Control/ViaBridge.swift import Bridge"), "\(found)")
+        #expect(found.contains("Sources/Control/Unused.swift import Foundation"), "\(found)")
+    }
+
     /* The source with the removal of the import naming `module` applied. */
     static func removing(_ module: String, from source: String) throws -> String {
         let file = ParsedFile(

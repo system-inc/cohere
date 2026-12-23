@@ -690,6 +690,18 @@ final class IgnoreRules {
         return "\(relative):\(source.line)"
     }
 
+    /* What a walk found: the files git would list, and each folder it entered whose entries could not be listed. */
+    struct Walk {
+        /* A folder whose files are unknown, absolute, with why. */
+        struct UnlistedFolder {
+            var path: String
+            var error: String
+        }
+
+        var files: [String] = []
+        var unlisted: [UnlistedFolder] = []
+    }
+
     /*
      Every file git would list below `directory` (absolute, symlinks resolved), as absolute paths with
      symlinks resolved, the way the file set compares them. Pruned as git prunes: another repository is never
@@ -703,22 +715,22 @@ final class IgnoreRules {
         under directory: String,
         skipping: Set<String> = [],
         skippingWhere isSkipped: (String) -> Bool = { _ in false },
-    ) -> [String] {
+    ) -> Walk {
         let start = directory == rootPath ? .admitted : admission(of: directory, isDirectory: true)
         if case .refused = start {
-            return []
+            return Walk()
         }
         let relative = directory == rootPath ? "" : String(directory.dropFirst(rootPath.count + 1))
         consult(relative[...])
-        var files: [String] = []
+        var walk = Walk()
         collect(
             relativeDirectory: relative,
             enclosing: start,
             skipping: skipping,
             skippingWhere: isSkipped,
-            into: &files,
+            into: &walk,
         )
-        return files
+        return walk
     }
 
     private func collect(
@@ -726,7 +738,7 @@ final class IgnoreRules {
         enclosing: Admission,
         skipping: Set<String>,
         skippingWhere isSkipped: (String) -> Bool,
-        into files: inout [String],
+        into walk: inout Walk,
     ) {
         let absolute = relativeDirectory.isEmpty ? rootPath : rootPath + "/" + relativeDirectory
         directoriesListed.append(absolute)
@@ -737,8 +749,13 @@ final class IgnoreRules {
                 includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             )
         }
+        catch CocoaError.fileReadNoSuchFile {
+            /* Gone between its folder's listing and its own: it holds nothing. */
+            return
+        }
         catch {
-            /* A directory that cannot be read lists nothing, as git skips one it cannot open. */
+            /* Git skips a directory it cannot open. Here what it may hold would go unchecked with nothing said, so it is named. */
+            walk.unlisted.append(Walk.UnlistedFolder(path: absolute, error: error.localizedDescription))
             return
         }
         for entry in entries {
@@ -765,12 +782,12 @@ final class IgnoreRules {
                     enclosing: admission,
                     skipping: skipping,
                     skippingWhere: isSkipped,
-                    into: &files,
+                    into: &walk,
                 )
             }
             else {
                 let path = rootPath + "/" + relative
-                files.append(isSymbolicLink ? URL(fileURLWithPath: path).resolvingSymlinksInPath().path : path)
+                walk.files.append(isSymbolicLink ? URL(fileURLWithPath: path).resolvingSymlinksInPath().path : path)
             }
         }
     }

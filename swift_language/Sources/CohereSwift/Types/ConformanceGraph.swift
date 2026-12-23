@@ -147,7 +147,12 @@ struct ConformanceGraph {
     private mutating func load(_ module: String) {
         guard loadedModules.insert(module).inserted else { return }
         for (store, record) in moduleRecords[module] ?? [] {
-            add(store.occurrences(inRecord: record, relations: true) ?? [])
+            do {
+                add(try store.occurrences(inRecord: record, relations: true))
+            }
+            catch {
+                /* What the record declares stays unknown, so a path that leads into it is answered `.unseen`, never clear. */
+            }
         }
     }
 

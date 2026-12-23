@@ -180,6 +180,7 @@ exactly this record and nothing else.
   `no target of this package compiles it, and it holds only declarations, so it is no script to check alone`, or,
   for a script whose imports name both macOS (AppKit, Cocoa) and iOS (UIKit),
   `a script whose imports do not settle its platform: it imports AppKit for macOS and UIKit for iOS, so neither SDK was guessed at`.
+  A folder that could not be listed is excluded itself, `file` naming the folder, with a reason that is a gap too.
   Outside a git repository, a `git archive` copy say, "git would list" reads the package's own ignore files as git
   would were its root a repository's, so a script there is checked and every other such file named, as in a checkout.
 - An excluded entry's `source` names the rule that excluded the file, as `path:line` with the line counted from 1: the

@@ -102,6 +102,24 @@ struct OwnedModulesTests {
         #expect(owned.unknown == nil)
     }
 
+    /*
+     A unit written before the product was renamed, in a project whose index has been turned off since, names the module
+     the target had, so the one its last build compiled is asked of the arguments as well. Red with the arguments asked
+     only for a target no unit names: `Recorder` is then missing, with nothing said.
+     */
+    @Test func aRenamedProductIsNamedPastAnOldUnit() throws {
+        var project = try Project()
+        defer { TemporaryFolder.remove(project.directory) }
+        let app = try project.add(target: "App")
+        try project.index(app, module: "Capture")
+        try project.describe(app, module: "Recorder")
+
+        let owned = project.ownedModules()
+
+        #expect(owned.names.contains("Recorder"), "\(owned.names)")
+        #expect(owned.unknown == nil)
+    }
+
     /* A target nothing names is said, with why its arguments could not be read, and never left out in silence. */
     @Test func aTargetNothingNamesIsSaid() throws {
         var project = try Project()

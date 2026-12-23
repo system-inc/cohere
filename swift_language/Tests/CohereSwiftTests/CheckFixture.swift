@@ -397,7 +397,8 @@ enum CheckFixture {
             "the store at \(storePath.path) holds no unit for \(path)",
         )
         let record = try #require(unit.ownRecords.first, "the unit for \(path) names no record of it")
-        let occurrences = try #require(store.occurrences(inRecord: record), "the record for \(path) cannot be read")
-        return occurrences.map { "\($0.line):\($0.column) \($0.roles) \($0.kind) \($0.symbol) \($0.name)" }.sorted()
+        return try store.occurrences(inRecord: record).map {
+            "\($0.line):\($0.column) \($0.roles) \($0.kind) \($0.symbol) \($0.name)"
+        }.sorted()
     }
 }

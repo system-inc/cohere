@@ -723,16 +723,28 @@ struct TypesPhase {
                     && !PackageModel.isInside(source.file, session.scratchPath)
             }
             let ownedCPaths = Set(ownedC.map { resolved($0.file.path) })
-            /* An owned C file outside the scope keeps the record and unit the last check left for it. */
-            let cRecorded = { (source: CSyntaxCheck.Source) -> Bool in
-                FileManager.default.fileExists(
-                    atPath: CSyntaxCheck.recordPath(in: diagnosticsRoot, of: source).path
+            /*
+             An owned C file outside the scope keeps the record and unit the last check left for it, with the errors that
+             record holds. One whose record is gone or cannot be read is checked again, which writes it.
+             */
+            var keptC: [(source: CSyntaxCheck.Source, errors: [FindingRecord])] = []
+            for source in ownedC
+            where !(scope?.cFamily ?? true) && indexed.contains(resolved(source.file.path)) {
+                let record = FrontendCheck.Record(
+                    module: source.target,
+                    file: source.file.path,
+                    diagnostics: CSyntaxCheck.recordPath(in: diagnosticsRoot, of: source),
+                    unitOutputPath: "",
                 )
+                guard FileManager.default.fileExists(atPath: record.diagnostics.path) else { continue }
+                do {
+                    keptC.append((source, try cErrors(in: [record])))
+                }
+                catch {
+                    /* Not kept, so clang checks the file again below and says what it finds, or the run says why it could not. */
+                }
             }
-            let keptC = ownedC.filter { source in
-                !(scope?.cFamily ?? true) && cRecorded(source) && indexed.contains(resolved(source.file.path))
-            }
-            let keptCPaths = Set(keptC.map { resolved($0.file.path) })
+            let keptCPaths = Set(keptC.map { resolved($0.source.file.path) })
             let cSources = cFamily.filter { source in
                 let path = resolved(source.file.path)
                 return
@@ -742,21 +754,15 @@ struct TypesPhase {
             }
             /* The owned C-family files this session took, kept or checked, which an earlier session had not. */
             var ownedCTaken = cSources.filter { ownedCPaths.contains(resolved($0.file.path)) }.count
-            for source in keptC where checkedTargets.insert("C/\(resolved(source.file.path))").inserted {
+            for (source, errors) in keptC
+            where checkedTargets.insert("C/\(resolved(source.file.path))").inserted {
                 ownedCTaken += 1
                 if !run.targetDirectories.contains(where: { $0.0 == source.target }) {
                     run.targetDirectories.append(
                         (source.target, FrontendCheck.moduleDirectory(in: diagnosticsRoot, module: source.target))
                     )
                 }
-                run.findings += try cErrors(in: [
-                    FrontendCheck.Record(
-                        module: source.target,
-                        file: source.file.path,
-                        diagnostics: CSyntaxCheck.recordPath(in: diagnosticsRoot, of: source),
-                        unitOutputPath: "",
-                    )
-                ])
+                run.findings += errors
             }
             if !cSources.isEmpty {
                 let cOutcome: CSyntaxCheck.Outcome
@@ -776,7 +782,15 @@ struct TypesPhase {
                 run.cFiles += cSources.filter { ownedCPaths.contains(resolved($0.file.path)) }.count
                 run.dependencyCFiles += cSources.filter { !ownedCPaths.contains(resolved($0.file.path)) }.count
                 let ownedRecords = cOutcome.records.filter { ownedCPaths.contains(resolved($0.file)) }
-                let errors = try cErrors(in: ownedRecords)
+                /* A crash is its own finding below, and may have left half a record, which says nothing more. */
+                let crashed = Set(cOutcome.crashes.map(\.file))
+                let errors: [FindingRecord]
+                do {
+                    errors = try cErrors(in: ownedRecords.filter { !crashed.contains($0.file) })
+                }
+                catch {
+                    throw TypesFailure(description: "\(error)")
+                }
                 run.findings += cOutcome.crashes.filter { ownedCPaths.contains(resolved($0.file)) }.map(
                     Self.finding(for:)
                 )
@@ -1037,7 +1051,8 @@ struct TypesPhase {
 
     /*
      The errors clang reported in the C-family files themselves, each a finding at its place. Only errors: a build
-     never reported a C file's warnings, since no C file is one cohere-swift owns, but it stopped at a C error.
+     never reported a C file's warnings, since no C file is one cohere-swift owns, but it stopped at a C error. A record
+     that cannot be read is thrown by its path, since no errors would read as a file clang accepted.
      */
     private func cErrors(in records: [FrontendCheck.Record]) throws -> [FindingRecord] {
         let reader = try SerializedDiagnosticsReader(
@@ -1046,7 +1061,7 @@ struct TypesPhase {
         var findings: [FindingRecord] = []
         for record in records where FileManager.default.fileExists(atPath: record.diagnostics.path) {
             let file = URL(fileURLWithPath: record.file).resolvingSymlinksInPath().path
-            for diagnostic in (try? reader.read(record.diagnostics)) ?? []
+            for diagnostic in try reader.read(record.diagnostics)
             where diagnostic.severity == .error
                 && URL(fileURLWithPath: diagnostic.file).resolvingSymlinksInPath().path == file
             {

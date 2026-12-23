@@ -24,8 +24,10 @@ import SwiftSyntax
  `import Foundation` is not kept alive by `URL`.
 
  Zero false positives is the bar, so a file is left unchecked, and counted, when the index cannot vouch for
- it: no unit newer than the file, a reference no module claims, or any `#if` in it, since the index describes
- the configuration the build compiled and an inactive branch may be the only user of an import.
+ it: no unit newer than the file, a record that cannot be read, a reference no module claims, or any `#if` in it,
+ since the index describes the configuration the build compiled and an inactive branch may be the only user of an
+ import. An import nothing is seen to use is left alone, and counted, when it reaches a module that is not wholly
+ known (`unreadModules`): a record of it, or a file of ours in it, could not be read.
  `@_exported` imports are API and never reported.
 
  Crediting alone keeps both halves of a pair such as `import AppKit` beside `import SwiftUI` in a file that
@@ -62,11 +64,18 @@ struct UnusedImports {
         /* Imports judged, and imports never reported by design (re-exported API), in the checked files. */
         var importsChecked = 0
         var importsExported = 0
+        /* Imports nothing was seen to use that were not reported, by what could not be read of the modules they reach. */
+        var importsUnknown: [String: Int] = [:]
     }
 
     static let notCompiled = "the build has not compiled it as it stands"
     static let conditional = "it has #if, and the index describes only the configuration the build compiled"
     static let unresolvedReference = "a reference in it resolves to no module the index declares"
+
+    /* The words for a file of ours whose text could not be read. */
+    static func unreadFile(_ path: String, error: String) -> String {
+        "\(path) could not be read: \(error)"
+    }
 
     struct Source {
         let store: IndexStore
@@ -76,8 +85,12 @@ struct UnusedImports {
     let stores: [IndexStore]
     let demangler: SwiftDemangler?
 
-    func run(files: [ParsedFile]) -> Result {
+    /* The report over `files`, and the files of ours whose text could not be read, by path, with why. */
+    func run(files: [ParsedFile], unread: [String: String]) -> Result {
         var result = Result()
+        for (path, error) in unread {
+            result.filesUnchecked[path] = Self.unreadFile(path, error: error)
+        }
         let units = stores.flatMap { store in store.units().map { Source(store: store, unit: $0) } }
         let fresh = IndexStore.freshUnits(of: files, in: stores)
         var checked: [(file: ParsedFile, source: Source, references: [IndexStore.RecordOccurrence])] = []
@@ -91,14 +104,37 @@ struct UnusedImports {
                 result.filesUnchecked[file.url.path] = Self.conditional
                 continue
             }
-            let references = source.unit.ownRecords.flatMap { source.store.occurrences(inRecord: $0) ?? [] }
-                .filter { $0.isReference && $0.kind != IndexStore.moduleKind }
-            checked.append((file, source, references))
+            do {
+                let references = try source.unit.ownRecords.flatMap { try source.store.occurrences(inRecord: $0) }
+                    .filter { $0.isReference && $0.kind != IndexStore.moduleKind }
+                checked.append((file, source, references))
+            }
+            catch {
+                result.filesUnchecked[file.url.path] = "\(error)"
+            }
         }
 
         let referenced = Set(checked.flatMap { $0.references.map(\.symbol) })
         let resolver = ModuleResolver(units: units, referenced: referenced, demangler: demangler)
         let reexports = ModuleReexports(units: units.map(\.unit), files: files)
+        /* The modules not wholly known, with why: one with an unread record, and one with an unread file, whose `@_exported` lines are unseen. */
+        var unreadModules = resolver.unreadModules
+        let unreadByResolvedPath = Dictionary(
+            unread.map { (URL(fileURLWithPath: $0.key).resolvingSymlinksInPath().path, $0) },
+            uniquingKeysWith: { first, _ in first },
+        )
+        for source in units where !source.unit.isSystem {
+            if let file = unreadByResolvedPath[source.unit.mainFile] {
+                unreadModules[source.unit.module] = Self.unreadFile(file.key, error: file.value)
+            }
+        }
+        /* Why what an import of `module` brings is not wholly known, nil when it is. */
+        func unknownReach(of module: String) -> String? {
+            guard !unreadModules.isEmpty else { return nil }
+            return reexports.reach(of: module, reach: .assumed).sorted().lazy.compactMap { reached in
+                unreadModules[reached].map { "it reaches \(reached), which is not wholly known: \($0)" }
+            }.first
+        }
 
         for entry in checked {
             let imports = Self.imports(in: entry.file.tree)
@@ -133,7 +169,8 @@ struct UnusedImports {
                 }
             }
             if unresolved > 0 {
-                result.filesUnchecked[entry.file.url.path] = Self.unresolvedReference
+                let unreadRecord = resolver.unreadModules.values.min().map { ", and \($0)" } ?? ""
+                result.filesUnchecked[entry.file.url.path] = Self.unresolvedReference + unreadRecord
                 continue
             }
             result.filesChecked += 1
@@ -141,6 +178,10 @@ struct UnusedImports {
             for declaration in imports where !Self.implicitModules.contains(declaration.module) {
                 if declaration.isExported {
                     result.importsExported += 1
+                    continue
+                }
+                if !used.contains(declaration.module), let unknown = unknownReach(of: declaration.module) {
+                    result.importsUnknown[unknown, default: 0] += 1
                     continue
                 }
                 result.importsChecked += 1
@@ -165,7 +206,7 @@ struct UnusedImports {
             }
             let kept = imported.subtracting(unused.map(\.module))
             for redundant in Self.redundant(
-                judged.filter { used.contains($0.module) },
+                judged.filter { used.contains($0.module) && unknownReach(of: $0.module) == nil },
                 kept: kept,
                 needs: needs,
                 reexports: reexports,
@@ -337,6 +378,8 @@ struct UnusedImports {
         /* The headers that declare a Clang symbol or name, for coverage finer than a module (`ModuleReexports.visibleHeaders`). */
         private var declaringHeaders: [String: Set<String>] = [:]
         private var clangNameHeaders: [String: Set<String>] = [:]
+        /* The modules with a record that cannot be read, whose declarations are not all here, with the record and why. */
+        private(set) var unreadModules: [String: String] = [:]
         private let knownModules: Set<String>
         private let demangler: SwiftDemangler?
 
@@ -372,7 +415,18 @@ struct UnusedImports {
             }
             for (record, holder) in modulesOfRecord {
                 let header = holder.file.hasSuffix(".h") ? holder.file : nil
-                for occurrence in holder.store.occurrences(inRecord: record) ?? [] where occurrence.isDeclaration {
+                let occurrences: [IndexStore.RecordOccurrence]
+                do {
+                    occurrences = try holder.store.occurrences(inRecord: record)
+                }
+                catch {
+                    for module in holder.modules {
+                        /* The first by name, since the records come in no order. */
+                        unreadModules[module] = min(unreadModules[module] ?? "\(error)", "\(error)")
+                    }
+                    continue
+                }
+                for occurrence in occurrences where occurrence.isDeclaration {
                     if wanted.contains(occurrence.symbol) {
                         declaring[occurrence.symbol, default: []].formUnion(holder.modules)
                         if let header, occurrence.symbol.hasPrefix("c:") {

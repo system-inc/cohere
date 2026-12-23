@@ -10,19 +10,25 @@ import SwiftSyntax
  A file that does not parse is not dropped. It comes back as findings, because a file the run silently
  skipped and a file with nothing wrong in it would otherwise look identical, and the fix phase bails on
  them: rewriting a tree the parser could not read writes nonsense.
+
+ A file that could not be read at all has no tree and no findings, so it is handed to `unreadable`, which every caller
+ gives: nobody gets the files that were read without saying what becomes of the ones that were not.
  */
 public struct SourceParser: Sendable {
-    /* The outcome of parsing every file in scope. */
+    /* What parsing the files that could be read gave. */
     public struct Result: Sendable {
         public var files: [ParsedFile]
         public var parseErrors: [FindingRecord]
-        public var unreadable: [LintRecord.Crash]
     }
 
     public init() {}
 
-    public func parse(_ owned: [FileSet.OwnedFile]) async -> Result {
-        await withTaskGroup(of: (Int, Outcome).self) { group in
+    /* The files parsed, `unreadable` called with each that could not be read, in input order. */
+    public func parse(
+        _ owned: [FileSet.OwnedFile],
+        unreadable: (LintRecord.Crash) throws -> Void,
+    ) async rethrows -> Result {
+        let outcomes = await withTaskGroup(of: (Int, Outcome).self) { group in
             for (index, file) in owned.enumerated() {
                 group.addTask { (index, Self.parseOne(file)) }
             }
@@ -30,19 +36,20 @@ public struct SourceParser: Sendable {
             for await (index, outcome) in group {
                 outcomes[index] = outcome
             }
-            /* Kept in input order, so two runs over the same tree write their findings in the same order. */
-            var result = Result(files: [], parseErrors: [], unreadable: [])
-            for outcome in outcomes.compactMap({ $0 }) {
-                switch outcome {
-                    case let .parsed(file, errors):
-                        result.files.append(file)
-                        result.parseErrors.append(contentsOf: errors)
-                    case let .unreadable(crash):
-                        result.unreadable.append(crash)
-                }
-            }
-            return result
+            return outcomes
         }
+        /* Kept in input order, so two runs over the same tree write their findings in the same order. */
+        var result = Result(files: [], parseErrors: [])
+        for outcome in outcomes.compactMap({ $0 }) {
+            switch outcome {
+                case let .parsed(file, errors):
+                    result.files.append(file)
+                    result.parseErrors.append(contentsOf: errors)
+                case let .unreadable(crash):
+                    try unreadable(crash)
+            }
+        }
+        return result
     }
 
     /* One file's outcome. Cases rather than optionals, because "could not read it" must never collapse into "nothing to say". */
