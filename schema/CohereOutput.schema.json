@@ -1489,6 +1489,11 @@
                             },
                             "description": "Files a fix phase, TypeScript's or a child's, would have written and did not, since each is reached through a symbolic link to a real path outside the root. A fix never writes another project's files: each was checked, its findings stand, and its fixes were withheld. The run is incomplete. Absent when there are none."
                         },
+                        "fixUnsettled": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Files a run that writes was still changing in the last round of fixes it allows. Each round builds the program again and asks every rule about it, so such a file has two rules undoing each other, or a chain of fixes longer than the limit. What the run wrote stands, and the run is incomplete. Absent when there are none."
+                        },
                         "changedDuringRun": {
                             "type": "array",
                             "items": { "type": "string" },

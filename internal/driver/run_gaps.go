@@ -113,6 +113,10 @@ type runGaps struct {
 	// file no longer holds, and asked for again against the text it holds; its findings describe the text the walk
 	// read. A gap that makes the run incomplete, named by file.
 	ChangedDuringRun []string `json:"changedDuringRun,omitempty"`
+	// FixUnsettled is the files a run that writes was still changing in its last round of fixes (FixRoundLimit): two
+	// rules undo each other there, or a chain of fixes is longer than the limit. What the run wrote stands, and what is
+	// left is another run's. A gap that makes the run incomplete, named by file.
+	FixUnsettled []string `json:"fixUnsettled,omitempty"`
 	// PatternTimeouts is each regular expression a rule was handed, by its options or by the source under lint,
 	// that ran past esregexp.MatchTimeout in a file (#s4dy4e0). The rule acted on a stand-in for the pattern's
 	// answer there: an allow pattern's overrun allowed, a restricting pattern's reported nothing, so a finding may
@@ -244,3 +248,6 @@ const patternTimeoutsSentence = "the notes above name the patterns that ran out 
 // changedDuringRunSentence is the run's account when every phase ran and a file changed under it.
 const changedDuringRunSentence = "the notes above name the files that changed during the run, whose findings " +
 	"describe text they no longer hold"
+
+// fixUnsettledSentence is the run's account when every phase ran and its last round of fixes still changed files.
+const fixUnsettledSentence = "the notes above name the files its fixes were still changing when it stopped"

@@ -194,7 +194,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				test.Fatal(writeError)
 			}
 
-			summary, _, _, _, fixError := applyProposedFixes(
+			fixed, fixError := applyProposedFixes(
 				testInvocation,
 				context.Background(),
 				graph,
@@ -213,6 +213,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 			if fixError != nil {
 				test.Fatal(fixError)
 			}
+			summary := fixed.report(testInvocation, wholeTreeScope(), true)
 			written, readError := os.ReadFile(racing)
 			if readError != nil {
 				test.Fatal(readError)
