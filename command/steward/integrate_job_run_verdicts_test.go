@@ -211,21 +211,16 @@ func TestTheWrapperHandsAReaderItsVerdictStore(test *testing.T) {
 	keyed := keyedBinary(binaries, directory)
 	report := filepath.Join(resolvedTemporary(test), "report")
 	// The keyed binary stands in for a test: it says the two folders it was handed, or that it was handed none.
-	writeFixtureFile(test, keyed, "#!/bin/sh\nprintf '%s\\n%s\\n' \"${"+verdictStoreVariable+"-unset}\" \"${"+
+	writeExecutableFixture(test, keyed, "#!/bin/sh\nprintf '%s\\n%s\\n' \"${"+verdictStoreVariable+"-unset}\" \"${"+
 		verdictPendingVariable+"-unset}\" > '"+report+"'\n")
-	if chmodError := os.Chmod(keyed, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
 	sum, sumError := exec.Command("sha256sum", keyed).Output()
 	if sumError != nil {
 		test.Fatal(sumError)
 	}
 	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
-	writeFixtureFile(test, wrapper, strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
-	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, wrapper,
+		strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
 	folder := filepath.Join(resolvedTemporary(test), verdictStoreName, strings.Repeat("1", 64))
 	// The wrapper inherits a store and a pending folder of its own environment's, which no reader may be handed.
 	inherited := []string{verdictStoreVariable + "=/inherited/store", verdictPendingVariable + "=/inherited/pending"}

@@ -40,19 +40,33 @@ type branchCommit struct {
 	Merge   bool
 }
 
+// broughtRevisions names the commits head holds and main at mainCommit does not, as git log and git rev-list take them,
+// reading the repository through git.
+//
+// `main..head` alone isn't enough. Git walks it by commit date and stops once what is left looks like main's, so when
+// main holds a merge dated after the merges above it, one that jumped the merge queue, a head cut from that merge lists
+// it and its branch as the head's own (#cnwe6m2: a pull request refused for a merge it didn't hold). So the commits
+// where the two histories meet are found first and left out by name, which changes nothing else, since main holds them.
+//
+// Two shorter ways were tried and each is wrong somewhere: `--topo-order` cures it only where the repository has a
+// commit graph, which a job's copied history may not, and `--right-only main...head` lists main's own commits when a
+// shallow history is cut where the two no longer meet.
+func broughtRevisions(git func(arguments ...string) (string, error), mainCommit string, head string) []string {
+	// Ignored: merge-base exits 1 when the histories don't meet, and then there is nothing to leave out. A commit it
+	// can't read fails the walk these are for too, which says so in git's words.
+	meeting, _ := git("merge-base", "--all", mainCommit, head)
+	return append([]string{head, "--not", mainCommit}, strings.Fields(meeting)...)
+}
+
 // branchCommits are the commits head holds and main does not, oldest first. Whether each is a merge is read from its
 // own object's parent lines (mergeCommits), never from the parents git log prints, which stop at a shallow history's
 // edge: a merge there prints fewer parents than it has, and the job history Loom copies is shallow (#tbtmxpd), so a
 // merge of main read as an ordinary commit, its subject refused (J-0q4dm0t, #e94a6r4).
 func branchCommits(worktree string, mainCommit string, head string) ([]branchCommit, error) {
 	// %x00 between fields and %x01 between commits, so a subject is read whole.
-	listing, gitOutputError := gitOutput(
-		worktree,
-		"log",
-		"--reverse",
-		"--format=%H%x00%s%x01",
-		mainCommit+".."+head,
-	)
+	git := func(arguments ...string) (string, error) { return gitOutput(worktree, arguments...) }
+	listing, gitOutputError := git(append([]string{"log", "--reverse", "--format=%H%x00%s%x01"},
+		broughtRevisions(git, mainCommit, head)...)...)
 	if gitOutputError != nil {
 		return nil, fmt.Errorf("listing the commits being landed: %w", gitOutputError)
 	}

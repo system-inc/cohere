@@ -167,10 +167,8 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 	sum := sha256.Sum256(contents)
 	writeFixtureFile(test, keyed+".sum", hex.EncodeToString(sum[:])+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), wholeTreeWrapperName)
-	writeFixtureFile(test, wrapper, strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
-	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, wrapper,
+		strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
 	for attempt := 1; attempt <= 2; attempt++ {
 		output := goIn("test", "-work", "-json", "-exec", wrapper, "./wrapped")
 		passed := strings.Contains(output, `"Action":"pass","Package":"example.com/wrapped/wrapped"`)
