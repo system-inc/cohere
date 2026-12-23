@@ -13,11 +13,11 @@ import (
 
 // WriteAllAtomically rewrites each file of files as one set, for files that only make sense together, as a rename's
 // do: a file renamed alone leaves its references broken. Every file's new contents are staged in a temporary file
-// beside it first, and only once every one is staged are they renamed into place, in the order of their names. A file
-// that cannot be staged or written removes every temporary file and writes nothing. A rename into place that fails once
-// others are in place puts the files already replaced back as they were, and partlyWritten names any it did not put
-// back, the only case that leaves the set half written. A file outside root is refused as WriteAtomically refuses it,
-// with its *write_root.OutsideRootError, before any file is placed, so the set is not written.
+// beside it first, and only once every one is staged are they put in place, in the order of their names. A file that
+// cannot be staged or written removes every temporary file and writes nothing. When one cannot be put in place once
+// others are, the files already replaced are put back as they were, and partlyWritten names any that was not, the only
+// case that leaves the set half written. A file outside root is refused as WriteAtomically refuses it, with its
+// *write_root.OutsideRootError, before any file is placed, so the set is not written.
 //
 // A file that no longer holds the bytes its rewrite was made from refuses the whole set with its *ChangedFileError.
 // Every file is asked before any is placed, so a save made during a long proof stops the set before it starts, and each
