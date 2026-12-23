@@ -52,7 +52,8 @@ type copyQuestions struct {
 
 	// given is each answer's bytes, in the order of asked, each saying its own length.
 	given []byte
-	// isUnanswered is whether one had no answer, so that the list can't be compared with a later run's.
+	// isUnanswered is whether one had no answer, or the file asked what no question says (cannotKeep), so the list can't
+	// be compared with a later run's.
 	isUnanswered bool
 }
 
@@ -123,6 +124,12 @@ func (questions *copyQuestions) usesOf(name string) (allowed bool, rendering boo
 	return allowed, rendering
 }
 
+// cannotKeep says the file's findings rest on something of another file's that no question here asks for, as every
+// reference to a global script's name is, so the file is judged again on every run.
+func (questions *copyQuestions) cannotKeep() {
+	questions.isUnanswered = true
+}
+
 // isNew writes one question, its kind and then what writeSubject writes, and is whether its answer is to be kept: not
 // for one already asked, nor on a run that keeps nothing.
 func (questions *copyQuestions) isNew(kind copyQuestionKind, writeSubject func(asked *copyPartWriter)) bool {
@@ -158,12 +165,12 @@ func (questions *copyQuestions) giveBool(value bool) {
 }
 
 // kept is every question the file asked, and the digest of them all with their answers, as rule.KeptParts.WhenJudged
-// takes them. The bytes are empty for a file that asked nothing, which replays whatever the index holds. The digest is
-// zero, which no later run's is, when a question had no answer.
+// takes them. The bytes are empty for a file that asked nothing, which replays whatever the index holds. For a list that
+// can't be compared the digest is zero, which no later run's is, and the bytes are never empty.
 //
 // Both are empty on a run that keeps nothing too, where they say nothing of what the file asked.
 func (questions *copyQuestions) kept() (asked []byte, digest [sha256.Size]byte) {
-	if questions.count == 0 {
+	if questions.count == 0 && !questions.isUnanswered {
 		return nil, digest
 	}
 	asked = questions.asked.withNames(
