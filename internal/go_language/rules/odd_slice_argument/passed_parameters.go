@@ -39,9 +39,9 @@ func passedParameters(
 // is one, a receiver being none: the parameter at that place of the function callee is, or, for an instantiation of a
 // generic function or a wrapper of a method, of the declared function it stands for, as that function declares it.
 //
-// It is never read off a stand-in's own signature. The representation makes an instantiation's signature canonical by
-// type identity, so of two generic functions whose instantiations have identical signatures, the one instantiated
-// second carries the first's parameters, and which is first is an order of building (instantiate.go). staticcheck
+// It is never read off a stand-in's own signature. staticcheck's representation makes an instantiation's signature
+// canonical by type identity, so of two generic functions whose instantiations have identical signatures, the one
+// instantiated second carries the first's parameters, and which is first is an order of building. staticcheck
 // reads and makes its marks there, so a check one of the two makes marks the other's parameter, or is read for a slice
 // passed to the other, and it reports a slice by a check its function never makes, under whichever function's
 // parameter name that order gave. And an instantiation whose parameter's type names a type parameter carries a

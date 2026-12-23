@@ -4,7 +4,7 @@
 // asks the mark of that function's own parameter, and finds the same in both packages: pairs and elements need their
 // slices even, and loose does not.
 //
-// staticcheck reads the mark off the instantiation's signature instead. An instantiation's signature is made
+// staticcheck reads the mark off the instantiation's signature instead. Its representation makes that signature
 // canonical by type identity, so pairs[int] and loose[int], both a function of one slice of strings, share the
 // signature of whichever was instantiated first, and with it that function's parameter. Here that is pairs's, so
 // staticcheck reports loose's slice by pairs's check. And elements[int]'s parameter, a slice of the type argument, is

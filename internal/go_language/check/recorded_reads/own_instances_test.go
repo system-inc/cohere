@@ -7,27 +7,22 @@ import (
 )
 
 // A run builds the functions of every package no rule walks, a dependency a rule asks a fact of, in one program
-// (fact_resolver.Resolver), whose canonizer and types.Context hand back the first of two identical types they met. Two
-// are identical and spelled apart where one names an alias, as []os.DirEntry and []fs.DirEntry are, so a package may be
-// handed a type as another spelled it, by which was built first, and read an alias it never met: io/fs, which os
-// imports, was heard reading os.DirEntry. No answer about it turns on that: in a build where the alias stands for
-// something else the two types aren't identical, and it is handed its own. So each package is heard over a canonizer
-// and a context of its own, and reads the types it met itself, in every order.
+// (fact_resolver.Resolver), where the packages that spell a generic function's type arguments alike share its instance.
+// The first to ask for it builds it, and would be the one heard reading what building it reads, by which was first. So
+// each package is heard over instances of its own, and what a run hears is the same in every order.
 
-// ownProgramPlacings are the lines that have the canonizer answer the package being heard from its own types alone.
-var ownProgramPlacings = []placing{
+// ownInstancePlacings are the lines that have the canonizer keep the lists of the package being heard apart, and so its
+// instances, each kept by its list.
+var ownInstancePlacings = []placing{
 	{file: "intermediate_representation/canonizer.go",
 		after: "func (canonizer *canonizer) List(ts []types.Type) *typeList {\n",
-		added: "\tcanonizer = canonizer.ofReader()\n"},
-	{file: "intermediate_representation/canonizer.go",
-		after: "func (canonizer *canonizer) Type(goType types.Type) types.Type {\n",
 		added: "\tcanonizer = canonizer.ofReader()\n"},
 	{file: "intermediate_representation/canonizer.go", after: "type canonizer struct {\n",
 		added: "\tofReaders map[*types.Package]*canonizer\n"},
 }
 
-// ownProgramSource is a file the overlay adds to intermediate_representation, for ownProgramPlacings.
-const ownProgramSource = `package intermediate_representation
+// ownInstancesSource is a file the overlay adds to intermediate_representation, for ownInstancePlacings.
+const ownInstancesSource = `package intermediate_representation
 
 import "go/types"
 
@@ -48,12 +43,6 @@ func (shared *canonizer) ofReader() *canonizer {
 }
 `
 
-// contextOf is the context a package is heard over where the program's is shared.
-type contextOf struct {
-	shared *types.Context
-	reader *types.Package
-}
-
 // Reader is the package whose reads the running goroutine makes, nil for none.
 func (heard *listener) Reader() *types.Package {
 	into := heard.armed()
@@ -61,22 +50,6 @@ func (heard *listener) Reader() *types.Package {
 		return nil
 	}
 	return into.own
-}
-
-// ContextOf is the context the running goroutine's reads are made over in place of shared, one for each package, until
-// forget.
-func (heard *listener) ContextOf(shared *types.Context) *types.Context {
-	reader := heard.Reader()
-	if shared == nil || reader == nil {
-		return shared
-	}
-	heard.contextsLock.Lock()
-	defer heard.contextsLock.Unlock()
-	of := contextOf{shared: shared, reader: reader}
-	if heard.contexts[of] == nil {
-		heard.contexts[of] = types.NewContext()
-	}
-	return heard.contexts[of]
 }
 
 // aliasSpelled is a tree whose one walked package, asks, asks whether each dependency's function returns nil. The
@@ -106,8 +79,8 @@ func aliasSpelled(readers int) map[string]string {
 }
 
 // What a package reads doesn't turn on which package's functions a run built first: each of many reads the identical
-// type another spelled with an alias, and none is heard reading the alias (ownProgramPlacings). Red without a program
-// of its own for each, whenever one reader is built after spelled.
+// type another spelled with an alias, and none is heard reading the alias. Green without instances of its own for each,
+// since the canonizer tells the two spellings apart, and red without either.
 func TestATypeAnotherPackageSpelledIsNoReadOfThisOne(test *testing.T) {
 	test.Parallel()
 	asked := writtenTree(test, aliasSpelled(16))
