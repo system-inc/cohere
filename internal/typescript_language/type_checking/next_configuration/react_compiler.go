@@ -35,9 +35,10 @@ import (
 // with the reason and where. It never guesses.
 //
 // What it can't see, and says so: `__NEXT_ENABLE_REACT_COMPILER`, an environment variable that turns the compiler on
-// where next.config sets no `reactCompiler`; a change to the configuration from a file the reader never opened; and
-// how turbopack wires the plugin, beyond its per-file prefilter. The per-file answer follows Next's webpack loader
-// and the plugin's `sources`.
+// where next.config sets no `reactCompiler`; a change to the configuration from a file it isn't read from, or through a
+// module loaded there by anything but an import, `import()` or `require()` of its name; a change to one object placed
+// under two keys, through a key the reader doesn't read; and how turbopack wires the plugin, beyond its per-file
+// prefilter. The per-file answer follows Next's webpack loader and the plugin's `sources`.
 
 // ReactCompilerState is whether Next runs the React Compiler.
 type ReactCompilerState string
@@ -298,8 +299,28 @@ func readReactCompiler(program rule.Program, reading *reactCompilerReading) Reac
 	return ReactCompiler{State: ReactCompilerOff, Reason: "the project has no next.config, " + unreadEnvironmentNote}
 }
 
-// readReactCompilerFrom reads `reactCompiler` from next.config's default export.
+// readReactCompilerFrom reads `reactCompiler` from next.config's default export, and is Undecided where a value it was
+// read from could be changed through a second import or by a function's other caller.
 func readReactCompilerFrom(
+	program rule.Program,
+	reading *reactCompilerReading,
+	configuration *ast.SourceFile,
+) ReactCompiler {
+	answer := readDefaultExport(program, reading, configuration)
+	if answer.State == ReactCompilerUndecided {
+		return answer
+	}
+	if reason := secondImportReason(program, reading); reason != "" {
+		return undecided(reason)
+	}
+	if reason := handedBackReason(program, reading); reason != "" {
+		return undecided(reason)
+	}
+	return answer
+}
+
+// readDefaultExport reads `reactCompiler` from next.config's default export as it is written.
+func readDefaultExport(
 	program rule.Program,
 	reading *reactCompilerReading,
 	configuration *ast.SourceFile,
@@ -308,6 +329,7 @@ func readReactCompilerFrom(
 	if exportedReason != "" {
 		return undecided(exportedReason)
 	}
+	reading.follow(exported)
 	settings, settingsReason := objectOf(program, reading, exported, defaultExportPlace, 0)
 	if settingsReason != "" {
 		return undecided("next.config's default export " + settingsReason)
@@ -660,6 +682,9 @@ func bindingValue(
 	if reason != "" {
 		return nil, reason
 	}
+	if reading.comparing {
+		return value, ""
+	}
 	scope := ast.GetSourceFileOfNode(identifier).AsNode()
 	if isLocal {
 		scope = ast.GetContainingFunction(value)
@@ -667,8 +692,9 @@ func bindingValue(
 	if reason = handedOnReason(program, reading, name, value, handedOn(identifier, value, scope)); reason != "" {
 		return nil, reason
 	}
-	if reason = handedBackReason(program, reading, identifier, value, scope); reason != "" {
-		return nil, reason
+	reading.follow(value)
+	if canBeChanged(value) {
+		reading.followOut(identifier, scope)
 	}
 	return value, ""
 }
@@ -766,8 +792,8 @@ func importedValue(
 	return takenValue(program, reading, file, specifier, taken, exportName, depth)
 }
 
-// takenValue is what file takes from the module specifier names, under exportName there, through an import or an
-// `export ... from`, or why it can't be read, a second import of the same value among the reasons.
+// takenValue is what file takes from the module specifier names, under exportName there, as taken, an import's or an
+// export's specifier, or why it can't be read.
 func takenValue(
 	program rule.Program,
 	reading *reactCompilerReading,
@@ -785,10 +811,8 @@ func takenValue(
 	if valueReason != "" {
 		return nil, valueReason
 	}
-	again := importedAgain(program, reading, file, specifier, taken, value, depth)
-	if reason := handedOnReason(program, reading, exportName, value, again); reason != "" {
-		return nil, reason
-	}
+	reading.take(taken)
+	reading.follow(value)
 	return value, ""
 }
 

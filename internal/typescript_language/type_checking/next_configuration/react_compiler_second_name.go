@@ -4,15 +4,14 @@ import (
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // An object the configuration is read from, reached by a second name. writeOf finds a change made through the name the
-// reader followed, and an object may have others: `const other = settings` gives it one, and so does a second import of
-// it, or a function that hands it back to two callers. A change made through one of those reads as a change to
-// something else, so the reader answers only where no such name exists.
+// reader followed, and an object may have others: `const other = settings` gives it one, and so does a function that
+// hands it back to two callers, or a second import (react_compiler_second_import.go). A change made through one of
+// those reads as a change to something else, so the reader answers only where no such name exists.
 
 // objectKeys are the keys whose object the reader reads on into. A member under any other key decides nothing, so what
 // becomes of it is nothing to the reader.
@@ -41,22 +40,12 @@ func handedOnReason(
 	return name + " is handed on at " + location(program, handed) + ", where it could be changed under another name"
 }
 
-// handedBackReason is why a value read inside a function can't be, when it is declared outside that function, in
-// scope, and the function has another use: whoever calls it there is handed the same object. A value the function makes
-// is a new one for each caller.
-func handedBackReason(
-	program rule.Program,
-	reading *reactCompilerReading,
-	identifier *ast.Node,
-	value *ast.Node,
-	scope *ast.Node,
-) string {
-	if !canBeChanged(value) {
-		return ""
-	}
-	for function := identifier.Parent; function != nil && function != scope; function = function.Parent {
-		if use := reading.uses[function]; use != nil {
-			return identifier.Text() + " comes from a function also used at " + location(program, use) +
+// handedBackReason is why the configuration can't be read when a function hands back an object declared outside it
+// (handedBack) and has another use: whoever calls it there is handed the same object. Empty when none does.
+func handedBackReason(program rule.Program, reading *reactCompilerReading) string {
+	for _, read := range reading.handedBack {
+		if use := reading.uses[read.function]; use != nil {
+			return read.name.Text() + " comes from a function also used at " + location(program, use) +
 				", where it could be changed under another name"
 		}
 	}
@@ -112,9 +101,9 @@ func keepsNothing(read *ast.Node, value *ast.Node) bool {
 	parent := reached.Parent
 	if isCalled(reached) {
 		// A method is handed the object it is called on, as `this`.
-		return len(keys) > 1 && !isObjectKey(keys[0])
+		return len(keys) > 1 && leavesObjects(keys[:len(keys)-1])
 	}
-	if len(keys) > 0 && !isObjectKey(keys[0]) {
+	if leavesObjects(keys) {
 		return true
 	}
 	switch parent.Kind {
@@ -172,10 +161,21 @@ func isCalled(expression *ast.Node) bool {
 	return false
 }
 
-// isObjectKey says whether a member's key is one the reader reads on into, or one the syntax doesn't settle, which
-// could be.
-func isObjectKey(key string) bool {
-	return key == "" || slices.Contains(objectKeys, key)
+// firstMember is the access that reads a member of what read reads, given that one does.
+func firstMember(read *ast.Node) *ast.Node {
+	access := read.Parent
+	for !ast.IsAccessExpression(access) {
+		access = access.Parent
+	}
+	return access
+}
+
+// leavesObjects says whether the keys that lead to a member pass one the reader doesn't read on into. A key the syntax
+// doesn't settle could be any.
+func leavesObjects(keys []string) bool {
+	return slices.ContainsFunc(keys, func(key string) bool {
+		return key != "" && !slices.Contains(objectKeys, key)
+	})
 }
 
 // memberAt is what the member at keys of an object holds, as its literal is written, nil when the literal holds none,
@@ -229,75 +229,4 @@ func canBeChanged(value *ast.Node) bool {
 		return false
 	}
 	return !isFunction(written)
-}
-
-// importedAgain is where file imports, under a second name, the value it takes from specifier's module as taken, an
-// import's or an export's specifier, or nil. A namespace of the module holds every one of its exports. An import that
-// spells the module another way isn't matched.
-func importedAgain(
-	program rule.Program,
-	reading *reactCompilerReading,
-	file *ast.SourceFile,
-	specifier *ast.Node,
-	taken *ast.Node,
-	value *ast.Node,
-	depth int,
-) *ast.Node {
-	if reading.comparing {
-		return nil
-	}
-	reading.setComparing(true)
-	defer reading.setComparing(false)
-	var target *ast.Node
-	for _, statement := range file.Statements.Nodes {
-		if statement.Kind != ast.KindImportDeclaration ||
-			statement.AsImportDeclaration().ModuleSpecifier.Text() != specifier.Text() {
-			continue
-		}
-		bindings := imports.BindingsOf(statement)
-		if bindings.Namespace != nil {
-			return bindings.Namespace
-		}
-		names := bindings.Named
-		if bindings.Default != nil {
-			names = append([]*ast.Node{bindings.Default}, names...)
-		}
-		for _, name := range names {
-			if name == taken {
-				continue
-			}
-			exportName := "default"
-			if name != bindings.Default {
-				exportName = imports.ImportedNameOf(name)
-			}
-			other, reason := importedValue(program, reading, file, statement, name, exportName, depth)
-			if reason != "" {
-				continue
-			}
-			if target == nil {
-				target = heldBy(program, reading, value, depth)
-			}
-			if target != nil && heldBy(program, reading, other, depth) == target {
-				return name
-			}
-		}
-	}
-	return nil
-}
-
-// heldBy follows a value through the names that hold it to the expression that makes it, or nil when one can't be read.
-func heldBy(program rule.Program, reading *reactCompilerReading, value *ast.Node, depth int) *ast.Node {
-	held := value
-	for followed := depth; followed <= maximumDepth; followed++ {
-		written := ast.SkipOuterExpressions(held, ast.OEKAll)
-		if written.Kind != ast.KindIdentifier {
-			return written
-		}
-		bound, reason := bindingValue(program, reading, written, followed)
-		if reason != "" {
-			return nil
-		}
-		held = bound
-	}
-	return nil
 }

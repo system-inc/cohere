@@ -53,11 +53,7 @@ func exportsReached(program rule.Program, node *ast.Node) *ast.Node {
 	if keys[0] != "exports" {
 		return nil
 	}
-	access := node.Parent
-	for !ast.IsAccessExpression(access) {
-		access = access.Parent
-	}
-	return access
+	return firstMember(node)
 }
 
 // assigns says whether an expression is the target of the assignment that gives it value.

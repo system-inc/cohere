@@ -38,20 +38,6 @@ const (
 	nestedSettings = "const settings = { experimental: { reactCompiler: true } };\n"
 )
 
-// twoNames is a shared module that exports one object under two names, beside another object.
-const twoNames = `
-const settings = { reactCompiler: true };
-export { settings, settings as again };
-export const other = { reactCompiler: true };
-export default settings;
-`
-
-// handingBack is a shared module whose function hands every caller the same object.
-const handingBack = `
-const settings = { reactCompiler: true };
-export function made() { return settings; }
-`
-
 // serverConfiguration is a shared configuration with names of its own around it, read by key and listed in an error.
 const serverConfiguration = `
 declare const buildEnvironment: string | undefined;
@@ -79,8 +65,6 @@ export const NextConfiguration: Record<string, unknown> = {
 func TestReactCompilerIsUndecidedWhereASecondNameCouldChangeIt(test *testing.T) {
 	test.Parallel()
 	const open = ReactCompilerUndecided
-	shared := map[string]string{sharedConfigurationFile: twoNames}
-	from := " from './libraries/structure/NextConfiguration';\n"
 	expectCompilerRows(test, []compilerRow{
 		{
 			"another const", plainSettings + "const other = settings;\nother.reactCompiler = false;\n" +
@@ -212,37 +196,6 @@ func TestReactCompilerIsUndecidedWhereASecondNameCouldChangeIt(test *testing.T) 
 				"export default function made() { return settings; }\n",
 			nil, open, "settings comes from a function also used at next.config.ts:2",
 		},
-		{
-			"a second import of the object", "import { settings, again }" + from + "again.reactCompiler = false;\n" +
-				"export default settings;\n",
-			shared, open, "settings is handed on at next.config.ts:1",
-		},
-		{
-			"a default import of the object", "import other, { settings }" + from + "other.reactCompiler = false;\n" +
-				"export default settings;\n",
-			shared, open, "settings is handed on at next.config.ts:1",
-		},
-		{
-			"a second import in a second statement", "import { settings }" + from +
-				"import { settings as other }" + from + "other.reactCompiler = false;\nexport default settings;\n",
-			shared, open, "settings is handed on at next.config.ts:2",
-		},
-		{
-			"a namespace beside the import", "import { settings }" + from + "import * as Shared" + from +
-				"Shared.settings.reactCompiler = false;\nexport default settings;\n",
-			shared, open, "settings is handed on at next.config.ts:2",
-		},
-		{
-			"an import beside a re-export", "import { again }" + from + "again.reactCompiler = false;\n" +
-				"export { settings as default }" + from,
-			shared, open, "settings is handed on at next.config.ts:1",
-		},
-		{
-			"a function imported twice", "import { made, made as other }" + from +
-				"other().reactCompiler = false;\nexport default made;\n",
-			map[string]string{sharedConfigurationFile: handingBack}, open,
-			"settings comes from a function also used at next.config.ts:1",
-		},
 	})
 }
 
@@ -282,6 +235,12 @@ func TestReactCompilerReadsOnPastWhatChangesNothing(test *testing.T) {
 			nil, on, "",
 		},
 		{
+			"a read of another key inside a key it reads", "const settings = {\n    experimental: { flags: [1] },\n" +
+				"    ...{ reactCompiler: true },\n};\nexport const other = settings.experimental.flags;\n" +
+				"export const more = settings.experimental.flags.concat(2);\n" + rest,
+			nil, on, "next.config.ts:3",
+		},
+		{
 			"a method of another key", plainSettings + "export const other = settings.images.sizes.concat(2);\n" + rest,
 			nil, on, "",
 		},
@@ -302,11 +261,6 @@ func TestReactCompilerReadsOnPastWhatChangesNothing(test *testing.T) {
 			"another import's export of its name", "import { settings as other }" + from +
 				"const settings = { reactCompiler: true };\nother.reactCompiler = false;\n" + rest,
 			shared, on, "next.config.ts:2",
-		},
-		{
-			"a second import of another object", "import { settings, other }" + from +
-				"other.reactCompiler = false;\n" + rest,
-			shared, on, "NextConfiguration.ts:1",
 		},
 		{
 			"a function that makes a new object for each caller",
