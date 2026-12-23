@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +71,21 @@ var listedWorkspaceFiles = map[string]string{
 	"shim/nested/nested.go": "package nested\n\n// N is one.\nfunc N() int { return 1 }\n",
 }
 
+// pathBelowWorkspaceFiles are a go.work of a program and a compiler, and a shim the program replaces into the tree
+// whose module path is below the compiler's and whose directory isn't: go matches `example.com/compiler/...` against
+// every module of the build, the shim's among them, and `./compiler/...` against the compiler's alone.
+var pathBelowWorkspaceFiles = map[string]string{
+	"go.work": "go 1.27\n\nuse (\n\t./program\n\t./compiler\n)\n",
+	"program/go.mod": "module example.com/program\n\ngo 1.27\n\nrequire example.com/compiler/shim v0.0.0\n\n" +
+		"replace example.com/compiler/shim => ../replaced/shim\n",
+	"program/main.go":          "package main\n\nimport \"example.com/compiler/shim\"\n\nfunc main() { shim.S() }\n",
+	"compiler/go.mod":          "module example.com/compiler\n\ngo 1.27\n",
+	"compiler/parse/parse.go":  "package parse\n\n// P is one.\nfunc P() int { return 1 }\n",
+	"replaced/shim/go.mod":     "module example.com/compiler/shim\n\ngo 1.27\n",
+	"replaced/shim/shim.go":    "package shim\n\n// S is one.\nfunc S() int { return 1 }\n",
+	"replaced/shim/more/of.go": "package more\n\n// M is one.\nfunc M() int { return 1 }\n",
+}
+
 // binaryOnlyModuleFiles are a module whose command imports a package marked binary-only.
 var binaryOnlyModuleFiles = map[string]string{
 	"go.mod":       "module example.com/binary\n\ngo 1.27\n",
@@ -95,8 +111,13 @@ func TestInProcessListingIsGoListsAnswer(test *testing.T) {
 			"testing/fstest"},
 		{"ModuleWithoutCgo", listedModuleFiles, []string{"GOWORK=off", "CGO_ENABLED=0"}, []string{"./..."},
 			"testing/fstest"},
-		{"Workspace", listedWorkspaceFiles, nil, []string{"./...", "example.com/shim/...",
+		{"Workspace", listedWorkspaceFiles, nil, []string{"./...", "./shim/...", "./shim/nested/..."}, ""},
+		{"WorkspaceByModulePath", listedWorkspaceFiles, nil, []string{"./...", "example.com/shim/...",
 			"example.com/shim/nested/..."}, ""},
+		{"WorkspaceWithAPathBelowAModules", pathBelowWorkspaceFiles, nil, []string{"./program/...",
+			"./compiler/..."}, ""},
+		{"ModuleSubtree", listedModuleFiles, []string{"GOWORK=off", "CGO_ENABLED=0"}, []string{"./internal/...",
+			"./command/..."}, ""},
 		// One directory each, as the editor's save lists its file's package: the module's own, with its tests, one
 		// below it, and in a workspace one inside a module nested in another.
 		{"ModuleDirectory", listedModuleFiles, []string{"GOWORK=off", "CGO_ENABLED=0"}, []string{"."},
@@ -276,8 +297,54 @@ func TestInProcessListingDoubtsWhatItDoesNotCarry(test *testing.T) {
 	}
 }
 
-// A pattern the lister cannot match by module, a directory below or outside the workspace, or one that matches
-// nothing, is doubted, so go list answers it: an empty listing would check nothing and say nothing.
+// A module's pattern lists its own packages as roots and no other module's: a shim whose path is below the module's and
+// whose directory isn't is listed as the dependency it is (#b4a5h7b). By module path go matches the shim too, more of
+// it than the program imports, which is why no workspace is listed so.
+func TestAWorkspacesPatternsMatchNoOtherModulesPackages(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	writeListingFiles(test, directory, pathBelowWorkspaceFiles)
+	workspace, workspaceError := project.ReadWorkspace(directory)
+	if workspaceError != nil {
+		test.Fatal(workspaceError)
+	}
+	listed := requireGoListsAnswer(test, workspace.Root, workspace.Environment(), workspace.Patterns())
+	want := []string{"example.com/compiler/parse", "example.com/program"}
+	if roots := sortedKeys(listed.roots); !slices.Equal(roots, want) {
+		test.Errorf("the roots are %q, want the two modules' own %q", roots, want)
+	}
+	if listed.byPath["example.com/compiler/shim"] == nil {
+		test.Error("the shim the program imports isn't listed as its dependency")
+	}
+	goEnvironment := goEnvironmentOf(test, directory, nil)
+	byPath, listError := listWithGoList(goEnvironment.guard, directory, goEnvironment.fullEnvironment,
+		[]string{"example.com/compiler/..."}, nil)
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	if !byPath.roots["example.com/compiler/shim/more"] {
+		test.Errorf("by module path go's roots are %q, without the shim's, so the fixture proves nothing",
+			sortedKeys(byPath.roots))
+	}
+}
+
+// A go.work can use a directory above its own, or name one in full, and the lister answers a pattern written either way
+// as go list does.
+func TestADirectoryPatternOutsideTheRootIsGoListsAnswer(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	writeListingFiles(test, directory, pathBelowWorkspaceFiles)
+	program, compiler := filepath.Join(directory, "program"), filepath.Join(directory, "compiler")
+	for _, pattern := range []string{"../compiler/...", filepath.ToSlash(compiler) + "/..."} {
+		listed := requireGoListsAnswer(test, program, nil, []string{pattern})
+		if roots := sortedKeys(listed.roots); !slices.Equal(roots, []string{"example.com/compiler/parse"}) {
+			test.Errorf("%s lists the roots %q, want the compiler's one package", pattern, roots)
+		}
+	}
+}
+
+// A pattern the lister cannot match by module, a wildcard within a directory's name, a directory in no main module, or
+// one that matches nothing, is doubted, so go list answers it: an empty listing would check nothing and say nothing.
 func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -291,8 +358,9 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 		pattern string
 		reason  string
 	}{
-		{"./sub/...", "names a directory"},
-		{filepath.Join(directory, "sub") + "/...", "names a directory"},
+		{"./sub...", "in a way the lister does not match"},
+		{"../...", "is in no main module"},
+		{"./missing/...", "matched no packages"},
 		{"example.com/patterned/missing/...", "matched no packages"},
 	}
 	for _, each := range cases {
@@ -305,13 +373,13 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 			test.Errorf("the lister doubted %s for %q, not for %q", each.pattern, doubt, each.reason)
 		}
 	}
-	// Through list, the directory pattern is go list's to answer, and it names the package below it.
-	listed, listError := list(goEnvironment, []string{"./sub/..."}, nil, nil, nil, nil, nil)
+	// Through list, the wildcard is go list's to answer, and it names the package below it.
+	listed, listError := list(goEnvironment, []string{"./sub..."}, nil, nil, nil, nil, nil)
 	if listError != nil {
 		test.Fatal(listError)
 	}
 	if listed.inProcess || listed.byPath["example.com/patterned/sub"] == nil {
-		test.Errorf("list of ./sub/... answered in process %v with %v, want go list's answer naming "+
+		test.Errorf("list of ./sub... answered in process %v with %v, want go list's answer naming "+
 			"example.com/patterned/sub", listed.inProcess, sortedKeys(listed.roots))
 	}
 }

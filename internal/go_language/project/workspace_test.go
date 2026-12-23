@@ -13,8 +13,8 @@ import (
 )
 
 // A go.work's modules are its uses, minus any inside a submodule, found by its gitlink in the index rather
-// than by its name; a nested module's pattern is its module path, which reaches it through the workspace
-// from the root.
+// than by its name; a nested module's pattern is its directory, which reaches it through the workspace from the
+// root.
 func TestReadWorkspaceLeavesOutAModuleInsideASubmodule(test *testing.T) {
 	test.Parallel()
 	built := readFixture(test)
@@ -30,7 +30,7 @@ func TestReadWorkspaceLeavesOutAModuleInsideASubmodule(test *testing.T) {
 	if !slices.Equal(covered.Modules, wantModules) {
 		test.Errorf("modules are %v, want %v", covered.Modules, wantModules)
 	}
-	if patterns := covered.Patterns(); !slices.Equal(patterns, []string{"./...", "example.com/root/inner/..."}) {
+	if patterns := covered.Patterns(); !slices.Equal(patterns, []string{"./...", "./inner/..."}) {
 		test.Errorf("patterns are %q, want the root's and inner's", patterns)
 	}
 	if !slices.Equal(covered.InSubmodule, []string{"library/mod"}) {
@@ -41,6 +41,20 @@ func TestReadWorkspaceLeavesOutAModuleInsideASubmodule(test *testing.T) {
 	}
 	if environment := covered.Environment(); len(environment) != 0 {
 		test.Errorf("a workspace root's go commands add %q, want nothing", environment)
+	}
+}
+
+// Each module's pattern is its directory as go reads one: relative with its `./`, outside the root by its `../`, and an
+// absolute use as it is written. Never its module path, which go would match against every module of the build.
+func TestPatternsNameEachModuleByItsDirectory(test *testing.T) {
+	test.Parallel()
+	elsewhere := filepath.ToSlash(filepath.Join(test.TempDir(), "elsewhere"))
+	workspace := Workspace{Modules: []Module{{Directory: "."}, {Directory: "inner", Path: "example.com/inner"},
+		{Directory: "..", Path: "example.com/above"}, {Directory: "../beside", Path: "example.com/beside"},
+		{Directory: "..named", Path: "example.com/named"}, {Directory: elsewhere, Path: "example.com/elsewhere"}}}
+	want := []string{"./...", "./inner/...", "../...", "../beside/...", "./..named/...", elsewhere + "/..."}
+	if patterns := workspace.Patterns(); !slices.Equal(patterns, want) {
+		test.Errorf("patterns are %q, want %q", patterns, want)
 	}
 }
 

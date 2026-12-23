@@ -316,16 +316,17 @@ func (lister *inProcessLister) match(patterns []string) ([]string, string) {
 	var group sync.WaitGroup
 	for index, pattern := range patterns {
 		group.Go(func() {
-			if pattern == "./..." {
-				measureListing(lister.timing, func() { matches[index], doubts[index] = lister.matchLocal() })
+			local := strings.HasPrefix(pattern, ".") || filepath.IsAbs(pattern)
+			if tree, wildcard := strings.CutSuffix(pattern, "/..."); local && wildcard &&
+				!strings.Contains(tree, "...") {
+				measureListing(lister.timing, func() { matches[index], doubts[index] = lister.matchTree(tree) })
 			} else if pattern == "." || strings.HasPrefix(pattern, "./") && !strings.Contains(pattern, "...") {
 				measureListing(lister.timing, func() { matches[index], doubts[index] = lister.matchDirectory(pattern) })
-			} else if strings.HasPrefix(pattern, ".") || filepath.IsAbs(pattern) {
-				// A directory pattern below or outside the workspace, `./sub/...` or an absolute path, is matched by
-				// directory, which matchLocal does only for the workspace itself and matchDirectory only for one
-				// directory below it. Read as a module import path it would name no module, match nothing and answer
-				// an empty listing, which go list never does.
-				doubts[index] = fmt.Sprintf("the pattern %s names a directory, which the lister matches only as ./...",
+			} else if local {
+				// A wildcard elsewhere in a directory pattern, `./sub...`, or one directory outside the workspace. Read
+				// as a module import path it would name no module, match nothing and answer an empty listing, which go
+				// list never does.
+				doubts[index] = fmt.Sprintf("the pattern %s names directories in a way the lister does not match",
 					pattern)
 			} else if prefix, wildcard := strings.CutSuffix(
 				pattern,
@@ -359,14 +360,19 @@ func (lister *inProcessLister) match(patterns []string) ([]string, string) {
 	return matched, ""
 }
 
-// matchLocal is what `./...` names from the workspace: every directory below it, as go's walk of a local pattern
-// goes, that holds a package, in the module the workspace is in.
-func (lister *inProcessLister) matchLocal() ([]string, string) {
-	owner := lister.moduleRootOf(lister.workspace)
-	if owner == nil {
-		return nil, fmt.Sprintf("%s is in no main module", lister.workspace)
+// matchTree is what `tree/...` names, tree a directory relative to the workspace, or absolute, and `.` the workspace
+// itself: every directory from it down, as go's walk of a local pattern goes, that holds a package, in the main module
+// tree is in. The walk stops at a go.mod below tree, so it never leaves that module.
+func (lister *inProcessLister) matchTree(tree string) ([]string, string) {
+	root := filepath.FromSlash(tree)
+	if !filepath.IsAbs(root) {
+		root = filepath.Join(lister.workspace, root)
 	}
-	directories, doubt := lister.walks.directories(packageWalkKey{root: lister.workspace, pattern: "./..."},
+	owner := lister.moduleRootOf(root)
+	if owner == nil {
+		return nil, fmt.Sprintf("%s is in no main module", root)
+	}
+	directories, doubt := lister.walks.directories(packageWalkKey{root: root, pattern: "./..."},
 		func(string) bool { return true })
 	if doubt != "" {
 		return nil, doubt
