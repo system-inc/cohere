@@ -27,17 +27,25 @@ const clockTickLongest = 25 * time.Millisecond
 // first `.cache` among it, is stamped before the clock rather than in its tick, where it would refuse a run's own
 // record. On a filesystem with nanosecond stamps the second is later at once; on Linux the wait is at most a tick.
 func FilesystemClock(directory string) (time.Time, error) {
-	first, filesystemStampError := filesystemStamp(directory)
-	if filesystemStampError != nil {
-		return time.Time{}, filesystemStampError
+	return nextTick(func() (time.Time, error) { return filesystemStamp(directory) }, time.Now)
+}
+
+// nextTick is the first of stamp's times later than its first, or the last one taken once clockTickLongest has passed
+// by now. The deadline is read before a stamp and not after it: a busy machine can hold this process past the deadline
+// between the two, and the stamp in hand would still be of the tick it began in, though the time has long since moved.
+func nextTick(stamp func() (time.Time, error), now func() time.Time) (time.Time, error) {
+	first, firstError := stamp()
+	if firstError != nil {
+		return time.Time{}, firstError
 	}
-	deadline := time.Now().Add(clockTickLongest)
+	deadline := now().Add(clockTickLongest)
 	for {
-		next, filesystemStampError := filesystemStamp(directory)
-		if filesystemStampError != nil {
-			return time.Time{}, filesystemStampError
+		isLast := now().After(deadline)
+		next, nextError := stamp()
+		if nextError != nil {
+			return time.Time{}, nextError
 		}
-		if next.After(first) || time.Now().After(deadline) {
+		if next.After(first) || isLast {
 			return next, nil
 		}
 		time.Sleep(500 * time.Microsecond)

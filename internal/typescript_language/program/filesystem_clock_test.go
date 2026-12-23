@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The clock is a filesystem stamp on a tick of its own: later than a stamp the filesystem gave just
@@ -45,5 +46,39 @@ func TestTheFilesystemClockIsAStampOnATickOfItsOwn(test *testing.T) {
 	}
 	if missing, missingError := FilesystemClock(filepath.Join(directory, "absent")); missingError == nil {
 		test.Errorf("with no directory to stamp in, the clock is %s rather than an error", missing)
+	}
+}
+
+// A process held past the deadline just after it took a stamp takes one more: the one in hand is of the tick the clock
+// began in, which is what a whole suite on a busy box did to a run's own first `.cache` (#t9k50t2). A filesystem that
+// stamps whole seconds ends the wait at the deadline all the same, with the tick it began in.
+func TestAClockHeldUpAfterAStampStillTicks(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		tick, stall time.Duration
+		ticks       bool
+	}{
+		"held up between a stamp and the deadline": {4 * time.Millisecond, 2 * clockTickLongest, true},
+		"never held up":                          {4 * time.Millisecond, 0, true},
+		"a filesystem that stamps whole seconds": {time.Second, 0, false},
+	} {
+		began := time.Unix(1_000_000_000, 0)
+		current, stamps := began, 0
+		clock, clockError := nextTick(func() (time.Time, error) {
+			stamped := current.Truncate(row.tick)
+			stamps++
+			current = current.Add(time.Millisecond)
+			if stamps == 2 {
+				current = current.Add(row.stall)
+			}
+			return stamped, nil
+		}, func() time.Time { return current })
+		if clockError != nil || clock.After(began) != row.ticks {
+			test.Errorf("%s: the clock is %s after it began (%v), on %d stamps", name, clock.Sub(began), clockError,
+				stamps)
+		}
+		if waited := current.Sub(began); waited > 3*clockTickLongest {
+			test.Errorf("%s: the clock waited %s, past its deadline", name, waited)
+		}
 	}
 }
