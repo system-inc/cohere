@@ -29,10 +29,10 @@ const swapBackLimit = 16
 // already: a link given here would itself be replaced.
 //
 // A rename doesn't ask what it replaces, so a file compared and then renamed over loses a save that lands between the
-// two: formatting 200 files under a burst of saves lost 513 of 59,400 that way, and 7 of 58,400 this way (#bd8rr0j). So
-// the two files are swapped in one step instead, and what came out is read: if it isn't what the target was thought to
-// hold, it's a save, and is swapped back. Where the file system has no swap, and on Windows, the comparison right before
-// the rename is what there is.
+// two: formatting 200 files under a burst of saves lost 513 of 59,400 that way, and 7 of 58,400 this way (#bd8rr0j).
+// So the two files are swapped in one step instead, and what came out is read: if it isn't what the target was thought
+// to hold, it's a save, and is swapped back. Where the file system has no swap, and on Windows, the comparison right
+// before the rename is what there is.
 //
 // One save still escapes, and those 7 were all of it: a program that opened the file before the swap and writes into it
 // after what came out was read is writing into a file no name reaches any more. A save through a rename never is.
