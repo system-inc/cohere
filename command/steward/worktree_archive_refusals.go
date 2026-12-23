@@ -211,6 +211,9 @@ func checkArchivable(directory string) error {
 	if stagedError := checkNothingStagedAlone(directory); stagedError != nil {
 		return stagedError
 	}
+	if passedByError := checkNothingPassedBy(directory); passedByError != nil {
+		return passedByError
+	}
 	return checkIgnoredAreCaches(directory)
 }
 
@@ -346,20 +349,6 @@ func submoduleCheckouts(mainCheckout string, worktree string, base string) ([]st
 	return copies, nil
 }
 
-// holdsFiles reports whether directory is a folder, not a link to one, that isn't empty. One that can't be read
-// counts as holding files.
-func holdsFiles(directory string) bool {
-	information, statError := os.Lstat(directory)
-	if statError != nil {
-		return !errors.Is(statError, fs.ErrNotExist)
-	}
-	if information.Mode()&fs.ModeSymlink != 0 {
-		return false
-	}
-	entries, readError := os.ReadDir(directory)
-	return readError != nil || len(entries) > 0
-}
-
 // submoduleCommitsUnheld reports whether commit, in a submodule's repository, reaches a commit that no remote branch,
 // main's own pin or any of heads does, so one that only this worktree keeps.
 func submoduleCommitsUnheld(repository string, commit string, mainPin string, heads ...string) (bool, error) {
@@ -374,7 +363,8 @@ func submoduleCommitsUnheld(repository string, commit string, mainPin string, he
 }
 
 // readSubmodule reads the worktree's own copy of link's submodule at directory. It holds work when it has changes,
-// untracked files, a commit only it keeps, or a file git was told to pass by, whose changes no status shows.
+// untracked files, a commit only it keeps, or a head that isn't its pin, which nothing else records. A file git was
+// told to pass by was refused before (checkNothingPassedBy).
 func readSubmodule(repository string, directory string, link project.Gitlink, mainPin string) (standingCheckout,
 	error) {
 	checkout := standingCheckout{directory: directory, path: link.Path, repository: repository}
@@ -393,14 +383,8 @@ func readSubmodule(repository string, directory string, link project.Gitlink, ma
 	if statusError != nil {
 		return checkout, statusError
 	}
-	flags, flagsError := quietPaths(directory, "ls-files", "-v", "-z")
-	if flagsError != nil {
-		return checkout, flagsError
-	}
 	checkout.reading.head = head
-	checkout.holdsWork = unheld || len(changes) > 0 || slices.ContainsFunc(flags, func(file string) bool {
-		return !strings.HasPrefix(file, "H ")
-	})
+	checkout.holdsWork = unheld || len(changes) > 0 || head != link.Pin
 	if !checkout.holdsWork {
 		return checkout, nil
 	}

@@ -367,13 +367,13 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 			"it; move it aside or pick another name\n", path, mainCheckout, doing)
 		return 2
 	}
-	// Submodules are left out, since git status refuses a worktree whose submodule is a symlink, as the team
-	// makes them. Untracked files count: they are work, and a removal would take them.
 	// First, since a worktree that holds only part of its draft can read clean, and at main.
 	if wholeError := checkWhole(mainCheckout, path); wholeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: not %s it: %v\n", doing, wholeError)
 		return 2
 	}
+	// Submodules are left out, since git status refuses a worktree whose submodule is a symlink, as the team
+	// makes them. Untracked files count: they are work, and a removal would take them.
 	// Without optional locks git leaves the index as it is, so a look here is never read as a touch (touchedSince).
 	changes, gitOutputError := gitOutput(path, "--no-optional-locks", "status", "--porcelain",
 		"--ignore-submodules=all")

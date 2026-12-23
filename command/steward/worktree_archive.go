@@ -34,26 +34,29 @@ import (
 //     - it holds something an archive can't (checkArchivable, submoduleCheckouts): a git folder that is locked, in the
 //     middle of a merge or a rebase, or holding refs or a repository of its own; staged content its files don't have;
 //     a submodule pinned at a commit no remote branch holds, or checked out by another road than ours, or two whose
-//     files in an archive would share their names; a file git ignores that isn't a cache; anything neither file nor
-//     link;
+//     files in an archive would share their names; a file git ignores that isn't a cache; a file git was told to
+//     pass changes to by; anything neither file nor link;
 //     - its work has landed, which steward worktree remove takes.
 //  3. Read it whole: its head, the mode and bytes of every tracked and untracked file, and the patch of its changes
 //     (readCheckout).
-//  4. Write the archive into a making folder beside its place, on the disk before going on (writeCheckout).
-//  5. Prove it: restore it in a scratch repository from the archive's files alone, and compare every file with what
-//     step 3 read (proveCheckout). Refuses on any difference.
-//  6. Look at it and read it again, steps 2 and 3, and compare (checkUnchanged). Refuses when anything changed, or
+//  4. Look whether the disk has room for the archive and a restored copy of the worktree over the pool's floor of free
+//     space (archiveRoom.beforeWriting). Refuses, with the numbers, when it hasn't, or when a size can't be read.
+//  5. Write the archive into a making folder beside its place, on the disk before going on (writeCheckout).
+//  6. Look again whether the disk has room for the restored copy (archiveRoom.beforeCopies), and prove the archive:
+//     restore it in a scratch repository from the archive's files alone, and compare every file with what step 3 read
+//     (proveCheckout). Refuses on any difference.
+//  7. Look at it and read it again, steps 2 and 3, and compare (checkUnchanged). Refuses when anything changed, or
 //     somebody kept it, while the archive was being proven. Then the making folder is renamed into its place.
-//  7. Mark the worktree as holding only part of its archive (markPartial), so one a stopped run leaves with its files
+//  8. Mark the worktree as holding only part of its archive (markPartial), so one a stopped run leaves with its files
 //     half deleted is never read as clean.
-//  8. Take it out, its own copy of a submodule before the worktree itself (clearArchived, takeOutWorktree). In each,
+//  9. Take it out, its own copy of a submodule before the worktree itself (clearArchived, takeOutWorktree). In each,
 //     delete by name the untracked files the archive holds, each only while its mode and bytes still match, then
 //     check that none is left and that the patch is still the archived one. Only then does git remove it, with
 //     `--force` only when there is a patch. A mismatch puts back what was deleted, and the archive stays too.
 //
 // An archive leaves out what git ignores in the caches (unarchivedCaches), and two things more. A commit that only a
 // reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And anything written in
-// the worktree between the last check of step 8 and git's removal right after it is lost: no lock keeps a program out
+// the worktree between the last check of step 9 and git's removal right after it is lost: no lock keeps a program out
 // of a folder, so that gap can be made short and not closed.
 
 // worktreeArchivedAfter is how long a worktree stands with nobody in it and nothing in it touched before it is
@@ -144,9 +147,17 @@ func archiveNamedWorktree(arguments []string) int {
 		leaveStanding(path, gateError)
 		return 2
 	}
+	room, roomError := newArchiveRoom(archives, checkouts)
+	if roomError == nil {
+		roomError = room.beforeWriting()
+	}
+	if roomError != nil {
+		leaveStanding(path, roomError)
+		return 2
+	}
 	fmt.Fprintf(streams.Errors, "steward: archiving %s, and proving the archive restores it\n", path)
 	streams.Show(streams.Errors)
-	place, archiveError := archiveWorktree(mainCheckout, base, path, archives, checkouts, branch)
+	place, archiveError := archiveWorktree(mainCheckout, base, path, room, checkouts, branch)
 	if archiveError != nil {
 		leaveStanding(path, archiveError)
 		return 1
@@ -226,18 +237,20 @@ func readWorktree(mainCheckout string, path string, base string) ([]standingChec
 		holdsWork: true}}, copies...), branch, nil
 }
 
-// archiveWorktree writes an archive of the worktree at path, read as checkouts on branch, into archives, proves it,
-// reads the worktree again, and takes it out. It returns the archive's folder, or why the worktree was left standing.
-func archiveWorktree(mainCheckout string, base string, path string, archives string, checkouts []standingCheckout,
+// archiveWorktree writes an archive of the worktree at path, read as checkouts on branch, into room's archives,
+// proves it, reads the worktree again, and takes it out. It returns the archive's folder, or why the worktree was left
+// standing.
+func archiveWorktree(mainCheckout string, base string, path string, room archiveRoom, checkouts []standingCheckout,
 	branch string) (string, error) {
 	name := worktreeName(path)
 	now := time.Now().UTC()
-	place := filepath.Join(archives, name, now.Format(archiveStamp))
-	making := filepath.Join(archives, name, sharedMakingPrefix+now.Format(archiveStamp))
+	place := filepath.Join(room.archives, name, now.Format(archiveStamp))
+	making := filepath.Join(room.archives, name, sharedMakingPrefix+now.Format(archiveStamp))
 	if makeError := os.MkdirAll(making, 0o700); makeError != nil {
 		return "", makeError
 	}
-	archive, writeError := writeArchive(making, worktreeArchive{Name: name, Archived: now, Branch: branch}, checkouts)
+	archive, writeError := writeArchive(making, worktreeArchive{Name: name, Archived: now, Branch: branch},
+		checkouts, room)
 	if writeError != nil {
 		return "", errors.Join(writeError, removeMakingFolder(making))
 	}
@@ -257,16 +270,11 @@ func archiveWorktree(mainCheckout string, base string, path string, archives str
 	return place, nil
 }
 
-// writeArchive writes checkouts into making, proves every one of them restores, and writes the manifest last. It
-// returns what the archive says of itself: named, and what it holds of each checkout.
-func writeArchive(making string, named worktreeArchive, checkouts []standingCheckout) (worktreeArchive, error) {
-	scratch, scratchError := os.MkdirTemp("", "steward-archive-proof-")
-	if scratchError != nil {
-		return named, scratchError
-	}
-	// Ignored: a scratch folder of this proof's own, which costs only its space if it stays.
-	defer func() { _ = os.RemoveAll(scratch) }()
-	archive := named
+// writeArchive writes checkouts into making, then proves every one of them restores once room has space for the copies,
+// and writes the manifest last. It returns what the archive says of itself: named, and what it holds of each checkout.
+func writeArchive(making string, named worktreeArchive, checkouts []standingCheckout,
+	room archiveRoom) (worktreeArchive, error) {
+	written := map[string]archivedCheckout{}
 	for _, checkout := range checkouts {
 		if !checkout.holdsWork {
 			continue
@@ -274,6 +282,23 @@ func writeArchive(making string, named worktreeArchive, checkouts []standingChec
 		archived, writeError := writeCheckout(making, checkout)
 		if writeError != nil {
 			return named, fmt.Errorf("writing its archive: %w", writeError)
+		}
+		written[checkout.path] = archived
+	}
+	if roomError := room.beforeCopies(); roomError != nil {
+		return named, roomError
+	}
+	scratch, scratchError := os.MkdirTemp(room.scratch, "steward-archive-proof-")
+	if scratchError != nil {
+		return named, scratchError
+	}
+	// Ignored: a scratch folder of this proof's own, which costs only its space if it stays.
+	defer func() { _ = os.RemoveAll(scratch) }()
+	archive := named
+	for _, checkout := range checkouts {
+		archived, holdsWork := written[checkout.path]
+		if !holdsWork {
+			continue
 		}
 		if proofError := proveCheckout(making, archived, checkout, scratch); proofError != nil {
 			return named, fmt.Errorf("its archive doesn't restore it: %w", proofError)
@@ -381,7 +406,8 @@ func checkoutsStand(checkouts []standingCheckout) error {
 //
 // Forcing is safe here and nowhere else: git's own refusal is there to keep changes nobody has saved, and every change
 // left at that moment is in an archive proven to restore it. The head is the archived one, no untracked file is left,
-// and the patch of the tracked files, read again after the last deletion, equals the archived patch byte for byte.
+// and the patch of the tracked files, read again after the last deletion, equals the archived patch byte for byte, with
+// no file in it git was told to pass by.
 // Where there is no patch git is not forced, and looks once more itself.
 func clearArchived(checkout standingCheckout) (bool, error) {
 	head, headError := gitOutput(checkout.directory, "rev-parse", "HEAD")
@@ -426,6 +452,10 @@ func clearArchived(checkout standingCheckout) (bool, error) {
 	}
 	if !bytes.Equal(patch, checkout.reading.patch) {
 		return false, fmt.Errorf("a tracked file of %s changed as it was being taken out", checkout.directory)
+	}
+	// The patch leaves out an edit git was told to pass by since the last look.
+	if passedByError := checkNothingPassedBy(checkout.directory); passedByError != nil {
+		return false, passedByError
 	}
 	return len(patch) > 0, nil
 }

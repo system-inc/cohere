@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // newArchiveFixture is a repository fixture with an origin, for tests that archive a worktree. Its main holds what
@@ -165,30 +163,6 @@ func (fixture *repositoryFixture) readBefore(path string) checkoutReading {
 		fixture.test.Fatal(readError)
 	}
 	return reading
-}
-
-// standInGit puts a git first on the path of every steward the fixture runs from now on: script, a case of a shell's
-// on the arguments joined by spaces, "$real" the machine's git. One no case takes runs as it is. The fixture's own git
-// commands never meet it.
-func (fixture *repositoryFixture) standInGit(script string) {
-	fixture.test.Helper()
-	found, lookPathError := exec.LookPath("git")
-	if lookPathError != nil {
-		fixture.test.Fatal(lookPathError)
-	}
-	bin := fixture.test.TempDir()
-	contents := "#!/bin/sh\nreal='" + found + "'\ncase \"$*\" in\n" + script + "\nesac\nexec \"$real\" \"$@\"\n"
-	if writeError := executable_testing.WriteFile(filepath.Join(bin, "git"), []byte(contents),
-		0o755); writeError != nil {
-		fixture.test.Fatal(writeError)
-	}
-	path := os.Getenv("PATH")
-	for _, variable := range fixture.environment {
-		if value, isPath := strings.CutPrefix(variable, "PATH="); isPath {
-			path = value
-		}
-	}
-	fixture.environment = append(fixture.environment, "PATH="+bin+string(os.PathListSeparator)+path)
 }
 
 // A worktree nobody touched for a week, holding work main never saw, is archived by its name and taken out, and
@@ -558,6 +532,31 @@ func TestAFileChangedAtTheLastMomentKeepsItsWorktreeWhole(test *testing.T) {
 	}
 }
 
+// An edit made and hidden from git at the last moment, after steward's last reading of the worktree, stops the removal
+// too, though the patch reads as archived (#51bjpvt): the third time steward reads the patch, a git standing in for
+// the machine's edits a file and tells git to pass it by first.
+func TestAnEditHiddenAtTheLastMomentKeepsItsWorktree(test *testing.T) {
+	test.Parallel()
+	fixture := newArchiveFixture(test)
+	path := fixture.makeDraft("draft")
+	fixture.ageWhole(path, 8*24*time.Hour)
+	reads := filepath.Join(test.TempDir(), "reads")
+	fixture.standInGit("\"diff-index -p \"*) if [ \"$(basename \"$PWD\")\" = " + worktreePrefix + "draft ]; then " +
+		"echo read >> '" + reads + "'; if [ \"$(grep -c read '" + reads + "')\" = 3 ]; then echo hidden > script.sh; " +
+		"\"$real\" update-index --assume-unchanged script.sh; fi; fi ;;")
+	said := fixture.asksToArchive("draft", 1)
+	for file, want := range map[string]string{"script.sh": "hidden\n",
+		"notes/draft.txt": "work in progress in draft\n"} {
+		if contents, readError := os.ReadFile(filepath.Join(path, file)); readError != nil ||
+			string(contents) != want {
+			test.Errorf("%s holds %q (%v), want %q:\n%s", file, contents, readError, want, said)
+		}
+	}
+	if !strings.Contains(said, "git was told to pass by changes to script.sh (assume-unchanged)") {
+		test.Errorf("it doesn't say why it stopped:\n%s", said)
+	}
+}
+
 // A worktree's own copy of a submodule that holds work is archived with it, commit, change and untracked file, and
 // comes back a copy of its own at the commit it had. A copy that holds none is taken out, and comes back a link.
 func TestASubmodulesOwnCopyIsArchivedWhenItHoldsWork(test *testing.T) {
@@ -585,10 +584,35 @@ func TestASubmodulesOwnCopyIsArchivedWhenItHoldsWork(test *testing.T) {
 	fixture.leftWhole(forked, before, said)
 	fixture.leftWhole(fork, beforeFork, said)
 
+	// Marked as steward marks a link, the copy is no link, and is refused until the mark is cleared.
+	plain := fixture.namedWorktreePath("plain")
+	fixture.git(plain, "update-index", "--skip-worktree", "library")
+	fixture.ageWhole(plain, 8*24*time.Hour)
+	if refused := fixture.asksToArchive("plain", 2); !strings.Contains(refused, "changes to library (skip-worktree)") {
+		test.Errorf("a marked copy is refused for another reason:\n%s", refused)
+	}
+	fixture.git(plain, "update-index", "--no-skip-worktree", "library")
 	fixture.archive("plain")
 	fixture.makes("plain")
 	fixture.sharedAt(fixture.namedWorktreePath("plain"), fixture.git(fixture.namedWorktreePath("plain"), "rev-parse",
 		"HEAD:library"))
+}
+
+// A submodule's own copy at another commit than its pin, with nothing else of its own, is archived for that commit,
+// which nothing else records, and comes back a copy at it, not a link at the pin.
+func TestACopyOffItsPinComesBackAtItsCommit(test *testing.T) {
+	test.Parallel()
+	fixture := newArchiveFixture(test)
+	library := fixture.pinLibrary()
+	fixture.land()
+	fixture.makes("draft", withTypeScriptFlag)
+	path := fixture.namedWorktreePath("draft")
+	copied := filepath.Join(path, "library")
+	fixture.git(copied, "checkout", "-q", "--detach", "HEAD~1")
+	held := fixture.git(copied, "rev-parse", "HEAD")
+	fixture.archive("draft")
+	fixture.makes("draft")
+	fixture.copiedAt(path, library, held)
 }
 
 // A worktree holding what no archive of it would hold is left standing, and says why (#51bjpvt): a repository in its
