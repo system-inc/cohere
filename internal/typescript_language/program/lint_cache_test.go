@@ -69,7 +69,9 @@ func sampleLintCache() *program.LintCache {
 						RuleName: "no-debugger", Start: 0, End: 9,
 						MessageId:          "unexpectedDebugger",
 						MessageDescription: "Unexpected debugger statement.",
-						FixCount:           1,
+						// Two edits, one a deletion, so an encoder that kept one or dropped an empty text could not
+						// match.
+						Fixes: []program.LintCacheEdit{{Start: 0, End: 9}, {Start: 9, End: 9, Text: "// gone"}},
 					},
 					{
 						RuleName: "no-empty", Start: 10, End: 12,
@@ -77,7 +79,13 @@ func sampleLintCache() *program.LintCache {
 						// Interpolated text, the case the id could never have rebuilt: this is the
 						// shape of the 11 rules that build a description with fmt.Sprintf.
 						MessageDescription: "Argument of unary negation should be assignable to number | bigint but is string instead.",
-						SuggestionCount:    2,
+						Suggestions: []program.LintCacheSuggestion{
+							{
+								MessageId: "emptyComment", MessageDescription: "Say why it is empty.",
+								Edits: []program.LintCacheEdit{{Start: 11, End: 11, Text: "/* empty */"}},
+							},
+							{MessageId: "emptyRemove", MessageDescription: "Remove it."},
+						},
 					},
 				},
 			},
@@ -258,13 +266,13 @@ func TestLintCacheRoundTripsEveryField(test *testing.T) {
 				test.Errorf("entry %d finding %d MessageDescription: %q against %q",
 					index, findingIndex, gotFinding.MessageDescription, wantFinding.MessageDescription)
 			}
-			if gotFinding.FixCount != wantFinding.FixCount {
-				test.Errorf("entry %d finding %d FixCount: %d against %d",
-					index, findingIndex, gotFinding.FixCount, wantFinding.FixCount)
+			if !reflect.DeepEqual(gotFinding.Fixes, wantFinding.Fixes) {
+				test.Errorf("entry %d finding %d fixes: got %+v, want %+v",
+					index, findingIndex, gotFinding.Fixes, wantFinding.Fixes)
 			}
-			if gotFinding.SuggestionCount != wantFinding.SuggestionCount {
-				test.Errorf("entry %d finding %d SuggestionCount: %d against %d",
-					index, findingIndex, gotFinding.SuggestionCount, wantFinding.SuggestionCount)
+			if !reflect.DeepEqual(gotFinding.Suggestions, wantFinding.Suggestions) {
+				test.Errorf("entry %d finding %d suggestions: got %+v, want %+v",
+					index, findingIndex, gotFinding.Suggestions, wantFinding.Suggestions)
 			}
 		}
 	}
@@ -394,8 +402,8 @@ func TestLintCacheFindingHasNoUncheckedFields(test *testing.T) {
 		"End":                {},
 		"MessageId":          {},
 		"MessageDescription": {},
-		"FixCount":           {},
-		"SuggestionCount":    {},
+		"Fixes":              {},
+		"Suggestions":        {},
 	}
 
 	findingType := reflect.TypeOf(program.LintCacheFinding{})

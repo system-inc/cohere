@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
@@ -319,14 +318,25 @@ func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelli
 	return true
 }
 
-// keep records entry for the next run, unless one of its findings' words names a path under the project root. An
-// entry is keyed on nothing that says where the tree sits (#cqzwpnc), and its words replay as written, so such a
-// finding would replay in a copy of the tree naming the original's files. No rule writes one today: the file is
-// walked each run instead of being recorded wrong if one ever does.
+// keptEditsMost is how many bytes of edits one file's entry may hold. A rule that renames gives each finding every
+// place the name is written, so a file of 800 such findings held 640,000 edits, 33 MB of a cache every run reads. Past
+// this the file is judged again on each run, which costs less.
+const keptEditsMost = 256 << 10
+
+// keep records entry for the next run, unless its edits take more than keptEditsMost, or one of its findings' words
+// names a path under the project root. An entry is keyed on nothing that says where the tree sits (#cqzwpnc), and its
+// words replay as written, so such a finding would replay in a copy of the tree naming the original's files. A fix can
+// name it where the source does, as one that rewrites a joined path as a template.
 func (reuse *FindingsReuse) keep(entry LintCacheEntry) {
+	edits := 0
 	for _, finding := range entry.Findings {
-		if namesRoot(finding.MessageDescription, reuse.anchor) {
+		if edits += finding.editSize(); edits > keptEditsMost {
 			return
+		}
+		for _, words := range finding.words() {
+			if namesRoot(words, reuse.anchor) {
+				return
+			}
 		}
 	}
 	reuse.mutex.Lock()
@@ -394,12 +404,7 @@ func replayEntry(entry LintCacheEntry, hits classHits, sourceFile *ast.SourceFil
 		if !replays[finding.RuleName] {
 			continue
 		}
-		*diagnostics = append(*diagnostics, rule.Diagnostic{
-			RuleName:   finding.RuleName,
-			Range:      core.NewTextRange(int(finding.Start), int(finding.End)),
-			Message:    rule.Message{Id: finding.MessageId, Description: finding.MessageDescription},
-			SourceFile: sourceFile,
-		})
+		*diagnostics = append(*diagnostics, finding.diagnostic(sourceFile))
 		reporting[finding.RuleName]++
 	}
 	return notesOf(entry.Notes, replays)
@@ -472,11 +477,10 @@ func mergeNotes(first RuleNotes, second RuleNotes) RuleNotes {
 // recordableEntry builds the entry a fully walked file would leave, or reports that it must not leave
 // one.
 //
-// A file is not recorded when any cacheable rule's finding carries a fix or a suggestion, since a cached
-// finding stores neither and the fix phase needs the edit itself. Nor when any rule's pattern ran out of time
-// on it (patternTimedOut), whichever rules are cached. A file with directives is recorded with the
-// findings they withheld from its cacheable rules, which a replay marks applied again (#kdee854): a directive's
-// accounting spans every rule in the file, cached and walked alike, and those are what the cached part adds.
+// A file is not recorded when any rule's pattern ran out of time on it (patternTimedOut), whichever rules are
+// cached. A file with directives is recorded with the findings they withheld from its cacheable rules, which a
+// replay marks applied again (#kdee854): a directive's accounting spans every rule in the file, cached and walked
+// alike, and those are what the cached part adds.
 //
 // fileAdamic is what the walk measured for readiness, nil when it measured nothing; only the cacheable rules'
 // part is kept, since the rest run on every walk.
@@ -528,16 +532,7 @@ func recordableEntry(
 		if !isCacheable[diagnostic.RuleName] {
 			continue
 		}
-		if len(diagnostic.Fixes) > 0 || len(diagnostic.Suggestions) > 0 {
-			return LintCacheEntry{}, false
-		}
-		entry.Findings = append(entry.Findings, LintCacheFinding{
-			RuleName:           diagnostic.RuleName,
-			Start:              int32(diagnostic.Range.Pos()),
-			End:                int32(diagnostic.Range.End()),
-			MessageId:          diagnostic.Message.Id,
-			MessageDescription: diagnostic.Message.Description,
-		})
+		entry.Findings = append(entry.Findings, cachedFinding(diagnostic))
 	}
 	return entry, true
 }
@@ -572,10 +567,9 @@ func withheldBy(withheld []LintCacheWithheld, names map[string]bool) []LintCache
 
 // refreshClasses is an entry whose pure part was replayed and one or more of whose keyed classes just ran
 // again: the old findings, listening and notes of every class that replayed, and the fresh ones of every class
-// that ran, under this run's fingerprints. Refused, like any recording, when a fresh finding carries a fix or a
-// suggestion, or a rule's pattern ran out of time on the file (patternTimedOut). Refused, the entry the walk
-// was served from stays (lookup), whose keys are those of the findings it holds, so the next run replays what
-// still holds of it and runs the rest again.
+// that ran, under this run's fingerprints. Refused, like any recording, when a rule's pattern ran out of time on
+// the file (patternTimedOut). Refused, the entry the walk was served from stays (lookup), whose keys are those of
+// the findings it holds, so the next run replays what still holds of it and runs the rest again.
 //
 // A design-system class that ran takes a zero fingerprint, settled to this run's design system in Recorded.
 //
@@ -655,16 +649,7 @@ func refreshClasses(
 		if !ran[diagnostic.RuleName] {
 			continue
 		}
-		if len(diagnostic.Fixes) > 0 || len(diagnostic.Suggestions) > 0 {
-			return LintCacheEntry{}, false
-		}
-		refreshed.Findings = append(refreshed.Findings, LintCacheFinding{
-			RuleName:           diagnostic.RuleName,
-			Start:              int32(diagnostic.Range.Pos()),
-			End:                int32(diagnostic.Range.End()),
-			MessageId:          diagnostic.Message.Id,
-			MessageDescription: diagnostic.Message.Description,
-		})
+		refreshed.Findings = append(refreshed.Findings, cachedFinding(diagnostic))
 	}
 	return refreshed, true
 }

@@ -154,8 +154,7 @@ func withoutFiles(pattern string) string {
 	return strings.Replace(fingerprintRowConfiguration, `"exclude": [`, `"exclude": ["`+pattern+`", `, 1)
 }
 
-// fingerprintRows are every row, each plugin's in a file of its own. A file whose finding carries a fix is never
-// cached, so where the rule offers one its rows start from no finding, or from a finding that carries none.
+// fingerprintRows are every row, each plugin's in a file of its own.
 var fingerprintRows = slices.Concat(
 	adamicFingerprintRows,
 	adamicWideningFingerprintRows,
@@ -211,10 +210,9 @@ func TestAFingerprintedRuleRunsAgainWhenItsDataMoves(test *testing.T) {
 //
 // Three more things have to hold for that to say anything of the fingerprint. A walk over the cache before the edit
 // replays the rule everywhere, the judged file among them: a fingerprint that panics leaves its rule walked on every
-// run, and a file whose finding carries a fix is never recorded, and either agrees with an uncached walk whatever the
-// fingerprint leaves out. The judged file's bytes stay put. And its type fingerprint, where the rule reads types, does
-// as the row says: it stays put too, since its moving runs the rule again with the program fingerprint unasked, or, in
-// a row that says it moves, it moves.
+// run, which agrees with an uncached walk whatever the fingerprint leaves out. The judged file's bytes stay put. And
+// its type fingerprint, where the rule reads types, does as the row says: it stays put too, since its moving runs the
+// rule again with the program fingerprint unasked, or, in a row that says it moves, it moves.
 func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 	test.Helper()
 	root := filepath.Join(test.TempDir(), filepath.FromSlash(row.folder))
@@ -443,14 +441,19 @@ func walkFingerprintRow(
 	keys := make([]string, 0, len(result.Diagnostics))
 	prefix := filepath.ToSlash(root) + "/"
 	for _, diagnostic := range result.Diagnostics {
-		keys = append(keys, fmt.Sprintf("%s|%s|%d-%d|%s|%s|%d fixes",
+		// What each edit writes is a part of what the rule found, and a fix can rest on another file as a message can.
+		edits := fmt.Sprintf("%+v", diagnostic.Fixes)
+		for _, suggestion := range diagnostic.Suggestions {
+			edits += fmt.Sprintf("|%+v", suggestion)
+		}
+		keys = append(keys, fmt.Sprintf("%s|%s|%d-%d|%s|%s|%s",
 			strings.TrimPrefix(diagnostic.SourceFile.FileName().AsString(), prefix),
 			diagnostic.RuleName,
 			diagnostic.Range.Pos(),
 			diagnostic.Range.End(),
 			diagnostic.Message.Id,
 			diagnostic.Message.Description,
-			len(diagnostic.Fixes),
+			edits,
 		))
 	}
 	for _, fileName := range slices.Sorted(maps.Keys(result.Notes)) {

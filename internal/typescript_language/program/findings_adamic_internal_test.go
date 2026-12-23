@@ -206,12 +206,60 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"))
 	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"))
 	reuse.keep(entryNaming(root+"/keyed.ts", "imports "+strings.ToLower(root)+"/source/other.ts"))
+	// An edit's text is written into the file, and a suggestion's words are printed, so each is held to the same.
+	writes := []LintCacheEdit{{Text: "import '" + root + "/source/other.ts';"}}
+	for path, finding := range map[string]LintCacheFinding{
+		"/fixed.ts":   {Fixes: writes},
+		"/offered.ts": {Suggestions: []LintCacheSuggestion{{Edits: writes}}},
+		"/worded.ts":  {Suggestions: []LintCacheSuggestion{{MessageDescription: "Import it from " + root}}},
+	} {
+		reuse.keep(LintCacheEntry{Path: root + path, Findings: []LintCacheFinding{finding}})
+	}
 	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"))
 	recorded := []string{}
 	for _, entry := range reuse.Recorded().Entries {
 		recorded = append(recorded, entry.Path)
 	}
 	if want := []string{root + "/plain.ts"}; !reflect.DeepEqual(recorded, want) {
+		test.Fatalf("recorded %v, want %v", recorded, want)
+	}
+}
+
+// A file whose findings carry more edits than an entry may hold isn't recorded, since a rule that renames gives every
+// finding every place the name is written, and the cache grew with the square of them. One within the limit is, and so
+// is one whose words alone are long: only edits multiply so.
+func TestAFileWithMoreEditsThanAnEntryHoldsIsNotRecorded(test *testing.T) {
+	test.Parallel()
+	reuse := NewFindingsReuse([sha256.Size]byte{1}, nil, PathAnchor{})
+	renames := func(findings int) []LintCacheFinding {
+		edits := make([]LintCacheEdit, findings)
+		for index := range edits {
+			edits[index] = LintCacheEdit{Start: int32(index), End: int32(index), Text: "renamed"}
+		}
+		renamed := make([]LintCacheFinding, findings)
+		for index := range renamed {
+			renamed[index] = LintCacheFinding{RuleName: "subject/rule", Fixes: edits}
+		}
+		return renamed
+	}
+	offered := renames(800)
+	for index := range offered {
+		offered[index].Suggestions = []LintCacheSuggestion{{Edits: offered[index].Fixes}}
+		offered[index].Fixes = nil
+	}
+	for path, findings := range map[string][]LintCacheFinding{
+		"/few.ts":     renames(50),
+		"/many.ts":    renames(800),
+		"/offered.ts": offered,
+		"/wordy.ts":   {{RuleName: "subject/rule", MessageDescription: strings.Repeat("word ", keptEditsMost)}},
+	} {
+		reuse.keep(LintCacheEntry{Path: path, Findings: findings})
+	}
+	recorded := []string{}
+	for _, entry := range reuse.Recorded().Entries {
+		recorded = append(recorded, entry.Path)
+	}
+	if want := []string{"/few.ts", "/wordy.ts"}; !reflect.DeepEqual(recorded, want) {
 		test.Fatalf("recorded %v, want %v", recorded, want)
 	}
 }

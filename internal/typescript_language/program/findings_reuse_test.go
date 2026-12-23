@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -44,21 +45,59 @@ func findingsReuseRules(test *testing.T) []rule.Entry {
 	return append(rules, *typeAware)
 }
 
-// diagnosticKey is what a finding says, without the pointers that tie it to one graph.
+// diagnosticKeys is what each finding says and every edit it proposes or offers, without the pointers that tie it to
+// one graph.
 func diagnosticKeys(diagnostics []rule.Diagnostic) []string {
 	keys := make([]string, len(diagnostics))
 	for index, diagnostic := range diagnostics {
 		keys[index] = fmt.Sprintf(
-			"%s|%s|%d-%d|%s|%s",
+			"%s|%s|%d-%d|%s|%s%s",
 			filepath.Base(diagnostic.SourceFile.FileName().AsString()),
 			diagnostic.RuleName,
 			diagnostic.Range.Pos(),
 			diagnostic.Range.End(),
 			diagnostic.Message.Id,
 			diagnostic.Message.Description,
+			editsText(diagnostic),
 		)
 	}
 	return keys
+}
+
+// editsText is a finding's fixes and suggestions written out, empty for one with neither.
+func editsText(diagnostic rule.Diagnostic) string {
+	text := ""
+	for _, fix := range diagnostic.Fixes {
+		text += fmt.Sprintf("|fix %d-%d %q", fix.Range.Pos(), fix.Range.End(), fix.Text)
+	}
+	for _, suggestion := range diagnostic.Suggestions {
+		text += fmt.Sprintf("|offers %s %s", suggestion.Message.Id, suggestion.Message.Description)
+		for _, fix := range suggestion.Fixes {
+			text += fmt.Sprintf(" %d-%d %q", fix.Range.Pos(), fix.Range.End(), fix.Text)
+		}
+	}
+	return text
+}
+
+// offersConst is a rule whose finding offers a suggestion of two edits and proposes nothing: a variable named
+// `offered`.
+var offersConst = rule.Rule[rule.NoOptions]{
+	Name: "test-offers-const",
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
+			if node.Name().Text() != "offered" {
+				return
+			}
+			ruleContext.ReportNodeWithSuggestions(node, rule.Message{Id: "offer", Description: "Could be another."},
+				rule.Suggestion{
+					Message: rule.Message{Id: "rename", Description: "Name it taken."},
+					Fixes: []rule.Fix{
+						{Range: node.Name().Loc, Text: " taken"},
+						{Range: core.NewTextRange(node.End(), node.End()), Text: " /* taken */"},
+					},
+				})
+		}}
+	},
 }
 
 // A walk that replays files from the findings cache reports exactly what a walk without one reports:
@@ -68,8 +107,10 @@ func diagnosticKeys(diagnostics []rule.Diagnostic) []string {
 // The fixture is built so each path is exercised. a.ts has findings with no fix, so it is cached with
 // those findings and replayed; b.ts is clean; c.ts carries a suppression directive that silences a finding,
 // so it is cached with the finding its directive withheld, and its replay counts the directive applied, as the
-// coverage comparison below proves (#kdee854); d.ts has a finding with a fix and must never be cached. Each premise is
-// checked rather than assumed, since a fixture whose rules happened not to fire would pass everything here for nothing.
+// coverage comparison below proves (#kdee854); d.ts has a finding with a fix and e.ts one with a suggestion, and
+// each is cached with its edits and replays them, since a file left out for having one was judged again on every
+// run (#t6f0tha). Each premise is checked rather than assumed, since a fixture whose rules happened not to fire
+// would pass everything here for nothing.
 func TestAReplayingWalkReportsWhatAPlainWalkReports(test *testing.T) {
 	test.Parallel()
 	root := writeProject(test, map[string]string{
@@ -78,6 +119,7 @@ func TestAReplayingWalkReportsWhatAPlainWalkReports(test *testing.T) {
 		"b.ts":          "export const b = 1;\n",
 		"c.ts":          "export function g(y: number): boolean {\n  // cohere-disable-next-line no-self-compare\n  return y === y;\n}\n",
 		"d.ts":          "export function h(): void {\n  debugger;\n}\n",
+		"e.ts":          "export const offered = 1;\n",
 	})
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
@@ -87,7 +129,7 @@ func TestAReplayingWalkReportsWhatAPlainWalkReports(test *testing.T) {
 		test.Fatalf("build: %v", buildError)
 	}
 	files := graph.ProjectFiles()
-	rules := findingsReuseRules(test)
+	rules := append(findingsReuseRules(test), rule_testing.EntriesOf(test, offersConst)...)
 	backgroundContext := context.Background()
 	key := program.HashRuleSet([]string{"fixture"})
 
@@ -122,17 +164,26 @@ func TestAReplayingWalkReportsWhatAPlainWalkReports(test *testing.T) {
 			entry,
 		)
 	}
-	fixable := false
+	proposed, offered := 0, 0
 	for _, diagnostic := range plain.Diagnostics {
-		if filepath.Base(diagnostic.SourceFile.FileName().AsString()) == "d.ts" && len(diagnostic.Fixes) > 0 {
-			fixable = true
+		switch filepath.Base(diagnostic.SourceFile.FileName().AsString()) {
+		case "d.ts":
+			proposed += len(diagnostic.Fixes)
+		case "e.ts":
+			offered += len(diagnostic.Suggestions)
 		}
 	}
-	if !fixable {
-		test.Fatal("d.ts produced no fixable finding, so the fixable-file exclusion is untested here")
+	if proposed == 0 || offered == 0 {
+		test.Fatalf("d.ts proposed %d fixes and e.ts offered %d suggestions, so one kind of edit is untested here",
+			proposed, offered)
 	}
-	if _, cached := byFile["d.ts"]; cached {
-		test.Error("d.ts has a fixable finding and was cached; a cached finding carries no fix for the fix phase")
+	for _, name := range []string{"d.ts", "e.ts"} {
+		if entry, cached := byFile[name]; !cached || len(entry.Findings) == 0 {
+			test.Errorf("%s has a finding with an edit and wasn't cached with it, so every run judges it again", name)
+		}
+	}
+	if replayed.FilesReplayed != len(files) {
+		test.Errorf("%d of %d files replayed", replayed.FilesReplayed, len(files))
 	}
 
 	if replayed.FilesReplayed == 0 {

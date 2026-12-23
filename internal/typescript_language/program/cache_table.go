@@ -113,6 +113,8 @@ type FormatEntry struct {
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
 //
+// 22: a finding carries its fixes and suggestions in the place of how many it has (#t6f0tha).
+//
 // 21: a findings entry carries one fingerprint for each derived rule, its list of them stored once (#b9t0ryq).
 //
 // 20: the table holds Shapes in the place of Signatures: a file's syntax, with no declaration output (#r246brh).
@@ -157,7 +159,7 @@ type FormatEntry struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 21
+const cacheTableVersion = 22
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"

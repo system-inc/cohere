@@ -1,5 +1,11 @@
 package program
 
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
 // LintCacheFinding is one finding, flattened.
 //
 // rule.Diagnostic carries a *ast.SourceFile belonging to a program that no longer exists by
@@ -27,9 +33,11 @@ package program
 // MessageId). Lookups key on the pair even though the text is now stored, so nobody later assumes
 // ids are unique.
 //
-// Fixes and suggestions are counted rather than stored, and leaving them out is sound: a fix is a
-// replacement over a byte range, and replaying one computed against different bytes would corrupt
-// the file it claims to repair. A cached finding is a report, never an edit.
+// Its fix and suggestions are stored whole, so a file holding a fixable finding replays like any other
+// rather than being judged again on every run. A fix is a replacement over a range of the file's text, and
+// one replayed over another text would corrupt the file it claims to repair. An entry replays only over the
+// text it was recorded from (LintCacheEntry.ContentHash), which a byte order mark is no part of, and the fix
+// phase measures the file it writes for itself (edit.Proposal.MeasuredOn).
 type LintCacheFinding struct {
 	RuleName string
 	Start    int32
@@ -41,8 +49,113 @@ type LintCacheFinding struct {
 	// MessageDescription is the rendered sentence, stored because nothing can rebuild it.
 	MessageDescription string
 
-	FixCount        int32
-	SuggestionCount int32
+	// Fixes is the edits the fix phase may apply, and Suggestions the ones only a person may.
+	Fixes       []LintCacheEdit
+	Suggestions []LintCacheSuggestion
+}
+
+// LintCacheEdit is one replacement a finding proposes, over the file's text as it was judged.
+type LintCacheEdit struct {
+	Start int32
+	End   int32
+	Text  string
+}
+
+// LintCacheSuggestion is one change a finding offers, with the words it is offered in.
+type LintCacheSuggestion struct {
+	MessageId          string
+	MessageDescription string
+	Edits              []LintCacheEdit
+}
+
+// cachedFinding is diagnostic as an entry keeps it.
+func cachedFinding(diagnostic rule.Diagnostic) LintCacheFinding {
+	finding := LintCacheFinding{
+		RuleName:           diagnostic.RuleName,
+		Start:              int32(diagnostic.Range.Pos()),
+		End:                int32(diagnostic.Range.End()),
+		MessageId:          diagnostic.Message.Id,
+		MessageDescription: diagnostic.Message.Description,
+		Fixes:              cachedEdits(diagnostic.Fixes),
+	}
+	for _, suggestion := range diagnostic.Suggestions {
+		finding.Suggestions = append(finding.Suggestions, LintCacheSuggestion{
+			MessageId:          suggestion.Message.Id,
+			MessageDescription: suggestion.Message.Description,
+			Edits:              cachedEdits(suggestion.Fixes),
+		})
+	}
+	return finding
+}
+
+// cachedEdits is fixes as an entry keeps them, nil when there are none.
+func cachedEdits(fixes []rule.Fix) []LintCacheEdit {
+	var edits []LintCacheEdit
+	for _, fix := range fixes {
+		edits = append(edits, LintCacheEdit{
+			Start: int32(fix.Range.Pos()),
+			End:   int32(fix.Range.End()),
+			Text:  fix.Text,
+		})
+	}
+	return edits
+}
+
+// diagnostic is the finding as its rule reported it, on sourceFile, whose bytes are the ones it was recorded under.
+func (finding LintCacheFinding) diagnostic(sourceFile *ast.SourceFile) rule.Diagnostic {
+	replayed := rule.Diagnostic{
+		RuleName:   finding.RuleName,
+		Range:      core.NewTextRange(int(finding.Start), int(finding.End)),
+		Message:    rule.Message{Id: finding.MessageId, Description: finding.MessageDescription},
+		SourceFile: sourceFile,
+		Fixes:      proposedFixes(finding.Fixes),
+	}
+	for _, suggestion := range finding.Suggestions {
+		replayed.Suggestions = append(replayed.Suggestions, rule.Suggestion{
+			Message: rule.Message{Id: suggestion.MessageId, Description: suggestion.MessageDescription},
+			Fixes:   proposedFixes(suggestion.Edits),
+		})
+	}
+	return replayed
+}
+
+// proposedFixes is edits as a rule proposes them, nil when there are none.
+func proposedFixes(edits []LintCacheEdit) []rule.Fix {
+	var fixes []rule.Fix
+	for _, edit := range edits {
+		fixes = append(fixes, rule.Fix{Range: core.NewTextRange(int(edit.Start), int(edit.End)), Text: edit.Text})
+	}
+	return fixes
+}
+
+// editSize is about how many bytes the finding's edits take in the cache: their texts, and two offsets each.
+func (finding LintCacheFinding) editSize() int {
+	const offsets = 8
+	size := 0
+	for _, edit := range finding.Fixes {
+		size += len(edit.Text) + offsets
+	}
+	for _, suggestion := range finding.Suggestions {
+		for _, edit := range suggestion.Edits {
+			size += len(edit.Text) + offsets
+		}
+	}
+	return size
+}
+
+// words is every text the finding holds: what it says, and what its edits write.
+func (finding LintCacheFinding) words() []string {
+	words := []string{finding.MessageDescription}
+	for _, edit := range finding.Fixes {
+		words = append(words, edit.Text)
+	}
+	for _, suggestion := range finding.Suggestions {
+		words = append(words, suggestion.MessageDescription)
+		for _, edit := range suggestion.Edits {
+			words = append(words, edit.Text)
+		}
+	}
+	return words
 }
 
 // MessageKey is the honest identity of a message: the pair, never the id alone.

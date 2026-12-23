@@ -68,8 +68,7 @@ func schemaSerializationFingerprintRow(
 }
 
 // nexusSerializationFingerprintRows are the rows of the rule that sends a crossing to a schema's own serialize and
-// deserialize. A crossing's value is an `object`, which may have no JSON text, so none of the findings carries a fix
-// that would keep its file out of the cache.
+// deserialize. A crossing's value is an `object`, which may have no JSON text, so none of the findings carries a fix.
 var nexusSerializationFingerprintRows = []fingerprintRow{
 	schemaSerializationFingerprintRow("the file Json's name maps to", map[string]string{fingerprintRowJson: ""},
 		fingerprintRowWritesCrossing, fingerprintRowJson, fingerprintRowReexportsJson),

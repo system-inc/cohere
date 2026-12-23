@@ -54,10 +54,9 @@ import (
 // is the work rules do at each node. Type-aware rules are cached on a type fingerprint as well as the
 // file's bytes; see CacheClasses and Graph.TypeFingerprints.
 //
-// Two kinds of file are never served from cache. A file with any suppression directive, because a
-// directive's accounting spans every rule in the file, cached and walked alike. A file with any
-// finding that carries a fix or a suggestion, because a cached finding stores neither and the fix
-// phase needs the edit itself.
+// Some files are never served from cache, since no entry is made of them: one a rule crashed on, one a
+// pattern ran out of time on (patternTimedOut), one whose findings name the project's folder, and one
+// whose edits would take more room than they save (FindingsReuse.keep).
 type LintCache struct {
 	// Version is the format. A different version is a miss, never a best-effort read.
 	Version int
@@ -278,6 +277,8 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 
 // lintCacheVersion is bumped whenever the format's meaning changes.
 //
+// 12: a finding carries its fixes and suggestions, where version 11 left out a file that had one.
+//
 // 11: a derived rule's findings are keyed on its own fingerprint, one per rule, where version 10 keyed every derived
 // rule of the file on one fingerprint over all of them.
 //
@@ -308,7 +309,7 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 // The encoding itself is no longer this version's business. The cache is the findings section of the
 // cache table (cache_table.go), encoded with gob behind the table's header, so a change to the encoded
 // shape moves cacheTableVersion. This one moves when what an entry means changes.
-const lintCacheVersion = 11
+const lintCacheVersion = 12
 
 // Lookup returns a file's cached entry, and whether the cache had a usable answer.
 //
