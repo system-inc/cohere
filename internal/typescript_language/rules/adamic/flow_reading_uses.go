@@ -21,6 +21,9 @@ import (
  * file lists its own const only when a function reaches it there.
  */
 
+// reactOwnWrappers are React's own wrappers, each declared by itself or in its `React` namespace.
+var reactOwnWrappers = []string{"memo", "forwardRef", "lazy"}
+
 // reactWrappers are the functions whose argument is a component React alone renders and whose result is another, by the
 // package that declares them, which a props origin's uses may pass through (Adamic's second ruling on #bhn8acw,
 // origin 1). Motion's `motion.create` is typed as its createMotionComponent.
@@ -29,9 +32,6 @@ var reactWrappers = map[string][]string{
 	"@types/react":  reactOwnWrappers,
 	"framer-motion": {"createMotionComponent"},
 }
-
-// reactOwnWrappers are React's own, each declared by itself or in its `React` namespace.
-var reactOwnWrappers = []string{"memo", "forwardRef", "lazy"}
 
 // reactWrapper is whether a call is to one of reactWrappers, by its resolved declaration.
 func reactWrapper(typeChecker *checker.Checker, program rule.Program, call *ast.Node) bool {
