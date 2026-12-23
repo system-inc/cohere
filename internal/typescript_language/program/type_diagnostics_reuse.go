@@ -78,6 +78,10 @@ type TypeDiagnosticsReuse struct {
 	// replayedFiles is the files whose semantic diagnostics this run took from the section, by file name, so
 	// a run scoped to some of the program can say how many of those it replayed (ReplayedAmong).
 	replayedFiles map[string]struct{}
+
+	// fromTable is, for a Trial that replays another's record, the files that one had from the cache's table. Nil for
+	// any other use, whose section is the table's.
+	fromTable map[string]struct{}
 }
 
 // NewTypeDiagnosticsReuse wraps what the table held, which may be nil, for a run whose compiler options
@@ -88,18 +92,43 @@ func NewTypeDiagnosticsReuse(stored *TypesSection, key [sha256.Size]byte) *TypeD
 
 // Trial is a use of the same section by a check whose program this run may not keep, so what it records and replays is
 // its own until Keep takes it.
-func (reuse *TypeDiagnosticsReuse) Trial() *TypeDiagnosticsReuse {
-	return &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key}
+//
+// previous is a finished Trial of this use whose program differs from the next one's by a few files, or nil. Its record
+// then stands in for the table's, so the next check replays every file it checked whose shape fingerprint is the same.
+// One that saw a global diagnostic, or recorded nothing, can't stand in (CheckReusing), and the table's stays.
+func (reuse *TypeDiagnosticsReuse) Trial(previous *TypeDiagnosticsReuse) *TypeDiagnosticsReuse {
+	trial := &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key}
+	if previous != nil {
+		previous.mutex.Lock()
+		defer previous.mutex.Unlock()
+		if previous.recorded != nil && previous.recorded.GlobalsClean {
+			trial.stored, trial.fromTable = previous.recorded, previous.replayedFromTable()
+		}
+	}
+	return trial
 }
 
-// Keep takes what trial, a Trial of this use, recorded and replayed as this run's own, in place of anything it had.
+// replayedFromTable is the files this use took from the cache's table, whether itself or through the Trial it replayed.
+// The caller holds the mutex. It is never nil, since a nil fromTable says the section is the table's.
+func (reuse *TypeDiagnosticsReuse) replayedFromTable() map[string]struct{} {
+	fromTable := make(map[string]struct{}, len(reuse.replayedFiles))
+	for name := range reuse.replayedFiles {
+		if _, isFromTable := reuse.fromTable[name]; isFromTable || reuse.fromTable == nil {
+			fromTable[name] = struct{}{}
+		}
+	}
+	return fromTable
+}
+
+// Keep takes what trial, a Trial of this use, recorded as this run's own, in place of anything it had, and as replayed
+// what came from the cache's table: a file replayed from another Trial's record was checked by this run.
 func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
 	trial.mutex.Lock()
-	recorded, replayed, replayedFiles := trial.recorded, trial.replayed, trial.replayedFiles
+	recorded, replayedFiles := trial.recorded, trial.replayedFromTable()
 	trial.mutex.Unlock()
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
-	reuse.recorded, reuse.replayed, reuse.replayedFiles = recorded, replayed, replayedFiles
+	reuse.recorded, reuse.replayed, reuse.replayedFiles = recorded, len(replayedFiles), replayedFiles
 }
 
 // Unchanged reports whether what this run recorded is what the table already holds: every file replayed

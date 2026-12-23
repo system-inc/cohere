@@ -14,10 +14,10 @@ import (
 // of is named there instead.
 func TestAHoldNoFindingNamesIsSaidOnItsFile(test *testing.T) {
 	test.Parallel()
-	holds := map[string]typeHold{
-		"/b.ts":     {leaves: "TS1: no", rules: []string{"first", "later", "last"}},
-		"/a.ts":     {leaves: "TS2: no", rules: []string{"later"}, in: "c.ts"},
-		"/named.ts": {leaves: "TS3: no", rules: []string{"first"}},
+	holds := map[string][]*typeHold{
+		"/b.ts":     {{leaves: "TS1: no", rules: []string{"first", "later", "last"}}},
+		"/a.ts":     {{leaves: "TS2: no", rules: []string{"later"}, in: "c.ts"}},
+		"/named.ts": {{leaves: "TS3: no", rules: []string{"first"}}},
 	}
 	proposed := map[string][]rule.Diagnostic{
 		"/b.ts": {{RuleName: "first"}}, "/named.ts": {{RuleName: "first"}, {RuleName: "first"}},

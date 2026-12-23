@@ -40,6 +40,16 @@ const (
 	guardedCallerFixed = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBodyFixed
 )
 
+// guardedWord is an interface and a word whose fixes leave an error only together. method-signature-style has the
+// interface's member compared strictly, and prefer-const narrows the word's type to the one word it is, which
+// guardedTaker's member then takes where the interface's takes any. With either fix alone it fits.
+const (
+	guardedWordInterface = "export interface WordInterface {\n    take(value: string): void;\n}\n"
+	guardedWord          = "let word = 'one';\nexport type WordType = typeof word;\n"
+	guardedTaker         = "const words = ['one'];\nexport const taker: WordInterface = {\n" +
+		"    take: function(value: WordType) {\n        words.push(value);\n    },\n};\n"
+)
+
 // writeGuardedProject writes files as a project the guard's tests run in, its rules the three the fixtures need.
 func writeGuardedProject(test *testing.T, files map[string]string) string {
 	test.Helper()
@@ -85,10 +95,67 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			held: 1,
 		},
 		{
-			name:  "in a file two rules fix, both named",
-			files: map[string]string{"Both.ts": "let one = 1;\nexport const two = one;\n" + guardedOwnsFormatted},
-			said:  []string{"not fixed: this file's fixes (prefer-const, prefer-object-has-own) together leave TS2550"},
-			held:  2,
+			name:  "in a file another rule fixes too, whose fix lands",
+			files: map[string]string{"Both.ts": "let one = 1;\nexport const two = one;\n" + guardedOwns},
+			fixed: map[string]string{"Both.ts": "const one = 1;\nexport const two = one;\n" + guardedOwnsFormatted},
+			said:  []string{"prefer-object-has-own", "not fixed: the rewrite leaves TS2550"},
+			held:  1,
+		},
+		{
+			name: "from two rules in one file, each on its own",
+			files: map[string]string{
+				"Each.ts": "let one = 1;\nexport const two = one;\n" + guardedOwnsFormatted + guardedHandler +
+					strings.TrimPrefix(guardedCallerBodyFixed, "const words = ['one'];\n") + "const words = ['one'];\n",
+			},
+			fixed: map[string]string{
+				"Each.ts": "const one = 1;\nexport const two = one;\n" + guardedOwnsFormatted + guardedHandler +
+					strings.TrimPrefix(guardedCallerBodyFixed, "const words = ['one'];\n") + "const words = ['one'];\n",
+			},
+			said: []string{"not fixed: the rewrite leaves TS2550", "not fixed: the rewrite leaves TS2322"},
+			held: 2,
+		},
+		{
+			name: "from two rules in one file that only leave it together, both named",
+			files: map[string]string{
+				"Words.ts":   guardedWordInterface + guardedWord + guardedTaker + guardedOwnsFormatted,
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said: []string{
+				"not fixed: this file's fixes (@typescript-eslint/method-signature-style, prefer-const) together " +
+					"leave TS2322",
+				"not fixed: the rewrite leaves TS2550",
+			},
+			held: 3,
+		},
+		{
+			name: "from two files that only leave it together, each naming the other",
+			files: map[string]string{
+				"WordInterface.ts": guardedWordInterface, "Word.ts": guardedWord,
+				"Taker.ts": "import type { WordInterface } from './WordInterface';\n" +
+					"import type { WordType } from './Word';\n\n" + guardedTaker,
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said: []string{
+				"not fixed: the rewrite and the fixes in Word.ts together leave TS2322",
+				"not fixed: the rewrite and the fixes in WordInterface.ts together leave TS2322",
+			},
+			held: 2,
+		},
+		{
+			name: "in two files at once, neither of which reaches the other",
+			files: map[string]string{
+				"Owns.ts": guardedOwns, "Handler.ts": guardedHandler, "Caller.ts": guardedCaller,
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{
+				"Owns.ts": guardedOwnsFormatted, "Caller.ts": guardedCallerFixed, "Counter.ts": guardedCounterFixed,
+			},
+			said: []string{
+				"not fixed: the rewrite leaves TS2550", "not fixed: the rewrite leaves TS2322", "in Caller.ts",
+			},
+			held: 2,
 		},
 		{
 			name: "in a file nobody fixed, which imports it",
@@ -118,7 +185,7 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			held:  1,
 		},
 		{
-			name: "several imports away, which costs what the file reaches and no more",
+			name: "several imports away, past fixes of their own that land",
 			files: map[string]string{
 				"Handler.ts": guardedHandler,
 				"Between.ts": "import type { HandlerInterface } from './Handler';\n\nlet between = 1;\n" +
@@ -127,19 +194,25 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 					"HandlerInterface", "NextInterface"),
 				"Counter.ts": guardedCounter,
 			},
-			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
-			said:  []string{"not fixed: this run's fixes together leave TS2322", "in Caller.ts"},
-			held:  3,
+			fixed: map[string]string{
+				"Between.ts": "import type { HandlerInterface } from './Handler';\n\nconst between = 1;\n" +
+					"export const steps = between;\nexport type NextInterface = HandlerInterface;\n",
+				"Caller.ts": strings.ReplaceAll(strings.Replace(guardedCallerFixed, "./Handler", "./Between", 1),
+					"HandlerInterface", "NextInterface"),
+				"Counter.ts": guardedCounterFixed,
+			},
+			said: []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held: 1,
 		},
 		{
-			name: "from a global no import leads to, so every fix is",
+			name: "from a global no import leads to",
 			files: map[string]string{
 				"Handler.ts": strings.TrimPrefix(guardedHandler, "export "),
 				"Caller.ts":  guardedCallerBodyFixed, "Counter.ts": guardedCounter,
 			},
-			fixed: map[string]string{"Counter.ts": "let counter = 1;\nexport const count = counter;\n"},
-			said:  []string{"not fixed: this run's fixes together leave TS2322", "in Caller.ts"},
-			held:  2,
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held:  1,
 		},
 		{
 			name: "beside an error that was there, which no fix is held for",
@@ -227,6 +300,97 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// A run out of trials holds more than the fix to blame and never less, so no way it ends leaves a type error: the fixes
+// nearest the error, then all its file reaches, then every one of the run (#2srp9gn).
+func TestTheGuardHoldsMoreWithoutTrials(test *testing.T) {
+	test.Parallel()
+	reached := map[string]string{
+		"Handler.ts": guardedHandler,
+		"Between.ts": "import type { HandlerInterface } from './Handler';\n\nlet between = 1;\n" +
+			"export const steps = between;\nexport type NextInterface = HandlerInterface;\n",
+		"Caller.ts": strings.ReplaceAll(strings.Replace(guardedCaller, "./Handler", "./Between", 1),
+			"HandlerInterface", "NextInterface"),
+		"Counter.ts": guardedCounter,
+	}
+	both := map[string]string{
+		"Both.ts": "let one = 1;\nexport const two = one;\n" + guardedOwnsFormatted, "Counter.ts": guardedCounter,
+	}
+	for _, testCase := range []struct {
+		name   string
+		trials string
+		files  map[string]string
+		fixed  map[string]string
+		said   string
+		held   int
+	}{
+		{
+			name: "the file's own", trials: "0", files: both,
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  "not fixed: this file's fixes (prefer-const, prefer-object-has-own) together leave TS2550", held: 2,
+		},
+		{
+			name: "what is left of a search cut short", trials: "2", files: both,
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  "not fixed: this run's fixes together leave TS2550", held: 2,
+		},
+		{
+			name: "all the file reaches", trials: "0", files: reached,
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  "not fixed: this run's fixes together leave TS2322", held: 3,
+		},
+		{
+			name: "every one of the run's", trials: "0",
+			files: map[string]string{
+				"Handler.ts": strings.TrimPrefix(guardedHandler, "export "),
+				"Caller.ts":  guardedCallerBodyFixed, "Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": "let counter = 1;\nexport const count = counter;\n"},
+			said:  "not fixed: this run's fixes together leave TS2322", held: 2,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeGuardedProject(test, testCase.files)
+			output, _ := runCohereInProcessWithEnvironment(test, root,
+				[]string{testFixTrialsVariable + "=" + testCase.trials}, "--fix", "--format")
+			if held := strings.Count(output, "· not fixed: "); held != testCase.held ||
+				!strings.Contains(output, testCase.said) {
+				test.Errorf("%d findings say they weren't fixed, want %d and %q\n%s",
+					held, testCase.held, testCase.said, output)
+			}
+			for name, text := range testCase.files {
+				if fixed, isFixed := testCase.fixed[name]; isFixed {
+					text = fixed
+				}
+				if got := readForTest(test, filepath.Join(root, name)); got != text {
+					test.Errorf("%s holds:\n%s\nwant:\n%s\n%s", name, got, text, output)
+				}
+			}
+			if after, exitCode := runInProcess(test, root, nil, "--types", "--no-cache"); exitCode != 0 {
+				test.Errorf("the run left a type error:\n%s\n%s", after, output)
+			}
+		})
+	}
+}
+
+// An error the formatter leaves is no fix's doing, so no fix is held for it. A comment that expects an error on the
+// next line stops covering it when the formatter breaks that line up.
+func TestAnErrorNoFixLeavesHoldsNone(test *testing.T) {
+	test.Parallel()
+	const long = "// @ts-expect-error -- the third isn't a number\n" +
+		"export const together = [Math.max(100000000000, 200000000000, 'three'), " +
+		"Math.max(400000000000, 500000000000), Math.max(600000000000)];\n"
+	root := writeGuardedProject(test, map[string]string{"Long.ts": guardedCounter + long})
+	output, _ := runInProcess(test, root, nil, "--fix", "--format", "--verbose")
+	fixed := readForTest(test, filepath.Join(root, "Long.ts"))
+	if !strings.Contains(fixed, "const counter = 1;") || strings.Contains(output, "not fixed") {
+		test.Errorf("a fix was held for an error the formatter leaves:\n%s\n%s", fixed, output)
+	}
+	if after, _ := runInProcess(test, root, nil, "--types", "--no-cache"); !strings.Contains(after, "TS2578") {
+		test.Errorf("the formatter leaves no error here, so this proves nothing:\n%s\n%s", after, fixed)
 	}
 }
 
