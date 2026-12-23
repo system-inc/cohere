@@ -255,6 +255,9 @@ jobs:
         outputs:
             version: ${{ steps.plan.outputs.version }}
             go-version: ${{ steps.go.outputs.version }}
+            # Read once for the whole run, so the build and the gate that holds its package can't disagree when the
+            # variable is changed between them.
+            arm64-on-intel: ${{ vars.ARM64_ON_INTEL == 'true' }}
         steps:
             # The whole first-parent history and the tags, which N and the last release are read from.
             - uses: actions/checkout@v4
@@ -314,18 +317,26 @@ jobs:
             fail-fast: false
             matrix:
                 include:
+                    # On an Intel Mac while the repository variable `ARM64_ON_INTEL` is `true`, for when GitHub has no
+                    # Apple silicon one to give (#wb3mv9z). An Intel Mac can't run it, so the steps that do are left to
+                    # an Apple silicon Mac of ours, and the arm64-proven job below holds the publish until it has.
                     - platform: darwin-arm64
                       target: darwin/arm64
-                      runner: macos-26
+                      runner: ${{ needs.plan.outputs.arm64-on-intel == 'true' && 'macos-26-intel' || 'macos-26' }}
+                      # Its caches have a name of their own there: Go's hold what the host's compiler made, so one kind
+                      # of Mac gets nothing from the other's, and the newest of a name is the one restored.
+                      caches: ${{ needs.plan.outputs.arm64-on-intel == 'true' && 'darwin-arm64-on-intel' || 'darwin-arm64' }}
                     - platform: darwin-x64
                       target: darwin/amd64
                       runner: macos-26-intel
+                      caches: darwin-x64
         # macOS 26 on both, for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
         runs-on: ${{ matrix.runner }}
         # One cold cohere-swift build, the Go binary, signing and notarization. Staging both cold took 19 minutes on the
-        # Intel runner's four cores (rehearsal 51120910189).
-        timeout-minutes: 60
+        # Intel runner's four cores (rehearsal 51120910189), and arm64 alone took 39 and 52 there (51288485789 and
+        # 51176342161).
+        timeout-minutes: 80
         permissions:
             contents: read
 
@@ -412,10 +423,10 @@ jobs:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
                   restore-keys: |
-                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
+                      go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-
 
             # A restore that fails reads as a miss, and a miss on this Mac costs a cold build: 25 minutes of staging on
             # Dec 23, when the download stopped at 64%. One more try takes a second when there is nothing to restore.
@@ -428,10 +439,10 @@ jobs:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
                   restore-keys: |
-                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-                      go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
+                      go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.caches }}-${{ needs.plan.outputs.go-version }}-
 
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
             # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
@@ -515,10 +526,10 @@ jobs:
               id: swift-cache
               with:
                   path: ~/cohere-swift-scratch
-                  key: cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
+                  key: cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
                   restore-keys: |
-                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
-                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-
+                      cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
+                      cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-
 
             - name: Restore the Swift scratch again, since the first try restored nothing
               if: steps.swift-cache.outputs.cache-hit == ''
@@ -527,10 +538,10 @@ jobs:
               timeout-minutes: 5
               with:
                   path: ~/cohere-swift-scratch
-                  key: cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
+                  key: cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
                   restore-keys: |
-                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
-                      cohere-swift-${{ matrix.platform }}-${{ steps.swift-toolchain.outputs.id }}-
+                      cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
+                      cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-
 
             - name: Stage this Mac's platform package
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
@@ -549,6 +560,12 @@ jobs:
                       signing+=(--notary-profile cohere-notary --notary-keychain "$HOME/Library/Keychains/build.keychain-db")
                   fi
 
+                  # An Intel Mac can't run the arm64 pair to hold it to one contract. arm64-proof.sh does.
+                  deferred=()
+                  if [ "$RUNNER_ARCH" = X64 ] && [ "${{ matrix.platform }}" = darwin-arm64 ]; then
+                      deferred+=(--defer-swift-contract)
+                  fi
+
                   # steward is built here, with the compiler and the Go cache this job holds for cohere; its record
                   # goes beside the job, out of the checkout the provenance proof below reads as clean.
                   go run ./command/steward release \
@@ -558,14 +575,15 @@ jobs:
                       --only ${{ matrix.target }} \
                       --swift-scratch "$HOME/cohere-swift-scratch" \
                       "${signing[@]}" \
+                      ${deferred[@]+"${deferred[@]}"} \
                       --report "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
               # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
-              # it can't.
-              if: matrix.platform == 'darwin-arm64'
-              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64
+              # it can't. On the package this machine can run: one code path stamps both.
+              if: matrix.platform == (needs.plan.outputs.arm64-on-intel == 'true' && 'darwin-x64' || 'darwin-arm64')
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" ${{ matrix.platform }}
 
             - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
               if: matrix.platform == 'darwin-arm64'
@@ -649,7 +667,7 @@ jobs:
                   fi
 
             - name: Prove the binary this run produced actually runs
-              if: matrix.platform == 'darwin-arm64'
+              if: matrix.platform == 'darwin-arm64' && runner.arch == 'ARM64'
               # The build already checks that a file exists and is a plausible size. This checks
               # that the artifact for this machine executes and reports the version that was asked
               # for, and the Go its notes name. A binary that builds, packages, and cannot run is the
@@ -673,14 +691,14 @@ jobs:
               # The only run of the darwin-arm64 binary's Go engine before it publishes (#8xwq8px). The binary runs
               # under a system store of its own, over a module the script writes outside this workspace, so this
               # build's Go caches and checkout change nothing it reads. The script says what each run must show.
-              if: matrix.platform == 'darwin-arm64'
+              if: matrix.platform == 'darwin-arm64' && runner.arch == 'ARM64'
               run: bash .github/scripts/check-go-engine.sh darwin-arm64
 
             - name: Prove the arm64 Mac package checks Swift with no checkout on the machine
               # This workspace is the tree this job's cohere-swift was built in, so it is the checkout a released
               # cohere-swift must never read. The x64 package's run is the darwin-x64 job's. The script says why
               # each run is shaped as it is.
-              if: matrix.platform == 'darwin-arm64'
+              if: matrix.platform == 'darwin-arm64' && runner.arch == 'ARM64'
               run: |
                   script=$(mktemp)
                   cp .github/scripts/check-swift-packages.sh "$script"
@@ -715,6 +733,60 @@ jobs:
             # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
             - name: Prune the Go cache to what this run read
               run: bash .github/scripts/go-cache-prune.sh prune
+
+    # The darwin-arm64 package's proof on Apple silicon, when an Intel Mac built it (#wb3mv9z). Its sha256 is an output, and
+    # publish refuses any other file, so what was proven is what ships. With `ARM64_ON_INTEL` off, the build proved it on
+    # its own Apple silicon Mac, and this only names the file. The wait holds an Ubuntu runner, which isn't scarce, for up
+    # to an hour. arm64-proof.sh says who may speak and how.
+    arm64-proven:
+        needs: [plan, build-mac]
+        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        permissions:
+            contents: read
+            statuses: read
+        outputs:
+            sha256: ${{ steps.package.outputs.sha256 }}
+        steps:
+            - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  sparse-checkout: .github/scripts
+
+            - uses: actions/download-artifact@v4
+              id: package-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  name: platform-darwin-arm64
+
+            - name: Download the arm64 package again, since the first try did not finish
+              if: steps.package-first.outcome != 'success'
+              uses: actions/download-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: platform-darwin-arm64
+
+            - name: Name the file
+              id: package
+              run: echo "sha256=$(shasum -a 256 platform-darwin-arm64.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+            - name: Wait until an Apple silicon Mac has proven it
+              if: needs.plan.outputs.arm64-on-intel == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  bash .github/scripts/arm64-proof.sh check
+                  bash .github/scripts/arm64-proof.sh wait platform-darwin-arm64.tar
 
     # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
     # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
@@ -1926,7 +1998,7 @@ jobs:
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
-        needs: [plan, assemble, attestations, darwin-x64, windows, windows-tests, clean-machine]
+        needs: [plan, assemble, attestations, arm64-proven, darwin-x64, windows, windows-tests, clean-machine]
         # The repository's `npm` environment, which deploys from main alone, and which each package's trusted
         # publisher on npmjs.com names (#f7nvn8v): npm takes a token only from a job in it, so a run on another
         # branch, a fork's workflow, or any other job holding this repository's Actions token can't publish.
@@ -2020,6 +2092,13 @@ jobs:
               timeout-minutes: 5
               with:
                   name: cohere-${{ needs.plan.outputs.version }}-assembled
+
+            - name: Refuse an arm64 package other than the one that was proven
+              env:
+                  PROVEN: ${{ needs.arm64-proven.outputs.sha256 }}
+              run: |
+                  [ -n "$PROVEN" ]
+                  echo "$PROVEN  platform-darwin-arm64.tar" | shasum -a 256 -c
 
             # The Node the release job's provenance proof ran, so what was proven is what publishes.
             - uses: actions/setup-node@v4
