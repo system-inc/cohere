@@ -28,7 +28,8 @@ import (
 //     sits further down than anything in the subject;
 //   - every other file gets a plain comment in every gap between its nodes (program.PaddedSyntaxText), so a rule
 //     reading how long a node of another file is, or how far apart two are, answers differently;
-//   - the subject gets that comment instead, so everything in it sits further down than anything in them.
+//   - the subject gets one as long instead, all on its first line, so everything in it sits further along than anything
+//     in them while its own line numbers, which a message may name, stay.
 //
 // A rule that compares places across files answers one of the last two differently, whichever way round the
 // fixture had them. Moving the subject does change its bytes, so there the findings are compared moved back, all but
@@ -110,8 +111,9 @@ func shapesClaimBreach(
 		return ""
 	}
 	subjectMoved := maps.Clone(files)
-	subjectMoved[subjectFileName] = comment + files[subjectFileName]
-	if got := findingLines(run(subjectMoved), len(comment)); got != want {
+	oneLine := strings.ReplaceAll(comment, "\n", " ")
+	subjectMoved[subjectFileName] = oneLine + files[subjectFileName]
+	if got := findingLines(run(subjectMoved), len(oneLine)); got != want {
 		return fmt.Sprintf("it compares where things sit in this file with where they sit in another: moving this "+
 			"file down by a comment changed what it found.\nas written:\n%s\nwith the comment, moved back:\n%s",
 			want, got)
