@@ -127,7 +127,10 @@ printf '%s\n\n' 'CACHE'
 		niceness, readError := nicenessNamedAt(test.Context(), named)
 		readings <- reading{niceness, errors.Join(readError, os.WriteFile(read, nil, 0o644))}
 	}()
-	pool.trimWithin(test, "PATH="+tools+string(filepath.ListSeparator)+os.Getenv("PATH"), nicenessVariable+"=7")
+	// Above the pool's own, which a run of these tests through the pool already has: no process lowers its own.
+	const asked = testNiceness + 7
+	pool.trimWithin(test, "PATH="+tools+string(filepath.ListSeparator)+os.Getenv("PATH"),
+		nicenessVariable+"="+strconv.Itoa(asked))
 	if remaining := pool.size(test); remaining != 10*1024 {
 		test.Errorf("a window opened during the trim did not hold it: %d bytes left of 10 KB", remaining)
 	}
@@ -136,8 +139,8 @@ printf '%s\n\n' 'CACHE'
 		!strings.Contains(log, "lint_rules' pairs") || strings.Contains(log, "not looked at") {
 		test.Errorf("the trim's log doesn't say a window opened after its first look stopped it:\n%s", log)
 	}
-	if got := <-readings; got.readError != nil || got.niceness != 7 {
-		test.Errorf("the trim runs at niceness %d (%v), want the pool's, 7 here", got.niceness, got.readError)
+	if got := <-readings; got.readError != nil || got.niceness != asked {
+		test.Errorf("the trim runs at niceness %d (%v), want the pool's, %d here", got.niceness, got.readError, asked)
 	}
 }
 
