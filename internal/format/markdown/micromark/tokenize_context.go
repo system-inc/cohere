@@ -335,7 +335,11 @@ func sliceChunks(chunks []Chunk, token *Token) []Chunk {
 	var view []Chunk
 
 	if startIndex == endIndex {
-		view = []Chunk{textChunk(chunks[startIndex].Text[startBufferIndex:endBufferIndex])}
+		// A token opened right after a line ending, as liquid's data is, starts at a chunk nothing has read from yet,
+		// whose buffer index is still -1: its first character. Upstream's slice takes the -1 as the last character
+		// and answers nothing there, where Go's panics (#4cv2avk).
+		from := max(startBufferIndex, 0)
+		view = []Chunk{textChunk(chunks[startIndex].Text[from:max(endBufferIndex, from)])}
 	} else {
 		view = slices.Clone(chunks[startIndex:endIndex])
 
