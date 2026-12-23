@@ -179,12 +179,12 @@ func reportGlobalDeclarations(ruleContext rule.Context, file *ast.Node, lexicalB
 			// A function expression assigned to a global var is reported through the var rather
 			// than here, which is why upstream's `var foo = function foo() {};` is one finding and
 			// not two: the inner name is scoped to the expression itself.
-			if current.Name() != nil && ast.GetEnclosingBlockScopeContainer(current) == file {
+			if ast.GetEnclosingBlockScopeContainer(current) == file {
 				ruleContext.ReportNode(current, messageGlobalNonLexicalBinding)
 			}
 
 		case ast.KindClassDeclaration:
-			if lexicalBindings && current.Name() != nil && ast.GetEnclosingBlockScopeContainer(current) == file {
+			if lexicalBindings && ast.GetEnclosingBlockScopeContainer(current) == file {
 				ruleContext.ReportNode(current, messageGlobalLexicalBinding)
 			}
 
