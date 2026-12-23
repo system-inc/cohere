@@ -30,8 +30,8 @@ type booleanKind int
 
 const (
 	// booleanState is a value read off something: a member of any type but an option bag, a key of an untyped
-	// literal. Its name is a question, though a component's own property may also be plain where nothing says it is
-	// state (booleanComponentReader).
+	// literal. Its name is a question, though it may also be a command (isBooleanCommand), and a component's own
+	// property may be plain where nothing says it is state (booleanComponentReader).
 	booleanState booleanKind = iota + 1
 
 	// booleanOption is a setting a caller hands in: a member of an option bag, or a schema field marked
@@ -53,6 +53,21 @@ var (
 	booleanQuestionWords = map[string]bool{"is": true, "has": true, "can": true}
 	booleanRefusedWords  = map[string]bool{"should": true, "did": true, "was": true}
 )
+
+// booleanCommandVerbs open a name that says what to do, `enableSorting`, where another word follows to say what it acts
+// on. Each is a verb a state's name seldom opens with. Left off are the words that name a state as well, open, close,
+// clear, clean, empty and complete, and the two that are as often a noun, `resetPending` and `skipRequested`.
+var booleanCommandVerbs = map[string]bool{
+	"allow":      true,
+	"avoid":      true,
+	"disable":    true,
+	"distribute": true,
+	"enable":     true,
+	"fill":       true,
+	"hide":       true,
+	"keep":       true,
+	"show":       true,
+}
 
 // booleanValueName is a member that holds whatever its container does, as a JSON node's does, and says nothing of it.
 const booleanValueName = "value"
@@ -95,6 +110,8 @@ const (
 //	valid:   interface CopyOptionsInterface { recursive: boolean }
 //	valid:   interface PanelProperties { showHeader?: boolean }   (what a component is told to do)
 //	invalid: interface PanelProperties { open: boolean; onOpenChange(open: boolean): void }
+//	valid:   interface ColumnInterface { enableSorting?: boolean }  (a command, and what it acts on)
+//	invalid: interface ColumnInterface { enabled?: boolean }
 //	valid:   function copy(source: string, options: { overwrite: boolean }): void
 //	valid:   function cloneNode(deep: boolean): void       (a lone parameter may be plain)
 //	valid:   function start(canStartAgain: boolean): void  (or a question)
@@ -125,6 +142,14 @@ const (
 // and is not judged. A `const` or `let` binding, local or at a module's top, and a renaming or array binding, is read
 // as a lone parameter is: plain or a question, never should, did or was. phi decided the questions for members,
 // properties, private fields, getters and keys (#986p9jm), and Kirk ruled the three words out everywhere.
+//
+// A member, a literal's key or a schema's field may also be a command: one of booleanCommandVerbs with at least one
+// more word after it, `enableSorting`, `avoidCollisions`, in a type that holds content or facts beside it, so calling
+// the type Options would be untrue. The verb is matched as a whole word in that form alone, so `enabled`,
+// `showsWritten` and `show` by itself are still asked for a question. What follows the verb isn't read. After show a
+// participle is usually an instruction, `showArchived`, so one there is no sign of state, and the few states that open
+// with a verb that is a noun too, `fillPending`, are missed. A field's `.instruction()` is for a name whose words don't
+// tell, `rebillNow`.
 //
 // A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
 // `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,
@@ -247,7 +272,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			handler := ""
 			if text.Id == booleanStateQuestionText.Id {
 				isComponentProperty, changeHandler := components.propertyOf(node, name)
-				if isComponentProperty && changeHandler == "" {
+				if changeHandler == "" && (isComponentProperty || isBooleanCommand(name)) {
 					return
 				}
 				if changeHandler != "" {
@@ -482,6 +507,13 @@ func booleanNameFinding(name string, kind booleanKind) (booleanFinding, bool) {
 		return booleanFinding{text: booleanOptionPlainText, word: first}, true
 	}
 	return booleanFinding{}, false
+}
+
+// isBooleanCommand reports a name that says what to do and to what, one of booleanCommandVerbs and at least one more
+// word.
+func isBooleanCommand(name string) bool {
+	words := file_name_words.WordsOf(name)
+	return len(words) > 1 && booleanCommandVerbs[strings.ToLower(words[0])]
 }
 
 // isBooleanNameType reports a type the rule judges a name of: boolean, true or false, alone or in a union with

@@ -553,6 +553,35 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
 			},
 		},
 		{
+			name: "a field named by a command and what it acts on, unmarked and marked",
+			source: `export const SettingsFields = {
+    enablePaymentEmail: Schema.boolean(),
+    allowZero: Schema.boolean().optional(),
+    hideReferralHero: Schema.boolean().instruction(),
+};`,
+			want: []string{},
+		},
+		{
+			name: "a field whose words are no command",
+			source: `export const SettingsFields = {
+    enabled: Schema.boolean(),
+    actionSucceeded: Schema.boolean(),
+    show: Schema.boolean(),
+    rebillNow: Schema.boolean(),
+};`,
+			want: []string{
+				"fieldQuestion enabled", "fieldQuestion actionSucceeded", "fieldQuestion show",
+				"fieldQuestion rebillNow",
+			},
+		},
+		{
+			name: "a member typed from a field, under a command of its own",
+			source: `const JobEntitySchema = Schema.entity('Job', { isTotaled: Schema.boolean() });
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+export interface ReportInterface { title: string; showTotals: JobType['isTotaled']; totals: JobType['isTotaled'] }`,
+			want: []string{"fieldQuestion totals"},
+		},
+		{
 			name: "a boolean a mapped type says of each field takes no mark",
 			source: `const FormFields = { pause: Schema.boolean() };
 type RefusedType = { [Key in keyof typeof FormFields]: boolean };
