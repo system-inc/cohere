@@ -39,6 +39,11 @@ type LintRecord struct {
 	WithheldAsGenerated   map[string]int `json:"withheldAsGenerated"`
 	WithheldAsCopied      map[string]int `json:"withheldAsCopied"`
 
+	// FindingsAccount is what became of every finding the phase's rules made, additive within contract 3 and
+	// cohere-go's alone (#p34jyy2), written by every run whose lint phase ran. Nil only in a record of a child that
+	// keeps none, which a driver of a Go run reads as no account given, never as one that adds up.
+	FindingsAccount *FindingsAccount `json:"findingsAccount,omitempty"`
+
 	// Cache is what cohere-go's per-package findings cache did in the lint phase, additive within contract 3
 	// as the withheld counts are. It changes no finding and no count above.
 	Cache LintCache `json:"cache"`

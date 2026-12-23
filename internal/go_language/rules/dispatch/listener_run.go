@@ -86,6 +86,9 @@ func newListenerRun(
 	}
 	run.context = newContext(registered.name, pass, registered.listener.Requires, &registered.analyzer.Flags,
 		isGenerated, func(_ string, diagnostic analysis.Diagnostic) {
+			// Counted here, ahead of every hand-off from the run to the rule's own action, so one that loses the
+			// finding leaves the count behind (#p34jyy2).
+			rule.CountMade(pass, registered.analyzer, diagnostic)
 			run.diagnostics = append(run.diagnostics, diagnostic)
 		})
 	return run
