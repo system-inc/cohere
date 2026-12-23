@@ -292,6 +292,14 @@ func (pack *ContentPack) noteRead(path string, identity fileIdentity, keepable b
 	}
 }
 
+// HasUnsaved is whether Save would write: whether this run read something the pack doesn't keep, or found something in
+// it damaged.
+func (pack *ContentPack) HasUnsaved() bool {
+	pack.mutex.Lock()
+	defer pack.mutex.Unlock()
+	return len(pack.added) > 0 || pack.damaged > 0
+}
+
 // Save keeps what this run read from disk, appending it to the data file or, when that has grown too dead
 // or something in it was damaged, writing a new one. A run that read nothing new writes nothing. The caller
 // holds the cache directory's lock, so two runs never write at once.

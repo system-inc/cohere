@@ -302,7 +302,7 @@ func readDuplicatesSection(invocation *cohereInvocation, location projectLocatio
 	}
 	prepareCacheDirectory(invocation, location.Root)
 	directory := invocation.cacheDirectory(location.Root)
-	release, _ := holdTableReadLock(directory, tableWriterWait)
+	release := invocation.readTable(directory)
 	anchor := program.NewPathAnchor(location.Root)
 	// Ignored: a table missing or unreadable reads as empty, and the section is written whole after the hash.
 	table, _ := program.ReadCacheTable(
@@ -357,8 +357,12 @@ func writeDuplicatesSection(
 		section.Entries[name] = entry
 	}
 	directory := invocation.cacheDirectory(location.Root)
-	release := holdTableLock(directory)
+	release, isHeld := invocation.writeTableBeforeAnswer(directory)
 	defer release()
+	if !isHeld {
+		cacheNote(invocation, directory, fmt.Sprintf("the duplicates section was not written: %v", errorTableHeld))
+		return
+	}
 	table := program.NewCacheTable()
 	table.Duplicates = section
 	if writeError := program.WriteCacheTable(directory, table, cacheTableIdentity(invocation),

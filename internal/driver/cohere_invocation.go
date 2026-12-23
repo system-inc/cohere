@@ -95,6 +95,10 @@ type cohereInvocation struct {
 		lock   sync.Mutex
 		builds []programBuild
 	}
+	// tableWaits is how long this run has waited for other runs to let go of its cache directories (table_lock.go).
+	tableWaits tableWaits
+	// lastRunNotes are what the last run had to say of the cache after its report, read once (printPreviousNotes).
+	lastRunNotes []string
 	// contentPack is the pack this run's builds read through, and contentPackRoot the project it
 	// belongs to. Nil when the cache is off or nothing was built.
 	contentPack     *program.ContentPack

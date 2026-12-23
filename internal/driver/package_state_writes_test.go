@@ -43,6 +43,8 @@ var invocationStateLeftOut = map[string]string{
 	"stdinCheckers": "set by a batch on the invocations of its records alone, which no test's in-process run is, and " +
 		"each of those is made afresh",
 	"stdinShared": "set by a batch on the invocations of its records alone, which no test's in-process run is",
+	"tableWaits": "how long the run waited for its cache directories' locks, and no in-process run of " +
+		"testInvocation's waits for one: a test that holds a lock runs an invocation of its own",
 	"progress": "made with the invocation over the stderr it was handed; testInvocation's runs share it as they " +
 		"shared dispatch.Report, each run that resolves a Swift binary setting its verbosity first",
 }

@@ -3,6 +3,7 @@ package driver
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -370,7 +371,7 @@ func beginRunCacheSession(
 	// The run before this one may still be writing the table after answering its caller, and reading
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
-	release, _ := holdTableReadLock(directory, tableWriterWait)
+	release := invocation.readTable(directory)
 	identity := cacheTableIdentity(invocation)
 	// This invocation's run first and alone: a replay needs nothing else, and the run is a sixth of the
 	// table's bytes where the whole table was all of them (#45ekc65).
@@ -607,7 +608,7 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 	if invocation.cacheOff {
 		return nil
 	}
-	release, _ := holdTableReadLock(invocation.cacheDirectory(root), tableWriterWait)
+	release := invocation.readTable(invocation.cacheDirectory(root))
 	// Ignored: a table missing or unreadable holds no format record, which is the nil this answers, and costs the
 	// run a format of files already formatted, never a skip; beginRunCache is where a discarded table is said.
 	table, _ := program.ReadCacheTable(
@@ -623,15 +624,18 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 // writeFormatSection replaces the format record's file and touches no other. The record is saved where the
 // format phase ends, mid-run, for any run that formats, writing or not; its own file makes that a write of
 // the record alone, about a megabyte on ahra, where it used to be a read and a write of the whole table
-// (#45ekc65).
+// (#45ekc65). It is errorTableHeld when another run holds the table, and nothing is written.
 func writeFormatSection(invocation *cohereInvocation, root string, section *program.FormatSection) error {
 	if invocation.cacheOff {
 		return nil
 	}
 	prepareCacheDirectory(invocation, root)
 	directory := invocation.cacheDirectory(root)
-	release := holdTableLock(directory)
+	release, isHeld := invocation.writeTableBeforeAnswer(directory)
 	defer release()
+	if !isHeld {
+		return errorTableHeld
+	}
 	return program.WriteCacheTable(directory, &program.CacheTable{Formatted: section}, cacheTableIdentity(invocation),
 		program.CacheTableSections{Formatted: true}, program.NewPathAnchor(root))
 }
@@ -640,7 +644,7 @@ func writeFormatSection(invocation *cohereInvocation, root string, section *prog
 // it, so a table this binary would discard says so rather than printing as though it were in use.
 func dumpCacheTable(invocation *cohereInvocation, location projectLocation) error {
 	directory := invocation.cacheDirectory(location.Root)
-	release, _ := holdTableReadLock(directory, tableWriterWait)
+	release := invocation.readTable(directory)
 	table, readCacheTableError := program.ReadCacheTable(
 		directory,
 		cacheTableIdentity(invocation),
@@ -731,6 +735,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 		summary.IgnorePatterns = invocation.discoveredIgnores
 		summary.GoModulesIgnored = invocation.discoveredGoModulesIgnored
 		summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
+		summary.Cache = summary.Cache.withRuns(invocation)
 		switch invocation.output.Mode {
 		case outputVerbose:
 			fmt.Fprintln(
@@ -1057,41 +1062,60 @@ func abandonRunCache(invocation *cohereInvocation) {
 // Mutates: invocation the run's recording, or its types section, and each runtime's slot are written and let go here
 func finishRunCache(invocation *cohereInvocation, exitCode int) {
 	finishOpen(invocation)
+	projectDirectory := ""
 	session := invocation.runCache
 	if session != nil {
+		projectDirectory = session.directory
 		invocation.runCache = nil
 		session.stdout.stop(&invocation.streams.outputFile, invocation.streams.output)
 		session.stderr.stop(&invocation.streams.errorsFile, invocation.streams.errors)
 		// The report is out, so the caller can have its answer while the run is recorded. See sendVerdict.
 		// The answer is the code the process will exit with, which is 1 when the report never reached the
 		// terminal, while the record keeps the tree's own code: a replay that prints it whole exits as the tree
-		// does. The table's lock is taken first and held until the table is in place, so a run the caller
-		// starts next waits for this write rather than reading around it. See table_lock.go.
-		release := holdTableLock(session.directory)
-		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
-		var recorded *program.RunCache
-		if session.declared && session.declined == "" {
-			recorded = session.record(exitCode)
+		// does. The table's lock is held until the table is in place, and with another run holding it nothing is
+		// written. See table_lock.go.
+		release, isHeld := answerHoldingTable(invocation, session.directory, exitCode)
+		if isHeld {
+			var recorded *program.RunCache
+			if session.declared && session.declined == "" {
+				recorded = session.record(exitCode)
+			}
+			session.write(recorded)
+		} else {
+			keepNoteForNextRun(session.directory, tableNotWritten())
 		}
-		session.write(recorded)
 		release()
 	} else if record := invocation.pendingTypes; record != nil {
 		// A run nothing records still leaves the types section for the next, after its caller has the answer.
 		invocation.pendingTypes = nil
-		release := holdTableLock(record.directory)
-		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
-		record.write(invocation)
-		release()
+		projectDirectory = record.directory
+		if record.hasUnsaved() {
+			release, isHeld := answerHoldingTable(invocation, record.directory, exitCode)
+			if isHeld {
+				record.write(invocation)
+			} else {
+				keepNoteForNextRun(record.directory, tableNotWritten())
+			}
+			release()
+		}
 	}
 	// Each runtime's slot after the verdict too, under its own directory's lock. A run under `--no-cache` has none.
-	// The answer is sent here when neither branch above sent it, as when the base program's key could not be had,
-	// and is sent once whatever asks again (sendVerdict).
+	// The answer is sent here when neither branch above sent it, as when the base program's key could not be had or
+	// it had nothing to save, and is sent once whatever asks again (sendVerdict).
 	if len(invocation.runtimeCaches) > 0 {
 		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
 	}
 	for _, slot := range invocation.runtimeCaches {
-		release := holdTableLock(slot.directory)
-		slot.write(invocation)
+		if !slot.hasUnsaved() {
+			continue
+		}
+		release, isHeld := invocation.writeTable(slot.directory)
+		if isHeld {
+			slot.write(invocation)
+		} else {
+			// Beside the project's own table, whose notes are the ones the next run reads.
+			keepNoteForNextRun(cmp.Or(projectDirectory, slot.directory), tableNotWritten())
+		}
 		release()
 	}
 	invocation.runtimeCaches = nil
@@ -1105,6 +1129,18 @@ func cacheNote(invocation *cohereInvocation, directory string, text string) {
 		showWarning(invocation)
 		return
 	}
+	keepNoteForNextRun(directory, text)
+}
+
+// tableNotWritten says a run wrote no table because another held it, for the next run to say: this one's report is out
+// by then, whether or not anybody took its verdict early.
+func tableNotWritten() string {
+	return "the cache table was not written: " + tableHeld
+}
+
+// keepNoteForNextRun keeps what a run has to say of the cache in directory once its report is out, beside the table,
+// for the next run to say (printPreviousNotes).
+func keepNoteForNextRun(directory string, text string) {
 	file, openError := os.OpenFile(previousNotesPath(directory), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if openError != nil {
 		return
@@ -1120,8 +1156,11 @@ func previousNotesPath(directory string) string {
 	return filepath.Join(directory, "notes-after-return.txt")
 }
 
-// printPreviousNotes says, once, what the last run recorded after it had already returned, and clears it.
-// A cache write that failed in the background otherwise fails silently forever, the saving quietly gone.
+// printPreviousNotes says, once, what the last run recorded after it had already returned, and clears it: under
+// `--verbose` here, and in `--json` in the summary (cacheUse.LastRun). A cache write that failed in the background
+// otherwise fails silently forever, the saving quietly gone.
+//
+// Mutates: invocation it holds the notes for the summary
 func printPreviousNotes(invocation *cohereInvocation, directory string) {
 	path := previousNotesPath(directory)
 	contents, readError := os.ReadFile(path)
@@ -1132,7 +1171,9 @@ func printPreviousNotes(invocation *cohereInvocation, directory string) {
 	// than losing it.
 	_ = os.Remove(path)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(contents)), "\n") {
-		if line != "" {
+		// Several runs may have come and gone beside one that is stuck, each with the same to say.
+		if line != "" && !slices.Contains(invocation.lastRunNotes, line) {
+			invocation.lastRunNotes = append(invocation.lastRunNotes, line)
 			fmt.Fprintf(
 				accountOutput(invocation, invocation.streams.errors),
 				"note: after the last run returned, %s\n",
@@ -1470,7 +1511,7 @@ func readTypesSlot(
 	anchor program.PathAnchor,
 	key [sha256.Size]byte,
 ) *programCaches {
-	release, _ := holdTableReadLock(directory, tableWriterWait)
+	release := invocation.readTable(directory)
 	// Ignored: a table missing or unreadable reads as empty, as the comment above says. A runtime's slot reads its
 	// findings too on a run the run cache records, the one kind that keeps them (attachRuntimeFindingsCache).
 	table, _ := program.ReadCacheTable(
@@ -1756,7 +1797,7 @@ func attachBaseShareFindingsCache(
 		return nil
 	}
 	anchor := program.NewPathAnchor(location.Root)
-	release, _ := holdTableReadLock(directory, tableWriterWait)
+	release := invocation.readTable(directory)
 	// Ignored: a table missing or unreadable reads as empty, as readTypesSlot's does.
 	table, _ := program.ReadCacheTable(
 		directory,

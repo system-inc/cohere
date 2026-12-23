@@ -48,6 +48,7 @@ type packageState struct {
 	adamicReadinessRequested   bool
 	summaryWritten             bool
 	verdictSent                bool
+	lastRunNotes               []string
 	verdictFile                *os.File
 	workingDirectory           string
 	workingDirectoryError      error
@@ -115,6 +116,7 @@ func capturePackageState() packageState {
 		adamicReadinessRequested:   testInvocation.adamicReadinessRequested,
 		summaryWritten:             testInvocation.summaryWritten,
 		verdictSent:                testInvocation.verdictSent,
+		lastRunNotes:               testInvocation.lastRunNotes,
 		verdictFile:                testInvocation.verdictFile,
 		workingDirectory:           testInvocation.workingDirectory,
 		workingDirectoryError:      testInvocation.workingDirectoryError,
@@ -170,6 +172,7 @@ func (state packageState) restore() {
 	testInvocation.adamicReadinessRequested = state.adamicReadinessRequested
 	testInvocation.summaryWritten = state.summaryWritten
 	testInvocation.verdictSent = state.verdictSent
+	testInvocation.lastRunNotes = state.lastRunNotes
 	testInvocation.verdictFile = state.verdictFile
 	testInvocation.workingDirectory = state.workingDirectory
 	testInvocation.workingDirectoryError = state.workingDirectoryError

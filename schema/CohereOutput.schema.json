@@ -770,6 +770,16 @@
                         "findingsMissReason": {
                             "type": "string",
                             "description": "Why files' findings were not replayed: none on record, a key and which of its parts moved, or how many files had no entry, changed bytes or rules, or were taken without measuring readiness. Absent when every file looked up was replayed."
+                        },
+                        "held": {
+                            "const": true,
+                            "description": "Another cohere held this project's cache for longer than this run waits, which is 2 seconds in all and a tenth of a second for a write before it has answered. So it read the cache without waiting longer, or left something unwritten. Its answer doesn't rest on that; the next run may have more to do. Many runs at once can say it with nothing wrong. Absent when none did."
+                        },
+                        "lastRun": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": { "type": "string" },
+                            "description": "What the last run to use this cache had to say of it once its own report was out, such as a table it did not write because another cohere held it. Absent when it had nothing to say."
                         }
                     }
                 },
