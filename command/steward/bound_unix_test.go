@@ -353,9 +353,7 @@ func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
 	failing := test.TempDir()
 	standIn := filepath.Join(failing, systemdRunName)
 	script := "#!/bin/sh\necho 'Failed to connect to user scope bus via local transport: No medium found' >&2\nexit 1\n"
-	if writeError := os.WriteFile(standIn, []byte(script), 0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
+	writeExecutableFixture(test, standIn, script)
 	refused := standIn + " could not make a user scope: exit status 1: Failed to connect to user scope bus"
 	narrowed := "; its margin is the default 512 processes"
 	for _, row := range []struct {

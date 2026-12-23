@@ -482,11 +482,8 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 	sum := sha256.Sum256(contents)
 	writeFixtureFile(test, keyed+".sum", hex.EncodeToString(sum[:])+"\n")
 	wrapper := filepath.Join(job.scratch, wholeTreeWrapperName)
-	writeFixtureFile(test, wrapper, strings.ReplaceAll(job.readers.wholeTreeWrapper(), "BINARIES",
+	writeExecutableFixture(test, wrapper, strings.ReplaceAll(job.readers.wholeTreeWrapper(), "BINARIES",
 		job.readers.wholeTreeBinaries()))
-	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
 	const importPath = "example.com/gated/gated"
 	endsOf := func(stream string) map[string]string {
 		return gatedResults([]byte(stream))[importPath]

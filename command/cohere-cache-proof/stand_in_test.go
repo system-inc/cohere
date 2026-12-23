@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
@@ -193,7 +194,7 @@ func standInCohere(test *testing.T, behavior string) string {
 	test.Helper()
 	place := filepath.Join(test.TempDir(), "cohere")
 	script := fmt.Sprintf("#!/bin/sh\n%s=%s exec '%s' \"$@\"\n", standInVariable, behavior, os.Args[0])
-	if writeError := os.WriteFile(place, []byte(script), 0o755); writeError != nil {
+	if writeError := executable_testing.WriteFile(place, []byte(script), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	return place

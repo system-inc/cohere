@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
 // chattySaying is the line chattyCacheProgram says on its standard error each time go starts it.
@@ -38,7 +39,7 @@ const chattyCacheProgram = "#!/bin/sh\n" +
 func chattyCacheEnvironment(test *testing.T, environment []string) []string {
 	test.Helper()
 	program := filepath.Join(test.TempDir(), "chatty-cache")
-	if writeError := os.WriteFile(program, []byte(chattyCacheProgram), 0o755); writeError != nil {
+	if writeError := executable_testing.WriteFile(program, []byte(chattyCacheProgram), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	return append(slices.Clone(environment), "GOCACHEPROG="+program)

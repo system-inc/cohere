@@ -638,19 +638,13 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 	}{
 		{"a core.fsmonitor", func(fixture *keptTreeFixture, _ string, marker string, _ string, _ string) {
 			monitor := filepath.Join(fixture.test.TempDir(), "monitor")
-			writeFixtureFile(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
-			if changeError := os.Chmod(monitor, 0o755); changeError != nil {
-				fixture.test.Fatal(changeError)
-			}
+			writeExecutableFixture(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
 			fixture.git(fixture.keptTree(), "config", "core.fsmonitor", monitor)
 		}},
 		{"a hook", func(fixture *keptTreeFixture, dotGit string, marker string, _ string, _ string) {
 			for _, hook := range []string{"post-checkout", "post-index-change", "reference-transaction"} {
 				path := filepath.Join(dotGit, "hooks", hook)
-				writeFixtureFile(fixture.test, path, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
-				if changeError := os.Chmod(path, 0o755); changeError != nil {
-					fixture.test.Fatal(changeError)
-				}
+				writeExecutableFixture(fixture.test, path, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
 			}
 		}},
 		{"a refs/replace entry", func(fixture *keptTreeFixture, dotGit string, _ string, first string, next string) {
@@ -705,10 +699,7 @@ func TestAKeptTreesNestedGitIsRemoved(test *testing.T) {
 		}},
 		{"a directory", func(fixture *keptTreeFixture, alpha string, marker string) {
 			monitor := filepath.Join(fixture.test.TempDir(), "monitor")
-			writeFixtureFile(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
-			if changeError := os.Chmod(monitor, 0o755); changeError != nil {
-				fixture.test.Fatal(changeError)
-			}
+			writeExecutableFixture(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
 			fixture.git(alpha, "init", "-q", alpha)
 			fixture.git(alpha, "config", "core.fsmonitor", monitor)
 			if changeError := os.Chmod(filepath.Join(alpha, ".git", "objects"), 0o555); changeError != nil {

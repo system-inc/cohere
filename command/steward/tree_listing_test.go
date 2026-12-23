@@ -64,7 +64,8 @@ func TestABinarysInputsDifferWhenAPackageItLinksDiffers(test *testing.T) {
 	}
 }
 
-// writeFixtureFile writes a file, making its directory.
+// writeFixtureFile writes a file, making its directory. A file something then runs is written with
+// writeExecutableFixture, since Linux can refuse to start one written here.
 func writeFixtureFile(test *testing.T, path string, contents string) {
 	test.Helper()
 	if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
