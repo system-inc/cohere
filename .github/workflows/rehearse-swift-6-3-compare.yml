@@ -1,0 +1,30 @@
+# What cohere from npm says on Swift 6.3 over small invented projects, to set beside the same script's words on 6.4
+# (#esapaab). On a branch alone and never merged. No secret, nothing published or uploaded, no cache written.
+name: rehearse-swift-6-3-compare
+
+on:
+    push:
+        branches: [rehearse/swift-6-3-compare-esapaab]
+
+permissions:
+    contents: read
+
+jobs:
+    compare:
+        strategy:
+            fail-fast: false
+            matrix:
+                scenarios:
+                    - warning modules header typed
+                    - unusedBare unusedMac ios unresolvable
+                    - xcode xcodeNamed
+        runs-on: macos-26-intel
+        timeout-minutes: 90
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - if: startsWith(matrix.scenarios, 'xcode')
+              run: brew install --quiet xcodegen
+            - run: bash .github/scripts/compare-swift.sh "$RUNNER_TEMP/compare" ${{ matrix.scenarios }}
