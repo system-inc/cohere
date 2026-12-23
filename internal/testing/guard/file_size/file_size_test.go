@@ -439,9 +439,10 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "documentation/generated/changelog.json",
-		ceilingKilobytes: 80,
+		ceilingKilobytes: 120,
 		reason: "CHANGELOG.md rendered for the documentation site, regenerated from it by documentation_data's " +
-			"generator and held current by TestTheRenderedFilesAreCurrent, so it grows with each release's notes.",
+			"generator and held current by TestTheRenderedFilesAreCurrent. It holds every line of every entry since " +
+			"the changelog was last cut, so it grows with each change's.",
 	},
 	{
 		path:             "schema/CohereOutput.schema.json",

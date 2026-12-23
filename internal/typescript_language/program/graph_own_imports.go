@@ -8,24 +8,11 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
-// OwnImports is how the types of a program's own files reach one another. A library's file and a bundled lib are left
-// out on both sides, as is an import that resolves to nothing. It holds paths alone, so it outlives the program.
-type OwnImports struct {
-	// Of is what each file imports, a type's import and a re-export among them, in the order it names them.
-	Of map[tspath.PathKey][]tspath.PathKey
-	// Everywhere is the files that can change another's types without being imported
-	// (program_facts.ReachesBeyondItsImports), as one that declares a global can.
-	Everywhere []tspath.PathKey
-}
-
 // OwnImports reads how the graph's own files reach one another.
 func (graph *Graph) OwnImports() *OwnImports {
-	isOwn := func(sourceFile *ast.SourceFile) bool {
-		return !graph.Program.IsSourceFileFromExternalLibrary(sourceFile) && !graph.Program.IsLibFile(sourceFile)
-	}
 	imports := &OwnImports{Of: map[tspath.PathKey][]tspath.PathKey{}}
 	for _, sourceFile := range graph.Program.GetSourceFiles() {
-		if !isOwn(sourceFile) {
+		if !graph.isOwn(sourceFile) {
 			continue
 		}
 		if program_facts.ReachesBeyondItsImports(sourceFile) {
@@ -36,12 +23,35 @@ func (graph *Graph) OwnImports() *OwnImports {
 			if resolution == nil || !resolution.IsResolved() {
 				continue
 			}
-			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil && isOwn(target) {
+			target := graph.Program.GetSourceFile(resolution.ResolvedFileName)
+			if target != nil && graph.isOwn(target) {
 				imports.Of[sourceFile.PathKey()] = append(imports.Of[sourceFile.PathKey()], target.PathKey())
 			}
 		}
 	}
 	return imports
+}
+
+// OutsideFiles is the program's own files that aren't among ProjectFiles: ones a project file imports that the tsconfig
+// doesn't name, or that another tsconfig holds. No check that replays the types section asks them, and no phase reports
+// their errors.
+func (graph *Graph) OutsideFiles() []*ast.SourceFile {
+	inProject := map[*ast.SourceFile]bool{}
+	for _, sourceFile := range graph.ProjectFiles() {
+		inProject[sourceFile] = true
+	}
+	var outside []*ast.SourceFile
+	for _, sourceFile := range graph.Program.GetSourceFiles() {
+		if !inProject[sourceFile] && graph.isOwn(sourceFile) {
+			outside = append(outside, sourceFile)
+		}
+	}
+	return outside
+}
+
+// isOwn is whether sourceFile is neither an installed library's nor a bundled lib.
+func (graph *Graph) isOwn(sourceFile *ast.SourceFile) bool {
+	return !graph.Program.IsSourceFileFromExternalLibrary(sourceFile) && !graph.Program.IsLibFile(sourceFile)
 }
 
 // DiagnosticsOf is the syntax and semantic diagnostics of files, each asked alone. AllDiagnosticParts stops at the

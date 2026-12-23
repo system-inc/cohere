@@ -66,6 +66,8 @@ type typeGuard struct {
 
 	// before is each file's errors in the program before the fixes, by signature, nil until it is asked for.
 	before map[tspath.PathKey]map[string]int
+	// askedBefore is the files outside the project whose errors in before were asked of the program before the fixes.
+	askedBefore map[tspath.PathKey]bool
 	// names is the name of each file a new error was found in.
 	names map[tspath.PathKey]string
 	// standing is graph with its finished check when the guard of the round before made it, nil otherwise. The check
@@ -95,6 +97,8 @@ type guardedProgram struct {
 	trial          *program.TypeDiagnosticsReuse
 	computedShapes int
 	building       time.Duration
+	// outside is the errors of files outside the project that the check itself didn't ask (askOutside).
+	outside []*ast.Diagnostic
 }
 
 // brokenFile is a file with errors the program before the fixes had not, by signature, one for each.
@@ -122,6 +126,7 @@ func newTypeGuard(
 		graph:         graph,
 		build:         build,
 		names:         map[tspath.PathKey]string{},
+		askedBefore:   map[tspath.PathKey]bool{},
 		attachCaches: func() {
 			if invocation.baseCaches() == nil {
 				attachTypesCache(invocation, graph, location)
@@ -251,6 +256,7 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 		if checkError != nil {
 			return round, checkError
 		}
+		trials.askOutside(checked)
 		broken, brokenError := guard.brokenBy(checked)
 		if brokenError != nil {
 			return round, brokenError
@@ -259,9 +265,7 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 			guard.checked = checked
 			return round, nil
 		}
-		if trials.imports == nil {
-			trials.imports = trials.importsThroughLinks(checked.graph.OwnImports())
-		}
+		trials.learnImports(checked.graph)
 		checked.graph.Retire()
 		letGoOf(guard.invocation, checked.graph, "refused")
 		changed := false
@@ -347,9 +351,10 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 // types, so every file is asked again.
 func (guard *typeGuard) errorsOf(checked *guardedProgram) []*ast.Diagnostic {
 	if checked.check.stoppedAtSyntax {
-		return checked.graph.DiagnosticsOf(guard.callerContext, checked.graph.ProjectFiles())
+		return slices.Concat(checked.graph.DiagnosticsOf(guard.callerContext, checked.graph.ProjectFiles()),
+			checked.outside)
 	}
-	return checked.check.checked
+	return slices.Concat(checked.check.checked, checked.outside)
 }
 
 // brokenBy is each file of checked with an error the program before the fixes had not, in name order, an error in no
@@ -366,7 +371,49 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 		}
 		guard.before = before
 	}
+	broken := guard.newErrors(errors, nil)
+	if asked, askError := guard.askBefore(checked, broken); !asked || askError != nil {
+		return broken, askError
+	}
 	return guard.newErrors(errors, nil), nil
+}
+
+// askBefore asks the program before the fixes about each file of broken outside the project, once a run, and says
+// whether it asked any. The check guard.before was counted from may have replayed the project's files and asked no
+// other, and an error that stood in one would then be taken for a fix's (#8s9nd5f). An installed file is among them,
+// since a whole check asks it where the tsconfig has skipLibCheck off.
+func (guard *typeGuard) askBefore(checked *guardedProgram, broken []brokenFile) (bool, error) {
+	toAsk := map[tspath.PathKey]bool{}
+	for _, file := range broken {
+		if !guard.askedBefore[file.pathKey] {
+			toAsk[file.pathKey] = true
+		}
+	}
+	for _, sourceFile := range checked.graph.ProjectFiles() {
+		delete(toAsk, sourceFile.PathKey())
+	}
+	if len(toAsk) == 0 {
+		return false, nil
+	}
+	built, _, buildError := guard.build(guard.textsBefore())
+	if buildError != nil {
+		return false, fmt.Errorf("building the type graph before the fixes: %w", buildError)
+	}
+	counts := countedByFile(built.DiagnosticsOf(guard.callerContext, filesAmong(built.Program.GetSourceFiles(), toAsk)))
+	built.Retire()
+	letGoOf(guard.invocation, built, "unfixed")
+	for pathKey := range toAsk {
+		guard.askedBefore[pathKey] = true
+		guard.before[pathKey] = counts[pathKey]
+	}
+	return true, nil
+}
+
+// filesAmong is each of files whose path is among wanted.
+func filesAmong(files []*ast.SourceFile, wanted map[tspath.PathKey]bool) []*ast.SourceFile {
+	return slices.DeleteFunc(slices.Clone(files), func(sourceFile *ast.SourceFile) bool {
+		return !wanted[sourceFile.PathKey()]
+	})
 }
 
 // newErrors is each file with one of errors the program before the fixes had not, in name order, an error in no file

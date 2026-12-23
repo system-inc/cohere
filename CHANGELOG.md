@@ -72,6 +72,12 @@ blame, by building the program again with some left out, and holds only that one
 few that only bring the error together (#2srp9gn). Every other fix lands, and each finding held back says `not fixed`
 and the error. `--no-fix` asks the same, so it names no change that `--fix` won't make.
 
+A run with a cache no longer writes a fix that breaks a file your project imports and its tsconfig doesn't name
+(#8s9nd5f). Since 0.2.1634 cohere type-checks its fixes before it writes them, and once an earlier run had saved the
+project's types that check left such files out. So a fix could leave a type error in one, and cohere said nothing and
+could exit 0. A run with `--no-cache` did it only where some file didn't parse. The same fault could hold a sound fix
+back, for an error that was there before it. The check now asks each of those files that can see a fixed one.
+
 One `cohere --fix` now finishes the job (#etfvdq9). On a project of 2,660 files, 942 still had something to fix after one
 run, so fixing everything and pushing met a red check. Now none do. A fix can uncover another, and a rule that reads
 types could be asked only once a run, so what it would have said next waited for the next `--fix`. cohere now goes over
