@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import CohereSwift
@@ -51,24 +52,29 @@ struct SourcekitdTests {
     }
 
     /*
-     Tasks that block every thread Swift shares among tasks, as many as the machine has cores, until they are let go:
-     tests that wait on the session or on a child process do the same between them.
+     Tasks that block every thread Swift shares among tasks, as many as the machine has cores, until they are let go,
+     and one more that only says it ran. While that one has not, no shared thread is free: these tasks hold each one, or
+     another test does and these are ahead of it in line. So the pool is known to be full whoever filled it.
      */
     final class BlockedThreads: Sendable {
-        let count = ProcessInfo.processInfo.activeProcessorCount
+        private let count = ProcessInfo.processInfo.activeProcessorCount
         private let arrived = DispatchSemaphore(value: 0)
         private let gate = DispatchSemaphore(value: 0)
+        private let oneMoreRan = Mutex(false)
 
-        /*
-         How many of the tasks hold a thread, after at most two seconds. The rest wait behind threads other tests hold,
-         so no thread is free either way.
-         */
-        func block() -> Int {
+        /* False once a task that came after the blocking ones found a thread. */
+        var allBlocked: Bool { oneMoreRan.withLock { !$0 } }
+
+        /* Starts the tasks, and waits at most two seconds for each to take a thread: the ones that don't are in line. */
+        func block() {
             for _ in 0..<count {
                 Task.detached(priority: .medium) { [self] in holdThread() }
             }
+            Task.detached(priority: .medium) { [self] in oneMoreRan.withLock { $0 = true } }
             let deadline = DispatchTime.now() + .seconds(2)
-            return (0..<count).prefix { _ in arrived.wait(timeout: deadline) == .success }.count
+            for _ in 0..<count where arrived.wait(timeout: deadline) == .timedOut {
+                return
+            }
         }
 
         private func holdThread() {
@@ -100,21 +106,19 @@ struct SourcekitdTests {
 
     private static func expectAnAnswer(from session: Sourcekitd, of file: String, arguments: [String]) throws {
         let threads = BlockedThreads()
-        let held = threads.block()
+        threads.block()
         let ended = DispatchSemaphore(value: 0)
         let answer = BackgroundWork(label: "cohere-swift.tests.blocked-threads") {
             defer { ended.signal() }
             return try session.diagnostics(file: file, arguments: arguments)
         }
         let answeredInTime = ended.wait(timeout: .now() + .seconds(30)) == .success
+        let allBlocked = threads.allBlocked
         /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
         threads.release()
-        #expect(held > 0, "no task held a thread, so this showed nothing")
+        #expect(allBlocked, "a shared thread was free before the answer came, so this showed nothing")
         /* Required, since reading the answer waits for it with no limit. */
-        try #require(
-            answeredInTime,
-            "sourcekitd gave no answer in 30s, with \(held) of \(threads.count) shared threads blocked here",
-        )
+        try #require(answeredInTime, "sourcekitd gave no answer in 30s with every shared thread blocked")
         #expect(try answer.value().isEmpty)
     }
 
