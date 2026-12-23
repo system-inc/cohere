@@ -79,6 +79,7 @@ var messagePreferRegexpExecOverStringMatch = rule.Message{
 var PreferRegexpExec = rule.Rule[rule.NoOptions]{
 	Name:             "@typescript-eslint/prefer-regexp-exec",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return rule.Listeners{}
