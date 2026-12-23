@@ -298,17 +298,53 @@ func TestARunIsGosToCollectBetweenHalfItsCeilingAndTheStop(test *testing.T) {
 	for live, want := range map[uint64]bool{
 		0: false, 1e9: false, 4e9: false, 4e9 + 1: true, 8e9: true, 12.8e9: true, 12.8e9 + 1: false, 15e9: false,
 	} {
-		if got := alone.outgrown(live); got != want {
+		if got := alone.outgrown(live, stopWithin(alone.startingRoom())); got != want {
 			test.Errorf("a run keeping %d bytes under a ceiling of 8 GB is Go's: %v, want %v", live, got, want)
 		}
 	}
-	if got := alone.stop(); got != 12.8e9 {
+	if got := stopWithin(alone.startingRoom()); got != 12.8e9 {
 		test.Errorf("a run alone stops at %d, want four fifths of the 16 GB available", got)
 	}
 	shared := memoryPolicy{available: 16e9, share: 4, ceiling: 2e9}
-	if got := shared.stop(); got != 3.2e9 {
+	if got := stopWithin(shared.startingRoom()); got != 3.2e9 {
 		test.Errorf("one of four projects stops at %d, want a quarter of four fifths of 16 GB", got)
 	}
+	for stop, want := range map[uint64]bool{8e9 - 1: false, 8e9: false, 8e9 + 1: true} {
+		if got := alone.outgrown(7e9, stop); got != want {
+			test.Errorf("a run with a ceiling of 8 GB and a stop of %d is Go's: %v, want %v", stop, got, want)
+		}
+	}
+}
+
+// TestARunsRoomIsWhatIsFreeAndWhatItHolds: what is available as a run asks leaves out what the run itself holds, so
+// the two together are its room, and never more than its share of what was available as it started. Memory that can't
+// be read is no room at all, which leaves the run under its ceiling.
+func TestARunsRoomIsWhatIsFreeAndWhatItHolds(test *testing.T) {
+	test.Parallel()
+	policy := memoryPolicy{available: 16e9, share: 2, ceiling: 4e9}
+	for _, row := range []struct {
+		name            string
+		available, held uint64
+		failure         error
+		want            uint64
+	}{
+		{"a neighbor holds most of it", 1e9, 5e9, nil, 6e9},
+		{"nobody else holds any", 11e9, 5e9, nil, 8e9},
+		{"it can't be read", 11e9, 5e9, errors.New("no such file"), 0},
+	} {
+		if got := policy.room(row.available, row.held, row.failure); got != row.want {
+			test.Errorf("%s: a room of %d, want %d", row.name, got, row.want)
+		}
+	}
+	held := heldBytes()
+	kept := make([]byte, 64<<20)
+	for index := range kept {
+		kept[index] = 1
+	}
+	if grown := heldBytes(); held == 0 || grown < held+32<<20 {
+		test.Errorf("a process that took 64 MiB more holds %d bytes, and %d before", grown, held)
+	}
+	runtime.KeepAlive(kept)
 }
 
 // memoryPolicyChildVariable has this test binary be the process TestRealCollectionsMoveARunBetweenTheTwo starts.
@@ -329,8 +365,10 @@ func TestRealCollectionsMoveARunBetweenTheTwo(test *testing.T) {
 		}
 		return
 	}
-	policy := memoryPolicy{available: 1 << 30, share: 1, ceiling: 512 << 20}
+	policy := memoryPolicy{available: 1 << 30, share: 1, ceiling: 512 << 20,
+		readAvailable: func() (uint64, error) { return 1 << 30, nil }}
 	policy.apply()
+	stop := stopWithin(policy.startingRoom())
 	for _, each := range []struct {
 		name    string
 		keeps   uint64
@@ -338,9 +376,9 @@ func TestRealCollectionsMoveARunBetweenTheTwo(test *testing.T) {
 		percent int
 	}{
 		{"under half its ceiling", 1 << 20, policy.ceiling, -1},
-		{"over half its ceiling", policy.ceiling/2 + 1<<20, policy.stop(), liftedCollectorPercent},
-		{"over the stop", policy.stop() + 1<<20, policy.ceiling, -1},
-		{"under the stop again", policy.ceiling/2 + 1<<20, policy.stop(), liftedCollectorPercent},
+		{"over half its ceiling", policy.ceiling/2 + 1<<20, stop, liftedCollectorPercent},
+		{"over the stop", stop + 1<<20, policy.ceiling, -1},
+		{"under the stop again", policy.ceiling/2 + 1<<20, stop, liftedCollectorPercent},
 	} {
 		kept := make([]byte, each.keeps)
 		var limit int64
@@ -358,7 +396,7 @@ func TestRealCollectionsMoveARunBetweenTheTwo(test *testing.T) {
 			test.Fatalf("a run keeping %s (%d bytes) is under a limit of %d at %d%%, want %d at %d%%", each.name,
 				liveHeapBytes(), limit, percent, each.limit, each.percent)
 		}
-		if lifted := each.percent != -1; memoryCeilingLifted.Load() != lifted {
+		if lifted := each.percent != -1; (memoryLiftedRoom.Load() != 0) != lifted {
 			test.Errorf("a run keeping %s says its ceiling is lifted: %v", each.name, !lifted)
 		}
 		runtime.KeepAlive(kept)
@@ -375,6 +413,42 @@ func collectorPercent() int {
 	return -1
 }
 
+// TestARunWhoseNeighborGrewGoesBackUnderItsCeiling: each collection asks the room again, so a lifted run's stop comes
+// down as another run takes the memory it was counting on, and its ceiling comes back once that room is no better. A
+// run that keeps less than half its ceiling never asks.
+//
+// Not parallel: it sets the process's collector and memory limit and the flag the report reads. Its cleanup puts back
+// all three.
+func TestARunWhoseNeighborGrewGoesBackUnderItsCeiling(test *testing.T) {
+	percent, limit := debug.SetGCPercent(-1), debug.SetMemoryLimit(-1)
+	test.Cleanup(func() {
+		debug.SetMemoryLimit(limit)
+		debug.SetGCPercent(percent)
+		memoryLiftedRoom.Store(0)
+	})
+	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
+	for _, each := range []struct {
+		name             string
+		live, room, want uint64
+		percent          int
+	}{
+		{"all of it is free", 20e9, 64e9, stopWithin(64e9), liftedCollectorPercent},
+		{"a neighbor took some", 20e9, 50e9, stopWithin(50e9), liftedCollectorPercent},
+		{"a neighbor took the rest", 20e9, 40e9, policy.ceiling, -1},
+		{"the neighbor ended", 20e9, 64e9, stopWithin(64e9), liftedCollectorPercent},
+	} {
+		policy.choose(each.live, func() uint64 { return each.room })
+		if got := debug.SetMemoryLimit(-1); got != int64(each.want) || collectorPercent() != each.percent {
+			test.Errorf("%s: a limit of %d at %d%%, want %d at %d%%", each.name, got, collectorPercent(), each.want,
+				each.percent)
+		}
+	}
+	policy.choose(1e9, func() uint64 {
+		test.Error("a run that keeps little asked how much room it has")
+		return 0
+	})
+}
+
 // TestTheReportSaysACeilingWasLifted holds the report's line to what the process ended under, alone, shared and in a
 // batch, whose own percent stands.
 func TestTheReportSaysACeilingWasLifted(test *testing.T) {
@@ -384,12 +458,15 @@ func TestTheReportSaysACeilingWasLifted(test *testing.T) {
 		policy memoryPolicy
 		want   string
 	}{
-		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: true},
+		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: 36e9},
 			"memory: collector at 100%, ceiling 29 GB (four fifths of 36 GB available)" + why + "18 GB"},
-		{memoryPolicy{available: 64e9, share: 2, ceiling: 16e9, lifted: true},
+		{memoryPolicy{available: 64e9, share: 2, ceiling: 16e9, lifted: 32e9},
 			"memory: collector at 100%, ceiling 26 GB (four fifths of 64 GB available, shared by 2 projects at once)" +
 				why + "16 GB"},
-		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: true, collecting: true},
+		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: 25e9},
+			"memory: collector at 100%, ceiling 20 GB (four fifths of the 25 GB it could hold by then)" + why +
+				"18 GB"},
+		{memoryPolicy{available: 36e9, share: 1, ceiling: 18e9, lifted: 36e9, collecting: true},
 			"memory: collector at 200%, ceiling 29 GB (four fifths of 36 GB available)" + why + "18 GB"},
 	} {
 		if got := each.policy.line(); got != each.want {
@@ -409,13 +486,15 @@ func TestALiftedBatchKeepsItsOwnCollectorPercent(test *testing.T) {
 		debug.SetMemoryLimit(limit)
 		debug.SetGCPercent(percent)
 		memoryCollecting.Store(false)
-		memoryCeilingLifted.Store(false)
+		memoryLiftedRoom.Store(0)
 	})
 	memoryCollecting.Store(true)
 	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
 
-	for _, each := range []struct{ live, limit uint64 }{{20e9, policy.stop()}, {60e9, policy.ceiling}} {
-		policy.choose(each.live)
+	for _, each := range []struct{ live, room, limit uint64 }{
+		{20e9, 64e9, stopWithin(64e9)}, {60e9, 64e9, policy.ceiling},
+	} {
+		policy.choose(each.live, func() uint64 { return each.room })
 		if got := debug.SetMemoryLimit(-1); got != int64(each.limit) {
 			test.Errorf("a batch keeping %d bytes has a limit of %d, want %d", each.live, got, each.limit)
 		}

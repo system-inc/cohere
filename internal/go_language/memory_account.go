@@ -30,8 +30,10 @@ var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 // ceiling at half the memory available when the run started. That ceiling is the limit from the first allocation, and
 // cohere-go never sets it again: collection is limit-driven, nothing collected until the heap nears it, and the extra
 // builds run side by side as far as the width's budget holds them under it (buildsWidth). Half of what is available,
-// rather than a share of the machine, is what keeps runs side by side safe: each takes at most half of what was free
-// when it started, so the next one sizes itself to what is left.
+// rather than a share of the machine, is what lets runs start one after another: each takes at most half of what was
+// free when it started, so the next one sizes itself to what is left. It is no promise between runs started together,
+// which each count the same memory, nor of one the driver's policy lifts past its half, which first asks what is free
+// by then.
 //
 // Measured against a fixed 8 GiB cap that only ever lowered the ceiling, under which the builds ran one at a time
 // unless the cap was the limit, and the host's own load collected at 8 GiB on a machine with room past it (#jrr6a5x,

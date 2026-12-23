@@ -61,9 +61,9 @@ func ApplyMemoryPolicy() {
 // memoryCollecting is whether a `--stdin-files` batch turned the collector on (collectForManyRecords).
 var memoryCollecting atomic.Bool
 
-// memoryCeilingLifted is whether this process outgrew its ceiling and was handed to Go's own collector
-// (memoryPolicy.choose), as its last collection left it.
-var memoryCeilingLifted atomic.Bool
+// memoryLiftedRoom is the room this process was handed to Go's own collector with when it outgrew its ceiling
+// (memoryPolicy.choose), as its last collection left it, and 0 while it is under its ceiling.
+var memoryLiftedRoom atomic.Uint64
 
 // collectForManyRecords turns the collector on, at batchCollectorPercent, for a process that answers many records, and
 // only where cohere's own memory policy turned it off (ApplyMemoryPolicy): collection off buys nothing only while a
@@ -87,7 +87,7 @@ func memoryLine() string {
 	}
 	policy := activeMemoryPolicy
 	policy.collecting = memoryCollecting.Load()
-	policy.lifted = memoryCeilingLifted.Load()
+	policy.lifted = memoryLiftedRoom.Load()
 	return policy.line()
 }
 
@@ -136,9 +136,10 @@ func decideMemoryPolicy(lookupEnvironment func(string) (string, bool), available
 	}
 	share := memoryShare(lookupEnvironment)
 	return memoryPolicy{
-		available: bytes,
-		share:     share,
-		ceiling:   uint64(float64(bytes) * memoryCeilingFraction / float64(share)),
+		available:     bytes,
+		share:         share,
+		ceiling:       uint64(float64(bytes) * memoryCeilingFraction / float64(share)),
+		readAvailable: available,
 	}
 }
 
