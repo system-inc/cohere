@@ -245,6 +245,11 @@ public struct TypesOracle {
             let category = diagnostic.categories?.first?.split(separator: ".").last
             return category?.replacingOccurrences(of: "_", with: "-") ?? ""
         }
-        return last.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        return pascalCase(String(last))
+    }
+
+    /* A group's name in Pascal case, whichever way it is spelled: `no-usage` and `NoUsage` are both `NoUsage`. */
+    static func pascalCase(_ group: String) -> String {
+        group.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 }
