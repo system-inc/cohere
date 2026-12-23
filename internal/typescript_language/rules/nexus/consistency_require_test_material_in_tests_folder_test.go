@@ -1303,3 +1303,33 @@ func TestConsistencyRequireTestMaterialInTestsFolderTakesTheProjectsKind(test *t
 		test.Error("an option element declaring the kind was decoded; the kind is the project's to say")
 	}
 }
+
+// A run that asks under two project kinds in turn, as an application whose nested repository is a library does, keeps
+// both verdicts, so neither is built again for the other's next file (#6ytze9x). One verdict kept at a time was built
+// again at every change of kind, over every file of the program.
+func TestTestMaterialKeepsAVerdictForEachProjectKind(test *testing.T) {
+	test.Parallel()
+	// Its own verdicts, since the process's hold one program at a time and another test's may replace it.
+	var verdicts testMaterialVerdicts
+	probe := ConsistencyRequireTestMaterialInTestsFolder
+	ran := false
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
+		application, _ := options.Read()
+		library := TestMaterialOptions{ProjectRoot: application.ProjectRoot, ProjectKind: project_kind.Library}
+		ran = true
+		first := testMaterialFoldersIn(&verdicts, ruleContext.Program, application)
+		other := testMaterialFoldersIn(&verdicts, ruleContext.Program, library)
+		if other == first {
+			test.Error("a library was given the application's verdict")
+		}
+		if testMaterialFoldersIn(&verdicts, ruleContext.Program, application) != first {
+			test.Error("the application's verdict was built again after a library's")
+		}
+		return nil
+	}
+	files := map[string]string{"source/Run.ts": "export const doubled = 2;\n"}
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, "source/Run.ts", testMaterialOptionsAtFixture)
+	if !ran {
+		test.Fatal("the probe never ran, so no verdict was asked for")
+	}
+}

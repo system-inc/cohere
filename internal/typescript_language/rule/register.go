@@ -1,7 +1,6 @@
 package rule
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -37,24 +36,6 @@ func runPackage[Options any](run func(ruleContext Context, options Given[Options
 		return name
 	}
 	return name[:slash+1+dot]
-}
-
-// Bind is the rule with its options decided: Run and ProgramFingerprint closed over options, so the walk hands
-// a file to Bound.Run and never sees the options' type. The framework binds through an Entry; a test harness
-// holding the Rule itself binds it here.
-func Bind[Options any](subject Rule[Options], options Given[Options]) Bound {
-	bound := Bound{
-		Traits: traitsOf(subject),
-		Run: func(ruleContext Context) Listeners {
-			return subject.Run(ruleContext, options)
-		},
-	}
-	if subject.ProgramFingerprint != nil {
-		bound.ProgramFingerprint = func(program Program) [sha256.Size]byte {
-			return subject.ProgramFingerprint(program, options)
-		}
-	}
-	return bound
 }
 
 // traitsOf copies what a rule declares about itself into the Traits the framework reads.
@@ -96,18 +77,6 @@ type Entry struct {
 	// decoder can fill a default from base), and the JSON array of every element for OptionArityList. base is
 	// read only under OptionArityAt. Nil under OptionArityNone.
 	Bind func(raw []byte, base OptionsBase) (Bound, error)
-}
-
-// Bound is a rule with its options decided, ready to run on files.
-type Bound struct {
-	Traits
-
-	// Run is the rule's Run with its options already handed in.
-	Run func(ruleContext Context) Listeners
-
-	// ProgramFingerprint is the rule's ProgramFingerprint with its options already handed in, and nil when the
-	// rule declares none (Traits.HasProgramFingerprint is false).
-	ProgramFingerprint func(program Program) [sha256.Size]byte
 }
 
 // OptionsBase is what a decoder registered with DecodeAt knows beyond its own option element: where

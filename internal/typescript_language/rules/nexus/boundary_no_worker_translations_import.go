@@ -233,9 +233,10 @@ func boundaryNoWorkerTranslationsImportFingerprint(
 	hash := sha256.New()
 	settings, configured := options.Read()
 	if configured && len(settings.Workers) > 0 {
+		closure := workerdClosureOf(program, settings.Workers)
 		workerdClosureCache.Lock()
-		closure := workerdClosureFor(program, settings.Workers)
 		renderersByEntry := workerRenderersFor(program, settings.Workers)
+		workerdClosureCache.Unlock()
 		var members []string
 		for _, member := range closure.members {
 			loads := workerTranslationsLoads(program, member.file)
@@ -262,7 +263,6 @@ func boundaryNoWorkerTranslationsImportFingerprint(
 				strings.Join(targets, "\x01"),
 				strings.Join(workers, "\x01")))
 		}
-		workerdClosureCache.Unlock()
 		slices.Sort(members)
 		for _, member := range members {
 			hash.Write([]byte("member\x00" + member + "\x00"))

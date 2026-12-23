@@ -1,6 +1,9 @@
 package rule
 
-import "sync/atomic"
+import (
+	"reflect"
+	"sync/atomic"
+)
 
 // OptionsReads counts every Given.Read call, so the registry's decoder agreement test can tell a rule whose
 // options read was reached from one that ran without reaching it (#zwd43jn). One atomic add per options read,
@@ -51,4 +54,10 @@ func (options Given[Options]) Read() (Options, bool) {
 // package or the test harness, so a rule cannot read through it and dodge the count.
 func (options Given[Options]) ForDisplay() (Options, bool) {
 	return options.value, options.configured
+}
+
+// equals is whether other is options of the same type, configured alike and deeply equal. A function is equal to
+// nothing, itself included, so options that hold one never are.
+func (options Given[Options]) equals(other boundOptions) bool {
+	return reflect.DeepEqual(options, other)
 }
