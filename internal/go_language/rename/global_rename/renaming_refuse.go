@@ -24,7 +24,6 @@ func (renaming *renaming) refuseUpfront() {
 	renaming.outside = outside
 	literals := renaming.scanStringLiterals()
 	bodyless := renaming.bodylessParameters()
-	examples := renaming.scanExampleNames()
 	unkeyed := renaming.scanUnkeyedReferences()
 	renaming.encoded = renaming.analyzeEncoding()
 	renaming.sourceReadingTests = renaming.scanSourceReadingTests()
@@ -54,7 +53,7 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "kind", "not a renamable declaration")
 			continue
 		}
-		if reason := renaming.sharedFileRefusal(key); reason != "" {
+		if reason := renaming.sharedFileRefusal(siteFiles(renaming.sites[key])); reason != "" {
 			renaming.reject(key, "file", reason)
 			continue
 		}
@@ -111,6 +110,11 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "named in a file only another platform builds", reason)
 			continue
 		}
+		// What the two above would edit with it, in files the host does not build.
+		if reason := renaming.sharedFileRefusal(editedFiles(renaming.twinEdits[key])); reason != "" {
+			renaming.reject(key, "file", reason)
+			continue
+		}
 		if example := unkeyed[candidate.OldName]; example != "" {
 			renaming.reject(
 				key,
@@ -147,10 +151,8 @@ func (renaming *renaming) refuseUpfront() {
 				continue
 			}
 		}
-		if reason := examples[Key{
-			PackagePath: strings.TrimSuffix(key.PackagePath, "_test"),
-			Name:        "example " + candidate.OldName,
-		}]; reason != "" {
+		own := filepath.Dir(candidate.Position.Filename) + "\x00" + candidate.OldName
+		if reason := outside.examples[own]; reason != "" {
 			renaming.reject(key, "directive", reason)
 			continue
 		}
@@ -732,36 +734,6 @@ func leadingIdentifier(text string) string {
 
 func (renaming *renaming) relativePosition(where string) string {
 	return strings.TrimPrefix(where, renaming.workspace.Root+"/")
-}
-
-// scanExampleNames says which Example function's name refers to each declaration, which go vet checks, by the package's
-// path and the name.
-func (renaming *renaming) scanExampleNames() map[Key]string {
-	named := map[Key]string{}
-	for _, rootsPackage := range renaming.roots {
-		for _, file := range rootsPackage.Syntax {
-			if !strings.HasSuffix(rootsPackage.Fset.PositionFor(file.Pos(), false).Filename, "_test.go") {
-				continue
-			}
-			for _, declaration := range file.Decls {
-				function, isFunction := declaration.(*ast.FuncDecl)
-				if !isFunction || function.Recv != nil || !isExampleName(function.Name.Name) {
-					continue
-				}
-				for _, part := range strings.Split(strings.TrimPrefix(function.Name.Name, "Example"), "_") {
-					if part == "" {
-						continue
-					}
-					named[Key{
-						PackagePath: strings.TrimSuffix(rootsPackage.PkgPath, "_test"),
-						Name:        "example " + part,
-					}] = "named by the example function " + function.Name.Name +
-						", which go vet checks against the package"
-				}
-			}
-		}
-	}
-	return named
 }
 
 // isExampleName is go test's reading of an example's name: Example, or Example followed by anything but a

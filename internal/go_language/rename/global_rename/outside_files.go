@@ -5,6 +5,9 @@ import (
 	"go/ast"
 	"go/token"
 	"io/fs"
+	"maps"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -17,8 +20,9 @@ type outsideFiles struct {
 	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
 	// name, not ours, and is not counted.
 	names map[string][]string
-	// files describes each file whose identifiers were read, by its relative name.
-	files map[string]*outsideFile
+	// files describes each file whose identifiers were read, by its relative name, and ordered is those names in order.
+	files   map[string]*outsideFile
+	ordered []string
 	// fileSet positions the files read.
 	fileSet *token.FileSet
 	// seenFrom maps a workspace package path to a file outside the load that imports it, directly or through
@@ -35,10 +39,99 @@ type outsideFiles struct {
 	directed map[string]string
 	// symbols holds each symbol a directive or assembly names, in the files the load holds too, by every word of it.
 	symbols map[string][]symbolUse
+	// examples says which Example function's name refers to each declaration, which go vet checks, in the files the
+	// load holds too, by the declaration's folder and its name.
+	examples map[string]string
 	// links holds, by the real path of a Go file or a folder, each link under the root that leads to it.
 	links map[string][]string
+	// resolved holds the real path of each file asked about.
+	resolved map[string]string
 	// unread is the first folder or file under the root that could not be read, with why, or "".
 	unread string
+}
+
+func newOutsideFiles() *outsideFiles {
+	return &outsideFiles{
+		names:    map[string][]string{},
+		files:    map[string]*outsideFile{},
+		fileSet:  token.NewFileSet(),
+		seenFrom: map[string]string{},
+		direct:   map[string]string{},
+		assembly: map[string][]*assemblyFile{},
+		directed: map[string]string{},
+		symbols:  map[string][]symbolUse{},
+		examples: map[string]string{},
+		links:    map[string][]string{},
+		resolved: map[string]string{},
+	}
+}
+
+// index orders the files, records what names each spells, and finds each that declares a struct whose methods are its
+// own and one's it embeds, whichever file of the package declares them.
+func (outside *outsideFiles) index() {
+	outside.ordered = slices.Sorted(maps.Keys(outside.files))
+	receivers := map[string]bool{}
+	for _, relative := range outside.ordered {
+		file := outside.files[relative]
+		for name := range file.spellings {
+			outside.names[name] = append(outside.names[name], relative)
+		}
+		for name := range file.receivers {
+			receivers[seerKey(file.directory, file.packageName)+"\x00"+name] = true
+		}
+	}
+	for _, file := range outside.files {
+		for name, isEmbedding := range file.embedding {
+			file.isJoining = file.isJoining ||
+				isEmbedding && receivers[seerKey(file.directory, file.packageName)+"\x00"+name]
+		}
+	}
+}
+
+// addAssembly reads the assembly file at filename.
+func (outside *outsideFiles) addAssembly(filename string, relative string) {
+	assembly, readError := readAssembly(filename, relative)
+	if readError != nil {
+		outside.noteUnread(relative, readError)
+		return
+	}
+	directory := filepath.Dir(filename)
+	outside.assembly[directory] = append(outside.assembly[directory], assembly)
+	for _, symbol := range assembly.symbols {
+		outside.addSymbol(symbol, "named in "+relative+", and nothing type-checks assembly")
+	}
+}
+
+// addExamples records what the Example functions of a test file refer to.
+func (outside *outsideFiles) addExamples(file *ast.File, filename string) {
+	if !strings.HasSuffix(filename, "_test.go") {
+		return
+	}
+	for _, declaration := range file.Decls {
+		function, isFunction := declaration.(*ast.FuncDecl)
+		if !isFunction || function.Recv != nil || !isExampleName(function.Name.Name) {
+			continue
+		}
+		for _, part := range strings.Split(strings.TrimPrefix(function.Name.Name, "Example"), "_") {
+			if part != "" {
+				outside.examples[filepath.Dir(filename)+"\x00"+part] = "named by the example function " +
+					function.Name.Name + ", which go vet checks against the package"
+			}
+		}
+	}
+}
+
+// realPath is filename with every link in it followed.
+func (outside *outsideFiles) realPath(filename string) (string, error) {
+	if known := outside.resolved[filename]; known != "" {
+		return known, nil
+	}
+	target, resolveError := filepath.EvalSymlinks(filename)
+	if resolveError != nil {
+		return "", resolveError
+	}
+	outside.resolved[filename] = target
+	return target, nil
 }
 
 // noteUnread keeps the first thing the walk could not read: what it holds could name anything. A link to nothing holds
