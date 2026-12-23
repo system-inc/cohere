@@ -82,12 +82,12 @@ type NoGlobalAssignOptions struct {
 //	require = 0;     clean with no env, reported under `env: {node: true}`
 //	a = 1            clean under `globals: {a: true}`, reported under `globals: {a: false}`
 //
-// There is no information in the file that separates them, so without a library that declares the name
-// this port reports on none of them: a
-// name it cannot prove is a read-only global is left alone. That direction costs coverage rather
-// than false positives, which is the right way to be short. `TestNoGlobalAssignBoundary` pins it so
-// the gap stays a decision rather than becoming a drift, and the standard library covers everything
-// upstream's always-on `GLOBALS_BUILTIN` table covers.
+// There is no information in the file that separates them, so without a library that declares the
+// name this port reports on none of them: a name it cannot prove is a read-only global is left
+// alone. That direction costs coverage rather than false positives, which is the right way to be
+// short. `TestNoGlobalAssignBoundary` pins it so the gap stays a decision rather than becoming a
+// drift, and the standard library covers everything upstream's always-on `GLOBALS_BUILTIN` table
+// covers.
 //
 // # Why the checker is not sufficient on its own
 //
