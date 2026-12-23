@@ -43,6 +43,25 @@ var declaredReads = map[string]struct {
 		build:    "type Inner struct{ Closed bool }\n",
 		kind:     build_reads.UseDeclared,
 	},
+	"an unexported type another embedded type embeds too": {
+		declared: "type Outer struct {\n\tFirst\n\tInner\n}\n\ntype First struct{ base }\n\n" +
+			"type base struct{ Held int }\n",
+		host:  "type Inner struct{ count int }\n",
+		build: "type Inner struct{ base }\n",
+		kind:  build_reads.UseDeclared,
+	},
+	"a method that hides a field another embedded type has": {
+		declared: "type Outer struct {\n\tFirst\n\tInner\n}\n\ntype First struct{ Held int }\n\ntype Inner struct{}\n",
+		host:     "func (Inner) held() {}\n",
+		build:    "func (Inner) Held() {}\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an interface's method that hides a field another embedded type has": {
+		declared: "type Outer struct {\n\tFirst\n\tInner\n}\n\ntype First struct{ Held int }\n",
+		host:     "type Inner interface{}\n",
+		build:    "type Inner interface{ Held() }\n",
+		kind:     build_reads.UseDeclared,
+	},
 	"the kind of an embedded type": {
 		declared: "type Outer struct{ Inner }\n",
 		host:     "type Inner struct{}\n",
@@ -137,16 +156,23 @@ func TestAUseOfATypeReadsPastTheNamesItsLineWrites(test *testing.T) {
 }
 
 // What an importer can't select of an embedded type is no part of what a type declares: os.File embeds a struct of
-// unexported fields laid out by target, and every package that holds a *os.File would be checked again in each build.
-func TestAnEmbeddedTypesUnexportedFieldsAreNoPartOfWhatATypeDeclares(test *testing.T) {
+// unexported fields and methods laid out by target, and every package that holds a *os.File would be checked again in
+// each build.
+func TestAnEmbeddedTypesUnexportedMembersAreNoPartOfWhatATypeDeclares(test *testing.T) {
 	test.Parallel()
 
-	digest := func(field string) cache.Key {
+	digest := func(member string) cache.Key {
 		checked := checkedInMemory(test, declaredPath,
-			"package declared\n\ntype File struct{ *file }\n\ntype file struct{ "+field+" }\n", nil)
+			"package declared\n\ntype File struct{ *file }\n\n"+member+"\n", nil)
 		return measuredReadsBuild().useDigest(checked.Scope().Lookup("File"), build_reads.UseDeclared)
 	}
-	if digest("descriptor int32") != digest("handle uintptr") {
-		test.Error("File reads apart by a field no importer can select")
+	want := digest("type file struct{ descriptor int32 }")
+	for name, member := range map[string]string{
+		"field":  "type file struct{ handle uintptr }",
+		"method": "type file struct{ descriptor int32 }\n\nfunc (*file) close() {}",
+	} {
+		if digest(member) != want {
+			test.Errorf("File reads apart by a %s no importer can select", name)
+		}
 	}
 }

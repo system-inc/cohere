@@ -163,14 +163,16 @@ whole example.com/rendered.Named d879fb6190b480a2c8a5b042fa085d8c48d6e818bd43e84
 	methods of Outer in order hidden Shown
 use Name example.com/rendered.Named 10dfad4181160dfff668915ff17a07f35bf8037dd49a63d033390744cf6bf61c
 	type name of example.com/rendered Named alias of example.com/rendered.Outer kind struct
-use Declared example.com/rendered.Named cb57c77cdf9c5e9832ff8eefbcb1994ed08d7f818ef613d9803d521fd5901279
+use Declared example.com/rendered.Named eb1642edf2353b59dbc2027eb383610a5ae93ce8502a6127961dc63029a56d47
 	type name of example.com/rendered Named alias of example.com/rendered.Outer kind struct
 	underlying struct{example.com/rendered.Base; label string; Inner *example.com/rendered.Outer} where field label of example.com/rendered
 	type name of example.com/rendered Outer kind struct
 	embedded field of example.com/rendered Base example.com/rendered.Base
 	field of example.com/rendered Inner *example.com/rendered.Outer
+	methods Shown
 	type name of example.com/rendered Base kind struct
 	field of example.com/rendered Count int
+	methods 
 	method of example.com/rendered.Named hidden at [0] indirect false func of example.com/rendered hidden receiver example.com/rendered.Outer func()
 	method of *example.com/rendered.Named Shown at [1] indirect true func of example.com/rendered Shown receiver *example.com/rendered.Outer func() string
 	method of *example.com/rendered.Named hidden at [0] indirect true func of example.com/rendered hidden receiver example.com/rendered.Outer func()
@@ -201,11 +203,12 @@ whole example.com/rendered.Outer 13a2c5ffb407cbec55f6840cd0d818e1967a95dd6dbc59f
 	methods of Outer in order hidden Shown
 use Name example.com/rendered.Outer bd7418fc172dc7f64d06f239d525964995b0f0319a1656f73e201f902f0552ff
 	type name of example.com/rendered Outer kind struct
-use Declared example.com/rendered.Outer f34c7921f333d0a15834929b0f27939fa346e98c02075df8b475f87965fa2509
+use Declared example.com/rendered.Outer 473690e10705ab385596c670a20f5af94c803a2a2d463ae4d0a13c52ed81041a
 	type name of example.com/rendered Outer kind struct
 	underlying struct{example.com/rendered.Base; label string; Inner *example.com/rendered.Outer} where field label of example.com/rendered
 	type name of example.com/rendered Base kind struct
 	field of example.com/rendered Count int
+	methods 
 	method of example.com/rendered.Outer hidden at [0] indirect false func of example.com/rendered hidden receiver example.com/rendered.Outer func()
 	method of *example.com/rendered.Outer Shown at [1] indirect true func of example.com/rendered Shown receiver *example.com/rendered.Outer func() string
 	method of *example.com/rendered.Outer hidden at [0] indirect true func of example.com/rendered hidden receiver example.com/rendered.Outer func()

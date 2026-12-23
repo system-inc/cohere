@@ -96,13 +96,18 @@ func TestAnExtraBuildFindsWhatTurnsOnAnotherPackagesTypes(test *testing.T) {
 		{"interface_methods", "stdmethods"},
 		{"literal_element_destination", "consistency-no-any"},
 		{"named_function_parameter", "consistency-no-any"},
+		{"package_name_alias", "consistency-no-redundant-import-alias"},
 		{"pointer_example", "tests"},
 		{"pointer_field_tags", "SA5008"},
 		{"pointer_methods", "testing-require-failure-path"},
 		{"pointer_receiver", "S1030"},
+		{"promoted_field_ambiguous", "tests"},
 		{"promoted_field_example", "tests"},
 		{"promoted_field_example_name", "consistency-no-screaming-snake-case"},
+		{"promoted_field_hidden", "tests"},
 		{"promoted_method", "correctness-require-handled-error"},
+		{"range_element_wrapper", "printf"},
+		{"range_yield_type", "printf"},
 		{"selected_operand", "unsafeptr"},
 		{"sent_value_destination", "consistency-no-any"},
 	} {
@@ -139,29 +144,56 @@ func TestAnExtraBuildFindsAFieldPlacedByAnotherPackagesTypes(test *testing.T) {
 	requireFoundRestoring(test, restoring, alone, "pointer_field", "SA1027")
 }
 
-// A package that does not compile in an extra build is not restored there from a host where it does: reader puts a
-// function in a slice of platform's, whose element windows declares as another function type, and nothing in reader
-// names the element. Windows says so restoring from the host as it does checking every package itself.
-func TestAnExtraBuildFindsAnErrorInWhereAValueGoes(test *testing.T) {
+// A package that does not compile in an extra build is not restored there from a host where it does (#ecravkb). In each
+// case of the fixture reader's files are the same in every build and only windows refuses them, by something of
+// platform's that is no type of an expression of reader's: where a value or a nil goes, what a range hands its
+// variables and a yield returns, the constraint of a generic alias, a name a dot import brings in, or the name of
+// platform itself. Windows says so restoring from the host as it does checking every package itself.
+func TestAnExtraBuildFindsAPackageThatDoesNotCompileThere(test *testing.T) {
 	test.Parallel()
 
 	restoring, alone := recordedTypesRuns(test, "restore-recorded-compile-error")
-	messages := func(run buildRun) []string {
+	messages := func(run buildRun, name string) []string {
 		var found []string
 		for _, diagnostic := range run.typeErrors {
-			found = append(found, filepath.Base(diagnostic.File)+" "+diagnostic.Message)
+			if strings.Contains(filepath.ToSlash(diagnostic.File), "/"+name+"/reader/") {
+				found = append(found, diagnostic.Message)
+			}
 		}
 		slices.Sort(found)
 		return slices.Compact(found)
 	}
-	want := messages(windowsRun(test, alone))
-	if len(want) != 1 || !strings.Contains(want[0], "platform.Handler") {
-		test.Fatalf("windows, checking every package itself, says %q, want reader's one error", want)
-	}
-	if onHost := messages(restoring.buildRuns[0]); len(onHost) != 0 {
-		test.Fatalf("the host says %q too, so nothing here turns on the platform", onHost)
-	}
-	if got := messages(windowsRun(test, restoring)); !slices.Equal(got, want) {
-		test.Errorf("windows, restoring from the host, says %q, want %q", got, want)
+	for name, says := range map[string]string{
+		"dot_import_conflict":      "Start already declared",
+		"dot_imports_collide":      "redeclared in this block",
+		"generic_alias_constraint": "int8 does not satisfy platform.Small",
+		"literal_element":          "platform.Handler",
+		"nil_element":              "cannot use nil",
+		"nil_parameter":            "cannot use nil",
+		"nil_sent":                 "cannot use nil",
+		"package_name":             "undefined: platform",
+		"range_array_element":      "missing method Run",
+		"range_channel_element":    "missing method Run",
+		"range_function_value":     "missing method Run",
+		"range_function_yield":     "string",
+		"range_map_key":            "missing method Run",
+		"range_map_value":          "missing method Run",
+		"range_slice_element":      "missing method Run",
+		"range_yield_result":       "yield func does not return bool",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			want := messages(windowsRun(test, alone), name)
+			if !strings.Contains(strings.Join(want, "\n"), says) {
+				test.Fatalf("windows, checking every package itself, says %q of reader, want %q", want, says)
+			}
+			if onHost := messages(restoring.buildRuns[0], name); len(onHost) != 0 {
+				test.Fatalf("the host says %q too, so nothing here turns on the platform", onHost)
+			}
+			if got := messages(windowsRun(test, restoring), name); !slices.Equal(got, want) {
+				test.Errorf("windows, restoring from the host, says %q, want %q", got, want)
+			}
+		})
 	}
 }
