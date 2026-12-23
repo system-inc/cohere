@@ -989,6 +989,45 @@ def case_busy():
     judge("CONTROL busy: go tools are seen running", seen_tools)
 
 
+def case_zero():
+    """A stopped run that ends 0 has to be one that had finished: its output is the whole run's, word for word."""
+    for shape in ("a busy Go module", "TypeScript"):
+        arguments = ["--no-fix"] if shape == "a busy Go module" else ["--fix", "--verbose"]
+        whole = shaped(f"zero-whole-{shape.replace(' ', '-')}", shape)
+        for _ in range(2):
+            wanted, out, err, took = run(["--no-fix"] if shape == "a busy Go module" else ["--fix"], whole, {**WAIT, **empty_build_cache()})
+        settle_strays()
+        say("INFO", f"zero: a whole run of {shape}", f"exit {wanted}, {took:.2f} s, {(out + err).strip()[-100:]!r}")
+        first = shaped(f"zero-first-{shape.replace(' ', '-')}", shape)
+        wanted, out, err, took = run(arguments[:1], first, {**WAIT, **empty_build_cache()})
+        text = steady(out + err, first)
+        for mode, extra in (("the npm launcher", EARLY), ("the npm launcher waiting", WAIT), ("cohere-dispatch", DISPATCH)):
+            for name in ("SIGTERM", "SIGINT", "SIGKILL"):
+                codes, unfinished = {}, []
+                tries = 25
+                for turn in range(tries):
+                    root = shaped(f"zero-{len(SWEEP)}-{turn}-{mode.replace(' ', '-')}-{name}-{shape.replace(' ', '-')}", shape)
+                    out_path = os.path.join(LOGS, "zero.txt")
+                    with open(out_path, "wb") as out_file:
+                        process = subprocess.Popen(command_for(extra) + arguments[:1], cwd=root, stdin=subprocess.DEVNULL, stdout=out_file,
+                                                   stderr=out_file, env=environment({**extra, **empty_build_cache()}))
+                        time.sleep(took * (0.3 + 0.75 * turn / tries))
+                        process.send_signal(getattr(signal, name))  # signal: own-child
+                        code = process.wait()
+                    settle_strays()
+                    codes[code] = codes.get(code, 0) + 1
+                    if code == 0 and steady(read(out_path), root) != text:
+                        unfinished.append((turn, read(out_path)[-200:]))
+                judge(f"zero: {shape}, {name} to {mode}", not unfinished and len(codes) > 1,
+                      f"wait statuses {codes}, zeros whose output isn't the whole run's {len(unfinished)} {unfinished[:1]}")
+
+
+def steady(text, root):
+    """comparable, with the lines in one order and the times gone, since files are reported as they finish."""
+    text = re.sub(r"\d+(\.\d+)?s\b", "D", comparable(text, root))
+    return sorted(text.splitlines())
+
+
 def case_stopped_unlistened(times):
     """--profile drops the verdict descriptor unanswered, so nothing watches the launcher from there on."""
     for mode, extra in (("the npm launcher", EARLY), ("the launcher npm serves today", SERVED)):
@@ -1287,6 +1326,8 @@ def main():
                       case_first_process]
     if os.environ.get("REVIEW_ONLY") == "busy":
         cases = [case_busy]
+    elif os.environ.get("REVIEW_ONLY") == "zero":
+        cases = [case_zero]
     opened = time.monotonic()
     for case in cases:
         began = time.monotonic()
