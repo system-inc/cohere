@@ -89,6 +89,7 @@ func (graph *Graph) lintedResolutions() []lintedResolution {
 		return graph.RuleSettingsFrom.lintedResolutions()
 	}
 	graph.ruleSettings.lintedOnce.Do(func() {
+		graph.resolveProjectFiles()
 		files := make([]lintedResolution, 0, len(graph.ProjectFiles()))
 		for _, sourceFile := range graph.ProjectFiles() {
 			path := sourceFile.FileName().AsString()
@@ -117,6 +118,22 @@ func (graph *Graph) lintedResolutions() []lintedResolution {
 		}
 	})
 	return graph.ruleSettings.linted
+}
+
+// resolveProjectFiles resolves the settings of every project file on every core, so the pass over the files that asked,
+// and each one after it, reads answers the configuration keeps (settings.Configuration.Resolve).
+func (graph *Graph) resolveProjectFiles() {
+	files := graph.ProjectFiles()
+	workers := graph.Workers()
+	var waitGroup sync.WaitGroup
+	for worker := range workers {
+		waitGroup.Go(func() {
+			for index := worker; index < len(files); index += workers {
+				graph.LintConfiguration.Resolve(files[index].FileName().AsString())
+			}
+		})
+	}
+	waitGroup.Wait()
 }
 
 // ruleOffSomewhere is where ruleName is off for a file the program lints: the first such file in path order, with
