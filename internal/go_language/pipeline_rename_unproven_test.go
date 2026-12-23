@@ -78,18 +78,25 @@ func TestAFixingRunNeverChangesWhatAProgramWrites(test *testing.T) {
 }
 
 // What no encoder reads is still renamed: a function, an unexported field, and, where nothing in the workspace reads a
-// type's name, a type.
+// type's or a method's name, a type, under a directive that names it and comes out as written, and an interface's
+// method with its implementation.
 func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	test.Parallel()
 	root, main := layProgram(test, "// Command p prints a name.\npackage main\n\nimport \"fmt\"\n\n"+
-		"type srcRecord struct {\n\tsrcName string\n}\n\nfunc srcCount() int { return 1 }\n\n"+
-		"func main() { fmt.Println(srcRecord{srcName: \"x\"}.srcName, srcCount()) }\n")
+		"//go:generate stringer -type=srcRecord\ntype srcRecord struct {\n\tsrcName string\n}\n\n"+
+		"// FetchURL is what a fetcher does.\nfunc (record srcRecord) FetchURL() string { return record.srcName }\n\n"+
+		"type fetcher interface{ FetchURL() string }\n\nfunc srcCount() int { return 1 }\n\n"+
+		"func main() { fmt.Println(fetcher(srcRecord{srcName: \"x\"}).FetchURL(), srcCount()) }\n")
 	runLinked(test, root)
 	after, readError := os.ReadFile(main)
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	for _, want := range []string{"type sourceRecord struct", "sourceName string", "func sourceCount()"} {
+	for _, want := range []string{
+		"//go:generate stringer -type=srcRecord\ntype sourceRecord struct", "sourceName string", "func sourceCount()",
+		"interface{ FetchUrl() string }", "(record sourceRecord) FetchUrl() string",
+		"fetcher(sourceRecord{sourceName: \"x\"}).FetchUrl()",
+	} {
 		if !strings.Contains(string(after), want) {
 			test.Errorf("want %q after the run:\n%s", want, after)
 		}

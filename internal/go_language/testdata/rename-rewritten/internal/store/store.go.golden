@@ -25,7 +25,7 @@ func ParseUrl(text string) string {
 
 // Fetch fetches through the interface, so the method is renamed with its implementation.
 func Fetch() string {
-	return ParseUrl(Fetcher(page{}).FetchUrl()) + generatedName + groupID + groupId + readHTML()
+	return ParseUrl(Fetcher(page{}).FetchURL()) + generatedName + groupID + groupId + readHTML()
 }
 
 // Record is encoded by its field names, so OwnerID keeps its name.
