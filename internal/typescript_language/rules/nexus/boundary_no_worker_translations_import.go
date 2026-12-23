@@ -179,15 +179,22 @@ func loadsReactEmailRender(program rule.Program, file *ast.SourceFile) bool {
 // member and renders no email, its closure holding no file that loads `@react-email/render` (workerRenderersFor).
 // False when every worker that runs member renders one.
 func workerAnswering(program rule.Program, workers []workerd.Worker, member workerdMember) (workerd.Worker, bool) {
-	workerdClosureCache.Lock()
-	defer workerdClosureCache.Unlock()
-	renderersByEntry := workerRenderersFor(program, workers)
+	renderersByEntry := workerRenderersOf(program, workers)
 	for _, worker := range member.reachedBy {
 		if len(renderersByEntry[worker.Entry]) == 0 {
 			return worker, true
 		}
 	}
 	return workerd.Worker{}, false
+}
+
+// workerRenderersOf is workerRenderersFor for a caller that doesn't hold the cache's lock. Nothing writes to what it
+// returns, so it is read without the lock, which is let go even when building it panics: a walk recovers a rule's panic
+// and goes on, and the next rule to ask would wait for good.
+func workerRenderersOf(program rule.Program, workers []workerd.Worker) map[string][]*ast.SourceFile {
+	workerdClosureCache.Lock()
+	defer workerdClosureCache.Unlock()
+	return workerRenderersFor(program, workers)
 }
 
 // workerRenderersFor returns workerdClosureCache's renderersByEntry for the program's closure under workers, building
@@ -234,9 +241,7 @@ func boundaryNoWorkerTranslationsImportFingerprint(
 	settings, configured := options.Read()
 	if configured && len(settings.Workers) > 0 {
 		closure := workerdClosureOf(program, settings.Workers)
-		workerdClosureCache.Lock()
-		renderersByEntry := workerRenderersFor(program, settings.Workers)
-		workerdClosureCache.Unlock()
+		renderersByEntry := workerRenderersOf(program, settings.Workers)
 		var members []string
 		for _, member := range closure.members {
 			loads := workerTranslationsLoads(program, member.file)
