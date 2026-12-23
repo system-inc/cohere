@@ -510,6 +510,7 @@ var names = []string{
 	"nexus/consistency-no-answer-in-outcome-name",
 	"nexus/consistency-no-boolean-outcome",
 	"nexus/consistency-no-constants-file-name",
+	"nexus/consistency-no-duration-at-name",
 	"nexus/consistency-no-enum",
 	"nexus/consistency-no-for-in",
 	"nexus/consistency-no-hand-rolled-delay",

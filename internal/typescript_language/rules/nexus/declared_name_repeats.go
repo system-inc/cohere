@@ -8,10 +8,11 @@ import (
 )
 
 // The rules that judge a name by what its declaration holds, nexus/consistency-require-boolean-name,
-// nexus/consistency-require-time-unit and nexus/consistency-no-answer-in-outcome-name, judge a name once, where it was
-// chosen. These are the questions they share: whether a declaration holds a value at all, and, once
-// declaredNameOwnership has said the name is this file's, whether it only repeats a declaration judged elsewhere, and
-// whether it names a record's entry rather than what its value means.
+// nexus/consistency-require-time-unit, nexus/consistency-no-duration-at-name and
+// nexus/consistency-no-answer-in-outcome-name, judge a name once, where it was chosen. These are the questions they
+// share: whether a declaration holds a value at all, and, once declaredNameOwnership has said the name is this file's,
+// whether it only repeats a declaration judged elsewhere, and whether it names a record's entry rather than what its
+// value means.
 
 // declaresHeldValue reports whether node is the name of a declaration that holds a value, a binding's or a member's,
 // and false for a read, a function, a method, a type, or a destructured `{ timeout }`, whose name is the member's.

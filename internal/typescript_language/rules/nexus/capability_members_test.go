@@ -102,6 +102,9 @@ func capabilityRows() map[string]capabilityRow {
 			instantCapabilityName, instantCapabilityFile, instantFile(), instantSubject, "unitlessNumber"),
 		"nexus/correctness-no-date": capabilityRowOf(CorrectnessNoDate, instantCapabilityName, instantCapabilityFile,
 			instantFiles(instantSubject, "export type Stamp = Date;\n", nil), instantSubject, noDateType),
+		"nexus/consistency-no-duration-at-name": capabilityRowOf(ConsistencyNoDurationAtName, instantCapabilityName,
+			instantCapabilityFile, durationAtNameFiles(instantSubject, durationAtNameDuration+
+				"export interface RowInterface { createdAt: Duration }\n"), instantSubject, durationAtNameId),
 	}
 }
 

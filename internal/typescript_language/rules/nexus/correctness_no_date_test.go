@@ -573,12 +573,10 @@ func noDateClassFiles(shape timeClassShape, subject string, source string) map[s
 	return files
 }
 
-// noDateClassHeader is noDateHeader's imports and values with Instant the class, from the module the shape has it in.
-func noDateClassHeader(shape timeClassShape) string {
-	return "import { Instant } from '" + shape.module + "';\n" +
-		"import { formatDay, readUpload } from 'calendarish';\n" +
-		"declare const at: Instant;\nexport const used = [Instant, formatDay, readUpload, at];\n"
-}
+// noDateClassHeader is noDateHeader's imports and values with Instant the class.
+const noDateClassHeader = "import { Instant } from '" + instantCapabilityModule + "';\n" +
+	"import { formatDay, readUpload } from 'calendarish';\n" +
+	"declare const at: Instant;\nexport const used = [Instant, formatDay, readUpload, at];\n"
 
 // TestCorrectnessNoDateJudgesTheInstantClass: on every shape of nexus with the class, each use of Date is reported, a
 // library's Date given to `Instant.fromDate` and an `instant.toDate()` given to a library are edges, one kept is
@@ -610,7 +608,7 @@ func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
 			}
 			test.Run(shape.name+"/"+classCase.name, func(test *testing.T) {
 				test.Parallel()
-				files := noDateClassFiles(shape, noDateSubject, noDateClassHeader(shape)+classCase.source)
+				files := noDateClassFiles(shape, noDateSubject, noDateClassHeader+classCase.source)
 				result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
 				if len(classCase.wantIds) == 0 {
 					rule_testing.ExpectClean(test, result)
@@ -622,48 +620,33 @@ func TestCorrectnessNoDateJudgesTheInstantClass(test *testing.T) {
 					if shape.makesNoDate {
 						wayOut, neverSays = saysNone[diagnostic.Message.Id], "toDate"
 					}
-					expectMessage(test, diagnostic.Message.Description,
-						[]string{"`Instant`", wayOut, "'" + shape.module + "'"}, []string{"InstantType", neverSays})
+					expectMessage(
+						test,
+						diagnostic.Message.Description,
+						[]string{"`Instant`", wayOut, "'" + instantCapabilityModule + "'"},
+						[]string{"InstantType", neverSays},
+					)
 				}
 			})
 		}
 	}
 }
 
-// TestCorrectnessNoDateKeepsTheFunctionsEdges: beside the class, nexus's functions at `@nexus/source/time/Instant` are
-// still the way in and out for a file that calls them.
-func TestCorrectnessNoDateKeepsTheFunctionsEdges(test *testing.T) {
-	test.Parallel()
-	shape := timeClassShapes()[0]
-	shape.module = instantCapabilityModule
-	source := "import { Instant, type InstantType } from '@nexus/source/time/Instant';\n" +
-		"import { formatDay, readUpload } from 'calendarish';\n" +
-		"export const uploadedAt: InstantType = Instant.fromDate(readUpload().uploaded);\n" +
-		"export const label = formatDay(Instant.toDate(uploadedAt));\n"
-	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoDate,
-		noDateClassFiles(shape, noDateSubject, source), noDateSubject))
-}
-
-// TestCorrectnessNoDateLeavesTheClassesHomes: each module the class may live in and each one's own test are left alone
-// on every shape of nexus, and a file beside them is judged.
-func TestCorrectnessNoDateLeavesTheClassesHomes(test *testing.T) {
+// TestCorrectnessNoDateLeavesTheClassesHome: the class's module and its own test are left alone on every shape of
+// nexus, and a file beside either is judged.
+func TestCorrectnessNoDateLeavesTheClassesHome(test *testing.T) {
 	test.Parallel()
 	made := "export const invalid = new Date(Number.NaN);\n"
 	for _, shape := range timeClassShapes() {
-		home := instantClassFile
-		if shape.module == instantCapabilityModule {
-			home = instantCapabilityFile
-		}
 		for _, homeCase := range []struct {
 			subject  string
 			source   string
 			reported bool
 		}{
-			{home, instantClassFixture + made, false},
-			{"libraries/nexus/source/time/value/tests/Instant.Test.ts", made, false},
+			{instantCapabilityFile, instantClassFixture + made, false},
 			{"libraries/nexus/source/time/tests/Instant.Test.ts", made, false},
-			{"libraries/nexus/source/time/value/InstantHelpers.ts", made, true},
-			{"libraries/nexus/source/time/value/tests/InstantOther.Test.ts", made, true},
+			{"libraries/nexus/source/time/InstantHelpers.ts", made, true},
+			{"libraries/nexus/source/time/tests/InstantOther.Test.ts", made, true},
 			{durationClassFile, durationClassFixture + made, true},
 		} {
 			test.Run(shape.name+"/"+homeCase.subject, func(test *testing.T) {

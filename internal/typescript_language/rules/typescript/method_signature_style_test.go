@@ -673,18 +673,22 @@ func TestMethodSignatureStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test *test
 		configuration string
 		sourceText    string
 		wantIds       []string
-		reason        string
+		// withheld is whether the finding stands with neither a fix nor a suggestion.
+		withheld bool
+		reason   string
 	}{
 		{
 			configuration: "",
 			sourceText:    "interface I { m(): this; }",
 			wantIds:       []string{"errorMethod"},
+			withheld:      true,
 			reason:        "a this return has no property spelling",
 		},
 		{
 			configuration: "",
 			sourceText:    "interface I { m(): Promise<this>; }",
 			wantIds:       []string{"errorMethod"},
+			withheld:      true,
 			reason:        "and neither does one nested inside a generic",
 		},
 		{
@@ -721,6 +725,7 @@ func TestMethodSignatureStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test *test
 			configuration: "",
 			sourceText:    "declare module \"m\" { interface I { m(): void; } }",
 			wantIds:       []string{"errorMethod"},
+			withheld:      true,
 			reason:        "a member inside a module reports with no repair",
 		},
 		{
@@ -749,6 +754,9 @@ func TestMethodSignatureStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test *test
 				methodSignatureStyleFile, testCase.sourceText,
 				decodeMethodSignatureStyleOptions(test, testCase.configuration))
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			if testCase.withheld {
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+			}
 		})
 	}
 }
@@ -1082,12 +1090,7 @@ func expectLibraryMergeCase(test *testing.T, bound rule.Bound, testCase libraryM
 	if testCase.ruleRepairs {
 		rule_testing.ExpectFixedSource(test, result, testCase.repaired)
 	} else {
-		for index, diagnostic := range result.Diagnostics {
-			if len(diagnostic.Fixes) != 0 {
-				test.Errorf("finding %d carries %d fixes, want none (%s)",
-					index, len(diagnostic.Fixes), testCase.reason)
-			}
-		}
+		rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 	}
 
 	if sourceErrors := libraryMergeTypeErrors(test, testCase, testCase.sourceText); len(sourceErrors) != 0 {
@@ -1258,13 +1261,14 @@ func TestMethodSignatureStyleAsksWhatAParameterIsPassed(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 			if testCase.wantFixed != "" {
 				rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
-			} else {
-				for findingIndex, diagnostic := range result.Diagnostics {
-					if len(diagnostic.Fixes) != 0 {
-						test.Errorf("finding %d carries %d fixes, want none (%s)",
-							findingIndex, len(diagnostic.Fixes), testCase.reason)
+				// A finding whose repair is withheld beside one that is fixed offers nothing either.
+				for index, found := range result.Diagnostics {
+					if len(found.Suggestions) != 0 {
+						test.Errorf("finding %d of a fixed row offers a suggestion: %+v", index, found.Suggestions)
 					}
 				}
+			} else {
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			}
 
 			typeChecked := libraryMergeCase{reason: testCase.reason}

@@ -154,17 +154,31 @@ var nexusSchemaFingerprintRows = []fingerprintRow{
 		},
 		fingerprintRowNamedSchema, "SchemaExports.ts",
 		"export type { UnmetInterface as SchemaInterface } from './Unmet';\n"),
-	schemaNameFingerprintRow("a barrel between EntitySchema.ts and the entity interface",
+	schemaNameFingerprintRow("the class entity returns",
 		map[string]string{
-			"DraftEntity.ts":   "export interface DraftEntityInterface { readonly name: string }\n",
-			"KeptEntity.ts":    "export interface KeptEntityInterface { readonly name: string }\n",
-			"EntityExports.ts": "export type { DraftEntityInterface as EntitySchemaInterface } from './DraftEntity';\n",
-			"EntitySchema.ts":  "export * from './EntityExports';\n",
+			"DraftEntity.ts": "export class DraftEntity {\n    readonly kind = 'Draft';\n}\n",
+			"KeptEntity.ts":  "export class KeptEntity {\n    readonly kind = 'Kept';\n}\n",
+			"Builders.ts": "import type { DraftEntity } from './DraftEntity';\n" +
+				"export declare function entity(): DraftEntity;\n",
+			"Schema.ts": "export * from './Builders';\n",
+		},
+		"import { KeptEntity } from '@nexus/source/schema/KeptEntity';\n"+
+			"export const AccountStore = new KeptEntity();\n",
+		"Builders.ts", "import type { KeptEntity } from './KeptEntity';\n"+
+			"export declare function entity(): KeptEntity;\n"),
+	schemaNameFingerprintRow("the interface belongsTo takes its target as",
+		map[string]string{
+			"DraftEntity.ts": "export interface DraftEntityInterface { readonly name: string }\n",
+			"KeptEntity.ts":  "export interface KeptEntityInterface { readonly name: string }\n",
+			"Builders.ts": "import type { DraftEntityInterface } from './DraftEntity';\n" +
+				"export declare function belongsTo(target: () => DraftEntityInterface): object;\n",
+			"Schema.ts": "export * from './Builders';\n",
 		},
 		"import type { KeptEntityInterface } from '@nexus/source/schema/KeptEntity';\n"+
 			"class AccountEntity implements KeptEntityInterface {\n    readonly name = 'Account';\n}\n"+
 			"export const AccountStore = new AccountEntity();\n",
-		"EntityExports.ts", "export type { KeptEntityInterface as EntitySchemaInterface } from './KeptEntity';\n"),
+		"Builders.ts", "import type { KeptEntityInterface } from './KeptEntity';\n"+
+			"export declare function belongsTo(target: () => KeptEntityInterface): object;\n"),
 	schemaNameFingerprintRow("a barrel between SchemaInterface.ts and the output type",
 		map[string]string{
 			"DraftOutput.ts":     "export type DraftOutputType<Schema> = { readonly draft: Schema };\n",

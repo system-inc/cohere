@@ -22,15 +22,15 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 }
 
 // ConsistencyNoIsoStringDateCut reports a `toISOString()` string cut down to its date part, in favour of
-// `dateIso8601(date, timeZone)`, so every calendar day in the code names the zone it is in.
+// `Instant.toCalendarDate({ timeZone })`, so every calendar day in the code names the zone it is in.
 //
 //	invalid: const loggedDay = (): string => new Date().toISOString().slice(0, 10);
 //	invalid: return date.toISOString().substring(0, 10);
 //	invalid: const day = notice.postedAt.toISOString().split('T')[0];
 //	invalid: const [firstDay = ''] = first.toISOString().split('T');
 //	invalid: const iso = new Date().toISOString(); const dayPart = iso.slice(0, 10);
-//	valid:   const loggedDay = (): string => dateIso8601(new Date(), userTimeZone());
-//	valid:   return dateIso8601(date, 'UTC');
+//	valid:   const loggedDay = instant.toCalendarDate({ timeZone: TimeZone.current() }).toIso8601Date();
+//	valid:   return Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date();
 //	valid:   const isReadAtUtcMidnight = readAtIso.slice(11, 23) === '00:00:00.000';
 //	valid:   return new Date(epochInMilliseconds).toISOString().slice(0, 16).replace('T', ' ');
 //
@@ -73,14 +73,14 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 //
 // # The definition is a use
 //
-// `dateIso8601`, the helper the message names, cut the ISO string itself on its no-zone branch, and
-// this rule reports it like any other site, with no path or name in the rule. The fix there is to give
-// that branch the zone too (`'UTC'` through the same `Intl.DateTimeFormat` the zoned branch uses).
+// A helper that writes a calendar day may cut the ISO string itself on its no-zone branch, and this
+// rule reports it like any other site, with no path or name in the rule. The fix there is to give that
+// branch the zone too (`'UTC'` through the same `Intl.DateTimeFormat` the zoned branch uses).
 //
 // # No fix
 //
-// The zone is the author's call, and choosing `'UTC'` or `userTimeZone()` for them is exactly the guess
-// the rule exists to stop.
+// The zone is the author's call, and choosing `'UTC'` or `TimeZone.current()` for them is exactly the
+// guess the rule exists to stop.
 var ConsistencyNoIsoStringDateCut = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-iso-string-date-cut",
 

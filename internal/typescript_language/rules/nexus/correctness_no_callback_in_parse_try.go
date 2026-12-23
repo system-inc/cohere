@@ -31,11 +31,11 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //	invalid: try { const message = JSON.parse(line); onMessage(message); } catch { onUnparseable?.(line); }
 //	invalid: try { onEvent(JSON.parse(line)); } catch { /* heartbeat or partial frame */ }
 //	invalid: try { callback(null, JSON.parse(text)); } catch { callback(new Error('bad JSON')); }
-//	invalid: try { return parseJsonOrThrow(read(), 'settings', isSettings); } catch { return null; }
+//	invalid: try { return Json.decodeOrThrow(read(), 'settings', SettingsSchema); } catch { return null; }
 //	valid:   let message: unknown; try { message = JSON.parse(line); } catch { onUnparseable?.(line); continue; }
 //	         onMessage(message);
-//	valid:   const lineParse = parseJson(line, 'stream line', isMessage);
-//	         if(lineParse.outcome === 'Parsed') onMessage(lineParse.value);
+//	valid:   const decoded = Json.decode(line, 'stream line', MessageSchema);
+//	         if(decoded.outcome === 'Decoded') onMessage(decoded.value);
 //	valid:   try { onMessage(JSON.parse(line)); } catch(error) { if(!(error instanceof SyntaxError)) throw error; }
 //	valid:   new Promise(function(resolve, reject) { try { resolve(JSON.parse(text)); }
 //	         catch { reject(new Error('bad')); } });
@@ -52,15 +52,15 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //   - A stream consumer: the same shape, a new copy, with an empty `catch` that a comment said was for
 //     keep-alive and partial frames. Every error its event handler threw vanished.
 //
-// Both were fixed in the JSON waves (`4e385b61`, `1382cbe9`) by moving to `parseJson` and calling the
-// callback only on a `'Parsed'` outcome, outside any `try`.
+// Both were fixed in the JSON waves (`4e385b61`, `1382cbe9`) by moving to nexus's parse that returns an
+// outcome and calling the callback only on a parsed one, outside any `try`.
 //
 // # What the three parts mean
 //
-// **The parse** is a call to `JSON.parse` or to nexus `parseJsonOrThrow`, decided by the symbol the
+// **The parse** is a call to `JSON.parse` or to nexus's `Json.decodeOrThrow`, decided by the symbol the
 // callee resolves to, never its spelling: `parse` declared on the `JSON` interface in a global
-// declaration file (lib.es5), or a function `parseJsonOrThrow` declared in nexus's
-// `source/structured-text/json/Json.ts`. Those two throw on malformed text; `parseJson` returns an
+// declaration file (lib.es5), or the member `decodeOrThrow` of an object declared in nexus's
+// `@nexus/source/serialization/Json`. Those two throw on malformed text; `Json.decode` returns an
 // outcome and never throws, so a `try` around it is not guarding a parse.
 //
 // **The callback** is a call whose callee is a bare identifier (through parentheses, `!` and `?.`)
@@ -97,9 +97,9 @@ var CorrectnessNoCallbackInParseTry = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-callback-in-parse-try",
 
 	// Symbol identity tells the platform's `JSON.parse` from a local `parse`, nexus's
-	// `parseJsonOrThrow` from any function of that name, and a parameter from a local of its name.
+	// `Json.decodeOrThrow` from any member of that name, and a parameter from a local of its name.
 	NeedsTypeChecker: true,
-	// Nexus's Json module is where the program's `paths` map `@nexus/source/structured-text/json/Json`.
+	// Nexus's Json module is where the program's `paths` map jsonModule.
 	ProgramReads: rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -114,10 +114,11 @@ var CorrectnessNoCallbackInParseTry = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// correctnessNoCallbackInParseTryJsonModule is the nexus module that declares `parseJsonOrThrow`, read where the
-// program's `paths` map it (mapped_module.IsDeclaredIn), so every copy of nexus the program imports by its alias is
-// nexus's, wherever the checkout sits, and a file merely named like it is not (#cqzwpnc).
-const correctnessNoCallbackInParseTryJsonModule = "@nexus/source/structured-text/json/Json"
+// correctnessNoCallbackInParseTryDecodeOrThrow is the member of nexus's `Json` that decodes JSON text or throws. It is
+// told from another object's by the module declaring it, read where the program's `paths` map jsonModule
+// (mapped_module.IsDeclaredIn), so every copy of nexus the program imports by its alias is nexus's, wherever the
+// checkout sits, and a file merely named like it is not (#cqzwpnc).
+const correctnessNoCallbackInParseTryDecodeOrThrow = "decodeOrThrow"
 
 func correctnessNoCallbackInParseTryCheck(ruleContext rule.Context, node *ast.Node) {
 	tryStatement := node.AsTryStatement()
@@ -209,24 +210,20 @@ func correctnessNoCallbackInParseTryGuarded(block *ast.Node, visitCall func(call
 	block.ForEachChild(visit)
 }
 
-// correctnessNoCallbackInParseTryIsParse says whether a call is `JSON.parse` or nexus
-// `parseJsonOrThrow`, by the declaration its callee resolves to.
+// correctnessNoCallbackInParseTryIsParse says whether a call is `JSON.parse` or nexus's
+// `Json.decodeOrThrow`, by the declaration its callee resolves to.
 func correctnessNoCallbackInParseTryIsParse(ruleContext rule.Context, call *ast.Node) bool {
 	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
-	switch callee.Kind {
-	case ast.KindIdentifier:
-		// Resolved whatever it is spelled, so an aliased import of nexus's parser counts and a local
-		// function that happens to share its name does not.
-		return correctnessNoCallbackInParseTryIsParseJsonOrThrow(
-			ruleContext,
-			ruleContext.TypeChecker.GetSymbolAtLocation(callee),
-		)
-	case ast.KindPropertyAccessExpression:
-		name := callee.AsPropertyAccessExpression().Name()
-		return name.Kind == ast.KindIdentifier &&
-			correctnessNoCallbackInParseTryIsJsonParse(ruleContext.TypeChecker.GetSymbolAtLocation(name))
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return false
 	}
-	return false
+	name := callee.AsPropertyAccessExpression().Name()
+	if name.Kind != ast.KindIdentifier {
+		return false
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	return correctnessNoCallbackInParseTryIsJsonParse(symbol) ||
+		correctnessNoCallbackInParseTryIsDecodeOrThrow(ruleContext, symbol)
 }
 
 // correctnessNoCallbackInParseTryIsJsonParse says whether a symbol is `parse` on the global `JSON`
@@ -256,25 +253,15 @@ func correctnessNoCallbackInParseTryIsJsonParse(symbol *ast.Symbol) bool {
 	return true
 }
 
-// correctnessNoCallbackInParseTryIsParseJsonOrThrow says whether a symbol, through an import, is the
-// function `parseJsonOrThrow` declared in nexus's Json.ts.
-func correctnessNoCallbackInParseTryIsParseJsonOrThrow(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	if symbol == nil {
+// correctnessNoCallbackInParseTryIsDecodeOrThrow says whether a symbol is the member `decodeOrThrow`
+// declared in nexus's Json module, which is `Json`'s, whatever name a file imports `Json` under.
+func correctnessNoCallbackInParseTryIsDecodeOrThrow(ruleContext rule.Context, symbol *ast.Symbol) bool {
+	if symbol == nil || symbol.Name() != correctnessNoCallbackInParseTryDecodeOrThrow ||
+		len(symbol.Declarations()) == 0 {
 		return false
 	}
-	resolved := symbol
-	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		resolved = checker.SkipAlias(symbol, ruleContext.TypeChecker)
-	}
-	if resolved == nil || len(resolved.Declarations()) == 0 {
-		return false
-	}
-	for _, declaration := range resolved.Declarations() {
-		if declaration.Kind != ast.KindFunctionDeclaration || declaration.Name() == nil ||
-			declaration.Name().Text() != "parseJsonOrThrow" {
-			return false
-		}
-		if !mapped_module.IsDeclaredIn(ruleContext.Program, correctnessNoCallbackInParseTryJsonModule, declaration) {
+	for _, declaration := range symbol.Declarations() {
+		if !mapped_module.IsDeclaredIn(ruleContext.Program, jsonModule, declaration) {
 			return false
 		}
 	}

@@ -274,8 +274,8 @@ func TestCorrectnessNoUnitlessInstantNumberJudgesTheInstantClass(test *testing.T
 // said once.
 func TestCorrectnessNoUnitlessInstantNumberLeavesTheRestToTypeScript(test *testing.T) {
 	test.Parallel()
-	shape := timeClassShapes()[1]
-	header := shape.timeClassImports() + "declare let instant: Instant;\ndeclare let count: number;\n"
+	shape := timeClassShapes()[0]
+	header := timeClassImports + "declare let instant: Instant;\ndeclare let count: number;\n"
 	refusedForms := []string{"instant++", "instant--", "++instant", "--instant", "count + instant", "count += instant"}
 	for _, operator := range []string{"-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"} {
 		refusedForms = append(refusedForms, "instant "+operator+" count", "count "+operator+" instant",
@@ -301,27 +301,23 @@ func TestCorrectnessNoUnitlessInstantNumberLeavesTheRestToTypeScript(test *testi
 }
 
 // TestCorrectnessNoUnitlessInstantNumberNamesTheClassesMembers: the message says an Instant turns into NaN and names
-// the members the class has, called on the instant, with the module this program has it in.
+// the members the class has, called on the instant, with its module.
 func TestCorrectnessNoUnitlessInstantNumberNamesTheClassesMembers(test *testing.T) {
 	test.Parallel()
 	for _, shape := range timeClassShapes() {
-		home := instantClassFile
-		if shape.module == instantCapabilityModule {
-			home = instantCapabilityFile
-		}
-		source := shape.timeClassImports() +
+		source := timeClassImports +
 			"export const read = (at: Instant, date: Date): number[] => [~at, date.getTime()];\n"
 		files := shape.program(instantSubject, source)
 		result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
 		rule_testing.ExpectFindings(test, result, unitlessInstantNaNId, unitlessInstantNumberId)
 		members := []string{"`instant.toMillisecondsSinceUnixEpoch()`", "`instant.toSecondsSinceUnixEpoch()`",
-			"'" + shape.module + "'"}
+			"'" + instantCapabilityModule + "'"}
 		expectMessage(test, result.Diagnostics[0].Message.Description,
 			append([]string{"Unary `~`", "NaN"}, members...), nil)
 		expectMessage(test, result.Diagnostics[1].Message.Description,
 			append([]string{"`getTime()` reads"}, members...), []string{"NaN"})
 
-		files[home] = withoutMember(instantClassFixture, "toSecondsSinceUnixEpoch")
+		files[instantCapabilityFile] = withoutMember(instantClassFixture, "toSecondsSinceUnixEpoch")
 		result = rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
 		rule_testing.ExpectFindings(test, result, unitlessInstantNaNId, unitlessInstantNumberId)
 		expectMessage(test, result.Diagnostics[0].Message.Description, members[:1],
@@ -330,7 +326,7 @@ func TestCorrectnessNoUnitlessInstantNumberNamesTheClassesMembers(test *testing.
 }
 
 // TestCorrectnessNoUnitlessInstantNumberReadsNothingWithoutNexusTime: a program with no nexus time module is not
-// judged, whatever class of its own it calls Instant, and Instant's modules are left alone.
+// judged, whatever class of its own it calls Instant, and Instant's module is left alone.
 func TestCorrectnessNoUnitlessInstantNumberReadsNothingWithoutNexusTime(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
@@ -341,10 +337,8 @@ func TestCorrectnessNoUnitlessInstantNumberReadsNothingWithoutNexusTime(test *te
 	}
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files,
 		instantSubject))
-	for _, home := range []string{instantClassFile, instantCapabilityFile} {
-		files = timeClassShapes()[0].program(home,
-			instantClassFixture+"export const read = (at: Instant, date: Date): number[] => [+at, date.getTime()];\n")
-		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files,
-			home))
-	}
+	files = timeClassShapes()[0].program(instantCapabilityFile,
+		instantClassFixture+"export const read = (at: Instant, date: Date): number[] => [+at, date.getTime()];\n")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files,
+		instantCapabilityFile))
 }

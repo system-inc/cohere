@@ -16,17 +16,14 @@ func timeClassFingerprintRows() []fingerprintRow {
 		{"nexus/correctness-no-unitless-instant-number", fingerprintRowNumbersDate},
 		{"nexus/correctness-require-instant", fingerprintRowBuildsDate},
 	} {
-		for _, module := range []string{"time/Instant", "time/value/Instant"} {
-			path := "libraries/nexus/source/" + module + ".ts"
-			rows = append(rows, fingerprintRow{
-				rule:   reach.rule,
-				data:   "whether " + module + " exports the class Instant",
-				files:  map[string]string{path: "export const version = 1;\n"},
-				judged: "source/orders/Orders.ts",
-				source: reach.source,
-				edit:   writing(path, instantClass),
-			})
-		}
+		rows = append(rows, fingerprintRow{
+			rule:   reach.rule,
+			data:   "whether time/Instant exports the class Instant",
+			files:  map[string]string{fingerprintRowInstant: "export const version = 1;\n"},
+			judged: "source/orders/Orders.ts",
+			source: reach.source,
+			edit:   writing(fingerprintRowInstant, instantClass),
+		})
 	}
 	for _, class := range []string{
 		"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",
@@ -45,6 +42,44 @@ func timeClassFingerprintRows() []fingerprintRow {
 			source: "import type { " + class + " } from '../Kept';\n" +
 				"export const same = (left: " + class + ", right: " + class + "): boolean => left === right;\n",
 			edit: writing(path, "export { "+class+" } from '../../../../source/Kept';\n"),
+		})
+	}
+	return append(rows, durationAtNameFingerprintRows(instantClass)...)
+}
+
+// durationAtNameFingerprintRows are nexus/consistency-no-duration-at-name's rows: whether the program has the Duration
+// it judges, and each class its message names only where the program has it. The judged file holds a Duration from the
+// file that declares it, as the rows above do, so none of the modules is in its types. instantClass is the text of a
+// module that exports Instant.
+func durationAtNameFingerprintRows(instantClass string) []fingerprintRow {
+	nothing := "export const version = 1;\n"
+	durationPath := "libraries/nexus/source/time/Duration.ts"
+	durationExported := "export { Duration } from '../../../../source/Kept';\n"
+	rows := []fingerprintRow{}
+	for _, reach := range []struct {
+		module string
+		class  string
+		text   string
+	}{
+		{"time/Duration", "Duration", durationExported},
+		{"time/Instant", "Instant", instantClass},
+		{"time/StopWatch", "StopWatch", "export class StopWatch {}\n"},
+		{"time/Deadline", "Deadline", "export class Deadline {}\n"},
+	} {
+		path := "libraries/nexus/source/" + reach.module + ".ts"
+		files := map[string]string{
+			"source/Kept.ts": "export declare class Duration {\n    private readonly held: number;\n}\n",
+			durationPath:     durationExported,
+		}
+		files[path] = nothing
+		rows = append(rows, fingerprintRow{
+			rule:   "nexus/consistency-no-duration-at-name",
+			data:   "whether " + reach.module + " exports the class " + reach.class,
+			files:  files,
+			judged: "source/orders/Orders.ts",
+			source: "import type { Duration } from '../Kept';\n" +
+				"export interface OrderInterface {\n    startedAt: Duration;\n}\n",
+			edit: writing(path, reach.text),
 		})
 	}
 	return rows

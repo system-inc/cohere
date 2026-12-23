@@ -162,6 +162,12 @@
         "reason": "cohere-swift has no constants file-name rule yet, and a Swift file named Constants.swift holds values apart from their meaning as a TypeScript one does, so the judgment internal/text_rules/file_name_words gives the TypeScript rule is to be ported."
     },
     {
+        "typeScriptRule": "nexus/consistency-no-duration-at-name",
+        "verdict": "Port",
+        "swiftRule": null,
+        "reason": "Swift has a Duration and a Date of its own, so Kirk's rule that a name ending in At is a moment (#0ady0hp) holds there too; the twin waits for a census of the house's Swift, with nexus/consistency-require-time-unit's."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-enum",
         "verdict": "NotApplicable",
         "swiftRule": null,

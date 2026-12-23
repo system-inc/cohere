@@ -19,9 +19,8 @@ type schemaNameJudgment struct {
 	// programRead is whether the program was read yet.
 	programRead bool
 	// schemaInterface is `SchemaInterface<unknown>`, what every schema is assignable to, and outputType the type alias
-	// a schema's value type names, each nil when the program's nexus doesn't export it. entities are the class
-	// EntitySchema and the interface EntitySchemaInterface, whichever the program's nexus exports, the declarations
-	// an entity's heritage reaches, and empty when it exports neither.
+	// a schema's value type names, each nil when the program's nexus doesn't export it. entities are the
+	// declarations an entity's heritage reaches (entityDeclarations), and empty when its nexus makes no entity.
 	schemaInterface *checker.Type
 	entities        map[*ast.Symbol]bool
 	outputType      *ast.Symbol
@@ -40,16 +39,7 @@ func (judgment *schemaNameJudgment) readProgram() {
 	}
 	judgment.outputType = mapped_module.Export(judgment.program, typeChecker, schemaInterfaceModule,
 		schemaOutputTypeName, ast.SymbolFlagsTypeAlias)
-	judgment.entities = map[*ast.Symbol]bool{}
-	for name, flags := range map[string]ast.SymbolFlags{
-		schemaEntityName:          ast.SymbolFlagsClass,
-		schemaEntityInterfaceName: ast.SymbolFlagsInterface,
-	} {
-		if declared := mapped_module.Export(judgment.program, typeChecker, schemaEntityModule, name,
-			flags); declared != nil {
-			judgment.entities[declared] = true
-		}
-	}
+	judgment.entities = entityDeclarations(judgment.program, typeChecker)
 }
 
 // schemaInterfaceOfUnknown is the interface instantiated with `unknown` for each of its type parameters,

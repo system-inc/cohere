@@ -26,7 +26,8 @@ import (
  *    whenever it is called, and a function declaration written after the read is hoisted, so a call before the read
  *    runs its body first. A capture is a write whose order can't be read.
  *
- * The read itself sits where the binding is declared, never in a function nested inside, which could run at any time.
+ * The read itself sits where the binding is declared, never in a function nested inside, which could run at any time,
+ * nor in another file reading a script's global.
  */
 
 // recordBuilt is whether symbol, read at read, is a record built key by key and touched no other way before the read.
@@ -119,15 +120,20 @@ func exactBindingContainer(declaration *ast.Node) *ast.Node {
 	return nil
 }
 
-// exactCapturedBetween is whether a function, or a class's static block, lies between node and container, so the
-// code at node runs whenever that function is called rather than in the container's order.
+// exactCapturedBetween is whether the code at node runs in another order than container's: a function, or a class's
+// static block, lies between them, so it runs whenever that function is called, or container doesn't hold node at
+// all. A script's top-level const is a global another file can read, and no order holds between two files' code, so
+// their places can't be compared either.
 func exactCapturedBetween(node *ast.Node, container *ast.Node) bool {
-	for current := node.Parent; current != nil && current != container; current = current.Parent {
+	for current := node.Parent; current != nil; current = current.Parent {
+		if current == container {
+			return false
+		}
 		if ast.IsFunctionLikeOrClassStaticBlockDeclaration(current) {
 			return true
 		}
 	}
-	return false
+	return true
 }
 
 // exactLoopsAround are the loops that hold read inside container and don't hold declaration: whatever they run after

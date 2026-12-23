@@ -17,13 +17,11 @@ its role says which of the two a reader is holding:
 - A module-level `const` whose type is assignable to nexus's `SchemaInterface<unknown>` ends in
   `Schema`: `AccountEmailSchema`.
 - One whose type is an entity ends in `EntitySchema`: `AccountEmailEntitySchema`. An entity is an
-  instance of nexus's `EntitySchema`, what `Schema.entity(...)` makes, or of a class whose declared
-  heritage, its `extends` and `implements` clauses and each interface's own `extends`, reaches
-  `EntitySchema` or nexus's `EntitySchemaInterface`, or a value typed as that interface itself.
-  So a status entity, `Schema.entity(...)` given `byStatus`, is one: its `StatusEntitySchema`
-  extends `BaseSchema` and implements `StoredEntitySchemaInterface`, which extends
-  `EntitySchemaInterface`. A schema that is no entity may not end in `EntitySchema`, where the
-  program's nexus exports either, so that suffix can be trusted too.
+  instance of a class `Schema.entity(...)` returns, `EntitySchema` or, given `byStatus`,
+  `StatusEntitySchema`, or of a class whose declared heritage, its `extends` and `implements`
+  clauses and each interface's own `extends`, reaches either or nexus's `EntitySchemaInterface`, or
+  a value typed as that interface itself. A schema that is no entity may not end in
+  `EntitySchema`, where the program's nexus makes entities, so that suffix can be trusted too.
 - One that ends in `Schema` and is no schema is refused, so the suffix can be trusted. A const
   holding a function is judged by what it answers: it may end in `Schema` where every call answers
   a schema or nothing, `createSurveyValidationSchema`, and it is never required to.
@@ -34,26 +32,30 @@ its role says which of the two a reader is holding:
 Never judged: a local, a parameter, a property, a destructured binding, a `let`, a function
 declaration, and a const the checker types as `any`, `unknown` or `never`.
 
-## Five decisions the tasks left open
+## Six decisions the tasks left open
 
 **Every verdict is read off a type.** A schema annotated with an alias of its class, one a helper
-returns, and one typed `SchemaInterface<string>` are judged alike, and an entity is told by its
-class symbol, walked up what it extends and implements, never by `Schema.entity` being written.
+returns, and one typed `SchemaInterface<string>` are judged alike, and an entity is told by what
+its class extends and implements, never by `Schema.entity` being written.
 Pinned by the rows `a schema a helper returns, named without Schema`, `a schema typed through an
 alias, named without Schema`, `an entity a helper returns, named only Schema` and `an entity of a
 class extending EntitySchema, named only Schema`.
 
-**An entity is what its class declares, never its shape.** 0.2.1220 told an entity only by the
-`EntitySchema` class, so it refused every status entity named `...EntitySchema`, whose class
-implements nexus's entity interface without extending that class. The walk now follows
-`implements` and an interface's own `extends` to `EntitySchemaInterface`, by its symbol, so a class
-with every member of the interface that declares none, and one implementing an interface of that
-name another module declares, are still no entity. Where nexus exports only the class, an entity is
-what extends it, as before. Pinned by `a status entity named EntitySchema`, `a status entity named
-only Schema`, `a schema shaped as an entity that declares none, named EntitySchema`, `a schema
-implementing another module's EntitySchemaInterface, named EntitySchema`, and the gate rows
-`EntitySchema exported under another name, and EntitySchemaInterface exported` and
-`EntitySchemaInterface exported under another name, and EntitySchema exported`.
+**An entity is what its class declares, never its shape.** The walk follows `extends`, `implements`
+and an interface's own `extends`, by symbol, so a class with every member of nexus's
+`EntitySchemaInterface` that declares none, and one implementing an interface of that name another
+module declares, are no entity. Pinned by `a status entity named EntitySchema`, `a status entity
+named only Schema`, `a schema shaped as an entity that declares none, named EntitySchema`, and `a
+schema implementing another module's EntitySchemaInterface, named EntitySchema`.
+
+**The classes and the interface are read off nexus's builders, never found by their files.** Looked
+for at one path, they are missed the day nexus moves that file, and the rule says nothing of any
+entity (#vw1zc3f). So the classes are what `Schema.entity` returns, across its overloads, and the
+interface is read from the target `Schema.belongsTo` takes, `() => EntitySchemaInterface`. Their
+names, their files and the facts they hold can all change: api's and www's nexus keeps an entity's
+facts on its `definition` and ahra's on the entity itself. Only `@nexus/source/schema/Schema`, which every entity is declared
+through, and the two builders' names are read by name. Pinned by
+`TestConsistencyRequireSchemaNameTellsAnEntityWhereverNexusDeclaresIt`.
 
 **A function is judged by what it answers.** The first census on www refused
 `createSurveyValidationSchema` and `getValueSchema`, Structure's builders, written as
@@ -90,12 +92,12 @@ initializer's spelling.
 
 ## Which programs
 
-Each part is gated on its own type, read through the checker by name and kind from where the
-program's `paths` map `@nexus/source/schema/SchemaInterface` and `@nexus/source/schema/EntitySchema`.
-Those files' paths and text are the rule's program fingerprint. Pinned by the gate rows: no nexus
-mapped, no SchemaInterface module, SchemaInterface under another name or as a type alias,
-SchemaOutputType under another name or as an interface, EntitySchema or EntitySchemaInterface
-under another name, both of them under other names, and no EntitySchema module.
+Each part is gated on its own type or builder, read through the checker by name and kind from where
+the program's `paths` map `@nexus/source/schema/SchemaInterface` and `@nexus/source/schema/Schema`.
+Those files' paths and shapes, and what they import, are the rule's program fingerprint. Pinned by the
+gate rows: no nexus mapped, no SchemaInterface module, SchemaInterface under another name or as a
+type alias, SchemaOutputType under another name or as an interface, both builders under other names,
+and no Schema module.
 
 ## The census, 2026-12-16
 

@@ -266,9 +266,9 @@ func (judgment *noDateJudgment) isMemberArgument(node *ast.Node, member string) 
 
 // isMemberCall says whether a node is a call of the member of Instant's that member names, on Instant or on an
 // instant: the program has a member of that name, and the call's callee, a name or a member read inside any
-// parentheses, resolves to a declaration of that name in one of Instant's modules. A member taken out of Instant under
-// another name, or into a local, resolves to that local, and its call is no call of Instant's. Where Instant has no
-// such member there is nothing to call, and the call is noted under the missing member's name.
+// parentheses, resolves to a declaration of that name in Instant's module. A member taken out of Instant under another
+// name, or into a local, resolves to that local, and its call is no call of Instant's. Where Instant has no such member
+// there is nothing to call, and the call is noted under the missing member's name.
 func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool {
 	if node.Kind != ast.KindCallExpression {
 		return false
@@ -290,10 +290,8 @@ func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		for _, module := range instantModules {
-			if mapped_module.IsDeclaredIn(judgment.program, module, declaration) {
-				return true
-			}
+		if mapped_module.IsDeclaredIn(judgment.program, instantCapabilityModule, declaration) {
+			return true
 		}
 	}
 	return false
@@ -448,10 +446,10 @@ func (judgment *noDateJudgment) report(node *ast.Node, id string) {
 	if waysOut, says := noDateWaysOut[id]; says {
 		options = append(options, waysOut[hasToDate])
 	} else if !hasToDate {
-		// The Date was made by a function beside a class that has no such member of its own.
+		// The Date was made by a function of Instant's own, and an instant has no such member.
 		toDate, hasToDate = instantCapabilityName+"."+noDateToDate+"(...)", true
 	}
-	values := map[string]string{"module": judgment.instants.instantModule(), "held": held}
+	values := map[string]string{"module": instantCapabilityModule, "held": held}
 	if hasToDate {
 		values["toDate"] = toDate
 	}

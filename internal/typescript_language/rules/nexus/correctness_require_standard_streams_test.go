@@ -324,7 +324,7 @@ func TestCorrectnessRequireStandardStreamsReportsWithNoFix(test *testing.T) {
 				unfixedCase.subject,
 			)
 			rule_testing.ExpectFindings(test, result, "log")
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if result.Notes[unfixedCase.wantNote] != 1 {
 				test.Fatalf("want the note %q, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -561,7 +561,7 @@ func TestCorrectnessRequireStandardStreamsDeclinesUnderAnotherConsoleRulesDirect
 				expectFixedProgramTypeChecks(test, files, standardStreamsSubject, fixed)
 				return
 			}
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if note != 1 {
 				test.Errorf("want the note on the finding, got notes %v", result.Notes)
 			}

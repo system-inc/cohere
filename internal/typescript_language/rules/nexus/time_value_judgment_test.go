@@ -90,7 +90,7 @@ func runInstantValueCases(test *testing.T, subject rule.Rule[rule.NoOptions], ca
 				return
 			}
 			rule_testing.ExpectFindings(test, result, valueCase.wantIds...)
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 		})
 	}
 }

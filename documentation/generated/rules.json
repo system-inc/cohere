@@ -15,7 +15,7 @@
         "typeScriptRules": "swift_language/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 849,
+    "count": 850,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -8999,6 +8999,28 @@
                 },
                 {
                     "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "Port"
+            }
+        },
+        {
+            "name": "nexus/consistency-no-duration-at-name",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "own",
+            "category": "consistency",
+            "typeAware": true,
+            "messageIds": ["durationAtName"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
                     "severity": "error"
                 }
             ],
@@ -18301,7 +18323,7 @@
             "namespace": "structure",
             "origin": "own",
             "category": "network",
-            "typeAware": true,
+            "typeAware": false,
             "messageIds": [
                 "incorrectOptionsParameterType",
                 "missingOptionsParameter",

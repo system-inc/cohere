@@ -29,7 +29,9 @@ type noConfusingVoidExpressionCase struct {
 	// extension rather than from an option, so this routes the case to a .tsx filename.
 	jsx         bool
 	fixedSource *string
-	messageIds  []string
+	// suggestedSource is the source the finding's one suggestion writes, empty where upstream offers none.
+	suggestedSource string
+	messageIds      []string
 }
 
 func noConfusingVoidExpressionStringPointer(value string) *string { return new(value) }
@@ -499,25 +501,25 @@ var noConfusingVoidExpressionFiringCases = []noConfusingVoidExpressionCase{
 		messageIds:  []string{"invalidVoidExprReturnWrapVoid"},
 	},
 	{
-		source:      "console.error(console.log('foo'));",
-		optionsJson: "{\"ignoreVoidOperator\":true}",
-		jsx:         false,
-		fixedSource: nil,
-		messageIds:  []string{"invalidVoidExprWrapVoid"},
+		source:          "console.error(console.log('foo'));",
+		optionsJson:     "{\"ignoreVoidOperator\":true}",
+		jsx:             false,
+		suggestedSource: "console.error(void console.log('foo'));",
+		messageIds:      []string{"invalidVoidExprWrapVoid"},
 	},
 	{
-		source:      "console.log('foo') ? true : false;",
-		optionsJson: "{\"ignoreVoidOperator\":true}",
-		jsx:         false,
-		fixedSource: nil,
-		messageIds:  []string{"invalidVoidExprWrapVoid"},
+		source:          "console.log('foo') ? true : false;",
+		optionsJson:     "{\"ignoreVoidOperator\":true}",
+		jsx:             false,
+		suggestedSource: "void console.log('foo') ? true : false;",
+		messageIds:      []string{"invalidVoidExprWrapVoid"},
 	},
 	{
-		source:      "const x = foo ?? console.log('foo');",
-		optionsJson: "{\"ignoreVoidOperator\":true}",
-		jsx:         false,
-		fixedSource: nil,
-		messageIds:  []string{"invalidVoidExprWrapVoid"},
+		source:          "const x = foo ?? console.log('foo');",
+		optionsJson:     "{\"ignoreVoidOperator\":true}",
+		jsx:             false,
+		suggestedSource: "const x = foo ?? void console.log('foo');",
+		messageIds:      []string{"invalidVoidExprWrapVoid"},
 	},
 	{
 		source:      "foo => foo || console.log(foo);",
@@ -527,11 +529,11 @@ var noConfusingVoidExpressionFiringCases = []noConfusingVoidExpressionCase{
 		messageIds:  []string{"invalidVoidExprArrowWrapVoid"},
 	},
 	{
-		source:      "!!console.log('foo');",
-		optionsJson: "{\"ignoreVoidOperator\":true}",
-		jsx:         false,
-		fixedSource: nil,
-		messageIds:  []string{"invalidVoidExprWrapVoid"},
+		source:          "!!console.log('foo');",
+		optionsJson:     "{\"ignoreVoidOperator\":true}",
+		jsx:             false,
+		suggestedSource: "!!void console.log('foo');",
+		messageIds:      []string{"invalidVoidExprWrapVoid"},
 	},
 	{
 		source:      "\nfunction test() {\n  return console.log('foo');\n}\n      ",
@@ -773,23 +775,35 @@ func TestNoConfusingVoidExpressionFires(test *testing.T) {
 			// The comparison has to account for two harness facts. `RunTyped` writes the fixture
 			// as TrimSpace(contents)+"\n", and this runner prepends a preamble, so the expected
 			// output is transformed the same way rather than compared raw.
-			if testCase.fixedSource == nil {
-				// Upstream's `output: null`: reported and deliberately not repaired. Reproducing
-				// the decline is the assertion.
-				for index, diagnostic := range result.Diagnostics {
-					if len(diagnostic.Fixes) != 0 {
-						test.Errorf("finding %d proposes %d fixes; upstream declines this case",
-							index, len(diagnostic.Fixes))
-					}
-				}
-				return
-			}
 			preamble := noConfusingVoidExpressionAmbientGlobals
 			if testCase.jsx {
 				preamble += noConfusingVoidExpressionJsxIntrinsics
 			}
+			if testCase.suggestedSource != "" {
+				found := result.Diagnostics[0]
+				if len(result.Diagnostics) != 1 || len(found.Fixes) != 0 || len(found.Suggestions) != 1 {
+					test.Fatalf("want one finding with no fix and one suggestion, got %+v", result.Diagnostics)
+				}
+				written := applySuggestion(test, result.SourceFile.Text(), found.Suggestions[0])
+				if want := strings.TrimSpace(preamble+testCase.suggestedSource) + "\n"; written != want {
+					test.Fatalf("the suggestion writes\n%s\nwant\n%s", written, want)
+				}
+				return
+			}
+			if testCase.fixedSource == nil {
+				// Upstream's `output: null`: reported and deliberately not repaired. Reproducing
+				// the decline is the assertion.
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+				return
+			}
 			rule_testing.ExpectFixedSource(test, result,
 				strings.TrimSpace(preamble+*testCase.fixedSource)+"\n")
+			// One fix may repair two findings, and the one that carries none offers nothing of its own.
+			for index, found := range result.Diagnostics {
+				if len(found.Suggestions) != 0 {
+					test.Errorf("finding %d of a fixed row offers a suggestion: %+v", index, found.Suggestions)
+				}
+			}
 		})
 	}
 }
@@ -913,12 +927,8 @@ func TestNoConfusingVoidExpressionDeclinesToRepairOverAComment(test *testing.T) 
 				noConfusingVoidExpressionFile,
 				noConfusingVoidExpressionAmbientGlobals+testCase.source)
 			rule_testing.ExpectFindings(test, result, testCase.messageId)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Errorf("finding %d proposes %d fixes; the repair would delete the comment "+
-						"sitting inside the range it replaces", index, len(diagnostic.Fixes))
-				}
-			}
+			// The repair would delete the comment sitting inside the range it replaces.
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 		})
 	}
 }

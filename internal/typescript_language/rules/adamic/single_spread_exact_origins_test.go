@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -113,6 +114,57 @@ const wide = { [hidden]: 1, a: 2 };
 const fields: Record<string, number> = wide;
 const copy = { ...base, ...fields };`, []string{"laterSpread"}, []string{"...fields"}},
 	})
+}
+
+// scriptGlobalsConfiguration is adamicConfiguration but for a file with no import or export being a script, whose
+// top-level names every other file reads.
+const scriptGlobalsConfiguration = `{ "compilerOptions": { "strict": true, "noEmit": true, "module": "esnext", ` +
+	`"moduleResolution": "bundler", "moduleDetection": "auto", "allowImportingTsExtensions": true, ` +
+	`"target": "es2024", "lib": ["es2024"], "types": [] }, "include": ["**/*.ts"] }`
+
+// TestExactRecordReadInAnotherFileIsNotExact (#cq33ht4): a script's top-level const is a global another file reads by
+// name, and nothing says which file's code runs first. So a record built key by key is refused there wherever the two
+// files' places fall: with a comment above the script's own code, which puts its uses past the read's place, and with
+// one above the read, which puts them before it. A record literal, whose other uses a third file could hold, is
+// refused there too.
+func TestExactRecordReadInAnotherFileIsNotExact(test *testing.T) {
+	test.Parallel()
+	const built = `const fields: Record<string, number> = {};
+fields['a'] = 1;
+Object.assign(fields, { b: 2 });
+`
+	const spread = "export {};\n" + spreadBase + "const copy = { ...base, ...fields };\n"
+	const passed = `import type { ExactType } from './Markers.ts';
+export function firstOf(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): unknown {
+	return byKey['k'];
+}
+firstOf(literal);
+`
+	comment := "/* " + strings.Repeat("A plain comment. ", 40) + "*/\n"
+	for name, row := range map[string]struct {
+		script string
+		reader string
+		id     string
+		span   string
+	}{
+		"a build, a comment above the script": {comment + built, spread, "laterSpread", "...fields"},
+		"a build, a comment above the read":   {built, comment + spread, "laterSpread", "...fields"},
+		"a record literal": {
+			"const literal = { k: { a: 1 } };\n", passed, "inexactRecordArgument", "literal",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runGuarded(test, map[string]string{
+				"tsconfig.json": scriptGlobalsConfiguration,
+				"Markers.ts":    exactMarkerHome,
+				"Globals.ts":    row.script,
+				"Case.ts":       row.reader,
+			}, heldGuardsOn)
+			rule_testing.ExpectFindings(test, result, row.id)
+			expectSpans(test, row.reader, result, row.span)
+		})
+	}
 }
 
 // TestExactResultDeclaredIsHeldAndTrusted (#3b0v08n, form 2): a function, method or getter whose declared return type

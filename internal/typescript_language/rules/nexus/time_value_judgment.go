@@ -64,17 +64,16 @@ func newTimeValueJudgment(ruleContext rule.Context, program rule.Program, asked 
 	}
 }
 
-// newInstantCapability is a file's judgment for nexus's Instant, in whichever of its modules the program has it. It
-// asks for no members: the program is judged on the export alone, whatever Instant's members are named, and a fix or a
-// message asks after a member where it writes one.
+// newInstantCapability is a file's judgment for nexus's Instant. It asks for no members: the program is judged on the
+// export alone, whatever Instant's members are named, and a fix or a message asks after a member where it writes one.
 func newInstantCapability(ruleContext rule.Context, program rule.Program) *capabilityJudgment {
-	return newCapabilityJudgmentAmong(ruleContext, program, instantModules, instantCapabilityName)
+	return newCapabilityJudgment(ruleContext, program, instantCapabilityModule, instantCapabilityName)
 }
 
-// readTypes resolves the kinds once for the file: each asked class at the first of its modules that exports it, but one
-// this file is itself the module of, unless askedAtHome names it, the `InstantType` of a nexus whose Instant is no
-// class, and, in a program that has an instant, the global `Date`, resolved with no scope around it and kept only when
-// the default library declares it, so a project's own `declare global` that adds to Date keeps it Date.
+// readTypes resolves the kinds once for the file: each asked class its module exports, but one this file is itself the
+// module of, unless askedAtHome names it, the `InstantType` of a nexus whose Instant is no class, and, in a program
+// that has an instant, the global `Date`, resolved with no scope around it and kept only when the default library
+// declares it, so a project's own `declare global` that adds to Date keeps it Date.
 func (judgment *timeValueJudgment) readTypes() {
 	if judgment.typesRead {
 		return
@@ -87,22 +86,19 @@ func (judgment *timeValueJudgment) readTypes() {
 		if judgment.asked&class.kind == 0 {
 			continue
 		}
-		if judgment.askedAtHome&class.kind == 0 && isModuleFile(judgment.program, class.modules, fileName) {
+		if judgment.askedAtHome&class.kind == 0 &&
+			isModuleFile(judgment.program, []string{class.module}, fileName) {
 			continue
 		}
-		for _, module := range class.modules {
-			declared := mapped_module.Export(judgment.program, typeChecker, module, class.name, ast.SymbolFlagsClass)
-			if declared == nil {
-				continue
-			}
-			judgment.classes = append(judgment.classes, foundTimeClass{
-				timeClass:    class,
-				instanceType: typeChecker.GetDeclaredTypeOfSymbol(declared),
-				module:       module,
-			})
-			hasInstant = hasInstant || class.kind == timeKindInstant
-			break
+		declared := mapped_module.Export(judgment.program, typeChecker, class.module, class.name, ast.SymbolFlagsClass)
+		if declared == nil {
+			continue
 		}
+		judgment.classes = append(judgment.classes, foundTimeClass{
+			timeClass:    class,
+			instanceType: typeChecker.GetDeclaredTypeOfSymbol(declared),
+		})
+		hasInstant = hasInstant || class.kind == timeKindInstant
 	}
 	if !hasInstant && judgment.capability.programHasCapability() {
 		if declared := mapped_module.Export(judgment.program, typeChecker, instantCapabilityModule, instantTypeName,
@@ -250,15 +246,6 @@ func (judgment *timeValueJudgment) instantMember(member string, operands ...stri
 	return instantCapabilityName + "." + member + "(" + strings.Join(operands, ", ") + ")", true
 }
 
-// instantModule is the module a message sends its reader to for Instant: the class's home, or the home of the Instant
-// whose functions stand in for it.
-func (judgment *timeValueJudgment) instantModule() string {
-	if class := judgment.classOf(timeKindInstant); class != nil {
-		return class.module
-	}
-	return judgment.capability.module
-}
-
 // instantHas says whether what the program's Instant module exports as `Instant`, the class or an object of functions,
 // has a member of its own, as `Instant.fromDate` is.
 func (judgment *timeValueJudgment) instantHas(member string) bool {
@@ -301,7 +288,7 @@ func (judgment *timeValueJudgment) namesOf(kinds timeKinds) ([]string, string) {
 	names := []string{}
 	module := ""
 	if kinds&(timeKindDate|timeKindInstantNumber|timeKindInstant) != 0 {
-		names, module = append(names, instantCapabilityName), judgment.instantModule()
+		names, module = append(names, instantCapabilityName), instantCapabilityModule
 	}
 	for _, class := range judgment.classes {
 		if class.kind == timeKindInstant || kinds&class.kind == 0 {

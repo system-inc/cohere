@@ -8,8 +8,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // at once touch nothing in common.
 //
 // No decoder: the rule takes no options. An option exempting files or helpers would bring back the
-// implicit zone the rule exists to make explicit, and the one helper that defines the shape,
-// `dateIso8601`, is fixed rather than exempted.
+// implicit zone the rule exists to make explicit, and a helper that writes calendar days for a whole
+// project is fixed rather than exempted.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyNoIsoStringDateCut})
 }
