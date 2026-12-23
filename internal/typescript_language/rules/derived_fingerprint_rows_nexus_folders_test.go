@@ -5,6 +5,9 @@ package rules
 const (
 	fingerprintRowGoModule = "module example.com/fixture\n\ngo 1.25\n"
 	fingerprintRowValue    = "export const Value = 1;\n"
+	// fingerprintRowReachesNativeJson imports raw JSON's home by a path two levels up.
+	fingerprintRowReachesNativeJson = "import { NativeJson } from '../../serialization/NativeJson';\n" +
+		"export const native = NativeJson;\n"
 )
 
 // nexusFolderFingerprintRows are the rows of nexus's derived rules that judge where a file sits.
@@ -97,5 +100,33 @@ var nexusFolderFingerprintRows = []fingerprintRow{
 		source: "import { Thing } from '../../library/Thing';\nexport const Screen = Thing;\n",
 		option: `{"repositoryRoot": "../..", "aliases": [{"directory": "inner/project/library", "alias": "@library"}]}`,
 		edit:   renamingAbove("inner"),
+	},
+	{
+		// A file with no alias import may reach raw JSON's home by a deep path, and only where there is one.
+		rule:   "nexus/import-require-path-alias",
+		data:   "raw JSON's home, once it's there",
+		judged: "libraries/nexus/source/system/runtime/Early.ts",
+		source: fingerprintRowReachesNativeJson,
+		option: `{"repositoryRoot": ".", "aliasesFromTsconfigPaths": true}`,
+		edit:   writing(fingerprintRowNativeJson, fingerprintRowExportsNativeJson),
+	},
+	{
+		rule:   "nexus/import-require-path-alias",
+		data:   "raw JSON's home, once it's gone",
+		files:  map[string]string{fingerprintRowNativeJson: fingerprintRowExportsNativeJson},
+		judged: "libraries/nexus/source/system/runtime/Early.ts",
+		source: fingerprintRowReachesNativeJson,
+		option: `{"repositoryRoot": ".", "aliasesFromTsconfigPaths": true}`,
+		edit:   removing(fingerprintRowNativeJson),
+	},
+	{
+		// The alias import beside it is proof of the loader only where it reaches a file through the alias.
+		rule:   "nexus/import-require-path-alias",
+		data:   "the file an alias import beside the home's reaches",
+		files:  map[string]string{fingerprintRowNativeJson: fingerprintRowExportsNativeJson},
+		judged: "libraries/nexus/source/system/runtime/Early.ts",
+		source: "import '@nexus/source/time/Clock';\n" + fingerprintRowReachesNativeJson,
+		option: `{"repositoryRoot": ".", "aliasesFromTsconfigPaths": true}`,
+		edit:   writing("libraries/nexus/source/time/Clock.ts", "export const Clock = 1;\n"),
 	},
 }
