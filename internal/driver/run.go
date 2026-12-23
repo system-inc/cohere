@@ -1040,6 +1040,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// the graph was rebuilt underneath these diagnostics. Both cases are the same instruction, which
 	// is why one nil check covers them.
 	var reusableWalk *program.Result
+	// walkStands is why that walk is lint's to reuse, as the run says it.
+	walkStands := "nothing was rewritten"
 	// The repairs the fix phase held, for the lint phase to say beside their findings.
 	var repairsHeld heldRepairs
 	// The type check the fix phase made over its fixes, for the types phase to read. See typeGuard.
@@ -1073,11 +1075,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// shape moved are checked there, and the rest replay. Its result is used only if the walk leaves this graph in
 	// place. See program.FusedCheck.
 	if runTypes && runFix && !*formatOnly && len(projectFiles) > 0 {
-		var reuse *program.TypeDiagnosticsReuse
-		if caches := invocation.baseCaches(); caches != nil {
-			reuse = caches.types
-		}
-		graph.FusedCheck = program.NewFusedCheckReusing(graph, reuse)
+		fuseTypeCheck(invocation, graph)
 	}
 
 	switch {
@@ -1311,28 +1309,62 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		// The files the runtimes will lint and type-check, where the repairs they may judge otherwise are asked of
 		// them, read only when the fix walk proposes one. See runtimeFixHoldBeforeFix.
-		runtimeHoldOf := func() (runtimeFixHold, error) {
-			return runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
-				runTypes || runLint)
+		runtimeHoldOver := func(over *program.Graph) func() (runtimeFixHold, error) {
+			return func() (runtimeFixHold, error) {
+				return runtimeFixHoldBeforeFix(invocation, location, over, lintConfiguration, runTypes || runLint)
+			}
 		}
 		// The program over the fixes, checked before any is written. See typeGuard.
 		rebuild := func(overlay map[string]string) (*program.Graph, time.Duration, error) {
 			return rebuildGraph(invocation, location.ConfigurationFileName, location.Root, *singleThreaded,
 				lintConfiguration, yield.yieldedFiles(), overlay, runCacheInputs)
 		}
-		guard = newTypeGuard(invocation, backgroundContext, location, graph, rebuild)
-		fixSummary, fixWalk, lineEndings, heldRepairs, applyProposedFixesError := applyProposedFixes(
-			invocation,
-			backgroundContext, graph, fixFiles, fixRules,
-			formatPlan,
-			writeScope,
-			repositoryRoot, writeRoot,
-			*maximumFixPasses,
+		guardOf := func(over *program.Graph) *typeGuard {
+			return newTypeGuard(invocation, backgroundContext, location, over, rebuild)
+		}
+		rebuilding := programRebuild{
+			invocation: invocation, build: rebuild, everything: lintScope.Everything, guardOf: guardOf,
+		}
+		outcome, fixed, applyProposedFixesError := settleFixes(
+			fixedProgram{graph: graph, files: projectFiles, guard: guardOf(graph)},
 			mutate,
-			early,
-			runtimeHoldOf,
-			guard,
+			func(over fixedProgram, round int) (fixOutcome, error) {
+				files, plan, speculated := fixFiles, formatPlan, early
+				if round > 1 {
+					// The first round formatted every candidate, so a later one formats only what it fixes.
+					transform, _ := formatPlan()
+					files, speculated = over.toWalk(), nil
+					plan = func() (edit.Transform, []string) { return transform, nil }
+				}
+				return applyProposedFixes(
+					invocation,
+					backgroundContext, over.graph, files, fixRules,
+					plan,
+					writeScope,
+					repositoryRoot, writeRoot,
+					*maximumFixPasses,
+					mutate,
+					speculated,
+					runtimeHoldOver(over.graph),
+					over.guard,
+				)
+			},
+			func(over fixedProgram, written int) (fixedProgram, error) {
+				next, rebuildError := rebuilding.next(over, written)
+				if rebuildError != nil {
+					return next, rebuildError
+				}
+				if runTypes && !next.guard.stands() {
+					fuseTypeCheck(invocation, next.graph)
+				}
+				// The run's own hold on the program before goes with it, and with it that program's files.
+				graph, projectFiles, fixFiles = next.graph, next.files, nil
+				return next, nil
+			},
 		)
+		graph, projectFiles, guard = fixed.graph, fixed.files, fixed.guard
+		heldRepairs, lineEndings := outcome.held, outcome.lineEndings
+		invocation.fixCrashes = outcome.crashes
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)
 		// What the fix phase held; the lint phase, when it runs, counts the findings it says it beside instead.
@@ -1345,11 +1377,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			// The bail condition here is a failure to produce valid output, never a finding. A fixer
 			// that cannot write a parseable file means the edit was malformed and everything after it
 			// is meaningless, so the pipeline stops and says which phases never ran.
+			outcome.reportStopped(invocation, writeScope, location.Root, mutate)
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 			report.markRemainingNotReachedFor(phaseFix, applyProposedFixesError.Error(), unusedRequest)
 			writeRunEnd(invocation, report, invocation.streams.output)
 			return runEnd{}, fmt.Errorf("fix: %w", applyProposedFixesError)
 		}
+		fixSummary := outcome.report(invocation, writeScope, mutate)
 		// True of the tree and actionable, so a replay keeps it, but it says which run produced it.
 		printProvenance(invocation, accountOutput(invocation, invocation.streams.output), "%v\n", fixSummary)
 		for _, refusal := range fixSummary.Refusals() {
@@ -1365,6 +1399,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The files a run that writes changed: the fix phase's, and the nested repositories' it formats once the fix
 		// phase is done, inside the run's root as the fix phase writes.
 		filesChanged := fixSummary.FilesChanged
+		// writtenSince is those graph, the program of the last round of fixes, doesn't have.
+		writtenSince := outcome.writtenLast
 		if mutate && nestedPass {
 			nestedStart := time.Now()
 			nestedFindings, nestedWritten := takeNestedCheck(
@@ -1376,6 +1412,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			findings += nestedFindings
 			fixDuration += time.Since(nestedStart)
 			filesChanged += nestedWritten
+			writtenSince += nestedWritten
 			streams.Show(invocation.streams.output)
 		}
 
@@ -1463,14 +1500,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// longer exists, which is the same stale-read corruption the fix pass refuses internally,
 		// one level up. The guard lets go of that graph too, on a run where it then held every fix.
 		walkedGraph := graph
-		if (mutate && filesChanged > 0 || graph.IsLetGo()) &&
+		if (mutate && writtenSince > 0 || graph.IsLetGo()) &&
 			(runTypes || runLint || runUnused || duplicatesRequested) {
-			// The walk's check was of the bytes the fixer just replaced, so its graph is retired and records nothing,
-			// and let go before the next one is built, so nothing keeps it in memory beside that one.
-			graph.Retire()
-			letGoOf(invocation, graph, "walked")
-			rebuiltGraph, rebuildDuration, rebuildGraphError := guard.graphOr(
-				filesChanged-fixSummary.FilesChanged, rebuild)
+			rebuilt, rebuildGraphError := rebuilding.after(fixed, writtenSince-outcome.writtenLast, filesChanged)
 			if rebuildGraphError != nil {
 				report.markRemainingNotReachedFor(
 					phaseFix,
@@ -1481,37 +1513,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
 			// The rebuilt graph is checked in the types phase below, before any rule asks it anything.
-			carryCaches(invocation.baseCaches(), graph, rebuiltGraph)
-			graph = rebuiltGraph
-			// The scope survives the rebuild. Taking every project file here turned a run scoped to
-			// one named path, or to what changed, into a whole-tree run the moment a fixer landed:
-			// the graph line said `1 in scope` and the types and lint lines then reported every file
-			// in the program, with nothing saying the scope had been dropped.
-			rescoped, lost := rescopeAfterRebuild(graph.ProjectFiles(), projectFiles, lintScope.Everything)
-			for _, fileName := range lost {
-				fmt.Fprintf(
-					accountOutput(invocation, invocation.streams.errors),
-					"note: %s was in scope and is not in the rebuilt program, so it is not checked\n",
-					fileName,
-				)
-			}
-			showWarning(invocation)
-			// The notes are --verbose's, so the footer says the gap they name.
-			if len(lost) > 0 && invocation.summary.Gaps.Unread == "" {
-				invocation.summary.Gaps.Unread = fmt.Sprintf(
-					"%d file%s in scope not in the rebuilt program",
-					len(lost),
-					plural(len(lost)),
-				)
-			}
-			projectFiles = rescoped
-			fmt.Fprintf(accountOutput(invocation, invocation.streams.output), "graph rebuilt in %s: %s\n",
-				round(rebuildDuration), rebuiltFor(filesChanged))
+			graph, projectFiles, guard = rebuilt.graph, rebuilt.files, rebuilt.guard
 			// The rebuild's line is out before the types phase's wait.
 			streams.Show(invocation.streams.output)
 		}
 
-		// The fix phase's walk is reusable by lint only when nothing was rewritten.
+		// The fix phase's walk is reusable by lint only when nothing was rewritten after it: a run that fixes goes
+		// round until a walk finds nothing more to fix, so that walk is usually of what the run leaves.
 		//
 		// The condition is the same one the rebuild above turns on, and deliberately so: if any file
 		// changed, the graph those diagnostics came from has been replaced and they describe bytes
@@ -1527,8 +1535,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// when fixes were held, since the walk then had no file and no rule.
 		//
 		// A checked run wrote nothing whatever its count, so its walk is always the graph's own.
-		if (!mutate || filesChanged == 0) && graph == walkedGraph && len(projectFiles) > 0 && !fixesHeld {
-			reusableWalk = &fixWalk
+		if (!mutate || writtenSince == 0) && graph == walkedGraph && len(projectFiles) > 0 && !fixesHeld {
+			reusableWalk = &outcome.walk
+			if filesChanged > 0 {
+				walkStands = "nothing was rewritten after it"
+			}
 		}
 	}
 
@@ -1741,7 +1752,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// out. Naming the phase that did the walking keeps the line checkable.
 		lintWalkCost := fmt.Sprintf("in %s", round(lintDuration))
 		if reusedWalk {
-			lintWalkCost = "walked by the fix phase (nothing was rewritten, so its findings still hold)"
+			lintWalkCost = "walked by the fix phase (" + walkStands + ", so its findings still hold)"
 		}
 
 		findings += len(result.Diagnostics) - lintWarningCount(result.Diagnostics, lintConfiguration)
@@ -1793,7 +1804,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if reusedWalk {
 			// Zero elapsed on purpose: the walk's cost belongs to the phase that performed it, and
 			// recording it here too would bill one walk to two rows.
-			report.record(phaseLint, outcomeReused, 0, "the fix phase's walk (nothing was rewritten)")
+			report.record(phaseLint, outcomeReused, 0, "the fix phase's walk ("+walkStands+")")
 		} else {
 			report.record(phaseLint, outcomeRan, lintDuration, "")
 		}

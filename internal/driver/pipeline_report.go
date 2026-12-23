@@ -439,13 +439,16 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 }
 
 // incompleteness is what the run fell short of once every phase it was asked for ran: the sentence a path set, or,
-// when the gap is files that changed during the run (#bxmcf34) or whose fixes were not written, since a link leads
-// each outside the root, that. TypeScript's
-// run sets that gap with no child's record to decide the sentence, so it is read from the gap here (#td3zta2). A crash,
-// or a file nothing checked, is the larger gap and keeps its own sentence.
+// when the gap is files its fixes were still changing when it stopped, files that changed during the run (#bxmcf34) or
+// files whose fixes were not written, since a link leads each outside the root, that. TypeScript's run sets that gap
+// with no child's record to decide the sentence, so it is read from the gap here (#td3zta2). A crash, or a file nothing
+// checked, is the larger gap and keeps its own sentence.
 func (report *pipelineReport) incompleteness() string {
 	if report.incompleteBeyondPhases != "" {
 		return report.incompleteBeyondPhases
+	}
+	if len(report.invocation.summary.Gaps.FixUnsettled) > 0 {
+		return fixUnsettledSentence
 	}
 	if len(report.invocation.summary.Gaps.ChangedDuringRun) > 0 {
 		return changedDuringRunSentence

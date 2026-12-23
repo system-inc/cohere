@@ -72,10 +72,14 @@ blame, by building the program again with some left out, and holds only that one
 few that only bring the error together (#2srp9gn). Every other fix lands, and each finding held back says `not fixed`
 and the error. `--no-fix` asks the same, so it names no change that `--fix` won't make.
 
-One `cohere --fix` lands more of what its rules ask for (#etfvdq9). When two fixes want the same lines, one waits, and a
-rule that reads types can be asked only once in a run, so when it was the one to wait, its fix waited for the next
-`--fix`. A type-aware fix now goes first, and the other lands right after it in the same run. The commonest case was
-`consistent-type-imports`, which lost its lines whenever the file's imports were also reordered.
+One `cohere --fix` now finishes the job (#etfvdq9). On a project of 2,660 files, 942 still had something to fix after one
+run, so fixing everything and pushing met a red check. Now none do. A fix can uncover another, and a rule that reads
+types could be asked only once a run, so what it would have said next waited for the next `--fix`. cohere now goes over
+the files it fixed again, and at the end over the whole project, until nothing is left. A run with nothing to fix costs
+the same. With something to fix, a first run on a project of 400 files does more work: `cohere` up to 4% more with 40
+files to fix and 28% with all 400, and `cohere --fix` 65 to 87% more, about what `cohere` costs. After 16 rounds that
+each land a fix it stops, names the files still changing and the rules at work, under `fixUnsettled` in `--json`, and
+says it is incomplete. A run that only checks still counts the first round's fixes.
 
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the

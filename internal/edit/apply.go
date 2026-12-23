@@ -60,7 +60,7 @@ type Proposal struct {
 
 	// AskedOnce is whether the rule can't be asked again about the text a pass leaves: it needs the type checker, say,
 	// and no program holds that text. Where two repairs want the same bytes this one lands, since the other's rule is
-	// asked again on the next pass and this one's would wait for another run (#etfvdq9).
+	// asked again on the next pass and this one's would wait for another round, over a new program (#etfvdq9).
 	AskedOnce bool
 }
 
@@ -178,7 +178,7 @@ func inOrder(fixes []rule.Fix) []rule.Fix {
 // others give up their bytes too and the next pass asks for it again.
 //
 // A rule that can be asked again loses nothing by waiting, since the next pass asks it about the text the other left.
-// One asked only once loses the whole run, and the file needs another `--fix`. By position alone the rule that
+// One asked only once loses the round, and every such file would cost a new program. By position alone the rule that
 // organizes a file's imports, whose edit is the whole section, takes the bytes of every typed repair inside it.
 //
 // Past that, determinism is the whole requirement. Two rules fighting over the same bytes is a real
