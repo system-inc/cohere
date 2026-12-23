@@ -202,51 +202,6 @@ struct CheckProofTests {
     }
 
     /*
-     A C file of the package's description the build server never lists is named without a record, with why, and the
-     check is not one a later run may read instead of checking. The same package without it checks every file and is
-     kept. Its extra file is only in the description handed over, as one the server passed over would be. Red with the
-     server's list taken for the whole of the package's: nothing is named, and the check is kept.
-     */
-    @Test func aCFileTheServerGivesNoArgumentsForIsNamed() throws {
-        let root = try CheckFixture.package()
-        defer { TemporaryFolder.remove(root) }
-        let runner = ProcessRunner()
-        let toolchain = ProgramVersion.toolchain(runner: runner)
-        func checked(_ package: PackageModel, scratch: URL) throws -> TypesPhase.Result {
-            try TypesPhase(
-                package: package,
-                files: try FileSet.build(package: package).targetFiles,
-                scratchPath: scratch,
-                resolutionAllowed: false,
-                toolchain: toolchain,
-                runner: runner,
-            )
-            .run()
-        }
-        let first = CheckFixture.scratch()
-        defer { TemporaryFolder.remove(first) }
-        var package = try PackageModel.load(root: root, scratchPath: first, runner: runner, toolchain: toolchain)
-        let whole = try checked(package, scratch: first)
-        #expect(whole.record.filesWithoutRecord.isEmpty, "\(whole.record)")
-        #expect(BuildInputSnapshot.stored(scratchPath: first) != nil, "the premise: a whole check is kept")
-
-        let index = try #require(package.targets.firstIndex { $0.name == "CCore" })
-        #expect(package.targets[index].cFamilySources.map(\.lastPathComponent) == ["answer.c"])
-        let passedOver = root.appendingPathComponent("Sources/CCore/passed_over.m")
-        package.targets[index].cFamilySources.append(passedOver)
-        let second = CheckFixture.scratch()
-        defer { TemporaryFolder.remove(second) }
-        let partial = try checked(package, scratch: second)
-        #expect(partial.record.filesWithoutRecord == [passedOver.path])
-        #expect(partial.record.files == whole.record.files + 1)
-        #expect(
-            partial.record.build.contains("the build server gave no arguments to check 1 C-family file with"),
-            "\(partial.record.build)",
-        )
-        #expect(BuildInputSnapshot.stored(scratchPath: second) == nil)
-    }
-
-    /*
      A header edit reaches every Swift module that imports its C target: CCore.h renaming `ccore_answer` breaks Core's
      Greeting.swift, which never changed, so Core is checked again because the build server lists the header as
      CCore's and Core imports CCore, and the error comes back. A scope that only reran the C checks missed it.

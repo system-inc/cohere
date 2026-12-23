@@ -504,8 +504,7 @@ was left out.
 Rendered as `types: 1 diagnostics over 149 files in 2.187s`. Each entry in `filesWithoutRecord`
 prints `  types: no compiler record for <file>, so its diagnostics are unknown`, and any such file
 makes the run incomplete. The types phase reads each file's serialized diagnostics (`.dia`), not
-the compiler's stdout, so a file with no `.dia` is a file the child cannot vouch for. A C, C++ or Objective-C file of
-ours the build server gives no arguments to check with is one too, counted in `files` beside the Swift ones.
+the compiler's stdout, so a file with no `.dia` is a file the child cannot vouch for.
 
 `build` says in words how the records were had: a check into the scratch, the last check's records
 reused, or edited files checked in process. A run whose checks all succeeded may end it with what the
