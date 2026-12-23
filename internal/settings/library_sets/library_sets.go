@@ -459,8 +459,8 @@ var Offs = []Off{
 		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until each library's copies that can lose a member their type still " +
 			"promises are built from the members by name, or keep the instance (#31q5891). #31q5891 turns it on here " +
-			"once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; " +
-			"consumers have it on and say their own debt in their Cohere.ts.",
+			"once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said " +
+			"here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 }
 
