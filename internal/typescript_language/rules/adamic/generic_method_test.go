@@ -171,7 +171,8 @@ func runIndexedAccessWriteBeside(
 // TestIndexedAccessWriteLeavesAFailedBoundToInvariantMutable: a Schema<boolean> seen as a Schema<unknown> loosens the
 // bound of pipe's T, and nothing else. In Node the piped schema's optout is always the caller's T's, so no slot of T's
 // is filled with less. The bound is the hole, and invariant-mutable reports it at each of these sites. Where that rule
-// is off for the file nothing else would, so T is read as its bound there and the site is reported, true or not.
+// is off for the file nothing else would, and where it only warns this rule's error would become a warning, so T is
+// read as its bound in either and the site is reported, true or not.
 func TestIndexedAccessWriteLeavesAFailedBoundToInvariantMutable(test *testing.T) {
 	test.Parallel()
 	for name, site := range map[string]string{
@@ -188,9 +189,13 @@ func TestIndexedAccessWriteLeavesAFailedBoundToInvariantMutable(test *testing.T)
 			}
 			left := runIndexedAccessWriteBeside(test, source, rule_testing.GuardOnHereOffElsewhere)
 			rule_testing.ExpectClean(test, left)
-			alone := runIndexedAccessWriteBeside(test, source, rule_testing.GuardOffHere)
-			rule_testing.ExpectFindings(test, alone, "indexedAccessWrite")
-			expectSpans(test, source, alone, "flag")
+			for _, setting := range []rule_testing.GuardSetting{
+				rule_testing.GuardOffHere, rule_testing.GuardWarnsHere,
+			} {
+				alone := runIndexedAccessWriteBeside(test, source, setting)
+				rule_testing.ExpectFindings(test, alone, "indexedAccessWrite")
+				expectSpans(test, source, alone, "flag")
+			}
 			bound := runAdamic(test, InvariantMutable, source)
 			rule_testing.ExpectFindings(test, bound, "typeParameterNarrowed")
 			expectSpans(test, source, bound, "flag")

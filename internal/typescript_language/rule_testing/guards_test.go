@@ -13,11 +13,14 @@ import (
 // guardProbeName is the guard the probe asks about.
 const guardProbeName = "probe-guard"
 
-// guardProbe reports at the top of its file what it was told about the guard: `OnFor` or `OffFor`, then
-// `OnEverywhere` or `OffSomewhere`. It reads the checker when it has one, so a typed run proves the harness handed the
-// guards to a rule that has a program too.
+// guardProbeRuleName is the probe's own name, which it compares the guard's severity with.
+const guardProbeRuleName = "probe-asks-about-a-guard"
+
+// guardProbe reports at the top of its file what it was told about the guard: `OnFor` or `OffFor`, then `AsSevere` or
+// `LessSevere`, then `OnEverywhere` or `OffSomewhere`. It reads the checker when it has one, so a typed run proves the
+// harness handed the guards to a rule that has a program too.
 var guardProbe = rule.Rule[rule.NoOptions]{
-	Name:       "probe-asks-about-a-guard",
+	Name:       guardProbeRuleName,
 	NoListener: rule.NoListenerAnswersInRun,
 	Guards:     []string{guardProbeName},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -28,6 +31,11 @@ var guardProbe = rule.Rule[rule.NoOptions]{
 			report("OnFor")
 		} else {
 			report("OffFor")
+		}
+		if ruleContext.RuleAsSevereFor(guardProbeName, guardProbeRuleName) {
+			report("AsSevere")
+		} else {
+			report("LessSevere")
 		}
 		if where, off := ruleContext.RuleOffSomewhere(guardProbeName); off {
 			report("OffSomewhere " + where.Where())
@@ -40,7 +48,8 @@ var guardProbe = rule.Rule[rule.NoOptions]{
 
 // A fixture's guards reach the rule under test through both harnesses, each way: a guard on everywhere answers on
 // to both questions, one on here and off elsewhere answers on for the file and off somewhere, naming the other file,
-// and one off here answers off to both, naming the fixture's own. Without guards the rule is told every rule is off,
+// one that warns here is on to both and less severe than the rule under test, and one off here answers off to both,
+// naming the fixture's own. Without guards the rule is told every rule is off,
 // with no settings loaded to say where, as a Context built by hand reads.
 func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 	test.Parallel()
@@ -53,24 +62,30 @@ func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 		{
 			name:    "on everywhere",
 			guards:  Guards{guardProbeName: GuardOnEverywhere},
-			wantIds: []string{"OnFor", "OnEverywhere"},
+			wantIds: []string{"OnFor", "AsSevere", "OnEverywhere"},
+		},
+		{
+			name:    "warns here",
+			guards:  Guards{guardProbeName: GuardWarnsHere},
+			wantIds: []string{"OnFor", "LessSevere", "OnEverywhere"},
 		},
 		{
 			name:   "on here, off elsewhere",
 			guards: Guards{guardProbeName: GuardOnHereOffElsewhere},
-			wantIds: []string{"OnFor", "OffSomewhere `elsewhere/Elsewhere.ts` by the override for " +
+			wantIds: []string{"OnFor", "AsSevere", "OffSomewhere `elsewhere/Elsewhere.ts` by the override for " +
 				"`elsewhere/Elsewhere.ts` in `Cohere.ts`"},
 		},
 		{
 			name:   "off here",
 			guards: Guards{guardProbeName: GuardOffHere},
-			wantIds: []string{"OffFor", "OffSomewhere `value.ts` by the override for `value.ts` in " +
+			wantIds: []string{"OffFor", "LessSevere", "OffSomewhere `value.ts` by the override for `value.ts` in " +
 				"`Cohere.ts`"},
 		},
 		{
-			name:    "no guards",
-			guards:  nil,
-			wantIds: []string{"OffFor", "OffSomewhere every file, since no settings were loaded to turn it on"},
+			name:   "no guards",
+			guards: nil,
+			wantIds: []string{"OffFor", "LessSevere", "OffSomewhere every file, since no settings were loaded to " +
+				"turn it on"},
 		},
 	} {
 		test.Run(row.name, func(test *testing.T) {

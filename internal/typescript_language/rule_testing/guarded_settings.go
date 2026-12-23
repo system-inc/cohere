@@ -16,6 +16,18 @@ type guardedSettings struct {
 
 // RuleOnFor reports whether the fixture set ruleName on for its file.
 func (settings guardedSettings) RuleOnFor(ruleName string) bool {
+	return settings.asked(ruleName) != GuardOffHere
+}
+
+// RuleAsSevereFor reports whether the fixture set ruleName on for its file at an error, which is how it has the rule
+// under test, the only one a rule compares another with.
+func (settings guardedSettings) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
+	if thanRuleName != settings.subject.Name {
+		// Invariant: a rule asks whether another can stand in for its own finding, so it compares it with itself, and
+		// the panic fails the fixture of a rule that misspells its own name.
+		panic(fmt.Sprintf("%s asked whether %q is as severe as %q, which isn't its own name", settings.subject.Name,
+			ruleName, thanRuleName))
+	}
 	setting := settings.asked(ruleName)
 	return setting == GuardOnEverywhere || setting == GuardOnHereOffElsewhere
 }

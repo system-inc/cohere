@@ -11,6 +11,11 @@ import (
 
 var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", "indexedAccessWrite")
 
+// noIndexedAccessWriteName is the rule's name for what its own value can't name: its Run, which asks whether
+// noIndexedAccessWriteBoundGuard is as severe as this rule. The registry reads the Name field as written, so it stays
+// a literal, and every guarded fixture panics if the two differ.
+const noIndexedAccessWriteName = "adamic/no-indexed-access-write"
+
 // noIndexedAccessWriteGuard is the rule whose findings cover a site outOfTypeParameterScope passes by.
 const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 
@@ -32,8 +37,9 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
 	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A generic function whose bound the
-	// wider type loosens is left to invariant-mutable while that rule is on for the file. Where it's off, the walk
-	// infers and reports what that finds. A comment that disables that rule on a line silences the bound here too:
+	// wider type loosens is left to invariant-mutable while that rule is on for the file and at least as severe as
+	// this one there, since a warning mustn't stand in for this rule's error. Anywhere else the walk infers and
+	// reports what that finds. A comment that disables that rule on a line silences the bound here too:
 	// whoever wrote it said the widening there is meant. A judged bound holds no type parameter, so it is no indexed
 	// access of this rule's.
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard},
@@ -45,7 +51,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// Outside any type parameter's scope, the walk can meet one only as a generic signature's own (#r6vr7em),
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
-		boundsAreReported := ruleContext.RuleOnFor(noIndexedAccessWriteBoundGuard)
+		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
