@@ -441,17 +441,25 @@ func TestAReadAskedForBeforeTheWalkHasTheAllowanceToo(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			graph := allowanceProject(test)
+			// The file with no costly type of its own has two of first.ts's asked for it, so three files each ask for
+			// two and together for more than one allowance holds.
+			grown, first := allowanceFile(test, graph, "grown.ts"), allowanceFile(test, graph, "first.ts")
 			reads := &rule.FileReads{
 				Files: graph.ProjectFiles(),
 				NewReader: func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 					return func(sourceFile *ast.SourceFile) {
 						nodes := costlyTypes(sourceFile)
+						if sourceFile == grown {
+							nodes = costlyTypes(first)[2:]
+						}
 						for index, node := range nodes[:min(row.each, len(nodes))] {
 							if isAny(typeChecker, node) && !row.ends {
 								test.Errorf("a reader was answered `any` for %s", placeOf(sourceFile, index))
 							}
 						}
-						askForAnExpression(typeChecker, sourceFile)
+						if row.ends {
+							askForAnExpression(typeChecker, sourceFile)
+						}
 					}
 				},
 			}
