@@ -14,8 +14,8 @@ import (
  *
  * The question may be wrong only by saying yes, which costs a walk. A wrong no is a finding lost.
  *
- * What is left is not what is met. A walk meets each pair once, and doesn't walk it again when it comes back to it with
- * more steps left (Walker.visited), so a pair first met near the last step has had only the steps left there. Leaving a
+ * What is left is not what is met. A walk goes into each pair once, and not again when it comes back to it with more
+ * steps left (Walker.visited), so a pair first met near the last step has had only the steps left there. Leaving a
  * pair leaves its parts unmet, so one of them may be met first somewhere else, with more steps left or fewer, and what
  * the walk finds past it may differ. The walk has that fault with no question asked, and #y1hm78d is to mend it.
  */
