@@ -28,13 +28,15 @@ const typeGuardRounds = 4
 //
 // The files a rule fixed are worked out in memory, and the program over them is type-checked before any is written. An
 // error is new when the program over the text the walk read has fewer of its code and message in its file, so a
-// project that starts with errors is judged only on new ones, and a fix that moves a line makes none. A file with a new
-// error loses its rules' fixes. One in a file nobody fixed, as a changed export's importer, costs the nearest fixed
-// files it imports theirs. A file that keeps its errors without its own fixes was innocent of them and gets the fixes
-// back. An error that outlasts those costs every fixed file its own file reaches theirs, so a cause several imports away
-// doesn't cost a large project all of its fixes. What is left after typeGuardRounds does, as an error no import
-// explains does at once, such as one from a global a fixed file declares. A held file is still formatted, and each finding whose repair was held says so
-// (fixHeld). `--no-fix` asks the same, so it names no change that `--fix` won't make.
+// project that starts with errors is judged only on new ones, and a fix that moves a line makes none.
+//
+// A file with a new error loses its rules' fixes. One in a file nobody fixed, as a changed export's importer, costs the
+// nearest fixed files it imports theirs. A file that keeps its errors without its own fixes was innocent of them and
+// gets the fixes back. An error that outlasts those costs every fixed file its own file reaches theirs, so a cause
+// several imports away doesn't cost a large project all of its fixes. What is left after typeGuardRounds does, as an
+// error no import explains does at once, such as one from a global a fixed file declares. A held file is still
+// formatted, and each finding whose repair was held says so (fixHeld). `--no-fix` asks the same, so it names no change
+// that `--fix` won't make.
 //
 // The first check is of the fixed program, and with no error in it nothing can be new, so the check of the program
 // before the fixes is made only when there is one. A run that type-checks has that check from its walk, which made it
@@ -406,8 +408,8 @@ func (guard *typeGuard) holdFor(
 	return heldAny
 }
 
-// holdReached holds the fixes of every file broken's files reach along any import, their own among them, reading imports
-// from graph, and says whether it held any that weren't held already.
+// holdReached holds the fixes of every file broken's files reach along any import, their own among them, reading
+// imports from graph, and says whether it held any that weren't held already.
 //
 // Mutates: files every one reached is held
 func (guard *typeGuard) holdReached(
