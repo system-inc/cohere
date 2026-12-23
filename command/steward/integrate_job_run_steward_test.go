@@ -44,7 +44,7 @@ func readFramedReport(test *testing.T, log string, exit int) report.Result {
 	test.Helper()
 	exited := exit
 	result, readLogError := report.ReadLog(strings.NewReader(log), report.ReadOptions{Exit: &exited})
-	if readLogError != nil || result.Answer != report.AnswerRead {
+	if readLogError != nil || result.Kind != report.ResultRead {
 		test.Fatalf("the report framed on the log doesn't read (%v, %v):\n%s", readLogError, result.Refusal, log)
 	}
 	return result
@@ -397,7 +397,7 @@ func TestStewardDescribeSaysCoheresVerifyAndRelease(test *testing.T) {
 	}
 	exit := 0
 	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
-	if readFileError != nil || result.Answer != report.AnswerRead || result.Outcome != report.OutcomePassed {
+	if readFileError != nil || result.Kind != report.ResultRead || result.Outcome != report.OutcomePassed {
 		test.Fatalf("describe's report doesn't read Passed (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
 	declared := []string{}
@@ -1037,7 +1037,7 @@ func TestAnIntegrateJobHandedAReportPathWritesItThere(test *testing.T) {
 	}
 	exit := ran.exit
 	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
-	if readFileError != nil || result.Answer != report.AnswerRead || result.Outcome != report.OutcomePassed {
+	if readFileError != nil || result.Kind != report.ResultRead || result.Outcome != report.OutcomePassed {
 		test.Errorf("the report at %s doesn't read Passed (%v, %v):\n%s", reported, readFileError, result.Refusal,
 			contents)
 	}
