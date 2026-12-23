@@ -105,9 +105,9 @@ func TestWorkGivenTheWholeBoxTakesNoToken(test *testing.T) {
 }
 
 // fillingThePool holds the fixture's pool's one token for the test, its jobs handed a pool of one, and gives it back
-// the moment a job joins the line for it, so a job that waits on the pool goes on and says it waited rather than
-// waiting forever. The returned function stops the watch, gives the token back if no one did, and says whether a job
-// waited.
+// once a job has joined the line for it and said it waits. Given back between the two, the job could take it and never
+// have a wait to say. A job that joins and never says so gets it after a minute, so the test ends and names what is
+// missing. The returned function stops the watch, gives the token back if no one did, and says whether a job joined.
 func (fixture *integrateJobFixture) fillingThePool() func() bool {
 	fixture.test.Helper()
 	pool := fixture.pool()
@@ -119,6 +119,8 @@ func (fixture *integrateJobFixture) fillingThePool() func() bool {
 		fixture.test.Fatalf("the test couldn't fill the pool (%v)", takeSlotError)
 	}
 	fixture.environment = append(fixture.environment, tokensVariable+"=1")
+	waiting := &waitingSaid{said: make(chan struct{})}
+	fixture.errorsRead = waiting
 	var release sync.Once
 	waited := false
 	stop := make(chan struct{})
@@ -128,6 +130,11 @@ func (fixture *integrateJobFixture) fillingThePool() func() bool {
 		for {
 			if len(waiters(pool)) > 0 {
 				waited = true
+				select {
+				case <-waiting.said:
+				case <-stop:
+				case <-time.After(time.Minute):
+				}
 				release.Do(held.release)
 				return
 			}
@@ -180,7 +187,7 @@ func TestALandAndAFillNeverWaitOnAFullPool(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
-			saidWaiting := strings.Contains(ran.errors, "steward: waiting for a token")
+			saidWaiting := strings.Contains(ran.errors, waitingForAToken)
 			saidWhole := strings.Contains(ran.errors, " takes no pool token, its runner having given it the box")
 			if waited == row.whole || saidWaiting == row.whole || saidWhole != row.whole {
 				test.Errorf("the job joined the line %t, said it waited %t and said it took the whole box %t, want "+
