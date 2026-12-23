@@ -1,0 +1,507 @@
+=== 41-cart.ts
+interface Priced {
+	price: number;
+}
+
+interface CartLine extends Priced {
+	sku: string;
+	quantity: number;
+	note?: string;
+}
+
+class Cart {
+	readonly lines: CartLine[] = [];
+
+	add(sku: string, price: number, quantity = 1) {
+		const line = this.lines.find((each) => each.sku === sku);
+		if (line) {
+			line.quantity += quantity;
+		} else {
+			this.lines.push({ sku, price, quantity });
+		}
+	}
+	remove(sku: string) {
+		const index = this.lines.findIndex((line) => line.sku === sku);
+		if (index !== -1) this.lines.splice(index, 1);
+	}
+	total() {
+		return this.lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+	}
+}
+
+function applySale(items: Priced[], percent: number) {
+	for (const item of items) item.price = Math.round(item.price * (100 - percent)) / 100;
+}
+
+const cart = new Cart();
+cart.add('tea', 4);
+cart.add('milk', 2, 3);
+cart.add('tea', 4);
+cart.remove('bread');
+applySale(cart.lines, 25);
+console.log(cart.total(), JSON.stringify(cart.lines));
+=== 42-draft-editor.ts
+interface Paragraph {
+	kind: 'paragraph';
+	text: string;
+}
+interface Picture {
+	kind: 'picture';
+	url: string;
+	caption?: string;
+}
+type Block = Paragraph | Picture;
+
+interface Article {
+	title: string;
+	blocks: Block[];
+	updatedAt: number;
+	publishedAt?: number;
+}
+
+class DraftEditor {
+	private draft: Article;
+	private saved: string;
+
+	constructor(article: Article) {
+		this.draft = structuredClone(article);
+		this.saved = JSON.stringify(article);
+	}
+	setTitle(title: string) {
+		this.draft.title = title.trim();
+		this.touch();
+	}
+	insert(index: number, block: Block) {
+		this.draft.blocks.splice(index, 0, block);
+		this.touch();
+	}
+	editText(index: number, text: string) {
+		const block = this.draft.blocks[index];
+		if (block?.kind !== 'paragraph') return false;
+		block.text = text;
+		this.touch();
+		return true;
+	}
+	get dirty() {
+		return JSON.stringify(this.draft) !== this.saved;
+	}
+	save(): Article {
+		this.saved = JSON.stringify(this.draft);
+		return structuredClone(this.draft);
+	}
+	private touch() {
+		this.draft.updatedAt += 1;
+	}
+}
+
+const intro: Paragraph = { kind: 'paragraph', text: 'Boil water.' };
+const article = { title: 'Tea', blocks: [intro], updatedAt: 0 };
+const editor = new DraftEditor(article);
+editor.setTitle(' Making tea ');
+editor.insert(1, { kind: 'picture', url: 'cup.png' });
+console.log(editor.editText(0, 'Boil the water.'), editor.editText(1, 'no'), editor.dirty);
+console.log(JSON.stringify(editor.save()), editor.dirty, article.blocks.length);
+=== 43-lru-cache.ts
+class LruCache<Key, Value> {
+	private readonly entries = new Map<Key, Value>();
+	private readonly limit: number;
+	hits = 0;
+	misses = 0;
+
+	constructor(limit: number) {
+		this.limit = limit;
+	}
+	get(key: Key): Value | undefined {
+		const value = this.entries.get(key);
+		if (value === undefined) {
+			this.misses += 1;
+			return undefined;
+		}
+		this.entries.delete(key);
+		this.entries.set(key, value);
+		this.hits += 1;
+		return value;
+	}
+	set(key: Key, value: Value) {
+		this.entries.delete(key);
+		this.entries.set(key, value);
+		if (this.entries.size > this.limit) {
+			for (const oldest of this.entries.keys()) {
+				this.entries.delete(oldest);
+				break;
+			}
+		}
+	}
+	keys() {
+		return [...this.entries.keys()];
+	}
+}
+
+interface CacheStatistics {
+	hits: number;
+	misses: number;
+	ratio?: number;
+}
+
+function withRatio(statistics: CacheStatistics) {
+	const total = statistics.hits + statistics.misses;
+	statistics.ratio = total === 0 ? 0 : statistics.hits / total;
+	return statistics;
+}
+
+const cache = new LruCache<string, { name: string }>(2);
+cache.set('1', { name: 'Ada' });
+cache.set('2', { name: 'Alan' });
+cache.get('1');
+cache.set('3', { name: 'Grace' });
+cache.get('2');
+const user = cache.get('1');
+if (user) user.name = 'Ada L.';
+console.log(cache.keys().join(), cache.get('1')?.name);
+console.log(JSON.stringify(withRatio({ hits: cache.hits, misses: cache.misses })));
+=== 44-job-queue.ts
+interface Job {
+	id: number;
+	attempts: number;
+	run: () => string;
+	error?: string;
+}
+
+class JobQueue {
+	private readonly waiting: Job[] = [];
+	readonly done: string[] = [];
+	readonly failed: Job[] = [];
+	private nextId = 1;
+
+	push(run: () => string) {
+		const job = { id: this.nextId++, attempts: 0, run };
+		this.waiting.push(job);
+		return job.id;
+	}
+	private runOne(job: Job) {
+		job.attempts += 1;
+		try {
+			this.done.push(job.run());
+			delete job.error;
+		} catch (error) {
+			job.error = error instanceof Error ? error.message : String(error);
+			if (job.attempts < 3) this.waiting.push(job);
+			else this.failed.push(job);
+		}
+	}
+	drain() {
+		let job = this.waiting.shift();
+		while (job) {
+			this.runOne(job);
+			job = this.waiting.shift();
+		}
+	}
+}
+
+let tries = 0;
+const queue = new JobQueue();
+queue.push(() => 'mail sent');
+queue.push(() => {
+	tries += 1;
+	if (tries < 2) throw new Error('busy');
+	return 'image resized';
+});
+queue.push(() => {
+	throw new Error('no such file');
+});
+queue.drain();
+console.log(queue.done.join(), queue.failed.map((job) => `${job.id}:${job.attempts}:${job.error}`).join());
+=== 45-inventory.ts
+interface StockLevel {
+	available: number;
+	reserved: number;
+	reorderAt?: number;
+}
+
+class Inventory {
+	private readonly levels = new Map<string, StockLevel>();
+
+	receive(sku: string, quantity: number) {
+		const level = this.levels.get(sku) ?? { available: 0, reserved: 0 };
+		level.available += quantity;
+		this.levels.set(sku, level);
+	}
+	reserve(sku: string, quantity: number) {
+		const level = this.levels.get(sku);
+		if (!level || level.available < quantity) return false;
+		level.available -= quantity;
+		level.reserved += quantity;
+		return true;
+	}
+	ship(sku: string, quantity: number) {
+		const level = this.levels.get(sku);
+		if (level) level.reserved -= Math.min(quantity, level.reserved);
+	}
+	setReorderPoint(sku: string, reorderAt: number) {
+		const level = this.levels.get(sku);
+		if (level) level.reorderAt = reorderAt;
+	}
+	toReorder() {
+		return [...this.levels].filter(([, level]) => level.available < (level.reorderAt ?? 0)).map(([sku]) => sku);
+	}
+	level(sku: string) {
+		return this.levels.get(sku);
+	}
+}
+
+const inventory = new Inventory();
+inventory.receive('tea', 10);
+inventory.receive('milk', 2);
+inventory.setReorderPoint('tea', 5);
+console.log(inventory.reserve('tea', 6), inventory.reserve('milk', 3));
+inventory.ship('tea', 4);
+console.log(JSON.stringify(inventory.level('tea')), inventory.toReorder().join());
+=== 46-game-grid.ts
+type Cell = 0 | 1;
+type Grid = Cell[][];
+
+function emptyGrid(width: number, height: number): Grid {
+	return Array.from({ length: height }, () => new Array<Cell>(width).fill(0));
+}
+
+function place(grid: Grid, pattern: number[][], top: number, left: number) {
+	for (const [row = 0, column = 0] of pattern) {
+		const line = grid[top + row];
+		if (line) line[left + column] = 1;
+	}
+}
+
+function neighbours(grid: Grid, row: number, column: number) {
+	let count = 0;
+	for (let y = -1; y <= 1; y++) {
+		for (let x = -1; x <= 1; x++) {
+			if (x !== 0 || y !== 0) count += grid[row + y]?.[column + x] ?? 0;
+		}
+	}
+	return count;
+}
+
+function step(from: Grid, to: Grid) {
+	from.forEach((line, row) => {
+		line.forEach((cell, column) => {
+			const count = neighbours(from, row, column);
+			const target = to[row];
+			if (target) target[column] = count === 3 || (count === 2 && cell === 1) ? 1 : 0;
+		});
+	});
+}
+
+const blinker = [[0, 0], [0, 1], [0, 2]];
+let current = emptyGrid(5, 5);
+let next = emptyGrid(5, 5);
+place(current, blinker, 2, 1);
+for (let turn = 0; turn < 3; turn++) {
+	step(current, next);
+	[current, next] = [next, current];
+}
+console.log(current.map((line) => line.join('')).join('/'));
+=== 47-scene-editor.ts
+interface Shape {
+	id: string;
+	x: number;
+	y: number;
+	label?: string;
+}
+interface Circle extends Shape {
+	radius: number;
+}
+interface Box extends Shape {
+	width: number;
+	height: number;
+}
+
+function move(shapes: Shape[], dx: number, dy: number) {
+	for (const shape of shapes) {
+		shape.x += dx;
+		shape.y += dy;
+	}
+}
+
+function alignLeft(shapes: Shape[]) {
+	const left = Math.min(...shapes.map((shape) => shape.x));
+	shapes.forEach((shape) => {
+		shape.x = left;
+	});
+}
+
+function rename(shape: Shape, label: string) {
+	if (label === '') delete shape.label;
+	else shape.label = label;
+}
+
+class Scene {
+	readonly circles: Circle[] = [];
+	readonly boxes: Box[] = [];
+
+	scale(factor: number) {
+		for (const circle of this.circles) circle.radius *= factor;
+		for (const box of this.boxes) {
+			box.width *= factor;
+			box.height *= factor;
+		}
+	}
+	all(): Shape[] {
+		return [...this.circles, ...this.boxes];
+	}
+}
+
+const scene = new Scene();
+scene.circles.push({ id: 'c1', x: 5, y: 5, radius: 2 }, { id: 'c2', x: 9, y: 1, radius: 1 });
+scene.boxes.push({ id: 'b1', x: 7, y: 0, width: 3, height: 4 });
+move(scene.circles, 1, 0);
+alignLeft(scene.all());
+scene.scale(2);
+const [first] = scene.circles;
+if (first) rename(first, 'sun');
+console.log(JSON.stringify(scene.circles), JSON.stringify(scene.boxes));
+=== 48-leaderboard.ts
+interface Player {
+	name: string;
+	score: number;
+	rank?: number;
+}
+
+const scores: Record<string, number[]> = {};
+
+function record(name: string, points: number) {
+	(scores[name] ??= []).push(points);
+}
+
+function standings(): Player[] {
+	const players: Player[] = [];
+	for (const [name, points] of Object.entries(scores)) {
+		players.push({ name, score: points.reduce((sum, each) => sum + each, 0) });
+	}
+	return players;
+}
+
+function rank(players: Player[]) {
+	players.sort((one, other) => other.score - one.score || one.name.localeCompare(other.name));
+	let place = 0;
+	players.forEach((player, index) => {
+		if (index === 0 || player.score !== players[index - 1]?.score) place = index + 1;
+		player.rank = place;
+	});
+	return players;
+}
+
+const guests = [{ name: 'Guest', score: 12 }];
+record('Ada', 10);
+record('Alan', 7);
+record('Ada', 5);
+record('Grace', 15);
+const board = standings();
+board.push(...guests);
+rank(board);
+rank(guests);
+console.log(board.map((player) => `${player.rank} ${player.name} ${player.score}`).join(', '));
+=== 49-undo-history.ts
+interface Command {
+	name: string;
+	apply: () => void;
+	undo: () => void;
+}
+
+class History {
+	private readonly past: Command[] = [];
+	private readonly future: Command[] = [];
+
+	run(command: Command) {
+		command.apply();
+		this.past.push(command);
+		this.future.length = 0;
+	}
+	undo() {
+		const command = this.past.pop();
+		if (!command) return false;
+		command.undo();
+		this.future.push(command);
+		return true;
+	}
+	redo() {
+		const command = this.future.pop();
+		if (!command) return false;
+		command.apply();
+		this.past.push(command);
+		return true;
+	}
+	get names() {
+		return this.past.map((command) => command.name);
+	}
+}
+
+const list: string[] = ['tea'];
+const settings = { title: 'Shopping', sorted: false };
+
+function append(item: string): Command {
+	return { name: `add ${item}`, apply: () => void list.push(item), undo: () => void list.pop() };
+}
+
+function change<Key extends keyof typeof settings>(key: Key, value: (typeof settings)[Key]): Command {
+	const before = settings[key];
+	return {
+		name: `set ${key}`,
+		apply: () => {
+			settings[key] = value;
+		},
+		undo: () => {
+			settings[key] = before;
+		},
+	};
+}
+
+const history = new History();
+history.run(append('milk'));
+history.run(change('title', 'Groceries'));
+history.run(append('bread'));
+history.undo();
+history.undo();
+history.redo();
+console.log(list.join(), JSON.stringify(settings), history.names.join('; '), history.undo(), history.undo(), history.undo());
+=== 50-import-progress.ts
+interface Progress {
+	done: number;
+	total: number;
+	message?: string;
+	errors: (string | Error)[];
+}
+
+type Report = (progress: Progress) => void;
+
+async function importRows(rows: string[], save: (row: string) => Promise<void>, report: Report) {
+	const errors: Error[] = [];
+	const progress = { done: 0, total: rows.length, errors };
+	for (const row of rows) {
+		try {
+			await save(row);
+		} catch (error) {
+			errors.push(error instanceof Error ? error : new Error(String(error)));
+		}
+		progress.done += 1;
+		report(progress);
+	}
+	return errors.map((error) => error.message);
+}
+
+const saved: string[] = [];
+async function save(row: string) {
+	if (row.trim() === '') throw new Error('empty row');
+	saved.push(row.toUpperCase());
+}
+
+const lines: string[] = [];
+const report: Report = (progress) => {
+	progress.message = `${progress.done}/${progress.total}`;
+	lines.push(`${progress.message} ${progress.errors.length}`);
+};
+
+async function main() {
+	const problems = await importRows(['ada', ' ', 'alan'], save, report);
+	console.log(lines.join(', '), problems.join(), saved.join());
+}
+void main();
