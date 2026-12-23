@@ -22,6 +22,9 @@ const (
 	pinnedMaybe    = "    readonly pinned: boolean | undefined;\n"
 )
 
+// passagePath is the file one reader in three reaches the hub through, which the project's tsconfig doesn't name.
+const passagePath = "shared/Passage.ts"
+
 // filesToAReader is how many of a project's files there are for each reader a series adds, and for each loose file.
 const filesToAReader = 40
 
@@ -64,10 +67,16 @@ func Series(size int, seed uint64, count int) ([]Commit, error) {
 	for _, file := range project.Files {
 		made.first[file.Path] = file.Text
 	}
-	made.first["Cohere.ts"] = parts["Cohere.ts"]
+	for _, path := range []string{"Cohere.ts", passagePath} {
+		made.first[path] = parts[path]
+	}
 	for number := range max(1, size/filesToAReader) {
-		numbered := strings.NewReplacer("NUMBER", fmt.Sprintf("%03d", number+1))
-		made.first[fmt.Sprintf("source/waiting/Reader%03d.ts", number+1)] = numbered.Replace(parts["READER"])
+		reader := parts["READER"]
+		if number%3 == 0 {
+			reader = parts["READER-OUTSIDE"]
+		}
+		made.first[fmt.Sprintf("source/waiting/Reader%03d.ts", number+1)] =
+			strings.NewReplacer("NUMBER", fmt.Sprintf("%03d", number+1)).Replace(reader)
 		made.first[fmt.Sprintf("source/waiting/Loose%03d.ts", number+1)] =
 			strings.NewReplacer("NUMBER", fmt.Sprint(number+1)).Replace(parts["LOOSE"])
 	}
@@ -163,8 +172,6 @@ func (made *series) next(number int) Commit {
 }
 
 // commit is what turns the last commit's files into files, which are the last commit's from here on.
-//
-// Mutates: made files are what it holds now
 func (made *series) commit(message string, files map[string]string) Commit {
 	commit := Commit{Message: message}
 	for path, text := range files {
@@ -183,9 +190,7 @@ func (made *series) commit(message string, files map[string]string) Commit {
 	return commit
 }
 
-// pick is count of paths, each once, or every one when there are no more.
-//
-// Mutates: made its random numbers move on
+// pick is count of paths, each once, or every one when there are no more. The next pick is another.
 func (made *series) pick(paths []string, count int) []string {
 	left := slices.Clone(paths)
 	var picked []string
@@ -236,16 +241,17 @@ func (made *series) pinned(hub string) string {
 // editedModule is a module's text after one more edit by commit number: a comment, a type others see, or a value. One
 // taken out by an earlier commit comes back with it.
 func (made *series) editedModule(text string, path string, number int) string {
-	if text == "" {
-		text = made.first[path]
+	edited := text
+	if edited == "" {
+		edited = made.first[path]
 	}
 	name := path[strings.LastIndex(path, "/")+1 : strings.LastIndex(path, ".")]
 	switch made.random.Uint64() % 3 {
 	case 0:
-		return text + fmt.Sprintf("\n// Read again at step %d.\n", number)
+		return edited + fmt.Sprintf("\n// Read again at step %d.\n", number)
 	case 1:
-		return text + fmt.Sprintf("\nexport interface %sStep%dInterface {\n    readonly step: number;\n}\n", name,
+		return edited + fmt.Sprintf("\nexport interface %sStep%dInterface {\n    readonly step: number;\n}\n", name,
 			number)
 	}
-	return text + fmt.Sprintf("\nexport const step%dOf%s = 'step %d';\n", number, name, number)
+	return edited + fmt.Sprintf("\nexport const step%dOf%s = 'step %d';\n", number, name, number)
 }

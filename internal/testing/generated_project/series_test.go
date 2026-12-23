@@ -94,13 +94,20 @@ func TestASeriesHoldsOneOfEachKind(test *testing.T) {
 // A reader reaches the hub and never names it, so its finding moves with a file it doesn't import.
 func TestAReaderReachesTheHubWithoutNamingIt(test *testing.T) {
 	test.Parallel()
-	byPath := after(map[string]string{}, seriesOf(test, SmallestSize, 1)[0])
-	const reader = "source/waiting/Reader001.ts"
-	if !reaching(byPath, hubPath)[reader] {
-		test.Error("the reader doesn't reach the hub")
+	byPath := after(map[string]string{}, seriesOf(test, 120, 1)[0])
+	for reader, way := range map[string]string{
+		"source/waiting/Reader001.ts": passagePath,
+		"source/waiting/Reader002.ts": "source/foundation/HubEntry.ts",
+	} {
+		if !reaching(byPath, hubPath)[reader] || !reaching(byPath, way)[reader] {
+			test.Errorf("%s doesn't reach the hub through %s", reader, way)
+		}
+		if strings.Contains(byPath[reader], "foundation/Hub'") {
+			test.Errorf("%s imports the hub itself", reader)
+		}
 	}
-	if strings.Contains(byPath[reader], "foundation/Hub'") {
-		test.Error("the reader imports the hub itself")
+	if strings.Contains(byPath["tsconfig.json"], "shared") {
+		test.Errorf("the tsconfig names %s, so no reader's way is outside it", passagePath)
 	}
 }
 
