@@ -306,8 +306,7 @@ func (lister *inProcessLister) readMainModules(workspaceFile string) string {
 // holdsVendorDirectory reports whether directory holds a vendor directory, through a link too. go lists from one alone
 // and passes over a file of the name (go1.27.4's cmd/go/internal/modload/init.go:1623).
 func holdsVendorDirectory(directory string) bool {
-	information, statError := os.Stat(filepath.Join(directory, "vendor"))
-	return statError == nil && information.IsDir()
+	return isFolder(filepath.Join(directory, "vendor"))
 }
 
 // vendorDoubt is a doubt when a vendor directory is in one of vendorBeside, asked as the listing starts, once what it
