@@ -27,9 +27,9 @@ type copyIndex struct {
  *     this run alone;
  *   - a declaration file outside the project. All of them make one part, kept whoever read them, since what it holds is
  *     declared: the classes, and no road;
- *   - a source file outside the project, one the configuration doesn't name and the project imports. It may import the
- *     project's own files, and the outside part's key holds only its text, so its part could move with no key moved. It
- *     is read on every run that needs the index.
+ *   - a source file outside the project, one the configuration doesn't name and the project imports. Its part has roads,
+ *     whose types are inferred, and the outside part is kept whoever read it. So it is kept in neither, and is read on
+ *     every run that needs the index.
  */
 type copyIndexBuild struct {
 	reads rule.FileReads
