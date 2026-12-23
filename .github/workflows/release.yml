@@ -1998,14 +1998,15 @@ jobs:
 
     # This release's cached runs, held to its cold ones over a generated project of 3,000 files, which the planted cases
     # of ten files say nothing about (#48wbdaj). It starts beside the builds and takes the Linux package as soon as that
-    # one build ends, so it is done well before the Mac builds are: about 12 minutes after plan, where the earliest
-    # publish read on Dec 23 began at 23. No job needs it, since one that did would be held by a lost runner.
+    # one build ends, so it is done before the Mac builds are: about 12 minutes after plan, where the earliest
+    # publish read on Dec 23 began at 19. No job needs it, since one that did would be held by a lost runner.
     # cached-walk.sh says what stops a release and what doesn't. Its last two steps are the verdict `publish` reads.
     cached-walk:
         needs: plan
         runs-on: ubuntu-latest
-        # Its own steps bound the wait at 20 minutes and the walk at 20.
-        timeout-minutes: 45
+        # The run isn't over until this job is, and the next release waits for the run, so a lost runner costs this much.
+        # The wait below has 10 minutes and the walk 15.
+        timeout-minutes: 30
         # Red here says a cached run differs, and it is publish that refuses the release for it.
         continue-on-error: true
         permissions:
@@ -2024,6 +2025,8 @@ jobs:
               timeout-minutes: 5
 
             # Two attempts of five minutes: setup-go has no timeout of its own.
+            # From here to the walk a step that fails is passed over: the walk then finds something missing and says it
+            # checked nothing, and the job ends green (cached-walk.sh says why).
             - uses: actions/setup-go@v5
               id: setup-go-first
               continue-on-error: true
@@ -2034,6 +2037,7 @@ jobs:
 
             - uses: actions/setup-go@v5
               if: steps.setup-go-first.outcome != 'success'
+              continue-on-error: true
               timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
@@ -2042,6 +2046,7 @@ jobs:
             # The workspace is off because go.work names the TypeScript submodule, which this job never checks out and
             # neither command reads.
             - name: Build the walk and the project's writer
+              continue-on-error: true
               env:
                   GOWORK: "off"
               run: |
@@ -2050,8 +2055,10 @@ jobs:
                   go build -o "$RUNNER_TEMP/write" ./internal/testing/generated_project/tools/write
 
             - name: Wait for the Linux package
+              continue-on-error: true
               env:
                   GH_TOKEN: ${{ github.token }}
+                  JOB_WAIT_SECONDS: 600
               run: bash .github/scripts/wait-for-job.sh "build-other (linux-x64, linux/amd64)"
 
             - uses: actions/download-artifact@v4
@@ -2064,6 +2071,7 @@ jobs:
 
             - name: Download the Linux package again, since the first try did not finish
               if: steps.package-first.outcome != 'success'
+              continue-on-error: true
               uses: actions/download-artifact@v4
               timeout-minutes: 5
               with:
@@ -2073,13 +2081,19 @@ jobs:
             - name: Hold the cached runs to cold ones
               id: walk
               run: |
-                  tar -xf "$RUNNER_TEMP/platform-linux-x64.tar" -C "$RUNNER_TEMP"
+                  tar -xf "$RUNNER_TEMP/platform-linux-x64.tar" -C "$RUNNER_TEMP" || echo "no Linux package came"
                   mkdir "$RUNNER_TEMP/walked"
                   bash .github/scripts/cached-walk.sh walk "${{ needs.plan.outputs.version }}" \
                       "$RUNNER_TEMP/dist/cohere-linux-x64/bin/cohere" "$RUNNER_TEMP/proof" "$RUNNER_TEMP/write" \
                       "$RUNNER_TEMP/walked"
 
-            # What a person needs to run a difference again. Its loss costs only that: the verdict is the step below.
+            # The verdict first: a runner lost during the upload after it would otherwise leave none, and a release the
+            # walk had failed would publish.
+            - name: A cached run differed
+              if: ${{ failure() && steps.walk.outputs.verdict == 'Differs' }}
+              run: echo "publish reads this step's name and refuses the release"
+
+            # What a person needs to run a difference again. Its loss costs only that.
             - name: Keep what a difference needs to be run again
               if: ${{ failure() && steps.walk.outputs.verdict == 'Differs' }}
               continue-on-error: true
@@ -2091,10 +2105,6 @@ jobs:
                       ${{ runner.temp }}/walked/walk/steps.jsonl
                       ${{ runner.temp }}/walked/walk/differences
                   include-hidden-files: true
-
-            - name: A cached run differed
-              if: ${{ failure() && steps.walk.outputs.verdict == 'Differs' }}
-              run: echo "publish reads this step's name and refuses the release"
 
             - name: Every cached run agreed
               if: steps.walk.outputs.verdict == 'Agrees'

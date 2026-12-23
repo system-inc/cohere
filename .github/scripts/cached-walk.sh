@@ -11,9 +11,12 @@
 #
 # Only a difference stops a release. A walk that ended any other way, its runner lost, out of memory or out of time,
 # checked nothing: `hold` says so as a warning on the run and lets the release go on, since the planted cases are still
-# to run on what npm serves. So no job needs the walk's: a lost runner would then stop the publish. The walk's job ends
-# in one of two steps instead, each run on its verdict alone (release.yml), and `hold` asks GitHub which of them ran.
-# When GitHub can't be asked, whether a cached run differs isn't known, so nothing is published.
+# to run on what npm serves. Its job ends green all the same, since release-retry.sh leaves a release alone when a job
+# failed in its own work, and a walk that checked nothing is no reason to.
+#
+# So no job needs the walk's: a lost runner would then stop the publish. The walk's job ends in one of two steps
+# instead, each run on its verdict alone (release.yml), and `hold` asks GitHub which of them ran. When GitHub can't be
+# asked, whether a cached run differs isn't known, so nothing is published.
 set -euo pipefail
 
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
@@ -26,11 +29,11 @@ commits=4
 agreed_step="Every cached run agreed"
 differed_step="A cached run differed"
 
-# walk_read prints the walk's job as this run lists it: its status, its conclusion and which verdict's step ran, or
-# nothing before it is listed. Replaced in check.
+# walk_read prints the walk's job in every attempt of this run, the oldest first: its status, its conclusion and which
+# verdict's step ran, a line each, or nothing before it is listed. Replaced in check.
 walk_read() {
-    gh api --paginate "repos/$repository/actions/runs/$run/jobs?filter=latest&per_page=100" --jq "
-        .jobs[] | select(.name == \"$walk_job\")
+    gh api --paginate --slurp "repos/$repository/actions/runs/$run/jobs?filter=all&per_page=100" | jq -r "
+        [.[].jobs[]] | sort_by(.run_attempt)[] | select(.name == \"$walk_job\")
         | (.steps | map(select(.conclusion == \"success\") | .name)) as \$ran
         | [.status, (.conclusion // \"none\"),
             (if (\$ran | index(\"$differed_step\")) then \"Differs\"
@@ -44,17 +47,29 @@ verdict() {
     fi
 }
 
-# walk exits 0 when every cached run agrees, 1 on a difference, and 3 when nothing was checked, saying which.
+# checked_nothing says why the walk has no answer, as a warning on the run.
+checked_nothing() {
+    echo "::warning title=The cached walk checked nothing::$1"
+}
+
+# walk exits 1 on a difference alone. It exits 0 when every cached run agrees and when nothing was checked, and says
+# which: only the first writes a verdict.
 walk() {
-    local version=$1 cohere=$2 proof=$3 write=$4 folder=$5 seed code=0
+    local version=$1 cohere=$2 proof=$3 write=$4 folder=$5 seed code=0 needed
     seed=${version##*.}
     echo "cohere $version over a generated project of $size files, seed $seed, $commits commits"
+    for needed in "$cohere" "$proof" "$write"; do
+        if [ ! -x "$needed" ]; then
+            checked_nothing "$needed isn't there, so a step before the walk failed"
+            return 0
+        fi
+    done
     if ! "$write" --folder "$folder/project" --size "$size" --seed "$seed" --commits "$commits"; then
-        echo "checked nothing: the project couldn't be written"
-        return 3
+        checked_nothing "the generated project couldn't be written"
+        return 0
     fi
     # Its own limit, under the job's: a job GitHub ends says nothing of why.
-    timeout "${WALK_SECONDS:-1200}" "$proof" --repository "$folder/project" --commits "$commits" --bare \
+    timeout "${WALK_SECONDS:-900}" "$proof" --repository "$folder/project" --commits "$commits" --bare \
         --cohere "$cohere" --binary "$cohere" --work "$folder/walk" || code=$?
     case "$code" in
         0)
@@ -67,20 +82,21 @@ walk() {
             return 1
             ;;
         *)
-            echo "checked nothing: the walk ended with $code, which is no answer (124 is out of time, 137 was killed)"
-            return 3
+            checked_nothing "the walk ended with $code, which is no answer (124 is out of time, 137 was killed)"
             ;;
     esac
 }
 
 # hold exits 1 when the walk differed, or when GitHub can't say whether it did. It waits for a walk still going, up to
-# HOLD_SECONDS, and never past it.
+# HOLD_SECONDS, and never past it. A difference in any attempt of the run counts: failed jobs run again walk again too,
+# and the publish beside them would go on without waiting for as long as a walk takes.
 hold() {
     local version=$1 status="" conclusion="" came="" answer waited=0
     while true; do
         if answer=$(walk_read); then
-            read -r status conclusion came <<< "$answer" || true
-            if [ "$came" = Differs ]; then
+            # The newest attempt's, which is the last line.
+            read -r status conclusion came <<< "${answer##*$'\n'}" || true
+            if [[ $'\n'"$answer"$'\n' == *" Differs"$'\n'* ]]; then
                 echo "::error title=A cached run differs::cohere $version answers otherwise from its cache than without" \
                     "it, over the generated project of $size files from seed ${version##*.}. Nothing is published." \
                     "The $walk_job job's log says where."
@@ -128,15 +144,18 @@ check() {
             failures=$((failures + 1))
         fi
     }
-    walked() { (export "$@"; walk 0.2.77 cohere "$folder/proof" "$folder/write" "$folder"); }
+    walked() { (export "$@"; walk 0.2.77 "$folder/proof" "$folder/proof" "$folder/write" "$folder"); }
     unset GITHUB_OUTPUT
+    local nothing="::warning title=The cached walk checked nothing"
     expect "a walk that agrees" 0 "every cached run agrees" walked PROOF_CODE=0
     expect "a walk names its seed" 0 "seed 77," walked PROOF_CODE=0
     expect "a walk that differs" 1 "not to be published" walked PROOF_CODE=1
-    expect "a walk that proved nothing" 3 "checked nothing" walked PROOF_CODE=2
-    expect "a walk killed for its memory" 3 "checked nothing" walked PROOF_CODE=137
-    expect "a walk out of time" 3 "checked nothing" walked PROOF_SLEEP=5 WALK_SECONDS=1
-    expect "a project that can't be written" 3 "checked nothing" walked WRITE_CODE=1
+    expect "a walk that proved nothing" 0 "$nothing" walked PROOF_CODE=2
+    expect "a walk killed for its memory" 0 "$nothing" walked PROOF_CODE=137
+    expect "a walk out of time" 0 "$nothing" walked PROOF_SLEEP=5 WALK_SECONDS=1
+    expect "a project that can't be written" 0 "$nothing" walked WRITE_CODE=1
+    expect "a package that never came" 0 "$nothing" \
+        walk 0.2.77 "$folder/cohere" "$folder/proof" "$folder/write" "$folder"
 
     # held <what GitHub says of the walk's job, or fails>
     held() {
@@ -147,10 +166,17 @@ check() {
             hold 0.2.77
         )
     }
-    local nothing="::warning title=The cached walk checked nothing"
     expect "a difference" 1 "A cached run differs" held "completed failure Differs"
     expect "a difference whose job is still ending" 1 "A cached run differs" held "in_progress none Differs"
     expect "a difference whose job was then lost" 1 "A cached run differs" held "completed cancelled Differs"
+    expect "a difference in the first attempt, the second still going" 1 "A cached run differs" \
+        held $'completed failure Differs\nin_progress none Nothing'
+    expect "a difference in the first attempt, the second agreeing" 1 "A cached run differs" \
+        held $'completed failure Differs\ncompleted success Agrees'
+    expect "a lost runner in the first attempt, the second agreeing" 0 "agreed with its cold run" \
+        held $'completed failure Nothing\ncompleted success Agrees'
+    expect "an agreement in the first attempt, the second still going" 0 "$nothing" \
+        held $'completed success Agrees\nin_progress none Nothing'
     expect "a walk that agreed" 0 "agreed with its cold run" held "completed success Agrees"
     expect "a walk that ended with no verdict" 0 "$nothing" held "completed success Nothing"
     expect "a lost runner" 0 "$nothing" held "completed failure Nothing"
@@ -165,7 +191,7 @@ check() {
         wanted=${code#* }
         : > "$folder/output"
         (export PROOF_CODE="${code%% *}" GITHUB_OUTPUT="$folder/output"
-            walk 0.2.77 cohere "$folder/proof" "$folder/write" "$folder") > /dev/null 2>&1 || true
+            walk 0.2.77 "$folder/proof" "$folder/proof" "$folder/write" "$folder") > /dev/null 2>&1 || true
         if [ "$(cat "$folder/output")" != "$wanted" ]; then
             echo "FAIL a proof that exits ${code%% *} writes \"$(cat "$folder/output")\", want \"$wanted\""
             failures=$((failures + 1))
