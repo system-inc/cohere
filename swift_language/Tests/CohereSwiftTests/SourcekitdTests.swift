@@ -55,7 +55,7 @@ struct SourcekitdTests {
      tests that wait on the session or on a child process do the same between them.
      */
     final class BlockedThreads: Sendable {
-        private let count = ProcessInfo.processInfo.activeProcessorCount
+        let count = ProcessInfo.processInfo.activeProcessorCount
         private let arrived = DispatchSemaphore(value: 0)
         private let gate = DispatchSemaphore(value: 0)
 
@@ -110,7 +110,11 @@ struct SourcekitdTests {
         /* Let go before anything is judged, so a session that did not answer can, and the test ends. */
         threads.release()
         #expect(held > 0, "no task held a thread, so this showed nothing")
-        #expect(answeredInTime, "sourcekitd gave no answer in 30s with \(held) shared threads blocked")
+        /* Required, since reading the answer waits for it with no limit. */
+        try #require(
+            answeredInTime,
+            "sourcekitd gave no answer in 30s, with \(held) of \(threads.count) shared threads blocked here",
+        )
         #expect(try answer.value().isEmpty)
     }
 

@@ -149,9 +149,10 @@ import Synchronization
     private let asking = Mutex(())
     /*
      The queue every request is sent from, above the priority Swift's shared threads work at, so an answer comes even
-     when every one of those threads is blocked (#zrjz4na). sourcekitd works on the system's threads at no more than its
-     asker's priority, and once every shared thread is taken the system starts no more for work below theirs. A request
-     sent at the default priority then never ends, and neither does whoever waits on it, the blocked threads among them.
+     when every one of those threads is blocked (#zrjz4na). sourcekitd starts a request's work on a system thread, at its
+     asker's priority, and once every shared thread is taken the system starts no more for work at their priority or
+     below it. A request sent at the default priority then never starts, so it never ends, and neither does whoever waits
+     on it, the blocked threads among them.
 
      Measured 2026-12-23 on Swift 6.4.4 with 16 cores: 15 threads blocked, every request was answered; all 16, none sent
      at the default priority was in 6s, and 20 of 20 sent from a queue at this one were, in about 20ms each. It holds for
