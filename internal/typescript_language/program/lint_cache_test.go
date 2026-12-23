@@ -14,7 +14,7 @@ import (
 
 func sampleLintCache() *program.LintCache {
 	return &program.LintCache{
-		Key: program.HashRuleSet([]string{"no-debugger", "no-empty"}),
+		Key:       program.HashRuleSet([]string{"no-debugger", "no-empty"}),
 		PartsKeys: map[string][sha256.Size]byte{"test/parts": {4}},
 		DesignSystem: &program.DesignSystemKey{
 			Reads: []program.DesignSystemKeyRead{

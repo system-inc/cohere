@@ -108,7 +108,7 @@ func (parts *keptRuleParts) Outside() ([]byte, bool) {
 		return part, true
 	}
 	kept := parts.previous().Outside
-	return kept.Part, kept.Key == parts.every
+	return kept.Part, kept.Key == parts.walk.outside
 }
 
 func (parts *keptRuleParts) KeepOutside(part []byte) {
@@ -240,7 +240,7 @@ func (parts *keptRuleParts) recorded() (section KeptRuleParts, isChanged bool, i
 		}
 	}
 	if part, isKept := parts.Outside(); isKept && !namesRoot(string(part), parts.walk.reuse.anchor) {
-		section.Outside = KeptPart{Key: parts.every, Part: part}
+		section.Outside = KeptPart{Key: parts.walk.outside, Part: part}
 	} else {
 		isWhole = false
 	}

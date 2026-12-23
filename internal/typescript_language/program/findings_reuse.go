@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
@@ -72,20 +71,36 @@ func (reuse *FindingsReuse) KeepParts(load func() *KeptPartsSection) {
 	reuse.loadParts = sync.OnceValue(load)
 }
 
-// keptPartsFor is graph's kept parts, made for its first walk and shared by the rest. fingerprints is each file's under
-// shapes. Nil when nothing is kept. Walks run one after another, so nothing guards it.
-func (reuse *FindingsReuse) keptPartsFor(
-	graph *Graph,
-	fingerprints map[tspath.PathKey][sha256.Size]byte,
-) *walkKeptParts {
+// keptPartsFor is graph's kept parts, made for its first walk and shared by the rest. Nil when nothing is kept. Walks run one after another, so nothing guards it.
+func (reuse *FindingsReuse) keptPartsFor(graph *Graph) *walkKeptParts {
 	if reuse.loadParts == nil {
 		return nil
 	}
 	if reuse.parts == nil || reuse.parts.graph != graph {
-		reuse.parts = newWalkKeptParts(reuse, graph, fingerprints)
+		reuse.parts = newWalkKeptParts(reuse, graph)
 		reuse.walkedGraphs++
 	}
 	return reuse.parts
+}
+
+// askedLast says which files have questions on record, which the walk may ask before it replays them, so it leaves them
+// for the end (Graph.askedLast). Nil when none has.
+func (reuse *FindingsReuse) askedLast() func(sourceFile *ast.SourceFile) bool {
+	if reuse.loadParts == nil || reuse.previous == nil {
+		return nil
+	}
+	asked := map[string]bool{}
+	for _, entry := range reuse.previous.Entries {
+		for _, answer := range entry.Answers {
+			if answer.Digest != askedNothing {
+				asked[entry.Path] = true
+			}
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	return func(sourceFile *ast.SourceFile) bool { return asked[sourceFile.FileName().AsString()] }
 }
 
 // previousParts is what the last run kept for the rule called name under key, empty when there is none.

@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -17,41 +16,41 @@ type walkKeptParts struct {
 	reuse *FindingsReuse
 	graph *Graph
 
-	// files are the project's, and keys each one's fingerprint under shapes, by name, none for a file that has none.
+	// files are the project's, and keys each one's component fingerprint, by name (ComponentFingerprints).
 	files []*ast.SourceFile
 	keys  map[string][sha256.Size]byte
 
-	// every is the hash of each project file's path and key, so a file added, removed or moved moves it.
-	every [sha256.Size]byte
+	// outside is the fingerprint of every file that isn't the project's, and every the hash of it with each project file's
+	// path and key, so a file added, removed or moved moves it.
+	outside [sha256.Size]byte
+	every   [sha256.Size]byte
 
 	mutex sync.Mutex
 	rules map[string]*keptRuleParts
 }
 
-// newWalkKeptParts is graph's kept parts with nothing asked of them. fingerprints is each file's fingerprint under
-// shapes.
-func newWalkKeptParts(
-	reuse *FindingsReuse,
-	graph *Graph,
-	fingerprints map[tspath.PathKey][sha256.Size]byte,
-) *walkKeptParts {
+// newWalkKeptParts is graph's kept parts with nothing asked of them.
+func newWalkKeptParts(reuse *FindingsReuse, graph *Graph) *walkKeptParts {
+	fingerprints := graph.ComponentFingerprints()
 	parts := &walkKeptParts{
-		reuse: reuse,
-		graph: graph,
-		files: graph.ProjectFiles(),
-		keys:  map[string][sha256.Size]byte{},
-		rules: map[string]*keptRuleParts{},
+		reuse:   reuse,
+		graph:   graph,
+		files:   graph.ProjectFiles(),
+		keys:    map[string][sha256.Size]byte{},
+		outside: fingerprints.Outside,
+		rules:   map[string]*keptRuleParts{},
 	}
 	names := make([]string, 0, len(parts.files))
 	for _, sourceFile := range parts.files {
 		name := sourceFile.FileName().AsString()
 		names = append(names, name)
-		if fingerprint, isFound := fingerprints[sourceFile.PathKey()]; isFound {
+		if fingerprint, isFound := fingerprints.ByFile[sourceFile.PathKey()]; isFound {
 			parts.keys[name] = fingerprint
 		}
 	}
 	sort.Strings(names)
 	hash := sha256.New()
+	hash.Write(parts.outside[:])
 	for _, name := range names {
 		key := parts.keys[name]
 		hash.Write([]byte(reuse.anchor.Stable(name)))
