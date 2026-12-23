@@ -12,6 +12,8 @@
 
 Disallow multiple component definition per file
 
+A test, a scenes file and any file in a `tests` folder are left alone: a web browser test's scenes file holds one component per scene by design.
+
 ## Why this recommendation
 
 The codebase is actively moving toward one component per file per the recent 'each file holds one component' commits.

@@ -14,5 +14,9 @@
             }
         ]
     },
+    "clean": {
+        "file": "source/dialogs/Dialog.WebBrowser.Scenes.tsx",
+        "source": "export function OpenScene() { return <button>Open</button>; }\nexport function ClosedScene() { return <button>Closed</button>; }\n"
+    },
     "assertedMessageIds": ["onlyOneComponent"]
 }
