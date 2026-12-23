@@ -39,6 +39,9 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // Go cache of the process's own with no cache program, and reads none of the machine's `GOFLAGS` and no go env file
 // (own_go_cache). A box's cache program would serve them through itself, and a person's flags would change what they
 // answer. A test about the runner's cache, the flags or the file sets its own.
+//
+// And it seals the temporary folder's sweep: goWorkFolderVariable names an empty directory of its own, so a steward
+// the tests start as the trim, which sweeps dead go-build folders first, never sweeps the machine's (go_work_sweep.go).
 func TestMain(suite *testing.M) {
 	if code, served := servedSwiftStandIn(); served {
 		os.Exit(code)
@@ -70,6 +73,13 @@ func TestMain(suite *testing.M) {
 	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
 		panic(setError)
 	}
+	noGoWork, temporaryError := os.MkdirTemp("", "steward-no-go-work-")
+	if temporaryError != nil {
+		panic(temporaryError)
+	}
+	if setError := os.Setenv(goWorkFolderVariable, noGoWork); setError != nil {
+		panic(setError)
+	}
 	code := heldToItsShard(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
@@ -87,6 +97,8 @@ func TestMain(suite *testing.M) {
 	}
 	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
 	_ = os.Remove(noSwift)
+	// Ignored: as the empty directory above is.
+	_ = os.Remove(noGoWork)
 
 	os.Exit(code)
 }

@@ -127,12 +127,16 @@ func outsideAToken(environment []string) []string {
 	return kept
 }
 
-// trimCache is the background trim's whole run: measure, and when over the cap, take a token and trim.
+// trimCache is the background process's whole run: sweep the dead go-build folders, then measure the cache, and when it
+// is over the cap, take a token and trim.
 func trimCache() int {
 	directory, poolDirectoryError := poolDirectory()
 	if poolDirectoryError != nil {
 		return 1
 	}
+	// Before the trim's lock, under one of its own, since a trim holds its lock while it waits in line for a token and
+	// the sweep needs none (go_work_sweep.go).
+	sweepGoWork(directory)
 	capBytes, cacheCapBytesError := cacheCapBytes()
 	if cacheCapBytesError != nil {
 		recordCacheLook(directory, cacheCapBytesError.Error())

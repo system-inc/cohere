@@ -4,6 +4,7 @@ package main
 
 import (
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,12 @@ func accountQuietChild(test *testing.T) accountProcess {
 		_ = child.Wait()
 	})
 	processes, listError := accountProcesses()
+	if processesHidden(listError) {
+		if quiet, reason := accountQuietSince(after); quiet {
+			test.Errorf("the account reads as quiet where its processes are hidden: %q", reason)
+		}
+		test.Skipf("this machine hides processes, so the account never reads as quiet here: %v", listError)
+	}
 	if listError != nil {
 		test.Fatalf("reading the account's processes: %v", listError)
 	}
@@ -45,6 +52,12 @@ func accountQuietChild(test *testing.T) accountProcess {
 	}
 	test.Fatalf("the account's read of %d processes lists no child %d", len(processes), child.Process.Pid)
 	return accountProcess{}
+}
+
+// processesHidden reports whether readError is the account's read refusing a /proc mounted with `hidepid`, as Loom's
+// Linux boxes mount it, where no list of processes can be whole.
+func processesHidden(readError error) bool {
+	return runtime.GOOS == "linux" && readError != nil && strings.Contains(readError.Error(), "hidepid")
 }
 
 // The account's read lists a process the test started, with its start, and the account reads as not quiet since a
