@@ -383,20 +383,20 @@ func (judgment *schemaSerializationJudgment) answerTokens(node *ast.Node, uses [
 	if slices.Contains(uses, node) {
 		return []string{"<outcome>"}
 	}
-	sourceFile := judgment.ruleContext.SourceFile
-	nodeRange := rule.TokenRange(sourceFile, node)
+	ruleContext := judgment.ruleContext
+	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
 	children := correctnessNoIdenticalBranchesChildren(node)
 	if len(children) == 0 {
-		return []string{sourceFile.Text()[nodeRange.Pos():nodeRange.End()]}
+		return []string{ruleContext.SourceFile.Text()[nodeRange.Pos():nodeRange.End()]}
 	}
 	tokens, from := []string{}, nodeRange.Pos()
 	for _, child := range children {
-		childRange := rule.TokenRange(sourceFile, child)
-		tokens = append(tokens, text.WhitespaceFields(sourceFile.Text()[from:childRange.Pos()])...)
+		childRange := rule.TokenRange(ruleContext.SourceFile, child)
+		tokens = append(tokens, text.WhitespaceFields(ruleContext.SourceFile.Text()[from:childRange.Pos()])...)
 		tokens = append(tokens, judgment.answerTokens(child, uses)...)
 		from = childRange.End()
 	}
-	return append(tokens, text.WhitespaceFields(sourceFile.Text()[from:nodeRange.End()])...)
+	return append(tokens, text.WhitespaceFields(ruleContext.SourceFile.Text()[from:nodeRange.End()])...)
 }
 
 // readEdit is the edit that writes one deserialize over a read and its decode, and false where the rule offers none,

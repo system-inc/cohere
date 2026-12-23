@@ -99,6 +99,7 @@ var ConsistencyNoDurationAtName = rule.Rule[rule.NoOptions]{
 
 	// A Duration is known by its type.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
 	// read of those other files, so their import closure is the program fingerprint. Whose a name is asks which types
