@@ -166,7 +166,7 @@ func TestNothingIsBorrowedWithAWaiterOrOneFreeToken(test *testing.T) {
 		test.Fatal(joinQueueError)
 	}
 	defer ticket.leave()
-	if borrowed := borrowTokens(waiting, shape, own.number, "a run", 1); len(borrowed) != 0 {
+	if borrowed := borrowTokens(waiting, shape, own.number, "a run"); len(borrowed) != 0 {
 		test.Errorf("a run borrowed %d tokens with a waiter in line", len(borrowed))
 		for _, token := range borrowed {
 			token.release()
@@ -187,7 +187,7 @@ func TestNothingIsBorrowedWithAWaiterOrOneFreeToken(test *testing.T) {
 			token.release()
 		}
 	}()
-	if borrowed := borrowTokens(crowded, shape, held[0].number, "a run", 1); len(borrowed) != 0 {
+	if borrowed := borrowTokens(crowded, shape, held[0].number, "a run"); len(borrowed) != 0 {
 		test.Errorf("a run borrowed the one free token, %d of them, leaving none for the next run", len(borrowed))
 		for _, token := range borrowed {
 			token.release()

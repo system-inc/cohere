@@ -18,8 +18,8 @@ import (
 )
 
 // runRecordKeys are the keys of a run record's line, sorted, as a reader of the record finds them.
-var runRecordKeys = []string{"borrowPolicy", "exitCode", "gate", "started", "tokens", "verb", "waitedMilliseconds",
-	"wallMilliseconds", "what"}
+var runRecordKeys = []string{"exitCode", "gate", "started", "tokens", "verb", "waitedMilliseconds", "wallMilliseconds",
+	"what"}
 
 // readRunRecord reads every line of the record at path, failing the test on a line that isn't a whole record with
 // exactly runRecordKeys.
@@ -55,19 +55,18 @@ func readRunRecord(test *testing.T, path string) []runRecord {
 }
 
 // Every run that takes a token writes one line to the pool's record as it gives the token back: its verb, its work, its
-// wait, the tokens it held at its widest, the hour's borrow policy, its wall and its exit code (#ga69426). A gate's
-// line says it was a gate, a run that borrowed counts its borrowed tokens, and a run inside its parent's share, which
-// took no token, writes none.
+// wait, the tokens it held at its widest, its wall and its exit code (#ga69426). A gate's line says it was a gate, a
+// run that borrowed counts its borrowed tokens, and a run inside its parent's share, which took no token, writes none.
 func TestARunThatTakesATokenIsRecordedInOneLine(test *testing.T) {
 	test.Parallel()
 	wrapper := cohereDevBinary(test)
 	home := privatePool(test)
 	record := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots", runRecordFile)
 	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=4")
-	steward := func(setting string, arguments ...string) int {
+	steward := func(arguments ...string) int {
 		test.Helper()
 		command := exec.Command(wrapper, arguments...)
-		command.Env = append(slices.Clone(environment), commitGateBorrowsAllVariable+"="+setting)
+		command.Env = environment
 		output, runError := command.CombinedOutput()
 		var exitError *exec.ExitError
 		if runError != nil && !errors.As(runError, &exitError) {
@@ -76,14 +75,14 @@ func TestARunThatTakesATokenIsRecordedInOneLine(test *testing.T) {
 		return command.ProcessState.ExitCode()
 	}
 	before := time.Now()
-	if code := steward("", "exec", "--", "sh", "-c", "exit 3"); code != 3 {
+	if code := steward("exec", "--", "sh", "-c", "exit 3"); code != 3 {
 		test.Errorf("the run exited %d, want its command's 3", code)
 	}
-	if code := steward(commitGateBorrowsAllOn, "exec", commitGateFlag, "--", "true"); code != 0 {
+	if code := steward("exec", commitGateFlag, "--", "true"); code != 0 {
 		test.Errorf("the gate exited %d, want 0", code)
 	}
 	// The inner steward runs inside the outer's share, so only the outer is a line.
-	if code := steward("", "exec", "--", wrapper, "exec", "--", "true"); code != 0 {
+	if code := steward("exec", "--", wrapper, "exec", "--", "true"); code != 0 {
 		test.Errorf("the nested run exited %d, want 0", code)
 	}
 	after := time.Now()
@@ -92,13 +91,13 @@ func TestARunThatTakesATokenIsRecordedInOneLine(test *testing.T) {
 		test.Fatalf("three runs took a token and the record has %d lines, want 3: %+v", len(records), records)
 	}
 	for index, want := range []runRecord{
-		{Verb: "exec", What: "sh -c exit 3", Gate: false, Tokens: 3, BorrowPolicy: borrowPolicyToday, ExitCode: 3},
-		{Verb: "exec", What: "true", Gate: true, Tokens: 4, BorrowPolicy: borrowPolicyAll, ExitCode: 0},
-		{Verb: "exec", What: wrapper + " exec -- true", Gate: false, Tokens: 3, BorrowPolicy: borrowPolicyToday},
+		{Verb: "exec", What: "sh -c exit 3", Gate: false, Tokens: 3, ExitCode: 3},
+		{Verb: "exec", What: "true", Gate: true, Tokens: 3, ExitCode: 0},
+		{Verb: "exec", What: wrapper + " exec -- true", Gate: false, Tokens: 3},
 	} {
 		got := records[index]
 		if got.Verb != want.Verb || got.What != want.What || got.Gate != want.Gate || got.Tokens != want.Tokens ||
-			got.BorrowPolicy != want.BorrowPolicy || got.ExitCode != want.ExitCode {
+			got.ExitCode != want.ExitCode {
 			test.Errorf("line %d of the record is %+v, want %+v", index+1, got, want)
 		}
 		if got.Started.Before(before.Add(-time.Second)) || got.Started.After(after) || got.WaitedMilliseconds < 0 ||
@@ -185,30 +184,6 @@ func TestTheRecordRotatesPastItsBound(test *testing.T) {
 	}
 	if records := readRunRecord(test, current); len(records) != 1 || records[0].What != "past the bound" {
 		test.Errorf("the fresh record holds %+v, want only the line written past the bound", records)
-	}
-}
-
-// Set to hourly, the borrow policy is all in the even hours of the local clock and today's rule in the odd ones; on
-// is all at any hour, and anything else today's rule (#ga69426).
-func TestTheHourlyPolicyTakesTurnsByTheClock(test *testing.T) {
-	test.Parallel()
-	at := func(hour int, minute int) time.Time { return time.Date(2026, 12, 13, hour, minute, 0, 0, time.Local) }
-	for _, row := range []struct {
-		setting string
-		now     time.Time
-		want    borrowPolicy
-	}{
-		{commitGateBorrowsAllHourly, at(0, 0), borrowPolicyAll},
-		{commitGateBorrowsAllHourly, at(1, 59), borrowPolicyToday},
-		{commitGateBorrowsAllHourly, at(14, 30), borrowPolicyAll},
-		{commitGateBorrowsAllHourly, at(23, 0), borrowPolicyToday},
-		{commitGateBorrowsAllOn, at(23, 0), borrowPolicyAll},
-		{"", at(14, 30), borrowPolicyToday},
-		{"Hourly", at(14, 30), borrowPolicyToday},
-	} {
-		if got := readBorrowPolicy(row.setting, row.now); got != row.want {
-			test.Errorf("%q at %s reads as %s, want %s", row.setting, row.now.Format("15:04"), got, row.want)
-		}
 	}
 }
 
