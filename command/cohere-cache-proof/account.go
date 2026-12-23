@@ -11,6 +11,15 @@ type account struct {
 	// TypesReplayed is how many files' type errors came from a cache, a file once for each program that reports it. A
 	// cohere too old to say reads as none.
 	TypesReplayed int `json:"typesReplayed"`
+	// RulesReplayed is how many times a rule that reads other files, Tailwind's among them, was answered from a cache
+	// for a file, and RulesRanAgain how many times one wasn't though its file was replayed. A cohere too old to say
+	// reads as none, and so does a run answered whole.
+	RulesReplayed int `json:"rulesReplayed,omitempty"`
+	RulesRanAgain int `json:"rulesRanAgain,omitempty"`
+	// FilesChecked is how many files the run judged afresh.
+	FilesChecked int `json:"filesChecked"`
+	// FilesFixed is how many files a run that writes fixed, those it only formatted left out.
+	FilesFixed int `json:"filesFixed,omitempty"`
 	// ReplayedWhole is whether every project was answered from the run cache, no phase running. The check of folders'
 	// names keeps no run, so it is no project here.
 	ReplayedWhole bool `json:"replayedWhole"`
@@ -177,13 +186,24 @@ func (total account) isReplaying() bool {
 	return total.FilesReplayed > 0 || total.TypesReplayed > 0
 }
 
+// isReplayingEveryRule is whether every rule that reads other files was answered from a cache for every file replayed.
+// cohere counts those rules together, so this is what says that Tailwind's were.
+func (total account) isReplayingEveryRule() bool {
+	return total.RulesReplayed > 0 && total.RulesRanAgain == 0
+}
+
 // add adds what one summary says it reused, and returns whether it was answered whole from the run cache.
 func (total *account) add(summary jsonObject) bool {
 	total.FilesInScope += summary.count("filesInScope")
+	total.FilesChecked += summary.count("checked")
 	cache, isObject := summary.object("cache")
 	if isObject {
 		total.FilesReplayed += cache.count("filesReplayed")
 		total.TypesReplayed += cache.count("typesReplayed")
+		if rules, isCounted := cache.object("projectWideRules"); isCounted {
+			total.RulesReplayed += rules.count("replayed")
+			total.RulesRanAgain += rules.count("ranAgain")
+		}
 	}
 	replayed := isObject && string(cache["replayed"]) == "true"
 	if !isFolderCheck(summary) {

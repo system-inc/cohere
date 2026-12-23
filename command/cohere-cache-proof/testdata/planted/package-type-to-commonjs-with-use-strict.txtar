@@ -1,6 +1,4 @@
 The package becomes `commonjs`, so the function-level `'use strict'` in `Script.js` is needed and its `strict` report should clear.
-empty: cohere keeps no finding with a fix waiting on installed
-empty: cohere keeps no finding with a fix waiting on dispatched
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 

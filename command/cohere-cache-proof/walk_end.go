@@ -22,10 +22,13 @@ type walkEnd struct {
 //
 // It says how many runs were replayed whole, since a walk that never saw one has tested none: over a new tree, which a
 // real commit seldom allows, and over the same tree again, which shows the run cache was answering when the next came.
+// It says how many files were fixed, since a road that writes tests nothing where there is nothing to fix. The rules
+// that read other files, Tailwind's among them, are replayed apart from the rest and run again when what they read
+// moves, so it says how many runs replayed them all.
 func (ended walkEnd) conclude(output io.Writer) int {
 	proving := map[string]int{}
 	counted := map[outcome]int{}
-	replaying, linting, moved, whole, againWhole := 0, 0, 0, 0, 0
+	replaying, linting, moved, whole, againWhole, fixed, everyRule := 0, 0, 0, 0, 0, 0, 0
 	for _, each := range ended.steps {
 		counted[each.Outcome]++
 		isReplaying := each.Account.isReplaying()
@@ -42,6 +45,10 @@ func (ended walkEnd) conclude(output io.Writer) int {
 		}
 		if each.ColdMoved {
 			moved++
+		}
+		fixed += each.Account.FilesFixed
+		if each.Account.isReplayingEveryRule() {
+			everyRule++
 		}
 		if each.Account.ReplayedWhole {
 			whole++
@@ -78,9 +85,11 @@ func (ended walkEnd) conclude(output io.Writer) int {
 	}
 	if _, writeError := fmt.Fprintf(output, "%d steps: %s; %d replayed something and %d showed no replay, %d reached "+
 		"lint, %d moved the cold answer, %d replayed whole over a new tree and %d over the same one again, "+
-		"%d explained, %d open holes, %d commits not laid\n", len(ended.steps), verdict, replaying,
-		len(ended.steps)-replaying, linting, moved, whole, againWhole, counted[outcomeExplained],
-		counted[outcomeOpen], ended.notLaid); writeError != nil {
+		"%d with every rule that reads other files replayed, %d files fixed, "+
+		"%d explained, %d open holes, %d commits not laid\n",
+		len(ended.steps), verdict, replaying, len(ended.steps)-replaying, linting, moved, whole, againWhole,
+		everyRule, fixed, counted[outcomeExplained], counted[outcomeOpen],
+		ended.notLaid); writeError != nil {
 		return 2
 	}
 	return exitCode
