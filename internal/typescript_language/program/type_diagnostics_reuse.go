@@ -86,6 +86,22 @@ func NewTypeDiagnosticsReuse(stored *TypesSection, key [sha256.Size]byte) *TypeD
 	return &TypeDiagnosticsReuse{stored: stored, key: key}
 }
 
+// Trial is a use of the same section by a check whose program this run may not keep, so what it records and replays is
+// its own until Keep takes it.
+func (reuse *TypeDiagnosticsReuse) Trial() *TypeDiagnosticsReuse {
+	return &TypeDiagnosticsReuse{stored: reuse.stored, key: reuse.key}
+}
+
+// Keep takes what trial, a Trial of this use, recorded and replayed as this run's own, in place of anything it had.
+func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
+	trial.mutex.Lock()
+	recorded, replayed, replayedFiles := trial.recorded, trial.replayed, trial.replayedFiles
+	trial.mutex.Unlock()
+	reuse.mutex.Lock()
+	defer reuse.mutex.Unlock()
+	reuse.recorded, reuse.replayed, reuse.replayedFiles = recorded, replayed, replayedFiles
+}
+
 // Unchanged reports whether what this run recorded is what the table already holds: every file replayed
 // under the same key, and the global verdict the same. Writing it back would rewrite the table for nothing.
 func (reuse *TypeDiagnosticsReuse) Unchanged() bool {

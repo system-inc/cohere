@@ -3,7 +3,8 @@
 Format on save with cohere, replacing the Prettier extension. A save runs
 `cohere --fix --format --stdin-filepath <file>` on the buffer and applies what comes back, which is
 exactly what `cohere --fix --format <file>` would write for the same text: the same lint fixes, the
-same printers, the same options and ignore layers. The editor and the gate cannot disagree.
+same printers, the same options and ignore layers. The one difference is that a save doesn't wait for the
+fixed program to be type-checked, so a fix the gate would hold for a type error it leaves still lands.
 
 The edit is applied before the save lands, through VS Code's formatter API, so the document does not
 reload and undo works as usual.

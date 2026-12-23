@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,7 +48,7 @@ func TestOneNamePerRealFileKeepsTheNameThatIsNotALink(test *testing.T) {
 		filepath.Join(root, "real", "Other.ts"),
 		filepath.Join(root, "zlink.ts"),
 	}
-	kept := oneNamePerRealFile(given, writeRootOf(test, root))
+	kept, aliases := oneNamePerRealFile(given, writeRootOf(test, root))
 	want := []string{
 		filepath.Join(root, "real", "Inside.ts"),
 		filepath.Join(root, "Plain.ts"),
@@ -55,6 +56,10 @@ func TestOneNamePerRealFileKeepsTheNameThatIsNotALink(test *testing.T) {
 	}
 	if strings.Join(kept, "\n") != strings.Join(want, "\n") {
 		test.Fatalf("kept:\n%s\nwant:\n%s", strings.Join(kept, "\n"), strings.Join(want, "\n"))
+	}
+	wantAliases := map[string]string{given[0]: given[2], given[4]: given[3]}
+	if !maps.Equal(aliases, wantAliases) {
+		test.Fatalf("the names let go are %v, want %v, each with its real file's", aliases, wantAliases)
 	}
 }
 

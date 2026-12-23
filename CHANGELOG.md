@@ -35,6 +35,12 @@ A run that fixes files needs much less memory (#a29cv84). Once its fixes are wri
 takes a second program, and the first one stayed in memory to the end. It is now freed as the second is built. On a
 project of 7,000 files, a first run that fixes one of them peaked at 22 GiB where it peaked at 33, for the same CPU.
 
+A fix that would leave a type error is no longer written (#a29cv84). On a project of 4,700 files that compiled, one
+`cohere --fix` left 66 type errors in it, each from a rewrite that parsed. cohere now works out every file's fixes in
+memory and type-checks the result first. A file whose fixes would bring an error the project didn't have keeps its code
+and is still formatted, and each finding held back says `not fixed` and the error. `--no-fix` asks the same, so it names
+no change that `--fix` won't make.
+
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
