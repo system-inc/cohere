@@ -1,0 +1,11 @@
+An installed package's declaration changes a type and nothing else, so `Consumer.ts` should no longer type-check.
+-- before/Consumer.ts --
+import { picked } from 'pick';
+
+export const held: number = picked;
+-- before/node_modules/pick/index.d.ts --
+export declare const picked: number;
+-- before/node_modules/pick/package.json --
+{"name":"pick","version":"1.0.0","types":"index.d.ts"}
+-- after/node_modules/pick/index.d.ts --
+export declare const picked: string;
