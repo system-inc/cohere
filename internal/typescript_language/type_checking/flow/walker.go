@@ -267,9 +267,9 @@ type Walker struct {
  *
  *	method   its parameters are a method's, which tsc compares both ways, so the judge is asked of them
  *	spared   its own slots are no one else's, so they aren't mutable to the walk (sparesOwnSlots)
- *	literal  the first literal a Built value is written as, and literals how many there are: its parts are spared as far
- *	         down as they are written there. A literal stands in one place, so two lists with the same first and the
- *	         same length are one list
+ *	literal  the first literal a Built value is written as, and literals how many there are: its parts are spared as
+ *	         far down as they are written there. A literal stands in one place, so two lists with the same first and
+ *	         the same length are one list
  */
 type entry struct {
 	source   *checker.Type
@@ -352,7 +352,7 @@ const (
 /*
  * enter records that the walk goes into pair, and says how much of it is left to walk. Sparing a slot can only find
  * less, so a pair gone into as held covers the same pair just built, and one built from nothing written in view covers
- * one written as literals.
+ * what lies in the parts of one held or written as literals, and leaves their own slots to judge.
  *
  * Going into a pair again for no more than its own slots would lose findings, and not only time. A library's methods
  * often hand back their own type as built, Zod's `check()` among them, so everything after it would be met first two
@@ -372,7 +372,7 @@ func (walker *Walker) enter(pair Pair) remains {
 	built := held
 	built.spared = true
 	builtBefore := walker.hasEntered(built)
-	if walker.hasEntered(held) || key.spared && (builtBefore || walker.hasEntered(key)) {
+	if walker.hasEntered(held) || walker.hasEntered(key) {
 		return remainsNothing
 	}
 	walker.record(key)

@@ -297,6 +297,24 @@ declare const dogs: Sink<Dog>;
 const seen: Sink<Animal> = dogs;`,
 			`readonly run: Sink<X>['put']`, `put(pet: X): void`,
 		}, "methodParameterNarrowed", "dogs"},
+		// The pet lies in a member of the union the two slots hold, and that member's own slots are the held pen's.
+		"a pen that may be missing, built and held": {twoMembers{
+			held + `class DogPen { pet: Dog = rex; }
+declare const pen: Pen<Dog> | undefined;
+const yard = { make: (): Pen<Dog> | undefined => new DogPen(), home: pen };
+const seen: { ONE; TWO } = yard;`,
+			`readonly make: () => Pen<Animal> | undefined`, `readonly home: Pen<Animal> | undefined`,
+		}, "mutableWidening", "yard"},
+		// The held tag has nothing to write, so the walk goes on, and into the crate after it in full.
+		"a crate after a tag built and held": {twoMembers{
+			held + `interface Tag<X> { readonly pet: X }
+class DogTag { readonly pet: Dog = rex; }
+declare const tag: Tag<Dog>;
+declare const crate: Crate<Dog>;
+const yard = { make: (): Tag<Dog> => new DogTag(), tag, crate };
+const seen: { ONE; TWO; readonly crate: Crate<Animal> } = yard;`,
+			`readonly make: () => Tag<Animal>`, `readonly tag: Tag<Animal>`,
+		}, "mutableWidening", "yard"},
 		"a new ring and the one it holds": {one(`class DogRing {
 	pet: Dog = rex;
 	readonly next: DogRing | undefined;
@@ -373,6 +391,38 @@ const seen: Rings = new DogRing();`, "new DogRing()"},
 			result := runInvariantMutable(test, source)
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, source, result, row.span)
+		})
+	}
+}
+
+// TestAWalkJudgesALiteralsOwnSlotsAfterTheSamePairJustBuilt: a value built out of view covers what lies inside the same
+// one written as a literal, and not its own slots, which the first may have met past the walk's last step. Here the far
+// shelf's `home` lies one step too deep, and the near one's a step from the top. tsc 6.0.3 accepts it, and a Cat put in
+// the near shelf's kennel throws in Node.
+func TestAWalkJudgesALiteralsOwnSlotsAfterTheSamePairJustBuilt(test *testing.T) {
+	test.Parallel()
+	for order, source := range (twoMembers{
+		animals + `interface Shelf<X> { readonly home: X }
+interface Deep<X> {
+	readonly a: { readonly b: { readonly c: { readonly d: { readonly e: { readonly f: X } } } } };
+}
+class Kennel<X> { pet: X; constructor(pet: X) { this.pet = pet; } }
+declare const mine: Kennel<Dog>;
+class DogShelf { readonly home: Kennel<Dog> = mine; }
+const far = (): Shelf<Kennel<Dog>> => new DogShelf();
+const near = (): Shelf<Kennel<Dog>> => ({ home: mine });
+const yard = { deep: { a: { b: { c: { d: { e: { f: far } } } } } }, near };
+const seen: { ONE; TWO } = yard;`,
+		`readonly deep: Deep<() => Shelf<Kennel<Animal>>>`, `readonly near: () => Shelf<Kennel<Animal>>`,
+	}).inEachOrder() {
+		test.Run(order, func(test *testing.T) {
+			test.Parallel()
+			if count := typeErrorCount(test, source); count != 0 {
+				test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+			}
+			result := runAdamic(test, NominalClass, source)
+			rule_testing.ExpectFindings(test, result, "typeArgumentsDiffer")
+			expectSpans(test, source, result, "yard")
 		})
 	}
 }
