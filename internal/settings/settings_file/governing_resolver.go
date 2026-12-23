@@ -70,6 +70,9 @@ type GoverningResolver struct {
 	// boundary.
 	outsideRepositories bool
 
+	// listing, when set, answers that a folder holds no settings file and no `.git`. See WithListing.
+	listing gitignore.Listing
+
 	mutex       sync.Mutex
 	byDirectory map[string]governingAnswer
 }
@@ -95,6 +98,15 @@ func NewGoverningResolver(anchor string) *GoverningResolver {
 		outsideRepositories: outsideRepositories,
 		byDirectory:         map[string]governingAnswer{},
 	}
+}
+
+// WithListing has the resolver, which it returns, take a listed folder's word that it holds no settings file and no
+// `.git`, as a stat of either would then fail. One the listing names is still asked of the disk. A run asks of every
+// folder its program reaches, and has listed them all by then. Handed one before the first question, since answers are
+// kept.
+func (resolver *GoverningResolver) WithListing(listing gitignore.Listing) *GoverningResolver {
+	resolver.listing = listing
+	return resolver
 }
 
 // For is the settings file that governs directory. A boundary that holds a settings file cohere can't read for
@@ -129,7 +141,7 @@ func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer
 	if !isWithin(directory, resolver.anchorRepository) {
 		return resolver.resolve(resolver.anchor)
 	}
-	holdsRepository := IsRepositoryRoot(directory)
+	holdsRepository := !resolver.listing.Lacks(directory, ".git") && IsRepositoryRoot(directory)
 	// Outside every repository a folder holding a settings file is its own boundary, as the format resolver reads it.
 	looseBoundary := resolver.outsideRepositories && (isRegularFile(PathIn(directory)) || Refuse(directory) != nil)
 	if holdsRepository || directory == resolver.anchorRepository || looseBoundary {
@@ -151,6 +163,9 @@ func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer
 	governing := parent.governing
 	var here []string
 	for _, name := range FileNames {
+		if resolver.listing.Lacks(directory, name) {
+			continue
+		}
 		if candidate := filepath.Join(directory, name); isRegularFile(candidate) {
 			here = append(here, candidate)
 		}

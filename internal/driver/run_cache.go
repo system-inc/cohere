@@ -945,15 +945,10 @@ func declareListedWalk(
 
 // isOnDisk is whether something is at path, asked of the run's listings before the disk: a folder they hold that names
 // no such entry has none, and a walk asks after a `.gitignore` in every folder it enters, where few hold one. A name
-// they do hold, in any case, is still asked of the disk: a symbolic link may point at nothing, and a disk that ignores
-// case reads `cohere.ts` where a run asks for `Cohere.ts`.
+// they do hold is still asked of the disk, since a symbolic link may point at nothing.
 func isOnDisk(invocation *cohereInvocation, path string) bool {
-	if invocation.discoveredListings != nil {
-		entries, listed := invocation.discoveredListings.Listing(filepath.Dir(path))
-		isNamed := func(entry os.DirEntry) bool { return strings.EqualFold(entry.Name(), filepath.Base(path)) }
-		if listed && !slices.ContainsFunc(entries, isNamed) {
-			return false
-		}
+	if invocation.listing().Lacks(filepath.Dir(path), filepath.Base(path)) {
+		return false
 	}
 	_, statError := os.Stat(path)
 	return statError == nil
