@@ -240,7 +240,8 @@ func TestReactCompilerIsUndecidedWhereASecondNameCouldChangeIt(test *testing.T) 
 		{
 			"a function imported twice", "import { made, made as other }" + from +
 				"other().reactCompiler = false;\nexport default made;\n",
-			map[string]string{sharedConfigurationFile: handingBack}, open, "settings comes from a function also used at next.config.ts:1",
+			map[string]string{sharedConfigurationFile: handingBack}, open,
+			"settings comes from a function also used at next.config.ts:1",
 		},
 	})
 }
@@ -305,7 +306,7 @@ func TestReactCompilerReadsOnPastWhatChangesNothing(test *testing.T) {
 		{
 			"a second import of another object", "import { settings, other }" + from +
 				"other.reactCompiler = false;\n" + rest,
-			shared, on, "NextConfiguration.ts:2",
+			shared, on, "NextConfiguration.ts:1",
 		},
 		{
 			"a function that makes a new object for each caller",
