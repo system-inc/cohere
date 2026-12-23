@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-no-duration-at-name",
+    "firing": {
+        "file": "source/orders/Orders.Test.ts",
+        "source": "import { Duration } from '@nexus/source/time/Duration';\nexport const startedAt = Duration.fromSeconds(1);\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 14,
+                "endLine": 2,
+                "endColumn": 23,
+                "messageId": "durationAtName",
+                "message": "\"startedAt\" ends in At, so it reads as a moment, and it holds a `Duration`, a length of time. Hold the moment it names, an `Instant` from '@nexus/source/time/Instant', or name the length for what it measures, as `age` does for the time since `createdAt`. A reading of a monotonic clock is a length too: name it a reading, as `startedReading` does."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const age = 1;\n"
+    },
+    "assertedMessageIds": ["durationAtName"]
+}
