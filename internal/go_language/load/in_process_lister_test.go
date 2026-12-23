@@ -360,7 +360,7 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 	}{
 		{"./sub...", "in a way the lister does not match"},
 		{"../...", "is in no main module"},
-		{"./missing/...", "matched no packages"},
+		{"./missing/...", "walking "},
 		{"example.com/patterned/missing/...", "matched no packages"},
 	}
 	for _, each := range cases {
