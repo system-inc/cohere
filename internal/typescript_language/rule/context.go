@@ -57,6 +57,10 @@ type Context struct {
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
 	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
 	ReadFiles func(reads *FileReads)
+
+	// KeptParts is what the rule kept of each file, for a rule that declares AnswerKept on a run with a findings cache.
+	// Nil otherwise, and then the rule reads every file itself and keeps nothing.
+	KeptParts KeptParts
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it,

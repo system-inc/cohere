@@ -78,6 +78,11 @@ type LintCache struct {
 	// was recorded. See DesignSystemKey.
 	DesignSystem *DesignSystemKey
 
+	// PartsKeys is, for each rule that keeps parts, the hash of every project file's path and key that every entry's
+	// Answers were given under, so a run where none moved knows they all hold and opens no part. A rule is left out
+	// when the run that recorded this didn't have every part (keptRuleParts.recorded).
+	PartsKeys map[string][sha256.Size]byte
+
 	// index maps path to position in Entries, built lazily on the first Lookup. Not serialized:
 	// it is derived from Entries and rebuilding it costs less than storing it.
 	index map[string]int
@@ -138,6 +143,11 @@ type LintCacheEntry struct {
 	// were when its findings were produced. A rule that reads types needs TypeFingerprint to match beside it. Zero
 	// for a rule that had no fingerprint that run, which no lookup matches.
 	DerivedFingerprints [][sha256.Size]byte
+
+	// Answers is the digest of what each of DerivedRules that keeps parts was answered as it judged this file
+	// (rule.KeptParts.WhenJudged), by rule, a rule that never said left out. The rule replays only while its answers hold,
+	// beside its key (keptRuleParts.holds).
+	Answers []LintCacheAnswer
 
 	// Listening is the subset of Rules and TypedRules that registered a listener on this file. A replay
 	// counts them as listening, which is what keeps the coverage line identical to a walked run's.
@@ -277,6 +287,9 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 
 // lintCacheVersion is bumped whenever the format's meaning changes.
 //
+// 13: an entry carries the digest of what each rule that keeps parts was answered, and the cache the key they were all
+// given under. A version 12 entry has none, and none replays such a rule.
+//
 // 12: a finding carries its fixes and suggestions, where version 11 left out a file that had one.
 //
 // 11: a derived rule's findings are keyed on its own fingerprint, one per rule, where version 10 keyed every derived
@@ -309,7 +322,7 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 // The encoding itself is no longer this version's business. The cache is the findings section of the
 // cache table (cache_table.go), encoded with gob behind the table's header, so a change to the encoded
 // shape moves cacheTableVersion. This one moves when what an entry means changes.
-const lintCacheVersion = 12
+const lintCacheVersion = 13
 
 // Lookup returns a file's cached entry, and whether the cache had a usable answer.
 //
@@ -486,6 +499,7 @@ func (cache *LintCache) wire() *lintCacheWire {
 		Key:          cache.Key,
 		KeyParts:     cache.KeyParts,
 		DesignSystem: cache.DesignSystem,
+		PartsKeys:    cache.PartsKeys,
 	}
 	// Interned by a cheap key, the length and the two ends, and confirmed by comparing names, never by joining
 	// a list into one string: ahra's entries hold about 18,000 lists of up to ~250 names, and joining each cost
@@ -557,6 +571,8 @@ func (cache *LintCache) wire() *lintCacheWire {
 			Withheld:   entry.Withheld,
 
 			Adamic: entry.Adamic,
+
+			Answers: entry.Answers,
 		})
 	}
 	return wire

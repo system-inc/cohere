@@ -337,6 +337,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			RecordNote:   slot.recordNote,
 			RuleSettings: ruleSettings,
 			ReadFiles:    slot.readFiles,
+			KeptParts:    dispatcher.graph.keptParts.handed(boundIn(ruleOptions, subject)),
 		}
 
 		// Counted before Run rather than after, because the question this answers is whether anything

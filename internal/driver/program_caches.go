@@ -40,6 +40,22 @@ type programCaches struct {
 	types *program.TypeDiagnosticsReuse
 }
 
+// readParts is what the rules that keep parts kept of this program last time, read from the table when a rule first
+// needs it. Only a project that turns one on pays for it. A section that can't be read is one nobody kept, said when
+// the rest of the table was read.
+func (caches *programCaches) readParts(invocation *cohereInvocation) *program.KeptPartsSection {
+	release, _ := holdTableReadLock(caches.directory, tableWriterWait)
+	defer release()
+	// Ignored: the parts are read again from the files they came from, and why they were dropped was said with the rest.
+	table, _ := program.ReadCacheTable(
+		caches.directory,
+		cacheTableIdentity(invocation),
+		program.CacheTableSections{Parts: true},
+		caches.anchor,
+	)
+	return table.Parts
+}
+
 // recorded is the findings, with their key parts, and the types this program records, each nil when it has none to
 // write. Shapes are the caller's to add, since a recorded run writes them whenever it has them and one nothing
 // records only when it computed any.
@@ -70,6 +86,8 @@ func (caches *programCaches) write(invocation *cohereInvocation) {
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
 	sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
+	table.Parts = caches.findings.RecordedParts()
+	sections.Parts = table.Parts != nil
 	if caches.computedShapes > 0 {
 		table.Shapes = caches.shapes
 		sections.Shapes = true

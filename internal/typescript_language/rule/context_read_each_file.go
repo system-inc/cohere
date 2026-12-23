@@ -14,7 +14,7 @@ func (ruleContext Context) ReadEachFile(reads *FileReads) {
 	if reads.Ended() {
 		return
 	}
-	if ruleContext.TypeChecker == nil {
+	if ruleContext.TypeChecker == nil && ruleContext.ReadFiles == nil {
 		// Invariant: a rule that reads through checkers declares NeedsTypeChecker, so it always holds one.
 		panic("ReadEachFile was called by a rule with no checker; declare NeedsTypeChecker")
 	}
