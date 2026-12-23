@@ -111,8 +111,8 @@ type pipeline struct {
 	censusKeepsHostRestoreOff bool
 
 	// keepsWalkOff, set only by a test, has every extra build visit and judge every package it restores from the host's
-	// run, as it did before the walk, rather than leave untouched the ones whose reads nothing changed (#qbvtkfm), so
-	// the test can compare the two.
+	// run, as it did before the walk, rather than leave untouched the ones that import nothing that changed (#qbvtkfm),
+	// so the test can compare the two.
 	keepsWalkOff bool
 
 	// identifiesAs, set only by a test, is cohere-go's identity in place of the running executable's
