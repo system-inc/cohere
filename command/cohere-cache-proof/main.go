@@ -15,8 +15,9 @@
 //
 // What a clean run of the planted cases doesn't say, which is what proves each release:
 //
-//   - Anything about size. A case has about ten files, so the content packs, a walk split over many checkers and a
-//     table of thousands of entries are never met.
+//   - Anything about size. A case has about ten files. They go through the content pack and a checker for each core as
+//     a large project's do, but each checker has a file or two, no file is imported by hundreds, and no table holds
+//     thousands of entries.
 //   - A root of several languages in one run. A case is of one, and no case is Swift.
 //   - Several unrelated edits at once, since each case makes one kind.
 //   - A whole project's settings, packages and rules together. A stale answer that needs them is first met by a person.
