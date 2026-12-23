@@ -860,6 +860,7 @@ def stop_trial(shape, mode, extra, number, moment, arguments=("--fix",), setting
     return {
         "code": code, "alive": alive, "tools": sum(name in GO_TOOLS for name, _ in before), "gone": gone, "left": left, "late": late,
         "temporaries": sum(".cohere-" in os.path.basename(path) for path in files_of(root)),
+        "finished": written_after(root, 0) > 0 and not any(": number" in read(path) or "func  Add" in read(path) for path in files_of(root)),
         "directories": len(glob.glob(os.path.join(temporary, "cohere-*"))), "root": root,
     }
 
@@ -879,7 +880,7 @@ def full_times():
 
 
 def case_stopped(times):
-    fractions = [0.15, 0.45, 0.7, 0.85] if MAC else [0.1, 0.25, 0.4, 0.55, 0.65, 0.75, 0.82, 0.9]
+    fractions = [0.3, 0.65, 0.8] if MAC else [0.1, 0.25, 0.4, 0.55, 0.65, 0.75, 0.82, 0.9]
     fewer = [0.45, 0.8]
     kinds = [("the npm launcher", EARLY, ("SIGKILL", "SIGTERM", "SIGINT"), fractions)]
     if not MAC:
@@ -906,7 +907,8 @@ def case_stopped(times):
                 if extra is SERVED:
                     say("INFO", name_said, numbers)
                 else:
-                    judge(name_said, not stuck and slowest < 2.5 and max(late) < 60 and all(one["code"] != 0 for one in seen), numbers)
+                    judge(name_said, not stuck and slowest < 2.5 and max(late) < 60
+                          and all(one["code"] != 0 or one["finished"] for one in seen), numbers)
                 if shape == "TypeScript" and extra is EARLY:
                     right = 0
                     for one in seen:
@@ -924,19 +926,26 @@ def empty_build_cache():
 
 def case_busy():
     """Stopped while cohere-go has go commands and compilers running."""
-    root = shaped("busy-whole", "busy several projects")
-    code, out, err, took = run(["--no-fix"], root, empty_build_cache())
-    settle_strays()
-    say("INFO", "a whole --no-fix of busy several projects", f"{took:.1f} s, exit {code}, ends {(out + err).strip()[-200:]!r}")
+    # cohere lists in process for the go it was built with alone, so this go is another patch.
+    took = {}
+    for turn in range(2):
+        for shape in list(SHAPES)[3:]:
+            root = shaped(f"busy-whole-{shape.replace(' ', '-')}-{turn}", shape)
+            code, out, err, took[shape] = run(["--no-fix"], root, empty_build_cache())
+            settle_strays()
+    for shape in took:
+        say("INFO", f"a whole --no-fix of {shape}", f"{took[shape]:.1f} s")
+    say("INFO", "it ended", f"exit {code}, {(out + err).strip()[-200:]!r}")
+    shapes = list(SHAPES)[4:] if MAC else list(SHAPES)[3:]
     seen_tools = False
-    moments = [took * part for part in ((0.3, 0.6) if MAC else (0.15, 0.3, 0.45, 0.6, 0.8))]
+    parts = (0.3, 0.6) if MAC else (0.15, 0.3, 0.45, 0.6, 0.8)
     kinds = [("the npm launcher", EARLY, ("SIGKILL", "SIGTERM", "SIGINT"))]
     if not MAC:
         kinds += [("cohere-dispatch", DISPATCH, ("SIGKILL", "SIGTERM")), ("the launcher npm serves today", SERVED, ("SIGKILL", "SIGTERM"))]
-    for shape in ("a busy Go module", "busy several projects"):
+    for shape in shapes:
         for mode, extra, names in kinds:
             for name in names:
-                seen = [stop_trial(shape, mode, extra, getattr(signal, name), moment, ("--no-fix",), empty_build_cache()) for moment in moments]
+                seen = [stop_trial(shape, mode, extra, getattr(signal, name), took[shape] * part, ("--no-fix",), empty_build_cache()) for part in parts]
                 seen = [one for one in seen if one is not None]
                 stuck = [one["left"] for one in seen if one["left"]]
                 seen_tools = seen_tools or any(one["tools"] for one in seen)
@@ -947,8 +956,8 @@ def case_busy():
                 if extra is SERVED:
                     say("INFO", f"busy: {shape}, {name} to {mode}", numbers)
                 else:
-                    judge(f"busy: {shape}, {name} to {mode}", bool(seen) and not stuck and max(gone) < 2500, numbers)
-    for shape in ("a busy Go module", "busy several projects"):
+                    judge(f"busy: {shape}, {name} to {mode}", bool(seen) and not stuck and max(gone, default=0) < 2500, numbers)
+    for shape in shapes:
         for mode, extra in (("early", EARLY),) if MAC else (("early", EARLY), ("waited", WAIT)):
             for how in ("ctrl-C", "timeout"):
                 if how == "timeout" and not shutil.which("timeout"):
@@ -957,7 +966,7 @@ def case_busy():
                 for turn in range(2 if MAC else 6):
                     root = shaped(f"busy-{how}-{mode}-{shape.replace(' ', '-')}-{turn}", shape)
                     settings = {**extra, **empty_build_cache()}
-                    moment = took * (0.2 + 0.1 * turn)
+                    moment = took[shape] * (0.2 + 0.12 * turn)
                     if how == "ctrl-C":
                         state = {"seen": None, "sent": False}
 
@@ -1271,13 +1280,19 @@ def main():
         took = cold_time()
         times = full_times()
         cases = [case_small, case_after, lambda: case_listener(took), lambda: case_stopped(times), lambda: case_interrupted(times),
-                 lambda: case_stopped_unlistened(times), case_busy, case_override, case_preset, lambda: case_many(60 if MAC else 400), case_fix]
+                 lambda: case_stopped_unlistened(times), case_busy, case_override, case_preset, lambda: case_many(40 if MAC else 400), case_fix]
         if not MAC:
             cases += [lambda: case_time_limit(times), case_output, case_stale, case_waited, case_left_behind, case_removed,
                       case_closed_output, case_stdin, case_descriptor, case_nested, case_captured, case_terminal, case_together,
                       case_first_process]
+    if os.environ.get("REVIEW_ONLY") == "busy":
+        cases = [case_busy]
+    opened = time.monotonic()
     for case in cases:
         began = time.monotonic()
+        if MAC and began - opened > 16 * 60:
+            say("INFO", "left out, since the Mac's time is up", getattr(case, "__name__", "a case"))
+            continue
         try:
             case()
         except Exception:

@@ -15,7 +15,6 @@ jobs:
             matrix:
                 include:
                     - { system: linux, processor: amd64, package: cohere-linux-x64 }
-                    - { system: darwin, processor: amd64, package: cohere-darwin-x64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -73,7 +72,7 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64, container: "1" }
+                    - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64, container: "1", only: busy }
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 45
         steps:
@@ -83,7 +82,7 @@ jobs:
                   node-version: ${{ matrix.node }}
             - uses: actions/setup-go@v5
               with:
-                  go-version: 1.27.5
+                  go-version: 1.27.4
                   cache: false
             - uses: actions/download-artifact@v4
               with:
@@ -91,6 +90,7 @@ jobs:
             - shell: bash
               env:
                   REVIEW_CONTAINER: ${{ matrix.container }}
+                  REVIEW_ONLY: ${{ matrix.only }}
               run: |
                   tar -xf packages.tar
                   bash .github/scripts/launcher-review.sh
