@@ -3,6 +3,7 @@ package adamic
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,76 @@ func TestZzOrdinaryArchive(test *testing.T) {
 		test.Run(each.name, func(test *testing.T) {
 			runArchive(test, each.run, each.name == NoOptionalWidening.Name || each.name == InvariantMutable.Name, archive)
 		})
+	}
+}
+
+// folderFiles is every file below directory whose name ends as one of endings, by its path under prefix.
+func folderFiles(test *testing.T, directory string, prefix string, endings ...string) map[string]string {
+	test.Helper()
+	files := map[string]string{}
+	walkError := filepath.WalkDir(directory, func(path string, entry os.DirEntry, pathError error) error {
+		if pathError != nil || entry.IsDir() {
+			return pathError
+		}
+		for _, ending := range endings {
+			if strings.HasSuffix(path, ending) {
+				contents, readError := os.ReadFile(path)
+				if readError != nil {
+					return readError
+				}
+				relative, relativeError := filepath.Rel(directory, path)
+				files[prefix+filepath.ToSlash(relative)] = string(contents)
+				return relativeError
+			}
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return files
+}
+
+// TestZzOrdinaryFolder is every adamic rule but the copy rule over the programs of the folder ZZ_FOLDER names, with the
+// declarations below ZZ_TYPES as their `node_modules/@types`, and over one control for each rule, which must report.
+func TestZzOrdinaryFolder(test *testing.T) {
+	folder, types := os.Getenv("ZZ_FOLDER"), os.Getenv("ZZ_TYPES")
+	if folder == "" || types == "" {
+		test.Skip("name a folder of programs in ZZ_FOLDER and one of declarations in ZZ_TYPES")
+	}
+	support := folderFiles(test, types, "node_modules/", ".d.ts", "package.json")
+	support["tsconfig.json"] = strings.NewReplacer(`"types": []`, `"types": ["node"]`,
+		`"noUncheckedIndexedAccess": true,`, "").Replace(ordinaryFiles(test, "support.txtar")[0].text)
+	if os.Getenv("ZZ_UNCHECKED_INDEX") != "" {
+		support["tsconfig.json"] = strings.Replace(support["tsconfig.json"], `"strict": true,`,
+			`"strict": true, "noUncheckedIndexedAccess": true,`, 1)
+	}
+	for _, control := range ordinaryFiles(test, "controls.txtar") {
+		ruleName := "adamic/" + strings.TrimSuffix(control.name, ".ts")
+		for _, each := range ordinaryRuns {
+			if each.name == ruleName {
+				count := each.run(test, withOrdinary(support, control), control.name)
+				test.Logf("CONTROL\t%s\t%d", ruleName, count)
+				if count == 0 {
+					test.Errorf("the control for %s reported nothing", ruleName)
+				}
+			}
+		}
+	}
+	names := []string{}
+	programs := folderFiles(test, folder, "", ".ts", ".tsx")
+	for name := range programs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		files := withOrdinary(support, ordinaryFile{name: name, text: programs[name]})
+		for _, each := range ordinaryRuns {
+			if each.name != NoPrototypeMemberCopy.Name {
+				each.run(test, files, name)
+			}
+		}
+		test.Logf("RAN\t%s", name)
 	}
 }
 

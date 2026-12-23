@@ -1,0 +1,56 @@
+=== invariant-mutable.ts
+const names: string[] = ['a'];
+export const mixed: (string | number)[] = names;
+=== no-ambient-declarations.ts
+declare const missing: { value: number };
+export const read = missing.value;
+=== no-cross-enum-narrowing.ts
+enum Kind { A, B }
+enum Other { X, Y }
+export function same(value: Kind | Other): boolean { return value === Kind.A; }
+=== no-definite-assignment.ts
+export class Account { balance!: number; }
+=== no-hidden-key-write.ts
+const First = { a: 1 };
+Object.assign(First, { b: 2 });
+export const first = First;
+=== no-indexed-access-write.ts
+export function reset<T extends { value: number }>(holder: T): void { holder.value = 2; }
+export function put<T extends { value: number }>(holder: T): T['value'] { const made: T['value'] = 2 as number; return made; }
+=== no-instanceof-redefinition.ts
+Reflect.set(globalThis, 'Date', class extends Uint8Array {});
+export {};
+=== no-mark-construction.ts
+declare const calendarDate: unique symbol;
+interface CalendarDateType { readonly month: number; readonly [calendarDate]: undefined }
+export const later = (real: CalendarDateType): CalendarDateType => ({ ...real, month: 13 });
+=== no-optional-widening.ts
+const labelled = { x: 1, y: 'text' };
+const narrow: { x: number } = labelled;
+export const seen: { x: number; y?: number } = narrow;
+=== no-private-state-clone.ts
+class Instant { readonly #nanoseconds = 1n; get nanoseconds() { return this.#nanoseconds; } }
+export const copy = structuredClone(new Instant());
+=== no-type-predicate.ts
+interface Cat { kind: 'Cat' }
+interface Dog { kind: 'Dog' }
+export function isCat(pet: Cat | Dog): pet is Cat { return pet.kind === 'Dog'; }
+=== no-unchecked-cast.ts
+interface User { name: string }
+export const user = JSON.parse('{}') as User;
+=== no-value-class-key.ts
+class Instant { readonly #nanoseconds: bigint; constructor(nanoseconds: bigint) { this.#nanoseconds = nanoseconds; } equals(other: Instant) { return this.#nanoseconds === other.#nanoseconds; } }
+export const seen = new Map<Instant, number>();
+=== no-void-widening.ts
+const quiet: () => void = () => 'x';
+export const loud: () => number | void = quiet;
+=== nominal-class.ts
+class Shelter { admit(name: string) { return name; } }
+class Kennel { admit(name: string) { return name; } }
+export const shelter: Shelter = new Kennel();
+=== single-spread.ts
+declare const a: { x: number };
+declare const b: { y: number };
+export const both = { ...a, ...b };
+=== union-write.ts
+export function put(cell: { value: string } | { value: number }): void { cell.value = 1; }
