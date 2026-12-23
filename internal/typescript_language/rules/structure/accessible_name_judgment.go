@@ -21,7 +21,7 @@ type accessibleNameJudgment struct {
 	known map[*ast.Symbol]knownComponent
 }
 
-// knownComponent is the settings entry a name was found to be, or that it is none.
+// knownComponent is the listed component a name was found to be, or that it is none.
 type knownComponent struct {
 	component AccessibleNameComponent
 	isListed  bool
@@ -44,7 +44,7 @@ func (judgment accessibleNameJudgment) check(opening *ast.Node) {
 	if attributeNamed(attributes, "asChild") != nil && judgment.holdsControl(element) {
 		return
 	}
-	words := max(judgment.nameOf(attributes, component), judgment.reader.children(element))
+	words := max(judgment.nameOf(attributes, component, element), judgment.reader.children(element))
 	if parent := element.Parent; parent != nil && parent.Kind == ast.KindJsxElement {
 		parentTagName, parentAttributes := jsx.ElementParts(openingOf(parent))
 		if attributeNamed(parentAttributes, "asChild") != nil {
@@ -52,7 +52,7 @@ func (judgment accessibleNameJudgment) check(opening *ast.Node) {
 				return
 			}
 			parentComponent, _ := judgment.componentOf(parentTagName)
-			words = max(words, judgment.nameOf(parentAttributes, parentComponent))
+			words = max(words, judgment.nameOf(parentAttributes, parentComponent, element))
 		}
 	}
 	if !jsx.IsIntrinsicElementNamed(tagName, "a") &&
@@ -63,14 +63,19 @@ func (judgment accessibleNameJudgment) check(opening *ast.Node) {
 	case accessibleWordsUnknown:
 		judgment.ruleContext.Note(accessibleNameUnknownNote)
 	case accessibleWordsNone:
+		nameProperties := component.NameProperties
+		if component.nameNeedsEmpty && whileEmpty(element, accessibleWordsSaid) != accessibleWordsSaid {
+			// None of them would name it as it is written.
+			nameProperties = nil
+		}
 		judgment.ruleContext.ReportNode(tagName, accessibleNameMessage(
 			judgment.ruleContext.NodeText(tagName),
-			component.NameProperties,
+			nameProperties,
 		))
 	}
 }
 
-// controlOf says whether an element is a button or a link, and which settings entry it is where it is a component.
+// controlOf says whether an element is a button or a link, and which listed component it is where it is one.
 func (judgment accessibleNameJudgment) controlOf(opening *ast.Node) (AccessibleNameComponent, bool) {
 	tagName, attributes := jsx.ElementParts(opening)
 	if tagName == nil {
@@ -95,13 +100,39 @@ func (judgment accessibleNameJudgment) holdsControl(element *ast.Node) bool {
 	return false
 }
 
-// nameOf is the name an element's attributes give it: one of the three that name any element, or one of its
-// component's own.
-func (judgment accessibleNameJudgment) nameOf(attributes *ast.Node, component AccessibleNameComponent) accessibleWords {
-	return max(
-		judgment.reader.attributes(attributes, accessibleNameAttributes),
-		judgment.reader.attributes(attributes, component.NameProperties),
-	)
+// nameOf is the name attributes give the element they are drawn on: one of the three that name any element, or one of
+// the component's own.
+func (judgment accessibleNameJudgment) nameOf(
+	attributes *ast.Node,
+	component AccessibleNameComponent,
+	element *ast.Node,
+) accessibleWords {
+	own := judgment.reader.attributes(attributes, component.NameProperties)
+	if component.nameNeedsEmpty {
+		own = whileEmpty(element, own)
+	}
+	return max(judgment.reader.attributes(attributes, accessibleNameAttributes), own)
+}
+
+// whileEmpty is what a property says where it names an element only while nothing is inside it: all it says where
+// nothing is written there, none where an element or text is, and no more than unknown where a value is, which may draw
+// nothing, or where the element draws its child in its place.
+func whileEmpty(element *ast.Node, words accessibleWords) accessibleWords {
+	_, attributes := jsx.ElementParts(openingOf(element))
+	if attributeNamed(attributes, "asChild") != nil || attributeNamed(attributes, "children") != nil {
+		return min(words, accessibleWordsUnknown)
+	}
+	said := words
+	for _, child := range elementChildren(element) {
+		switch {
+		case child.Kind == ast.KindJsxText && child.AsJsxText().ContainsOnlyTriviaWhiteSpaces:
+		case child.Kind == ast.KindJsxExpression:
+			said = min(said, accessibleWordsUnknown)
+		default:
+			return accessibleWordsNone
+		}
+	}
+	return said
 }
 
 // isInsideLabel says whether an element sits inside a `label`, whose words name the control it holds.
@@ -116,9 +147,9 @@ func isInsideLabel(element *ast.Node) bool {
 	return false
 }
 
-// componentOf is the settings entry a tag names, by the module and export its symbol comes from.
+// componentOf is the listed component a tag names, by the module and export its symbol comes from.
 func (judgment accessibleNameJudgment) componentOf(tagName *ast.Node) (AccessibleNameComponent, bool) {
-	if len(judgment.components) == 0 || isIntrinsicTagName(tagName) {
+	if isIntrinsicTagName(tagName) {
 		return AccessibleNameComponent{}, false
 	}
 	symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(tagName)
@@ -133,7 +164,7 @@ func (judgment accessibleNameJudgment) componentOf(tagName *ast.Node) (Accessibl
 	return known.component, known.isListed
 }
 
-// findComponent looks a tag and its symbol up among the settings entries. The chain of imports is walked once for all
+// findComponent looks a tag and its symbol up among the listed components. The chain of imports is walked once for all
 // of them, since a page draws many components and few of them are listed.
 func (judgment accessibleNameJudgment) findComponent(
 	tagName *ast.Node,
@@ -157,7 +188,7 @@ func (judgment accessibleNameJudgment) findComponent(
 	return AccessibleNameComponent{}, false
 }
 
-// isDeclaredAs says whether a tag's symbol is an entry's component where the module is reached by another spelling, a
+// isDeclaredAs says whether a tag's symbol is a listed component where the module is reached by another spelling, a
 // relative import beside it or the module's own file. The two are compared by the declaration they share, since a
 // module can export a component under another name than its own, as `export default` does.
 func (judgment accessibleNameJudgment) isDeclaredAs(symbol *ast.Symbol, component AccessibleNameComponent) bool {
@@ -173,7 +204,7 @@ func (judgment accessibleNameJudgment) isDeclaredAs(symbol *ast.Symbol, componen
 	return exported != nil && exported.ValueDeclaration() == declaration
 }
 
-// noteMissingExports counts each entry whose module this file imports, or is, and that exports no such component.
+// noteMissingExports counts each component whose module this file imports, or is, and that exports no such component.
 func (judgment accessibleNameJudgment) noteMissingExports() {
 	for _, component := range judgment.components {
 		module := judgment.moduleHere(component.Module)

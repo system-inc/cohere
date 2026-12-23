@@ -18749,6 +18749,12 @@
                 "elements": "one"
             },
             "messageIds": ["unnamedComponent", "unnamedControl"],
+            "sets": [
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }

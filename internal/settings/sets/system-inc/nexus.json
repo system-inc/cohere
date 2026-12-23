@@ -301,6 +301,7 @@
         "structure/react-component-require-properties-type-suffix": "error",
         "structure/react-element-no-anchor": "error",
         "structure/react-element-no-horizontal-rule": "error",
+        "structure/react-element-require-accessible-name": "error",
         "structure/react-hook-no-any-type": "error",
         "structure/react-hook-no-destructuring": "error",
         "structure/react-hook-no-properties-in-dependencies": "error",

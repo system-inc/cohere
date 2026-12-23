@@ -14,11 +14,11 @@ type accessibleNameRow struct {
 	drawn string
 }
 
-// runAccessibleNameRow runs the rule on a page drawing a row's JSX, under a Structure project's settings.
+// runAccessibleNameRow runs the rule on a page drawing a row's JSX, in a project on Structure that lists no components.
 func runAccessibleNameRow(test *testing.T, row accessibleNameRow) rule_testing.Result {
 	test.Helper()
 	return runAccessibleName(test, accessibleNameFiles(accessibleNamePage(row.drawn), nil), accessibleNameFile,
-		rule.Configured(accessibleNameOptions))
+		accessibleNameBare)
 }
 
 func TestReactElementRequireAccessibleNameFires(test *testing.T) {
@@ -49,6 +49,15 @@ func TestReactElementRequireAccessibleNameFires(test *testing.T) {
 		{"a link holding an icon", `<a href="/"><CloseIcon /></a>`},
 		{"a button whose children attribute is an icon", `<button children={<CloseIcon />} />`},
 		{"a listed link holding an icon", `<Link href="/"><ProjectIcon /></Link>`},
+		{"a listed button drawn as an element that is no control",
+			`<Button asChild><span><CloseIcon /></span></Button>`},
+		// Structure's Button takes its tip for a name only while it holds nothing, and an icon is something.
+		{"a listed button with a tip and an icon inside", `<Button tip="Close"><CloseIcon /></Button>`},
+		{"a listed animated button with a tip and an icon inside",
+			`<AnimatedButton tip="Close"><CloseIcon /></AnimatedButton>`},
+		{"a listed button with a tip, drawn as a link holding an icon",
+			`<Button asChild tip="Home"><a href="/"><CloseIcon /></a></Button>`},
+		{"a listed tip button, whose tip names nothing", `<TipButton icon={CloseIcon} tip="Close" />`},
 		// The link is what's drawn, so it's reported once, on the link.
 		{"a listed button drawn as a link", `<Button asChild><a href="/"><CloseIcon /></a></Button>`},
 		// The tip describes the button and is said only while it's open.
@@ -65,8 +74,7 @@ func TestReactElementRequireAccessibleNameFires(test *testing.T) {
 
 	named := []accessibleNameRow{
 		{"a listed button with only an icon", `<Button icon={CloseIcon} />`},
-		{"a listed button drawn as an element that is no control",
-			`<Button asChild><span><CloseIcon /></span></Button>`},
+		{"a listed animated button with only an icon", `<AnimatedButton icon={CloseIcon} />`},
 		{"a listed button whose tip is an element", `<Button icon={CloseIcon} tip={<b>Close</b>} />`},
 		{"a listed button whose tip is empty", `<Button icon={CloseIcon} tip="" />`},
 		{"a listed button whose tip is null", `<Button icon={CloseIcon} tip={null} />`},
@@ -104,7 +112,7 @@ func TestReactElementRequireAccessibleNameStaysSilent(test *testing.T) {
 		{"a button hidden from a screen reader", `<button aria-hidden="true"><CloseIcon /></button>`},
 		{"a button hidden at times", `<button aria-hidden={properties.isOpen}><CloseIcon /></button>`},
 		{"an anchor that is no link", `<a><CloseIcon /></a>`},
-		{"a component the settings don't list", `<Pill><CloseIcon /></Pill>`},
+		{"a component that isn't listed", `<Pill><CloseIcon /></Pill>`},
 		{"a listed button named by its tip", `<Button icon={CloseIcon} tip="Close" />`},
 		{"a listed button named by a tip read from a value", `<Button icon={CloseIcon} tip={properties.label} />`},
 		{"a listed button named by one of two tips",
@@ -114,8 +122,9 @@ func TestReactElementRequireAccessibleNameStaysSilent(test *testing.T) {
 			`<Button asChild><a href="/" aria-label="Home"><CloseIcon /></a></Button>`},
 		{"a listed button that names its child",
 			`<Button asChild aria-label="Home"><a href="/"><CloseIcon /></a></Button>`},
-		{"a listed button whose tip names its child",
-			`<Button asChild tip="Home"><a href="/"><CloseIcon /></a></Button>`},
+		{"a listed button whose tip names its child", `<Button asChild tip="Home"><a href="/" /></Button>`},
+		{"a listed button named by its tip, written open", "<Button icon={CloseIcon} tip=\"Close\">\n</Button>"},
+		{"a listed animated button named by its tip", `<AnimatedButton icon={CloseIcon} tip="Close" />`},
 		{"a listed button that spreads onto its child",
 			`<Button asChild {...properties}><a href="/"><CloseIcon /></a></Button>`},
 	}
@@ -152,6 +161,12 @@ func TestReactElementRequireAccessibleNameCountsWhatItCannotTell(test *testing.T
 		{"a control a label may point at", `<button id="close"><CloseIcon /></button>`},
 		{"a tip that may be an element", `<Button icon={CloseIcon} tip={properties.node} />`},
 		{"a tip that may be missing", `<Button icon={CloseIcon} tip={properties.optionalLabel} />`},
+		{"a tip on a button that holds an icon at times",
+			`<Button tip="Close">{properties.isOpen && <CloseIcon />}</Button>`},
+		{"a tip on a button given its children as an attribute",
+			`<Button tip="Close" children={<CloseIcon />} />`},
+		{"a tip on a button drawn as an element that is no control",
+			`<Button asChild tip="Close"><span><CloseIcon /></span></Button>`},
 	}
 	for _, row := range rows {
 		test.Run(row.name, func(test *testing.T) {
@@ -258,7 +273,7 @@ func TestReactElementRequireAccessibleNameKnowsAComponentByItsExport(test *testi
 			test.Parallel()
 			files := accessibleNameFiles("export {};\n", row.edits)
 			files[row.fileName] = row.source
-			result := runAccessibleName(test, files, row.fileName, rule.Configured(accessibleNameOptions))
+			result := runAccessibleName(test, files, row.fileName, accessibleNameBare)
 			if row.wants {
 				rule_testing.ExpectFindings(test, result, "unnamedComponent")
 			} else {
@@ -272,10 +287,8 @@ func TestReactElementRequireAccessibleNameKnowsAComponentByItsExport(test *testi
 		files := accessibleNameFiles("export {};\n", exportedAs("export default Inner;"))
 		files[besideButton] = page("import Button from './Button';", "Button")
 		rule_testing.ExpectFindings(test, runAccessibleName(test, files, besideButton,
-			rule.Configured(ReactElementRequireAccessibleNameOptions{
-				Components: []AccessibleNameComponent{{
-					Module: "@structure/source/components/buttons/Button", Export: "default",
-				}},
+			accessibleNameListing(AccessibleNameComponent{
+				Module: "@structure/source/components/buttons/Button", Export: "default",
 			})), "unnamedControl")
 	})
 	test.Run("a package's default export", func(test *testing.T) {
@@ -283,20 +296,58 @@ func TestReactElementRequireAccessibleNameKnowsAComponentByItsExport(test *testi
 		rule_testing.ExpectFindings(test, runAccessibleName(test,
 			accessibleNameFiles("import Picture from 'next/image';\n"+
 				"export const page = <Picture src=\"/a.png\" alt=\"Close\" />;\n", nil),
-			accessibleNameFile, rule.Configured(ReactElementRequireAccessibleNameOptions{
-				Components: []AccessibleNameComponent{{Module: "next/image", Export: "default"}},
+			accessibleNameFile, accessibleNameListing(AccessibleNameComponent{
+				Module: "next/image", Export: "default",
 			})), "unnamedControl")
-	})
-	test.Run("no settings, so the plain elements alone", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectFindings(test, runAccessibleName(test,
-			accessibleNameFiles(accessibleNamePage(`<div><Button icon={CloseIcon} /><button /></div>`), nil),
-			accessibleNameFile, rule.Given[ReactElementRequireAccessibleNameOptions]{}), "unnamedControl")
 	})
 }
 
-// An entry whose module is there but exports no such component is said in a note, in a file that imports the module and
-// in the module's own. One whose module the program doesn't have says nothing.
+// A project's list adds to Structure's four, and an entry for one of the four is read in place of the rule's own.
+func TestReactElementRequireAccessibleNameReadsAProjectsOwnComponents(test *testing.T) {
+	test.Parallel()
+	pill := AccessibleNameComponent{Module: "widgets", Export: "Pill", NameProperties: []string{"hint"}}
+	button := AccessibleNameComponent{Module: "@structure/source/components/buttons/Button", Export: "Button"}
+	rows := []struct {
+		name  string
+		drawn string
+		entry AccessibleNameComponent
+		want  []string
+	}{
+		{"its own, beside Structure's", `<div><Pill /><Button icon={CloseIcon} /></div>`, pill,
+			[]string{"unnamedComponent", "unnamedComponent"}},
+		{"its own, whose property names it whatever it holds",
+			`<div><Pill hint="Close"><CloseIcon /></Pill><button /></div>`, pill, []string{"unnamedControl"}},
+		{"one of Structure's, said to take no name from its tip", `<Button icon={CloseIcon} tip="Close" />`, button,
+			[]string{"unnamedControl"}},
+	}
+	for _, row := range rows {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, runAccessibleName(test,
+				accessibleNameFiles(accessibleNamePage(row.drawn), nil), accessibleNameFile,
+				accessibleNameListing(row.entry)), row.want...)
+		})
+	}
+}
+
+// A program without Structure is judged for its plain elements, with no word of the components it doesn't have.
+func TestReactElementRequireAccessibleNameSaysNothingOfAStructureThatIsNotThere(test *testing.T) {
+	test.Parallel()
+	files := accessibleNameFiles("import { Pill } from 'widgets';\nexport const page = <Pill />;\n", nil)
+	for _, name := range []string{
+		accessibleNameButtonFile, accessibleNameAnimatedButtonFile, accessibleNameTipButtonFile, accessibleNameLinkFile,
+	} {
+		delete(files, name)
+	}
+	result := runAccessibleName(test, files, accessibleNameFile, accessibleNameBare)
+	// Compared here rather than through ExpectClean, whose clean cases the documentation shows as correct code.
+	if len(result.Diagnostics) != 0 || len(result.Notes) != 0 {
+		test.Errorf("reported %d and noted %v, want neither", len(result.Diagnostics), result.Notes)
+	}
+}
+
+// A component whose module is there but exports no such component is said in a note, in a file that imports the module
+// and in the module's own. One whose module the program doesn't have says nothing.
 func TestReactElementRequireAccessibleNameNotesAnEntryTheModuleDoesNotExport(test *testing.T) {
 	test.Parallel()
 	buttonModule := "@structure/source/components/buttons/Button"
@@ -325,12 +376,30 @@ func TestReactElementRequireAccessibleNameNotesAnEntryTheModuleDoesNotExport(tes
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			result := runAccessibleName(test, accessibleNameFiles(accessibleNamePage(`<div />`), nil), row.fileName,
-				rule.Configured(ReactElementRequireAccessibleNameOptions{
-					Components: []AccessibleNameComponent{row.entry},
-				}))
+				accessibleNameListing(row.entry))
 			rule_testing.ExpectClean(test, result)
 			if count := result.Notes[accessibleNameNoExportNote(row.entry)]; count != row.want {
 				test.Errorf("noted %d, want %d (all: %v)", count, row.want, result.Notes)
+			}
+		})
+	}
+
+	// Structure's Button under another name is said once, whether the rule or the project's own entry names it.
+	button := AccessibleNameComponent{Module: buttonModule, Export: "Button"}
+	for name, options := range map[string]rule.Given[ReactElementRequireAccessibleNameOptions]{
+		"one of Structure's four that Structure renamed":                 accessibleNameBare,
+		"one of Structure's four that Structure renamed, listed as well": accessibleNameListing(button),
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := accessibleNameFiles("import { PressButton } from '"+buttonModule+"';\n"+
+				"export const page = <PressButton tip=\"Close\" />;\n", map[string]string{
+				accessibleNameButtonFile: strings.Replace(accessibleNameButton, "function Button(",
+					"function PressButton(", 1),
+			})
+			result := runAccessibleName(test, files, accessibleNameFile, options)
+			if count := result.Notes[accessibleNameNoExportNote(button)]; count != 1 {
+				test.Errorf("noted %d, want 1 (all: %v)", count, result.Notes)
 			}
 		})
 	}
@@ -344,7 +413,7 @@ func TestReactElementRequireAccessibleNameLeavesTestsAlone(test *testing.T) {
 			test.Parallel()
 			files := accessibleNameFiles("export {};\n", nil)
 			files[fileName] = "export const page = <button />;\n"
-			result := runAccessibleName(test, files, fileName, rule.Configured(accessibleNameOptions))
+			result := runAccessibleName(test, files, fileName, accessibleNameBare)
 			// Compared here rather than through ExpectClean, whose clean cases the documentation shows as correct code.
 			if len(result.Diagnostics) != 0 {
 				test.Errorf("reported %d in a test, want none", len(result.Diagnostics))

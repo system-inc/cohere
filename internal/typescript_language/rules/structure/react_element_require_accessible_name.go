@@ -2,6 +2,7 @@ package structure
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -27,11 +28,11 @@ var (
 // accessibleNameUnknownNote counts a button or link the rule left alone because it couldn't tell whether it has words.
 const accessibleNameUnknownNote = "not judged: a button or link whose words can't be told from here"
 
-// accessibleNameNoExportNote is the note a settings entry is counted under, in each file that imports its module and
-// in the module's own, when the module is there and exports no such component.
+// accessibleNameNoExportNote is the note a component the rule judges is counted under, in each file that imports its
+// module and in the module's own, when the module is there and exports no such component.
 func accessibleNameNoExportNote(component AccessibleNameComponent) string {
-	return "the settings name " + component.Export + " of " + component.Module +
-		", and that module exports no component of that name"
+	return "not judged: " + component.Export + " of " + component.Module +
+		", since that module exports no component of that name"
 }
 
 // AccessibleNameComponent is one component that draws a button or a link.
@@ -45,13 +46,59 @@ type AccessibleNameComponent struct {
 	// NameProperties are the component's properties whose text becomes its name when nothing else names it, a tip a
 	// button takes its `aria-label` from. Only a string names it, never an element.
 	NameProperties []string `json:"nameProperties"`
+
+	// nameNeedsEmpty is true where NameProperties name the component only while nothing is written inside it, as
+	// Structure's Button reads its tip. It is for the components the rule knows itself, and no setting writes it.
+	nameNeedsEmpty bool
 }
 
-// ReactElementRequireAccessibleNameOptions names the components the rule judges beside the plain `button` and `a`.
+// structureControls are Structure's components that draw a button or a link, which the rule knows with no settings.
+// Button and AnimatedButton, which hands its tip to Button, take a plain text tip for their name while they hold no
+// children. TipButton draws its tip beside its Button and never hands it over, so its tip names nothing.
+var structureControls = []AccessibleNameComponent{
+	{
+		Module:         "@structure/source/components/buttons/Button",
+		Export:         "Button",
+		NameProperties: []string{"tip"},
+		nameNeedsEmpty: true,
+	},
+	{
+		Module:         "@structure/source/components/buttons/AnimatedButton",
+		Export:         "AnimatedButton",
+		NameProperties: []string{"tip"},
+		nameNeedsEmpty: true,
+	},
+	{Module: "@structure/source/components/buttons/TipButton", Export: "TipButton"},
+	{Module: "@structure/source/components/navigation/Link", Export: "Link"},
+}
+
+// ReactElementRequireAccessibleNameOptions names the components the rule judges beside the plain `button` and `a` and
+// Structure's own.
 type ReactElementRequireAccessibleNameOptions struct {
-	// Components are the components that draw a button or a link, each known by its module and export, so a component
-	// of the same name from anywhere else isn't judged.
+	// Components are a project's own components that draw a button or a link, each known by its module and export, so
+	// a component of the same name from anywhere else isn't judged. They add to the four of Structure's the rule
+	// already knows, which no project lists: Button, AnimatedButton and TipButton of
+	// `@structure/source/components/buttons/`, and Link of `@structure/source/components/navigation/Link`. An entry
+	// naming one of the four, by the same module and export, is read in place of the rule's own.
 	Components []AccessibleNameComponent `json:"components"`
+}
+
+// accessibleNameComponents are the components a project's files are judged for: its own, then each of Structure's it
+// doesn't write an entry of its own for.
+func accessibleNameComponents(configured []AccessibleNameComponent) []AccessibleNameComponent {
+	if len(configured) == 0 {
+		return structureControls
+	}
+	// Clipped, so adding to it never writes into the settings every file shares.
+	components := slices.Clip(configured)
+	for _, control := range structureControls {
+		if !slices.ContainsFunc(configured, func(component AccessibleNameComponent) bool {
+			return component.Module == control.Module && component.Export == control.Export
+		}) {
+			components = append(components, control)
+		}
+	}
+	return components
 }
 
 // decodeReactElementRequireAccessibleNameOptions is the rule's options as the config wrote them, refused where an
@@ -91,26 +138,28 @@ func isWrittenName(name string) bool {
 //
 //	valid:   <button aria-label="Close"><CloseIcon /></button>
 //	valid:   <button>{translations.Dialog.close}</button>
-//	valid:   <Button icon={CloseIcon} tip="Close" />           where the settings say `tip` names Button
+//	valid:   <Button icon={CloseIcon} tip="Close" />           Structure's Button takes its name from it
 //	valid:   <button {...properties}><CloseIcon /></button>    the caller may name it
 //	invalid: <button><CloseIcon /></button>
 //	invalid: <a href="/"><img src="/logo.png" alt="" /></a>
 //	invalid: <Button icon={CloseIcon} />
+//	invalid: <Button tip="Close"><CloseIcon /></Button>        its tip names it only while it holds nothing
 //
 // # What is judged
 //
-// The plain `button`, the plain `a` with an `href`, since one without is no link, and each component the `components`
-// option lists. A component is known by its module and export, followed through barrels, renamed imports and
-// namespaces, and never by its name alone. An entry whose module a file imports, or is, and that the module doesn't
-// export is counted in a note, so a component renamed under the settings doesn't go quiet. An entry whose module the
-// program doesn't have is simply not about that program.
+// The plain `button`, the plain `a` with an `href`, since one without is no link, Structure's four components that draw
+// one, structureControls, and each component the `components` option lists. A component is known by its module and
+// export, followed through barrels, renamed imports and namespaces, and never by its name alone. One whose module a
+// file imports, or is, and that the module doesn't export is counted in a note, so a component that is renamed doesn't
+// go quiet. One whose module the program doesn't have, as Structure's in a project without Structure, says nothing.
 //
 // # What names one
 //
 //   - `aria-label`, `aria-labelledby` or `title` holding text;
 //   - words among its children, at any depth: JSX text, a value typed as a string or a number, or an element with a
 //     name of its own, `alt` among them. What sits inside an `aria-hidden` element isn't said;
-//   - for a listed component, a string in one of its `nameProperties`. An element there names nothing.
+//   - for a listed component, a string in one of its `nameProperties`. An element there names nothing. Structure's
+//     Button and AnimatedButton take their tip only while nothing is written inside them.
 //
 // A tip around a button describes it and doesn't name it, and is said only while it is open.
 //
@@ -140,6 +189,8 @@ func isWrittenName(name string) bool {
 //
 // A listed component isn't recognized through a relative import of its module when that module only exports it again
 // from another file, and no note says so. Imported by the name the settings write, it is.
+//
+// In a Structure older than the change that made a tip a name, a button with only a tip isn't reported.
 //
 // # Not a port
 //
@@ -178,7 +229,7 @@ var ReactElementRequireAccessibleName = rule.Rule[ReactElementRequireAccessibleN
 		judgment := accessibleNameJudgment{
 			ruleContext: ruleContext,
 			program:     ruleContext.Program,
-			components:  configured.Components,
+			components:  accessibleNameComponents(configured.Components),
 			known:       map[*ast.Symbol]knownComponent{},
 			reader:      accessibleWordsReader{typeChecker: ruleContext.TypeChecker},
 		}
