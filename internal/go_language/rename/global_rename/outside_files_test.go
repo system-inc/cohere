@@ -130,7 +130,7 @@ func Read(value answer) error { return value.err }
 		test,
 		loaded,
 		target{PackageSuffix: "internal/a", Name: "err", Kind: KindField, Owner: "answer", NewName: "readError"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 1)
 	if len(result.TwinEdits) != 0 {
 		test.Fatalf("the local was given edits: %+v", result.TwinEdits)
@@ -242,7 +242,7 @@ func again(value answer) error { return value.err }
 		test,
 		loaded,
 		target{PackageSuffix: "internal/a", Name: "err", Kind: KindField, Owner: "answer", NewName: "readError"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 1)
 	if len(result.TwinEdits) != 1 {
 		test.Fatalf("want the plan9 use renamed, got %+v", result.TwinEdits)
@@ -309,7 +309,7 @@ func other() int { return walker{}.ctx }
 	result = Plan(
 		loaded,
 		propose(test, loaded, target{PackageSuffix: "internal/a", Name: "ctx", Kind: KindField, NewName: "count"}),
-		Options{},
+		Options{RenameUnproven: true},
 	)
 	requireAccepted(test, result, 1)
 }

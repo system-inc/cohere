@@ -89,7 +89,7 @@ func (lookups *methodLookups) find() {
 }
 
 // inFilesOutside says what in the files no load holds may look any method up, or "": one that spells a lookup's name, or
-// imports what the load holds nothing of. An interface one writes names its methods, as a dependency's does.
+// imports what the load holds nothing of. An interface one writes spells its methods' names, which outsideRefusal keeps.
 func (lookups *methodLookups) inFilesOutside() string {
 	outside := lookups.renaming.outside
 	if outside == nil {
@@ -111,11 +111,6 @@ func (lookups *methodLookups) inFilesOutside() string {
 			}
 			return relative + ", " + file.why + ", imports " + path + ", which this load does not hold and may look a " +
 				"method up by its name"
-		}
-		for name, line := range file.interfaces {
-			if lookups.named[name] == "" {
-				lookups.named[name] = fmt.Sprintf("an interface at %s:%d names this method", relative, line)
-			}
 		}
 	}
 	return ""
