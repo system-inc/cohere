@@ -21,11 +21,12 @@ type prototypeMemberLoss struct {
 }
 
 // unjudgedMembers are the members of its source's type a copy isn't judged for: the ones called a name in named, which
-// the copy doesn't take or writes itself, and, where reactCallbacks is set, React's own callbacks (declaredByReact),
-// which only a JSX spread leaves out.
+// the copy doesn't take or writes itself, and, for a JSX spread, the callable ones the element's own props take
+// (takenByElement). elementProperties answers those props when a callable member is first met, and is nil for every
+// other copy.
 type unjudgedMembers struct {
-	named          []string
-	reactCallbacks bool
+	named             []string
+	elementProperties func() *checker.Type
 }
 
 // plainFunction is a function whose returns were judged, and whether each `structuredClone` counted as plain then.
@@ -206,8 +207,8 @@ func (copies *prototypeMemberCopies) lostFromType(
 
 // lostFromPart is the first member a copy of a value of one union member, part, may not have, the unjudged ones left
 // out. `null`, `undefined`, `any`, `unknown`, a primitive and a class's own instance type lose nothing here, and an
-// origin that is plain or a clone (plainOrCloned) names no class. A callback of React's left out isn't judged as a data
-// member either, so no accessor holding one is looked for.
+// origin that is plain or a clone (plainOrCloned) names no class. A callable member the element takes isn't judged as a
+// data member either, so no accessor holding one is looked for.
 func (copies *prototypeMemberCopies) lostFromPart(
 	part *checker.Type,
 	origin *ast.Node,
@@ -222,7 +223,7 @@ func (copies *prototypeMemberCopies) lostFromPart(
 			continue
 		}
 		if copies.callableMember(property) {
-			if unjudged.reactCallbacks && copies.declaredByReact(property) {
+			if unjudged.elementProperties != nil && copies.takenByElement(property, unjudged.elementProperties()) {
 				continue
 			}
 			return prototypeMemberLoss{member: property.Name()}, true
@@ -282,18 +283,42 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 	return false
 }
 
-// reactPackageNames are the packages declaring React's own types.
-var reactPackageNames = []string{"react", "@types/react"}
-
-// declaredByReact is whether every declaration of a member sits in a file of React's own types, the installed package
-// `react` or `@types/react` (reactPackageNames). One the program or another package declares too, by an intersection or
-// by adding to React's interface, isn't React's alone, and a member with no declaration is nobody's.
-func (copies *prototypeMemberCopies) declaredByReact(property *ast.Symbol) bool {
-	declarations := property.Declarations()
+// takenByElement is whether an element with props of type properties takes a member of a value spread onto it: its
+// props have a member of that name, and every declaration of the spread's member is one of that member's. So a member
+// of the same name declared elsewhere isn't taken, alone or in an intersection, nor is one with no declaration. Props
+// that are a union take what any of them has. Props that can't be read, and `any`, take nothing.
+func (copies *prototypeMemberCopies) takenByElement(member *ast.Symbol, properties *checker.Type) bool {
+	if properties == nil {
+		return false
+	}
+	var taken []*ast.Node
+	for part := range type_checking.UnionTypePartsSequence(properties) {
+		if own := copies.typeChecker.GetPropertyOfType(part, member.Name()); own != nil {
+			taken = append(taken, own.Declarations()...)
+		}
+	}
+	declarations := member.Declarations()
 	return len(declarations) != 0 && !slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
-		name, _, installed := rule.InstalledPackageOf(copies.program, ast.GetSourceFileOfNode(declaration))
-		return !installed || !slices.Contains(reactPackageNames, name)
+		return !slices.Contains(taken, declaration)
 	})
+}
+
+// elementPropertiesOf is the type of the props the element a JSX spread is written on takes, nil when they can't be
+// read. A function that leaves its props to a type parameter of its own, `<Properties>(properties: Properties)`, takes
+// whatever is spread, and filled in it would hold the spread's own members and say each is wanted. So there the props
+// are the ones it declares, the type parameter read at its constraint.
+func (copies *prototypeMemberCopies) elementPropertiesOf(spread *ast.Node) *checker.Type {
+	properties := flowJsxProperties(copies.typeChecker, spread)
+	if properties.declared != nil && slices.ContainsFunc(type_checking.IntersectionTypeParts(properties.declared),
+		func(part *checker.Type) bool {
+			return part.Flags()&checker.TypeFlagsTypeParameter != 0 && part.Symbol() != nil &&
+				slices.ContainsFunc(part.Symbol().Declarations(), func(declaration *ast.Node) bool {
+					return ast.IsFunctionLike(declaration.Parent)
+				})
+		}) {
+		return properties.declared
+	}
+	return properties.filled
 }
 
 // accessorClassAdmitted names the first class holding an accessor called name (accessorMemberName) whose value can
