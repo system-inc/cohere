@@ -19,9 +19,9 @@ import (
 )
 
 // typeGuardRounds is how many times the fixed program is checked before the guard gives up on finding which fixes
-// leave an error and holds them all: once for the fixes as made, once without the files that hold the new errors, and
-// once without the files those import.
-const typeGuardRounds = 3
+// leave an error and holds them all: for the fixes as made, without the files that hold the new errors, without the
+// nearest files those import, and without every file they reach.
+const typeGuardRounds = 4
 
 // typeGuard keeps a fix that would leave a type error off the disk (#a29cv84). One `cohere --fix` on a project that
 // compiled left 66 type errors in it, each from a rewrite that parsed (#16k66k4), so parsing is not enough to write.
@@ -31,8 +31,9 @@ const typeGuardRounds = 3
 // project that starts with errors is judged only on new ones, and a fix that moves a line makes none. A file with a new
 // error loses its rules' fixes. One in a file nobody fixed, as a changed export's importer, costs the nearest fixed
 // files it imports theirs. A file that keeps its errors without its own fixes was innocent of them and gets the fixes
-// back. What is left after typeGuardRounds costs every fix of the run, as an error no import explains does, such as one
-// from a global a fixed file declares. A held file is still formatted, and each finding whose repair was held says so
+// back. An error that outlasts those costs every fixed file its own file reaches theirs, so a cause several imports away
+// doesn't cost a large project all of its fixes. What is left after typeGuardRounds does, as an error no import
+// explains does at once, such as one from a global a fixed file declares. A held file is still formatted, and each finding whose repair was held says so
 // (fixHeld). `--no-fix` asks the same, so it names no change that `--fix` won't make.
 //
 // The first check is of the fixed program, and with no error in it nothing can be new, so the check of the program
@@ -169,10 +170,20 @@ func (guard *typeGuard) judge(
 			break
 		}
 		checked.graph.Retire()
-		if rounds == typeGuardRounds || !guard.holdFor(broken, files, checked.graph) {
+		held := false
+		switch {
+		case rounds < typeGuardRounds-1:
+			held = guard.holdFor(broken, files, checked.graph)
+		case rounds < typeGuardRounds:
+			held, checkError = guard.holdReached(broken, files, checked.graph)
+			if checkError != nil {
+				return nil, checkError
+			}
+		}
+		if !held {
 			guard.holdEverything(broken, files)
 		}
-		held := 0
+		heldFiles := 0
 		for _, file := range files {
 			if file.held && file.plain.FileName == "" {
 				plain, plainError := withoutFixes(file.fixed)
@@ -183,12 +194,12 @@ func (guard *typeGuard) judge(
 			}
 			results[file.index] = file.fixed
 			if file.held {
-				held++
+				heldFiles++
 				results[file.index] = file.plain
 			}
 		}
 		// With every fix held the program is the one before them, which needs no check.
-		if held == len(files) {
+		if heldFiles == len(files) {
 			break
 		}
 	}
@@ -395,6 +406,37 @@ func (guard *typeGuard) holdFor(
 	return heldAny
 }
 
+// holdReached holds the fixes of every file broken's files reach along any import, their own among them, reading imports
+// from graph, and says whether it held any that weren't held already.
+//
+// Mutates: files every one reached is held
+func (guard *typeGuard) holdReached(
+	broken []brokenFile,
+	files map[tspath.PathKey]*guardedFile,
+	graph *program.Graph,
+) (bool, error) {
+	held := false
+	for _, brokenHere := range broken {
+		reached, reachError := graph.ImportReach([]string{brokenHere.sourceFile.FileName().AsString()})
+		if reachError != nil {
+			return false, fmt.Errorf("reading what a file with a new type error imports: %w", reachError)
+		}
+		for _, file := range files {
+			if file.held || !reached[filepath.ToSlash(file.fixed.FileName)] {
+				continue
+			}
+			guard.holdFile(file, typeHold{
+				leaves:   brokenHere.errors[0],
+				more:     len(brokenHere.errors) - 1,
+				in:       guard.named(brokenHere.sourceFile),
+				together: true,
+			})
+			held = true
+		}
+	}
+	return held, nil
+}
+
 // holdEverything holds every fix of the run, for the first of broken's errors.
 //
 // Mutates: files every one not held yet is
@@ -405,10 +447,10 @@ func (guard *typeGuard) holdEverything(broken []brokenFile, files map[tspath.Pat
 	}
 	for _, file := range files {
 		guard.holdFile(file, typeHold{
-			leaves:     broken[0].errors[0],
-			more:       more,
-			in:         guard.named(broken[0].sourceFile),
-			everything: true,
+			leaves:   broken[0].errors[0],
+			more:     more,
+			in:       guard.named(broken[0].sourceFile),
+			together: true,
 		})
 	}
 }

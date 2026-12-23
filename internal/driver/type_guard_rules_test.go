@@ -117,6 +117,20 @@ func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
 			held:  1,
 		},
 		{
+			name: "several imports away, which costs what the file reaches and no more",
+			files: map[string]string{
+				"Handler.ts": guardedHandler,
+				"Between.ts": "import type { HandlerInterface } from './Handler';\n\nlet between = 1;\n" +
+					"export const steps = between;\nexport type NextInterface = HandlerInterface;\n",
+				"Caller.ts": strings.ReplaceAll(strings.Replace(guardedCaller, "./Handler", "./Between", 1),
+					"HandlerInterface", "NextInterface"),
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: this run's fixes together leave TS2322", "in Caller.ts"},
+			held:  3,
+		},
+		{
 			name: "from a global no import leads to, so every fix is",
 			files: map[string]string{
 				"Handler.ts": strings.TrimPrefix(guardedHandler, "export "),

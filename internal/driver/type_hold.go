@@ -9,8 +9,9 @@ type typeHold struct {
 	more   int
 	// in is the file the error is in, when it is another one than the fixed file.
 	in string
-	// everything is whether every fix of the run was held, since no one file's could be shown to be the cause.
-	everything bool
+	// together is whether several files' fixes were held for the one error, since no one file's could be shown to be
+	// the cause.
+	together bool
 	// rules is the rules whose fixes the file held, in the order they landed.
 	rules []string
 }
@@ -26,7 +27,7 @@ func (hold typeHold) reason() string {
 		leaves += ", in " + hold.in
 	}
 	switch {
-	case hold.everything:
+	case hold.together:
 		return "this run's fixes together leave " + leaves
 	case len(hold.rules) > 1:
 		return "this file's fixes (" + strings.Join(hold.rules, ", ") + ") together leave " + leaves
