@@ -107,6 +107,11 @@ func (join *copyJoin) add(encoded []byte) bool {
 	return true
 }
 
+// joinedUses is the uses joined.
+func (join *copyJoin) joinedUses() *joinedUses {
+	return newJoinedUses(join.numbers, join.uses)
+}
+
 // flow is the index of the roads and the classes joined.
 func (join *copyJoin) flow() *flowAdmissions {
 	numbers := join.numbers

@@ -21,8 +21,9 @@ func (set numberSet) holds(number uint32) bool {
 	return set[number/64]&(1<<(number%64)) != 0
 }
 
-// appendTo is numbers with each of the set's after them, lowest first.
-func (set numberSet) appendTo(numbers []uint32) []uint32 {
+// numbers is each number in the set, lowest first.
+func (set numberSet) numbers() []uint32 {
+	var numbers []uint32
 	for place, bits := range set {
 		for ; bits != 0; bits &= bits - 1 {
 			numbers = append(numbers, uint32(place*64+mathbits.TrailingZeros64(bits)))
