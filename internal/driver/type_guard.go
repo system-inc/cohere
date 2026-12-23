@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -18,9 +19,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// typeGuardRounds is how many times the fixed program is checked before the guard gives up on finding which fixes
-// leave an error and holds them all: for the fixes as made, without the files that hold the new errors, without the
-// nearest files those import, and without every file they reach.
+// typeGuardRounds is how many times the fixed program is checked whole before the guard gives up on finding which fixes
+// leave an error and holds them all: for the fixes as made, twice without the fixes found to be to blame, since one
+// left out can let another in, and without every file the ones with errors reach.
 const typeGuardRounds = 4
 
 // typeGuard keeps a fix that would leave a type error off the disk (#a29cv84). One `cohere --fix` on a project that
@@ -30,11 +31,10 @@ const typeGuardRounds = 4
 // error is new when the program over the text the walk read has fewer of its code and message in its file, so a
 // project that starts with errors is judged only on new ones, and a fix that moves a line makes none.
 //
-// A file with a new error loses its rules' fixes. One in a file nobody fixed, as a changed export's importer, costs the
-// nearest fixed files it imports theirs. A file that keeps its errors without its own fixes was innocent of them and
-// gets the fixes back. An error that outlasts those costs every fixed file its own file reaches theirs, so a cause
-// several imports away doesn't cost a large project all of its fixes. What is left after typeGuardRounds does, as an
-// error no import explains does at once, such as one from a global a fixed file declares. A held file is still
+// What is held is the fixes of the one rule in the one file that leave the error, or of the few that only leave it
+// together, found by building the program with some left out (fixTrials). Every other fix lands, in that file and in
+// the rest. Where the trials can't tell, more is held and never less: the nearest fixes to the error first, then every
+// file its own file reaches, and what is left after typeGuardRounds costs the run all its fixes. A held file is still
 // formatted, and each finding whose repair was held says so (fixHeld). `--no-fix` asks the same, so it names no change
 // that `--fix` won't make.
 //
@@ -58,8 +58,15 @@ type typeGuard struct {
 	// attachCaches gives the run its types section when it has none yet, for a run that asked for no type check.
 	attachCaches func()
 
+	// rules and proposeAfresh are the fix phase's: the rules it runs, and a file's proposals from the walk's on, with
+	// relint asked for every later pass.
+	rules         []rule.Entry
+	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose
+
 	// before is each file's errors in the program before the fixes, by signature, nil until it is asked for.
 	before map[tspath.PathKey]map[string]int
+	// names is the name of each file a new error was found in.
+	names map[tspath.PathKey]string
 	// checked is the last program checked, when no new error was found in it.
 	checked *guardedProgram
 	// kept is whether checked is what the disk holds, so later phases read it rather than build their own.
@@ -77,22 +84,10 @@ type guardedProgram struct {
 	building       time.Duration
 }
 
-// guardedFile is a file whose rules' fixes the guard judges: its place in the results, and its result with them and
-// without.
-type guardedFile struct {
-	index int
-	fixed edit.SettledFile
-	plain edit.SettledFile
-	held  bool
-	hold  typeHold
-	// broken is the new errors it had with its fixes in, in order, when it was held for them.
-	broken []string
-}
-
-// brokenFile is a file of a checked program with errors the program before the fixes had not.
+// brokenFile is a file with errors the program before the fixes had not, by signature, one for each.
 type brokenFile struct {
-	sourceFile *ast.SourceFile
-	errors     []string
+	pathKey tspath.PathKey
+	errors  []string
 }
 
 // newTypeGuard is the guard of a run's fixes over graph, or nil when there is no program to check. build is the
@@ -113,6 +108,7 @@ func newTypeGuard(
 		root:          location.Root,
 		graph:         graph,
 		build:         build,
+		names:         map[tspath.PathKey]string{},
 		attachCaches: func() {
 			if invocation.baseCaches() == nil {
 				attachTypesCache(invocation, graph, location)
@@ -129,27 +125,42 @@ func (guard *typeGuard) guards(result edit.FileResult) bool {
 	})
 }
 
-// judge checks the program over the fixes of judged, none of which is written yet, and puts the file without its fixes
-// in place of each whose fixes are held, returning why by file name. results is what every file of the run came to,
-// judged ones among them, and aliases is the other names of a file in it, which hold the same text. write is whether
-// the run writes, and then the results that aren't judged are on disk already.
+// settleAgainWith gives the guard what it settles a file again with, once some of its fixes are held.
+func (guard *typeGuard) settleAgainWith(
+	rules []rule.Entry,
+	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose,
+) {
+	guard.rules, guard.proposeAfresh = rules, proposeAfresh
+}
+
+// judge checks the program over the fixes of judged, none of which is written yet, and puts each file without the fixes
+// that are held in its place, returning why by file name. results is what every file of the run came to, judged ones
+// among them, and aliases is the other names of a file in it, which hold the same text. write is whether the run
+// writes, and then the results that aren't judged are on disk already.
 //
 // A run that writes lets go of the walked program first, so the program over the fixes takes its memory: nothing reads
 // the first again, since a later phase reads the fixed one or builds its own. A run that writes nothing keeps it for
 // the phases to come, which report on it.
 //
-// Mutates: results a held file's result is the one without its rules' fixes
+// Mutates: results a held file's result is the one without the fixes held
 //
-// Mutates: judged a held file is the one without its rules' fixes
+// Mutates: judged a held file is the one without the fixes held
 func (guard *typeGuard) judge(
 	results []edit.FileResult,
 	judged *judgedFiles,
 	aliases map[string]string,
 	write bool,
-) (map[string]typeHold, error) {
+) (map[string][]*typeHold, error) {
 	names := map[string]tspath.PathKey{}
 	for _, sourceFile := range guard.graph.ProjectFiles() {
 		names[filepath.Clean(sourceFile.FileName().AsString())] = sourceFile.PathKey()
+	}
+	links := map[tspath.PathKey]tspath.PathKey{}
+	for link, kept := range aliases {
+		linkKey, isLinkOurs := names[link]
+		if keptKey, isOurs := names[kept]; isLinkOurs && isOurs {
+			links[linkKey] = keptKey
+		}
 	}
 	files := map[tspath.PathKey]*guardedFile{}
 	for index, result := range results {
@@ -158,7 +169,7 @@ func (guard *typeGuard) judge(
 			continue
 		}
 		if pathKey, isOurs := names[result.FileName]; isOurs {
-			files[pathKey] = &guardedFile{index: index, fixed: settled}
+			files[pathKey] = &guardedFile{index: index, fixed: settled, made: settled}
 		}
 	}
 	if len(files) == 0 {
@@ -174,82 +185,106 @@ func (guard *typeGuard) judge(
 		guard.graph.Retire()
 		letGoOf(guard.invocation, guard.graph, "walked")
 	}
-	rounds := 0
-	for {
-		rounds++
-		checked, checkError := guard.check(guard.textsWith(results, aliases, write))
-		if checkError != nil {
-			return nil, checkError
-		}
-		broken, brokenError := guard.brokenBy(checked)
-		if brokenError != nil {
-			return nil, brokenError
-		}
-		if len(broken) == 0 {
-			guard.checked = checked
-			break
-		}
-		checked.graph.Retire()
-		held := false
-		switch {
-		case rounds < typeGuardRounds-1:
-			held = guard.holdFor(broken, files, checked.graph)
-		case rounds < typeGuardRounds:
-			held, checkError = guard.holdReached(broken, files, checked.graph)
-			if checkError != nil {
-				return nil, checkError
+	trials := &fixTrials{
+		guard:   guard,
+		files:   files,
+		links:   links,
+		reached: map[tspath.PathKey]map[tspath.PathKey]bool{},
+
+		forgiven: map[errorInFile]int{},
+		limit:    fixTrialsAllowed(guard.invocation),
+		textsOf: func(made func(file *guardedFile) edit.SettledFile) map[string]string {
+			tried := slices.Clone(results)
+			for _, file := range files {
+				tried[file.index] = made(file).Result
 			}
-		}
-		if !held {
-			guard.holdEverything(broken, files)
-		}
-		letGoOf(guard.invocation, checked.graph, "refused")
-		heldFiles := 0
-		for _, file := range files {
-			if file.held && file.plain.Result.FileName == "" {
-				plain, plainError := file.fixed.WithoutFixes()
-				if plainError != nil {
-					return nil, plainError
-				}
-				file.plain = plain
-			}
-			made := file.fixed
-			if file.held {
-				heldFiles++
-				made = file.plain
-			}
-			results[file.index] = made.Result
-			judged.files[made.Result.FileName] = made
-		}
-		// With every fix held the program is the one before them, which needs no check.
-		if heldFiles == len(files) {
-			break
+			return guard.textsWith(tried, aliases)
+		},
+	}
+	defer trials.letGo()
+	rounds, judgeError := guard.judgeInRounds(trials)
+	if judgeError != nil {
+		return nil, judgeError
+	}
+	holds := map[string][]*typeHold{}
+	for _, file := range files {
+		if len(file.holds) > 0 {
+			results[file.index] = file.made.Result
+			judged.files[file.made.Result.FileName] = file.made
+			holds[file.made.Result.FileName] = file.holds
 		}
 	}
-	holds := map[string]typeHold{}
-	for _, file := range files {
-		if file.held {
-			holds[file.fixed.Result.FileName] = file.hold
-		}
+	tried := ""
+	if trials.count > 0 {
+		tried = ", " + counted(trials.count, "trial", "trials") + " in " + trials.took.Round(time.Millisecond).String()
 	}
 	printInvocation(guard.invocation, accountOutput(guard.invocation, guard.invocation.streams.output),
-		"fix: checked the types of %s before writing, %d held, in %s and %s\n",
-		counted(len(files), "fixed file", "fixed files"), len(holds), counted(rounds, "round", "rounds"),
+		"fix: checked the types of %s before writing, %d held, in %s%s and %s\n",
+		counted(len(files), "fixed file", "fixed files"), len(holds), counted(rounds, "round", "rounds"), tried,
 		time.Since(started).Round(time.Millisecond))
 	return holds, nil
 }
 
+// judgeInRounds checks the program over what trials' files are made of and holds what leaves a new error, until none is
+// left or every fix is held, and returns how many times it checked.
+//
+// Mutates: trials its files are made without the fixes held, and it is told how they import one another
+func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
+	for round := 1; ; round++ {
+		checked, checkError := guard.check(trials.textsOf(func(file *guardedFile) edit.SettledFile {
+			return file.made
+		}))
+		if checkError != nil {
+			return round, checkError
+		}
+		broken, brokenError := guard.brokenBy(checked)
+		if brokenError != nil {
+			return round, brokenError
+		}
+		if len(broken) == 0 {
+			guard.checked = checked
+			return round, nil
+		}
+		if trials.imports == nil {
+			trials.imports = trials.importsThroughLinks(checked.graph.OwnImports())
+		}
+		checked.graph.Retire()
+		letGoOf(guard.invocation, checked.graph, "refused")
+		changed := false
+		switch {
+		case round < typeGuardRounds-1:
+			changed, checkError = trials.findCauses(broken)
+			if checkError != nil {
+				return round, checkError
+			}
+		case round < typeGuardRounds:
+			changed = trials.holdReached(broken)
+		}
+		if !changed {
+			trials.holdEverything(broken)
+		}
+		if settleError := trials.settleHeld(); settleError != nil {
+			return round, settleError
+		}
+		// With every fix held the program is the one before them, which needs no check.
+		if !changed {
+			return round, nil
+		}
+	}
+}
+
+// textsBefore is the text of every project file as the walk read it.
+func (guard *typeGuard) textsBefore() map[string]string {
+	return guard.textsWith(nil, nil)
+}
+
 // textsWith is the text of every project file with results in it: what the walk read, so somebody's save since is
-// never taken for a fix's doing, with each result's text in place of its file's. A result that isn't guarded is a
-// format alone, which is on disk already on a run that writes, and is left out on one that doesn't.
-func (guard *typeGuard) textsWith(
-	results []edit.FileResult,
-	aliases map[string]string,
-	write bool,
-) map[string]string {
+// never taken for a fix's doing, with each changed result's text in place of its file's. A result that is a format
+// alone is among them whether or not the run writes, so `--no-fix` judges the text `--fix` would leave.
+func (guard *typeGuard) textsWith(results []edit.FileResult, aliases map[string]string) map[string]string {
 	made := map[string]string{}
 	for _, result := range results {
-		if result.Changed && (write || guard.guards(result)) {
+		if result.Changed {
 			made[result.FileName] = result.Text
 		}
 	}
@@ -298,7 +333,7 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 // types, so every file is asked again.
 func (guard *typeGuard) errorsOf(checked *guardedProgram) []*ast.Diagnostic {
 	if checked.check.stoppedAtSyntax {
-		return checked.graph.DiagnosticsDespiteSyntax(guard.callerContext)
+		return checked.graph.DiagnosticsOf(guard.callerContext, checked.graph.ProjectFiles())
 	}
 	return checked.check.checked
 }
@@ -317,23 +352,29 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 		}
 		guard.before = before
 	}
+	return guard.newErrors(errors, nil), nil
+}
+
+// newErrors is each file with one of errors the program before the fixes had not, in name order, an error in no file
+// left out. That program's own were asked for already. forgiven is how many more of an error are taken for its own, nil
+// for none.
+func (guard *typeGuard) newErrors(errors []*ast.Diagnostic, forgiven map[errorInFile]int) []brokenFile {
 	seen := map[tspath.PathKey]map[string]int{}
 	byFile := map[tspath.PathKey]*brokenFile{}
-	for _, diagnostic := range errors {
+	for _, diagnostic := range eachOnce(errors) {
 		sourceFile := diagnostic.File()
-		if sourceFile == nil {
-			continue
-		}
 		pathKey, signature := sourceFile.PathKey(), diagnosticSignature(diagnostic)
 		if seen[pathKey] == nil {
 			seen[pathKey] = map[string]int{}
 		}
 		seen[pathKey][signature]++
-		if seen[pathKey][signature] <= guard.before[pathKey][signature] {
+		here := errorInFile{pathKey: pathKey, signature: signature}
+		if seen[pathKey][signature] <= guard.before[pathKey][signature]+forgiven[here] {
 			continue
 		}
 		if byFile[pathKey] == nil {
-			byFile[pathKey] = &brokenFile{sourceFile: sourceFile}
+			byFile[pathKey] = &brokenFile{pathKey: pathKey}
+			guard.names[pathKey] = sourceFile.FileName().AsString()
 		}
 		byFile[pathKey].errors = append(byFile[pathKey].errors, signature)
 	}
@@ -342,9 +383,17 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 		broken = append(broken, *file)
 	}
 	sort.Slice(broken, func(left int, right int) bool {
-		return broken[left].sourceFile.FileName() < broken[right].sourceFile.FileName()
+		return guard.names[broken[left].pathKey] < guard.names[broken[right].pathKey]
 	})
-	return broken, nil
+	return broken
+}
+
+// forgive counts times more of one error among those before the fixes, since no fix leaves it.
+func (guard *typeGuard) forgive(forgiven errorInFile, times int) {
+	if guard.before[forgiven.pathKey] == nil {
+		guard.before[forgiven.pathKey] = map[string]int{}
+	}
+	guard.before[forgiven.pathKey][forgiven.signature] += times
 }
 
 // errorsBefore is each file's errors before the fixes, by signature. See typeGuard for whose check says.
@@ -352,11 +401,7 @@ func (guard *typeGuard) errorsBefore() (map[tspath.PathKey]map[string]int, error
 	if errors, known := guard.errorsOfTheWalk(); known {
 		return countedByFile(errors), nil
 	}
-	texts := map[string]string{}
-	for _, sourceFile := range guard.graph.ProjectFiles() {
-		texts[sourceFile.FileName().AsString()] = sourceFile.Text()
-	}
-	checked, checkError := guard.check(texts)
+	checked, checkError := guard.check(guard.textsBefore())
 	if checkError != nil {
 		return nil, checkError
 	}
@@ -376,14 +421,33 @@ func (guard *typeGuard) errorsOfTheWalk() ([]*ast.Diagnostic, bool) {
 	return parts.All(), len(parts.Syntactic) == 0
 }
 
+// eachOnce is errors without one in no file, and with one said twice of the same place once. A whole check says an
+// error of the binder's among its own and again among the checker's, and a check of one file says it only there.
+func eachOnce(errors []*ast.Diagnostic) []*ast.Diagnostic {
+	type place struct {
+		file      *ast.SourceFile
+		start     int
+		end       int
+		signature string
+	}
+	said := map[place]bool{}
+	var once []*ast.Diagnostic
+	for _, diagnostic := range errors {
+		at := place{diagnostic.File(), diagnostic.Pos(), diagnostic.End(), diagnosticSignature(diagnostic)}
+		if at.file == nil || said[at] {
+			continue
+		}
+		said[at] = true
+		once = append(once, diagnostic)
+	}
+	return once
+}
+
 // countedByFile is how many times each file has each of errors, by signature, an error in no file left out.
 func countedByFile(errors []*ast.Diagnostic) map[tspath.PathKey]map[string]int {
 	counts := map[tspath.PathKey]map[string]int{}
-	for _, diagnostic := range errors {
+	for _, diagnostic := range eachOnce(errors) {
 		sourceFile := diagnostic.File()
-		if sourceFile == nil {
-			continue
-		}
 		if counts[sourceFile.PathKey()] == nil {
 			counts[sourceFile.PathKey()] = map[string]int{}
 		}
@@ -392,126 +456,9 @@ func countedByFile(errors []*ast.Diagnostic) map[tspath.PathKey]map[string]int {
 	return counts
 }
 
-// holdFor holds the fixes that broken's errors point at, reading imports from graph, the program that has them, and
-// says whether it held any.
-//
-// Mutates: files a file is held, or let go when it has the same errors without its fixes
-func (guard *typeGuard) holdFor(
-	broken []brokenFile,
-	files map[tspath.PathKey]*guardedFile,
-	graph *program.Graph,
-) bool {
-	// Every question is asked of the fixes this round checked, so a file held for its own error is still what an
-	// importer's error is laid on.
-	fixedThisRound := map[tspath.PathKey]*guardedFile{}
-	for pathKey, file := range files {
-		if !file.held {
-			fixedThisRound[pathKey] = file
-		}
-	}
-	heldAny := false
-	var innocent []*guardedFile
-	for _, brokenHere := range broken {
-		pathKey := brokenHere.sourceFile.PathKey()
-		if own := fixedThisRound[pathKey]; own != nil {
-			own.broken = brokenHere.errors
-			guard.holdFile(own, typeHold{leaves: brokenHere.errors[0], more: len(brokenHere.errors) - 1})
-			heldAny = true
-			continue
-		}
-		causes := graph.NearestImported(brokenHere.sourceFile, func(sourceFile *ast.SourceFile) bool {
-			return fixedThisRound[sourceFile.PathKey()] != nil
-		})
-		for _, cause := range causes {
-			guard.holdFile(fixedThisRound[cause.PathKey()], typeHold{
-				leaves: brokenHere.errors[0],
-				more:   len(brokenHere.errors) - 1,
-				in:     guard.named(brokenHere.sourceFile),
-			})
-			heldAny = true
-		}
-		if own := files[pathKey]; own != nil && len(causes) > 0 && slices.Equal(own.broken, brokenHere.errors) {
-			innocent = append(innocent, own)
-		}
-	}
-	for _, file := range innocent {
-		file.held = false
-	}
-	return heldAny
-}
-
-// holdReached holds the fixes of every file broken's files reach along any import, their own among them, reading
-// imports from graph, and says whether it held any that weren't held already.
-//
-// Mutates: files every one reached is held
-func (guard *typeGuard) holdReached(
-	broken []brokenFile,
-	files map[tspath.PathKey]*guardedFile,
-	graph *program.Graph,
-) (bool, error) {
-	held := false
-	for _, brokenHere := range broken {
-		reached, reachError := graph.ImportReach([]string{brokenHere.sourceFile.FileName().AsString()})
-		if reachError != nil {
-			return false, fmt.Errorf("reading what a file with a new type error imports: %w", reachError)
-		}
-		for _, file := range files {
-			if file.held || !reached[filepath.ToSlash(file.fixed.Result.FileName)] {
-				continue
-			}
-			guard.holdFile(file, typeHold{
-				leaves:   brokenHere.errors[0],
-				more:     len(brokenHere.errors) - 1,
-				in:       guard.named(brokenHere.sourceFile),
-				together: true,
-			})
-			held = true
-		}
-	}
-	return held, nil
-}
-
-// holdEverything holds every fix of the run, for the first of broken's errors.
-//
-// Mutates: files every one not held yet is
-func (guard *typeGuard) holdEverything(broken []brokenFile, files map[tspath.PathKey]*guardedFile) {
-	more := -1
-	for _, brokenHere := range broken {
-		more += len(brokenHere.errors)
-	}
-	for _, file := range files {
-		guard.holdFile(file, typeHold{
-			leaves:   broken[0].errors[0],
-			more:     more,
-			in:       guard.named(broken[0].sourceFile),
-			together: true,
-		})
-	}
-}
-
-// holdFile holds file's fixes for hold, unless they are held already.
-//
-// Mutates: file it is held, and says why
-func (guard *typeGuard) holdFile(file *guardedFile, hold typeHold) {
-	if file.held {
-		return
-	}
-	for _, applied := range file.fixed.Result.Applied {
-		if !slices.Contains(hold.rules, applied.RuleName) {
-			hold.rules = append(hold.rules, applied.RuleName)
-		}
-	}
-	file.held, file.hold = true, hold
-}
-
-// named is sourceFile's name from the project's root, or whole when it isn't under it.
-func (guard *typeGuard) named(sourceFile *ast.SourceFile) string {
-	name := filepath.Clean(sourceFile.FileName().AsString())
-	if relative, relativeError := filepath.Rel(guard.root, name); relativeError == nil &&
-		relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return filepath.ToSlash(relative)
-	}
-	return name
+// named is fileName as a reason gives it, from the project's root, or whole when it isn't under it.
+func (guard *typeGuard) named(fileName string) string {
+	return nameFromRoot(guard.root, fileName)
 }
 
 // keepWhenLanded keeps the checked program for later phases when the disk holds what it was built over: every result
@@ -553,58 +500,22 @@ func (guard *typeGuard) checkOr(graph *program.Graph, start func() *typeCheck) *
 	return start()
 }
 
-// heldRepairs is each of proposed, the findings whose repairs the fix pass was handed by file, that holds held. What
-// holds held and no finding names is kept for reportHeld.
-func (guard *typeGuard) heldRepairs(holds map[string]typeHold, proposed map[string][]rule.Diagnostic) []heldRepair {
+// heldRepairs is each of proposed, the findings whose repairs the fix pass was handed by file, that holds holds. What
+// holds holds and no finding names is kept for reportHeld. aliases is the other names of a file in holds, and its
+// findings under each are held alike.
+func (guard *typeGuard) heldRepairs(
+	holds map[string][]*typeHold,
+	proposed map[string][]rule.Diagnostic,
+	aliases map[string]string,
+) []heldRepair {
 	guard.unnamed = holdsNoFindingNames(holds, proposed)
-	return heldByTypes(holds, proposed)
-}
-
-// heldByTypes is each of proposed, the findings whose repairs the fix pass was handed by file, that holds held.
-func heldByTypes(holds map[string]typeHold, proposed map[string][]rule.Diagnostic) []heldRepair {
-	fileNames := make([]string, 0, len(holds))
-	for fileName := range holds {
-		fileNames = append(fileNames, fileName)
-	}
-	sort.Strings(fileNames)
-	var held []heldRepair
-	for _, fileName := range fileNames {
-		for _, diagnostic := range proposed[fileName] {
-			held = append(held, heldRepairOf(
-				repairCandidate{fileName: fileName, diagnostic: diagnostic},
-				fixHeld{Reason: holds[fileName].reason()},
-			))
+	underEachName := maps.Clone(holds)
+	for link, kept := range aliases {
+		if inFile, isHeld := holds[kept]; isHeld {
+			underEachName[link] = inFile
 		}
 	}
-	return held
-}
-
-// unnamedHold is a held file with fixes from rules that found nothing in it before this run's other fixes and its
-// formatting, so no finding says those were held.
-type unnamedHold struct {
-	fileName string
-	rules    []string
-	reason   string
-}
-
-// holdsNoFindingNames is each held file with a fix from a rule none of proposed, its findings, is of, in name order.
-func holdsNoFindingNames(holds map[string]typeHold, proposed map[string][]rule.Diagnostic) []unnamedHold {
-	var unnamed []unnamedHold
-	for fileName, hold := range holds {
-		var rules []string
-		for _, ruleName := range hold.rules {
-			if !slices.ContainsFunc(proposed[fileName], func(diagnostic rule.Diagnostic) bool {
-				return diagnostic.RuleName == ruleName
-			}) {
-				rules = append(rules, ruleName)
-			}
-		}
-		if len(rules) > 0 {
-			unnamed = append(unnamed, unnamedHold{fileName: fileName, rules: rules, reason: hold.reason()})
-		}
-	}
-	sort.Slice(unnamed, func(left int, right int) bool { return unnamed[left].fileName < unnamed[right].fileName })
-	return unnamed
+	return heldByTypes(underEachName, proposed)
 }
 
 // reportHeld prints what the fix phase held and nothing later will say, counts it in the summary, and returns how many
