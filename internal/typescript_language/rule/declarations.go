@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -351,6 +352,28 @@ func InstalledPackageOf(program Program, file *ast.SourceFile) (string, string, 
 		name += "/" + scope
 	}
 	return name, normalized[:index+len(nodeModulesFolder)] + name, true
+}
+
+// InstalledPackageDirectories is where each installed package the program loaded a file of sits, by its name
+// (InstalledPackageOf), one installed twice under both directories, each package's sorted, so no answer follows the
+// order the files loaded in. It is the one list of the packages whose package.json a rule may read
+// (InstalledPackageDependencies) and a fingerprint hashes (InstalledPackageManifestsFingerprint), so none is read that
+// isn't hashed. The rule declares ReadsModuleResolution and ReadsOtherFiles.
+func InstalledPackageDirectories(program Program) map[string][]string {
+	directories := map[string][]string{}
+	if program == nil {
+		return directories
+	}
+	for _, file := range program.SourceFiles() {
+		if name, directory, installed := InstalledPackageOf(program, file); installed &&
+			!slices.Contains(directories[name], directory) {
+			directories[name] = append(directories[name], directory)
+		}
+	}
+	for _, each := range directories {
+		slices.Sort(each)
+	}
+	return directories
 }
 
 // HasDeclarations reports whether the checker supplied any declarations, without exposing syntax.
