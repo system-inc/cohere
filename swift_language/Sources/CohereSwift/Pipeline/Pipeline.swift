@@ -615,6 +615,8 @@ public struct Pipeline {
             }
             var rewritten: [FileSet.OwnedFile] = []
             var changedFiles: [FixRecord.ChangedFile] = []
+            /* The files somebody saved while the phase worked on them, left as they were saved, by path. */
+            var leftAsSaved: Set<String> = []
             var reformatted = 0
             var notFormatted: [String: Int] = [:]
             if let formattingNotChecked, !toFormat.isEmpty {
@@ -684,6 +686,23 @@ public struct Pipeline {
                     }
                     continue
                 }
+                /*
+                 One write per file, of the fixed and formatted text, and only when it differs from what was read. A file
+                 somebody saved since it was read keeps what they saved (#8x4e32d): none of its fixes landed, so it is a
+                 finding that fails the run, and it is parsed again below, so lint reads the text it holds now.
+                 */
+                if case let .inside(realPath) = destination, let original = originals[file.url.path] {
+                    do {
+                        try SourceWrite.write(final, over: original, toRealPath: realPath)
+                    }
+                    catch is SourceWrite.ChangedFile {
+                        fixesApplied -= (fixedByFile[file.url.path] ?? [:]).values.reduce(0, +)
+                        leftAsSaved.insert(file.url.path)
+                        rewritten.append(Self.ownedFile(file))
+                        try writer.write(Self.leftAsSavedFinding(file))
+                        continue
+                    }
+                }
                 if formattedHere {
                     reformatted += 1
                 }
@@ -691,9 +710,7 @@ public struct Pipeline {
                 if final == file.source, let found = fixerFindings[file.url.path] {
                     reusableFindings[file.url.path] = found
                 }
-                /* One write per file, of the fixed and formatted text, and only when it differs from what was read. */
-                if case let .inside(realPath) = destination {
-                    try SourceWrite.write(final, toRealPath: realPath)
+                if case .inside = destination {
                     changedFiles.append(
                         FixRecord.ChangedFile(
                             file: file.url.path,
@@ -701,14 +718,7 @@ public struct Pipeline {
                             formatted: formattedHere,
                         )
                     )
-                    var owned = FileSet.OwnedFile(
-                        url: file.url,
-                        targetName: file.targetName,
-                        targetKind: file.targetKind,
-                        packageRoot: file.packageRoot,
-                    )
-                    owned.scriptPlatform = file.scriptPlatform
-                    rewritten.append(owned)
+                    rewritten.append(Self.ownedFile(file))
                 }
             }
             /* Rewritten files are parsed again, so lint reads the text that is on disk now rather than the text that was. */
@@ -718,7 +728,13 @@ public struct Pipeline {
                     reparsed.files.map { ($0.url.path, $0) },
                     uniquingKeysWith: { first, _ in first },
                 )
-                parsed.files = parsed.files.map { replacements[$0.url.path] ?? $0 }
+                /* A file left as saved is somebody's text and not ours, so it may no longer parse, or be gone. */
+                for error in reparsed.parseErrors {
+                    try writer.write(error)
+                }
+                parsed.files = parsed.files.compactMap {
+                    replacements[$0.url.path] ?? (leftAsSaved.contains($0.url.path) ? nil : $0)
+                }
                 if lintCache != nil {
                     lintKeys.merge(LintVerdictCache.fileKeys(of: reparsed.files)) { _, rekeyed in rekeyed }
                 }
@@ -1278,6 +1294,33 @@ public struct Pipeline {
                 },
             excluded: fileSet.excluded,
             projectKind: package.projectKind.rawValue,
+        )
+    }
+
+    /* A parsed file as the parser takes it, to be read from disk again. */
+    private static func ownedFile(_ file: ParsedFile) -> FileSet.OwnedFile {
+        var owned = FileSet.OwnedFile(
+            url: file.url,
+            targetName: file.targetName,
+            targetKind: file.targetKind,
+            packageRoot: file.packageRoot,
+        )
+        owned.scriptPlatform = file.scriptPlatform
+        return owned
+    }
+
+    /* The finding for a file somebody saved while the fix phase worked on it, in the TypeScript run's words. */
+    private static func leftAsSavedFinding(_ file: ParsedFile) -> FindingRecord {
+        FindingRecord(
+            source: .format,
+            file: file.url.path,
+            line: 1,
+            column: 1,
+            severity: .error,
+            rule: "cohere-swift/fix",
+            messageId: "left-as-saved",
+            message: "somebody saved this file while this run was fixing it, so it was left as they saved it, "
+                + "without this run's changes; run cohere again",
         )
     }
 

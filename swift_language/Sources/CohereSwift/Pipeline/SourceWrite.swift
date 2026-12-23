@@ -33,16 +33,50 @@ enum SourceWrite {
     }
 
     /*
+     A write refused because the file no longer holds the text the new text was made from: somebody saved it, or removed
+     it, while the run worked on it, and what they saved is kept (#8x4e32d).
+     */
+    struct ChangedFile: Error, Equatable {
+        var realPath: String
+    }
+
+    /*
      The text written to a real path atomically (`FileWrite.atomically`), keeping the file's permissions. The rename
      never replaces a link, since the path is the target itself, and an interrupted run leaves the old text or the new
      one, never half of either.
+
+     `original` is the text the new text was made from. The file is read once more as the last step before the rename,
+     and one that holds anything else is refused with `ChangedFile` and keeps what it holds. The phase reads every file
+     before it fixes the first, so on a package of any size a save made meanwhile was written over, and nothing said so.
+     What is left is the instant between that read and the rename. Compared byte for byte, since two Swift strings are
+     equal when they differ only in how a letter is composed, and such a save is a save.
+
+     A file that holds exactly the new text is written already, and is no error: two runs over one package make the
+     same text from the same text, and the second must not take the first's write for somebody's save.
      */
-    static func write(_ text: String, toRealPath realPath: String) throws {
-        let permissions = try FileManager.default.attributesOfItem(atPath: realPath)[.posixPermissions] as? Int
-        try FileWrite.atomically(
-            Data(text.utf8),
-            to: URL(fileURLWithPath: realPath),
-            permissions: permissions.map { mode_t(truncatingIfNeeded: $0) },
-        )
+    static func write(_ text: String, over original: String, toRealPath realPath: String) throws {
+        let url = URL(fileURLWithPath: realPath)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: realPath) else {
+            throw ChangedFile(realPath: realPath)
+        }
+        let permissions = attributes[.posixPermissions] as? Int
+        struct WrittenAlready: Error {}
+        do {
+            try FileWrite.atomically(
+                Data(text.utf8),
+                to: url,
+                permissions: permissions.map { mode_t(truncatingIfNeeded: $0) },
+                unless: {
+                    /* A file that no longer reads as text, or at all, is one that changed: the parser read it as text. */
+                    guard let held = try? String(contentsOf: url, encoding: .utf8) else {
+                        throw ChangedFile(realPath: realPath)
+                    }
+                    if held.utf8.elementsEqual(original.utf8) { return }
+                    if held.utf8.elementsEqual(text.utf8) { throw WrittenAlready() }
+                    throw ChangedFile(realPath: realPath)
+                },
+            )
+        }
+        catch is WrittenAlready {}
     }
 }
