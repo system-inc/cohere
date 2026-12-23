@@ -23,10 +23,12 @@ export function Card(properties: CardProperties): JSX.Element {
 }
 `
 
-// runUses runs the rule over Case.tsx, holding source, beside a row's other files.
+// runUses runs the rule over Case.tsx, holding source, beside a row's other files, and holds a walk over kept parts to
+// one with no cache.
 func runUses(test *testing.T, source string, others map[string]string) rule_testing.Result {
 	test.Helper()
 	files := withFiles(withFiles(reactDeclarations, others), map[string]string{"Case.tsx": source})
+	expectKeptFindings(test, NoPrototypeMemberCopy.Name, files, jsxConfiguration(test))
 	return rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy, files, "Case.tsx",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)
