@@ -8,9 +8,11 @@ type account struct {
 	FilesInScope int `json:"filesInScope"`
 	// FilesReplayed is how many files' findings came from a cache.
 	FilesReplayed int `json:"filesReplayed"`
-	// TypesReused is whether a project's type check was answered in part from its cache.
-	TypesReused bool `json:"typesReused"`
-	// ReplayedWhole is whether every project was answered from the run cache, no phase running.
+	// TypesReplayed is how many files' type errors came from a cache, a file once for each program that reports it. A
+	// cohere too old to say reads as none.
+	TypesReplayed int `json:"typesReplayed"`
+	// ReplayedWhole is whether every project was answered from the run cache, no phase running. The check of folders'
+	// names keeps no run, so it is no project here.
 	ReplayedWhole bool `json:"replayedWhole"`
 	// LintReached is whether lint ran in every project that has one, and in one at least. A type error stops a run
 	// before lint, so a tree with one proves only the type check's cache.
@@ -19,6 +21,8 @@ type account struct {
 	SlowFiles int `json:"slowFiles,omitempty"`
 	// linted is how many projects' lint ran, or was answered whole from the run cache.
 	linted int
+	// projects is how many projects the run had, the check of folders' names left out.
+	projects int
 }
 
 // accountFields are the summary's fields that say how a run went and not what it decided, each with why a cached run
@@ -168,23 +172,29 @@ func splitPhases(summary jsonObject, replayed bool) {
 	}
 }
 
+// isReplaying is whether a run said that anything came from a cache.
+func (total account) isReplaying() bool {
+	return total.FilesReplayed > 0 || total.TypesReplayed > 0
+}
+
 // add adds what one summary says it reused, and returns whether it was answered whole from the run cache.
 func (total *account) add(summary jsonObject) bool {
 	total.FilesInScope += summary.count("filesInScope")
 	cache, isObject := summary.object("cache")
 	if isObject {
 		total.FilesReplayed += cache.count("filesReplayed")
+		total.TypesReplayed += cache.count("typesReplayed")
 	}
 	replayed := isObject && string(cache["replayed"]) == "true"
-	total.ReplayedWhole = total.ReplayedWhole && replayed
+	if !isFolderCheck(summary) {
+		total.ReplayedWhole = total.ReplayedWhole && replayed
+		total.projects++
+	}
 	isLinted, isListed := replayed, false
 	phases, _ := summary.objects("phases")
 	for _, phase := range phases {
-		outcome := phase.text("outcome")
-		switch phase.text("name") {
-		case "types":
-			total.TypesReused = total.TypesReused || outcome == "reused"
-		case "lint":
+		if phase.text("name") == "lint" {
+			outcome := phase.text("outcome")
 			isListed = true
 			isLinted = outcome != "not reached" && outcome != "skipped"
 		}
@@ -196,6 +206,13 @@ func (total *account) add(summary jsonObject) bool {
 		total.LintReached = false
 	}
 	return replayed
+}
+
+// isFolderCheck is whether a summary is of the check of folders' names beside a run's projects, which judges no file
+// and names no language. A project that couldn't be loaded says so under error, and is no such check.
+func isFolderCheck(summary jsonObject) bool {
+	_, isFailed := summary["error"]
+	return !isFailed && summary.text("language") == "" && summary.count("filesInScope") == 0
 }
 
 // hasNoLint is whether a summary is of a project that has no lint phase to reach: one whose files are only formatted,
