@@ -14,6 +14,7 @@ import (
 	estree_tree_tests "github.com/system-inc/cohere/internal/format/estree/tree_tests"
 	value_gate_tree_tests "github.com/system-inc/cohere/internal/format/estree/value_gate/tree_tests"
 	native_tree_tests "github.com/system-inc/cohere/internal/format/native/tree_tests"
+	recorded_reads_tree_tests "github.com/system-inc/cohere/internal/go_language/check/recorded_reads/tree_tests"
 	check_tree_tests "github.com/system-inc/cohere/internal/go_language/check/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
@@ -532,6 +533,44 @@ var Readers = []Reader{
 			"TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, no " +
 			"settings file and no repository, and starts no git or cc. The embedded files the load stats by name are " +
 			"each below a package that embeds, so its go child's reads key them (goChildReads)",
+	},
+	{
+		Directory: "internal/go_language/check/recorded_reads",
+		Keyed:     true,
+		// The policy files are what the packages its go child compiles embed, and the rules' directory holds the
+		// fixtures it loads, a staticcheck.conf among them.
+		Judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "policy/**",
+			"internal/go_language/rules/**", typescript_submodule.Path},
+		// By their headers alone, only the directories its go child compiles nothing of, so an edit to a TypeScript
+		// rule or the formatter leaves it skipped: the key of a reader that starts go holds every Go file whatever
+		// Judges says (goChildReads). Never one it compiles: the bodies of the engine and the rules decide what a rule
+		// reads, and a key of their headers would replay a pass over a rule that has come to read more (#qca0fjc).
+		JudgesGoHeaders: []string{"command/**/*.go", "internal/driver/**/*.go", "internal/format/**/*.go",
+			"internal/typescript_language/ecmascript/**/*.go", "internal/typescript_language/program/**/*.go",
+			"internal/typescript_language/registry/**/*.go", "internal/typescript_language/rule/**/*.go",
+			"internal/typescript_language/rules/**/*.go", "internal/typescript_language/type_checking/**/*.go",
+			"tools/**/*.go"},
+		JudgesBuildLineKinds: true,
+		Environment: []string{"COHERE_TEST_POOL_NESTED", recorded_reads_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
+			"TMPDIR", "COHERE_TESTS_GO_CACHE", "COHERE_RECORDED_READS_CHILD", "CGO_ENABLED", "GOAMD64", "GOARCH",
+			"GOARM64", "GOEXPERIMENT", "GOFLAGS", "GOOS", "GOTOOLCHAIN", "GOWORK"},
+		// Its tree tests reach cohere's root through coheresRoot, which skips each unless the gate is 1, and its guard
+		// holds that set to the list: its other tests read the package's own files and run in Tests under go's own key.
+		Gate:       recorded_reads_tree_tests.Gate,
+		GatedTests: recorded_reads_tree_tests.Names,
+		StartsGo: "it builds itself again with an overlay over go/types and runs that build, which loads the rules' " +
+			"fixtures through go list and go env",
+		StartsCc: "the fixtures that import \"C\" are translated by go, which runs cc; the key stands on cc, the " +
+			"SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
+		Reason: "its tree tests (recorded_reads' tree_tests.Names) hear every rule's reads of other packages' types " +
+			"over each rule's fixtures, which lie all over the rules' directories. It judges Go source by content, " +
+			"since the child it builds compiles the engine, the rules and every package of ours they import with " +
+			"what each embeds, and a body changed in any may change what a rule reads; a directory it compiles " +
+			"nothing of is judged by its files' headers: " +
+			"TestTheRecordedReadsReaderJudgesWhatItsChildCompiles holds the declaration to what that build lists. " +
+			"The fixtures' module files and each file of a kind go/build reads a build line of are judged as go's " +
+			"own reads are, and the TypeScript submodule the workspace uses by its gitlink's commit. It reads no " +
+			"ignore file, no settings file and no repository, and starts no git",
 	},
 	{
 		Directory: "internal/format/estree/value_gate",
