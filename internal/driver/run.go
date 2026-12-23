@@ -817,6 +817,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			earlyRecord = loadFormatRecord(invocation, repositoryRoot)
 		}
 		early = startEarlyFormat(invocation, formatter, earlyRecord, repositoryRoot, *maximumFixPasses, mutate)
+		invocation.scratchEarly = early
 	}
 
 	// What this run leaves to nearer projects, when it is one project of several (see ownership.go).

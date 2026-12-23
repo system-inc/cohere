@@ -3,6 +3,7 @@ package rule
 import (
 	"crypto/sha256"
 	"strings"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
@@ -34,7 +35,7 @@ var programReadNames = map[ProgramRead]string{
 // ProgramIdentity tells one program from another without handing out the program, so a rule may cache
 // what it derived from a run and notice the next run, and cannot reach past its declaration through it.
 type ProgramIdentity struct {
-	program *compiler.Program
+	program weak.Pointer[compiler.Program]
 }
 
 // Program is ctx.Program: the program, as far as a rule declared it reads it. Each method says which

@@ -594,3 +594,5 @@ func exactDeclaredParameterType(typeChecker *checker.Checker, argument *ast.Node
 	}
 	return checker.CheckerGetTypeOfSymbol(typeChecker, parameters[position])
 }
+
+func init() { rule.ScratchForgets = append(rule.ScratchForgets, func() { exactHolderAnswers.byChecker = nil }) }

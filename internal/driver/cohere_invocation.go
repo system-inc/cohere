@@ -17,6 +17,7 @@ import (
 // cohereInvocation is one run's state (#5e6zvke): everything a run reads and writes that used to be package-level,
 // handed down from main to every function that reaches it, so two runs in one process share none of it.
 type cohereInvocation struct {
+	scratchEarly *earlyFormat
 	// streams are the run's standard streams, the files main handed it and the writers over them.
 	streams *runStreams
 	// output is how the run prints: the human view, --verbose or --json, set from the flags.

@@ -4,11 +4,14 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -65,7 +68,9 @@ type typeGuard struct {
 	// kept is whether checked is what the disk holds, so later phases read it rather than build their own.
 	kept bool
 	// unnamed is the held files with rules no finding of the walk names, for reportHeld.
-	unnamed []unnamedHold
+	unnamed         []unnamedHold
+	scratchResult   *program.Result
+	scratchPrograms *programOffer
 }
 
 // guardedProgram is a program over fixes and its finished type check, with what the check left for the next run.
@@ -158,6 +163,54 @@ func (guard *typeGuard) judge(
 	}
 	started := time.Now()
 	guard.attachCaches()
+	if os.Getenv("SCRATCH_LET_GO") != "" {
+		scratchLive("before letting go")
+		watched := weak.Make(guard.graph.Program)
+		owner, release := guard.graph.Program.GetTypeCheckerForFile(guard.callerContext, guard.graph.ProjectFiles()[0])
+		release()
+		watchedChecker := weak.Make(owner)
+		owner = nil
+		alive := func(moment string) {
+			runtime.GC()
+			runtime.GC()
+			fmt.Fprintf(os.Stderr, "CLOCK program alive %t checker alive %t %s\n", watched.Value() != nil,
+				watchedChecker.Value() != nil, moment)
+		}
+		guard.graph.Program = nil
+		if early := guard.invocation.scratchEarly; early != nil {
+			early.programs.program.Store(nil)
+			early.programs.graph.Store(nil)
+		}
+		alive("after graph.Program and early")
+		for _, forget := range rule.ScratchForgets {
+			forget()
+		}
+		alive("after the rules caches")
+		guard.graph.FusedCheck = nil
+		alive("after FusedCheck")
+		if guard.scratchResult != nil {
+			for index := range guard.scratchResult.Diagnostics {
+				guard.scratchResult.Diagnostics[index].Suggestions = nil
+			}
+			alive("after suggestions")
+			guard.scratchResult.Notes = nil
+			alive("after notes")
+			guard.scratchResult.Diagnostics = nil
+			alive("after diagnostics")
+			*guard.scratchResult = program.Result{}
+			alive("after result")
+		}
+		guard.graph.CompilerHost = nil
+		alive("after compiler host")
+		guard.graph.FindingsReuse, guard.graph.Readiness = nil, nil
+		alive("after findings reuse")
+		if guard.scratchPrograms != nil {
+			guard.scratchPrograms.program.Store(nil)
+			guard.scratchPrograms.graph.Store(nil)
+			alive("after the speculation's offer")
+		}
+		scratchLive("after letting go of the program")
+	}
 	rounds := 0
 	for {
 		rounds++
@@ -166,6 +219,7 @@ func (guard *typeGuard) judge(
 			return nil, checkError
 		}
 		broken, brokenError := guard.brokenBy(checked)
+		scratchLive("with the fixed program checked")
 		if brokenError != nil {
 			return nil, brokenError
 		}

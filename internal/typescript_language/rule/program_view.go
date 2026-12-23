@@ -3,6 +3,7 @@ package rule
 import (
 	"crypto/sha256"
 	"fmt"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
@@ -204,5 +205,5 @@ func (view *programView) DesignSystemFileSystem() *RecordingFileSystem {
 
 func (view *programView) Identity() ProgramIdentity {
 	view.live("Identity")
-	return ProgramIdentity{program: view.program}
+	return ProgramIdentity{program: weak.Make(view.program)}
 }

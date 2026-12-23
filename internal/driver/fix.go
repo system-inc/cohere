@@ -156,6 +156,9 @@ func applyProposedFixes(
 		early.narrow(speculationWorkers())
 	} else {
 		var programs programOffer
+		if guard != nil {
+			guard.scratchPrograms = &programs
+		}
 		if graph != nil {
 			programs.offer(graph)
 		}
@@ -462,6 +465,7 @@ func applyProposedFixes(
 	}
 
 	if guard != nil {
+		guard.scratchResult = &result
 		holds, judgeError := guard.judge(results, aliases, func(fixed edit.FileResult) (edit.FileResult, error) {
 			return edit.WithoutFixes(fixed, transform, maximumPasses)
 		}, write)

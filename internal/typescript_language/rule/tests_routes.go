@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
@@ -14,7 +15,7 @@ import (
 // built from its file list, and the next run's program builds its own.
 var testsRoutesByProgram struct {
 	sync.Mutex
-	program *compiler.Program
+	program weak.Pointer[compiler.Program]
 	routes  source_name.TestsRoutes
 }
 
@@ -29,7 +30,7 @@ func TestsRoutesOf(program *compiler.Program) source_name.TestsRoutes {
 	}
 	testsRoutesByProgram.Lock()
 	defer testsRoutesByProgram.Unlock()
-	if testsRoutesByProgram.program == program {
+	if testsRoutesByProgram.program == weak.Make(program) {
 		return testsRoutesByProgram.routes
 	}
 	sourceFiles := program.SourceFiles()
@@ -38,7 +39,7 @@ func TestsRoutesOf(program *compiler.Program) source_name.TestsRoutes {
 		fileNames = append(fileNames, sourceFile.FileName().AsString())
 	}
 	root := ProjectRoot(&programView{program: program, ruleName: "TestsRoutesOf", reads: ReadsCompilerOptions})
-	testsRoutesByProgram.program = program
+	testsRoutesByProgram.program = weak.Make(program)
 	testsRoutesByProgram.routes = next_js.TestsRoutes(root, fileNames, func(directory string) bool {
 		return slices.ContainsFunc(fileNames, func(fileName string) bool {
 			return strings.HasPrefix(fileName, directory)
