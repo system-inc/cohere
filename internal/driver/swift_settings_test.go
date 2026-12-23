@@ -19,6 +19,7 @@ func cohereTsHolding(object string) string {
 // each name the settings file may have, so cohere-swift neither finds nor parses the file itself.
 func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	test.Parallel()
+	const wantSettings = `{"swift":{"rules":{"line-length":"off"}}}`
 	root := test.TempDir()
 	cacheDirectory := filepath.Join(test.TempDir(), "cache")
 	settingsPath := filepath.Join(root, "Cohere.ts")
@@ -34,7 +35,7 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	if argumentsError != nil {
 		test.Fatal(argumentsError)
 	}
-	jsonPath := filepath.Join(cacheDirectory, swiftSettingsFileName)
+	jsonPath := filepath.Join(cacheDirectory, swiftSettingsFileName([]byte(wantSettings)))
 	want := []string{
 		"--settings-candidate", filepath.Join(root, "Cohere.ts"),
 		"--settings-candidate", filepath.Join(root, "Cohere.jsonc"),
@@ -48,8 +49,8 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	if want := `{"swift":{"rules":{"line-length":"off"}}}`; string(handed) != want {
-		test.Errorf("handed the settings %s, want %s", handed, want)
+	if string(handed) != wantSettings {
+		test.Errorf("handed the settings %s, want %s", handed, wantSettings)
 	}
 
 	// Handed again with nothing changed, the file is left as it was, so nothing walking the cache sees it move.
@@ -69,6 +70,47 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	}
 	if !information.ModTime().Equal(past) {
 		test.Errorf("the handed settings were rewritten with the same bytes")
+	}
+}
+
+// Two runs over one project, the settings edited between them, each hand over the settings they read (#d18xyfk): the
+// first run's file still holds its own once the second has written, and nothing half written is left beside them. Red
+// when both are handed one name, whose file then holds the second run's settings for the first.
+func TestTwoRunsEachHandOverTheirOwnSettings(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	cacheDirectory := filepath.Join(test.TempDir(), "cache")
+	settingsPath := filepath.Join(root, "Cohere.ts")
+	handedPath := func(severity string) string {
+		contents := cohereTsHolding("{ swift: { rules: { 'line-length': '" + severity + "' } } }")
+		if writeError := os.WriteFile(settingsPath, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		arguments, argumentsError := swiftSettingsArguments(cacheDirectory, projectLocation{
+			Root:               root,
+			LintConfigFileName: settingsPath,
+		})
+		if argumentsError != nil {
+			test.Fatal(argumentsError)
+		}
+		return arguments[len(arguments)-1]
+	}
+	first, second := handedPath("off"), handedPath("error")
+	for path, severity := range map[string]string{first: "off", second: "error"} {
+		handed, readError := os.ReadFile(path)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if want := `{"swift":{"rules":{"line-length":"` + severity + `"}}}`; string(handed) != want {
+			test.Errorf("the run that read %q was handed %s, want %s", severity, handed, want)
+		}
+	}
+	entries, listError := os.ReadDir(cacheDirectory)
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	if len(entries) != 2 {
+		test.Errorf("the cache holds %v, want the two runs' settings alone", entries)
 	}
 }
 
@@ -129,7 +171,8 @@ func TestSwiftIsNeverHandedSettingsThatDoNotRead(test *testing.T) {
 // record watches, never a file beside its Package.swift.
 func TestASwiftPackageBelowItsRepositorysRootIsHandedTheRootsSettings(test *testing.T) {
 	test.Parallel()
-	repository := writeSettingsRepository(test, `{"swift":{"rules":{"line-length":"off"}}}`, map[string]string{
+	const settings = `{"swift":{"rules":{"line-length":"off"}}}`
+	repository := writeSettingsRepository(test, settings, map[string]string{
 		"swift_language/Package.swift": discoveryPackage,
 	})
 	location, locateProjectError := locateProject(locationRequest{
@@ -149,7 +192,7 @@ func TestASwiftPackageBelowItsRepositorysRootIsHandedTheRootsSettings(test *test
 		"--settings-candidate", filepath.Join(repository, "Cohere.ts"),
 		"--settings-candidate", filepath.Join(repository, "Cohere.jsonc"),
 		"--settings-source", filepath.Join(repository, "Cohere.ts"),
-		"--settings-json", filepath.Join(cacheDirectory, swiftSettingsFileName),
+		"--settings-json", filepath.Join(cacheDirectory, swiftSettingsFileName([]byte(settings))),
 	}
 	if !slices.Equal(arguments, want) {
 		test.Errorf("handed %q, want %q", arguments, want)
