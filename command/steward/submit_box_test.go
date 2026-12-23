@@ -426,19 +426,46 @@ func TestABoxNamesEachGapOnce(test *testing.T) {
 	}
 }
 
-// Each test left out on a box is one its package has, so an entry can't outlive its test, and says why.
-func TestEveryTestLeftToTheJobIsThere(test *testing.T) {
+// A red is said before anything replaces it, then stands while main does: the same line says it again. Once main has
+// moved it asks again, as --again does at once, and every red the head had is named, on the ask and in the body of the
+// pull request a green opens, so a flake is never washed away.
+func TestSubmitAsksAgainAfterARedItHasSaid(test *testing.T) {
 	test.Parallel()
-	for _, left := range submitBoxLeftTests {
-		sources, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(left.directory), "*_test.go"))
-		if globError != nil {
-			test.Fatal(globError)
+	const red = `{"state":"Ended","outcome":"Exit","exit":1}`
+	fixture := newSubmitBoxFixture(test)
+	fixture.submit()
+	fixture.plant("job.json", red)
+	fixture.plant("job.log", "FAIL TestPlanted\n")
+	other := fixture.worktree("b")
+	fixture.commitOn(other, map[string]string{"moved.txt": "moved\n"}, fixtureSubject("main moves"))
+	fixture.git(other, "push", "-q", "origin", "HEAD:main")
+	for _, row := range []struct {
+		name string
+		more []string
+		exit int
+		asks int
+	}{
+		{"the first read of a red, main moved already", nil, 1, 1},
+		{"main moved since, in a dry run", []string{"--dry-run"}, 1, 1},
+		{"main moved since", nil, submitNotYet, 2},
+		{"the second red", nil, 1, 2},
+		{"main where it was", nil, 1, 2},
+		{"--again", []string{submitAgainFlag}, submitNotYet, 3},
+	} {
+		ran := fixture.submit(row.more...)
+		if ran.exit != row.exit || len(fixture.asked()) != row.asks {
+			test.Fatalf("%s: exit %d after %d asks, want %d after %d:\n%s\n%s", row.name, ran.exit,
+				len(fixture.asked()), row.exit, row.asks, ran.output, ran.errors)
 		}
-		if left.why == "" || !slices.ContainsFunc(sources, func(source string) bool {
-			contents, readError := os.ReadFile(source)
-			return readError == nil && strings.Contains(string(contents), "func "+left.test+"(")
-		}) {
-			test.Errorf("%s holds no %s, or it says no why", left.directory, left.test)
+		if row.exit == 1 && !strings.Contains(ran.errors, "with "+submitAgainFlag+" now") {
+			test.Errorf("%s: the red doesn't say how to ask again:\n%s", row.name, ran.errors)
 		}
+	}
+	fixture.green(fixture.merge())
+	ran := fixture.submit()
+	called := fixture.ghCalled()
+	want := "This head was red before, on " + submitBoxJob + ", " + submitBoxJob + "."
+	if ran.exit != 0 || len(called) == 0 || !strings.Contains(called[len(called)-1], want) {
+		test.Errorf("exit %d, and the body doesn't say %q:\n%q\n%s", ran.exit, want, called, ran.errors)
 	}
 }

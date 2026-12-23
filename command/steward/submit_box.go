@@ -20,8 +20,10 @@ import (
 // submit asks for one job at the merge the preflight makes, writes down which, says its id and exits, since a job takes
 // minutes and nothing here should have to stay awake for it. Loom posts the job's ending on the task, which wakes the
 // mind that asked, and the same submit line run again finds the job by the head: green opens the pull request, red says
-// what failed. When main moved meanwhile the merge is made again and its quick checks run again, and the job isn't: the
-// queue tests the real merge, and the pull request says which main the box tested.
+// what failed. A red is said once and then stands while main does: once main has moved, or with submitAgainFlag, the
+// same line asks again, since a red can be a flake's, a box's or main's own. Every red a head had is named in what
+// follows it, so a flake is never washed away. When main moved meanwhile the merge is made again and its quick checks
+// run again, and the job isn't: the queue tests the real merge, and the pull request says which main the box tested.
 //
 // Everything about Loom is behind submitLoom (submit_loom.go), so submitBox takes a merge and answers for it.
 
@@ -47,9 +49,21 @@ type submitBoxAnswer struct {
 	state submitBoxState
 	job   string
 	onto  string
+	// reds are the head's earlier jobs that ended red, first to last.
+	reds []string
 	// said is each check's verdict on a green, and the box's own words on a red.
 	said []string
 	why  string
+}
+
+// submitBoxAsk is what submitBox is asked: the merge, the task it is for, whether the tree tests' gates open, whether a
+// red may be asked again with main where it was, and whether nothing may be asked, a dry run.
+type submitBoxAsk struct {
+	merged     preflightOnlyMerged
+	task       string
+	opensGates bool
+	again      bool
+	askNone    bool
 }
 
 // submitBoxRecord is the job asked for a head, kept in the user cache by the head's name.
@@ -58,6 +72,10 @@ type submitBoxRecord struct {
 	Merge string `json:"merge"`
 	Onto  string `json:"onto"`
 	Job   string `json:"job"`
+	// RedSaid is whether the job's red has been said, without which main moving would replace a red nobody read.
+	RedSaid bool `json:"redSaid,omitempty"`
+	// Reds are the head's earlier jobs that ended red.
+	Reds []string `json:"reds,omitempty"`
 }
 
 // submitBoxOpening is the shell a box's job opens with: the proof image's Go, the modules the runner filled for this
@@ -76,45 +94,54 @@ const submitBoxSize = "F64"
 // submitBoxLogMost is how many lines of a red job's log are said here; the whole log is one command away.
 const submitBoxLogMost = 120
 
-// submitBox is how merged's checks on a box stand: the job asked for its head before, when there was one, and
+// submitBox is how the merge's checks on a box stand: the job asked for its head before, when there was one, and
 // otherwise one asked now. Kept is where the head's job is written down. A job that ended without a verdict, stopped or
-// lost with its machine, is asked again. With askNone nothing is asked, and a head with no job is submitBoxAsked with
-// no job named.
-func submitBox(loom submitLoom, kept string, merged preflightOnlyMerged, task string, opensGates bool,
-	askNone bool,
-) (submitBoxAnswer, error) {
+// lost with its machine, is asked again, and so is a red already said once main has moved, or one ask says to. With
+// askNone nothing is asked or written, and a head with no job is submitBoxAsked with no job named.
+func submitBox(loom submitLoom, kept string, ask submitBoxAsk) (submitBoxAnswer, error) {
+	merged := ask.merged
 	record, recordError := readSubmitBoxRecord(kept, merged.head)
 	if recordError != nil {
 		return submitBoxAnswer{}, recordError
 	}
+	reds := record.Reds
 	if record.Job != "" {
 		answer, isVerdict, readError := submitBoxRead(loom, record)
-		if readError != nil || isVerdict {
+		isRed := answer.state == submitBoxRed
+		isAskedAgain := isRed && (ask.again || record.RedSaid && record.Onto != merged.onto)
+		if readError != nil || isVerdict && (!isAskedAgain || ask.askNone) {
+			if isRed && !record.RedSaid && !ask.askNone {
+				record.RedSaid = true
+				readError = errors.Join(readError, writeSubmitBoxRecord(kept, record))
+			}
 			return answer, readError
 		}
+		if isRed {
+			reds = append(slices.Clone(reds), record.Job)
+		}
 	}
-	if askNone {
+	if ask.askNone {
 		return submitBoxAnswer{state: submitBoxAsked, onto: merged.onto}, nil
 	}
 	command := submitBoxOpening + " " + merged.merge
-	if opensGates {
+	if ask.opensGates {
 		command += " " + submitOpenGatesFlag
 	}
-	job, askError := loom.ask(command, task, merged.merge, "submit's checks of "+shortCommit(merged.head)+
+	job, askError := loom.ask(command, ask.task, merged.merge, "submit's checks of "+shortCommit(merged.head)+
 		" merged with main at "+shortCommit(merged.onto))
 	if askError != nil {
 		return submitBoxAnswer{state: submitBoxUnavailable, why: askError.Error()}, nil
 	}
-	record = submitBoxRecord{Head: merged.head, Merge: merged.merge, Onto: merged.onto, Job: job}
+	record = submitBoxRecord{Head: merged.head, Merge: merged.merge, Onto: merged.onto, Job: job, Reds: reds}
 	if writeError := writeSubmitBoxRecord(kept, record); writeError != nil {
 		return submitBoxAnswer{}, fmt.Errorf("%s is asked, and writing it down failed: %w", job, writeError)
 	}
-	return submitBoxAnswer{state: submitBoxAsked, job: job, onto: merged.onto}, nil
+	return submitBoxAnswer{state: submitBoxAsked, job: job, onto: merged.onto, reds: reds}, nil
 }
 
 // submitBoxRead reads record's job, and whether it says anything: false for one that ended with no verdict.
 func submitBoxRead(loom submitLoom, record submitBoxRecord) (submitBoxAnswer, bool, error) {
-	answer := submitBoxAnswer{job: record.Job, onto: record.Onto}
+	answer := submitBoxAnswer{job: record.Job, onto: record.Onto, reds: record.Reds}
 	job, readError := loom.read(record.Job)
 	if readError != nil {
 		return answer, false, fmt.Errorf("%s was asked for this head, and reading it failed: %w", record.Job, readError)

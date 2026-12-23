@@ -99,13 +99,18 @@ type submitOptions struct {
 	Title  string
 	Branch string
 	DryRun bool
+	// Again asks a box again for a head whose job was red with main where it was.
+	Again bool
 }
+
+// submitAgainFlag is Again's.
+const submitAgainFlag = "--again"
 
 // submitValues are the options submit takes a value for.
 var submitValues = []string{"task", "title", "branch"}
 
 // parseSubmitOptions reads `--task <id>`, `--title <title>` and `--branch <name>`, each also as `--name=value`, the
-// task and the title required, and `--dry-run`.
+// task and the title required, `--dry-run` and submitAgainFlag.
 func parseSubmitOptions(arguments []string) (submitOptions, error) {
 	options := submitOptions{}
 	for index := 0; index < len(arguments); index++ {
@@ -113,10 +118,14 @@ func parseSubmitOptions(arguments []string) (submitOptions, error) {
 			options.DryRun = true
 			continue
 		}
+		if arguments[index] == submitAgainFlag {
+			options.Again = true
+			continue
+		}
 		name, value, joined := strings.Cut(strings.TrimPrefix(arguments[index], "--"), "=")
 		if !strings.HasPrefix(arguments[index], "--") || !slices.Contains(submitValues, name) {
 			return submitOptions{}, fmt.Errorf("submit takes --task <id>, --title <the pull request's title>, "+
-				"--branch <name> and --dry-run, and %q is none of them", arguments[index])
+				"--branch <name>, --again and --dry-run, and %q is none of them", arguments[index])
 		}
 		if !joined {
 			if index+1 == len(arguments) {
@@ -331,7 +340,8 @@ func submitCheckedOnBox(loom submitLoom, worktree string, head string, options s
 	}
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	answer, answerError := submitBox(loom, kept, merged, options.Task, opensGates, options.DryRun)
+	answer, answerError := submitBox(loom, kept, submitBoxAsk{merged: merged, task: options.Task,
+		opensGates: opensGates, again: options.Again, askNone: options.DryRun})
 	if answerError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", answerError)
 		return "", 1, true
@@ -344,8 +354,8 @@ func submitCheckedOnBox(loom submitLoom, worktree string, head string, options s
 			return "", 0, true
 		}
 		fmt.Fprintf(streams.Output, "submit: %s runs every other check on a box, over %s merged with main at %s. Its "+
-			"ending lands on #%s: run this same line again then, and it opens the pull request or says what failed\n",
-			answer.job, shortCommit(head), shortCommit(answer.onto), options.Task)
+			"ending lands on #%s: run this same line again then, and it opens the pull request or says what failed%s\n",
+			answer.job, shortCommit(head), shortCommit(answer.onto), options.Task, submitRedsSaid(answer.reds))
 		return "", submitNotYet, true
 	case submitBoxRunning:
 		fmt.Fprintf(streams.Output, "submit: %s is still checking %s: run this same line again when it ends\n",
@@ -353,8 +363,10 @@ func submitCheckedOnBox(loom submitLoom, worktree string, head string, options s
 		return "", submitNotYet, true
 	case submitBoxRed:
 		fmt.Fprintf(streams.Errors, "%s\nsteward: %s failed on %s merged with main at %s, in its words above, so "+
-			"nothing was pushed and no pull request opened. Its whole log: ahra loom job %s --log\n",
-			strings.Join(answer.said, "\n"), answer.job, shortCommit(head), shortCommit(answer.onto), answer.job)
+			"nothing was pushed and no pull request opened%s. Its whole log: ahra loom job %s --log. If the red isn't "+
+			"this change's, a flake or main's own, this same line asks again once main has moved, and with %s now\n",
+			strings.Join(answer.said, "\n"), answer.job, shortCommit(head), shortCommit(answer.onto),
+			submitRedsSaid(answer.reds), answer.job, submitAgainFlag)
 		return "", 1, true
 	case submitBoxUnavailable:
 		fmt.Fprintf(streams.Errors, "steward: no box ran the checks, so they run here: %s\n", answer.why)
@@ -370,6 +382,14 @@ func submitCheckedOnBox(loom submitLoom, worktree string, head string, options s
 	return submitBoxBody(merged, answer, quick, left), 0, true
 }
 
+// submitRedsSaid names the jobs that were red on a head before the one spoken of, and is empty when none was.
+func submitRedsSaid(reds []string) string {
+	if len(reds) == 0 {
+		return ""
+	}
+	return ". This head was red before, on " + strings.Join(reds, ", ")
+}
+
 // submitBoxBody is the body of a pull request a box checked: the main it was tested on, and the one it opens on when
 // main has moved, each check's verdict, and what was left to the integrate job.
 func submitBoxBody(merged preflightOnlyMerged, answer submitBoxAnswer, quick string, left []string) string {
@@ -379,7 +399,7 @@ func submitBoxBody(merged preflightOnlyMerged, answer submitBoxAnswer, quick str
 		body += ". Main has moved to " + shortCommit(merged.onto) + " since, which it still merges onto and which " +
 			"no box has tested it with"
 	}
-	body += ".\n\n- " + quick + "\n- " + strings.Join(answer.said, "\n- ") + "\n"
+	body += submitRedsSaid(answer.reds) + ".\n\n- " + quick + "\n- " + strings.Join(answer.said, "\n- ") + "\n"
 	for _, each := range left {
 		body += "- left to the integrate job, " + each + "\n"
 	}

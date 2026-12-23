@@ -46,19 +46,6 @@ func submitBoxPassed(merge string) string {
 	return submitBoxMarker + "every check passed on " + merge
 }
 
-// submitBoxLeft is a test a box can't run, by its package and name, and why: the integrate job runs it.
-type submitBoxLeft struct {
-	directory string
-	test      string
-	why       string
-}
-
-// submitBoxLeftTests are the tests left out on a box.
-var submitBoxLeftTests = []submitBoxLeft{
-	{"internal/release/notices", "TestTheCommittedNoticesAreCurrent",
-		"it reads the license of modules no build needs, which a box's module store doesn't hold"},
-}
-
 // submitOnBox runs every check on the working directory's tree, which must be the merge arguments names, and returns
 // 0 when all pass, 1 when one fails and submitBoxNoVerdict when the tree isn't that merge.
 func submitOnBox(arguments []string) int {
@@ -110,10 +97,6 @@ func submitOnBox(arguments []string) int {
 	}
 	if failed {
 		return 1
-	}
-	for _, left := range submitBoxLeftTests {
-		fmt.Fprintf(streams.Output, "%sleft to the integrate job: %s in %s, since %s\n", submitBoxMarker, left.test,
-			left.directory, left.why)
 	}
 	fmt.Fprintln(streams.Output, submitBoxPassed(merge))
 	return 0

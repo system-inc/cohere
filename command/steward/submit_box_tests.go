@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -30,16 +29,12 @@ type submitBoxTests struct {
 	openGates  bool
 }
 
-// startSubmitBoxTests starts go test of every package of covered in tree, but for submitBoxLeftTests, each gated tree
-// test's gate open with openGates.
+// startSubmitBoxTests starts go test of every package of covered in tree, each gated tree test's gate open with
+// openGates.
 func startSubmitBoxTests(tree string, covered project.Workspace, environment []string, openGates bool) *submitBoxTests {
-	names := []string{}
-	for _, left := range submitBoxLeftTests {
-		names = append(names, regexp.QuoteMeta(left.test))
-	}
 	testing := &submitBoxTests{tree: tree, openGates: openGates, started: time.Now()}
-	testing.run = exec.Command("go", slices.Concat([]string{"test", "-json", "-work", "-timeout", submitBoxTestsMost,
-		"-skip", "^(" + strings.Join(names, "|") + ")$"}, covered.Patterns())...)
+	testing.run = exec.Command("go", slices.Concat([]string{"test", "-json", "-work", "-timeout", submitBoxTestsMost},
+		covered.Patterns())...)
 	testing.run.Dir, testing.run.Env = tree, slices.Clone(environment)
 	if openGates {
 		for _, reader := range whole_tree_readers.Readers {

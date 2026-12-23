@@ -164,9 +164,10 @@ func usage() int {
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+
-		"       steward submit --task <id> --title <title> [--branch <name>] [--dry-run]\n"+
+		"       steward submit --task <id> --title <title> [--branch <name>] [--again] [--dry-run]\n"+
 		"         the worktree's head checked, on a box where Loom takes it, then pushed and its pull request opened: "+
-		"the one way one opens. It exits 3 while a box runs the checks: run it again when the job ends\n"+
+		"the one way one opens. It exits 3 while a box runs the checks: run it again when the job ends.\n"+
+		"         --again asks a box again for a head it found red\n"+
 		"       steward status\n"+
 		"       steward quiet [on [--for <duration>] [--through <name>] [why] | off | wait]\n"+
 		"         every job but status, quiet and worktree takes --through <name>, for the run a window lets through\n"+
