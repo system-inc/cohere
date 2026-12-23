@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"crypto/sha256"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -93,8 +94,9 @@ var (
  *     is never an instance of one of the program's own classes, so none is named: `structuredClone(data)` of a class
  *     with a getter has lost the getter already, at the clone and not at its copy;
  *   - a function's first parameter, its props, when every reference renders it: a JSX tag name, an argument to React's
- *     `memo`, `forwardRef` or `lazy` whose result is used the same way, an import, an export or a type's `typeof`, at
- *     least one of them rendering it and none calling it (plain_references.go). Never a field of the props;
+ *     `memo`, `forwardRef` or `lazy` or to Motion's `motion.create` whose result is used the same way, an import, an
+ *     export or a type's `typeof`, at least one of them rendering it and none calling it (plain_references.go,
+ *     copy_uses.go). Never a field of the props;
  *   - an element or field read of a const no other module sees, initialized by an object or array literal and only ever
  *     read, never written or passed: an element read when every element's initializer is plain, a field read when that
  *     field's is;
@@ -140,21 +142,34 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 	Name: "adamic/no-prototype-member-copy",
 	// The checker types every source and resolves lib's `Object.assign`, `Object.fromEntries` and `structuredClone`,
 	// whose default-library declarations the compiler options' `lib` answers, and an installed package's
-	// `structuredClone`, classes and types by the module resolution. The accessor classes are read from every file of
-	// the program, which the fingerprint names.
+	// `structuredClone`, classes and types by the module resolution. The index is read from every file of the program
+	// (copyIndex), and what a file asks of it is kept with the file's findings.
 	NeedsTypeChecker: true,
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: prototypeMemberCopyFingerprint,
-	// Contents, the default, said here because the origin walk reads an imported const's initializer and an imported
-	// function's returns in the file that declares them.
-	TypeReach: rule.TypeReachContents,
+	// The origin walk reads an imported const's initializer and an imported function's returns in the file that declares
+	// them, by their nodes, which a shape holds whole.
+	TypeReach: rule.TypeReachShapes,
+	AnswerKept: func(
+		ruleContext rule.Context,
+		_ rule.Given[rule.NoOptions],
+		asked []byte,
+	) ([sha256.Size]byte, bool) {
+		return answerAgain(asked, newProgramCopyAnswers(ruleContext.Program, ruleContext.KeptParts,
+			ruleContext.ReadEachFile, ruleContext.ComponentFingerprint))
+	},
 
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
 			return nil
 		}
-		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, ruleContext.Program, ruleContext.ReadEachFile)
+		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, newProgramCopyAnswers(ruleContext.Program,
+			ruleContext.KeptParts, ruleContext.ReadEachFile, ruleContext.ComponentFingerprint))
+		if ruleContext.KeptParts != nil {
+			// Said of every file, one with no copy too, since a file that never says what it asked is judged on every run.
+			ruleContext.KeptParts.WhenJudged(ruleContext.SourceFile, copies.questions.kept)
+		}
 		report := func(node *ast.Node, copyKind string, lost prototypeMemberLoss) {
 			// The compiler's own name for a member under a unique symbol holds the symbol's id, which moves each run.
 			text, values := prototypeMethodCopyText, map[string]string{
@@ -220,7 +235,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
-				if libraryFunction(copies.typeChecker, copies.program, node.Expression(),
+				if libraryFunction(copies.typeChecker, ruleContext.Program, node.Expression(),
 					[]string{"assign"}) != "ObjectConstructor.assign" {
 					return
 				}

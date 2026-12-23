@@ -360,7 +360,7 @@ type fingerprintRowWalk struct {
 	judgedTypes    [sha256.Size]byte
 	judgedReplayed bool
 	commentable    []string
-	cache          *program.LintCache
+	cache          *program.CacheTable
 }
 
 // walkFingerprintRow walks the project at root with the row's rule alone, bound to its option as a config at root
@@ -374,7 +374,7 @@ func walkFingerprintRow(
 	row fingerprintRow,
 	root string,
 	cached bool,
-	previous *program.LintCache,
+	previous *program.CacheTable,
 ) fingerprintRowWalk {
 	test.Helper()
 	options := program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root}
@@ -431,8 +431,12 @@ func walkFingerprintRow(
 	graph.Shapes, _ = graph.FileShapes(nil)
 	var reuse *program.FindingsReuse
 	if cached {
-		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous,
+		if previous == nil {
+			previous = program.NewCacheTable()
+		}
+		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous.Findings,
 			program.NewPathAnchor(root))
+		reuse.KeepParts(func() *program.KeptPartsSection { return previous.Parts })
 		graph.FindingsReuse = reuse
 	}
 	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), []rule.Entry{entry})
@@ -480,19 +484,18 @@ func walkFingerprintRow(
 		}
 	}
 	if cached {
-		walked.cache = reuse.Recorded()
+		walked.cache = program.NewCacheTable()
+		walked.cache.Findings, walked.cache.Parts = reuse.Recorded(), reuse.RecordedParts()
 	}
 	return walked
 }
 
-// carryFindings writes cache's table as a run at from records it, and reads it back as a run at to does, the one way
-// a findings cache reaches the next run.
-func carryFindings(test *testing.T, cache *program.LintCache, from string, to string) *program.LintCache {
+// carryFindings writes table as a run at from records it, with the parts a rule kept, and reads it back as a run at to
+// does, the one way a findings cache reaches the next run.
+func carryFindings(test *testing.T, table *program.CacheTable, from string, to string) *program.CacheTable {
 	test.Helper()
-	table := program.NewCacheTable()
-	table.Findings = cache
 	directory := test.TempDir()
-	sections := program.CacheTableSections{Findings: true}
+	sections := program.CacheTableSections{Findings: true, Parts: table.Parts != nil}
 	if writeError := program.WriteCacheTable(directory, table, fingerprintRowIdentity, sections,
 		program.NewPathAnchor(from)); writeError != nil {
 		test.Fatal(writeError)
@@ -501,7 +504,7 @@ func carryFindings(test *testing.T, cache *program.LintCache, from string, to st
 	if readError != nil || read.Findings == nil {
 		test.Fatalf("reading the table back: %v", readError)
 	}
-	return read.Findings
+	return read
 }
 
 // judgedFindings are the findings and notes among keys on the judged file.
