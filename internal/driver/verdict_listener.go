@@ -16,8 +16,11 @@ import (
 // moved on (#r246brh). A signal the listener can catch it passes on, but a kill can't be caught, so the run looks for
 // itself, at the one thing that ends with its listener however it ends: the verdict descriptor's other end.
 type verdictListener struct {
-	// settled is set once the descriptor is answered or dropped, after which the listener is free to leave.
+	// settled is set as the descriptor is answered, after which the listener is free to leave.
 	settled atomic.Bool
+	// unanswered is the descriptor of a run that will never answer on it (dropVerdict), held so it stays open, and
+	// watched, until the process ends.
+	unanswered *os.File
 	// mutex guards children.
 	mutex sync.Mutex
 	// children are the channels the run's children are told to stop on, as a signal from outside tells them.

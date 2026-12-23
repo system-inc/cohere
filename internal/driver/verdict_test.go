@@ -3,6 +3,7 @@
 package driver
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -266,25 +267,40 @@ func TestARunWhoseListenerIsGoneStops(test *testing.T) {
 	}
 }
 
-// Answering and dropping the descriptor each settle it, so a listener that leaves afterward is not a lost one.
+// A listener that leaves with its answer is not a lost one, and one whose run will never answer on the descriptor, a
+// profiled run's, still is: that run's caller waits for it to end, and can stop it like any other.
 // Not parallel: sendVerdict sets the process's disposition for an interrupt, as the runs beside it would see.
-func TestAListenerThatLeavesOnceAnsweredStopsNothing(test *testing.T) {
-	for name, settle := range map[string]func(invocation *cohereInvocation){
-		"answered": func(invocation *cohereInvocation) { sendVerdict(invocation, 0) },
-		"dropped":  dropVerdict,
-	} {
-		listener, verdict := listeningPair(test, false)
-		invocation := newCohereInvocation(testInvocation.streams, verdict, nil, processStart)
-		if invocation.listener.settled.Load() {
-			test.Fatalf("%s: the descriptor was settled before it was", name)
-		}
-		settle(invocation)
-		if !invocation.listener.settled.Load() {
-			test.Errorf("%s: the listener leaving would stop the run before it wrote its cache", name)
-		}
-		// Ignored: read or not, the test is done with it.
-		_ = listener.Close()
+func TestAListenerIsLostUnlessItWasAnswered(test *testing.T) {
+	listener, verdict := listeningPair(test, false)
+	answered := newCohereInvocation(testInvocation.streams, verdict, nil, processStart)
+	sendVerdict(answered, 0)
+	if !answered.listener.settled.Load() {
+		test.Error("the listener leaving with its answer would stop the run before it wrote its cache")
 	}
+	// Ignored: read or not, the test is done with it.
+	_ = listener.Close()
+
+	listener, verdict = listeningPair(test, false)
+	descriptor := int(verdict.Fd())
+	dropped := newCohereInvocation(testInvocation.streams, verdict, nil, processStart)
+	dropVerdict(dropped)
+	if sendVerdict(dropped, 0) {
+		test.Error("a run that dropped its verdict answered all the same")
+	}
+	// Open still, though nothing but the run holds it: closed, the listener would read its end at once.
+	if deadlineError := listener.SetReadDeadline(time.Now().Add(50 * time.Millisecond)); deadlineError != nil {
+		test.Fatal(deadlineError)
+	}
+	if _, readError := listener.Read(make([]byte, 1)); !errors.Is(readError, os.ErrDeadlineExceeded) {
+		test.Errorf("the listener of a dropped verdict read %v, want nothing until the run ends", readError)
+	}
+	// Ignored: nothing was read from it, and its close is what lost waits for.
+	_ = listener.Close()
+	if !dropped.listener.lost(descriptor) {
+		test.Error("a run that dropped its verdict goes on for a caller that is gone")
+	}
+	// Ignored: never written.
+	_ = dropped.listener.unanswered.Close()
 
 	// Gone before anyone watched, too, as when the launcher is stopped while cohere is starting.
 	for name, socket := range map[string]bool{"a pipe": false, "a socket": true} {

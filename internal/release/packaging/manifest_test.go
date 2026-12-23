@@ -234,6 +234,8 @@ func TestLauncherDoesNotReportSuccessForASignalledRun(test *testing.T) {
 	for _, held := range []string{
 		"if (status !== null) {",
 		"child.on('close', exitAsChild);",
+		// Linux gives a container's first process no signal it doesn't handle, so there cohere replaces it.
+		"process.pid === 1 ||",
 		"exitAsChild(result.status, result.signal);",
 	} {
 		if !strings.Contains(launcher, held) {

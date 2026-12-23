@@ -252,6 +252,27 @@ func earlyReturnCommand(
 	return command
 }
 
+// A run that is waited for answers nobody on a descriptor, so one the variable already named is not its listener, and
+// that one's other end being gone stops nothing: handed on, cohere would end with 143 and say nothing.
+func TestAWaitedRunIsDeafToAVerdictDescriptorItWasNotGiven(test *testing.T) {
+	test.Parallel()
+	dispatcher, cohere := buildDispatcherAndCohere(test)
+	root := writeEarlyReturnProject(test, map[string]string{"Clean.ts": "export const clean = 1;\n"})
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	// Ignored: never read, and gone before the run starts is the case.
+	_ = reader.Close()
+	defer writer.Close() // Ignored: never written.
+	command := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
+	command.Env = append(command.Env, "COHERE_WAIT=1", verdictVariable+"=3")
+	command.ExtraFiles = []*os.File{writer}
+	if output, runError := command.CombinedOutput(); runError != nil || !strings.Contains(string(output), "✓") {
+		test.Errorf("a waited run handed another's descriptor ended with %v, saying %q", runError, output)
+	}
+}
+
 // A profiled run does not return early. The profile is something the caller reads, so the moment the
 // dispatcher returns it must be whole: a gzip stream that reads to its end. Stopped after the verdict, it
 // could be read half-written, or empty, with a failure to close it swallowed.

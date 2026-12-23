@@ -567,8 +567,10 @@ const binary = resolveBinary();
 noticeUpdate();
 const forwarded = process.argv.slice(2);
 
-// On Windows cohere has no descriptor to answer on, so the launcher always waits there.
-if (process.platform === 'win32' || waitIsRequested()) {
+// On Windows cohere has no descriptor to answer on, so the launcher always waits there. It does as the first process
+// of a container too: Linux gives that one no signal it doesn't handle, so docker stop would wait for its limit and
+// then kill it, and the container ends with it, which leaves cohere nothing to finish afterward.
+if (process.platform === 'win32' || process.pid === 1 || waitIsRequested()) {
     runWhole();
 } else {
     runUntilVerdict();
