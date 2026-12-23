@@ -51,6 +51,8 @@ var binariesFixtureFiles = map[string]string{
 	"swift_language/Package.swift":          "// swift-tools-version: 6.2\n",
 	".gitmodules":                           "[submodule \"TypeScript\"]\n\turl = https://example.com/TypeScript\n",
 	".github/scripts/release-go-version.sh": "#!/bin/bash\n",
+	releaseMacSigner:                        "#!/bin/bash\nsha256=a\n",
+	releaseMacStaging:                       "#!/bin/bash\n",
 	"CHANGELOG.md": "# Changelog\n\n## 0.2\n\nBuilt with go1.27.4. A note.\n\n" +
 		"## 0.1.1 (2026-11-03)\n\nBuilt with go1.27.1.\n",
 	".github/workflows/release.yml": "jobs:\n    plan:\n        runs-on: ubuntu-latest\n" + binariesFixtureReleaseJob +
@@ -92,7 +94,7 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
 // the module files, the release driver's packages and steward's release verb, which build both; any line of
-// release.yml's build jobs, its environment as well as its runner; and swift_language for cohere-swift. Another section
+// release.yml's build jobs, its environment as well as its runner, and the scripts one signs with; and swift_language for cohere-swift. Another section
 // of the changelog, another job of release.yml, the launcher no release ships and steward's other verbs are none of it.
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
@@ -109,6 +111,9 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the submodules' file", file: ".gitmodules", want: []string{"cohere"}},
 		{name: "the Go", file: "CHANGELOG.md", from: "go1.27.4", to: "go1.27.5", want: []string{"cohere"}},
 		{name: "the script reading the Go", file: ".github/scripts/release-go-version.sh", want: []string{"cohere"}},
+		{name: "the signer of a Mac package made on Linux", file: releaseMacSigner, from: "sha256=a", to: "sha256=b",
+			want: both},
+		{name: "the script staging one there", file: releaseMacStaging, want: both},
 		{name: "the module files", file: "go.mod", want: both},
 		{name: "the release driver's packages", file: "internal/release/packaging/packaging.go", want: both},
 		{name: "steward's release verb", file: "command/steward/release.go", want: both},
