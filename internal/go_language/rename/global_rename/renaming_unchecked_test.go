@@ -238,7 +238,7 @@ func TestASymbolNamesADeclarationAsTheLinkerSpellsIt(test *testing.T) {
 	}).load(test)
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "cmd/tool", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})
-	requireRefused(test, result, "srcName", "outside the load")
+	requireRefused(test, result, "srcName", "directive")
 }
 
 // Assembly names a parameter or a result of the function it defines, beside its offset, which go vet holds to the Go
@@ -499,7 +499,7 @@ func TestALinknameInACgoFileKeepsTheName(test *testing.T) {
 	}).load(test)
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "srcName", Kind: KindFunction, NewName: "sourceName"}), Options{})
-	requireRefused(test, result, "srcName", "outside the load")
+	requireRefused(test, result, "srcName", "directive")
 }
 
 // A command is linked as main and tested as its import path, so a linkname by either is one to it.
@@ -513,7 +513,7 @@ func TestALinknameNamesACommandByEitherPath(test *testing.T) {
 		}).load(test)
 		result := Plan(loaded, propose(test, loaded,
 			target{PackageSuffix: "cmd/tool", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})
-		requireRefused(test, result, "srcName", "outside the load")
+		requireRefused(test, result, "srcName", "directive")
 	}
 }
 

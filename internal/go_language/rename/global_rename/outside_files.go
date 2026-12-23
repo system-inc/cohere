@@ -101,7 +101,7 @@ func (outside *outsideFiles) addAssembly(filename string, relative string) {
 	directory := filepath.Dir(filename)
 	outside.assembly[directory] = append(outside.assembly[directory], assembly)
 	for _, symbol := range assembly.symbols {
-		outside.addSymbol(symbol, "named in "+relative+", and nothing type-checks assembly")
+		outside.addSymbol(symbol, classOutside, "named in "+relative+", and nothing type-checks assembly")
 	}
 }
 
@@ -145,10 +145,10 @@ func (outside *outsideFiles) noteUnread(relative string, cause error) {
 	}
 }
 
-// addSymbol records that symbol is named, as clause says.
-func (outside *outsideFiles) addSymbol(symbol string, clause string) {
+// addSymbol records that symbol is named, as clause says, for a refusal of class.
+func (outside *outsideFiles) addSymbol(symbol string, class string, clause string) {
 	for _, word := range identifierWords(symbol) {
-		outside.symbols[word] = append(outside.symbols[word], symbolUse{symbol: symbol, clause: clause})
+		outside.symbols[word] = append(outside.symbols[word], symbolUse{symbol: symbol, class: class, clause: clause})
 	}
 }
 
@@ -171,7 +171,7 @@ func (outside *outsideFiles) addDirectives(file *ast.File, relative string, dire
 			}
 			outside.directed[own+fields[1]] = "named by " + where
 			if fields[0] == "//go:linkname" && len(fields) > 2 {
-				outside.addSymbol(fields[2], "the target of "+where)
+				outside.addSymbol(fields[2], classDirective, "the target of "+where)
 			}
 		}
 	}
