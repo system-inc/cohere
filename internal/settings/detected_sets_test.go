@@ -192,18 +192,18 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 }
 
 // A project under zero config chose none of the sets below its file, and one can stop fitting when a file changes, so a
-// row that says what a detected set does is its own to keep. A row that says what a file it extends does is restated
-// there as anywhere, and a departure from nothing is dead beside either (#mjh873q).
+// row that says what a detected set does stays when the departure beside it, which departs from nothing, goes. One that
+// says what a file it extends does goes with its departure, there as anywhere (#mjh873q).
 //
 // Not parallel: it swaps settings_file's set files for stand-in sets through withDetectedSetsForTest
 // (withSetFiles), which every test that reads a set would see.
-func TestARowThatSaysWhatADetectedSetDoesIsNotRestated(test *testing.T) {
+func TestARowThatSaysWhatADetectedSetDoesStays(test *testing.T) {
 	withDetectedSetsForTest(test)
 	directory := writeConfigs(test, map[string]string{
 		"base.json": `{"rules": {"no-debugger": "error"}}`,
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json",
 			"rules": {"no-var": "error", "eqeqeq": ["error", "always"], "no-debugger": "error"},
-			"departures": {"eqeqeq": "left over"}}`),
+			"departures": {"eqeqeq": "left over", "no-debugger": "left over"}}`),
 	})
 	path := filepath.Join(directory, "Cohere.ts")
 	loaded, loadDetectedSetsError := LoadDetectedSets(path, "", "", nil, DetectedSets{})
@@ -211,7 +211,7 @@ func TestARowThatSaysWhatADetectedSetDoesIsNotRestated(test *testing.T) {
 		test.Fatal(loadDetectedSetsError)
 	}
 	want := []RestatedRule{
-		{File: path, Name: "eqeqeq", SaidBy: TypeScriptSetName, HasDeparture: true},
+		{File: path, Name: "eqeqeq", SaidBy: TypeScriptSetName},
 		{File: path, Name: "no-debugger", SaidBy: filepath.Join(directory, "base.json"), HasRow: true},
 	}
 	if !slices.Equal(loaded.Restated, want) {

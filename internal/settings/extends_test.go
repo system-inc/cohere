@@ -208,7 +208,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 				loaded.Rules["no-implied-eval"].Severity)
 		}
 		want := []RestatedRule{{File: filepath.Join(directory, "Cohere.ts"), Name: "no-implied-eval",
-			SaidBy: filepath.Join(directory, "base.json"), HasRow: true, HasDeparture: true}}
+			SaidBy: filepath.Join(directory, "base.json"), HasRow: true}}
 		if !slices.Equal(loaded.Restated, want) {
 			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
 		}
@@ -220,22 +220,17 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 		settings string
 		want     []RestatedRule
 	}{
-		{"a row alone", `"rules": {"no-implied-eval": "error"}`,
-			[]RestatedRule{{Name: "no-implied-eval", HasRow: true}}},
-		{"a row that says the options too", `"rules": {"eqeqeq": ["error", {"null": "ignore"}]}`,
-			[]RestatedRule{{Name: "eqeqeq", HasRow: true}}},
-		{"an off, which the base gives a reason for", `"rules": {"guard-for-in": "off"}`,
-			[]RestatedRule{{Name: "guard-for-in", HasRow: true}}},
-		{"an off with a reason of its own", `"rules": {"guard-for-in": "off"},
-			"reasons": {"guard-for-in": "this project loops over its own records"}`, nil},
+		{"a row alone", `"rules": {"no-implied-eval": "error"}`, nil},
+		{"a departure and a row that says the options too", `"rules": {"eqeqeq": ["error", {"null": "ignore"}]},
+			"departures": {"eqeqeq": "left over"}`, []RestatedRule{{Name: "eqeqeq", HasRow: true}}},
+		{"a departure and an off, which the base gives a reason for", `"rules": {"guard-for-in": "off"},
+			"departures": {"guard-for-in": "left over"}`, []RestatedRule{{Name: "guard-for-in", HasRow: true}}},
 		{"a departure for an override of every file", `"overrides": [
 			{"files": ["**/*.ts"], "rules": {"no-implied-eval": "error"}}],
-			"departures": {"no-implied-eval": "left over"}`,
-			[]RestatedRule{{Name: "no-implied-eval", HasDeparture: true}}},
+			"departures": {"no-implied-eval": "left over"}`, []RestatedRule{{Name: "no-implied-eval"}}},
 		{"a row beside an override that does depart", `"rules": {"no-implied-eval": "error"},
 			"overrides": [{"files": ["**/*.ts"], "rules": {"no-implied-eval": "off"}}],
-			"departures": {"no-implied-eval": "off in every file until the parser lands"}`,
-			[]RestatedRule{{Name: "no-implied-eval", HasRow: true}}},
+			"departures": {"no-implied-eval": "off in every file until the parser lands"}`, nil},
 		{"an override of some files alone", `"overrides": [
 			{"files": ["generated/**"], "rules": {"no-implied-eval": "error"}}]`, nil},
 		{"a rule the base doesn't name", `"rules": {"no-debugger": "error"}`, nil},
@@ -618,8 +613,7 @@ func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 				"departures": {"no-const-assign": "checked by TypeScript", "no-var": "left over"}, ` + wholeTree + `}`),
 		})
 		path := filepath.Join(directory, "Cohere.ts")
-		want := []RestatedRule{{File: path, Name: "no-var", SaidBy: filepath.Join(directory, "base.json"),
-			HasDeparture: true}}
+		want := []RestatedRule{{File: path, Name: "no-var", SaidBy: filepath.Join(directory, "base.json")}}
 		if loaded := loadOrFail(test, path); !slices.Equal(loaded.Restated, want) {
 			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
 		}

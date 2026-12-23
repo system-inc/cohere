@@ -166,7 +166,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 				fixture.write(
 					"Cohere.ts",
 					settings_fixture.CohereTypeScript(
-						`{"extends":"./lint/base.json"}`,
+						`{"extends":"./lint/base.json","rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off"}}`,
 					),
 				)
 			},
@@ -184,7 +184,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 				fixture.write(
 					"Cohere.ts",
 					settings_fixture.CohereTypeScript(
-						`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off"}}`,
+						`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error"}}`,
 					),
 				)
 				fixture.requireConfigReadAhead()
@@ -193,7 +193,7 @@ func TestRunCacheEndToEnd(test *testing.T) {
 				fixture.write(
 					"Cohere.ts",
 					settings_fixture.CohereTypeScript(
-						`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","prefer-const":"off"}}`,
+						`{"extends":["cohere:react"],"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","prefer-const":"error"}}`,
 					),
 				)
 			}},

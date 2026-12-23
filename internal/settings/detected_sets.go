@@ -351,6 +351,6 @@ func loadDetectedSetsVariant(
 	if loadLayersError != nil {
 		return nil, loadLayersError
 	}
-	loaded.Restated = restatedOverDetectedSets(loaded.Restated)
+	keepRowsOverDetectedSets(loaded.Restated)
 	return loaded, nil
 }

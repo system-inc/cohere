@@ -42,6 +42,33 @@ func TestSettingsAreMendedBesideAFixThatTakesAnotherRound(test *testing.T) {
 	requireFixed(test, filepath.Join(above, "app", "Total.ts"))
 }
 
+// A person names a rule their set leaves out. The set turns it on for a while and off again, as one did, and --fix runs
+// at each turn. Their row stands throughout, so the rule is still on for them at the end (#mjh873q).
+func TestARuleAPersonNamedStaysOnWhateverItsSetDoes(test *testing.T) {
+	test.Parallel()
+	const own = settingsHead + "    rules: {\n        'no-debugger': 'error',\n    },\n" + settingsTail
+	root := writeSettingsRepository(test, "{}", map[string]string{
+		"tsconfig.json": dispatchTsconfig,
+		"Cohere.ts":     own,
+		"Stops.ts":      debuggedSource,
+	})
+	for _, turn := range []struct{ name, set string }{
+		{"the set leaves it out", `{"format":{"ignore":[]},"rules":{}}`},
+		{"the set turns it on", settingsBelow},
+		{"the set turns it off again", `{"format":{"ignore":[]},"rules":{"no-debugger":"off"}}`},
+	} {
+		// --fix takes the statement out, so each turn puts it back.
+		writeTree(test, root, map[string]string{"NexusCohere.jsonc": turn.set, "Stops.ts": debuggedSource})
+		output, code := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json")
+		requireSettingsFindings(test, root, output)
+		if code != 1 || !strings.Contains(output, `"rule":"no-debugger"`) {
+			test.Errorf("%s: exit %d, want 1 with the rule still on for them:\n%s", turn.name, code, output)
+		}
+		runInProcess(test, root, nil, "--fix", "--no-format", "--json")
+		requireContents(test, filepath.Join(root, "Cohere.ts"), own)
+	}
+}
+
 // requireFixed fails unless prefer-const's fix is in the file at path, without which no second round ran.
 func requireFixed(test *testing.T, path string) {
 	test.Helper()

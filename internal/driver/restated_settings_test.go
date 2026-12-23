@@ -172,11 +172,12 @@ func TestASubmoduleTheRootIgnoresIsNotReportedOn(test *testing.T) {
 }
 
 // A file of JSON between the project and its set is reported on at its line and left as it is, and the run fails until
-// a person takes the row out: with the last entry gone, a comma would be left that JSON's other readers refuse.
+// a person takes the entries out: with the last one gone, a comma would be left that JSON's other readers refuse.
 func TestAJsonBaseThatRestatesIsReportedAndLeftAsItIs(test *testing.T) {
 	test.Parallel()
 	const between = "{\n    \"extends\": \"./NexusCohere.jsonc\",\n" +
-		"    \"rules\": {\n        \"no-debugger\": \"error\"\n    }\n}\n"
+		"    \"rules\": {\n        \"no-debugger\": \"error\"\n    },\n" +
+		"    \"departures\": {\n        \"no-debugger\": \"Ahead of the set.\"\n    }\n}\n"
 	root := writeSettingsRepository(test, `{"extends":"./Between.json"}`, map[string]string{
 		"tsconfig.json":     dispatchTsconfig,
 		"NexusCohere.jsonc": settingsBelow,
@@ -185,13 +186,39 @@ func TestAJsonBaseThatRestatesIsReportedAndLeftAsItIs(test *testing.T) {
 	})
 	for _, mode := range []string{"--no-fix", "--fix"} {
 		output, code := runInProcess(test, root, nil, mode, "--no-format", "--json")
-		requireSettingsFindings(test, root, output,
-			"Between.json:4:9 NexusCohere.jsonc already sets no-debugger this way, so this row changes nothing: "+
-				"remove it")
+		requireSettingsFindings(test, root, output, "Between.json:7:9 "+restatedWords)
 		if code != 1 {
 			test.Errorf("%s exits %d, want 1:\n%s", mode, code, output)
 		}
 		requireContents(test, filepath.Join(root, "Between.json"), between)
+	}
+}
+
+// A row with no departure is a person's own word, so one that says what a set they named says is no finding, and --fix
+// leaves it where it is.
+func TestARowOfAPersonsOwnIsLeftAlone(test *testing.T) {
+	test.Parallel()
+	own := "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
+		"export default {\n    extends: 'cohere:typescript',\n    rules: {\n        '" +
+		settings.AbbreviatedFolderName + "': 'error',\n    },\n" + settingsTail
+	root := writeSettingsRepository(test, "{}", map[string]string{
+		"tsconfig.json": dispatchTsconfig,
+		"Cohere.ts":     own,
+		"Tidy.ts":       "export const tidy = 1;\n",
+	})
+	// The set does say it, or the row would be left alone for another reason.
+	set, loadError := settings.Load("cohere:typescript")
+	if loadError != nil || set.Rules[settings.AbbreviatedFolderName].Severity != settings.SeverityError {
+		test.Fatalf("cohere:typescript sets %s to %+v (%v), want error", settings.AbbreviatedFolderName,
+			set.Rules[settings.AbbreviatedFolderName], loadError)
+	}
+	for _, mode := range []string{"--no-fix", "--fix"} {
+		output, code := runInProcess(test, root, nil, mode, "--no-format", "--json")
+		requireSettingsFindings(test, root, output)
+		if code != 0 {
+			test.Errorf("%s exits %d, want 0:\n%s", mode, code, output)
+		}
+		requireContents(test, filepath.Join(root, "Cohere.ts"), own)
 	}
 }
 

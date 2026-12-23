@@ -2,30 +2,32 @@ package settings
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
-// RestatedRule is a rule a project's own settings file sets to exactly what the file it extends already says, so its
-// row, and the departure beside it when it has one, could go and every file would be judged alike.
+// RestatedRule is a rule a project's own settings file names under `departures` and sets to exactly what the file it
+// extends already says, so the departure departs from nothing, and it and its row could go and every file would be
+// judged alike.
 //
-// It comes about through nobody's mistake: a set turns on a rule the project had turned on for itself, with a departure
-// saying so. Refusing the file then stopped every check of a project that was ahead of its set, and a repository
-// shared by projects on different cohere releases had no form that loaded under both (#mjh873q). So it loads, and the
-// run reports it.
+// It comes about through nobody's mistake: a set turns on a rule the project had turned on for itself, with a
+// departure saying so. Refusing the file would stop every check of a project that was ahead of its set, and leave a
+// repository shared by projects on different cohere releases no form that loads under both (#mjh873q). So it loads,
+// and the run reports it.
+//
+// A row with no departure is none. It is a person's own word, which holds whatever the set comes to say, and outside
+// our tiers nobody owes a departure, so reporting it would fail a project each time a set caught up with it.
 type RestatedRule struct {
 	// File is the settings file, and Name the rule's key as the file writes it.
 	File string
 	Name string
 	// SaidBy is the file below that already says it, a path or the name of a set cohere carries.
 	SaidBy string
-	// HasRow is whether the file's top-level rules write it. A departure can stand for an override that covers every
-	// file instead, and then only the departure is without use at this name.
+	// HasRow is whether a row under the file's top-level rules goes with the departure. There is none where the
+	// departure stood for an override that covers every file, and one over a detected set stays
+	// (keepRowsOverDetectedSets).
 	HasRow bool
-	// HasDeparture is whether the file names it under `departures` and departs from nothing.
-	HasDeparture bool
 }
 
 // restatedRules gathers one settings file's restated rules as its rows and overrides are read.
@@ -46,40 +48,33 @@ func (restated *restatedRules) holds(name string) bool {
 	return restated.rows[name] != "" || restated.overrides[name] != ""
 }
 
-// found is the file's restated rules by name, where departed holds the names that do differ from the file below. A row
-// that turns a rule off and says why under `reasons` is none, since its reason is something the file below doesn't say.
+// found is the file's restated rules by name, where departed holds the names that do differ from the file below.
 func (restated *restatedRules) found(departed map[string]bool) []RestatedRule {
 	var found []RestatedRule
-	saidBy := maps.Clone(restated.overrides)
-	maps.Copy(saidBy, restated.rows)
-	for name, file := range saidBy {
-		_, isNamed := restated.layer.Raw.Departures[name]
-		_, isReasoned := restated.layer.Raw.Reasons[name]
-		one := RestatedRule{
-			File:         restated.layer.Path,
-			Name:         name,
-			SaidBy:       file,
-			HasRow:       restated.rows[name] != "" && !isReasoned,
-			HasDeparture: isNamed && !departed[name],
+	for name := range restated.layer.Raw.Departures {
+		if departed[name] || !restated.holds(name) {
+			continue
 		}
-		if one.HasRow || one.HasDeparture {
-			found = append(found, one)
-		}
+		found = append(found, RestatedRule{
+			File:   restated.layer.Path,
+			Name:   name,
+			SaidBy: cmp.Or(restated.rows[name], restated.overrides[name]),
+			HasRow: restated.rows[name] != "",
+		})
 	}
 	slices.SortFunc(found, func(one RestatedRule, other RestatedRule) int { return cmp.Compare(one.Name, other.Name) })
 	return found
 }
 
-// restatedOverDetectedSets is restated without the rows that say what a detected set does. A project under zero config
-// extends none of those sets: cohere picks them by what its files show, so such a row still holds once a file changes
-// and a set no longer fits. A departure beside one has nothing to depart from all the same.
-func restatedOverDetectedSets(restated []RestatedRule) []RestatedRule {
-	var kept []RestatedRule
-	for _, one := range restated {
-		one.HasRow = one.HasRow && !settings_file.IsSet(one.SaidBy)
-		if one.HasRow || one.HasDeparture {
-			kept = append(kept, one)
+// keepRowsOverDetectedSets has each row that says what a detected set does stay when its departure goes. A project
+// under zero config extends none of those sets: cohere picks them by what its files show, so the row still holds once a
+// file changes and a set no longer fits.
+//
+// Mutates: restated a row over a detected set is the project's to keep
+func keepRowsOverDetectedSets(restated []RestatedRule) {
+	for index := range restated {
+		if settings_file.IsSet(restated[index].SaidBy) {
+			restated[index].HasRow = false
 		}
 	}
-	return kept
 }

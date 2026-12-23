@@ -17,9 +17,9 @@ import (
 
 /*
  * A project that turned a rule on before its set did still loads once the set catches up (#mjh873q), and the run says
- * which rows and departures its settings files no longer need, as errors, with a fix that takes them out. The settings
- * are the same with and without them, so nothing else of the run changes, and a repository shared by projects on
- * different cohere releases has a form that loads under each: the one without them.
+ * which departures of its settings files depart from nothing, as errors, with a fix that takes each out and its row
+ * with it. The settings are the same with and without them, so nothing else of the run changes, and a repository
+ * shared by projects on different cohere releases has a form that loads under each: the one without them.
  *
  * They are found in the settings rather than in a program, so they are no rule's: a settings file often sits outside
  * the tsconfig, and no directive turns them off. Like a rule's finding, each is reported by one run. A project's own
@@ -33,7 +33,7 @@ const (
 	restatedRuleId       = "restated-rule"
 )
 
-// restatedSettings is one settings file with rules its project no longer has to set, and its text when the run began.
+// restatedSettings is one settings file with departures from nothing, and its text when the run began.
 type restatedSettings struct {
 	path  string
 	text  string
@@ -99,7 +99,7 @@ func (file restatedSettings) current() string {
 	return string(contents)
 }
 
-// repair is the edit that takes every restated row and departure out of the file, and whether there is one. A JSON
+// repair is the edit that takes every such departure and its row out of the file, and whether there is one. A JSON
 // file has none, since EntryRemovals reads a Cohere.ts alone: taking the last entry out of JSON would leave the comma
 // before it, which JSON's other readers refuse. It is measured on what the file holds as it is asked, so each round of
 // fixes asks it and one after the round that made it finds nothing to take out.
@@ -109,9 +109,7 @@ func (file restatedSettings) repair() (edit.Proposal, bool) {
 		if restated.HasRow {
 			entries["rules"] = append(entries["rules"], restated.Name)
 		}
-		if restated.HasDeparture {
-			entries["departures"] = append(entries["departures"], restated.Name)
-		}
+		entries["departures"] = append(entries["departures"], restated.Name)
 	}
 	var fixes []rule.Fix
 	for _, removal := range typescript_literal.EntryRemovals(text, entries) {
@@ -124,17 +122,13 @@ func (file restatedSettings) repair() (edit.Proposal, bool) {
 	}, len(fixes) > 0
 }
 
-// restatedFindings is what is left of the file's restated rules in text, what it holds by now: each at its departure,
-// or at its row when it has none. One that text no longer writes was taken out by the run's own fix, unless text is
-// what the run began with, where an entry nobody can point at is reported at the file's start.
+// restatedFindings is what is left of the file's restated rules in text, what it holds by now: each at its departure.
+// One that text no longer writes was taken out by the run's own fix, unless text is what the run began with, where an
+// entry nobody can point at is reported at the file's start.
 func (file restatedSettings) restatedFindings(text string) []runFinding {
 	var findings []runFinding
 	for _, restated := range file.rules {
-		key := "rules"
-		if restated.HasDeparture {
-			key = "departures"
-		}
-		line, column, isWritten := settings_file.EntryPosition(file.path, text, key, restated.Name)
+		line, column, isWritten := settings_file.EntryPosition(file.path, text, "departures", restated.Name)
 		if !isWritten {
 			if text != file.text {
 				continue
@@ -158,14 +152,10 @@ func (file restatedSettings) restatedFindings(text string) []runFinding {
 func restatedMessage(restated settings.RestatedRule) string {
 	said := fmt.Sprintf("%s already sets %s this way",
 		relativeWhereBelow(filepath.Dir(restated.File), restated.SaidBy), restated.Name)
-	switch {
-	case restated.HasRow && restated.HasDeparture:
+	if restated.HasRow {
 		return said + ", so this departure and its row under rules change nothing: remove both"
-	case restated.HasDeparture:
-		return said + ", so this departure departs from nothing: remove it"
-	default:
-		return said + ", so this row changes nothing: remove it"
 	}
+	return said + ", so this departure departs from nothing: remove it"
 }
 
 // reportRestatedSettings prints a finding for each restated rule the files still hold, once the fix phase has written

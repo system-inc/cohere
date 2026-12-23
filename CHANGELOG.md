@@ -16,11 +16,10 @@ worth an upgrade (#10jd42n).
 
 A project that turned a rule on before its set did still loads once the set turns it on too (#mjh873q). cohere refused
 the whole settings file, since its departure no longer departed from anything, so an update could stop every check of a
-project that had done nothing wrong. It now loads, and each departure or row in a Cohere.ts that says what the file it
-extends already says is an error at its line, `settings/restated-rule`, which `cohere --fix` takes out. **Expect these
-on your first run after the update.** Taking them out changes nothing about how a file is judged, and the file without
-them loads in the release before too. A project that extends no set isn't asked to drop a row, since cohere picks its
-sets from its files and they can change. A departure for a rule the file doesn't set is still refused.
+project that had done nothing wrong. It now loads, and a departure for a rule the file sets as the file it extends does
+is an error at its line, `settings/restated-rule`. `cohere --fix` takes it out with its row, which changes nothing about
+how a file is judged, and the file without them loads in the release before too. A row with no departure is your own
+word and stays as it is, whatever the set comes to say. A departure for a rule the file doesn't set is still refused.
 
 A rule that crashes while fixes are applied no longer ends the run (#wpgcwea). After a pass of fixes cohere asks the
 rules about the text they leave, and a rule that crashed on that text ended the process with exit 2 and a stack trace,

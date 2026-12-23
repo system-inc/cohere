@@ -91,9 +91,8 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 		reportRestatedSettings(invocation, out, []restatedSettings{{path: path,
 			text: "export default {\n    rules: { 'a-rule': 'error' },\n    departures: { 'a-rule': 'Why.' },\n};\n",
 			rules: []settings.RestatedRule{
-				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasRow: true, HasDeparture: true},
-				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasDeparture: true},
 				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasRow: true},
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript"},
 				{File: path, Name: "another-rule", SaidBy: "cohere:typescript", HasRow: true},
 			}}})
 	},
