@@ -87,6 +87,11 @@ files to fix and 28% with all 400, and `cohere --fix` 65 to 87% more, about what
 each land a fix it stops, names the files still changing and the rules at work, under `fixUnsettled` in `--json`, and
 says it is incomplete. A run that only checks still counts the first round's fixes.
 
+`cohere --fix`, alone or with `--types`, now reads the findings your other runs saved (#edj1s2m). It used to ask every
+rule about every file, even right after a plain `cohere` that had just answered all of it, so it cost far more than the
+run that does more. It now asks only about the files that changed and those the change can reach, and `--verbose` says
+how many files it replayed. It saves no findings of its own, so a file it fixes is judged again by your next run.
+
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
