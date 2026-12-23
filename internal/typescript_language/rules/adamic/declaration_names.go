@@ -35,12 +35,6 @@ type declarationNames struct {
 	parts sync.Map
 }
 
-// declarationsBelow is the declarations of one kind below holder that no other named declaration inside it holds.
-type declarationsBelow struct {
-	holder *ast.Node
-	kind   ast.Kind
-}
-
 // declarationNameIndexes holds the names for one program.
 var declarationNameIndexes struct {
 	sync.Mutex
@@ -61,10 +55,11 @@ func declarationNamesOf(program rule.Program) *declarationNames {
 
 // of names a declaration of program, or one of its files, which is named by its path.
 func (names *declarationNames) of(program rule.Program, declaration *ast.Node) string {
-	if name, known := names.names.Load(declaration); known {
-		return name.(string)
+	held, _ := names.names.Load(declaration)
+	name, isNamed := held.(string)
+	if isNamed {
+		return name
 	}
-	var name string
 	if declaration.Kind == ast.KindSourceFile {
 		name = rule.FingerprintPath(program, declaration.AsSourceFile().FileName().AsString())
 	} else {
@@ -99,35 +94,13 @@ func (names *declarationNames) ofSymbol(program rule.Program, symbol *ast.Symbol
 // partOf is a declaration's own part of its name, below holder, the nearest named declaration around it or its file.
 func (names *declarationNames) partOf(holder *ast.Node, declaration *ast.Node) string {
 	below := declarationsBelow{holder: holder, kind: declaration.Kind}
-	parts, known := names.parts.Load(below)
-	if !known {
-		parts, _ = names.parts.LoadOrStore(below, below.parts())
+	held, _ := names.parts.Load(below)
+	parts, isRead := held.(map[*ast.Node]string)
+	if !isRead {
+		parts = below.parts()
+		names.parts.Store(below, parts)
 	}
-	return parts.(map[*ast.Node]string)[declaration]
-}
-
-// parts is each of the declarations' own part, in the order they are written.
-func (below declarationsBelow) parts() map[*ast.Node]string {
-	parts, written := map[*ast.Node]string{}, map[string]int{}
-	var visit func(node *ast.Node) bool
-	visit = func(node *ast.Node) bool {
-		name := writtenDeclarationName(node)
-		if node.Kind == below.kind {
-			part := strconv.Itoa(int(node.Kind)) + ":" + name
-			written[part]++
-			if count := written[part]; name == "" || count > 1 {
-				parts[node] = part + "~" + strconv.Itoa(count)
-			} else {
-				parts[node] = part
-			}
-		}
-		if name == "" {
-			node.ForEachChild(visit)
-		}
-		return false
-	}
-	below.holder.ForEachChild(visit)
-	return parts
+	return parts[declaration]
 }
 
 // writtenDeclarationName is the name a declaration is written with, quoted when it is no identifier, and "" for any
