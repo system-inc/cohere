@@ -233,54 +233,54 @@ func (judgment *currentCapabilityJudgment) report(
 		ruleContext.ReportNode(callee, message)
 		return
 	}
-	var fix rule.Fix
-	var fixable bool
+	var edits []rule.Fix
+	var isWritable bool
 	if id == "clockForWait" {
-		fix, fixable = judgment.clockForWaitFix(call, callee, currentCall, capability)
+		edits, isWritable = judgment.clockForWaitEdits(call, callee, currentCall, capability)
 	} else {
-		fix, fixable = judgment.capabilityJudgment(capability).fix(callee, capability.capability+"."+memberName)
+		edits, isWritable = judgment.capabilityJudgment(capability).edits(callee, capability.capability+"."+memberName)
 	}
-	if !fixable {
+	if !isWritable {
 		ruleContext.ReportNode(callee, message)
 		return
 	}
-	ruleContext.ReportNodeWithFixes(callee, message, fix)
+	reportJoinedFix(ruleContext, callee, message, edits)
 }
 
-// clockForWaitFix is `currentClockForWait(holdsProcess).schedule(work, delay)` rewritten as
+// clockForWaitEdits write `currentClockForWait(holdsProcess).schedule(work, delay)` as
 // `Clock.schedule(work, delay, { holdsProcess })`, the option written after the delay so the arguments and any
 // trailing comma stay as written, and false where the rule offers none, each such reason counted under a note.
-func (judgment *currentCapabilityJudgment) clockForWaitFix(
+func (judgment *currentCapabilityJudgment) clockForWaitEdits(
 	call *ast.Node,
 	callee *ast.Node,
 	currentCall *ast.Node,
 	capability *currentCapability,
-) (rule.Fix, bool) {
+) ([]rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	if callee.Name().Text() != clockSchedule {
 		ruleContext.Note("no fix: a clock for a wait read other than by schedule")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	holdsProcess, single := soleArgument(currentCall)
 	scheduleArguments := call.AsCallExpression().Arguments
 	if !single || scheduleArguments == nil || len(scheduleArguments.Nodes) != clockScheduleArguments ||
 		hasSpreadArgument(scheduleArguments.Nodes) {
 		ruleContext.Note("no fix: a schedule not given its work and delay alone")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	if !judgment.scheduleTakesOptions(capability) {
 		ruleContext.Note("no fix: Clock.schedule takes no options")
-		return rule.Fix{}, false
+		return nil, false
 	}
-	replaced, fixable := judgment.capabilityJudgment(capability).fix(callee, capability.capability+"."+clockSchedule)
-	if !fixable {
-		return rule.Fix{}, false
+	edits, isWritable := judgment.capabilityJudgment(capability).edits(callee, capability.capability+"."+clockSchedule)
+	if !isWritable {
+		return nil, false
 	}
 	option := ruleContext.InsertAfter(
 		scheduleArguments.Nodes[clockScheduleArguments-1],
 		", { holdsProcess: "+ruleContext.NodeText(holdsProcess)+" }",
 	)
-	return ruleContext.MergeFixes([]rule.Fix{replaced, option})
+	return append(edits, option), true
 }
 
 // soleArgument is a call's one argument, and false when it is given another number of them or a spread.

@@ -89,7 +89,7 @@ func (judgment *clockCapabilityJudgment) report(node *ast.Node, read clockRead) 
 		way = clockMessageReserved
 	}
 	message := read.message.render(way, clockCapabilityModule, values)
-	edit, writable := judgment.capability.fix(node, answer.call())
+	edits, writable := judgment.capability.edits(node, answer.call())
 	if !writable {
 		ruleContext.ReportNode(node, message)
 		return
@@ -100,11 +100,11 @@ func (judgment *clockCapabilityJudgment) report(node *ast.Node, read clockRead) 
 				Id:          clockReservedReading.Id,
 				Description: clockReservedReading.Render(map[string]string{"call": answer.call()}),
 			},
-			Fixes: []rule.Fix{edit},
+			Fixes: edits,
 		})
 		return
 	}
-	reportReplacement(ruleContext, judgment.capability.program, node, message, edit, answer.call(),
+	reportReplacement(ruleContext, judgment.capability.program, node, message, edits, answer.call(),
 		judgment.answerTypes(answer), clockReplacementTexts)
 }
 

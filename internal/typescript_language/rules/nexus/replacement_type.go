@@ -14,7 +14,7 @@ import (
 // is a fix only where the checker proves the type stays, and the same edit is a suggestion everywhere else, in a test
 // as in source.
 
-// replacementTexts are a rule's two messages for a rewrite it suggests, each naming the call it writes and the type
+// replacementTexts are a rule's two messages for a rewrite it suggests, each quoting the code it writes and the type
 // the value had: changesType names the type it has after, and hasUnreadType is for a call whose type can't be read.
 type replacementTexts struct {
 	changesType   policy.MessageHandle
@@ -29,16 +29,22 @@ func newReplacementTexts(ruleName string) replacementTexts {
 	}
 }
 
-// reportReplacement reports node with message and the edit that writes call, a call returning one of returnTypes, over
+// reportReplacement reports node with message and the edits that write call, a call returning one of returnTypes, over
 // it: as a fix where each of them keeps the type node has, and as a suggestion saying what the type becomes where one
-// doesn't, or where there are none, a type that couldn't be read. program is the rule's own, handed in by name so each
-// rule declares what keepsType reads of it.
+// doesn't, or where there are none, a type that couldn't be read. call is what the suggestion quotes: the code as the
+// edits write it, but from schema-serialization, which leaves off its call's argument, since that can be any code.
+// program is the rule's own, handed in by name so each rule declares what keepsType reads of it.
+//
+// A fix is the edits joined into one, since the fix pass takes or refuses each edit alone, and a call can't land
+// without its import. A suggestion holds them apart, each no wider than what it changes: whoever takes it takes the
+// whole list, and joined they would copy in all the code between the import and the call, where they would overlap
+// every other suggestion in the file.
 func reportReplacement(
 	ruleContext rule.Context,
 	program rule.Program,
 	node *ast.Node,
 	message rule.Message,
-	edit rule.Fix,
+	edits []rule.Fix,
 	call string,
 	returnTypes []*checker.Type,
 	texts replacementTexts,
@@ -50,7 +56,7 @@ func reportReplacement(
 		values["before"] = type_checking.StableTypeText(typeChecker, replacedType)
 		ruleContext.ReportNodeWithSuggestions(node, message, rule.Suggestion{
 			Message: rule.Message{Id: text.Id, Description: text.Render(values)},
-			Fixes:   []rule.Fix{edit},
+			Fixes:   edits,
 		})
 	}
 	for _, returnType := range returnTypes {
@@ -65,7 +71,18 @@ func reportReplacement(
 		suggest(texts.hasUnreadType, map[string]string{})
 		return
 	}
-	ruleContext.ReportNodeWithFixes(node, message, edit)
+	reportJoinedFix(ruleContext, node, message, edits)
+}
+
+// reportJoinedFix reports node with message and edits as one fix, which the fix pass applies whole or not at all.
+func reportJoinedFix(ruleContext rule.Context, node *ast.Node, message rule.Message, edits []rule.Fix) {
+	fix, isJoined := ruleContext.MergeFixes(edits)
+	if !isJoined {
+		ruleContext.Note("no fix: the rewrite's edits overlap")
+		ruleContext.ReportNode(node, message)
+		return
+	}
+	ruleContext.ReportNodeWithFixes(node, message, fix)
 }
 
 // keepsType says whether a value of the type after stands wherever one of the type before stood and reads the same

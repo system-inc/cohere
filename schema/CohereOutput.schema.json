@@ -130,7 +130,7 @@
                             "message": { "type": "string", "description": "What the repair does, on one line." },
                             "edits": {
                                 "type": "array",
-                                "description": "What the repair writes, all in the finding's own path.",
+                                "description": "What the repair writes, all in the finding's own path. Two repairs may hold the same edit, an import both need: make it once.",
                                 "items": {
                                     "type": "object",
                                     "additionalProperties": false,
