@@ -1,7 +1,7 @@
 package nexus
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -26,6 +26,9 @@ type concurrencyNoLostUpdateRoot struct {
 	nestedUsageCache map[*ast.Symbol]concurrencyNoLostUpdateNestedUsage
 	storeAccesses    map[*ast.Node]*concurrencyNoLostUpdateStoreAccess
 	stableBindings   map[*ast.Symbol]bool
+
+	// bindingNumbers names each binding a store is keyed by, in the order they are met.
+	bindingNumbers map[*ast.Symbol]int
 }
 
 // forEachOwnNode visits every node that runs in this root, never entering a nested one.
@@ -655,7 +658,12 @@ func (analysis *concurrencyNoLostUpdateRoot) storeKeyOf(argument *ast.Node) (str
 		if symbol == nil || !analysis.bindingHoldsStill(symbol) {
 			return "", false
 		}
-		return fmt.Sprintf("binding\x00%p", symbol), true
+		number, isNumbered := analysis.bindingNumbers[symbol]
+		if !isNumbered {
+			number = len(analysis.bindingNumbers)
+			analysis.bindingNumbers[symbol] = number
+		}
+		return "binding\x00" + strconv.Itoa(number), true
 	}
 	return "", false
 }
