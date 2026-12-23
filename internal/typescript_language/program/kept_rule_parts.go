@@ -88,7 +88,7 @@ func (parts *keptRuleParts) partOf(name string) ([]byte, bool) {
 	}
 	key, hasKey := parts.walk.keys[name]
 	if kept, isKept := parts.previous().Files[name]; hasKey && isKept && kept.Key == key {
-		return kept.Part, true
+		return kept.bytes, true
 	}
 	return nil, false
 }
@@ -121,7 +121,7 @@ func (parts *keptRuleParts) Outside() ([]byte, bool) {
 		return part, true
 	}
 	if kept := parts.previous().Outside; kept.Key == parts.walk.outside {
-		return kept.Part, true
+		return kept.bytes, true
 	}
 	return nil, false
 }
@@ -288,13 +288,13 @@ func (parts *keptRuleParts) record() keptRecord {
 		name := sourceFile.FileName().AsString()
 		part, isKept := parts.partOf(name)
 		if key, hasKey := parts.walk.keys[name]; isKept && hasKey && !parts.unkeepable[name] {
-			section.Files[name] = KeptPart{Key: key, Part: part}
+			section.Files[name] = previous.Files[name].under(key, part)
 		} else {
 			isWhole = false
 		}
 	}
 	if part, isKept := parts.Outside(); isKept && !parts.isOutsideUnkeepable {
-		section.Outside = KeptPart{Key: parts.walk.outside, Part: part}
+		section.Outside = previous.Outside.under(parts.walk.outside, part)
 	} else {
 		isWhole = false
 	}

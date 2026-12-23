@@ -52,6 +52,16 @@ func (project *keptProject) read(sections program.CacheTableSections, anchor pro
 	return table
 }
 
+// packs is each file of parts the walks left, in name order.
+func (project *keptProject) packs() []string {
+	project.test.Helper()
+	names, globError := filepath.Glob(filepath.Join(project.table, "parts-*.pack"))
+	if globError != nil {
+		project.test.Fatal(globError)
+	}
+	return names
+}
+
 // readParts is the parts the last walk kept, for a walk to read.
 func (project *keptProject) readParts(anchor program.PathAnchor) *program.KeptPartsSection {
 	project.loads++
