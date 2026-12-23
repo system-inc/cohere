@@ -203,6 +203,48 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	}
 }
 
+// motionDeclarations stand in for Motion's packages: `motion/react` hands on framer-motion's `motion`, whose `create`
+// is typed as a function declared under another name, beside one that is no wrapper.
+var motionDeclarations = map[string]string{
+	"node_modules/motion/package.json": `{ "name": "motion", "type": "module", "exports": ` +
+		`{ "./react": "./react.d.ts" } }`,
+	"node_modules/motion/react.d.ts":          "export { motion } from 'framer-motion';\n",
+	"node_modules/framer-motion/package.json": `{ "name": "framer-motion", "type": "module", "types": "index.d.ts" }`,
+	"node_modules/framer-motion/index.d.ts": "declare function createMotionComponent<Properties>(component: " +
+		"(properties: Properties) => JSX.Element): (properties: Properties) => JSX.Element;\n" +
+		"declare function callComponent<Properties>(component: (properties: Properties) => JSX.Element): " +
+		"(properties: Properties) => JSX.Element;\n" +
+		"declare const motion: typeof createMotionComponent & {\n\tcreate: typeof createMotionComponent;\n" +
+		"\tcall: typeof callComponent;\n};\nexport { motion };\n",
+}
+
+// TestMotionCreateIsAReactWrapper: a component handed to `motion.create` is rendered by what it gives back, and one
+// handed to another function of the package is passed as a value.
+func TestMotionCreateIsAReactWrapper(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		called   string
+		reported bool
+	}{
+		"motion.create":                        {called: "create"},
+		"another function of Motion's package": {called: "call", reported: true},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runUses(test, cardCase, withFiles(motionDeclarations, map[string]string{
+				"Moving.ts": "import { motion } from 'motion/react';\nimport { Card } from './Case.tsx';\n" +
+					"export const Moving = motion." + fixture.called + "(Card);\n",
+				"Page.tsx": "import { Moving } from './Moving.ts';\nexport const page = <Moving title=\"t\" />;\n",
+			}))
+			if !fixture.reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "prototypeMethod")
+		})
+	}
+}
+
 // TestAGlobalScriptsNameIsReadInEveryFile: a function and a const of a file with no import or export are any file's to
 // use, so another script's call with an unproven value, or its write to the record, is counted, as is one of a module.
 func TestAGlobalScriptsNameIsReadInEveryFile(test *testing.T) {
