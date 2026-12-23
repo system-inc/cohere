@@ -26,14 +26,8 @@ import (
 // shard the account's own go keeps, and the account of the logs the verb keeps none of.
 
 // verbGate is the gate's script with the shard table table in place of its own and its recorded runs through the
-// verbRunner stand-in, written for the test, its account's lane on the threads of a run that is no Preview.
+// verbRunner stand-in, written for the test.
 func verbGate(test *testing.T, table string) string {
-	test.Helper()
-	return verbGateOn(test, table, ownGoLaneThreadsFor(report.RunReasonIntegrate, 0))
-}
-
-// verbGateOn is verbGate with the account's lane on lane's threads.
-func verbGateOn(test *testing.T, table string, lane ownGoLaneThreads) string {
 	test.Helper()
 	runner := filepath.Join(test.TempDir(), "loom-job-runner")
 	if writeError := executable_testing.WriteFile(runner, []byte(verbRunner), 0o755); writeError != nil {
@@ -43,7 +37,7 @@ func verbGateOn(test *testing.T, table string, lane ownGoLaneThreads) string {
 	if replaceError != nil {
 		test.Fatal(replaceError)
 	}
-	throughVerb, verbError := throughGoTestVerb(gate, runner, lane)
+	throughVerb, verbError := throughGoTestVerb(gate, runner)
 	if verbError != nil {
 		test.Fatal(verbError)
 	}
@@ -221,7 +215,7 @@ func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
 	}), "PATH="+stand+":/usr/bin:/bin")
 	handedEnvironment, handed := (&integrateJobRun{goTestEnd: writer}).goTestHanded(environment)
 	script := "set -euo pipefail\ngoroot=" + shellQuoted(filepath.Dir(stand)) + "\n" +
-		goTestVerbBlock(runner, "", "", nil, ownGoLaneThreadsFor("", 0)) + sharedBoxRunnerVariablesBlock +
+		goTestVerbBlock(runner, "", "", nil) + sharedBoxRunnerVariablesBlock +
 		"go probe\ngoTestVerb probe\n"
 	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, withTestsKept(handedEnvironment),
 		handed,
@@ -495,11 +489,10 @@ func TestTheVerbsUncarriedPackagesAreTheOnesTheCensusNamed(test *testing.T) {
 }
 
 // verbLaneRun runs the gate through the verb with internal/driver's row alone as its shard table, its listing two
-// tests and the Swift pin's, its account's lane on lane's threads, handed packages and races, its account's own go
-// keeping the pin, its stand-ins meeting as meets pairs them (verbMeet) and environment beside. It returns the pin's
-// run, what the stand-ins said, the tree's commit, the output and how the gate ended.
-func verbLaneRun(test *testing.T, lane ownGoLaneThreads, races string, packages []string, meets string,
-	environment ...string,
+// tests and the Swift pin's, handed packages and races, its account's own go keeping the pin, its stand-ins meeting as
+// meets pairs them (verbMeet) and environment beside. It returns the pin's run, what the stand-ins said, the tree's
+// commit, the output and how the gate ended.
+func verbLaneRun(test *testing.T, races string, packages []string, meets string, environment ...string,
 ) (string, string, string, []byte, error) {
 	test.Helper()
 	row, pin, rowError := goTestVerbSwiftShard()
@@ -510,7 +503,7 @@ func verbLaneRun(test *testing.T, lane ownGoLaneThreads, races string, packages 
 	module, _ := strings.CutSuffix(goTestVerbSwiftPackage, "/internal/driver")
 	calls, head, output, gateError := verbGateRun(
 		test,
-		verbGateOn(test, "shardTable='"+row+"'", lane),
+		verbGate(test, "shardTable='"+row+"'"),
 		races,
 		packages,
 		append([]string{"VERB_LISTED=" + strings.Join(slices.Concat([]string{"TestDriverOne", "TestDriverTwo"},
@@ -523,15 +516,14 @@ func verbLaneRun(test *testing.T, lane ownGoLaneThreads, races string, packages 
 // Under the verb the account's own lane, the Swift pin's plain and -race runs, starts beside the verb's lane rather
 // than inside its package's job (#m69cgj3): the verb's first call, the module's run, and the pin's plain run meet. Each
 // lane keeps its own order, the verb's calls one after another as before and never two at once, the pin's plain run
-// before its -race run, both on ownGoLaneLeast, and the shards read as they always have. The lane's CPU is
+// before its -race run, both on ownGoLaneThreads, and the shards read as they always have. The lane's CPU is
 // said as a part's, so the parts' CPU summed holds it.
 func TestUnderTheVerbTheAccountsLaneStartsBesideTheVerbsLane(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
 	races := "./internal/driver"
-	lane := ownGoLaneThreadsFor(report.RunReasonIntegrate, 0)
-	pin, calls, head, output, gateError := verbLaneRun(test, lane, races,
+	pin, calls, head, output, gateError := verbLaneRun(test, races,
 		[]string{"example.com/module/plain", goTestVerbSwiftPackage}, "verb:plain plain:verb")
 	if gateError != nil {
 		test.Fatalf("the lanes failed (%v), calling\n%s\n%s", gateError, calls, output)
@@ -552,8 +544,8 @@ func TestUnderTheVerbTheAccountsLaneStartsBesideTheVerbsLane(test *testing.T) {
 			test.Errorf("the stand-ins never said %q, so the lanes didn't start together:\n%s", want, calls)
 		}
 	}
-	for _, want := range []string{"plain on " + strconv.Itoa(lane.threads) + " threads",
-		"race on " + strconv.Itoa(lane.threads) + " threads"} {
+	for _, want := range []string{"plain on " + strconv.Itoa(ownGoLaneThreads) + " threads",
+		"race on " + strconv.Itoa(ownGoLaneThreads) + " threads"} {
 		if !slices.Contains(other, want) {
 			test.Errorf("the pin's runs never said %q:\n%s", want, calls)
 		}
@@ -562,8 +554,8 @@ func TestUnderTheVerbTheAccountsLaneStartsBesideTheVerbsLane(test *testing.T) {
 		test.Errorf("two of the verb's calls ran at once:\n%s", calls)
 	}
 	if !strings.Contains(string(output), boxShardThreadsMarker+driver+"'s 3 shards run on root's threads through "+
-		"the runner's go-test verb, and only the Swift pin on the account's lane, on "+strconv.Itoa(lane.threads)+
-		" threads, "+lane.why) {
+		"the runner's go-test verb, and only the Swift pin on the account's lane, on "+strconv.Itoa(ownGoLaneThreads)+
+		" threads, "+ownGoLaneWhy) {
 		test.Errorf("the threads marker didn't say the verb's threads:\n%s", output)
 	}
 	verdict, unavailable := readBoxRun(output, gateError, "the box", head, strings.Split(races, ","))
@@ -579,7 +571,8 @@ func TestUnderTheVerbTheAccountsLaneStartsBesideTheVerbsLane(test *testing.T) {
 
 // Within the account's lane its two runs keep the forecast's choice, as the verb's lane keeps its own one after
 // another: asked beside each other, the pin's plain and -race runs meet, and asked one after another, the plain run
-// meets nothing and the -race run, after it, finds it already run.
+// meets nothing and the -race run, after it, finds it already run. Either way each run takes ownGoLaneThreads, and the
+// threads marker of each says that number and why, and nothing more.
 func TestTheAccountsLaneKeepsTheForecastsWay(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
@@ -593,7 +586,7 @@ func TestTheAccountsLaneKeepsTheForecastsWay(test *testing.T) {
 	} {
 		test.Run(row.asked, func(test *testing.T) {
 			test.Parallel()
-			_, calls, _, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "./internal/driver",
+			_, calls, _, output, gateError := verbLaneRun(test, "./internal/driver",
 				[]string{goTestVerbSwiftPackage}, "plain:race race:plain", "besideAsked="+row.asked,
 				"VERB_MEET_SECONDS=2")
 			if gateError != nil {
@@ -603,6 +596,18 @@ func TestTheAccountsLaneKeepsTheForecastsWay(test *testing.T) {
 			for _, want := range row.want {
 				if !slices.Contains(other, want) {
 					test.Errorf("asked %s, the pin's runs never said %q:\n%s", row.asked, want, calls)
+				}
+			}
+			threads := strconv.Itoa(ownGoLaneThreads) + " threads"
+			for run, flag := range map[string]string{"plain": "", "race": " -race"} {
+				if !slices.Contains(other, run+" on "+threads) {
+					test.Errorf("asked %s, the pin's %s run never said it ran on %s:\n%s", row.asked, run, threads,
+						calls)
+				}
+				if marker := boxShardThreadsMarker + goTestVerbSwiftPackage + "'s 3" + flag + " shards run on root's " +
+					"threads through the runner's go-test verb, and only the Swift pin on the account's lane, on " +
+					threads + ", " + ownGoLaneWhy + "\n"; !strings.Contains(string(output), marker) {
+					test.Errorf("asked %s, the run doesn't say %q:\n%s", row.asked, marker, output)
 				}
 			}
 		})
@@ -615,7 +620,7 @@ func TestOffDarwinTheAccountsLaneRunsNothing(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, head, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "./internal/driver",
+	_, calls, head, output, gateError := verbLaneRun(test, "./internal/driver",
 		[]string{goTestVerbSwiftPackage}, "", "VERB_GOOS=linux")
 	if gateError != nil {
 		test.Fatalf("the shards failed off darwin (%v), calling\n%s\n%s", gateError, calls, output)
@@ -630,96 +635,29 @@ func TestOffDarwinTheAccountsLaneRunsNothing(test *testing.T) {
 	}
 }
 
-// The account's lane leaves the verb its own threads (Loom's answer on #m69cgj3): on a Preview Loom's body runs the
-// verb on goTestVerbPreviewThreads, so the lane takes the box's cores less those, never fewer than ownGoLaneLeast, and
-// on any other run the verb runs on every core, so the lane keeps ownGoLaneLeast. The pin's plain and -race runs
-// beside each other share the lane's threads, half each and never fewer than ownGoLaneLeast. The job hands its own run
-// reason and its box's cores to the script, and the lane's go and the threads marker both say the lane's number.
-func TestTheAccountsLaneLeavesTheVerbItsOwnThreads(test *testing.T) {
+// The verb's go runs on every core on every run, so the tests' script is one, byte for byte, whatever the run's reason:
+// a Preview's account's lane runs the Swift pin on the 2 threads an integration's does (#f1fvks5).
+func TestThroughTheVerbEveryRunsTestsScriptIsTheSame(test *testing.T) {
 	test.Parallel()
-	for _, row := range []struct {
-		runReason report.RunReason
-		cores     int
-		threads   int
-		together  int
-	}{
-		{report.RunReasonPreview, 16, 14, 7},
-		{report.RunReasonPreview, 8, 6, 3},
-		{report.RunReasonPreview, 4, 2, 2},
-		{report.RunReasonPreview, 3, 2, 2},
-		{report.RunReasonIntegrate, 16, 2, 2},
-		{report.RunReasonWarm, 16, 2, 2},
-	} {
-		lane := ownGoLaneThreadsFor(row.runReason, row.cores)
-		if lane.threads != row.threads || lane.together != row.together {
-			test.Errorf("a %s on %d cores runs the lane on %d threads, %d each beside each other, want %d and %d",
-				row.runReason, row.cores, lane.threads, lane.together, row.threads, row.together)
-		}
-		preview := strconv.Itoa(row.cores) + " cores less the " + strconv.Itoa(goTestVerbPreviewThreads)
-		if (row.runReason == report.RunReasonPreview) != strings.Contains(lane.why, preview) {
-			test.Errorf("a %s on %d cores says why %q", row.runReason, row.cores, lane.why)
-		}
-	}
-	for _, runReason := range []report.RunReason{report.RunReasonPreview, report.RunReasonIntegrate} {
+	script := func(runReason report.RunReason) string {
+		test.Helper()
 		job := &integrateJobRun{tree: "/scratch/tree", scratch: "/scratch", git: "/developer/usr/bin/git",
 			goTestRunner: goTestRunner}
 		job.options.RunReason = runReason
-		script, scriptError := job.gateScript()
+		said, scriptError := job.gateScript()
 		if scriptError != nil {
 			test.Fatal(scriptError)
 		}
-		want := "ownGoThreads=" + strconv.Itoa(ownGoLaneThreadsFor(runReason, macBoxCores()).threads) + ";"
-		if !strings.Contains(script, want) {
-			test.Errorf("a %s's script doesn't hold %q", runReason, want)
+		return said
+	}
+	integration := script(report.RunReasonIntegrate)
+	if !strings.Contains(integration, "\nownGoThreads=2; ") {
+		test.Error("an integration's script doesn't run the account's lane on 2 threads")
+	}
+	for _, runReason := range report.RunReasons {
+		if script(runReason) != integration {
+			test.Errorf("a %s's tests' script isn't an integration's, byte for byte", runReason)
 		}
-	}
-}
-
-// A Preview's lane runs on the cores the verb leaves: its pin's runs on the box's cores less the verb's 2, and the
-// driver's threads marker says that number and why.
-func TestOnAPreviewTheAccountsLaneRunsOnTheCoresTheVerbLeaves(test *testing.T) {
-	test.Parallel()
-	needs.Tool(test, "bash", "the gate is a bash script")
-	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	lane := ownGoLaneThreadsFor(report.RunReasonPreview, 8)
-	_, calls, _, output, gateError := verbLaneRun(test, lane, "./internal/driver", []string{goTestVerbSwiftPackage},
-		"")
-	if gateError != nil {
-		test.Fatalf("the lanes failed (%v), calling\n%s\n%s", gateError, calls, output)
-	}
-	if _, _, other := verbLanes(calls); !slices.Contains(other, "plain on 6 threads") ||
-		!slices.Contains(other, "race on 6 threads") {
-		test.Errorf("on a Preview of 8 cores the pin's runs didn't run on 6 threads:\n%s", calls)
-	}
-	if !strings.Contains(string(output), boxShardThreadsMarker+goTestVerbSwiftPackage+"'s 3 shards run on root's "+
-		"threads through the runner's go-test verb, and only the Swift pin on the account's lane, on 6 threads, the "+
-		"box's 8 cores less the 2 the runner's go-test verb runs on in a Preview") {
-		test.Errorf("the threads marker didn't say a Preview's threads:\n%s", output)
-	}
-}
-
-// On a Preview whose forecast asks the test jobs beside each other, the pin's plain and -race runs meet in the
-// account's lane and share the cores the verb leaves, half each: on 8 cores, 3 apiece rather than 6 each, so the two
-// hold no more than the lane does, and the threads marker says so.
-func TestOnAPreviewThePinsRunsBesideEachOtherShareTheLanesCores(test *testing.T) {
-	test.Parallel()
-	needs.Tool(test, "bash", "the gate is a bash script")
-	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, _, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor(report.RunReasonPreview, 8),
-		"./internal/driver", []string{goTestVerbSwiftPackage}, "plain:race race:plain", "besideAsked=on")
-	if gateError != nil {
-		test.Fatalf("the lanes failed (%v), calling\n%s\n%s", gateError, calls, output)
-	}
-	_, _, other := verbLanes(calls)
-	for _, want := range []string{"plain met race", "race met plain", "plain on 3 threads", "race on 3 threads"} {
-		if !slices.Contains(other, want) {
-			test.Errorf("on a Preview of 8 cores the pin's runs beside each other never said %q:\n%s", want, calls)
-		}
-	}
-	if !strings.Contains(string(output), "the Swift pin on the account's lane, on 3 threads, the box's 8 cores less "+
-		"the 2 the runner's go-test verb runs on in a Preview, halved between its plain and -race runs beside each "+
-		"other") {
-		test.Errorf("the threads marker didn't say the shared threads:\n%s", output)
 	}
 }
 
@@ -729,7 +667,7 @@ func TestTheAccountsLaneOpensTheTestsGatesForThePlainPinAlone(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, _, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "./internal/driver",
+	_, calls, _, output, gateError := verbLaneRun(test, "./internal/driver",
 		[]string{goTestVerbSwiftPackage}, "", "testsGates=VERB_GATE=1")
 	if gateError != nil {
 		test.Fatalf("the lanes failed (%v), calling\n%s\n%s", gateError, calls, output)
@@ -748,7 +686,7 @@ func TestAPinWhoseEndNeverComesFailsItsShardOnceTheLaneEnds(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, head, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "./internal/driver",
+	_, calls, head, output, gateError := verbLaneRun(test, "./internal/driver",
 		[]string{goTestVerbSwiftPackage}, "", "besideAsked=on", "VERB_ACCOUNT_UNENDED=plain", "VERB_MEET_SECONDS=60")
 	if gateError == nil || strings.Contains(calls, "plain ended late") {
 		test.Fatalf("a pin whose end never came ended %v, calling\n%s\n%s", gateError, calls, output)
@@ -771,7 +709,7 @@ func TestALaneThatExitsWithoutItsEndStillEndsTheJoin(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, _, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "./internal/driver",
+	_, calls, _, output, gateError := verbLaneRun(test, "./internal/driver",
 		[]string{goTestVerbSwiftPackage}, "", "besideAsked=on", "VERB_ACCOUNT_UNENDED=plain", "VERB_LANE_UNENDED=1",
 		"VERB_MEET_SECONDS=60")
 	if gateError == nil || strings.Contains(calls, "plain ended late") {
@@ -795,7 +733,7 @@ func TestARedInTheVerbsLaneStopsTheStageWithoutWaitingForTheAccountsLane(test *t
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	_, calls, head, output, gateError := verbLaneRun(test, ownGoLaneThreadsFor("", 0), "",
+	_, calls, head, output, gateError := verbLaneRun(test, "",
 		[]string{"example.com/module/plain", goTestVerbSwiftPackage}, "plain:never", "VERB_MEET_SECONDS=60",
 		"VERB_FAILS=example.com/module/plain TestPlanted", "integrateJob=1")
 	if gateError == nil {

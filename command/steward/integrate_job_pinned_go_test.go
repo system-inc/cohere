@@ -141,7 +141,7 @@ func TestTheIntegrateJobsScriptsRunThePinnedGoBesideAnotherInGitsDirectory(test 
 	git, called := systemGoBesideGit(test, "/the/real/git")
 	goroot := test.TempDir()
 	writeExecutableFixture(test, filepath.Join(goroot, "bin", "go"), "#!/bin/sh\necho \"the pinned go $*\"\n")
-	verb := goTestVerbBlock("/the/runner", "example.com/swift", "^(TestSwift)$", nil, ownGoLaneThreadsFor("", 0))
+	verb := goTestVerbBlock("/the/runner", "example.com/swift", "^(TestSwift)$", nil)
 	for _, row := range []struct{ name, script, line, after string }{
 		{"the tests'", macBoxScript, sharedBoxPathLine, ""},
 		{"the measurement's", performanceScript(measuredReference(test).Tag), performancePathLine, ""},
