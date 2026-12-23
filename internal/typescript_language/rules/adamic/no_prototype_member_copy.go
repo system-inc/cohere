@@ -141,7 +141,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
 			return nil
 		}
-		copies := newPrototypeMemberCopies(ruleContext)
+		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, ruleContext.Program, ruleContext.ReadEachFile)
 		report := func(node *ast.Node, copyKind string, lost prototypeMemberLoss) {
 			text, values := prototypeMethodCopyText, map[string]string{"copy": copyKind, "member": lost.member}
 			if lost.class != "" {

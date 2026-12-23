@@ -26,45 +26,49 @@ type plainFunction struct {
 	clonesPlain bool
 }
 
-// prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its context, checker and program,
-// each accessor class's instance type at its constraints, each class and source type's assignability, each function's
+// prototypeMemberCopies judges one file's copies for adamic/no-prototype-member-copy: its checker and program, each
+// accessor class's instance type at its constraints, each class and source type's assignability, each function's
 // plainness, each declaration's references, each function's rendering, each record's reads and each type's name, all
 // kept for the file, and the declarations and functions plainOrigin is judging further out. A declaration is added
 // while its value is judged and taken back out after, so only a true cycle ends as unproven. clonesPlain is whether
-// that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves.
+// that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves. readEachFile is the
+// file's rule.Context.ReadEachFile, handed on without the context so each read of the program is named in the rule.
 type prototypeMemberCopies struct {
-	ruleContext rule.Context
-	typeChecker *checker.Checker
-	program     rule.Program
-	names       *flowTypeNames
-	instances   map[*ast.Node]*checker.Type
-	assignable  map[[2]any]bool
-	plain       map[plainFunction]bool
-	clonesPlain bool
-	judging     map[*ast.Node]bool
-	references  map[*ast.Node][]*ast.Node
-	rendered    map[*ast.Node]bool
-	recordsRead map[*ast.Node]bool
-	packages    *packageReach
-	byName      map[string][]*ast.Node
-	flow        *flowAdmissions
+	typeChecker  *checker.Checker
+	program      rule.Program
+	readEachFile func(reads *rule.FileReads)
+	names        *flowTypeNames
+	instances    map[*ast.Node]*checker.Type
+	assignable   map[[2]any]bool
+	plain        map[plainFunction]bool
+	clonesPlain  bool
+	judging      map[*ast.Node]bool
+	references   map[*ast.Node][]*ast.Node
+	rendered     map[*ast.Node]bool
+	recordsRead  map[*ast.Node]bool
+	packages     *packageReach
+	byName       map[string][]*ast.Node
+	flow         *flowAdmissions
 }
 
 // newPrototypeMemberCopies is a file's judgment with nothing kept yet.
-func newPrototypeMemberCopies(ruleContext rule.Context) *prototypeMemberCopies {
-	typeChecker, program := ruleContext.TypeChecker, ruleContext.Program
+func newPrototypeMemberCopies(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	readEachFile func(reads *rule.FileReads),
+) *prototypeMemberCopies {
 	copies := &prototypeMemberCopies{
-		ruleContext: ruleContext,
-		typeChecker: typeChecker,
-		program:     program,
-		names:       newFlowTypeNames(typeChecker, program),
-		instances:   map[*ast.Node]*checker.Type{},
-		assignable:  map[[2]any]bool{},
-		plain:       map[plainFunction]bool{},
-		judging:     map[*ast.Node]bool{},
-		references:  map[*ast.Node][]*ast.Node{},
-		rendered:    map[*ast.Node]bool{},
-		recordsRead: map[*ast.Node]bool{},
+		typeChecker:  typeChecker,
+		program:      program,
+		readEachFile: readEachFile,
+		names:        newFlowTypeNames(typeChecker, program),
+		instances:    map[*ast.Node]*checker.Type{},
+		assignable:   map[[2]any]bool{},
+		plain:        map[plainFunction]bool{},
+		judging:      map[*ast.Node]bool{},
+		references:   map[*ast.Node][]*ast.Node{},
+		rendered:     map[*ast.Node]bool{},
+		recordsRead:  map[*ast.Node]bool{},
 	}
 	copies.packages = &packageReach{copies: copies}
 	return copies
@@ -288,7 +292,7 @@ func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, n
 				classes[class] = true
 			}
 		}
-		copies.flow = flowAdmissionsOf(copies.ruleContext, classes)
+		copies.flow = flowAdmissionsOf(copies.program, classes, copies.readEachFile)
 	}
 	keys := copies.names.keysOf(part)
 	for _, class := range copies.byName[name] {
