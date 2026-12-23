@@ -5,7 +5,6 @@
     "phrases": {
         "parseInstead": {
             "members": "Read the text through '{{module}}' instead: `Json.{{readOrThrow}}(text, context, Schema)` with the value's schema when the code reads fields, or `Json.{{read}}(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`.",
-            "functions": "Read the text through '{{module}}' instead: `{{readOrThrow}}(text, context, isValue)` with a guard from '@nexus/source/validation/Guard' when the code reads fields, or `{{read}}(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`.",
             "module": "Read the text through '{{module}}' instead, the one place this program's JSON text is read."
         },
         "stringifyInstead": {

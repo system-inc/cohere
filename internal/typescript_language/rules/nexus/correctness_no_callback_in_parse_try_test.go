@@ -10,9 +10,8 @@ import (
 
 const correctnessNoCallbackInParseTryFile = "/repository/source/CorrectnessNoCallbackInParseTry.ts"
 
-// The rule knows nexus's parser by the module that declares it, where the fixture's `paths` map
-// `@nexus/source/structured-text/json/Json`.
-const correctnessNoCallbackInParseTryJsonFile = "/repository/nexus/source/structured-text/json/Json.ts"
+// The rule knows nexus's decoder by the module that declares it, where the fixture's `paths` map jsonModule.
+const correctnessNoCallbackInParseTryJsonFile = "/repository/nexus/source/serialization/Json.ts"
 
 // correctnessNoCallbackInParseTryTsconfig is a project that reaches our library by its alias, as every project
 // of ours does, so the rule finds the library's module where the program's `paths` map it.
@@ -39,13 +38,13 @@ var correctnessNoCallbackInParseTryModuleJson = strings.Join([]string{
 	"export declare const ModuleJson: JSON;",
 }, "\n")
 
-// correctnessNoCallbackInParseTryJson is a small pair of the two parsers the rule names, written for this
-// test: `parseJson` returns an outcome and never throws, and `parseJsonOrThrow` throws on text that is
+// correctnessNoCallbackInParseTryJson is a small pair of the two decoders the rule names, written for this
+// test: `Json.decode` returns an outcome and never throws, and `Json.decodeOrThrow` throws on text that is
 // not JSON or not the expected shape.
 var correctnessNoCallbackInParseTryJson = strings.Join([]string{
 	"export type GuardType<ValueType> = (value: unknown) => value is ValueType;",
-	"export type JsonParseOutcomeType<ValueType = unknown> = { outcome: 'Parsed'; value: ValueType } | { outcome: 'Invalid'; message: string };",
-	"export function parseJson<ValueType = unknown>(text: string, context: string, isValue?: GuardType<ValueType>): JsonParseOutcomeType<ValueType> {",
+	"export type DecodeOutcomeType<ValueType = unknown> = { outcome: 'Decoded'; value: ValueType } | { outcome: 'Invalid'; message: string };",
+	"function decode<ValueType = unknown>(text: string, context: string, isValue?: GuardType<ValueType>): DecodeOutcomeType<ValueType> {",
 	"    let value: unknown;",
 	"    try {",
 	"        value = JSON.parse(text);",
@@ -56,30 +55,31 @@ var correctnessNoCallbackInParseTryJson = strings.Join([]string{
 	"    if(isValue !== undefined && !isValue(value)) {",
 	"        return { outcome: 'Invalid', message: context + ' is JSON of the wrong shape' };",
 	"    }",
-	"    return { outcome: 'Parsed', value: value as ValueType };",
+	"    return { outcome: 'Decoded', value: value as ValueType };",
 	"}",
-	"export function parseJsonOrThrow<ValueType>(text: string, context: string, isValue: GuardType<ValueType>): ValueType {",
-	"    const outcome = parseJson(text, context, isValue);",
-	"    if(outcome.outcome === 'Parsed') return outcome.value;",
-	"    throw new Error(outcome.message);",
+	"function decodeOrThrow<ValueType>(text: string, context: string, isValue: GuardType<ValueType>): ValueType {",
+	"    const decoded = decode(text, context, isValue);",
+	"    if(decoded.outcome === 'Decoded') return decoded.value;",
+	"    throw new Error(decoded.message);",
 	"}",
+	"export const Json = { decode, decodeOrThrow };",
 }, "\n")
 
-// correctnessNoCallbackInParseTryLookalike is a function of the same name outside nexus, which is
-// not the parser this rule reads.
+// correctnessNoCallbackInParseTryLookalike is an object with a member of the same name outside nexus, which
+// is not the decoder this rule reads.
 var correctnessNoCallbackInParseTryLookalike = strings.Join([]string{
-	"export function parseJsonOrThrow(text: string): unknown {",
+	"function decodeOrThrow(text: string): unknown {",
 	"    return text.length;",
 	"}",
+	"export const LocalJson = { decodeOrThrow };",
 }, "\n")
 
 // correctnessNoCallbackInParseTryPrelude declares every name the cases use, so the checker resolves
 // each one and no verdict rests on an unresolved identifier.
 var correctnessNoCallbackInParseTryPrelude = strings.Join([]string{
-	"import { parseJson, parseJsonOrThrow } from '../nexus/source/structured-text/json/Json';",
-	"import type { GuardType } from '../nexus/source/structured-text/json/Json';",
-	"import { parseJsonOrThrow as parseLocalJson } from './LocalJson';",
-	"import { parseJsonOrThrow as parseCheckedJson } from '../nexus/source/structured-text/json/Json';",
+	"import { Json, type GuardType } from '../nexus/source/serialization/Json';",
+	"import { LocalJson } from './LocalJson';",
+	"import { Json as CheckedJson } from '../nexus/source/serialization/Json';",
 	"import { ModuleJson } from './ModuleJson';",
 	"interface SettingsInterface { theme: string }",
 	"interface MessageInterface { type: string }",
@@ -136,7 +136,7 @@ func correctnessNoCallbackInParseTryExpect(test *testing.T, result rule_testing.
 
 // correctnessNoCallbackInParseTrySensorFeed splits a weather station's sensor feed into lines, the first
 // shape the sweep found (`#wv045mc`). Before the fix one try holds the parse and the caller's handler, and
-// the catch hands the line to the garbled-line fallback; after it, nexus `parseJson` decides and the
+// the catch hands the line to the garbled-line fallback; after it, nexus's `Json.decode` decides and the
 // handler runs outside any try.
 func correctnessNoCallbackInParseTrySensorFeed(fixed bool) string {
 	header := []string{
@@ -165,12 +165,12 @@ func correctnessNoCallbackInParseTrySensorFeed(fixed bool) string {
 	}
 	if fixed {
 		body = []string{
-			"        const lineParse = parseJson(line, 'sensor feed line', isReading);",
-			"        if(lineParse.outcome === 'Invalid') {",
+			"        const decoded = Json.decode(line, 'sensor feed line', isReading);",
+			"        if(decoded.outcome === 'Invalid') {",
 			"            onGarbled?.(line);",
 			"            continue;",
 			"        }",
-			"        onReading(lineParse.value);",
+			"        onReading(decoded.value);",
 		}
 	}
 	footer := []string{
@@ -184,7 +184,7 @@ func correctnessNoCallbackInParseTrySensorFeed(fixed bool) string {
 
 // correctnessNoCallbackInParseTryOrderFeed drains a shop's order feed chunk by chunk, the second shape
 // the sweep found. Before the fix the handler runs inside the parse try under an empty catch; after it, a
-// `'Parsed'` outcome gates the handler.
+// `'Decoded'` outcome gates the handler.
 func correctnessNoCallbackInParseTryOrderFeed(fixed bool) string {
 	body := []string{
 		"            try {",
@@ -198,8 +198,8 @@ func correctnessNoCallbackInParseTryOrderFeed(fixed bool) string {
 	if fixed {
 		body = []string{
 			"            // A keep-alive, a cut-off frame or a frame that is not an order envelope is passed over",
-			"            const lineParse = parseJson(line, 'order feed line', isOrderEnvelope);",
-			"            if(lineParse.outcome === 'Parsed') onOrder(lineParse.value);",
+			"            const decoded = Json.decode(line, 'order feed line', isOrderEnvelope);",
+			"            if(decoded.outcome === 'Decoded') onOrder(decoded.value);",
 		}
 	}
 	lines := []string{
@@ -279,24 +279,24 @@ func TestCorrectnessNoCallbackInParseTryFires(test *testing.T) {
 			"    }",
 			"}",
 		}, []string{"callback(null, JSON.parse(text))"}},
-		{"a callback that supplies the text, through nexus parseJsonOrThrow", []string{
+		{"a callback that supplies the text, through nexus's Json.decodeOrThrow", []string{
 			"export function loadSettings(read: () => string): SettingsInterface | null {",
 			"    try {",
-			"        return parseJsonOrThrow(read(), 'settings', isSettings);",
+			"        return Json.decodeOrThrow(read(), 'settings', isSettings);",
 			"    }",
 			"    catch {",
 			"        return null;",
 			"    }",
 			"}",
 		}, []string{"read()"}},
-		{"nexus parseJsonOrThrow imported under another name", []string{
+		{"nexus's Json imported under another name", []string{
 			"export function emit(line: string, onMessage: (message: MessageInterface) => void): void {",
 			"    try {",
-			"        onMessage(parseCheckedJson(line, 'line', isMessage));",
+			"        onMessage(CheckedJson.decodeOrThrow(line, 'line', isMessage));",
 			"    }",
 			"    catch {}",
 			"}",
-		}, []string{"onMessage(parseCheckedJson(line, 'line', isMessage))"}},
+		}, []string{"onMessage(CheckedJson.decodeOrThrow(line, 'line', isMessage))"}},
 		{"a callback run before the parse", []string{
 			"export function start(text: string, onStart: () => void): unknown {",
 			"    try {",
@@ -578,19 +578,19 @@ func TestCorrectnessNoCallbackInParseTryStaysSilent(test *testing.T) {
 			"    catch {}",
 			"}",
 		}},
-		{"a parseJsonOrThrow that is not nexus's", []string{
+		{"a decodeOrThrow that is not nexus's", []string{
 			"export function emit(line: string, onMessage: (message: unknown) => void): void {",
 			"    try {",
-			"        onMessage(parseLocalJson(line));",
+			"        onMessage(LocalJson.decodeOrThrow(line));",
 			"    }",
 			"    catch {}",
 			"}",
 		}},
-		{"nexus parseJson, which never throws", []string{
+		{"nexus's Json.decode, which never throws", []string{
 			"export function emit(line: string, onMessage: (message: unknown) => void): void {",
 			"    try {",
-			"        const lineParse = parseJson(line, 'line');",
-			"        if(lineParse.outcome === 'Parsed') onMessage(lineParse.value);",
+			"        const decoded = Json.decode(line, 'line');",
+			"        if(decoded.outcome === 'Decoded') onMessage(decoded.value);",
 			"    }",
 			"    catch {}",
 			"}",
@@ -639,8 +639,8 @@ func TestCorrectnessNoCallbackInParseTryStaysSilent(test *testing.T) {
 	}
 }
 
-// nexus's parser is the one the program's `paths` map `@nexus/source/structured-text/json/Json` to, never a file merely
-// ending in its path (#cqzwpnc): with the alias mapping another folder, the same file is a look-alike, and a callback
+// nexus's decoder is the one the program's `paths` map jsonModule to, never one in a file merely ending in its path
+// (#cqzwpnc): with the alias mapping another folder, the same file is a look-alike, and a callback
 // in its try is not this rule's.
 func TestCorrectnessNoCallbackInParseTryReadsNexusByItsAlias(test *testing.T) {
 	test.Parallel()
@@ -648,7 +648,7 @@ func TestCorrectnessNoCallbackInParseTryReadsNexusByItsAlias(test *testing.T) {
 	subject := correctnessNoCallbackInParseTrySource(
 		"export function emit(line: string, onMessage: (message: MessageInterface) => void): void {",
 		"    try {",
-		"        onMessage(parseJsonOrThrow(line, 'line', isMessage));",
+		"        onMessage(Json.decodeOrThrow(line, 'line', isMessage));",
 		"    }",
 		"    catch {}",
 		"}",
