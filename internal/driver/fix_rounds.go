@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -49,7 +50,7 @@ func settleFixes(
 		}
 		joined = joined.then(done, over.justFixed)
 		landed := slices.ContainsFunc(done.results, landedAFix)
-		if !write || !landed && over.justFixed == nil {
+		if !write || !landed && over.justFixed == nil || os.Getenv("SCRATCH_ONE_ROUND") != "" {
 			return joined, over, nil
 		}
 		if landed {
