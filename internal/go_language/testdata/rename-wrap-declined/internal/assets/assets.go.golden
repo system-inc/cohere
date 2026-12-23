@@ -12,10 +12,10 @@ import (
 //go:embed cfg/*
 var configuration embed.FS
 
-// modeID is a mode, whose generator directive names the type as it is written.
+// modeId is a mode, whose generator directive names the type as it is written.
 //
 //go:generate stringer -type=modeID
-type modeID int
+type modeId int
 
 // clockID is the runtime's clock, which its linkname names, so it keeps its name.
 //
@@ -25,7 +25,7 @@ type modeID int
 func clockID() int64
 
 // Settings reads the settings file, with the mode and the clock.
-func Settings() ([]byte, modeID, int64, error) {
+func Settings() ([]byte, modeId, int64, error) {
 	contents, readError := configuration.ReadFile("cfg/settings.txt")
-	return contents, modeID(0), clockID(), readError
+	return contents, modeId(0), clockID(), readError
 }

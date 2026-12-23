@@ -7,16 +7,22 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_abbreviated_identifier"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
 )
 
-// unprovenProgram is a one-file command importing imports, with a record whose field the naming rule would rename and
-// body, which writes the record out by one way a value reaches an encoder.
-func unprovenProgram(imports string, body string) string {
+// commandImporting is the head of a one-file command that imports imports.
+func commandImporting(imports string) string {
 	text := "// Command p writes a record.\npackage main\n\nimport (\n"
 	for _, imported := range strings.Fields(imports) {
 		text += "\t\"" + imported + "\"\n"
 	}
-	return text + ")\n\n// Record is kept.\ntype Record struct {\n\tSrcName string\n}\n\n" + body
+	return text + ")\n\n"
+}
+
+// unprovenProgram is a one-file command importing imports, with a record whose field the naming rule would rename and
+// body, which writes the record out by one way a value reaches an encoder.
+func unprovenProgram(imports string, body string) string {
+	return commandImporting(imports) + "// Record is kept.\ntype Record struct {\n\tSrcName string\n}\n\n" + body
 }
 
 // A fixing run never renames an exported field, however its value reaches what reads its name: five of these programs
@@ -63,30 +69,105 @@ func TestAFixingRunNeverChangesWhatAProgramWrites(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			root, main := layProgram(test, program)
-			fixed := runLinked(test, root)
-			after, readError := os.ReadFile(main)
-			if readError != nil || string(after) != program {
-				test.Fatalf("the run changed the program (%v):\n%s", readError, after)
-			}
-			line := strings.Count(program[:strings.Index(program, "\tSrcName string")], "\n") + 1
-			if !hasFinding(fixed.findings, consistency_no_abbreviated_identifier.Name, main, line) {
-				test.Errorf("SrcName's finding does not stand: %+v", fixed.findings)
-			}
+			requireUntouched(test, program, "\tSrcName string", consistency_no_abbreviated_identifier.Name)
 		})
 	}
 }
 
-// What no encoder reads is still renamed: a function, an unexported field, and, where nothing in the workspace reads a
-// type's or a method's name, a type, under a directive that names it and comes out as written, and an interface's
+// A fixing run never renames an unexported field or a type whose name something reads as the program runs, however the
+// value reaches it. Each of these reads it by a road the guard that looks for a reader doesn't follow, and writes
+// another word when the name changes. The two that embed UserID hold a type by the exported field it names.
+func TestAFixingRunNeverChangesWhatReadsATypeOrAnUnexportedField(test *testing.T) {
+	test.Parallel()
+	abbreviated := consistency_no_abbreviated_identifier.Name
+	heldType := "type srcRecord struct{}"
+	heldField := "type record struct {\n\tsrcName string\n}"
+	const field = "\tsrcName string"
+	for name, row := range map[string]struct {
+		imports string
+		body    string
+		// declaration is the text the finding stands on the line of, and rule whose finding it is.
+		declaration string
+		rule        string
+	}{
+		"a type %T prints": {imports: "fmt", declaration: heldType, rule: abbreviated, body: heldType +
+			"\n\nvar show = fmt.Sprintf\n\nfunc main() { fmt.Println(show(\"%T\", srcRecord{})) }\n"},
+		"a type %T prints of a function": {imports: "fmt", declaration: heldType, rule: abbreviated, body: heldType +
+			"\n\nfunc find() srcRecord { return srcRecord{} }\n\nvar show = fmt.Sprintf\n\n" +
+			"func main() { fmt.Println(show(\"%T\", find)) }\n"},
+		"a type %#v prints": {imports: "fmt", declaration: heldType, rule: abbreviated, body: heldType +
+			"\n\nvar show = fmt.Sprintf\n\nfunc main() { fmt.Println(show(\"%#v\", srcRecord{})) }\n"},
+		"a field %#v prints": {imports: "fmt", declaration: field, rule: abbreviated, body: heldField +
+			"\n\nfunc main() { fmt.Printf(\"%#v\\n\", record{srcName: \"x\"}) }\n"},
+		"a field %+v prints": {imports: "fmt", declaration: field, rule: abbreviated, body: heldField +
+			"\n\nfunc main() { fmt.Printf(\"%+v\\n\", record{srcName: \"x\"}) }\n"},
+		"a field reflect reads": {imports: "fmt reflect", declaration: field, rule: abbreviated, body: heldField +
+			"\n\nvar typeOf = reflect.TypeOf\n\n" +
+			"func main() { fmt.Println(typeOf(record{srcName: \"x\"}).Field(0).Name) }\n"},
+		"a type a template reads through a method": {
+			imports: "os text/template", declaration: heldType, rule: abbreviated, body: heldType +
+				"\n\ntype page struct{}\n\n// Owner is whose page it is.\n" +
+				"func (page) Owner() srcRecord { return srcRecord{} }\n\nfunc main() {\n" +
+				"\tshow := template.Must(template.New(\"\").Parse(`{{printf \"%T\" .Owner}}`)).Execute\n" +
+				"\t_ = show(os.Stdout, page{})\n}\n",
+		},
+		"a type a template's function returns": {
+			imports: "os text/template", declaration: heldType, rule: abbreviated, body: heldType +
+				"\n\nfunc findOwner() srcRecord { return srcRecord{} }\n\nfunc main() {\n" +
+				"\tnames := template.FuncMap{\"owner\": findOwner}\n" +
+				"\tparsed := template.Must(template.New(\"\").Funcs(names).Parse(`{{printf \"%T\" owner}}`))\n" +
+				"\t_ = parsed.Execute(os.Stdout, nil)\n}\n",
+		},
+		"an embedded alias json keys by its name": {
+			imports: "encoding/json fmt", declaration: "type UserID = string",
+			rule: consistency_no_uppercase_initialism.Name,
+			body: "// UserID names a user.\ntype UserID = string\n\ntype record struct{ UserID }\n\n" +
+				"var encode = json.Marshal\n\nfunc main() {\n\tencoded, _ := encode(record{UserID: \"x\"})\n" +
+				"\tfmt.Println(string(encoded))\n}\n",
+		},
+		"an embedded type json keys by its name": {
+			imports: "encoding/json fmt", declaration: "type UserID string",
+			rule: consistency_no_uppercase_initialism.Name,
+			body: "// UserID names a user.\ntype UserID string\n\ntype record struct{ UserID }\n\n" +
+				"var encode = json.Marshal\n\nfunc main() {\n\tencoded, _ := encode(record{UserID: \"x\"})\n" +
+				"\tfmt.Println(string(encoded))\n}\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			requireUntouched(test, commandImporting(row.imports)+row.body, row.declaration, row.rule)
+		})
+	}
+}
+
+// requireUntouched runs with fixes over program and requires it byte for byte as it was, so it writes what it wrote,
+// with rule's finding still standing on the line that holds declaration.
+func requireUntouched(test *testing.T, program string, declaration string, rule string) {
+	test.Helper()
+	root, main := layProgram(test, program)
+	fixed := runLinked(test, root)
+	after, readError := os.ReadFile(main)
+	if readError != nil || string(after) != program {
+		test.Fatalf("the run changed the program (%v):\n%s", readError, after)
+	}
+	line := strings.Count(program[:strings.Index(program, declaration)], "\n") + 1
+	if !hasFinding(fixed.findings, rule, main, line) {
+		test.Errorf("no finding of %s stands at line %d: %+v", rule, line, fixed.findings)
+	}
+}
+
+// What no encoder reads is still renamed: a function, a type no value of which becomes an interface, under a directive
+// that names it and comes out as written, with its field, and, where the workspace uses no template, an interface's
 // method with its implementation.
 func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	test.Parallel()
 	root, main := layProgram(test, "// Command p prints a name.\npackage main\n\nimport \"fmt\"\n\n"+
 		"//go:generate stringer -type=srcRecord\ntype srcRecord struct {\n\tsrcName string\n}\n\n"+
-		"// FetchURL is what a fetcher does.\nfunc (record srcRecord) FetchURL() string { return record.srcName }\n\n"+
-		"type fetcher interface{ FetchURL() string }\n\nfunc srcCount() int { return 1 }\n\n"+
-		"func main() { fmt.Println(fetcher(srcRecord{srcName: \"x\"}).FetchURL(), srcCount()) }\n")
+		"type held struct{ record srcRecord }\n\n"+
+		"// FetchURL is what a fetcher does.\nfunc (held) FetchURL() string { return \"x\" }\n\n"+
+		"type fetcher interface{ FetchURL() string }\n\nfunc fetch(from fetcher) string { return from.FetchURL() }\n\n"+
+		"func srcCount() int { return 1 }\n\n"+
+		"func main() { fmt.Println(srcRecord{srcName: \"x\"}.srcName, srcCount()) }\n")
 	runLinked(test, root)
 	after, readError := os.ReadFile(main)
 	if readError != nil {
@@ -94,8 +175,8 @@ func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	}
 	for _, want := range []string{
 		"//go:generate stringer -type=srcRecord\ntype sourceRecord struct", "sourceName string", "func sourceCount()",
-		"interface{ FetchUrl() string }", "(record sourceRecord) FetchUrl() string",
-		"fetcher(sourceRecord{sourceName: \"x\"}).FetchUrl()",
+		"interface{ FetchUrl() string }", "func (held) FetchUrl() string", "from.FetchUrl()",
+		"sourceRecord{sourceName: \"x\"}.sourceName",
 	} {
 		if !strings.Contains(string(after), want) {
 			test.Errorf("want %q after the run:\n%s", want, after)

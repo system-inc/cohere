@@ -6,9 +6,9 @@ import (
 )
 
 // refuseUnproven refuses a rename whose name something may read as the program runs, where the encoding guard found no
-// reader and so could not say there is none: it follows a value back from each encoder along the ways it knows, and says
-// nothing of one that arrives by another. A changed name there changes what a program writes, and nothing fails. So
-// these are reported and a person renames them:
+// reader and so could not say there is none: it follows a value back from each encoder along the ways it knows, and
+// says nothing of one that arrives by another. A changed name there changes what a program writes, and nothing fails.
+// So these are reported and a person renames them:
 //   - an exported field's, which every encoder reads. Four in five hold a value some door takes, so all are refused;
 //   - an unexported field's and a type's, where a value that holds it goes through a door (interfaceDoors);
 //   - an exported method's, in a workspace that uses a template, which calls it by name.
@@ -21,7 +21,7 @@ func (renaming *renaming) refuseUnproven() {
 	var doors *interfaceDoors
 	behindADoor := func(candidate *candidate) string {
 		if doors == nil {
-			doors = renaming.readInterfaceDoors()
+			doors = readInterfaceDoors(renaming)
 		}
 		return doors.refusal(candidate)
 	}

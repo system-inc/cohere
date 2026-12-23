@@ -37,7 +37,7 @@ type interfaceDoors struct {
 }
 
 // readInterfaceDoors reads every door of the workspace and what is behind it.
-func (renaming *renaming) readInterfaceDoors() *interfaceDoors {
+func readInterfaceDoors(renaming *renaming) *interfaceDoors {
 	doors := &interfaceDoors{renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}}
 	var group sync.WaitGroup
 	running := make(chan struct{}, runtime.GOMAXPROCS(0))
@@ -121,25 +121,30 @@ func (doors *interfaceDoors) readInstruction(
 ) {
 	position := instruction.Pos()
 	if made, isMade := instruction.(*intermediate_representation.MakeInterface); isMade && !position.IsValid() {
-		// The initializer of a package-level variable has no position of its own.
+		// The initializer of a package-level variable has no position of its own, and where one call initializes
+		// several, neither has the value taken from its results.
 		position = made.X.Pos()
+		if extracted, isExtracted := made.X.(*intermediate_representation.Extract); isExtracted && !position.IsValid() {
+			position = extracted.Tuple.Pos()
+		}
 	}
 	if !position.IsValid() {
 		position = function.Pos()
 	}
-	switch typed := instruction.(type) {
-	case *intermediate_representation.MakeInterface:
-		doors.add(goPackage, typed.X.Type(), position, "becomes an interface")
-	case *intermediate_representation.Convert:
-		basic, isBasic := typed.Type().Underlying().(*types.Basic)
+	if made, isMade := instruction.(*intermediate_representation.MakeInterface); isMade {
+		doors.add(goPackage, made.X.Type(), position, "becomes an interface")
+	}
+	if converted, isConverted := instruction.(*intermediate_representation.Convert); isConverted {
+		basic, isBasic := converted.Type().Underlying().(*types.Basic)
 		if isBasic && basic.Kind() == types.UnsafePointer {
-			doors.add(goPackage, typed.X.Type(), position, "becomes an unsafe.Pointer")
+			doors.add(goPackage, converted.X.Type(), position, "becomes an unsafe.Pointer")
 		}
 	}
 }
 
-// readDeclarations records what a package hands to code no load holds: the signature of a function with no Go body, and,
-// from a library outside internal/, the type of each exported declaration, whose importers may do anything with it.
+// readDeclarations records what a package hands to code no load holds: the signature of a function with no Go body,
+// and, from a library outside internal/, the type of each exported declaration, whose importers may do anything with
+// it.
 func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 	for _, file := range goPackage.Syntax {
 		for _, declaration := range file.Decls {
@@ -153,7 +158,8 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 		}
 	}
 	_, pinned := doors.renaming.options.PinnedLibraries[goPackage.PkgPath]
-	if pinned || isInternal(goPackage.PkgPath) || goPackage.Name == "main" || strings.HasSuffix(goPackage.Name, "_test") {
+	imported := goPackage.Name != "main" && !strings.HasSuffix(goPackage.Name, "_test")
+	if pinned || isInternal(goPackage.PkgPath) || !imported {
 		return
 	}
 	scope := goPackage.Types.Scope()
