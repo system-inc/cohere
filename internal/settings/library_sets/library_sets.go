@@ -461,6 +461,14 @@ var Offs = []Off{
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
 	},
+	{
+		Rule:      "adamic/no-prototype-member-copy",
+		Libraries: librariesWithoutSettingsFile,
+		Reason: "Off in the library sets until each library's copies that can lose a member their type still promises " +
+			"are built from the members by name, or keep the instance (#31q5891). #31q5891 turns it on here once the " +
+			"library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; " +
+			"consumers have it on and say their own debt in their Cohere.ts.",
+	},
 }
 
 // On is a rule some library sets turn on at error over the union, declared here because it holds the library's own
