@@ -1,0 +1,723 @@
+=== 01-retry-options.ts
+interface RetryOptions {
+	readonly attempts: number;
+	readonly delay?: number;
+	readonly onRetry?: (attempt: number, error: unknown) => void;
+}
+
+async function retry<T>(run: () => Promise<T>, options: RetryOptions): Promise<T> {
+	const { attempts, delay = 1, onRetry } = options;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await run();
+		} catch (error) {
+			if (attempt >= attempts) throw error;
+			onRetry?.(attempt, error);
+			await new Promise((resolve) => setTimeout(resolve, delay));
+		}
+	}
+}
+
+const uploadRetry = { attempts: 3, delay: 2 };
+
+let calls = 0;
+async function upload(): Promise<string> {
+	calls += 1;
+	if (calls < 3) throw new Error('busy');
+	return 'uploaded';
+}
+
+async function main() {
+	console.log(await retry(upload, uploadRetry), calls);
+}
+void main();
+=== 04-logger.ts
+type Level = 'debug' | 'info' | 'error';
+
+interface LoggerOptions {
+	readonly level: Level;
+	readonly name?: string;
+	readonly pretty?: boolean;
+}
+
+const order: Level[] = ['debug', 'info', 'error'];
+
+class Logger {
+	private readonly options: LoggerOptions;
+	readonly lines: string[] = [];
+
+	constructor(options: LoggerOptions) {
+		this.options = options;
+	}
+
+	log(level: Level, message: string, fields?: Record<string, unknown>) {
+		if (order.indexOf(level) < order.indexOf(this.options.level)) return;
+		const entry = { level, message, name: this.options.name, ...fields };
+		this.lines.push(this.options.pretty ? `${level}: ${message}` : JSON.stringify(entry));
+	}
+
+	child(name: string) {
+		return new Logger({ ...this.options, name });
+	}
+}
+
+function loggerOptions(environment: Record<string, string | undefined>) {
+	const level: Level = environment['DEBUG'] ? 'debug' : 'info';
+	return { level, pretty: environment['NODE_ENV'] !== 'production' };
+}
+
+const logger = new Logger(loggerOptions({ NODE_ENV: 'production' }));
+const orders = logger.child('orders');
+orders.log('debug', 'hidden');
+orders.log('info', 'created', { id: 7 });
+console.log(logger.lines.length, orders.lines.join());
+=== 05-date-format.ts
+const short = { day: '2-digit', month: 'short', year: 'numeric' } as const;
+const long: Intl.DateTimeFormatOptions = { ...short, weekday: 'long' };
+
+function formatDate(date: Date, style: 'short' | 'long' = 'short', locale = 'en-GB') {
+	const options = style === 'short' ? short : long;
+	return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date);
+}
+
+function formatShort(date: Date) {
+	return date.toLocaleDateString('en-GB', { ...short });
+}
+
+const day = new Date(Date.UTC(2026, 0, 5, 12));
+console.log(formatDate(day), '|', formatDate(day, 'long'), '|', formatShort(day));
+=== 12-form-data.ts
+interface NewUser {
+	readonly name: string;
+	readonly email: string;
+	readonly phone?: string;
+	readonly newsletter?: boolean;
+}
+
+function readForm(form: FormData) {
+	return {
+		name: String(form.get('name') ?? '').trim(),
+		email: String(form.get('email') ?? '').trim().toLowerCase(),
+		newsletter: form.get('newsletter') === 'on',
+	};
+}
+
+const saved: NewUser[] = [];
+function createUser(user: NewUser) {
+	if (!user.email.includes('@')) throw new Error('email');
+	saved.push(user);
+	return saved.length;
+}
+
+function handleSubmit(form: FormData) {
+	const values = readForm(form);
+	return createUser(values);
+}
+
+const form = new FormData();
+form.set('name', ' Ada ');
+form.set('email', 'ADA@example.com');
+form.set('newsletter', 'on');
+console.log(handleSubmit(form), JSON.stringify(saved));
+=== 17-json-lines.ts
+interface LogEntry {
+	time: string;
+	level: string;
+	message: string;
+}
+
+interface Alert {
+	readonly message: string;
+	readonly level?: string;
+	readonly channel?: string;
+}
+
+const outbox: string[] = [];
+function sendAlert(alert: Alert) {
+	outbox.push(`#${alert.channel ?? 'general'} ${alert.level ?? 'info'} ${alert.message}`);
+}
+
+function readEntries(text: string): LogEntry[] {
+	return text
+		.split('\n')
+		.filter((line) => line !== '')
+		.map((line) => JSON.parse(line) as LogEntry);
+}
+
+const text = '{"time":"10:00","level":"info","message":"started"}\n{"time":"10:01","level":"error","message":"disk full"}\n';
+for (const entry of readEntries(text)) {
+	if (entry.level === 'error') sendAlert(entry);
+}
+console.log(outbox.join());
+=== 18-join-rows.ts
+interface Order {
+	id: string;
+	customerId: string;
+	total: number;
+}
+interface Customer {
+	id: string;
+	name: string;
+}
+interface OrderSummary {
+	readonly id: string;
+	readonly total: number;
+	readonly customerName?: string;
+}
+
+function summarize(orders: Order[], customers: Customer[]): readonly OrderSummary[] {
+	const byId = new Map(customers.map((customer) => [customer.id, customer]));
+	return orders.map((order) => {
+		const customer = byId.get(order.customerId);
+		const summary = { id: order.id, total: order.total };
+		return customer ? { ...summary, customerName: customer.name } : summary;
+	});
+}
+
+const summaries = summarize(
+	[{ id: 'o1', customerId: 'c1', total: 5 }, { id: 'o2', customerId: 'c9', total: 7 }],
+	[{ id: 'c1', name: 'Ada' }],
+);
+console.log(JSON.stringify(summaries));
+=== 19-config-defaults.ts
+interface ServerConfig {
+	readonly host: string;
+	readonly port: number;
+	readonly tls?: { certificate: string; key: string };
+	readonly timeout?: number;
+}
+
+const defaults = { host: '0.0.0.0', port: 3000, timeout: 30_000 };
+
+function defineConfig(config: Partial<ServerConfig>): ServerConfig {
+	return { ...defaults, ...config };
+}
+
+function describe(config: ServerConfig) {
+	return `${config.tls ? 'https' : 'http'}://${config.host}:${config.port} ${config.timeout ?? 'none'}`;
+}
+
+const production = defineConfig({ port: 8080, tls: { certificate: 'a', key: 'b' } });
+console.log(describe(production));
+console.log(describe(defaults));
+=== 21-stages.ts
+interface Stage {
+	readonly apiUrl: string;
+	readonly logLevel: 'debug' | 'error';
+	readonly analyticsId?: string;
+}
+
+const stages = {
+	local: { apiUrl: 'http://localhost:4000', logLevel: 'debug' },
+	staging: { apiUrl: 'https://staging.example.com', logLevel: 'debug' },
+	production: { apiUrl: 'https://api.example.com', logLevel: 'error', analyticsId: 'A-1' },
+} as const;
+
+type StageName = keyof typeof stages;
+
+function isStageName(name: string): name is StageName {
+	return name in stages;
+}
+
+function getStage(name: string | undefined): Stage {
+	return name !== undefined && isStageName(name) ? stages[name] : stages.local;
+}
+
+const stage = getStage('production');
+console.log(stage.apiUrl, stage.logLevel, stage.analyticsId, getStage(undefined).analyticsId);
+=== 23-todo-reducer.tsx
+import { useReducer } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface Todo {
+	id: number;
+	text: string;
+	done: boolean;
+	due?: string;
+}
+interface State {
+	readonly todos: Todo[];
+	readonly filter?: 'open' | 'done';
+}
+type Action =
+	| { readonly type: 'added'; readonly text: string; readonly due?: string }
+	| { readonly type: 'toggled'; readonly id: number }
+	| { readonly type: 'filtered'; readonly filter?: 'open' | 'done' };
+
+const initialState = { todos: [{ id: 1, text: 'Buy tea', done: false }] };
+
+function reducer(state: State, action: Action): State {
+	switch (action.type) {
+		case 'added': {
+			const todo: Todo = { id: state.todos.length + 1, text: action.text, done: false };
+			if (action.due) todo.due = action.due;
+			return { ...state, todos: [...state.todos, todo] };
+		}
+		case 'toggled':
+			return {
+				...state,
+				todos: state.todos.map((todo) => (todo.id === action.id ? { ...todo, done: !todo.done } : todo)),
+			};
+		case 'filtered':
+			return { ...state, filter: action.filter };
+	}
+}
+
+function TodoList() {
+	const [state, dispatch] = useReducer(reducer, initialState);
+	return (
+		<div>
+			{state.todos.map((todo) => (
+				<button key={todo.id} onClick={() => dispatch({ type: 'toggled', id: todo.id })}>
+					{todo.text}
+				</button>
+			))}
+		</div>
+	);
+}
+
+const next = [{ type: 'added', text: 'Drink it' } as const, { type: 'toggled', id: 1 } as const].reduce(reducer, initialState);
+console.log(JSON.stringify(next));
+console.log(renderToString(<TodoList />));
+=== 25-store.ts
+type Listener<State> = (state: State) => void;
+
+class Store<State extends object> {
+	private state: State;
+	private readonly listeners = new Set<Listener<State>>();
+
+	constructor(initial: State) {
+		this.state = initial;
+	}
+	get(): State {
+		return this.state;
+	}
+	set(change: Partial<State>) {
+		this.state = { ...this.state, ...change };
+		for (const listener of this.listeners) listener(this.state);
+	}
+	subscribe(listener: Listener<State>) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+}
+
+interface SessionState {
+	readonly status: 'signedOut' | 'signedIn';
+	readonly userName?: string;
+}
+
+const signedOut = { status: 'signedOut' as const };
+const session = new Store<SessionState>(signedOut);
+const seen: string[] = [];
+const stop = session.subscribe((state) => seen.push(`${state.status}:${state.userName ?? '-'}`));
+session.set({ status: 'signedIn', userName: 'Ada' });
+stop();
+session.set(signedOut);
+console.log(seen.join(), JSON.stringify(session.get()));
+=== 26-pagination.ts
+interface Page {
+	readonly number: number;
+	readonly size: number;
+	readonly sort?: string;
+}
+
+interface PageLinks {
+	previous?: Page;
+	next?: Page;
+}
+
+function pageFrom(query: URLSearchParams): Page {
+	const sort = query.get('sort');
+	const page = { number: Number(query.get('page') ?? 1), size: Number(query.get('size') ?? 20) };
+	return sort === null ? page : { ...page, sort };
+}
+
+function links(page: Page, total: number): PageLinks {
+	const result: PageLinks = {};
+	if (page.number > 1) result.previous = { ...page, number: page.number - 1 };
+	if (page.number * page.size < total) result.next = { ...page, number: page.number + 1 };
+	return result;
+}
+
+console.log(JSON.stringify(links(pageFrom(new URLSearchParams('page=2&size=10&sort=name')), 25)));
+console.log(JSON.stringify(links(pageFrom(new URLSearchParams('')), 5)));
+=== 28-patch-handler.ts
+interface Account {
+	id: string;
+	name: string;
+	locale: string;
+	nickname?: string;
+}
+
+type AccountPatch = Partial<Omit<Account, 'id'>>;
+
+const accounts = new Map<string, Account>([['1', { id: '1', name: 'Ada', locale: 'en' }]]);
+
+function pick(value: Record<string, unknown>): AccountPatch {
+	const patch: AccountPatch = {};
+	if (typeof value['name'] === 'string') patch.name = value['name'];
+	if (typeof value['locale'] === 'string') patch.locale = value['locale'];
+	if (typeof value['nickname'] === 'string') patch.nickname = value['nickname'];
+	return patch;
+}
+
+function updateAccount(id: string, patch: Readonly<AccountPatch>): Account | undefined {
+	const account = accounts.get(id);
+	if (!account) return undefined;
+	const updated = { ...account, ...patch };
+	accounts.set(id, updated);
+	return updated;
+}
+
+function setLocale(id: string, locale: string) {
+	const patch = { locale };
+	return updateAccount(id, patch);
+}
+
+console.log(JSON.stringify(updateAccount('1', pick(JSON.parse('{"nickname":"Countess","admin":true}')))));
+console.log(JSON.stringify(setLocale('1', 'fr')), setLocale('2', 'fr'));
+=== 30-list-query.ts
+interface Filter {
+	readonly status?: string;
+	readonly search?: string;
+	readonly limit?: number;
+}
+
+interface Ticket {
+	id: number;
+	title: string;
+	status: string;
+}
+
+const tickets: Ticket[] = [
+	{ id: 1, title: 'Printer on fire', status: 'open' },
+	{ id: 2, title: 'Printer cold', status: 'closed' },
+	{ id: 3, title: 'Door stuck', status: 'open' },
+];
+
+function listTickets(filter: Filter): Ticket[] {
+	return tickets
+		.filter((ticket) => filter.status === undefined || ticket.status === filter.status)
+		.filter((ticket) => !filter.search || ticket.title.toLowerCase().includes(filter.search))
+		.slice(0, filter.limit);
+}
+
+function openTickets() {
+	const filter = { status: 'open' };
+	return listTickets(filter);
+}
+
+function handleList(url: string) {
+	const { searchParams } = new URL(url);
+	const query = Object.fromEntries(searchParams);
+	return listTickets({ status: query['status'], search: query['q'], limit: Number(query['limit'] ?? 10) });
+}
+
+console.log(openTickets().map((ticket) => ticket.id).join());
+console.log(handleList('https://example.com/tickets?q=printer&limit=1').map((ticket) => ticket.id).join());
+=== 34-table-tests.ts
+interface PriceInput {
+	readonly net: number;
+	readonly country: string;
+	readonly reverseCharge?: boolean;
+}
+
+const rates: Record<string, number> = { DE: 0.19, FR: 0.2 };
+
+function gross({ net, country, reverseCharge = false }: PriceInput) {
+	return reverseCharge ? net : Math.round(net * (1 + (rates[country] ?? 0)) * 100) / 100;
+}
+
+const cases = [
+	{ name: 'Germany', input: { net: 100, country: 'DE' }, expected: 119 },
+	{ name: 'France', input: { net: 10, country: 'FR' }, expected: 12 },
+	{ name: 'reverse charge', input: { net: 10, country: 'FR', reverseCharge: true }, expected: 10 },
+	{ name: 'elsewhere', input: { net: 10, country: 'US' }, expected: 10 },
+];
+
+for (const { name, input, expected } of cases) {
+	const actual = gross(input);
+	console.log(actual === expected ? 'ok' : 'FAILED', name, actual);
+}
+=== 35-tree.ts
+interface Category {
+	id: string;
+	parentId: string | null;
+	name: string;
+}
+
+interface CategoryNode {
+	id: string;
+	name: string;
+	children?: CategoryNode[];
+}
+
+function buildTree(categories: Category[], parentId: string | null = null): CategoryNode[] {
+	return categories
+		.filter((category) => category.parentId === parentId)
+		.map((category) => {
+			const children = buildTree(categories, category.id);
+			const node: CategoryNode = { id: category.id, name: category.name };
+			if (children.length > 0) node.children = children;
+			return node;
+		});
+}
+
+function print(nodes: readonly CategoryNode[], depth = 0): string {
+	return nodes.map((node) => '-'.repeat(depth) + node.name + print(node.children ?? [], depth + 1)).join('');
+}
+
+const categories: Category[] = [
+	{ id: '1', parentId: null, name: 'Drinks' },
+	{ id: '2', parentId: '1', name: 'Tea' },
+	{ id: '3', parentId: '2', name: 'Green' },
+	{ id: '4', parentId: null, name: 'Food' },
+];
+console.log(print(buildTree(categories)));
+console.log(print(categories));
+=== 38-cache.ts
+interface CacheOptions {
+	readonly ttl?: number;
+	readonly maxEntries?: number;
+	readonly now?: () => number;
+}
+
+class Cache<Value> {
+	private readonly entries = new Map<string, { value: Value; expires: number }>();
+	private readonly ttl: number;
+	private readonly maxEntries: number;
+	private readonly now: () => number;
+
+	constructor({ ttl = 1000, maxEntries = 100, now = Date.now }: CacheOptions = {}) {
+		this.ttl = ttl;
+		this.maxEntries = maxEntries;
+		this.now = now;
+	}
+	set(key: string, value: Value) {
+		if (this.entries.size >= this.maxEntries) {
+			const [oldest] = this.entries.keys();
+			if (oldest !== undefined) this.entries.delete(oldest);
+		}
+		this.entries.set(key, { value, expires: this.now() + this.ttl });
+	}
+	get(key: string): Value | undefined {
+		const entry = this.entries.get(key);
+		return entry && entry.expires > this.now() ? entry.value : undefined;
+	}
+}
+
+const settings = { sessions: { ttl: 50 }, pages: { ttl: 10, maxEntries: 1 } };
+let time = 0;
+const pages = new Cache<string>({ ...settings.pages, now: () => time });
+const sessions = new Cache<number>(settings.sessions);
+pages.set('a', 'A');
+pages.set('b', 'B');
+sessions.set('s', 1);
+console.log(pages.get('a'), pages.get('b'), sessions.get('s'));
+time = 20;
+console.log(pages.get('b'));
+=== 41-cart.ts
+interface Priced {
+	price: number;
+}
+
+interface CartLine extends Priced {
+	sku: string;
+	quantity: number;
+	note?: string;
+}
+
+class Cart {
+	readonly lines: CartLine[] = [];
+
+	add(sku: string, price: number, quantity = 1) {
+		const line = this.lines.find((each) => each.sku === sku);
+		if (line) {
+			line.quantity += quantity;
+		} else {
+			this.lines.push({ sku, price, quantity });
+		}
+	}
+	remove(sku: string) {
+		const index = this.lines.findIndex((line) => line.sku === sku);
+		if (index !== -1) this.lines.splice(index, 1);
+	}
+	total() {
+		return this.lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+	}
+}
+
+function applySale(items: readonly Priced[], percent: number) {
+	for (const item of items) item.price = Math.round(item.price * (100 - percent)) / 100;
+}
+
+const cart = new Cart();
+cart.add('tea', 4);
+cart.add('milk', 2, 3);
+cart.add('tea', 4);
+cart.remove('bread');
+applySale(cart.lines, 25);
+console.log(cart.total(), JSON.stringify(cart.lines));
+=== 42-draft-editor.ts
+interface Paragraph {
+	kind: 'paragraph';
+	text: string;
+}
+interface Picture {
+	kind: 'picture';
+	url: string;
+	caption?: string;
+}
+type Block = Paragraph | Picture;
+
+interface Article {
+	title: string;
+	blocks: Block[];
+	updatedAt: number;
+	publishedAt?: number;
+}
+
+class DraftEditor {
+	private draft: Article;
+	private saved: string;
+
+	constructor(article: Article) {
+		this.draft = structuredClone(article);
+		this.saved = JSON.stringify(article);
+	}
+	setTitle(title: string) {
+		this.draft.title = title.trim();
+		this.touch();
+	}
+	insert(index: number, block: Block) {
+		this.draft.blocks.splice(index, 0, block);
+		this.touch();
+	}
+	editText(index: number, text: string) {
+		const block = this.draft.blocks[index];
+		if (block?.kind !== 'paragraph') return false;
+		block.text = text;
+		this.touch();
+		return true;
+	}
+	get dirty() {
+		return JSON.stringify(this.draft) !== this.saved;
+	}
+	save(): Article {
+		this.saved = JSON.stringify(this.draft);
+		return structuredClone(this.draft);
+	}
+	private touch() {
+		this.draft.updatedAt += 1;
+	}
+}
+
+const intro: Paragraph = { kind: 'paragraph', text: 'Boil water.' };
+const article = { title: 'Tea', blocks: [intro], updatedAt: 0 };
+const editor = new DraftEditor({ ...article, blocks: [...article.blocks] });
+editor.setTitle(' Making tea ');
+editor.insert(1, { kind: 'picture', url: 'cup.png' });
+console.log(editor.editText(0, 'Boil the water.'), editor.editText(1, 'no'), editor.dirty);
+console.log(JSON.stringify(editor.save()), editor.dirty, article.blocks.length);
+=== 47-scene-editor.ts
+interface Shape {
+	id: string;
+	x: number;
+	y: number;
+	label?: string;
+}
+interface Circle extends Shape {
+	radius: number;
+}
+interface Box extends Shape {
+	width: number;
+	height: number;
+}
+
+function move(shapes: readonly Shape[], dx: number, dy: number) {
+	for (const shape of shapes) {
+		shape.x += dx;
+		shape.y += dy;
+	}
+}
+
+function alignLeft(shapes: Shape[]) {
+	const left = Math.min(...shapes.map((shape) => shape.x));
+	shapes.forEach((shape) => {
+		shape.x = left;
+	});
+}
+
+function rename(shape: Shape, label: string) {
+	if (label === '') delete shape.label;
+	else shape.label = label;
+}
+
+class Scene {
+	readonly circles: Circle[] = [];
+	readonly boxes: Box[] = [];
+
+	scale(factor: number) {
+		for (const circle of this.circles) circle.radius *= factor;
+		for (const box of this.boxes) {
+			box.width *= factor;
+			box.height *= factor;
+		}
+	}
+	all(): Shape[] {
+		return [...this.circles, ...this.boxes];
+	}
+}
+
+const scene = new Scene();
+scene.circles.push({ id: 'c1', x: 5, y: 5, radius: 2 }, { id: 'c2', x: 9, y: 1, radius: 1 });
+scene.boxes.push({ id: 'b1', x: 7, y: 0, width: 3, height: 4 });
+move(scene.circles, 1, 0);
+alignLeft(scene.all());
+scene.scale(2);
+const [first] = scene.circles;
+if (first) rename(first, 'sun');
+console.log(JSON.stringify(scene.circles), JSON.stringify(scene.boxes));
+=== 50-import-progress.ts
+interface Progress {
+	done: number;
+	total: number;
+	message?: string;
+	readonly errors: readonly (string | Error)[];
+}
+
+type Report = (progress: Progress) => void;
+
+async function importRows(rows: string[], save: (row: string) => Promise<void>, report: Report) {
+	const errors: Error[] = [];
+	const progress = { done: 0, total: rows.length, errors };
+	for (const row of rows) {
+		try {
+			await save(row);
+		} catch (error) {
+			errors.push(error instanceof Error ? error : new Error(String(error)));
+		}
+		progress.done += 1;
+		report(progress);
+	}
+	return errors.map((error) => error.message);
+}
+
+const saved: string[] = [];
+async function save(row: string) {
+	if (row.trim() === '') throw new Error('empty row');
+	saved.push(row.toUpperCase());
+}
+
+const lines: string[] = [];
+const report: Report = (progress) => {
+	progress.message = `${progress.done}/${progress.total}`;
+	lines.push(`${progress.message} ${progress.errors.length}`);
+};
+
+async function main() {
+	const problems = await importRows(['ada', ' ', 'alan'], save, report);
+	console.log(lines.join(', '), problems.join(), saved.join());
+}
+void main();

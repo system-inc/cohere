@@ -1,0 +1,196 @@
+=== 42-draft-editor.ts
+interface Paragraph {
+	kind: 'paragraph';
+	text: string;
+}
+interface Picture {
+	kind: 'picture';
+	url: string;
+	caption?: string;
+}
+type Block = Paragraph | Picture;
+
+interface Article {
+	title: string;
+	blocks: Block[];
+	updatedAt: number;
+	publishedAt?: number;
+}
+
+class DraftEditor {
+	private draft: Article;
+	private saved: string;
+
+	constructor(article: Article) {
+		this.draft = structuredClone(article);
+		this.saved = JSON.stringify(article);
+	}
+	setTitle(title: string) {
+		this.draft.title = title.trim();
+		this.touch();
+	}
+	insert(index: number, block: Block) {
+		this.draft.blocks.splice(index, 0, block);
+		this.touch();
+	}
+	editText(index: number, text: string) {
+		const block = this.draft.blocks[index];
+		if (block?.kind !== 'paragraph') return false;
+		block.text = text;
+		this.touch();
+		return true;
+	}
+	get dirty() {
+		return JSON.stringify(this.draft) !== this.saved;
+	}
+	save(): Article {
+		this.saved = JSON.stringify(this.draft);
+		return structuredClone(this.draft);
+	}
+	private touch() {
+		this.draft.updatedAt += 1;
+	}
+}
+
+const intro: Paragraph = { kind: 'paragraph', text: 'Boil water.' };
+const article: Article = { title: 'Tea', blocks: [intro], updatedAt: 0 };
+const editor = new DraftEditor(article);
+editor.setTitle(' Making tea ');
+editor.insert(1, { kind: 'picture', url: 'cup.png' });
+console.log(editor.editText(0, 'Boil the water.'), editor.editText(1, 'no'), editor.dirty);
+console.log(JSON.stringify(editor.save()), editor.dirty, article.blocks.length);
+=== 44-job-queue.ts
+interface Job {
+	id: number;
+	attempts: number;
+	run: () => string;
+	error?: string;
+}
+
+class JobQueue {
+	private readonly waiting: Job[] = [];
+	readonly done: string[] = [];
+	readonly failed: Job[] = [];
+	private nextId = 1;
+
+	push(run: () => string) {
+		const job: Job = { id: this.nextId++, attempts: 0, run };
+		this.waiting.push(job);
+		return job.id;
+	}
+	private runOne(job: Job) {
+		job.attempts += 1;
+		try {
+			this.done.push(job.run());
+			delete job.error;
+		} catch (error) {
+			job.error = error instanceof Error ? error.message : String(error);
+			if (job.attempts < 3) this.waiting.push(job);
+			else this.failed.push(job);
+		}
+	}
+	drain() {
+		let job = this.waiting.shift();
+		while (job) {
+			this.runOne(job);
+			job = this.waiting.shift();
+		}
+	}
+}
+
+let tries = 0;
+const queue = new JobQueue();
+queue.push(() => 'mail sent');
+queue.push(() => {
+	tries += 1;
+	if (tries < 2) throw new Error('busy');
+	return 'image resized';
+});
+queue.push(() => {
+	throw new Error('no such file');
+});
+queue.drain();
+console.log(queue.done.join(), queue.failed.map((job) => `${job.id}:${job.attempts}:${job.error}`).join());
+=== 48-leaderboard.ts
+interface Player {
+	name: string;
+	score: number;
+	rank?: number;
+}
+
+const scores: Record<string, number[]> = {};
+
+function record(name: string, points: number) {
+	(scores[name] ??= []).push(points);
+}
+
+function standings(): Player[] {
+	const players: Player[] = [];
+	for (const [name, points] of Object.entries(scores)) {
+		players.push({ name, score: points.reduce((sum, each) => sum + each, 0) });
+	}
+	return players;
+}
+
+function rank(players: Player[]) {
+	players.sort((one, other) => other.score - one.score || one.name.localeCompare(other.name));
+	let place = 0;
+	players.forEach((player, index) => {
+		if (index === 0 || player.score !== players[index - 1]?.score) place = index + 1;
+		player.rank = place;
+	});
+	return players;
+}
+
+const guests: Player[] = [{ name: 'Guest', score: 12 }];
+record('Ada', 10);
+record('Alan', 7);
+record('Ada', 5);
+record('Grace', 15);
+const board = standings();
+board.push(...guests);
+rank(board);
+rank(guests);
+console.log(board.map((player) => `${player.rank} ${player.name} ${player.score}`).join(', '));
+=== 50-import-progress.ts
+interface Progress {
+	done: number;
+	total: number;
+	message?: string;
+	errors: (string | Error)[];
+}
+
+type Report = (progress: Progress) => void;
+
+async function importRows(rows: string[], save: (row: string) => Promise<void>, report: Report) {
+	const errors: Error[] = [];
+	const progress: Progress = { done: 0, total: rows.length, errors };
+	for (const row of rows) {
+		try {
+			await save(row);
+		} catch (error) {
+			errors.push(error instanceof Error ? error : new Error(String(error)));
+		}
+		progress.done += 1;
+		report(progress);
+	}
+	return errors.map((error) => error.message);
+}
+
+const saved: string[] = [];
+async function save(row: string) {
+	if (row.trim() === '') throw new Error('empty row');
+	saved.push(row.toUpperCase());
+}
+
+const lines: string[] = [];
+const report: Report = (progress) => {
+	progress.message = `${progress.done}/${progress.total}`;
+	lines.push(`${progress.message} ${progress.errors.length}`);
+};
+
+async function main() {
+	const problems = await importRows(['ada', ' ', 'alan'], save, report);
+	console.log(lines.join(', '), problems.join(), saved.join());
+}
+void main();

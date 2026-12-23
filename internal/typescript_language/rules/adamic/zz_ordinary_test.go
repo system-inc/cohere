@@ -63,11 +63,16 @@ func ordinaryRunOf[Options any](subject rule.Rule[Options]) ordinaryRun {
 	}
 }
 
-// ordinaryControl must report by no-optional-widening, and throws in Node.
+// ordinaryControl must report by no-optional-widening at its third line and by invariant-mutable at its sixth, and
+// throws in Node by either.
 var ordinaryControl = ordinaryFile{name: "00-control.ts", text: `const labelled = { x: 1, y: 'text' };
 const narrow: { x: number } = labelled;
 const seen: { x: number; y?: number } = narrow;
 console.log((seen.y ?? 0).toFixed());
+const names: string[] = ['a'];
+const mixed: (string | number)[] = names;
+mixed.push(1);
+console.log(names.map((name) => name.toUpperCase()));
 `}
 
 // runOrdinary runs a rule over the control and every program.
@@ -82,6 +87,10 @@ func runArchive(test *testing.T, run ordinaryRun, isControlled bool, archive str
 	support := map[string]string{}
 	for _, file := range ordinaryFiles(test, "support.txtar") {
 		support[file.name] = file.text
+	}
+	if os.Getenv("ZZ_EXACT_OPTIONAL") != "" {
+		support["tsconfig.json"] = strings.Replace(support["tsconfig.json"], `"strict": true,`,
+			`"strict": true, "exactOptionalPropertyTypes": true,`, 1)
 	}
 	for _, program := range append([]ordinaryFile{ordinaryControl}, ordinaryFiles(test, archive)...) {
 		files := withOrdinary(support, program)
@@ -140,6 +149,19 @@ func TestZzOrdinaryAdviceFollowed(test *testing.T) {
 	for _, each := range ordinaryRuns {
 		test.Run(each.name, func(test *testing.T) {
 			runArchive(test, each.run, each.name == NoOptionalWidening.Name, "no_optional_widening_followed.txtar")
+		})
+	}
+}
+
+// TestZzOrdinaryArchive is every adamic rule over the archive ZZ_ARCHIVE names.
+func TestZzOrdinaryArchive(test *testing.T) {
+	archive := os.Getenv("ZZ_ARCHIVE")
+	if archive == "" {
+		test.Skip("name an archive of testdata/zz_ordinary in ZZ_ARCHIVE")
+	}
+	for _, each := range ordinaryRuns {
+		test.Run(each.name, func(test *testing.T) {
+			runArchive(test, each.run, each.name == NoOptionalWidening.Name || each.name == InvariantMutable.Name, archive)
 		})
 	}
 }

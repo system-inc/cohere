@@ -1,0 +1,19 @@
+=== 01-shallow-copy.ts
+interface Draft { blocks: (string | number)[] }
+const article = { blocks: ['a'] };
+function edit(draft: Draft) { draft.blocks.push(1); }
+edit({ ...article });
+console.log(article.blocks.map((block) => block.toUpperCase()));
+=== 02-jsx-prop.tsx
+import { renderToString } from 'react-dom/server';
+const names: string[] = ['a'];
+function Tags({ tags }: { tags: (string | number)[] }) { tags.push(1); return <span>{tags.length}</span>; }
+console.log(renderToString(<Tags tags={names} />));
+console.log(names.map((name) => name.toUpperCase()));
+=== 03-shared-element.ts
+interface Player { name: string; score: number; rank?: number }
+const guest = { name: 'Guest', score: 1 };
+const board: Player[] = [];
+board.push(...[guest]);
+for (const player of board) player.rank = 1;
+console.log(Object.keys(guest).join());
