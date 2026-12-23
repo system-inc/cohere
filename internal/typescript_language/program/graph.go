@@ -701,7 +701,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	//
 	// The derived rules' program fingerprints depend on each rule's options, so they are made on first ask, once
 	// per rule and options for the whole walk, and every worker shares them. See programFingerprintMemo.
-	programFingerprints := &programFingerprintMemo{entries: map[programFingerprintKey]*programFingerprintEntry{}}
+	programFingerprints := &programFingerprintMemo{
+		entries:      map[programFingerprintKey]*programFingerprintEntry{},
+		isSideBySide: graph.Workers() > 1,
+	}
 	var fingerprints map[tspath.PathKey][sha256.Size]byte
 	var shapeFingerprints map[tspath.PathKey][sha256.Size]byte
 	if graph.FindingsReuse != nil && !graph.CollectTimings {
@@ -1487,6 +1490,16 @@ func (graph *Graph) programFingerprints(
 	}
 	derived := selection.classNames().derivedRules
 	fingerprints := make(map[string][sha256.Size]byte, len(derived))
+	if memo.isSideBySide {
+		for _, subject := range derived {
+			memo.begin(
+				graph,
+				boundIn(selection.options, subject),
+				selection.optionsKeys[subject.Name],
+				selection.optionsRegistry,
+			)
+		}
+	}
 	for _, subject := range derived {
 		if fingerprint, usable := memo.fingerprint(
 			graph,
