@@ -1,0 +1,41 @@
+# A rehearsal on a branch alone, never merged: a job that fails after setting its output still hands it to the job that
+# needs it, which consumer.yml's verdict rests on (#tzzyj3b). It writes nothing.
+name: rehearse-late-key
+
+on:
+    push:
+        branches: ['rehearse/late-key-tzzyj3b*']
+
+permissions:
+    contents: read
+
+jobs:
+    verified:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            key: ${{ steps.verify.outputs.key }}
+        steps:
+            - id: verify
+              run: |
+                  echo "key=late" >> "$GITHUB_OUTPUT"
+                  exit 1
+
+    verdict:
+        needs: verified
+        if: ${{ always() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+            - env:
+                  KEY: ${{ needs.verified.outputs.key }}
+                  VERIFIED: ${{ needs.verified.result }}
+              run: |
+                  bash .github/scripts/audit-signatures.sh check
+                  bash .github/scripts/install-warning.sh check
+                  bash .github/scripts/install-retry.sh check
+                  echo "verified is $VERIFIED, key is \"$KEY\""
+                  [ "$VERIFIED" = failure ] && [ "$KEY" = late ]
