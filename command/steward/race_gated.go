@@ -72,8 +72,8 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (pool_free_space_test.go)",
 				},
 				{
-					test:   "TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo",
-					reason: "it starts goroutines itself (quiet_test.go)",
+					test:   "TestAQuietWindowOpenedDuringTheTrimHoldsToo",
+					reason: "it starts goroutines itself (cache_trim_test.go)",
 				},
 				{
 					test:   "TestASecondWholeModuleRunWaitsAndSaysForWhom",
@@ -95,10 +95,6 @@ var raceGated = []raceEntry{
 					test: "TestRunsEndingAtOnceWriteWholeLines",
 					reason: "its name or file says it runs code at once and it starts goroutines itself " +
 						"(run_record_test.go)",
-				},
-				{
-					test:   "TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld",
-					reason: "it starts goroutines itself (main_test.go)",
 				},
 				{
 					test: "TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput",
