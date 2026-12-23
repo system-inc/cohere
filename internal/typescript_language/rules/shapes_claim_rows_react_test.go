@@ -3,6 +3,24 @@ package rules
 // reactShapesClaimRows are the React plugin's rows. An imported name resolves to its import in the judged file, so
 // the rules that read a `const`'s initializer reach another file's only through a script's global.
 var reactShapesClaimRows = []shapesClaimRow{
+	// A `displayName` written on `parts.Card` names the component there when the member is this file's own, which turns
+	// on what the function that made `parts` returns.
+	{
+		rule: "react/display-name",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Parts.ts": "export const shop = 'corner';\n// Hands a page's parts back as they are.\n" +
+				"export function define<Parts>(parts: Parts): Parts {\n\treturn parts;\n}\n",
+			"Page.tsx": "import { memo } from 'react';\nimport { define } from './Parts';\n" +
+				"export const parts = define({ Card: memo(() => <div />) });\nparts.Card.displayName = 'Card';\n",
+		},
+		judged: "Page.tsx",
+		edited: map[string]string{
+			"Parts.ts": "export const shop = 'corner';\n" +
+				"export interface PartsInterface {\n\tCard: { displayName?: string };\n}\n" +
+				"export function define(parts: PartsInterface): PartsInterface {\n\treturn parts;\n}\n",
+		},
+	},
 	// A frame from another origin is held to less, and the address is read off the `const` it names.
 	{
 		rule: "react/iframe-missing-sandbox",
@@ -55,5 +73,33 @@ var reactShapesClaimRows = []shapesClaimRow{
 		},
 		judged: "Page.tsx",
 		edited: map[string]string{"Style.ts": "const cardStyle = { color: 'red' };\n"},
+	},
+	// The properties a page spreads are read off the `const` they name, for whether they hold children.
+	{
+		rule: "react/no-danger-with-children",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Card.ts": "declare const shop: string;\n// What every card is given.\n" +
+				"const cardProperties = { children: 'Cart' };\n",
+			"Page.tsx": "export const card = (\n" +
+				"\t<div {...cardProperties} dangerouslySetInnerHTML={{ __html: 'Cart' }} />\n);\n",
+		},
+		judged: "Page.tsx",
+		edited: map[string]string{
+			"Card.ts": "declare const shop: string;\nconst cardProperties = { title: 'Cart' };\n",
+		},
+	},
+	// A `useMemo` nothing imports is React's unless the program declares its own, as a script in another file can.
+	{
+		rule: "react-hooks/use-memo",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Memo.ts": "declare const shop: string;\n// The shop's own, which may wait.\n" +
+				"declare function useMemo(make: () => unknown, held: readonly unknown[]): unknown;\n",
+			"Page.tsx": "export function Page() {\n\tconst size = useMemo(async () => 1, []);\n" +
+				"\treturn <div>{size}</div>;\n}\n",
+		},
+		judged: "Page.tsx",
+		edited: map[string]string{"Memo.ts": "declare const shop: string;\n"},
 	},
 }
