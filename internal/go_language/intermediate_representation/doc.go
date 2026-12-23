@@ -15,6 +15,8 @@
 //     type, on its first lookup, where go/ir creates every object of its scope in CreatePackage: an
 //     importer's build touches few of them (#npb86tz). Package.Members is a method so that a walk of
 //     them all creates them first.
+//   - A blank in parentheses, `for key, (_) = range m`, is built as a blank, where go/ir asks for its type and
+//     panics (isBlankIdent).
 //   - Constant composite simplification, which go/ir has switched off and buildir never runs.
 //   - Monomorphized generics. A generic body is built once, in generic form, and a call to an
 //     instance goes through an instantiation wrapper, as go/ir does without InstantiateGenerics.
