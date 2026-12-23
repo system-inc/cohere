@@ -178,7 +178,8 @@ export function wait(row: { span: number }, pair: [number]): number {
 			name: "a name ending in two words that say a time together",
 			source: `export interface LimitInterface { resetAfter: number; retryAfter?: number }
 export interface ClipInterface { timeStart: number; timeEnd: number | null }
-export interface WindowInterface { bucketResetAfter: number; RETRY_AFTER: number }
+export interface WindowInterface { bucketResetAfter: number }
+export const RETRY_AFTER = 5;
 export interface PartInterface { clipTimeStart: number; clipTimeEnd: number }`,
 			want: []string{
 				"duration resetAfter", "duration retryAfter", "duration timeStart", "duration timeEnd",
