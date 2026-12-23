@@ -55,9 +55,6 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 		"nexus/boundary-no-product-name": "Named only in the sets that judge Nexus, Base and Structure from " +
 			"their own roots (library_sets.Ons and Offs), and in no consumer set: a shared library names no product, " +
 			"and a product's own project names it freely (#4de1x11, Kirk on #1ddjmw7).",
-		"structure/react-element-require-accessible-name": "Named in no set: it takes a button's tip for its name, " +
-			"which is true only once a project has the Structure whose Button does so. Each project turns it on, " +
-			"naming its components, when it takes that Structure (#rxztzrn).",
 	}
 
 	rules := All()

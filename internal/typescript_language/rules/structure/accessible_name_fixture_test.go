@@ -52,10 +52,12 @@ declare module 'widgets' {
 }
 `
 
-// accessibleNameButtonFile and accessibleNameLinkFile are where the fixture's `paths` map Structure's components.
+// These are where the fixture's `paths` map Structure's components.
 const (
-	accessibleNameButtonFile = "libraries/structure/source/components/buttons/Button.tsx"
-	accessibleNameLinkFile   = "libraries/structure/source/components/navigation/Link.tsx"
+	accessibleNameButtonFile         = "libraries/structure/source/components/buttons/Button.tsx"
+	accessibleNameAnimatedButtonFile = "libraries/structure/source/components/buttons/AnimatedButton.tsx"
+	accessibleNameTipButtonFile      = "libraries/structure/source/components/buttons/TipButton.tsx"
+	accessibleNameLinkFile           = "libraries/structure/source/components/navigation/Link.tsx"
 )
 
 // accessibleNameButton stands in for Structure's Button, whose tip names it.
@@ -69,6 +71,23 @@ export interface ButtonProperties extends HTMLAttributes {
 }
 export function Button(properties: ButtonProperties) {
     return <button {...properties} />;
+}
+`
+
+// accessibleNameAnimatedButton stands in for Structure's AnimatedButton, which takes Button's properties. It draws a
+// plain button, so a row can change what Button's module exports.
+const accessibleNameAnimatedButton = `
+import type { ButtonProperties } from '@structure/source/components/buttons/Button';
+export function AnimatedButton(properties: ButtonProperties) {
+    return <button {...properties} />;
+}
+`
+
+// accessibleNameTipButton stands in for Structure's TipButton, which draws its tip beside its button.
+const accessibleNameTipButton = `
+import type { ButtonProperties } from '@structure/source/components/buttons/Button';
+export function TipButton({ tip, ...properties }: ButtonProperties) {
+    return <div><button {...properties} />{tip}</div>;
 }
 `
 
@@ -100,7 +119,9 @@ import type { FunctionComponent, HTMLAttributes, ReactNode, SVGProps } from 'rea
 import { Badge, CloseIcon, StarIcon, type Icon } from 'icons';
 import Image from 'next/image';
 import { Pill } from 'widgets';
+import { AnimatedButton } from '@structure/source/components/buttons/AnimatedButton';
 import { Button } from '@structure/source/components/buttons/Button';
+import { TipButton } from '@structure/source/components/buttons/TipButton';
 import { Link } from '@structure/source/components/navigation/Link';
 import Logo from '../assets/Logo.svg';
 interface PageProperties extends HTMLAttributes {
@@ -111,7 +132,8 @@ interface PageProperties extends HTMLAttributes {
 function ProjectIcon(properties: SVGProps) {
     return <svg {...properties} />;
 }
-export const Kept = [Badge, CloseIcon, StarIcon, Image, Pill, Button, Link, Logo, ProjectIcon];
+export const Kept = [Badge, CloseIcon, StarIcon, Image, Pill, AnimatedButton, Button, TipButton, Link, Logo,
+    ProjectIcon];
 export function Page<Words extends string>(properties: PageProperties & { words: Words }) {
     const PropertyIcon = properties.icon;
     const EitherIcon = properties.eitherIcon;
@@ -128,11 +150,13 @@ func accessibleNamePage(drawn string) string {
 // accessibleNameFiles is the fixture's program with subject as the page, and edits in place of the fixture's own files.
 func accessibleNameFiles(subject string, edits map[string]string) map[string]string {
 	files := map[string]string{
-		"tsconfig.json":          accessibleNameTsconfig,
-		"globals.d.ts":           accessibleNameReact,
-		accessibleNameButtonFile: accessibleNameButton,
-		accessibleNameLinkFile:   accessibleNameLink,
-		accessibleNameFile:       subject,
+		"tsconfig.json":                  accessibleNameTsconfig,
+		"globals.d.ts":                   accessibleNameReact,
+		accessibleNameButtonFile:         accessibleNameButton,
+		accessibleNameAnimatedButtonFile: accessibleNameAnimatedButton,
+		accessibleNameTipButtonFile:      accessibleNameTipButton,
+		accessibleNameLinkFile:           accessibleNameLink,
+		accessibleNameFile:               subject,
 	}
 	for name, contents := range edits {
 		files[name] = contents
@@ -140,16 +164,14 @@ func accessibleNameFiles(subject string, edits map[string]string) map[string]str
 	return files
 }
 
-// accessibleNameOptions are the settings a project with Structure's Button and Link writes.
-var accessibleNameOptions = ReactElementRequireAccessibleNameOptions{
-	Components: []AccessibleNameComponent{
-		{
-			Module:         "@structure/source/components/buttons/Button",
-			Export:         "Button",
-			NameProperties: []string{"tip"},
-		},
-		{Module: "@structure/source/components/navigation/Link", Export: "Link"},
-	},
+// accessibleNameBare is the rule turned on with no options, as the sets turn it on.
+var accessibleNameBare = rule.Given[ReactElementRequireAccessibleNameOptions]{}
+
+// accessibleNameListing is the rule turned on with a project's own components.
+func accessibleNameListing(
+	components ...AccessibleNameComponent,
+) rule.Given[ReactElementRequireAccessibleNameOptions] {
+	return rule.Configured(ReactElementRequireAccessibleNameOptions{Components: components})
 }
 
 // runAccessibleName runs the rule over a program's page, once the program is known to type-check, since a tag the
