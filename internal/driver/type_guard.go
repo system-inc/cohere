@@ -76,12 +76,11 @@ type typeGuard struct {
 
 // guardedProgram is a program over fixes and its finished type check, with what the check left for the next run.
 type guardedProgram struct {
-	graph    *program.Graph
-	check    *typeCheck
-	trial    *program.TypeDiagnosticsReuse
-	building time.Duration
-	// computedShapes is how many files' shapes were computed for it and for the programs its shapes came through.
+	graph          *program.Graph
+	check          *typeCheck
+	trial          *program.TypeDiagnosticsReuse
 	computedShapes int
+	building       time.Duration
 }
 
 // brokenFile is a file with errors the program before the fixes had not, by signature, one for each.
@@ -220,11 +219,10 @@ func (guard *typeGuard) judge(
 //
 // Mutates: trials its files are made without the fixes held, and it is told how they import one another
 func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
-	var previous *guardedProgram
 	for round := 1; ; round++ {
 		checked, checkError := guard.check(trials.textsOf(func(file *guardedFile) edit.SettledFile {
 			return file.made
-		}), previous)
+		}))
 		if checkError != nil {
 			return round, checkError
 		}
@@ -242,7 +240,6 @@ func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 		}
 		checked.graph.Retire()
 		letGoOf(guard.invocation, checked.graph, "refused")
-		previous = checked
 		changed := false
 		switch {
 		case round < typeGuardRounds-1:
@@ -298,28 +295,17 @@ func (guard *typeGuard) textsWith(results []edit.FileResult, aliases map[string]
 }
 
 // check builds the program over texts and type-checks it. What it records for the next run is its own until the
-// program is kept. previous is a check of a program that differs from this one by a few files, or nil: what it found in
-// a file those don't reach is replayed. Under `--no-cache` there is no record to replay, so every file is checked.
-func (guard *typeGuard) check(texts map[string]string, previous *guardedProgram) (*guardedProgram, error) {
+// program is kept.
+func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) {
 	built, building, buildError := guard.build(texts)
 	if buildError != nil {
 		return nil, fmt.Errorf("building the type graph over the fixes: %w", buildError)
 	}
 	checked := &guardedProgram{graph: built, building: building}
-	if previous != nil {
-		checked.computedShapes = previous.computedShapes
-	}
 	var caches *programCaches
 	if slot := guard.invocation.baseCaches(); slot != nil && slot.types != nil && guard.graph.Shapes != nil {
-		shapes := guard.graph.Shapes
-		var record *program.TypeDiagnosticsReuse
-		if previous != nil {
-			shapes, record = previous.graph.Shapes, previous.trial
-		}
-		computed := 0
-		built.Shapes, computed = built.FileShapes(shapes)
-		checked.computedShapes += computed
-		checked.trial = slot.types.Trial(record)
+		built.Shapes, checked.computedShapes = built.FileShapes(guard.graph.Shapes)
+		checked.trial = slot.types.Trial()
 		caches = &programCaches{types: checked.trial}
 	}
 	checked.check = startTypeCheck(
@@ -330,9 +316,6 @@ func (guard *typeGuard) check(texts map[string]string, previous *guardedProgram)
 		caches,
 	)
 	checked.check.wait()
-	if checked.trial != nil {
-		checked.trial.FinishGlobals(checked.check.globalsClean)
-	}
 	return checked, nil
 }
 
@@ -406,7 +389,7 @@ func (guard *typeGuard) errorsBefore() (map[tspath.PathKey]map[string]int, error
 	if errors, known := guard.errorsOfTheWalk(); known {
 		return countedByFile(errors), nil
 	}
-	checked, checkError := guard.check(guard.textsBefore(), nil)
+	checked, checkError := guard.check(guard.textsBefore())
 	if checkError != nil {
 		return nil, checkError
 	}
@@ -478,6 +461,7 @@ func (guard *typeGuard) keepWhenLanded(results []edit.FileResult) {
 	}
 	guard.kept = true
 	if caches := guard.invocation.baseCaches(); caches != nil && guard.checked.trial != nil {
+		guard.checked.trial.FinishGlobals(guard.checked.check.globalsClean)
 		caches.types.Keep(guard.checked.trial)
 		caches.shapes = guard.checked.graph.Shapes
 		caches.computedShapes += guard.checked.computedShapes
