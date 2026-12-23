@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,32 +45,37 @@ type File struct {
 	Contents []byte
 }
 
-// sharedFiles are the files the project has one of, by the template each is written from.
-var sharedFiles = []struct{ path, template string }{
-	{"tsconfig.json", "tsconfig.json"},
-	{"Cohere.ts", "Cohere.ts"},
-	{"source/types/React.d.ts", "React.d.ts"},
-	{HubPath, "Foundation.ts"},
-	{"source/foundation/CollectionStore.ts", "CollectionStore.ts"},
-	{"source/foundation/ClassNames.ts", "ClassNames.ts"},
-	{"source/foundation/Schema.ts", "Schema.ts"},
-	{"source/foundation/Table.ts", "Table.ts"},
-	{"source/localization/Labels.ts", "Labels.ts"},
+// sharedFiles are the files the project has one of, each in its folder under the name of the template it is written
+// from. A module is one the others import by the names it exports.
+var sharedFiles = []struct {
+	folder   string
+	template string
+	isModule bool
+}{
+	{"", "tsconfig.json", false},
+	{"", "Cohere.ts", false},
+	{"source/types", "React.d.ts", false},
+	{"source/foundation", "Foundation.ts", true},
+	{"source/foundation", "CollectionStore.ts", true},
+	{"source/foundation", "ClassNames.ts", true},
+	{"source/foundation", "Schema.ts", true},
+	{"source/foundation", "Table.ts", true},
+	{"source/localization", "Labels.ts", true},
 }
 
-// moduleFiles are the files each module has, by the template each is written from: its folder, and what comes before
-// and after the module's name in its file name.
+// moduleFiles are the files each module has: the folder of its kind, what comes before and after the module's name in
+// its file name, and the template it is written from, whose extension it takes.
 var moduleFiles = []struct{ folder, before, after, template string }{
-	{"records", "", ".ts", "Record.ts"},
-	{"stores", "", "Store.ts", "Store.ts"},
-	{"services", "", "Service.ts", "Service.ts"},
-	{"summaries", "", "Summary.ts", "Summary.ts"},
-	{"schemas", "", "Schema.ts", "RecordSchema.ts"},
-	{"reports", "", "Report.ts", "Report.ts"},
-	{"hooks", "use", "s.ts", "Hook.ts"},
-	{"components", "", "Card.tsx", "Card.tsx"},
-	{"components", "", "Form.tsx", "Form.tsx"},
-	{"pages", "", "Page.tsx", "Page.tsx"},
+	{"records", "", "", "Record.ts"},
+	{"stores", "", "Store", "Store.ts"},
+	{"services", "", "Service", "Service.ts"},
+	{"summaries", "", "Summary", "Summary.ts"},
+	{"schemas", "", "Schema", "RecordSchema.ts"},
+	{"reports", "", "Report", "Report.ts"},
+	{"hooks", "use", "s", "Hook.ts"},
+	{"components", "", "Card", "Card.tsx"},
+	{"components", "", "Form", "Form.tsx"},
+	{"pages", "", "Page", "Page.tsx"},
 }
 
 // sharedValues are what the templates of the shared files read.
@@ -86,19 +92,23 @@ func Files() ([]File, error) {
 	}
 	var sources []sourceFile
 	for _, file := range sharedFiles {
-		source, sourceError := sourceOf(templates, file.path, file.template, sharedValues{Fields: fieldNames()})
+		filePath := path.Join(file.folder, file.template)
+		source, sourceError := sourceOf(templates, filePath, file.template, sharedValues{Fields: fieldNames()})
 		if sourceError != nil {
 			return nil, sourceError
 		}
+		source.isModule = file.isModule
 		sources = append(sources, source)
 	}
 	for _, each := range modules() {
 		for _, file := range moduleFiles {
-			path := "source/" + file.folder + "/" + each.Area + "/" + file.before + each.Name + file.after
-			source, sourceError := sourceOf(templates, path, file.template, each)
+			fileName := file.before + each.Name + file.after + path.Ext(file.template)
+			filePath := path.Join("source", file.folder, each.Area, fileName)
+			source, sourceError := sourceOf(templates, filePath, file.template, each)
 			if sourceError != nil {
 				return nil, sourceError
 			}
+			source.isModule = true
 			sources = append(sources, source)
 		}
 	}
@@ -111,18 +121,18 @@ func Files() ([]File, error) {
 	return files, nil
 }
 
-// sourceOf is the file at the path, its body the named template filled with the values.
+// sourceOf is the file at filePath, its body the named template filled with the values.
 func sourceOf[Values sharedValues | module](
 	templates *template.Template,
-	path string,
+	filePath string,
 	name string,
 	values Values,
 ) (sourceFile, error) {
 	var body strings.Builder
 	if executeError := templates.ExecuteTemplate(&body, name+".template", values); executeError != nil {
-		return sourceFile{}, fmt.Errorf("writing %s: %w", path, executeError)
+		return sourceFile{}, fmt.Errorf("writing %s: %w", filePath, executeError)
 	}
-	return sourceFile{path: path, body: body.String()}, nil
+	return sourceFile{path: filePath, body: body.String()}, nil
 }
 
 // Digest is 40 hexadecimal digits naming the files: their paths and contents in the order given, each length first, so
@@ -151,11 +161,11 @@ func Write(directory string) (string, error) {
 		return "", filesError
 	}
 	for _, file := range files {
-		path := filepath.Join(directory, filepath.FromSlash(file.Path))
-		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+		written := filepath.Join(directory, filepath.FromSlash(file.Path))
+		if makeError := os.MkdirAll(filepath.Dir(written), 0o755); makeError != nil {
 			return "", fmt.Errorf("making the folder of %s: %w", file.Path, makeError)
 		}
-		if writeError := os.WriteFile(path, file.Contents, 0o644); writeError != nil {
+		if writeError := os.WriteFile(written, file.Contents, 0o644); writeError != nil {
 			return "", fmt.Errorf("writing %s: %w", file.Path, writeError)
 		}
 	}

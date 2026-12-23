@@ -2,6 +2,7 @@ package typescript_timing_project
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -93,7 +94,7 @@ func TestEveryFileIsNamedOnce(test *testing.T) {
 func TestMostFilesImportTheHub(test *testing.T) {
 	test.Parallel()
 	files := projectFiles(test)
-	specifier := "'@project/" + strings.TrimSuffix(HubPath, ".ts") + "'"
+	specifier := "'@project/" + strings.TrimSuffix(HubPath, path.Ext(HubPath)) + "'"
 	importing, hubs := 0, 0
 	for _, file := range files {
 		if strings.Contains(string(file.Contents), specifier) {
@@ -122,7 +123,8 @@ func TestNoModuleIsACopyOfAnother(test *testing.T) {
 	for _, each := range modules() {
 		var whole strings.Builder
 		for _, file := range moduleFiles {
-			whole.WriteString(contents["source/"+file.folder+"/"+each.Area+"/"+file.before+each.Name+file.after])
+			fileName := file.before + each.Name + file.after + path.Ext(file.template)
+			whole.WriteString(contents[path.Join("source", file.folder, each.Area, fileName)])
 		}
 		plain := strings.NewReplacer(each.Name, "Name", each.Variable, "name", each.Phrase, "phrase", each.Area,
 			"area").Replace(whole.String())
@@ -136,12 +138,18 @@ func TestNoModuleIsACopyOfAnother(test *testing.T) {
 	}
 }
 
-// The modules a module holds are all of a lower index, so the imports make no circle, and exactly plantedCount modules
-// hold the function a run finds something in.
+// No two modules have one name, since a file imports another's exports by name alone. The modules a module holds are all
+// of a lower index, so the imports make no circle, and exactly plantedCount modules hold the function a run finds
+// something in.
 func TestTheModulesAreLayersAndAFewArePlanted(test *testing.T) {
 	test.Parallel()
 	planted := 0
+	named := map[string]int{}
 	for _, each := range modules() {
+		if other, found := named[each.Name]; found {
+			test.Errorf("modules %d and %d are both named %s", other, each.Index, each.Name)
+		}
+		named[each.Name] = each.Index
 		if each.Planted {
 			planted++
 		}

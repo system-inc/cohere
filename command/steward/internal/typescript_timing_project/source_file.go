@@ -2,6 +2,7 @@ package typescript_timing_project
 
 import (
 	"cmp"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,6 +16,9 @@ const importWidth = 120
 type sourceFile struct {
 	path string
 	body string
+	// isModule is whether the others import the file by the names it exports, as they do every one but the settings and
+	// React's types.
+	isModule bool
 }
 
 // export is a name a file exports, the specifier it is imported by, and its kind as the declaration spells it.
@@ -29,15 +33,15 @@ var (
 	lineComment       = regexp.MustCompile(`(?m)^\s*//.*$`)
 )
 
-// exportsOf is every name the project's TypeScript exports, by the name. React's own types are declared for the
-// compiler and imported as the package they stand for, so they are none of these.
+// exportsOf is every name the project's modules export, by the name. React's own types are declared for the compiler
+// and imported as the package they stand for, so they are none of these.
 func exportsOf(sources []sourceFile) map[string]export {
 	exports := map[string]export{}
 	for _, source := range sources {
-		if !source.isTypeScript() {
+		if !source.isModule {
 			continue
 		}
-		specifier := "@project/" + strings.TrimSuffix(strings.TrimSuffix(source.path, ".tsx"), ".ts")
+		specifier := "@project/" + strings.TrimSuffix(source.path, path.Ext(source.path))
 		for _, declaration := range exportDeclaration.FindAllStringSubmatch(source.body, -1) {
 			exports[declaration[2]] = export{specifier: specifier, kind: declaration[1]}
 		}
@@ -45,16 +49,10 @@ func exportsOf(sources []sourceFile) map[string]export {
 	return exports
 }
 
-// isTypeScript reports whether the file is a module of the project's own.
-func (source sourceFile) isTypeScript() bool {
-	return strings.HasPrefix(source.path, "source/") && !strings.HasSuffix(source.path, ".d.ts") &&
-		(strings.HasSuffix(source.path, ".ts") || strings.HasSuffix(source.path, ".tsx"))
-}
-
 // withImports is the file with an import for each name its body uses and another file exports, under the headings and
 // in the order cohere asks for.
 func (source sourceFile) withImports(exports map[string]export) string {
-	if !source.isTypeScript() {
+	if !source.isModule {
 		return source.body
 	}
 	code := lineComment.ReplaceAllString(source.body, "")
@@ -79,7 +77,7 @@ func (source sourceFile) withImports(exports map[string]export) string {
 	slices.Sort(specifiers)
 
 	var written strings.Builder
-	if strings.HasSuffix(source.path, ".tsx") {
+	if path.Ext(source.path) == ".tsx" {
 		written.WriteString("'use client'; // Uses client-only features\n\n")
 	}
 	if slices.Contains(names, "React") {
