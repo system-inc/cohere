@@ -104,6 +104,15 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 	"reportLeftAsSaved": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		reportLeftAsSaved(invocation, out, []string{"/repository/a.ts"})
 	},
+	"unnamedHoldFinding": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
+		held := unnamedHold{fileName: "/repository/a.ts", rules: []string{"a-rule"},
+			reason: "the type error it would leave"}
+		warned := &settings.Configuration{Rules: map[string]settings.RuleSetting{
+			"a-rule": {Severity: settings.SeverityWarn},
+		}}
+		printFinding(invocation, out, unnamedHoldFinding(held, nil), "")
+		printFinding(invocation, out, unnamedHoldFinding(held, warned), "")
+	},
 	"unusedIgnoreFinding": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		account := ignoreAccount{File: "/repository/Cohere.ts", Pattern: "nowhere/**"}
 		printFinding(invocation, out, unusedIgnoreFinding(account, 0), "")
