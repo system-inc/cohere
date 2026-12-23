@@ -19,30 +19,36 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// findingsReuseRules is a small rule set with both kinds in it: pure rules a cache may replay, and a
-// type-aware one keyed on its import closure's contents. Contents rather than any type-aware rule:
-// the first by name moves to Shapes as rules are shown to read no imported body (#mrng8bk), and the
-// tests here count the content-keyed rules an entry records.
+// findingsReuseRules is a small rule set with both kinds in it: pure rules a cache may replay, and a type-aware one
+// keyed on its import closure's contents, which the tests here count in each entry. Nearly every registered rule rests
+// on shapes, so this is one of them claiming contents, the wider key, under which it finds what it always does.
 func findingsReuseRules(test *testing.T) []rule.Entry {
 	test.Helper()
-	wanted := map[string]bool{"no-self-compare": true, "no-duplicate-case": true, "no-empty": true, "no-debugger": true}
+	wanted := map[string]bool{
+		"no-self-compare":                    true,
+		"no-duplicate-case":                  true,
+		"no-empty":                           true,
+		"no-debugger":                        true,
+		"@typescript-eslint/prefer-includes": true,
+	}
 	var rules []rule.Entry
-	var typeAware *rule.Entry
+	typeAware := 0
 	for _, registered := range registry.All() {
-		if wanted[registered.Name] {
-			rules = append(rules, registered)
+		if !wanted[registered.Name] {
+			continue
 		}
-		if typeAware == nil && registered.NeedsTypeChecker && registered.ProgramReads&rule.ReadsOtherFiles == 0 &&
-			registered.TypeReach == rule.TypeReachContents {
-			subject := registered
-			typeAware = &subject
+		subject := registered
+		if subject.NeedsTypeChecker {
+			subject.TypeReach = rule.TypeReachContents
+			typeAware++
 		}
+		rules = append(rules, subject)
 	}
-	if len(rules) != len(wanted) || typeAware == nil {
-		test.Fatalf("the fixture's rules are not all registered (%d of %d, type-aware %v), so this proves nothing",
-			len(rules), len(wanted), typeAware != nil)
+	if len(rules) != len(wanted) || typeAware != 1 {
+		test.Fatalf("the fixture's rules are not all registered (%d of %d, %d type-aware), so this proves nothing",
+			len(rules), len(wanted), typeAware)
 	}
-	return append(rules, *typeAware)
+	return rules
 }
 
 // diagnosticKeys is what each finding says and every edit it proposes or offers, without the pointers that tie it to
