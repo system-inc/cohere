@@ -443,6 +443,12 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   A path, a file, a quoted value or another tool's output at the end keeps its spelling. A script that
   matched the old lowercase opening of a failure line should match the new one.
 - The errors that name the markers cohere looks for name all four.
+- A `next.config` that is a function is read for `reactCompiler` (#p5dah5b). It was undecided, so in such a project
+  `structure/react-component-no-compiler-bailout` and `structure/react-hook-no-redundant-memoization` judged nothing,
+  and the project looked clean. They report there now, and `react-hooks/exhaustive-deps` and
+  `react/jsx-no-constructed-context-values` stay quiet where the compiler already keeps the value. A function is read
+  when its one `return` is its last statement, and so is a call to one. Any other stays undecided, with the reason
+  and the line in `--verbose`.
 - `@typescript-eslint/no-redeclare` is off in `cohere:typescript` and every set that extends it. tsc reports
   every real redeclaration (TS2300, TS2451); what the rule adds is a type and a value sharing a name, which is
   valid declaration merging, as lib.es5.d.ts's own `interface Array<T>` plus `declare var Array`. A project
