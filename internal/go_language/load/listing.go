@@ -88,6 +88,10 @@ type listing struct {
 	// testOnly are the packages listed for no reason but that a root's tests import them.
 	testOnly map[string]bool
 
+	// patterns are what was asked for, which name where a package could be added that isn't there to be listed. A
+	// listing read kept holds none.
+	patterns []string
+
 	// inProcess is set when the listing was read in this process, and goListReason, when it was not, says why go list
 	// answered instead (see listInProcess). goVersionsDiffer is set beside goListReason when the go command's version
 	// was why (#10jd42n).
@@ -171,7 +175,8 @@ func listPrinted(workspace string, patterns []string, goList printList) (*listin
 	if listError != nil {
 		return nil, listError
 	}
-	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
+	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{},
+		patterns: slices.Clone(patterns)}
 	result.add(listed)
 	for _, listedPackage := range result.packages {
 		if !listedPackage.DepOnly {

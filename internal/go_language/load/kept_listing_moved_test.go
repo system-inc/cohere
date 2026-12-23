@@ -90,6 +90,43 @@ func TestAListingIsKeptOnlyWhereWhatItWasReadFromStands(test *testing.T) {
 	}
 }
 
+// The first file added to a module that held none is listed by the next run (#ybe1md5): the module lists no package, so
+// its go.work names it and nothing else does. The same holds of one whose every file is another build's.
+func TestTheFirstFileOfAModuleIsListedByTheNextRun(test *testing.T) {
+	test.Parallel()
+
+	for _, pattern := range []string{"./fresh/...", "example.com/fresh/..."} {
+		for _, holds := range []string{"fresh/notes.txt", "fresh/fresh_windows.go"} {
+			root := test.TempDir()
+			writeListingFiles(test, root, map[string]string{
+				"go.work":      "go 1.27\n\nuse (\n\t./used\n\t./fresh\n)\n",
+				"used/go.mod":  "module example.com/used\n\ngo 1.27\n",
+				"used/used.go": "package used\n",
+				"fresh/go.mod": "module example.com/fresh\n\ngo 1.27\n",
+				holds:          "package fresh\n",
+			})
+			patterns := []string{"example.com/used/...", pattern}
+			store := newMemoryStore()
+			next := func() (*listing, bool) {
+				listed, kept, listError := cachedList(goEnvironmentOf(test, root, []string{"GOOS=linux"}), patterns,
+					store, nil, nil, NewFingerprints(), nil, nil)
+				if listError != nil {
+					test.Fatal(listError)
+				}
+				return listed, kept
+			}
+			next()
+			if _, kept := next(); !kept {
+				test.Errorf("%s over %s: the listing isn't kept, so this proves nothing", pattern, holds)
+			}
+			writeListingFiles(test, root, map[string]string{"fresh/fresh.go": "package fresh\n"})
+			if listed, _ := next(); listed.byPath["example.com/fresh"] == nil {
+				test.Errorf("%s over %s: the module's first file isn't listed by the next run", pattern, holds)
+			}
+		}
+	}
+}
+
 // An extra build that reads the host's build list keeps no listing where a module file moved after the host's was
 // read, though it moved before the build's own go env was asked (#ybe1md5): the versions it lists are the host's.
 func TestAListingUnderTheHostsBuildListIsHeldToTheHostsModuleFiles(test *testing.T) {

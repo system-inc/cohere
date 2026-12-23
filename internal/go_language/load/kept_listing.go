@@ -389,8 +389,16 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 	for _, name := range slices.Concat([]string{"go.work", "go.work.sum"}, moduleFileNames) {
 		moduleFiles[filepath.Join(workspace, filepath.FromSlash(name))] = true
 	}
-	for _, file := range readModuleGraph(workspace, goEnvironment.reported).files {
+	graph := readModuleGraph(workspace, goEnvironment.reported)
+	for _, file := range graph.files {
 		moduleFiles[file] = true
+	}
+	// A module with no package yet, or none this build holds, is walked too, so the first file added to it moves the
+	// fingerprint (#ybe1md5).
+	for _, directory := range graph.matchedDirectories(workspace, listed.patterns) {
+		if !slices.Contains(roots, directory) {
+			roots = append(roots, directory)
+		}
 	}
 	for _, listedPackage := range listed.packages {
 		module := listedPackage.Module

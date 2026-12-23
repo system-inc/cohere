@@ -191,7 +191,8 @@ func (lister *inProcessLister) list(patterns []string) (*listing, string) {
 		return nil, doubt
 	}
 
-	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
+	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{},
+		patterns: slices.Clone(patterns)}
 	for passIndex, pass := range []struct {
 		starts  []string
 		ordered []*inProcessPackage
