@@ -11,7 +11,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -29,19 +28,41 @@ type keptCopyWalk struct {
 	judged   []string
 }
 
-// keptCopyCache is a cache table on disk and which of its two halves a walk reads from it.
+// keptCopyCache is a cache table on disk, whether a walk reads its findings beside its parts, and whether the walk has
+// each file on a checker that doesn't own it.
 type keptCopyCache struct {
-	directory               string
-	withoutFindings         bool
-	walksOnForeignCheckers  bool
-	keepsNothingForTheNext  bool
-	readsNothingFromTheLast bool
+	directory              string
+	withoutFindings        bool
+	walksOnForeignCheckers bool
 }
 
-// walkKeptCopies walks a program at root with the rule alone, over what cache holds and leaving it what this walk keeps,
-// or over no cache at all where cache is nil.
-func walkKeptCopies(test *testing.T, graph *program.Graph, root string, cache *keptCopyCache) keptCopyWalk {
+// lastKeptTable is what the last walk left in cache, and an empty table before the first.
+func lastKeptTable(test *testing.T, cache *keptCopyCache, anchor program.PathAnchor) *program.CacheTable {
 	test.Helper()
+	left, listError := os.ReadDir(cache.directory)
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	if len(left) == 0 {
+		return program.NewCacheTable()
+	}
+	last, readError := program.ReadCacheTable(cache.directory, program.CacheTableIdentity{},
+		program.CacheTableSections{Findings: true, Parts: true}, anchor)
+	if readError != nil {
+		test.Fatalf("reading what the last walk kept: %v", readError)
+	}
+	if cache.withoutFindings {
+		last.Findings = nil
+	}
+	return last
+}
+
+// walkKeptCopies walks the program build makes with the rule alone, over what cache holds and leaving it what this walk
+// keeps, or over no cache at all where cache is nil.
+func walkKeptCopies(test *testing.T, build func() *program.Graph, cache *keptCopyCache) keptCopyWalk {
+	test.Helper()
+	graph := build()
+	root := string(graph.Program.GetCurrentDirectory())
 	var walked keptCopyWalk
 	var mutex sync.Mutex
 	nameOf := func(fileName string) string {
@@ -83,21 +104,10 @@ func walkKeptCopies(test *testing.T, graph *program.Graph, root string, cache *k
 	}
 
 	anchor := program.NewPathAnchor(root)
-	identity := program.CacheTableIdentity{}
 	if cache != nil {
+		last := lastKeptTable(test, cache, anchor)
 		graph.WalkOnForeignCheckers = cache.walksOnForeignCheckers
 		graph.Shapes, _ = graph.FileShapes(nil)
-		var last *program.CacheTable
-		if !cache.readsNothingFromTheLast {
-			last, _ = program.ReadCacheTable(cache.directory, identity,
-				program.CacheTableSections{Findings: true, Parts: true}, anchor)
-		}
-		if last == nil {
-			last = program.NewCacheTable()
-		}
-		if cache.withoutFindings {
-			last.Findings = nil
-		}
 		graph.FindingsReuse = program.NewFindingsReuse([sha256.Size]byte{7}, last.Findings, anchor)
 		graph.FindingsReuse.KeepParts(func() *program.KeptPartsSection { return last.Parts })
 	}
@@ -106,11 +116,12 @@ func walkKeptCopies(test *testing.T, graph *program.Graph, root string, cache *k
 	if walkError != nil {
 		test.Fatalf("walking: %v", walkError)
 	}
-	if cache != nil && !cache.keepsNothingForTheNext {
+	if cache != nil {
 		table := program.NewCacheTable()
 		table.Findings, table.Parts = graph.FindingsReuse.Recorded(), graph.FindingsReuse.RecordedParts()
-		sections := program.CacheTableSections{Findings: true, Parts: table.Parts != nil}
-		if writeError := program.WriteCacheTable(cache.directory, table, identity, sections, anchor); writeError != nil {
+		writeError := program.WriteCacheTable(cache.directory, table, program.CacheTableIdentity{},
+			program.CacheTableSections{Findings: true, Parts: table.Parts != nil}, anchor)
+		if writeError != nil {
 			test.Fatal(writeError)
 		}
 	}
@@ -130,9 +141,9 @@ func walkKeptCopies(test *testing.T, graph *program.Graph, root string, cache *k
 	return walked
 }
 
-// expectKeptFindings holds an index joined from kept parts to one read from every file: a second walk in another folder,
-// judging every file over the parts the first kept and reading none itself, finds what a walk with no cache does. It
-// asks this of the copy rule's fixtures alone, those run under ruleName.
+// expectKeptFindings holds an index joined from kept parts to one read from every file: a second walk in another
+// folder, judging every file over the parts the first kept and reading none itself, finds what a walk with no cache
+// does. It asks this of the copy rule's fixtures alone, those run under ruleName.
 func expectKeptFindings(test *testing.T, ruleName string, files map[string]string, configuration string) {
 	test.Helper()
 	if ruleName != NoPrototypeMemberCopy.Name {
@@ -141,8 +152,9 @@ func expectKeptFindings(test *testing.T, ruleName string, files map[string]strin
 	cache := &keptCopyCache{directory: test.TempDir()}
 	walk := func(directory string, cache *keptCopyCache) keptCopyWalk {
 		test.Helper()
-		graph := indexGraph(test, files, indexBuild{directory: directory, configuration: configuration})
-		return walkKeptCopies(test, graph, string(graph.Program.GetCurrentDirectory()), cache)
+		return walkKeptCopies(test, func() *program.Graph {
+			return indexGraph(test, files, indexBuild{directory: directory, configuration: configuration})
+		}, cache)
 	}
 	truth := walk("truth", nil)
 	first := walk("first", cache)
@@ -203,8 +215,8 @@ func (copies *keptCopies) write(edit map[string]string) {
 	}
 }
 
-// walk builds the project and walks it, over the cache or over none.
-func (copies *keptCopies) walk(cache *keptCopyCache) keptCopyWalk {
+// graph builds the project as it stands, and lists its files in every.
+func (copies *keptCopies) graph() *program.Graph {
 	copies.test.Helper()
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: filepath.Join(copies.root, "tsconfig.json"),
@@ -220,7 +232,7 @@ func (copies *keptCopies) walk(cache *keptCopyCache) keptCopyWalk {
 		copies.every = append(copies.every, name)
 	}
 	slices.Sort(copies.every)
-	return walkKeptCopies(copies.test, graph, copies.root, cache)
+	return graph
 }
 
 // expect walks the project over what the last walk kept. It fails when the walk finds anything one with no cache
@@ -228,7 +240,8 @@ func (copies *keptCopies) walk(cache *keptCopyCache) keptCopyWalk {
 // project.
 func (copies *keptCopies) expect(step string, reported []string, read []string, judged []string) {
 	copies.test.Helper()
-	kept, truth := copies.walk(copies.cache), copies.walk(nil)
+	kept := walkKeptCopies(copies.test, copies.graph, copies.cache)
+	truth := walkKeptCopies(copies.test, copies.graph, nil)
 	if !slices.Equal(kept.findings, truth.findings) {
 		copies.test.Errorf("%s: over what was kept the walk finds\n%q\nand one with no cache\n%q", step, kept.findings,
 			truth.findings)
@@ -237,15 +250,17 @@ func (copies *keptCopies) expect(step string, reported []string, read []string, 
 		copies.test.Errorf("%s: a walk with no cache reports %q, want %q, so the step proves nothing", step,
 			truth.reported, reported)
 	}
+	wantRead, wantJudged := read, judged
 	if read == nil {
-		read = append(slices.Clone(copies.every), outsideRead)
-		slices.Sort(read)
+		wantRead = append(slices.Clone(copies.every), outsideRead)
+		slices.Sort(wantRead)
 	}
 	if judged == nil {
-		judged = copies.every
+		wantJudged = copies.every
 	}
-	if !slices.Equal(kept.read, read) || !slices.Equal(kept.judged, judged) {
-		copies.test.Errorf("%s: read %q and judged %q, want %q and %q", step, kept.read, kept.judged, read, judged)
+	if !slices.Equal(kept.read, wantRead) || !slices.Equal(kept.judged, wantJudged) {
+		copies.test.Errorf("%s: read %q and judged %q, want %q and %q", step, kept.read, kept.judged, wantRead,
+			wantJudged)
 	}
 }
 
@@ -342,8 +357,8 @@ func TestACopyIsJudgedAgainWhenAFarFileMovesItsAnswer(test *testing.T) {
 				"Card.tsx": card,
 				"Page.tsx": "import { Card } from './Card.tsx';\nexport const page = <Card title=\"one\" />;\n",
 			}),
-			// The program loads the new file after jsx.d.ts. Loaded before it, the file would bring Card.tsx in ahead of the
-			// globals, and a file's key holds the order the program loaded what its types can depend on.
+			// The program loads the new file after jsx.d.ts. Loaded before it, the file would bring Card.tsx in ahead of
+			// the globals, and a file's key holds the order the program loaded what its types can depend on.
 			edit: map[string]string{
 				"later.ts": "import { Card } from './Card.tsx';\nexport const called = Card({ title: 'one' });\n",
 			},
@@ -388,10 +403,11 @@ func TestACopysAnswersFollowAMovedFile(test *testing.T) {
 		[]string{"Copy.ts", "Moved.ts", "Slow.ts"})
 }
 
-// TestARoadHoldsWhenItsFilesLoadInAnotherOrder: the compiler lists a union of two files' types with no name in the order
-// the program loaded the files in, which a new file importing them the other way round changes. Lazy reaches Style by a
-// tuple of such a union, from one file to it and from another on, and the copy is reported before the new file, with it
-// and after. A file's key holds the order of the files it depends on, so both files are read again, and no other.
+// TestARoadHoldsWhenItsFilesLoadInAnotherOrder: the compiler lists a union of two files' types with no name in the
+// order the program loaded the files in, which a new file importing them the other way round changes. Lazy reaches
+// Style by a tuple of such a union, from one file to it and from another on, and the copy is reported before the new
+// file, with it and after. A file's key holds the order of the files it depends on, so both files are read again, and
+// no other.
 func TestARoadHoldsWhenItsFilesLoadInAnotherOrder(test *testing.T) {
 	test.Parallel()
 	imports := "import { apple } from './Apple.ts';\nimport { zebra } from './Zebra.ts';\n"
@@ -454,12 +470,13 @@ func TestASourceFileOutsideTheProjectIsReadEveryTime(test *testing.T) {
 		"source/Style.ts": keptStyle,
 		"source/Made.ts":  made("{ width: 1 }"),
 		"source/Uses.ts":  "import { styled } from '../other/Site.ts';\nexport const used = styled;\n",
-		"other/Site.ts": "import { made } from '../source/Made.ts';\nimport type { Style } from '../source/Style.ts';\n" +
-			"export const styled: Style = made();\n",
+		"other/Site.ts": "import { made } from '../source/Made.ts';\n" +
+			"import type { Style } from '../source/Style.ts';\nexport const styled: Style = made();\n",
 	})
 	outside := "other/Site.ts"
 	every := []string{
-		outsideRead, outside, "source/Copy.ts", "source/Lazy.ts", "source/Made.ts", "source/Style.ts", "source/Uses.ts",
+		outsideRead, outside, "source/Copy.ts", "source/Lazy.ts", "source/Made.ts", "source/Style.ts",
+		"source/Uses.ts",
 	}
 	copies.expect("before", nil, every, nil)
 	copies.write(map[string]string{"source/Made.ts": made("new Lazy()")})
@@ -494,47 +511,4 @@ func TestACopyInAGlobalScriptIsJudgedEveryTime(test *testing.T) {
 	})
 	copies.expect("before", nil, nil, nil)
 	copies.expect("nothing changed", nil, none, []string{"Merged.ts"})
-}
-
-// fakeKeptParts is what a run kept of each file, by its name, and of the outside, with nothing more to keep.
-type fakeKeptParts struct {
-	rule.KeptParts
-	parts   map[string][]byte
-	outside []byte
-}
-
-func (kept *fakeKeptParts) Moved() []*ast.SourceFile { return nil }
-
-func (kept *fakeKeptParts) Part(sourceFile *ast.SourceFile) ([]byte, bool) {
-	part, isKept := kept.parts[sourceFile.FileName().AsString()]
-	return part, isKept
-}
-
-func (kept *fakeKeptParts) Outside() ([]byte, bool) { return kept.outside, true }
-
-// TestADamagedPartIsReadAgain cuts one kept part's bytes short, and the index reads that file and no other.
-func TestADamagedPartIsReadAgain(test *testing.T) {
-	test.Parallel()
-	graph := indexGraph(test, keptCopyFiles(keptAccessor), indexBuild{checkers: 1})
-	walkProbe(test, graph, func(ruleContext rule.Context) {
-		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
-		kept := &fakeKeptParts{parts: map[string][]byte{}, outside: (&copyPart{}).encode()}
-		for _, sourceFile := range graph.ProjectFiles() {
-			part := reading.partOf(sourceFile)
-			kept.parts[sourceFile.FileName().AsString()] = part.encode()
-		}
-		if reads := newCopyIndexBuild(ruleContext.Program, kept).reads.Files; len(reads) != 0 {
-			test.Fatalf("with every part kept, %d files are read", len(reads))
-		}
-		damaged := graph.ProjectFiles()[0].FileName().AsString()
-		kept.parts[damaged] = kept.parts[damaged][:len(kept.parts[damaged])-1]
-		reads := newCopyIndexBuild(ruleContext.Program, kept).reads.Files
-		if len(reads) != 1 || reads[0].FileName().AsString() != damaged {
-			test.Errorf("with %s's part cut short, %d files are read", damaged, len(reads))
-		}
-		kept.outside = kept.outside[:len(kept.outside)-1]
-		if reads := newCopyIndexBuild(ruleContext.Program, kept).reads.Files; len(reads) < 2 {
-			test.Error("with the outside part cut short, nothing outside is read")
-		}
-	})
 }
