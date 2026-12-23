@@ -257,10 +257,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			if !isField && !isBooleanName(ruleContext, node) {
 				return
 			}
-			// Whose the name is comes after its type, since most names hold no boolean and, for a literal's key, asking
-			// resolves the call around the literal again each time. That resolution takes nothing from the literal, and
-			// a function in the call keeps the parameter types it is first given, so asked first it could leave them
-			// unknown.
+			// Whose the name is comes after its type, which costs less: most names hold no boolean and, for a literal's
+			// key, asking whose it is resolves the call around the literal again each time.
 			property, declared := ownership.declares(node, name)
 			if !declared || (property && (name == booleanValueName || opensWithCapital(name))) {
 				return
