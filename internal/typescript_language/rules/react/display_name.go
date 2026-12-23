@@ -93,6 +93,7 @@ var DisplayName = rule.Rule[DisplayNameOptions]{
 	// same name. Measured: those two cases differ only in that shadowing and upstream reports one
 	// and not the other, so a name comparison would be wrong.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[DisplayNameOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {

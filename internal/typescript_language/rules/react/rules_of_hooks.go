@@ -254,6 +254,7 @@ var RulesOfHooks = rule.Rule[RulesOfHooksOptions]{
 	Name: "react-hooks/rules-of-hooks",
 	// Only the compiler's half reads it, to tell a local from an import; see the rule's note.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run:              runRulesOfHooks,
 }
 

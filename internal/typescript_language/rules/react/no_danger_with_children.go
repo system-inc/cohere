@@ -98,6 +98,7 @@ var NoDangerWithChildren = rule.Rule[rule.NoOptions]{
 	// would match no inventory entry and lint no files while passing every fixture in this file.
 	Name:             "react/no-danger-with-children",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			// JsxElement rather than the opening element, because the finding spans the whole
