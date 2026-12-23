@@ -32,6 +32,32 @@ const typedJavaScriptTsconfig = `{
 
 // typescriptShapesClaimRows are the TypeScript plugin's rows.
 var typescriptShapesClaimRows = []shapesClaimRow{
+	// A name shadows a global the library declares, and any file can bring in more of the library.
+	{
+		rule: "@typescript-eslint/no-shadow",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Page.ts":       "declare const shop: string;\n// What the page is called.\ndeclare const page: string;\n",
+			"Caller.ts":     "export function count(NodeListOf: number): number {\n\treturn NodeListOf;\n}\n",
+		},
+		judged: "Caller.ts",
+		option: `{ "builtinGlobals": true }`,
+		edited: map[string]string{
+			"Page.ts": "/// <reference lib=\"dom\" />\ndeclare const shop: string;\ndeclare const page: string;\n",
+		},
+	},
+	// A name the environment declares may have no value yet, and one nothing declares is judged as a mistake.
+	{
+		rule: "@typescript-eslint/no-non-null-asserted-nullish-coalescing",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Environment.d.ts": "declare const shop: string;\n// Who is shopping.\n" +
+				"declare var visitor: string;\n",
+			"Caller.ts": "export const label = visitor! ?? 'guest';\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{"Environment.d.ts": "declare const shop: string;\n"},
+	},
 	// A getter over a base class's own can't become a field, which turns on what the base declares.
 	{
 		rule: "@typescript-eslint/class-literal-property-style",
