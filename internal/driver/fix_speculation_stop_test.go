@@ -159,7 +159,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 		if graph != nil {
 			projectFiles, rules = graph.ProjectFiles(), registry.All()
 		}
-		_, _, _, _, applyProposedFixesError := applyProposedFixes(
+		_, applyProposedFixesError := applyProposedFixes(
 			testInvocation,
 			context.Background(),
 			graph,
