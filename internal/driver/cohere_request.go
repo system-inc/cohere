@@ -54,8 +54,8 @@ type Request struct {
 	// the file the next run says a crash from, empty when there is none. Only a process that is this run's alone hands
 	// one; nil keeps both, as a run in process must, since they are its host's.
 	ReleaseStandardFiles func(crashPath string)
-	// StopUnheard ends the process, called when whoever listens on VerdictFile is gone before the run has answered. Only
-	// a process that is this run's alone hands one; with nil the run goes on to its end.
+	// StopUnheard ends the process, called when whoever listens on VerdictFile is gone before the run has answered.
+	// Only a process that is this run's alone hands one; with nil the run goes on to its end.
 	StopUnheard func()
 	// Started is when the run began: main hands it ProcessStart.
 	Started time.Time

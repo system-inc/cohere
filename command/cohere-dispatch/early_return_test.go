@@ -239,10 +239,12 @@ func earlyReturnCommand(
 	test.Cleanup(func() {
 		_ = reader.Close()   // Ignored: this process's own copy, never read.
 		defer writer.Close() // Ignored: whatever is left in it is for nobody.
-		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
 			if _, writeError := writer.Write([]byte{0}); writeError != nil {
 				return
 			}
+			time.Sleep(10 * time.Millisecond)
 		}
 		test.Error("cohere was still running 30 s after its test")
 	})

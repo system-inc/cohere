@@ -42,8 +42,8 @@ var invocationStateLeftOut = map[string]string{
 	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",
 	"stdinCheckers": "set by a batch on the invocations of its records alone, which no test's in-process run is, and " +
 		"each of those is made afresh",
-	"listener": "watched only for a request that hands StopUnheard, which main's alone does, and settled only by a run " +
-		"handed a verdict descriptor, which a test hands an invocation it makes afresh",
+	"listener": "watched only for a request that hands StopUnheard, which main's alone does, and settled only by a " +
+		"run handed a verdict descriptor, which a test hands an invocation it makes afresh",
 	"stdinShared": "set by a batch on the invocations of its records alone, which no test's in-process run is",
 	"progress": "made with the invocation over the stderr it was handed; testInvocation's runs share it as they " +
 		"shared dispatch.Report, each run that resolves a Swift binary setting its verbosity first",

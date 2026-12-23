@@ -231,6 +231,7 @@ func listeningPair(test *testing.T, socket bool) (listener *os.File, verdict *os
 // listener's end open, and this would wait for that child.
 func TestARunWhoseListenerIsGoneStops(test *testing.T) {
 	for name, socket := range map[string]bool{"a pipe": false, "a socket": true} {
+		// Not parallel: no other test's child may inherit the descriptors it makes.
 		test.Run(name, func(test *testing.T) {
 			listener, verdict := listeningPair(test, socket)
 			defer verdict.Close() // Ignored: never written.
