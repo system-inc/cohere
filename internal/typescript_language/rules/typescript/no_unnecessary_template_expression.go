@@ -92,6 +92,7 @@ var NoUnnecessaryTemplateExpression = rule.Rule[rule.NoOptions]{
 	// Only the single-interpolation case asks a type question, but it is the one that decides
 	// whether `${s}` collapses, so the checker is required.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// NeedsTypeChecker governs registration; the harness builds a Context by hand and can hand
