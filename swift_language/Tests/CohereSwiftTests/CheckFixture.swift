@@ -210,7 +210,7 @@ enum CheckFixture {
         let frontend = FrontendCheck(
             swiftc: try FrontendCheck.toolchainExecutable(named: "swiftc"),
             diagnosticsRoot: diagnosticsRoot,
-            indexStorePath: description.indexStorePath,
+            indexStorePath: IndexStore.storePath(layout: .check(scratchPath: scratch)),
             workingDirectory: root,
             parallelism: parallelism,
             batchSize: batchSize,

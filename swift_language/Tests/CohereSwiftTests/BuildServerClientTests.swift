@@ -292,8 +292,8 @@ struct BuildServerClientTests {
         #expect(cOptions.target.displayName == "CCore")
         #expect(cOptions.arguments.contains(cOptions.askedFile.path))
 
-        /* Under the scratch's `out` on every toolchain, whatever folder of it the server names (`recordedToolchains`). */
-        let products = scratch.appendingPathComponent("out/Products/Debug", isDirectory: true)
+        /* Under the folder the server names, which is the scratch's `out` on 6.4 and one inside it on 6.3 (`recordedToolchains`). */
+        let products = description.outputPath.appendingPathComponent("Products/Debug", isDirectory: true)
         for module in ["Core", "Feature"] {
             #expect(
                 FileManager.default.fileExists(atPath: products.appendingPathComponent("\(module).swiftmodule").path),
@@ -405,7 +405,8 @@ struct BuildServerClientTests {
         try client.shutdown()
         let core = try #require(FrontendCheck.modules(from: options).first { $0.name == "Core" })
         let target = try #require(core.arguments.firstIndex(of: "-target"))
-        #expect(core.arguments[target + 1] == "arm64-apple-ios18.0")
+        /* 6.3 spells the version it was given with a patch number, the same target to the compiler. */
+        #expect(["arm64-apple-ios18.0", "arm64-apple-ios18.0.0"].contains(core.arguments[target + 1]))
         let sdkFlag = try #require(core.arguments.firstIndex(of: "-sdk"))
         #expect(core.arguments[sdkFlag + 1].contains("iPhoneOS"))
     }

@@ -23,6 +23,7 @@ struct UnusedImportsTests {
 
         let package = Package(
             name: "Control",
+            platforms: [.macOS(.v15)],
             targets: [
                 .target(name: "Base", swiftSettings: features),
                 .target(name: "Bridge", dependencies: ["Base"], swiftSettings: features),

@@ -73,7 +73,7 @@ struct CheckProofTests {
         #expect(
             try !CheckFixture.occurrences(
                 of: root.appendingPathComponent("Sources/Feature/Welcome.swift"),
-                storePath: checked.description.indexStorePath,
+                storePath: IndexStore.storePath(layout: .check(scratchPath: scratch)),
             )
             .isEmpty
         )
@@ -183,13 +183,18 @@ struct CheckProofTests {
         #expect(edited.filesWithoutRecord.isEmpty)
     }
 
-    /* When prepare last wrote a module's interface into `Products`, the newest of its files' times there. */
+    /*
+     When prepare last wrote a module's interface into `Products`, the newest of its files' times there, in whichever
+     folder this toolchain's build server keeps them (`BuildServerClientTests.recordedToolchains`).
+     */
     static func prepared(_ module: String, root: URL) -> Date? {
-        let folder = Pipeline.scratchPath(for: root).appendingPathComponent(
-            "out/Products/Debug/\(module).swiftmodule",
-            isDirectory: true,
-        )
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files = BuildServerClientTests.recordedToolchains.flatMap { toolchain in
+            let folder = Pipeline.scratchPath(for: root).appendingPathComponent(
+                "\(toolchain.indexDatabase)/Products/Debug/\(module).swiftmodule",
+                isDirectory: true,
+            )
+            return (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        }
         return files.filter { $0.pathExtension == "swiftmodule" }.compactMap {
             try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         }
