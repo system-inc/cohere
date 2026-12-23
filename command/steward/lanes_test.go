@@ -48,7 +48,7 @@ func newLaneFixture(test *testing.T, packages int) (*laneFixture, *lanes) {
 	}
 	test.Cleanup(own.release)
 	fixture.run = &tokenRun{directory: fixture.directory, shape: fixture.shape, held: own, what: "the run in lanes",
-		policy: borrowPolicyToday, mostTokens: 1}
+		mostTokens: 1}
 	names := []string{}
 	for index := range packages {
 		name := fmt.Sprintf("package%02d", index+1)
@@ -442,7 +442,7 @@ func TestARunInLanesEndsWithItsWorstBatchsCode(test *testing.T) {
 	var output bytes.Buffer
 	inLanes := &lanes{
 		run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
-			policy: borrowPolicyToday, mostTokens: 1},
+			mostTokens: 1},
 		base: []string{"PATH=/usr/bin:/bin"},
 		test: func(_ []string, batch []string, batchOutput io.Writer, _ io.Writer) int {
 			ran.Store(batch[0], true)
@@ -486,7 +486,7 @@ func TestABatchASignalKilledEndsTheRunInLanesRed(test *testing.T) {
 	codes := map[string]int{"first": 0, "second": -1, "third": 0}
 	inLanes := &lanes{
 		run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
-			policy: borrowPolicyToday, mostTokens: 1},
+			mostTokens: 1},
 		base:   []string{"PATH=/usr/bin:/bin"},
 		test:   func(_ []string, batch []string, _ io.Writer, _ io.Writer) int { return codes[batch[0]] },
 		look:   10 * time.Millisecond,
@@ -531,7 +531,7 @@ func TestARunThatBorrowsNothingRunsOneGoTest(test *testing.T) {
 		defer other.release()
 	}
 	token := &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
-		policy: borrowPolicyToday, mostTokens: 1}}
+		mostTokens: 1}}
 	// More packages than the own token's two slots take at once, so lanes would run more than one go test.
 	packages := []string{}
 	for index := range 3 * laneBatchPackages * laneOwnBatches {
@@ -594,7 +594,7 @@ func TestTheOwnTokensSlotsTakeTheirBatchesFourAtATime(test *testing.T) {
 	sizes := []int{}
 	inLanes := &lanes{
 		run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
-			policy: borrowPolicyToday, mostTokens: 1},
+			mostTokens: 1},
 		base: []string{"PATH=/usr/bin:/bin"},
 		test: func(_ []string, batch []string, _ io.Writer, _ io.Writer) int {
 			mutex.Lock()

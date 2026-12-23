@@ -108,7 +108,7 @@ func TestACommitGateTakesTheNextTokenFreedAndTheRunItPassedSaysSo(test *testing.
 	home := privatePool(test)
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=1",
-		lineLookVariable+"=10ms", commitGateBorrowsAllVariable+"=")
+		lineLookVariable+"=10ms")
 	held, takeSlotError := takeSlot(slots, 1, "the test, holding the token")
 	if takeSlotError != nil || held == nil {
 		test.Fatalf("taking the token: %v", takeSlotError)
@@ -182,7 +182,7 @@ func TestAStewardACommitGateStartsIsNotAGate(test *testing.T) {
 	home := privatePool(test)
 	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
 	environment := append(outsideThePool(os.Environ()), homeVariable+"="+home, tokensVariable+"=2",
-		lineLookVariable+"=10ms", commitGateBorrowsAllVariable+"=")
+		lineLookVariable+"=10ms")
 	releases := []func(){}
 	for range 2 {
 		token, takeSlotError := takeSlot(slots, 2, "the test, holding a token")
@@ -248,34 +248,22 @@ func TestAStewardACommitGateStartsIsNotAGate(test *testing.T) {
 	}
 }
 
-// With commitGateBorrowsAllVariable on, a commit gate that finds the pool idle borrows every free token; off, or set
-// to a value it doesn't know, it borrows every one but one, as every run does, and a run that is not a gate borrows
-// every one but one either way (#ga69426).
+// A commit gate that finds the pool idle borrows every free token but one, as every run does (#ga69426), so whoever
+// arrives next starts at once.
 // Not parallel: a step writes the package-wide streams.
-func TestOnlyACommitGateAllowedToBorrowsEveryFreeToken(test *testing.T) {
-	for _, row := range []struct {
-		setting    string
-		commitGate bool
-		want       int
-	}{
-		{commitGateBorrowsAllOn, true, 3},
-		{commitGateBorrowsAllOn, false, 2},
-		{"", true, 2},
-		{"", false, 2},
-		{"yes", true, 2},
-	} {
+func TestACommitGateLeavesOneTokenFreeAsEveryRunDoes(test *testing.T) {
+	for _, commitGate := range []bool{true, false} {
 		slots := test.TempDir()
 		own, takeSlotError := takeSlot(slots, 4, "the run being stepped")
 		if takeSlotError != nil || own == nil {
 			test.Fatalf("taking the run's token: %v", takeSlotError)
 		}
 		run := &tokenRun{directory: slots, shape: poolShape{tokens: 4, packages: 2, threads: 2}, held: own,
-			what: "the run being stepped", commitGate: row.commitGate,
-			policy: readBorrowPolicy(row.setting, time.Now())}
+			what: "the run being stepped", commitGate: commitGate}
 		capturedErrors(func() { run.step("") })
-		if len(run.borrowed) != row.want {
-			test.Errorf("with %s=%q, a run whose commit gate is %t borrowed %d of an idle pool's 3 free tokens, "+
-				"want %d", commitGateBorrowsAllVariable, row.setting, row.commitGate, len(run.borrowed), row.want)
+		if len(run.borrowed) != 2 || !anyFree(slots, 4) {
+			test.Errorf("a run whose commit gate is %t borrowed %d of an idle pool's 3 free tokens, want 2 and one "+
+				"left free", commitGate, len(run.borrowed))
 		}
 		run.giveBack()
 		own.release()

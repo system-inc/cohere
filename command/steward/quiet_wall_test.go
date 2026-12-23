@@ -147,7 +147,7 @@ func TestNothingIsBorrowedInsideAQuietWindow(test *testing.T) {
 	); code != 0 {
 		test.Fatalf("opening a quiet window exited %d", code)
 	}
-	if borrowed := borrowTokens(directory, shape, own.number, "a gate", 1); len(borrowed) != 0 {
+	if borrowed := borrowTokens(directory, shape, own.number, "a gate"); len(borrowed) != 0 {
 		for _, token := range borrowed {
 			token.release()
 		}
@@ -156,7 +156,7 @@ func TestNothingIsBorrowedInsideAQuietWindow(test *testing.T) {
 	if removeError := os.Remove(quietPath(directory)); removeError != nil {
 		test.Fatal(removeError)
 	}
-	borrowed := borrowTokens(directory, shape, own.number, "a gate", 1)
+	borrowed := borrowTokens(directory, shape, own.number, "a gate")
 	for _, token := range borrowed {
 		token.release()
 	}
