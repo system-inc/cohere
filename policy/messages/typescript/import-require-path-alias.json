@@ -2,12 +2,21 @@
     "rules": {
         "TypeScript": "nexus/import-require-path-alias"
     },
+    "phrases": {
+        "reach": {
+            "found": "",
+            "elsewhere": " The tsconfig's `paths` don't lead '{{suggestion}}' to the path '{{importPath}}' names, so map it there before you change this import.",
+            "rootDirs": " The tsconfig's `rootDirs` can lead a relative import to another folder, so check that '{{suggestion}}' names the same file before you change this import.",
+            "declared": " A `declare module` of the name '{{suggestion}}' answers before any file does, so take it out before you change this import.",
+            "unread": " Before you change this import, check that the tsconfig's `paths` lead '{{suggestion}}' to the same file, which can't be read here."
+        }
+    },
     "messages": {
         "useAlias": {
-            "text": "'{{importPath}}' climbs {{levels}} levels, which says how far up to walk rather than where it lands. A reader has to count directories to learn what it means. Import it as '{{suggestion}}', which reads the same from any file and survives this one moving."
+            "text": "'{{importPath}}' climbs {{levels}} levels, which says how far up to walk rather than where it lands. A reader has to count directories to learn what it means. Import it as '{{suggestion}}', which reads the same from any file and survives this one moving.<<reach>>"
         },
         "useAliasInStrictRoot": {
-            "text": "'{{importPath}}' is relative, and everything under '{{root}}' is imported by alias so one path means one thing in every project that reads it. Import it as '{{suggestion}}'."
+            "text": "'{{importPath}}' is relative, and everything under '{{root}}' is imported by alias so one path means one thing in every project that reads it. Import it as '{{suggestion}}'.<<reach>>"
         }
     }
 }

@@ -23,8 +23,7 @@ type Program struct {
 	// already created (see fact_resolver). go/ir creates every package before any builds.
 	packagesMutex sync.RWMutex
 
-	canon *canonizer     // type canonicalization map
-	ctxt  *types.Context // cache for type checking instantiations
+	canon *canonizer // one list of type arguments, and one instance of a named type, for each spelling
 
 	// objectMethods is a memoization of objectMethod
 	// to avoid creation of duplicate methods from type information.

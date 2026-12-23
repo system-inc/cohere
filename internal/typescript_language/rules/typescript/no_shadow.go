@@ -212,6 +212,7 @@ var NoShadow = rule.Rule[NoShadowOptions]{
 
 	// builtinGlobals asks whether a global's declarations live in a lib file.
 	ProgramReads: rule.ReadsDefaultLibrary,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoShadowOptions]) rule.Listeners {
 		// Declined once per file rather than once per node. NeedsTypeChecker governs the
@@ -735,7 +736,8 @@ func collectEnumMembers(ruleContext rule.Context, enumDeclaration *ast.Node, sco
 		if memberSymbol == nil {
 			continue
 		}
-		for _, declaration := range memberSymbol.Declarations() {
+		// An enum merged across two scripts lists the other's members too, whose places say nothing of this file's.
+		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, memberSymbol) {
 			identifier := bindingIdentifierOf(declaration)
 			if identifier == nil {
 				continue

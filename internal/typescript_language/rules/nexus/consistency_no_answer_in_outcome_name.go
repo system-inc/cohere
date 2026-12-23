@@ -61,6 +61,7 @@ var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered
 var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/consistency-no-answer-in-outcome-name",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		// Whether a name holds an outcome is the checker's to say, so a run without one judges nothing.

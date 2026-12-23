@@ -64,6 +64,18 @@ func TestNoFunctionInLoopStaysSilent(test *testing.T) {
 	}
 }
 
+// TestNoFunctionInLoopSeesAWriteThroughACast: a variable the loop writes through a cast changes under the function as
+// any other write would change it, as ESLint reports. The control is the same loop, which only reads it.
+func TestNoFunctionInLoopSeesAWriteThroughACast(test *testing.T) {
+	test.Parallel()
+
+	written := "let x: unknown = 1; for (const i of [1]) { (x as unknown) = i; use(() => x); }"
+	rule_testing.ExpectFindings(test,
+		rule_testing.RunTyped(test, NoFunctionInLoop, functionInLoopFile, written), "unsafeRefs")
+	read := "let x: unknown = 1; for (const i of [1]) { use(x as unknown, i); use(() => x); }"
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoFunctionInLoop, functionInLoopFile, read))
+}
+
 // TestNoFunctionInLoopSpans asserts where the finding points.
 //
 // Upstream reports on the function node, so the span runs from the function's first token to its

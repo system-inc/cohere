@@ -71,7 +71,7 @@ func TestUnaliasDeeplyReachesEveryForm(test *testing.T) {
 }
 
 // TestAnInstanceIsNamedTheSameInEitherOrder builds first, which calls Use through the alias, and second, which
-// calls it plainly, in both orders, and holds the one instance they share to one name.
+// calls it plainly, in both orders, and holds the instance each calls to one name.
 func TestAnInstanceIsNamedTheSameInEitherOrder(test *testing.T) {
 	test.Parallel()
 	unit := differentialCheck(test, "aliases", unaliasSource)

@@ -192,6 +192,7 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 	// check is a read of that other file, so its import closure is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: narrowCatchFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// Test files are declined, so is every file of a program without the bug check, and a file with no catch
 	// has nothing to judge.

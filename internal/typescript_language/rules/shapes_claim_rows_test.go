@@ -3,6 +3,8 @@ package rules
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,8 +29,38 @@ type shapesClaimRow struct {
 	option string
 	// worker is the file a Cloudflare worker of the project starts from, empty for a project with none.
 	worker string
+	// stylesheets are the files of the design system a Tailwind rule reads, by name, nil for a row whose finding needs
+	// none. Tailwind reads them off the disk, where no fixture is, so they are written to a folder of their own, which
+	// option names as stylesheetsFolder.
+	stylesheets map[string]string
 	// edited is the files the edit writes, by name. The judged file is never one of them.
 	edited map[string]string
+}
+
+// stylesheetsFolder is what a row's option writes for the folder its stylesheets are in.
+const stylesheetsFolder = "<stylesheets>"
+
+// writeStylesheets writes a row's stylesheets to a folder on disk, and returns that folder and the row's files with the
+// stylesheets among them, named by their place on disk. A rule looks for its stylesheet through the program's own file
+// system, which holds the fixture alone, two folders down (rule_testing's memoryFixtureRoot).
+func writeStylesheets(test *testing.T, row shapesClaimRow) (string, map[string]string) {
+	test.Helper()
+	files := maps.Clone(row.files)
+	if row.stylesheets == nil {
+		return "", files
+	}
+	folder := filepath.ToSlash(test.TempDir())
+	for name, contents := range row.stylesheets {
+		path := folder + "/" + name
+		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+			test.Fatal(createDirectoryError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		files["../.."+path] = contents
+	}
+	return folder, files
 }
 
 // shapesClaimRows are the rules that claim TypeReachShapes and can reach another file's declaration, each plugin's in
@@ -40,8 +72,12 @@ var shapesClaimRows = slices.Concat(
 	coreShapesClaimRows,
 	nexusShapesClaimRows,
 	nexusFingerprintedShapesClaimRows,
+	nexusLoopShapesClaimRows,
+	nexusTimeShapesClaimRows,
+	ownTextShapesClaimRows,
 	reactShapesClaimRows,
 	structureShapesClaimRows,
+	tailwindShapesClaimRows,
 	typescriptShapesClaimRows,
 )
 
@@ -66,26 +102,33 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 			if _, editsTheJudged := row.edited[row.judged]; editsTheJudged {
 				test.Fatal("the edit writes the judged file, so it says nothing of what the rule reads in another")
 			}
+			folder, files := writeStylesheets(test, row)
+			option := strings.ReplaceAll(row.option, stylesheetsFolder, folder)
 			// A rule that reads where its project sits is bound there, a bare severity too, as a run binds it.
 			bindAt := func(directory string) rule.Bound {
 				if row.option == "" && entry.Arity != rule.OptionArityAt {
 					return entry.Unconfigured
 				}
-				base := rule.OptionsBase{ProjectRoot: directory}
+				// The folders Base keeps its modules and workers in, which only its own rules ask for.
+				base := rule.OptionsBase{
+					ProjectRoot:       directory,
+					BaseModulesFolder: directory + "/source/modules",
+					BaseWorkersFolder: directory + "/workers",
+				}
 				if row.worker != "" {
 					base.Workers = []workerd.Worker{{
 						Configuration: directory + "/wrangler.toml",
 						Entry:         directory + "/" + row.worker,
 					}}
 				}
-				bound, bindError := entry.Bind([]byte(row.option), base)
+				bound, bindError := entry.Bind([]byte(option), base)
 				if bindError != nil {
 					test.Fatal(bindError)
 				}
 				return bound
 			}
 
-			edited := maps.Clone(row.files)
+			edited := maps.Clone(files)
 			maps.Copy(edited, row.edited)
 			// The fixture's folder is named for its files, so a message that names it differs after any edit at
 			// all. The harness binds the rule again in the folder of each project it derives from this one, so
@@ -105,7 +148,7 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 				}
 				return found
 			}
-			before, after := written(row.files), written(edited)
+			before, after := written(files), written(edited)
 			if before == after {
 				test.Errorf("the edit to another file changed nothing it found, so the row never reached what the "+
 					"rule reads there:\n%s", before)

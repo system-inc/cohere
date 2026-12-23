@@ -224,6 +224,7 @@ func analyzeConcurrencyNoLostUpdateRoot(ruleContext rule.Context, root *ast.Node
 		nestedUsageCache: map[*ast.Symbol]concurrencyNoLostUpdateNestedUsage{},
 		storeAccesses:    map[*ast.Node]*concurrencyNoLostUpdateStoreAccess{},
 		stableBindings:   map[*ast.Symbol]bool{},
+		bindingNumbers:   map[*ast.Symbol]int{},
 	}
 
 	var assignments []*ast.Node

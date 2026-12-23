@@ -7,6 +7,8 @@ const (
 	fingerprintRowNexusFile = "libraries/nexus/source/file-system/File.ts"
 	fingerprintRowNodeRead  = "import * as NodeFileSystem from 'node:fs';\nexport const Load = NodeFileSystem;\n"
 
+	fingerprintRowBareBuffer = "import * as NodeBuffer from 'buffer';\nexport const Bytes = NodeBuffer.Buffer;\n"
+
 	fingerprintRowCasedNumbers = "export const numberAbsent = '-';\n"
 
 	fingerprintRowEncodings  = "libraries/nexus/source/encoding/ByteEncoding/index.ts"
@@ -85,6 +87,24 @@ var nexusImportFingerprintRows = []fingerprintRow{
 		judged: "source/Settings.ts",
 		source: fingerprintRowNodeRead,
 		edit:   writing(fingerprintRowNexusFile, "export const File = 1;\n"),
+	},
+	{
+		rule:   "nexus/import-require-node-namespace",
+		data:   "a package of the name a built-in is imported by",
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowBareBuffer,
+		edit:   writing("node_modules/buffer/index.d.ts", "export declare const Buffer: unknown;\n"),
+	},
+	{
+		rule: "nexus/import-require-node-namespace",
+		data: "types that declare the bare name and not the prefixed one",
+		files: map[string]string{
+			"source/node.d.ts": "declare module 'buffer' {\n    export const Buffer: unknown;\n}\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowBareBuffer,
+		edit: writing("source/node.d.ts", "declare module 'buffer' {\n    export const Buffer: unknown;\n}\n"+
+			"declare module 'node:buffer' {\n    export * from 'buffer';\n}\n"),
 	},
 	{
 		rule: "nexus/correctness-no-load-time-import-meta-path",

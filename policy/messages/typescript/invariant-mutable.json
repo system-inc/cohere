@@ -11,6 +11,9 @@
         },
         "methodParameterNarrowed": {
             "text": "'{{source}}' is seen here as '{{target}}', and `{{slot}}` takes only a '{{targetPart}}' where the wider type passes any '{{sourcePart}}': TypeScript compares a method's parameters in both directions, so it accepts this, and a call through the wider type is a TypeError at runtime. Write the member as a property in the wider type (`put: (animal: Animal) => void`), which TypeScript checks one way, or take the wider parameter."
+        },
+        "typeParameterNarrowed": {
+            "text": "'{{source}}' is seen here as '{{target}}', and the type parameter `{{slot}}` takes only a '{{targetPart}}' where the wider type takes any '{{sourcePart}}': TypeScript leaves out a type parameter's bound when it compares two views of one generic function, so it accepts this, and a call through the wider type can be a TypeError at runtime. Give the original the wider bound, or keep the narrower type here."
         }
     }
 }

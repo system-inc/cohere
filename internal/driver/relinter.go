@@ -23,6 +23,9 @@ import (
 type relinter struct {
 	graph *program.Graph
 	rules []rule.Entry
+	// crashed is told of each rule that panics on a file, which costs that rule its proposals for the text and nothing
+	// else: the other rules' stand, and the run goes on.
+	crashed func(crash program.RuleCrash)
 	// selections holds what each resolution selects, by its identity.
 	selections map[*settings.ResolutionIdentity]relintSelection
 }
@@ -38,8 +41,13 @@ type relintSelection struct {
 	complete bool
 }
 
-func newRelinter(graph *program.Graph, rules []rule.Entry) *relinter {
-	return &relinter{graph: graph, rules: rules, selections: map[*settings.ResolutionIdentity]relintSelection{}}
+func newRelinter(graph *program.Graph, rules []rule.Entry, crashed func(crash program.RuleCrash)) *relinter {
+	return &relinter{
+		graph:      graph,
+		rules:      rules,
+		crashed:    crashed,
+		selections: map[*settings.ResolutionIdentity]relintSelection{},
+	}
 }
 
 // selectionFor is the rules to run over a file that resolved as resolution, made once for each distinct one and kept
@@ -194,6 +202,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	ruleSettings := asked.graph.RuleSettingsFor(resolution)
 
 	var diagnostics []rule.Diagnostic
+	ran := make([]string, 0, len(selection.applicable))
 	for _, subject := range selection.applicable {
 		currentRule := subject
 		context := rule.Context{
@@ -213,24 +222,31 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 			},
 		}
 
-		listeners := currentRule.Run(context)
-		if len(listeners) == 0 {
+		before := len(diagnostics)
+		crash := program.ContainRule(currentRule.Name, fileName, func() {
+			if listeners := currentRule.Run(context); len(listeners) > 0 {
+				walkNode(sourceFile.AsNode(), listeners)
+			}
+		})
+		if crash != nil {
+			// What it reported before it crashed goes too: a repair is applied on its rule's word, and this rule never
+			// finished the file.
+			diagnostics = diagnostics[:before]
+			asked.crashed(*crash)
 			continue
 		}
-		walkNode(sourceFile.AsNode(), listeners)
+		ran = append(ran, currentRule.Name)
 	}
 
 	if len(directives.Directives()) > 0 &&
 		unusedDisableSeverity(asked.graph.LintConfiguration, fileName) != settings.SeverityOff {
-		ran := make([]string, 0, len(selection.applicable))
-		for _, subject := range selection.applicable {
-			ran = append(ran, subject.Name)
-		}
+		// A rule that crashed judged nothing, so no directive that names it is called dead for its silence.
+		isComplete := selection.complete && len(ran) == len(selection.applicable)
 		turnedOff := program.TurnedOffFor(resolution, selection.names, spelling)
 		report := func(diagnostic rule.Diagnostic) {
 			diagnostics = append(diagnostics, diagnostic)
 		}
-		program.ReportDeadDirectives(sourceFile, directives, ran, selection.complete, turnedOff, report)
+		program.ReportDeadDirectives(sourceFile, directives, ran, isComplete, turnedOff, report)
 	}
 	return edit.ProposalsFrom(diagnostics), nil
 }

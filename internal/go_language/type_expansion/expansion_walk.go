@@ -33,9 +33,21 @@ const (
 // methods and type arguments, and through whatever type they hold, until a declared Named stops it: a declared type
 // holds only instances its own package's checker made and recorded, walked from that package's Instances, or from its
 // export data (see ExpandReachable). An instance never stops it, since one is born lazily by expanding another.
-func ExpandInstances(instances map[*ast.Ident]types.Instance) {
+//
+// Every instance of a package go/types accepts is reached in the end, since it refuses one that holds an ever larger
+// instance of itself, `type Ref[Element any] *Ref[[]Element]`, as an instantiation cycle. It types a package it refuses
+// all the same, and says nothing of a cycle beside another error. So with refused, set where it refused the package or
+// one its types may come from, the walk from each instance enters each generic that grows without end once
+// (growingGenerics), and still reaches every instance of every other (#2xn3qbq).
+func ExpandInstances(instances map[*ast.Ident]types.Instance, refused bool) {
 	walk := expansionWalk{seen: map[types.Type]bool{}, stop: StopAtDeclared, methods: map[*types.TypeParam]bool{}}
+	if refused {
+		walk.growing = growingGenerics(instances)
+	}
 	for _, instance := range instances {
+		if len(walk.growing) > 0 {
+			walk.entered = map[*types.Named]bool{}
+		}
 		walk.walkType(instance.Type)
 	}
 }
@@ -66,13 +78,15 @@ func ExpandFrom(declared *types.Package, seen map[types.Type]bool, stop Stop) {
 }
 
 // expansionWalk is one walk: the package whose declarations it walks (nil for a walk from instances), the types
-// already walked, which declared Named types stop it, and the type parameters of the methods walked that have their
-// own (methodsOf).
+// already walked, which declared Named types stop it, the type parameters of the methods walked that have their own
+// (methodsOf), the generics whose instances never end, and those of them it has entered an instance of.
 type expansionWalk struct {
 	home    *types.Package
 	seen    map[types.Type]bool
 	stop    Stop
 	methods map[*types.TypeParam]bool
+	growing map[*types.Named]bool
+	entered map[*types.Named]bool
 }
 
 // object walks what a declaration names: a type name's type, a function's signature, a variable's or a constant's
@@ -93,6 +107,14 @@ func (walk expansionWalk) walkType(walked types.Type) {
 	case *types.Named:
 		if walk.stops(typed) {
 			return
+		}
+		if walk.growing[typed.Origin()] {
+			if walk.entered[typed.Origin()] {
+				// Left for the walk that starts from it, if its checker recorded it.
+				delete(walk.seen, typed)
+				return
+			}
+			walk.entered[typed.Origin()] = true
 		}
 		walk.walkType(typed.Underlying())
 		walk.methodsOf(typed)

@@ -91,6 +91,8 @@ var samePairs = []struct{ normalization, left, right string }{
 	{"a closure is hashed by its own body", "shapes.SameClosureA$1", "shapes.SameClosureB$1"},
 	{"a local copy is transparent", "shapes.SameCopyA", "shapes.SameCopyB"},
 	{"two packages' identical functions agree", "alpha.Name", "beta.Name"},
+	{"a type argument is named by what its alias names", "shapes.SameArgumentA", "shapes.SameArgumentB"},
+	{"a type argument is byte or uint8, one type", "shapes.SameByteA", "shapes.SameByteB"},
 }
 
 var differentPairs = []struct{ normalization, left, right string }{
@@ -105,6 +107,7 @@ var differentPairs = []struct{ normalization, left, right string }{
 	{"a load stays on its side of a store", "shapes.DiffMemoryA", "shapes.DiffMemoryB"},
 	{"a receiver's type is part of a method", "shapes.(Box).Doubled", "shapes.(Crate).Doubled"},
 	{"constants differ by value", "shapes.DiffConstantA", "shapes.DiffConstantB"},
+	{"a type argument is part of a callee", "shapes.SameArgumentA", "shapes.DiffArgument"},
 }
 
 func TestPairsThatComputeTheSameThingHashAlike(test *testing.T) {

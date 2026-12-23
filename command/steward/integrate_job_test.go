@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,8 @@ type integrateJobFixture struct {
 	// handed is the files the job is started with after its standard streams, the first at descriptor 3, as Loom's
 	// runner hands a second account's script the go-test verb's end, nil for none.
 	handed []*os.File
+	// errorsRead is handed the job's error stream as it is written, nil for no one.
+	errorsRead io.Writer
 }
 
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
@@ -375,6 +378,9 @@ func (fixture *integrateJobFixture) runJob(arguments []string, environment ...st
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	job.Stdout, job.Stderr, job.ExtraFiles = &output, &errorOutput, fixture.handed
+	if fixture.errorsRead != nil {
+		job.Stderr = io.MultiWriter(&errorOutput, fixture.errorsRead)
+	}
 	ran := integrateJobRan{}
 	if runError := job.Run(); runError != nil {
 		var exited *exec.ExitError

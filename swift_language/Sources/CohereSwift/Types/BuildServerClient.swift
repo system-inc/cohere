@@ -247,6 +247,13 @@ final class BuildServerClient {
     }
 
     /*
+     What makes Swift Build write each build description to disk before it goes on, one of its defaults, which it reads
+     from the environment. Otherwise it writes them on a queue of the lowest priority, after it has named the description,
+     and even after an xcodebuild has ended (`XcodeTypesPhase.xcodebuildEnvironment`).
+     */
+    static let descriptionsWrittenAtOnce = ["UseSynchronousBuildDescriptionSerialization": "YES"]
+
+    /*
      The server's environment: this process's, less what differs between two runs of the same check. SwiftPM hashes
      every variable into the key of each build-tool plugin's compile (`DefaultPluginScriptRunner` in 6.4.2), so one
      that changes every run compiles every such plugin again every run. Measured 2026-11-06 on ahraos-presence:
@@ -255,9 +262,8 @@ final class BuildServerClient {
      variables speak to cohere's processes and SwiftPM reads none of them; `OLDPWD` says only where a shell was
      before, and `PWD` is made the folder the server runs in.
 
-     One variable is added, the same every run: Swift Build's `UseSynchronousBuildDescriptionSerialization`, which it
-     reads from the environment as one of its defaults (#d1ynmrt). Without it, Swift Build reports a build description's
-     identifier before it writes that description to disk, on a queue of the lowest priority
+     One variable is added, the same every run (`descriptionsWrittenAtOnce`, #d1ynmrt). Without it, Swift Build reports
+     a build description's identifier before it writes that description to disk, on a queue of the lowest priority
      (`BuildDescriptionManager.loadBuildDescription` in swift-build), and `workspace/buildTargets` asks for the
      description by that identifier, from memory and then from disk. When the copy in memory is gone, evicted under
      memory pressure or by its cost limit, the disk copy is not there yet, so the request fails with "No such file or
@@ -268,7 +274,7 @@ final class BuildServerClient {
     static func environment(inheriting inherited: [String: String], workingDirectory: URL) -> [String: String] {
         var environment = inherited.filter { !$0.key.hasPrefix("COHERE_") && $0.key != "OLDPWD" }
         environment["PWD"] = workingDirectory.path
-        environment["UseSynchronousBuildDescriptionSerialization"] = "YES"
+        environment.merge(descriptionsWrittenAtOnce) { _, added in added }
         return environment
     }
 

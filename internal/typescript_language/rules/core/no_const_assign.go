@@ -71,46 +71,17 @@ var messageNoConstAssign = rule.Message{
 // Symbol identity says which binding an identifier names; it says nothing about whether the
 // occurrence writes to it. `const x = {key: 0}; x.key = 1;` and `const x = 0; foo(x);` both resolve
 // to the anchored declaration and neither reassigns it, so a rule built on identity alone reports
-// every property write and every read. The structural half is `ast.IsWriteAccess`, and the rule
-// reports only where the two agree.
+// every property write and every read. The structural half is `reference.WritesToBinding`, shared
+// with the sibling rules, and the rule reports only where the two agree.
 //
-// # The structural half comes mostly off the shelf, and where it does not is measured
+// It sees every write that throws when it runs, compound assignments and updates among them, a rest
+// element in a pattern, and a target inside any wrapper TypeScript erases: `(x as unknown) = 1` on a
+// `const` compiles and throws. ESLint sees one `as`, `<T>` or `!` and misses `satisfies` and a cast
+// inside a cast, so reporting those two is a departure on purpose. Two shapes are no write of the
+// name, and are clean upstream too:
 //
-// `ast.IsWriteAccess` is typescript-go's own answer to the question oxc asks as `is_write()`, and it
-// covers most of it: compound assignment, both fixities of `++`/`--`, destructuring through array
-// and object literals, property assignments, shorthand properties, and the `for (x of ...)` head.
-// Two shapes it gets right that a hand-written climb tends to get wrong in the quiet direction:
-//
-//	`const FOO = 1; ({ files = FOO } = arg1);`  FOO is the default value, a read. Clean upstream.
-//	`for (const x of [1,2,3]) { foo(x); }`      the head declares rather than assigns. Clean upstream.
-//
-// It is deliberately `IsWriteAccess` rather than `IsWriteOnlyAccess`. The latter is
-// `AccessKind == Write`, which excludes `ReadWrite`, and every compound assignment, every `++`, and
-// every `x ??= y` is `ReadWrite`. Six of upstream's failing cases are that shape, so the stricter
-// accessor silently drops a quarter of the corpus.
-//
-// # Where the shelf function is short, which was measured rather than assumed
-//
-// It answers `false` for a rest element in a destructuring target. Upstream's `accessKind` switch
-// carries no arm for `KindSpreadElement` or `KindSpreadAssignment`, so both fall through to the
-// default and are classified as reads. That is defensible for its own callers, which use it for
-// unused-locals reporting, and it is wrong for this rule: two of upstream's failing cases are
-// exactly that shape,
-//
-//	const d = 123; [a, b, ...[c, ...d]] = [1, 2, 3, 4, 5]
-//	const b = 0; ({a, ...b} = {a: 1, c: 2, d: 3})
-//
-// and both went silent on the first run against the imported corpus.
-//
-// `reference.WritesToBinding` is the shelf function with that one gap closed. This rule wrote the
-// wrapper first and two sibling rules wrote their own, differently; a census that read the whole
-// corpus at once found four implementations of the one decision and lifted the union. The lifted
-// version also corrects a shape this rule's own wrapper got wrong, the shorthand default value, and
-// its doc records how.
-//
-// This is the reason the corpus goes in verbatim before the rule is written. Nothing about the name
-// `IsWriteAccess` suggests it declines a rest element, and a fixture set invented alongside the port
-// would have encoded the same blind spot and passed.
+//	`const FOO = 1; ({ files = FOO } = arg1);`  FOO is the default value, a read.
+//	`for (const x of [1,2,3]) { foo(x); }`      the head declares rather than assigns.
 //
 // # The constant-binding mask
 //

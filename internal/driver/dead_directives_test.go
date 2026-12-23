@@ -59,7 +59,7 @@ func TestFixRelintRemovesOnlyDeadDisableNames(test *testing.T) {
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
-			proposals, proposalsError := newRelinter(&program.Graph{}, fixture.rules).proposals(
+			proposals, proposalsError := newRelinter(&program.Graph{}, fixture.rules, noCrash(test)).proposals(
 				"/Probe.ts",
 				fixture.source,
 			)
@@ -77,7 +77,7 @@ func TestFixRelintRemovesOnlyDeadDisableNames(test *testing.T) {
 				"/Probe.ts",
 				fixture.source,
 				func(fileName, text string) ([]edit.Proposal, error) {
-					return newRelinter(&program.Graph{}, fixture.rules).proposals(fileName, text)
+					return newRelinter(&program.Graph{}, fixture.rules, noCrash(test)).proposals(fileName, text)
 				},
 				2,
 			)
@@ -148,7 +148,7 @@ func TestFixRelintRemovesADirectiveNamingAnOffRule(test *testing.T) {
 				fileName,
 				fixture.source,
 				func(fileName, text string) ([]edit.Proposal, error) {
-					return newRelinter(graph, rules).proposals(fileName, text)
+					return newRelinter(graph, rules, noCrash(test)).proposals(fileName, text)
 				},
 				2,
 			)

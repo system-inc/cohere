@@ -129,7 +129,7 @@ func (proof *noTypePredicateFlowProof) arrayPositionNarrowing(
 	if proof.arrayPositionUndecided(subject, position.index) != "" {
 		return subject
 	}
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	kept := []*checker.Type{}
 	for _, member := range hasOwnMembers(subject) {
 		if member.Flags()&checker.TypeFlagsNever != 0 {
@@ -146,7 +146,7 @@ func (proof *noTypePredicateFlowProof) arrayPositionNarrowing(
 // whose elements through index are required, and each member's item there is wholly an array or wholly what no array
 // can be (arrayItemUndecided).
 func (proof *noTypePredicateFlowProof) arrayPositionUndecided(subject *checker.Type, index int) string {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	for _, member := range hasOwnMembers(subject) {
 		if member.Flags()&checker.TypeFlagsNever != 0 {
 			continue
@@ -177,7 +177,7 @@ func (proof *noTypePredicateFlowProof) arrayPositionUndecided(subject *checker.T
 // `undefined`, or callable (arrayItemNeverArray). Any other member, an object type of any shape, `any`, `unknown`,
 // `void` or a type parameter, is one an array can inhabit.
 func (proof *noTypePredicateFlowProof) arrayItemUndecided(item *checker.Type) string {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if proof.arrayItem(item) {
 		return ""
 	}
@@ -205,7 +205,7 @@ func (proof *noTypePredicateFlowProof) arrayItemNeverArray(member *checker.Type)
 	if member.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 		return false
 	}
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	return len(typeChecker.GetSignaturesOfType(member, checker.SignatureKindCall)) > 0 ||
 		len(typeChecker.GetSignaturesOfType(member, checker.SignatureKindConstruct)) > 0
 }
@@ -218,7 +218,7 @@ func (proof *noTypePredicateFlowProof) arrayItem(item *checker.Type) bool {
 		if member.Flags()&checker.TypeFlagsNever != 0 {
 			continue
 		}
-		if !checker.CheckerIsArrayOrTupleType(proof.ruleContext.TypeChecker, member) {
+		if !checker.CheckerIsArrayOrTupleType(proof.scope.typeChecker, member) {
 			return false
 		}
 		found = true

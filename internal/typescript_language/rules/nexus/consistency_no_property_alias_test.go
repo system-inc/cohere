@@ -303,6 +303,10 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"export function run(options: OptionsInterface, compact: boolean) {\n    let label = options.label;\n    if (compact) {\n        label = 'short';\n    }\n    return label;\n}\n",
 		},
 		{
+			"a let reassigned through a cast",
+			"export function run(options: OptionsInterface) {\n    let label = options.label;\n    (label as unknown) = 'short';\n    return label;\n}\n",
+		},
+		{
 			"a let updated by a compound assignment",
 			"export function run(options: OptionsInterface) {\n    let total = options.total;\n    total += 1;\n    return total;\n}\n",
 		},

@@ -162,6 +162,7 @@ var BooleanPropNaming = rule.Rule[BooleanPropNamingOptions]{
 	// `function C(p: Props)` reach `interface Props`. Upstream keeps its own map keyed by name;
 	// resolution answers the same question without being fooled by a shadowing declaration.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[BooleanPropNamingOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -594,19 +595,19 @@ func collectTypeMembers(ruleContext rule.Context, typeNode *ast.Node, visited ma
 // An interface resolves to the declaration itself, because our parser hangs members directly off it
 // with no body wrapper. A type alias resolves to whatever it aliases, which is then walked by the
 // caller and may itself be a parenthesized intersection.
+//
+// Only this file's declarations are read, since each member found is reported where it is written, and a script's
+// global type can be written in another file. Upstream reads one file and finds no declaration there.
 func resolvedTypeDeclarationBody(ruleContext rule.Context, reference *ast.Node) *ast.Node {
 	typeName := reference.AsTypeReferenceNode().TypeName
 	if typeName == nil || typeName.Kind != ast.KindIdentifier {
 		return nil
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(typeName)
-	if symbol == nil {
-		return nil
-	}
 	// Every declaration is offered rather than the first, because a symbol can carry more than one
 	// through declaration merging and the question is "which declarations contribute members",
 	// not "what single thing is this name".
-	for _, declaration := range symbol.Declarations() {
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 		switch declaration.Kind {
 		case ast.KindInterfaceDeclaration:
 			return declaration

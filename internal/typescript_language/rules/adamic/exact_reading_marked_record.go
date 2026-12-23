@@ -460,7 +460,7 @@ func exactOnlyMemberRead(reference *ast.Node) bool {
 	access := reference.Parent
 	if access == nil || (access.Kind != ast.KindPropertyAccessExpression &&
 		access.Kind != ast.KindElementAccessExpression) || access.Expression() != reference ||
-		ast.IsWriteAccess(access) {
+		type_checking.IsWriteTarget(access) {
 		return false
 	}
 	outer := access

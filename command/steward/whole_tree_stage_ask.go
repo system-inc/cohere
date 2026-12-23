@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 )
 
 // takenForAsk takes the keyed whole tree readers of readers out of packages, the gate's import paths, on the runner's
@@ -33,7 +34,7 @@ func (stage *wholeTreeStage) takenForAsk(readers []whole_tree_readers.Reader, pa
 	}
 	listed := map[string]string{}
 	for _, importPath := range packages {
-		if directory, ours := ourDirectory(modules, importPath); ours {
+		if directory, ours := package_closure.OurDirectory(modules, importPath); ours {
 			listed[directory] = importPath
 		}
 	}

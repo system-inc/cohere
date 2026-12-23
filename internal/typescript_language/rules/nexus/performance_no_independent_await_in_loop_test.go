@@ -381,6 +381,10 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 			"    let cursor = '';",
 			"    for (const item of items) { cursor = String(await fetchItem(item + cursor)); }",
 		}},
+		{"an outer variable reassigned from the await through a cast", []string{
+			"    let latest: unknown = 0;",
+			"    for (const item of items) { (latest as unknown) = await fetchItem(item); }",
+		}},
 		{"an outer counter incremented", []string{
 			"    let count = 0;",
 			"    for (const item of items) { await fetchItem(item); count++; }",
@@ -1304,6 +1308,34 @@ func TestPerformanceNoIndependentAwaitInLoopReadsPrivateNamesAsTheirTwins(test *
 				}
 				rule_testing.ExpectClean(test, result)
 			})
+		}
+	}
+}
+
+// A global another script declares is not the loop's own element, wherever that script puts it: at its start, or at
+// the very offsets this loop's header binds its element at. Taken for the element, `send` read as a callback the loop
+// was handed, and the loop went unreported.
+func TestPerformanceNoIndependentAwaitInLoopTakesNoOtherScriptsGlobalForItsElement(test *testing.T) {
+	test.Parallel()
+
+	subject := "export async function run(items: readonly { name: string; place: string }[]): Promise<void> {\n" +
+		"\tfor (const { name, place } of items) {\n\t\tawait send(name, place);\n\t}\n}\n"
+	// The declaration, ` send: any`, starts right after `var`, and is shorter than the binding it is laid over.
+	header := strings.Index(subject, "const {")
+	for name, padding := range map[string]int{
+		"at its start":            0,
+		"at the header's offsets": header - len("declare var"),
+	} {
+		result := rule_testing.RunTypedVerbatimFilesBound(test,
+			rule_testing.EntryOf(test, PerformanceNoIndependentAwaitInLoop).Unconfigured,
+			map[string]string{
+				"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+					`"moduleDetection": "auto", "types": [] }, "include": ["**/*.ts"] }`,
+				"Sender.ts": strings.Repeat(" ", padding) + "declare var send: any;\n",
+				"Caller.ts": subject,
+			}, "Caller.ts")
+		if len(result.Diagnostics) != 1 {
+			test.Errorf("%s: %d findings, want one", name, len(result.Diagnostics))
 		}
 	}
 }

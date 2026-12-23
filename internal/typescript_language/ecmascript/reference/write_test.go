@@ -46,8 +46,7 @@ func expectOne(test *testing.T, source string, want bool) {
 	}
 }
 
-// TestPlainWrites covers the shapes ast.IsWriteAccess already gets right, so a regression in the
-// pass-through arms shows up as one of these flipping rather than as silence.
+// TestPlainWrites covers each way of writing a name with nothing around it but parentheses or a pattern.
 func TestPlainWrites(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -72,9 +71,8 @@ func TestPlainWrites(test *testing.T) {
 	}
 }
 
-// TestReads covers occurrences that name the binding without assigning to it. These are what keep
-// the unguarded climb honest: each one walks through a pass-through wrapper and must still answer
-// false, because the climb ends at something that is not an assignment.
+// TestReads covers occurrences that name the binding without assigning to it, in the places a write could
+// stand.
 func TestReads(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -98,12 +96,11 @@ func TestReads(test *testing.T) {
 		"({a: b} = o);",
 		// The name side of a property access. `o.a = 1` writes to a property of `o`; the identifier
 		// `a` names a member and no binding called `a` is touched. Note `a.x = 1` above covers the
-		// object side, which is a read; this is the other half and it was missing.
+		// object side, which is a read; this is the other half.
 		//
-		// `ast.IsWriteAccess` answers true here because the access as a whole is a write target, so
-		// without the guard every rule in this family reports any property write whose member name
-		// collides with a binding it watches. Measured: `no-global-assign` produced 625 findings on
-		// our own tree against oxlint's 0, nearly all of them `document.cookie = ...`.
+		// Read as a write, every rule in this family would report any property write whose member
+		// name collides with a binding it watches: `no-global-assign` gave 625 findings on our own
+		// tree that way against oxlint's 0, nearly all of them `document.cookie = ...`.
 		"o.a = 1;",
 		"o.a += 1;",
 		"foo.bar.a = 1;",
@@ -113,12 +110,8 @@ func TestReads(test *testing.T) {
 	}
 }
 
-// TestRestElementsInAssignmentTargets is the measured gap in ast.IsWriteAccess.
-//
-// Every one of these is a real write that the shelf accessor classifies as a read, because its
-// accessKind switch has no arm for KindSpreadElement or KindSpreadAssignment. Three rules measured
-// this independently and each wrote its own workaround; this is what the shared version has to get
-// right for all of them.
+// TestRestElementsInAssignmentTargets: a rest element is written wherever it sits in a pattern, which
+// `ast.IsWriteAccess` reads as no write.
 func TestRestElementsInAssignmentTargets(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -143,26 +136,63 @@ func TestRestElementsInAssignmentTargets(test *testing.T) {
 	}
 }
 
-// TestParenthesizedRestTargets is the disagreement between the three lifted implementations.
-//
-// `no-class-assign` answers true for both; `no-const-assign` and `prefer-const` answer false,
-// because each gates its climb on the immediate parent being a spread or a literal and a
-// parenthesis is neither. Node confirms both are real writes: `[...(a)] = [1,2]` leaves a as
-// [1,2], and `({...(a)} = o)` leaves a holding the whole object.
-//
-// The shared version takes no-class-assign's answer, which is the union and the correct one.
+// TestParenthesizedRestTargets: a parenthesis directly around a rest element's name changes nothing. Node
+// confirms both are real writes: `[...(a)] = [1,2]` leaves a as [1,2], and `({...(a)} = o)` leaves a
+// holding the whole object.
 func TestParenthesizedRestTargets(test *testing.T) {
 	test.Parallel()
 	expectOne(test, "[...(a)] = xs;", true)
 	expectOne(test, "({...(a)} = o);", true)
-	// A parenthesis further up the chain, which no implementation got wrong but which the
-	// pass-through arm has to keep answering.
+	// A parenthesis further up the chain.
 	expectOne(test, "([...a]) = xs;", true)
 }
 
-// TestSpreadOutsideAnAssignmentStaysARead pins the other direction of the unguarded climb. A
-// spread in a value position walks the same wrappers and must still answer false, because the climb
-// reaches a call or a declaration rather than an assignment operator.
+// TestWritesThroughAWrapper: TypeScript erases `as`, `<T>`, `satisfies` and `!` around the target of a write, so each
+// writes the name inside it when it runs, however the write is written.
+func TestWritesThroughAWrapper(test *testing.T) {
+	test.Parallel()
+	for _, source := range []string{
+		"(a as unknown) = 1;",
+		"(<unknown>a) = 1;",
+		"(a satisfies unknown) = 1;",
+		"a! = 1;",
+		"((<unknown>(a as unknown))! satisfies unknown) = 1;",
+		"(a as number) += 1;",
+		"(a as number)++;",
+		"--(a as number);",
+		"[(a as unknown)] = xs;",
+		"[(a as unknown) = 1] = xs;",
+		"[...(a as unknown[])] = xs;",
+		"({b: (a as unknown)} = o);",
+		"({...(a as object)} = o);",
+		"for ((a as unknown) of xs) {}",
+		"for ((a as string) in xs) {}",
+	} {
+		expectOne(test, source, true)
+	}
+}
+
+// TestReadsThroughAWrapper: a wrapper around a name that nothing writes stays a read, and so does one around a name
+// whose member is written.
+func TestReadsThroughAWrapper(test *testing.T) {
+	test.Parallel()
+	for _, source := range []string{
+		"foo(a as unknown);",
+		"b = (a as unknown);",
+		"(a as {x: unknown}).x = 1;",
+		"(a as unknown[])[0] = 1;",
+		"[b = (a as unknown)] = xs;",
+		"({[a as string]: b} = o);",
+		"const xs2 = [...(a as unknown[])];",
+		"for (b of (a as unknown[])) {}",
+		"-(a as number);",
+	} {
+		expectOne(test, source, false)
+	}
+}
+
+// TestSpreadOutsideAnAssignmentStaysARead: a spread in a value position sits in the same literals a pattern
+// does, and a call or a declaration around them writes nothing.
 func TestSpreadOutsideAnAssignmentStaysARead(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{
@@ -185,13 +215,9 @@ func TestNilIsNotAWrite(test *testing.T) {
 	}
 }
 
-// TestShorthandPropertyPositions pins the two slots of a shorthand property, which is the one place
-// this function deliberately answers differently from the six-rule implementation it replaces.
-//
-// A shorthand carries the identifier in Name() or in ObjectAssignmentInitializer, and the two mean
-// opposite things. The six rules list the shorthand as a transparent wrapper with no position test
-// and therefore call the default-value read a write; ast.IsWriteAccess distinguishes them, so this
-// function gets both right by not listing the shorthand as a wrapper.
+// TestShorthandPropertyPositions pins the two slots of a shorthand property. A shorthand carries the
+// identifier in Name(), which is written, or in ObjectAssignmentInitializer, a default value, which is
+// read.
 //
 // Verified with node: `let a = "ORIGINAL"; ({ files = a } = {})` leaves a untouched. It is also
 // upstream's own clean case for no-const-assign.
@@ -245,60 +271,5 @@ func TestIsUpdateOperator(test *testing.T) {
 		if got := reference.IsUpdateOperator(testCase.operator); got != testCase.want {
 			test.Errorf("IsUpdateOperator(kind %d) = %v, want %v", int(testCase.operator), got, testCase.want)
 		}
-	}
-}
-
-// TestShelfAccessorStillDeclinesRestElements is a differential guard on the shim rather than on this
-// package, and it is the reason the climb above exists.
-//
-// `ast.IsWriteAccess` classifies a rest element in a destructuring assignment target as a read,
-// because typescript-go's `accessKind` switch has no arm for `KindSpreadElement` or
-// `KindSpreadAssignment`. Three rules measured that independently and each wrote a different
-// workaround before the union was lifted here.
-//
-// If a future vendored compiler closes that gap, this test fails, and the failure is the useful
-// signal: the climb becomes redundant and should be deleted rather than left as code nobody can
-// justify. Without it the climb would sit there forever, correct but unexplainable, and the next
-// reader would have no way to learn whether it still does anything.
-//
-// The assertion is deliberately on the shim's answer rather than on ours. Asserting our answer would
-// pass either way and prove nothing about why the wrapper exists.
-func TestShelfAccessorStillDeclinesRestElements(test *testing.T) {
-	test.Parallel()
-	for _, source := range []string{
-		"[...a] = xs;",
-		"({...a} = o);",
-		"[b, ...a] = xs;",
-		"[b, c, ...[d, ...a]] = [1,2,3,4,5];",
-	} {
-		full := "let a, b, c, d, o, xs;\n" + source
-		var shimAnswers []bool
-		rule_testing.Run(test, rule.Rule[rule.NoOptions]{
-			Name: "shim-differential",
-			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-				return rule.Listeners{
-					ast.KindIdentifier: func(node *ast.Node) {
-						if node.Text() != "a" {
-							return
-						}
-						if node.Parent != nil && node.Parent.Kind == ast.KindVariableDeclaration {
-							return
-						}
-						shimAnswers = append(shimAnswers, ast.IsWriteAccess(node))
-					},
-				}
-			},
-		}, "probe.ts", full)
-
-		if len(shimAnswers) != 1 {
-			test.Fatalf("%q: expected one occurrence of `a`, got %d", source, len(shimAnswers))
-		}
-		if shimAnswers[0] {
-			test.Errorf("%q: ast.IsWriteAccess now reports a rest element as a write. The gap this "+
-				"package's climb exists to close has been fixed upstream: delete the spread and "+
-				"literal arms of WritesToBinding and this test with them.", source)
-		}
-		// Ours must answer true whatever the shim says, which is the whole point of the wrapper.
-		expectOne(test, source, true)
 	}
 }

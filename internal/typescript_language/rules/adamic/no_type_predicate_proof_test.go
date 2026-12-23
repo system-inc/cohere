@@ -1064,9 +1064,10 @@ func TestNoTypePredicateProvesNoCalleeAlreadyUnderProof(test *testing.T) {
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindFunctionDeclaration: func(node *ast.Node) {
+					scope := predicateScopeOf(ruleContext)
 					trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, nil)
-					cells := func() *predicateCellProofs { return predicateCellFixedPoint(ruleContext, trustsBuiltin) }
-					judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, cells)
+					cells := func() *predicateCellProofs { return predicateCellFixedPoint(scope, trustsBuiltin) }
+					judge := newNoTypePredicateInferredJudge(scope, ruleContext.Program, cells)
 					judge.visiting[node] = true
 					underProof := judge.provenCallee(node)
 					delete(judge.visiting, node)
@@ -1165,7 +1166,7 @@ func TestNoTypePredicateCellFixedPointIsBoundedByTheFilesPredicates(test *testin
 			return rule.Listeners{
 				ast.KindSourceFile: func(node *ast.Node) {
 					trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, nil)
-					proofs := predicateCellFixedPoint(ruleContext, trustsBuiltin)
+					proofs := predicateCellFixedPoint(predicateScopeOf(ruleContext), trustsBuiltin)
 					ruleContext.ReportNode(node, rule.Message{
 						Id: fmt.Sprintf("%d passes, %d proven", proofs.passes, len(proofs.summaries)),
 					})

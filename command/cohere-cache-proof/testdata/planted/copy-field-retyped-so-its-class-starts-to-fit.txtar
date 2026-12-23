@@ -1,0 +1,55 @@
+The field `height` of `Lazy.ts`, beside its getter `width`, turns from a string into a number, so a Lazy now fits StyleInterface and the unchanged copy in `Copy.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'adamic/no-prototype-member-copy': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Copy.ts --
+import type { StyleInterface } from './Style';
+
+export function copied(style: StyleInterface): object {
+    return { ...style };
+}
+-- before/Lazy.ts --
+export class Lazy {
+    height = 'tall';
+    #width = 1;
+    get width(): number {
+        return this.#width;
+    }
+}
+-- before/Site.ts --
+import { Lazy } from './Lazy';
+import type { StyleInterface } from './Style';
+
+export const styled: StyleInterface | Lazy = new Lazy();
+-- before/Style.ts --
+export interface StyleInterface {
+    height: number;
+    width: number;
+}
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
+-- after/Lazy.ts --
+export class Lazy {
+    height = 1;
+    #width = 1;
+    get width(): number {
+        return this.#width;
+    }
+}

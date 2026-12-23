@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // collectReadSymbols resolves every identifier that could be a read of a candidate, and returns the
@@ -126,6 +127,10 @@ func declaringScopeOf(ruleContext rule.Context, symbol *ast.Symbol) *ast.Node {
 // either value. An update (`y++`, `y += 1`) is deliberately not excluded: it loads before it
 // stores, so it is a genuine read of the previous value. That asymmetry is upstream's and it is the
 // difference between `y = 5` and `y++` in the documentation's own examples.
+//
+// `(y satisfies T) = 5` is a pure write here and is reported, since `satisfies` is erased and nothing
+// observes the value. ESLint is silent: typescript-eslint's scope manager unwraps `as`, `<T>` and `!`
+// around a target and not `satisfies`, so it takes that `y` for a read.
 func countsAsRead(identifier *ast.Node, declaringScope *ast.Node) bool {
 	if isDeclaringName(identifier) {
 		return false
@@ -186,33 +191,16 @@ func countsAsRead(identifier *ast.Node, declaringScope *ast.Node) bool {
 //
 // `x++`, `x--`, and every compound assignment (`x += 1`, `x ||= y`) read the current value before
 // storing the new one, so they keep an otherwise-unused binding alive in a way a plain `x = 1` does
-// not.
+// not. It is asked only of a name reference.WritesToBinding calls written, and finds the write as that
+// does, through any cast around the name, so `f((x as number)++)` is a read here too.
 func isUpdateWrite(identifier *ast.Node) bool {
-	for current := identifier; current != nil && current.Parent != nil; current = current.Parent {
-		parent := current.Parent
-		switch parent.Kind {
-		case ast.KindParenthesizedExpression:
-			continue
-
-		case ast.KindPrefixUnaryExpression:
-			return reference.IsUpdateOperator(parent.AsPrefixUnaryExpression().Operator)
-
-		case ast.KindPostfixUnaryExpression:
-			return reference.IsUpdateOperator(parent.AsPostfixUnaryExpression().Operator)
-
-		case ast.KindBinaryExpression:
-			binary := parent.AsBinaryExpression()
-			if binary.Left != current {
-				return false
-			}
-			// A plain `=` stores without loading; every other assignment operator loads first.
-			return binary.OperatorToken != nil &&
-				binary.OperatorToken.Kind != ast.KindEqualsToken &&
-				ast.IsAssignmentOperator(binary.OperatorToken.Kind)
-
-		default:
-			return false
-		}
+	write := type_checking.WriteOf(identifier)
+	switch write.Kind {
+	case ast.KindPrefixUnaryExpression, ast.KindPostfixUnaryExpression:
+		return true
+	case ast.KindBinaryExpression:
+		// A plain `=` stores without loading; every other assignment operator loads first.
+		return write.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken
 	}
 	return false
 }

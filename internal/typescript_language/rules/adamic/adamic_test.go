@@ -74,6 +74,8 @@ func writeAdamicSupport(test *testing.T) func(directory string) {
 // runAdamic runs one rule over one fixture, Case.ts, under Adamic's options.
 func runAdamic[Options any](test *testing.T, subject rule.Rule[Options], source string) rule_testing.Result {
 	test.Helper()
+	expectSteadyParts(test, subject.Name, map[string]string{"Case.ts": source}, adamicConfiguration)
+	expectKeptFindings(test, subject.Name, map[string]string{"Case.ts": source}, adamicConfiguration)
 	return rule_testing.RunTypedFilesWithSetup(test, subject, map[string]string{"Case.ts": source}, "Case.ts",
 		writeAdamicSupport(test))
 }

@@ -11,8 +11,16 @@ import (
 
 var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", "indexedAccessWrite")
 
+// noIndexedAccessWriteName is the rule's name for what its own value can't name: its Run, which asks whether
+// noIndexedAccessWriteBoundGuard is as severe as this rule. The registry reads the Name field as written, so it stays
+// a literal, and every guarded fixture panics if the two differ.
+const noIndexedAccessWriteName = "adamic/no-indexed-access-write"
+
 // noIndexedAccessWriteGuard is the rule whose findings cover a site outOfTypeParameterScope passes by.
 const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
+
+// noIndexedAccessWriteBoundGuard is the rule that reports a generic function's bound where this one leaves it.
+const noIndexedAccessWriteBoundGuard = invariantMutableName
 
 // NoIndexedAccessWrite proves a generic body for every permitted instantiation (#xzpba0r,
 // Adamic step 16). A constraint permits number, but T['value'] may be 1 at the call.
@@ -29,8 +37,15 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
-	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off.
-	Guards: []string{noIndexedAccessWriteGuard},
+	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A site where the wider type loosens
+	// a generic function's bound is left to invariant-mutable while that rule is on for the file and at least as severe
+	// as this one there, since a warning mustn't stand in for this rule's error. It's left whole, whatever this rule
+	// finds there (loosensAClosedBound), and once the bound is mended the rest is reported. Anywhere else what this
+	// rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
+	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
+	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
+	// (invariantMutableSitesOf).
+	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
@@ -39,6 +54,8 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// Outside any type parameter's scope, the walk can meet one only as a generic signature's own (#r6vr7em),
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
+		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
+		boundSites := invariantMutableSitesOf(ruleContext, walker)
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
@@ -69,6 +86,14 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			sourceRoot = site.Source
 			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true, IndexedAccessOnly: true})
 			if !wrong {
+				return
+			}
+			// Where a function's bound fails, the walk reads its type parameter as that bound, which can find a slot
+			// nothing fills wrongly, as in a Zod schema. A closed bound that fails at the same site is a hole for
+			// certain, and invariant-mutable reports it, so the site stays reported without the guess. It's asked
+			// last, as a walk of its own at the few sites with something to report. This rule's own walk asks for no
+			// bounds: passing by the member of a union that has one would clear the site whole (flow's matchedTo).
+			if boundsAreReported && loosensAClosedBound(boundSites, site) {
 				return
 			}
 			constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, found.Target)

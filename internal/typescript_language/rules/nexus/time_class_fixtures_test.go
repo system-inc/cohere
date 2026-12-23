@@ -245,13 +245,25 @@ func programFingerprintOf(
 	fileName string,
 ) [sha256.Size]byte {
 	test.Helper()
+	return programFingerprintGiven(test, subject, files, fileName, rule.Given[rule.NoOptions]{})
+}
+
+// programFingerprintGiven is programFingerprintOf for a rule that reads options.
+func programFingerprintGiven[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	files map[string]string,
+	fileName string,
+	options rule.Given[Options],
+) [sha256.Size]byte {
+	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := subject
-	probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[Options]) rule.Listeners {
 		fingerprint = subject.ProgramFingerprint(ruleContext.Program, options)
 		return nil
 	}
-	rule_testing.RunTypedFiles(test, probe, files, fileName)
+	rule_testing.RunTypedFilesGiven(test, probe, files, fileName, options)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}

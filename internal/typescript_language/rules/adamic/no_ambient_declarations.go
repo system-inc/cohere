@@ -34,6 +34,8 @@ var ambientFieldText = policy.MessageOf("adamic/no-ambient-declarations", "ambie
 var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-ambient-declarations",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachContents,
+	TypeReachReason:  "it is judged again on every run and never kept (#vjfs45f), so nothing of it is keyed",
 	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

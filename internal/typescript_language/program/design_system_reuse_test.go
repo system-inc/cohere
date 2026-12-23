@@ -484,3 +484,71 @@ func TestARunDeclaresTheStylesheetsItsReplaysRestOn(test *testing.T) {
 			present, absent)
 	}
 }
+
+// A plain comment in an imported file leaves the design-system rules' findings on its importers replayed when every one
+// of them claims the shapes of what a file imports, and one that claims nothing holds the class to contents, wherever
+// it is listed, so all of it runs again. An exported type that changes runs it again either way, and every step agrees
+// with an uncached walk.
+func TestDesignSystemRulesOnShapesReplayACommentInAnImportedFile(test *testing.T) {
+	test.Parallel()
+	for name, reaches := range map[string][]rule.TypeReach{
+		"every rule on shapes":       {rule.TypeReachShapes, rule.TypeReachShapes},
+		"the last rule on contents":  {rule.TypeReachShapes, rule.TypeReachContents},
+		"the first rule on contents": {rule.TypeReachContents, rule.TypeReachShapes},
+	} {
+		wantRerunOnComment := 0
+		if slices.Contains(reaches, rule.TypeReachContents) {
+			wantRerunOnComment = 1
+		}
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := writeProject(test, map[string]string{
+				"tsconfig.json": minimalConfiguration,
+				"theme.css":     "flag\n",
+				"value.ts":      "export const value: string = 'x';\n",
+				"uses.ts":       "import { value } from './value';\nexport const used = value;\n",
+				"other.ts":      "export const other = 'y';\n",
+			})
+			first, second := typedDesignSystemRule(root), typedDesignSystemRule(root)
+			second.Name = "fixture/second-typed-design-system"
+			first.TypeReach, second.TypeReach = reaches[0], reaches[1]
+			rules := rule_testing.EntriesOf(test, first, second)
+
+			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			if len(before.Diagnostics) != 4 {
+				test.Fatalf("the two rules made %d findings, not two each, so what follows proves nothing",
+					len(before.Diagnostics))
+			}
+			for _, step := range []struct {
+				name      string
+				value     string
+				wantRerun int
+			}{
+				{"a comment added", "// A note.\nexport const value: string = 'x';\n", wantRerunOnComment},
+				{"the exported type changed", "// A note.\nexport const value: number = 1;\n", 1},
+				// The entry the step before refreshed has to hold the shape it was refreshed under, not the older one.
+				{"the exported type changed back", "// A note.\nexport const value: string = 'x';\n", 1},
+			} {
+				if writeError := os.WriteFile(
+					filepath.Join(root, "value.ts"),
+					[]byte(step.value),
+					0o644,
+				); writeError != nil {
+					test.Fatal(writeError)
+				}
+				result, next, nextShapes := shapeWalk(test, root, rules, recorded, shapes)
+				truth := plainWalk(test, root, rules)
+				if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+					test.Errorf("%s: the cached walk differs from an uncached one:\n cached %v\n truth  %v",
+						step.name, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
+				}
+				// value.ts is walked whole, and uses.ts and other.ts are the replayed files. Only uses.ts imports it.
+				if result.FilesReplayed != 2 || result.DesignSystemRerun != step.wantRerun {
+					test.Errorf("%s: the design-system rules ran again on %d of %d replayed files, want %d of 2",
+						step.name, result.DesignSystemRerun, result.FilesReplayed, step.wantRerun)
+				}
+				recorded, shapes = next, nextShapes
+			}
+		})
+	}
+}

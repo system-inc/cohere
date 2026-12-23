@@ -1,5 +1,7 @@
 package rules
 
+import "testing"
+
 // The files the localization rows share: a French set whose one value is a word English also has, and the English that
 // has it.
 const (
@@ -38,6 +40,19 @@ var nexusLocalizationFingerprintRows = []fingerprintRow{
 		judged: "source/translations/fr.ts",
 		source: fingerprintRowFrench,
 		edit:   removing("source/translations/en.ts"),
+	},
+	{
+		// The tables hold what they held, so only where one stands moves the fingerprint.
+		rule:   "nexus/localization-no-untranslated-value",
+		data:   "the folder an English file stands in",
+		files:  map[string]string{"source/elsewhere/translations/en.ts": fingerprintRowEnglishSame},
+		judged: "source/translations/fr.ts",
+		source: fingerprintRowFrench,
+		edit: func(test *testing.T, root string) string {
+			test.Helper()
+			without := removing("source/elsewhere/translations/en.ts")(test, root)
+			return writing("source/translations/en.ts", fingerprintRowEnglishSame)(test, without)
+		},
 	},
 	{
 		rule: "nexus/localization-no-untranslated-value",

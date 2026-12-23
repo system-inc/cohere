@@ -76,13 +76,13 @@ import (
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
 // parameter arrives as, the claimed type, and the true returns' types collected so far.
 type noTypePredicateFlowProof struct {
-	ruleContext rule.Context
-	function    *ast.Node
-	parameter   *ast.Node
-	declared    *checker.Type
-	target      *checker.Type
-	assertion   bool
-	trueTypes   []*checker.Type
+	scope     predicateScope
+	function  *ast.Node
+	parameter *ast.Node
+	declared  *checker.Type
+	target    *checker.Type
+	assertion bool
+	trueTypes []*checker.Type
 
 	// lyingTest is why check refused a test that would otherwise have passed, for the refusal to name.
 	lyingTest string
@@ -173,7 +173,7 @@ func predicateHasBodyToProve(node *ast.Node) bool {
 // predicateFlowRefusal is why a predicate predicateHasBodyToProve takes is not proven by its body, or nil
 // when it is. provenFunction answers which callees an object shape may lean on, and may be nil.
 func predicateFlowRefusal(
-	ruleContext rule.Context,
+	scope predicateScope,
 	trustsBuiltin predicateBuiltinTrust,
 	node *ast.Node,
 	provenFunction func(callee *ast.Node) *ast.Node,
@@ -188,7 +188,7 @@ func predicateFlowRefusal(
 		}
 	}
 	proof := &noTypePredicateFlowProof{
-		ruleContext:    ruleContext,
+		scope:          scope,
 		function:       function,
 		parameter:      parameter,
 		assertion:      annotation.AssertsModifier != nil,
@@ -200,12 +200,12 @@ func predicateFlowRefusal(
 		parameter.AsParameterDeclaration().DotDotDotToken != nil {
 		return errors.New("the predicate must name an unchanged plain parameter")
 	}
-	proof.declared = ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name())
+	proof.declared = scope.typeChecker.GetTypeAtLocation(parameter.Name())
 	if annotation.Type != nil {
-		proof.target = ruleContext.TypeChecker.GetTypeFromTypeNode(annotation.Type)
+		proof.target = scope.typeChecker.GetTypeFromTypeNode(annotation.Type)
 	} else {
 		// asserts condition is accepted only for a boolean parameter, with a proven true postcondition.
-		proof.target = predicateTrueType(ruleContext.TypeChecker)
+		proof.target = predicateTrueType(scope.typeChecker)
 		if proof.declared.Flags()&checker.TypeFlagsBooleanLike == 0 || proof.target == nil {
 			return errorConditionNeedsBoolean
 		}
@@ -223,12 +223,12 @@ func (proof *noTypePredicateFlowProof) proveParameterAndBody() error {
 	// A rebinding changes the value being tested, not the caller's argument. Include writes in nested
 	// closures, even if the checker happens to retain a narrowing across their calls, and in every
 	// parameter's default, which runs before the body does.
-	parameterSymbol := predicateSymbol(proof.ruleContext.TypeChecker, proof.parameter.Name())
+	parameterSymbol := predicateSymbol(proof.scope.typeChecker, proof.parameter.Name())
 	assigned := false
 	var visit ast.Visitor
 	visit = func(current *ast.Node) bool {
 		if current.Kind == ast.KindIdentifier &&
-			predicateValueSymbol(proof.ruleContext.TypeChecker, current) == parameterSymbol &&
+			predicateValueSymbol(proof.scope.typeChecker, current) == parameterSymbol &&
 			type_checking.IsWriteTarget(current) {
 			assigned = true
 		}
@@ -299,11 +299,11 @@ func (proof *noTypePredicateFlowProof) proveBody() error {
 	if !proof.assertion &&
 		len(proof.trueTypes) > 0 &&
 		!proof.sameClaim(
-			proof.ruleContext.TypeChecker.GetUnionType(proof.trueTypes),
+			proof.scope.typeChecker.GetUnionType(proof.trueTypes),
 			proof.builtinReading(proof.target),
 		) {
 		return errors.New("the body's true narrowing does not match " +
-			proof.ruleContext.TypeChecker.TypeToString(proof.target))
+			proof.scope.typeChecker.TypeToString(proof.target))
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func (proof *noTypePredicateFlowProof) proveBody() error {
 // array-position test the path passed (arrayPositionNarrowing), which the checker doesn't narrow the parameter by.
 func (proof *noTypePredicateFlowProof) narrowed(path predicateFlowPath, initial *checker.Type) *checker.Type {
 	narrowed := withoutNoInfer(checker.CheckerGetFlowTypeOfReferenceEx(
-		proof.ruleContext.TypeChecker,
+		proof.scope.typeChecker,
 		proof.parameter.Name(),
 		proof.declared,
 		initial,
@@ -350,19 +350,19 @@ func (proof *noTypePredicateFlowProof) branch(
 func (proof *noTypePredicateFlowProof) normalReturn(path predicateFlowPath) error {
 	narrowed := proof.builtinReading(proof.narrowed(path, proof.declared))
 	target := proof.builtinReading(proof.target)
-	exact := checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, target) &&
+	exact := checker.CheckerIsTypeIdenticalTo(proof.scope.typeChecker, narrowed, target) &&
 		proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) == nil
 	if !path.checked || !exact && !proof.sameWithoutReadonly(narrowed, target, map[[2]*checker.Type]bool{}) {
 		return errors.New("normal return has not narrowed " +
 			proof.parameter.Name().Text() +
 			" to " +
-			proof.ruleContext.TypeChecker.TypeToString(proof.target))
+			proof.scope.typeChecker.TypeToString(proof.target))
 	}
 	return nil
 }
 
 func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predicateFlowPath) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if proof.assertion {
 		if written != nil {
 			return errors.New("an assertion must return without a value")
@@ -485,7 +485,7 @@ func (proof *noTypePredicateFlowProof) statement(
 		// A call that never returns ends the path as a throw does: a function of this file whose one body is
 		// proven never to return and that can't be replaced. Its arguments run first, but nothing after it does.
 		if node.Kind == ast.KindExpressionStatement &&
-			predicateNeverCall(proof.ruleContext, node.Expression(), map[*ast.Node]bool{}) {
+			predicateNeverCall(proof.scope, node.Expression(), map[*ast.Node]bool{}) {
 			return nil, nil
 		}
 		if !predicateKeepsFacts(node) {
@@ -513,7 +513,7 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		node.AsPrefixUnaryExpression().Operator == ast.KindExclamationToken {
 		return proof.check(node.AsPrefixUnaryExpression().Operand)
 	}
-	if proof.assertion && proof.target == predicateTrueType(proof.ruleContext.TypeChecker) && proof.reference(node) {
+	if proof.assertion && proof.target == predicateTrueType(proof.scope.typeChecker) && proof.reference(node) {
 		return true
 	}
 	if proof.reference(node) && predicateExactTruthiness(proof.declared) {
@@ -538,9 +538,9 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		if !proof.reference(ast.SkipParentheses(binary.Left)) || binary.Right.Kind != ast.KindIdentifier {
 			return false
 		}
-		symbol := proof.ruleContext.TypeChecker.GetSymbolAtLocation(binary.Right)
+		symbol := proof.scope.typeChecker.GetSymbolAtLocation(binary.Right)
 		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-			symbol = proof.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
+			symbol = proof.scope.typeChecker.GetAliasedSymbol(symbol)
 		}
 		if symbol == nil ||
 			symbol.Flags()&ast.SymbolFlagsClass == 0 && !proof.trustsBuiltin.instance(symbol) {
@@ -823,8 +823,8 @@ func (proof *noTypePredicateFlowProof) builtinPredicate(written *ast.Node) bool 
 		!proof.trustsBuiltin.predicateCall(node) {
 		return false
 	}
-	claim := proof.ruleContext.TypeChecker.GetTypePredicateOfSignature(
-		proof.ruleContext.TypeChecker.GetResolvedSignature(node),
+	claim := proof.scope.typeChecker.GetTypePredicateOfSignature(
+		proof.scope.typeChecker.GetResolvedSignature(node),
 	)
 	if claim == nil || claim.Kind() != checker.TypePredicateKindIdentifier || claim.Type() == nil {
 		return false
@@ -845,7 +845,7 @@ func (proof *noTypePredicateFlowProof) builtinReading(proven *checker.Type) *che
 	if len(proof.builtinClaims) == 0 {
 		return proven
 	}
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	members := []*checker.Type{proven}
 	if proven.Flags()&checker.TypeFlagsUnion != 0 {
 		members = proven.Types()
@@ -931,7 +931,7 @@ func predicateClaimAtUnknown(typeChecker *checker.Checker, claim *checker.Type) 
 // method for `instanceof`, while TypeScript narrows by the class. `Function.prototype[Symbol.hasInstance]` can't be
 // written or redefined, so the global's is the prototype walk whatever a program declares of it.
 func (proof *noTypePredicateFlowProof) answersInstanceOf(class *ast.Symbol) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	name := checker.CheckerGetPropertyNameForKnownSymbolName(typeChecker, "hasInstance")
 	hasInstance := typeChecker.GetPropertyOfType(typeChecker.GetTypeOfSymbol(class), name)
 	if hasInstance == nil {
@@ -964,10 +964,10 @@ func (proof *noTypePredicateFlowProof) tagCanLie(written *ast.Node) bool {
 		if member.Flags()&checker.TypeFlagsPrimitive != 0 {
 			continue
 		}
-		property := proof.ruleContext.TypeChecker.GetPropertyOfType(member, field)
-		if property == nil || !predicateLiteralTag(proof.ruleContext.TypeChecker.GetTypeOfSymbol(property)) {
+		property := proof.scope.typeChecker.GetPropertyOfType(member, field)
+		if property == nil || !predicateLiteralTag(proof.scope.typeChecker.GetTypeOfSymbol(property)) {
 			proof.lyingTest = "`" + field + "` is a tag that can lie: in " +
-				proof.ruleContext.TypeChecker.TypeToString(member) +
+				proof.scope.typeChecker.TypeToString(member) +
 				" it isn't made of string, boolean or non-enum number literals"
 			return true
 		}
@@ -1001,8 +1001,8 @@ func (proof *noTypePredicateFlowProof) untrusted(reason string) error {
 
 func (proof *noTypePredicateFlowProof) reference(node *ast.Node) bool {
 	return node.Kind == ast.KindIdentifier &&
-		proof.ruleContext.TypeChecker.GetSymbolAtLocation(node) ==
-			proof.ruleContext.TypeChecker.GetSymbolAtLocation(proof.parameter.Name())
+		proof.scope.typeChecker.GetSymbolAtLocation(node) ==
+			proof.scope.typeChecker.GetSymbolAtLocation(proof.parameter.Name())
 }
 
 func (proof *noTypePredicateFlowProof) checkedValue(written *ast.Node) bool {
@@ -1025,8 +1025,8 @@ func (proof *noTypePredicateFlowProof) literal(written *ast.Node) bool {
 		return true
 	case ast.KindIdentifier:
 		return node.Text() == "undefined" &&
-			proof.ruleContext.TypeChecker.GetSymbolAtLocation(node) ==
-				proof.ruleContext.TypeChecker.GetUndefinedSymbol()
+			proof.scope.typeChecker.GetSymbolAtLocation(node) ==
+				proof.scope.typeChecker.GetUndefinedSymbol()
 	}
 	return false
 }
@@ -1093,18 +1093,18 @@ func predicateInertExpression(node *ast.Node) bool {
 // body. Otherwise it is nil. A method, a function value or a parameter can be replaced through an alias, so the
 // body read wouldn't be the one that runs, and an imported function is never read, which keeps the rule off
 // another file's body (rule.DeclarationsIn).
-func predicateSameFileFunction(ruleContext rule.Context, callee *ast.Node) *ast.Node {
-	if !ast.IsIdentifier(callee) || !ast.IsExternalModule(ruleContext.SourceFile) {
+func predicateSameFileFunction(scope predicateScope, callee *ast.Node) *ast.Node {
+	if !ast.IsIdentifier(callee) || !ast.IsExternalModule(scope.sourceFile) {
 		return nil
 	}
-	symbol := predicateSymbol(ruleContext.TypeChecker, callee)
+	symbol := predicateSymbol(scope.typeChecker, callee)
 	otherMeanings := (ast.SymbolFlagsValue | ast.SymbolFlagsType | ast.SymbolFlagsNamespace) &^ ast.SymbolFlagsFunction
 	if symbol == nil ||
 		symbol.Flags()&ast.SymbolFlagsFunction == 0 ||
 		symbol.Flags()&otherMeanings != 0 {
 		return nil
 	}
-	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
+	declarations := rule.DeclarationsIn(scope.sourceFile, symbol)
 	if len(declarations) != 1 ||
 		declarations[0].Kind != ast.KindFunctionDeclaration ||
 		declarations[0].Body() == nil {
@@ -1119,22 +1119,22 @@ func predicateSameFileFunction(ruleContext rule.Context, callee *ast.Node) *ast.
 //
 // Mutates: visiting holds the declarations on the walk's path, each marked going in and deleted coming out, so
 // the caller's set comes back as it went in.
-func predicateNeverCall(ruleContext rule.Context, node *ast.Node, visiting map[*ast.Node]bool) bool {
+func predicateNeverCall(scope predicateScope, node *ast.Node, visiting map[*ast.Node]bool) bool {
 	bare := ast.SkipParentheses(node)
 	if bare.Kind != ast.KindCallExpression {
 		return false
 	}
-	declaration := predicateSameFileFunction(ruleContext, ast.SkipParentheses(bare.AsCallExpression().Expression))
+	declaration := predicateSameFileFunction(scope, ast.SkipParentheses(bare.AsCallExpression().Expression))
 	if declaration == nil || visiting[declaration] {
 		return false
 	}
-	signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
+	signature := scope.typeChecker.GetSignatureFromDeclaration(declaration)
 	if signature == nil ||
-		ruleContext.TypeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsNever == 0 {
+		scope.typeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsNever == 0 {
 		return false
 	}
 	visiting[declaration] = true
-	proved := predicateNeverStatement(ruleContext, declaration.Body(), visiting)
+	proved := predicateNeverStatement(scope, declaration.Body(), visiting)
 	delete(visiting, declaration)
 	return proved
 }
@@ -1143,23 +1143,23 @@ func predicateNeverCall(ruleContext rule.Context, node *ast.Node, visiting map[*
 // (predicateNeverCall), on every path through it.
 //
 // Mutates: visiting as predicateNeverCall does.
-func predicateNeverStatement(ruleContext rule.Context, node *ast.Node, visiting map[*ast.Node]bool) bool {
+func predicateNeverStatement(scope predicateScope, node *ast.Node, visiting map[*ast.Node]bool) bool {
 	switch node.Kind {
 	case ast.KindThrowStatement:
 		return true
 	case ast.KindExpressionStatement:
-		return predicateNeverCall(ruleContext, node.AsExpressionStatement().Expression, visiting)
+		return predicateNeverCall(scope, node.AsExpressionStatement().Expression, visiting)
 	case ast.KindReturnStatement:
 		expression := node.AsReturnStatement().Expression
-		return expression != nil && predicateNeverCall(ruleContext, expression, visiting)
+		return expression != nil && predicateNeverCall(scope, expression, visiting)
 	case ast.KindIfStatement:
 		branch := node.AsIfStatement()
 		return branch.ElseStatement != nil &&
-			predicateNeverStatement(ruleContext, branch.ThenStatement, visiting) &&
-			predicateNeverStatement(ruleContext, branch.ElseStatement, visiting)
+			predicateNeverStatement(scope, branch.ThenStatement, visiting) &&
+			predicateNeverStatement(scope, branch.ElseStatement, visiting)
 	case ast.KindBlock:
 		for _, statement := range node.AsBlock().Statements.Nodes {
-			if predicateNeverStatement(ruleContext, statement, visiting) {
+			if predicateNeverStatement(scope, statement, visiting) {
 				return true
 			}
 			if predicateNormalExit(statement) {
@@ -1203,7 +1203,7 @@ func (proof *noTypePredicateFlowProof) nominalMismatch(
 	from, to *checker.Type,
 	seen map[[2]*checker.Type]bool,
 ) *checker.Type {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if from == nil ||
 		to == nil ||
 		from == to ||
@@ -1313,7 +1313,7 @@ func (proof *noTypePredicateFlowProof) nominalAncestor(
 	source, target *checker.Type,
 	seen map[[2]*checker.Type]bool,
 ) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	resolved := source
 	if source.Flags()&checker.TypeFlagsTypeParameter != 0 {
 		if constraint := typeChecker.GetBaseConstraintOfType(source); constraint != nil {
@@ -1385,7 +1385,7 @@ func isClassInstance(proven *checker.Type) bool {
 // sameClaim reports whether what the true returns narrow to, together, is the claim: identical to it, or identical
 // once readonly is erased on both sides (sameWithoutReadonly).
 func (proof *noTypePredicateFlowProof) sameClaim(proven, claimed *checker.Type) bool {
-	return checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, proven, claimed) ||
+	return checker.CheckerIsTypeIdenticalTo(proof.scope.typeChecker, proven, claimed) ||
 		proof.sameWithoutReadonly(proven, claimed, map[[2]*checker.Type]bool{})
 }
 
@@ -1393,7 +1393,7 @@ func (proof *noTypePredicateFlowProof) sameClaim(proven, claimed *checker.Type) 
 // nominal mismatch, or, member by member, assignable so or identical to a member of the claim, or the claim itself,
 // once readonly is erased (sameWithoutReadonly).
 func (proof *noTypePredicateFlowProof) withinClaim(narrowed, claimed *checker.Type) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	inside := func(member *checker.Type) bool {
 		return typeChecker.IsTypeAssignableTo(member, claimed) &&
 			proof.nominalMismatch(member, claimed, map[[2]*checker.Type]bool{}) == nil
@@ -1446,7 +1446,7 @@ func (proof *noTypePredicateFlowProof) sameWithoutReadonly(
 	}
 	visiting[pair] = true
 	defer delete(visiting, pair)
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	combined := checker.TypeFlagsUnion | checker.TypeFlagsIntersection
 	if left.Flags()&combined != 0 || right.Flags()&combined != 0 {
 		return left.Flags()&combined == right.Flags()&combined &&
@@ -1528,7 +1528,7 @@ func (proof *noTypePredicateFlowProof) everyMemberMatches(
 // array, a tuple, a class instance or a generic interface's instantiation, with no call or construct signature and
 // no index signature.
 func (proof *noTypePredicateFlowProof) plainObject(proven *checker.Type) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	return proven.Flags()&checker.TypeFlagsObject != 0 &&
 		!typeChecker.IsArrayType(proven) &&
 		!checker.IsTupleType(proven) &&
@@ -1544,7 +1544,7 @@ func (proof *noTypePredicateFlowProof) plainObject(proven *checker.Type) bool {
 // out by `Array.isArray`, whose `any[]` it is no subtype of, though the runtime answer rules it out as surely as a
 // mutable one.
 func (proof *noTypePredicateFlowProof) mutableArrays(claimed *checker.Type) *checker.Type {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	globals := checker.GlobalsOfChecker(typeChecker)
 	array, readonlyArray := globals.Get("Array"), globals.Get("ReadonlyArray")
 	if array == nil || readonlyArray == nil {

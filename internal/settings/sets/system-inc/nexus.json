@@ -1,6 +1,7 @@
 {
     "extends": "cohere:typescript",
     "departures": {
+        "adamic/no-prototype-member-copy": "Off in the library sets until each library's copies that can lose a member their type still promises are built from the members by name, or keep the instance (#31q5891). #31q5891 turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "no-control-regex": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
         "no-implicit-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): the Base chain turns it on as written here and the Structure chain turns it off, and off is looser, so it is on, at error.",
         "no-restricted-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
@@ -28,6 +29,7 @@
         "@next/next/no-title-in-document-head": "error",
         "@next/next/no-typos": "error",
         "@next/next/no-unwanted-polyfillio": "error",
+        "adamic/no-prototype-member-copy": "off",
         "base/boundary-no-module-worker-import": "error",
         "base/consistency-no-bare-throw": "error",
         "base/consistency-no-console": "error",
@@ -94,14 +96,14 @@
         "nexus/consistency-require-schema-name": "error",
         "nexus/consistency-require-time-unit": "off",
         "nexus/correctness-no-call-through-current-capability": "error",
-        "nexus/correctness-no-date": "off",
+        "nexus/correctness-no-date": "error",
         "nexus/correctness-no-enter-module-outside-entry": "error",
-        "nexus/correctness-no-instant-operator": "off",
+        "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-load-time-import-meta-path": "error",
-        "nexus/correctness-no-load-time-work": "off",
+        "nexus/correctness-no-load-time-work": "error",
         "nexus/correctness-no-raw-json": "off",
         "nexus/correctness-no-time-round-trip": "error",
-        "nexus/correctness-no-unitless-instant-number": "off",
+        "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-entered-first": "error",
@@ -301,6 +303,7 @@
         "structure/react-component-require-properties-type-suffix": "error",
         "structure/react-element-no-anchor": "error",
         "structure/react-element-no-horizontal-rule": "error",
+        "structure/react-element-require-accessible-name": "error",
         "structure/react-hook-no-any-type": "error",
         "structure/react-hook-no-destructuring": "error",
         "structure/react-hook-no-properties-in-dependencies": "error",
@@ -311,13 +314,9 @@
         "structure/tailwind-no-physical-direction": "error"
     },
     "reasons": {
-        "nexus/consistency-require-boolean-name": "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "nexus/consistency-require-boolean-name": "Off in Nexus's and Structure's sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-no-load-time-work": "Off in Nexus's set until phi's patch for its last two statements that do work at a module's top level (#kxbck69) is on main. #jhcxsc3 turns it on here then. Structure and Phi's nexus-project read 0 and have it on.",
-        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
-        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
+        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts."
     },
     "overrides": [
         {

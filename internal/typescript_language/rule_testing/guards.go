@@ -8,7 +8,8 @@ import (
 )
 
 // GuardSetting is how a fixture's configuration has another rule, as the rule under test asks about it through
-// rule.Context.RuleOnFor, RuleOnEverywhere and RuleOffSomewhere.
+// rule.Context.RuleOnFor, RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere. The rule under test is at an error
+// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere.
 type GuardSetting string
 
 const (
@@ -19,6 +20,10 @@ const (
 	// override there: RuleOnFor answers on and RuleOnEverywhere off. RuleOffSomewhere names that file as
 	// GuardElsewhereFile, turned off by an override naming it in GuardSettingsFile.
 	GuardOnHereOffElsewhere GuardSetting = "OnHereOffElsewhere"
+
+	// GuardWarnsHere is a rule on for every file the program lints and only a warning for the fixture's, so it is on
+	// to both questions and not as severe as a rule at an error.
+	GuardWarnsHere GuardSetting = "WarnsHere"
 
 	// GuardOffHere is a rule off for the fixture's file, by an override or at the top: both answer off.
 	// RuleOffSomewhere names the fixture's file, turned off by an override naming it in GuardSettingsFile.

@@ -145,3 +145,19 @@ func DiffConstantB(x int) int { return x*3 + 2 }
 // Different: integer division against float division, with no constant whose kind could tell them apart.
 func DiffDivisionA(a, b int) int         { return a / b }
 func DiffDivisionB(a, b float64) float64 { return a / b }
+
+// Registered is Box by another name.
+type Registered = Box
+
+func register[T any]() {}
+
+// Same: a type argument an alias spells in one of the two, in no other type of either (#bw5rz39).
+func SameArgumentA() { register[[]Box]() }
+func SameArgumentB() { register[[]Registered]() }
+
+// Same: a type argument spelled byte and uint8.
+func SameByteA() { register[byte]() }
+func SameByteB() { register[uint8]() }
+
+// Different: a type argument that is another type.
+func DiffArgument() { register[[]Crate]() }

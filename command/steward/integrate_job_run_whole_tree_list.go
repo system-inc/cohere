@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 )
 
 // proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), from runs,
@@ -56,7 +57,7 @@ func (job *integrateJobRun) proveWholeTreePlain(
 		}
 	}
 	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, runs.raceReads, walkerReaders,
-		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) })
+		func(importPath string) (string, bool) { return package_closure.OurDirectory(modules, importPath) })
 	dueRefusals, proveError := job.readers.provePlain(due, runs)
 	if proveError != nil {
 		return proveError

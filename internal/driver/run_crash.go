@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -23,6 +24,15 @@ type runCrash struct {
 	// cohere's crash words would say nothing was checked and call it a bug to report, so message says the
 	// child's sentence instead. Kept out of `--json`, where the cause already is that sentence.
 	Language string `json:"-"`
+	// Fixing is whether the rule crashed on the text its file's fixes leave rather than on the file. What is missing is
+	// then the fixes it would have made next, and not its verdict on the file. Kept out of `--json`, as Language is.
+	Fixing bool `json:"-"`
+}
+
+// isSameRuleAndFile is whether other is of the same rule on the same file, whatever each crashed with. The compiler
+// names a file with forward slashes on every system and the fix phase as the system does, so paths are compared clean.
+func (crash runCrash) isSameRuleAndFile(other runCrash) bool {
+	return crash.Rule == other.Rule && filepath.Clean(crash.Path) == filepath.Clean(other.Path)
 }
 
 // message says what crashed, that it is cohere's bug, what is missing because of it, and where to report it.
@@ -34,6 +44,11 @@ func (crash runCrash) message() string {
 	}
 	what := fmt.Sprintf("cohere's rule %s crashed on this file (%s). This is a bug in cohere, not in your code: "+
 		"the rule's verdict on this file is missing, and the file's other rules ran.", crash.Rule, crash.Cause)
+	if crash.Fixing {
+		what = fmt.Sprintf("cohere's rule %s crashed on this file as its fixes leave it (%s). This is a bug in "+
+			"cohere, not in your code: any fix the rule would have made next is missing, and the other rules' fixes "+
+			"stand.", crash.Rule, crash.Cause)
+	}
 	if crash.Rule == "" {
 		what = fmt.Sprintf("cohere crashed on this file (%s). This is a bug in cohere, not in your code: "+
 			"nothing in this file was checked.", crash.Cause)

@@ -343,6 +343,7 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 		"guard-overlay/fingerprints-text":   false,
 		"guard-overlay/names-another-rule":  false,
 		"guard-overlay/reads-own-tags":      false,
+		"guard-overlay/reads-own-comments":  false,
 		"guard-overlay/reads-every-file":    false,
 	} {
 		if got := scan.mayReadImportedText[name]; got != want {
@@ -364,6 +365,10 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 			"if ast.GetSourceFileOfNode(declaration).Text() != \"\" {", ""},
 		{"guard-overlay/reads-own-tags", "reads_own_tags.go", "doc_tags.InFile(ruleContext.SourceFile,",
 			"doc_tags.InFile(ast.GetSourceFileOfNode(node),", ""},
+		{"guard-overlay/reads-own-comments", "reads_own_comments.go", "HasCommentsInRange(ruleContext.SourceFile,",
+			"HasCommentsInRange(ast.GetSourceFileOfNode(node),", ""},
+		{"guard-overlay/reads-own-comments", "reads_own_comments.go", "len(comments.ForFile(ruleContext)) != 0",
+			"len(comments.ForFile(rule.Context{SourceFile: ast.GetSourceFileOfNode(node)})) != 0", ""},
 		{everyFile, "reads_every_file.go", everyFileRead, "if sourceFile.Text() == \"\" {", ""},
 		{everyFile, "reads_every_file.go", everyFileRead, "if contents, _ := " +
 			"ruleContext.Program.FileSystem().ReadFile(sourceFile.FileName()); contents == \"\" {", ""},
@@ -410,6 +415,34 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 		if !judging.mayReadImportedText[plant.rule] {
 			test.Errorf("%s was admitted reading another file's text while judging, by %s", plant.rule, plant.planted)
 		}
+	}
+}
+
+// A rule on shapes may read a package.json while judging only when its program fingerprint reads it too, since nothing
+// else in its key would move when the file does.
+func TestAManifestARuleReadsIsInItsFingerprint(test *testing.T) {
+	test.Parallel()
+	const name = "guard-overlay/reads-manifest"
+	const held = `rule.InstalledPackageVersion(program, "/node_modules/effect")`
+
+	scan := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree, nil))
+	if !slices.Contains(scan.claims, name) || scan.mayReadImportedText[name] || scan.readsOutsideTheKey[name] != "" {
+		test.Errorf("%s reads a manifest its fingerprint holds, and was refused: %q %q", name, scan.reason[name],
+			scan.readsOutsideTheKey[name])
+	}
+	target := overlayFixturePath(test, "reads_manifest.go")
+	original, readError := os.ReadFile(target)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	planted := strings.Replace(string(original), held, "program.GetCurrentDirectory()", 1)
+	if planted == string(original) {
+		test.Fatalf("the fixture no longer holds %q, so the plant missed; update the probe", held)
+	}
+	judging := scanTypeReach(test, overlayFixtureTree,
+		lintPackages(test, overlayFixtureTree, map[string][]byte{target: []byte(planted)}))
+	if judging.readsOutsideTheKey[name] == "" {
+		test.Errorf("%s was admitted reading a manifest its fingerprint doesn't hold", name)
 	}
 }
 

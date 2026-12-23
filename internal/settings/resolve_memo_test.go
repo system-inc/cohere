@@ -85,3 +85,36 @@ func TestDetectedSetsVariantsNeverShareAResolution(test *testing.T) {
 		}
 	}
 }
+
+// A path asked about before the nested repositories are attached was resolved by the run's own settings, and is
+// resolved by its repository's once they are: the answer kept for it before is dropped, not handed out (#t6fjv4v).
+func TestAPathIsResolvedAgainOnceItsRepositoryIsAttached(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	nested := filepath.Join(root, "libraries", "base")
+	settingsFile := filepath.Join(nested, "Cohere.ts")
+	path := filepath.Join(nested, "source", "a.ts")
+	configuration := &Configuration{
+		Root:  root,
+		Rules: map[string]RuleSetting{"no-var": {Severity: SeverityError}},
+	}
+	if before := configuration.Resolve(path); !before.Enabled("no-var") || before.SettingsFile != "" {
+		test.Fatalf("before the repository is attached the run's own settings resolve the file, and gave %v", before)
+	}
+
+	configuration.AttachNested([]NestedRepository{{
+		Directory:    nested,
+		SettingsFile: settingsFile,
+		Configuration: &Configuration{
+			Root:  nested,
+			Rules: map[string]RuleSetting{"no-var": {Severity: SeverityOff}},
+		},
+	}})
+
+	// Twice, so the answer kept after the first ask is read too.
+	for range 2 {
+		if after := configuration.Resolve(path); after.Enabled("no-var") || after.SettingsFile != settingsFile {
+			test.Fatalf("the repository's own settings turn no-var off for the file, and it resolved to %v", after)
+		}
+	}
+}

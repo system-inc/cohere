@@ -147,6 +147,7 @@ func ruleFinding(diagnostic rule.Diagnostic, lintConfiguration *settings.Configu
 //
 // Mutates: invocation the run's open report learns here whether the run checked everything
 func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufio.Writer) {
+	nameFixCrashes(invocation, report, out)
 	summary := invocation.summary
 	summary.Phases = report.records
 	summary.Graph = report.graph

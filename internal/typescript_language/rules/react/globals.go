@@ -7,6 +7,7 @@ import (
 	utilsreact "github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // messageGlobalReassignmentId is the finding's id, and messageGlobalReassignmentReason is
@@ -118,10 +119,8 @@ const messageGlobalReassignmentReason = "Render has to be able to run at any tim
 // `internal/utilities/ecmascript/reference` already answers "does this identifier write to its
 // binding", and `core/no-global-assign` already answers a question one word away from this one.
 // Neither is the whole rule, but the structural half is genuinely the same question, and it is
-// reused here rather than rewritten. Its doc comment records the 625-false-positive incident where
-// `document.cookie = x` was read as a write to a binding named `cookie`; that guard is inside
-// `WritesToBinding` and this rule inherits it. Writing a fourth implementation of the write test
-// was the thing the shelf exists to prevent.
+// reused here rather than rewritten. It reads `document.cookie = x` as no write of a binding named
+// `cookie`, and this rule inherits that.
 //
 // # Which writes count, measured shape by shape
 //
@@ -142,6 +141,7 @@ const messageGlobalReassignmentReason = "Render has to be able to run at any tim
 //	g ||= 1   g &&= 1   g ??= 1      the logical compounds
 //	g.x = 1   g[0] = 1               a write through a property of the global
 //	for (g of xs) {}                 the head of a for-of or for-in
+//	(g as T) = 1   g! = 1            a target inside a wrapper TypeScript erases
 //
 // The update expressions and the logical compounds are the ones a port will get wrong, because
 // every other assignment form reports and these read as assignment forms. They are silent because
@@ -155,7 +155,9 @@ const messageGlobalReassignmentReason = "Render has to be able to run at any tim
 // report, it takes the **whole function** silent, control included. That is a lowering failure
 // rather than a decision, so it is reproduced here as silence on the write without reproducing the
 // whole-function bailout. Recorded as a stated divergence rather than smoothed over: a file with an
-// undeclared for-of loop variable and a separate global write reports here and not upstream.
+// undeclared for-of loop variable and a separate global write reports here and not upstream. React
+// compiles no function that writes through a cast either, so it reports nothing there, and that write is
+// answered the same way.
 //
 // A property write is not this rule at all. `wat.test = 1` on a module-scope `wat` reports under
 // React's **immutability** rule with a different message ("This value cannot be modified"), which
@@ -267,9 +269,9 @@ var Globals = rule.Rule[CompilerRuleOptions]{
 					return
 				}
 				// `WritesToBinding` is wider than this rule: it answers true for `g++` and for the
-				// head of a `for (g of xs)`, both of which upstream lowers to something other than
-				// a global store and both of which are silent. Measured with controls; see the rule
-				// note. This is the narrowing, and it runs before the checker call.
+				// head of a `for (g of xs)` and for a target inside a cast, none of which upstream
+				// lowers to a global store and all of which are silent. Measured with controls; see
+				// the rule note. This is the narrowing, and it runs before the checker call.
 				if !isGlobalStoreTarget(node) {
 					return
 				}
@@ -318,7 +320,7 @@ var Globals = rule.Rule[CompilerRuleOptions]{
 // See the table on the rule for the full result set.
 func isGlobalStoreTarget(identifier *ast.Node) bool {
 	parent := utilsreact.SkipParenthesesUpward(identifier)
-	if parent == nil {
+	if parent == nil || isWrittenThroughACast(identifier) {
 		return false
 	}
 
@@ -361,6 +363,24 @@ func isGlobalStoreTarget(identifier *ast.Node) bool {
 	// to the assignment is the test: if `WritesToBinding` said yes and the shape is not one of the
 	// non-reporting kinds above, it is a store.
 	return true
+}
+
+// isWrittenThroughACast reports whether a written name reaches its write through `as`, `<T>`, `satisfies`
+// or `!`, around the name itself or around the pattern it sits in. React compiles no function that writes
+// through one, so it reports nothing there. structure/react-component-no-compiler-bailout reports the
+// function instead, for the memoization it loses.
+func isWrittenThroughACast(identifier *ast.Node) bool {
+	current := identifier
+	// A default's `=` in a pattern is a write that is itself written, by the assignment around it.
+	for write := type_checking.WriteOf(current); write != nil; write = type_checking.WriteOf(current) {
+		for current != write {
+			current = current.Parent
+			if ast.IsOuterExpression(current, ast.OEKAssertions) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isGlobalStoreOperator reports whether an assignment operator lowers to a global store.

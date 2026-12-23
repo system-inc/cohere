@@ -872,6 +872,46 @@ func TestNoMultiCompHasNoFileSuffixGate(test *testing.T) {
 	}
 }
 
+// TestNoMultiCompLeavesTestMaterialAlone holds two components in one file, under names that say what the file is. Test
+// material, by test_material.IsTestMaterial, is left alone: a test, a web browser test's scenes file, one component to
+// a scene, and a fixture in a `tests` folder. The same components in the product are reported, and so are they in a
+// `tests` folder Next serves as a page, and in a file that only holds a test's word in its name.
+func TestNoMultiCompLeavesTestMaterialAlone(test *testing.T) {
+	test.Parallel()
+
+	const twoComponents = "export function OpenScene() { return <button>Open</button>; }\n" +
+		"export function ClosedScene() { return <button>Closed</button>; }\n"
+	for _, row := range []struct {
+		name     string
+		subject  string
+		reported bool
+	}{
+		{"a test", "source/dialogs/tests/Dialog.Test.tsx", false},
+		{"a test outside a tests folder", "source/dialogs/Dialog.WebBrowser.Test.tsx", false},
+		{"a web browser test's scenes file", "source/dialogs/tests/Dialog.WebBrowser.Scenes.tsx", false},
+		{"a scenes file outside a tests folder", "source/dialogs/Dialog.WebBrowser.Scenes.tsx", false},
+		{"a fixture in a tests folder", "source/dialogs/tests/DialogFixtures.tsx", false},
+		{"the same file in the product", "source/dialogs/DialogFixtures.tsx", true},
+		{"a name that holds the word in its middle", "source/dialogs/Dialog.Scenes.Helpers.tsx", true},
+		{"a tests folder Next serves as a page", "app/tests/TestsPage.tsx", true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, NoMultiComp, map[string]string{
+				row.subject:          twoComponents,
+				"app/tests/page.tsx": "export default function Page() { return <main />; }\n",
+				"tsconfig.json": `{ "compilerOptions": { "strict": true, "jsx": "preserve", "types": [] }, ` +
+					`"include": ["**/*.ts", "**/*.tsx"] }`,
+			}, row.subject)
+			if row.reported {
+				rule_testing.ExpectFindings(test, result, "onlyOneComponent")
+				return
+			}
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
 // TestDecodeNoMultiCompOptions routes configuration through the rule's own decoder.
 //
 // Building the options struct directly would leave the decoder untested, and the decoder is where a

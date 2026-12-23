@@ -63,6 +63,8 @@ const slowFixNotice = 30 * time.Second
 // guard judges every file a rule fixed before any of them is written, and one whose fixes would leave a type error is
 // only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
 // with no program or no rules has nothing to judge.
+//
+// Mutates: invocation the rules that crashed on rewritten text are the run's, for its end to name (nameFixCrashes)
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -402,8 +404,9 @@ func applyProposedFixes(
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
+	crashes := &fixCrashes{}
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
-		relint := newRelinter(graph, rules).proposals
+		relint := newRelinter(graph, rules, crashes.add).proposals
 		return fileSettler{
 			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
 			keep: func(settled edit.SettledFile) bool {
@@ -429,6 +432,7 @@ func applyProposedFixes(
 			},
 		}
 	})
+	invocation.fixCrashes = crashes.sorted()
 
 	results := make([]edit.FileResult, 0, len(fileNames))
 	for index, fileName := range fileNames {

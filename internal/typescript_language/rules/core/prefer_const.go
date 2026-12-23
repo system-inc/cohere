@@ -85,31 +85,18 @@ type PreferConstOptions struct {
 // kind comparison sees the inner write as a write to the outer binding and silences a finding that
 // identity reports; it has its own fixture and its own mutant.
 //
-// # The structural half does not come off the shelf here, and that is measured
+// # Every write has to be seen
 //
-// `no-const-assign` uses `ast.IsWriteAccess` as its write detector and documents it as probed. It
-// was probed again for this rule, on this rule's own corpus, because the brief is right that a
-// shelf function's doc comment is a claim. It has a gap:
+// The write detection is `reference.WritesToBinding`, shared with the sibling rules. For them a write
+// it missed is a missed report. Here it is the false positive described above, with a fix that makes
+// code throw `TypeError: Assignment to constant variable`. The shapes easiest to miss each have a
+// fixture:
 //
-//	[...w] = []        IsWriteAccess reports false
-//	({...w} = {})      IsWriteAccess reports false
-//	[a, ...w] = []     IsWriteAccess reports false
+//	[...w] = xs   ({...w} = o)   [...(w)] = xs      a rest element
+//	(w as T) = 2   w! = 2   (w satisfies T) = 2     a target inside a wrapper TypeScript erases
 //
-// A rest element inside a destructuring *assignment target* is a `KindSpreadElement` or
-// `KindSpreadAssignment` whose identifier the accessor declines. For the sibling rules that gap is
-// a missed report. For this rule it is exactly the false positive described above: upstream carries
-// `let predicate; [typeNode.returnType, ...predicate] = foo();` as a *clean* case, and a rule
-// trusting the shelf sees zero writes to `predicate` and reports it. So the write detection here is
-// `reference.WritesToBinding`, which is `ast.IsWriteAccess` with the spread arms added, and the gap
-// has its own fixture in both corpora.
-//
-// That wrapper was written three times, once per rule, before a census read the whole corpus at
-// once and lifted the union onto the shelf. The lifted version also closes a gap this rule's own
-// wrapper had: a parenthesis sitting directly around the identifier made the climb bail on its
-// first step, so `let w = 1; [...(w)] = xs;` read as never written and was reported as convertible
-// to `const`. Applying that suggestion produces code that throws `TypeError: Assignment to constant
-// variable` at runtime. Measured with a control on the unparenthesized form, which was always
-// correct.
+// ESLint sees one `as`, `<T>` or `!`, and misses `satisfies` and a cast inside a cast. Its own fix
+// breaks those programs, so staying silent on them is a departure on purpose.
 //
 // # What counts as never reassigned
 //

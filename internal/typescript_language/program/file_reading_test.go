@@ -28,6 +28,8 @@ type readingRecord struct {
 	// partial is each file whose rule was answered before every file was read.
 	partial []string
 	asked   int
+	// ownerRead is each file the read said its own checker was reading.
+	ownerRead map[*ast.SourceFile]bool
 }
 
 // readingGraph is a project of files that each import the one before, on four checkers.
@@ -67,6 +69,7 @@ func readingRule(
 	observe func(typeChecker *checker.Checker, sourceFile *ast.SourceFile),
 ) rule.Rule[rule.NoOptions] {
 	record.readOn = map[*ast.SourceFile][]*checker.Checker{}
+	record.ownerRead = map[*ast.SourceFile]bool{}
 	reads := &rule.FileReads{Files: graph.ProjectFiles()}
 	reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 		record.mutex.Lock()
@@ -77,6 +80,7 @@ func readingRule(
 			typeChecker.GetTypeAtLocation(sourceFile.Statements.Nodes[len(sourceFile.Statements.Nodes)-1])
 			record.mutex.Lock()
 			record.readOn[sourceFile] = append(record.readOn[sourceFile], typeChecker)
+			record.ownerRead[sourceFile] = reads.ReadByOwner(sourceFile)
 			record.mutex.Unlock()
 			if observe != nil {
 				observe(typeChecker, sourceFile)
@@ -126,12 +130,19 @@ func ownedFiles(test *testing.T, graph *program.Graph) map[*checker.Checker][]*a
 	return owned
 }
 
-// requireEachReadOnce fails unless every file was read once and no asking file was answered early.
+// requireEachReadOnce fails unless every file was read once, no asking file was answered early, and the read said its
+// owner was reading exactly where a walk had it do so.
 func requireEachReadOnce(test *testing.T, graph *program.Graph, record *readingRecord) {
 	test.Helper()
 	for _, sourceFile := range graph.ProjectFiles() {
 		if count := len(record.readOn[sourceFile]); count != 1 {
 			test.Errorf("%s was read %d times", sourceFile.FileName(), count)
+			continue
+		}
+		byOwner := record.readOn[sourceFile][0] == ownerOf(graph, sourceFile)
+		if byOwner != record.ownerRead[sourceFile] {
+			test.Errorf("%s was read by its owner: %t, and the read said %t", sourceFile.FileName(), byOwner,
+				record.ownerRead[sourceFile])
 		}
 	}
 	if len(record.partial) > 0 {
@@ -349,7 +360,12 @@ func TestAnAskWithNoWalkReadsEachFileOnTheRulesChecker(test *testing.T) {
 	for range 2 {
 		bound.Run(rule.Context{SourceFile: subject, TypeChecker: typeChecker}, rule.Given[rule.NoOptions]{})
 	}
-	requireEachReadOnce(test, graph, record)
+	for _, sourceFile := range graph.ProjectFiles() {
+		if len(record.readOn[sourceFile]) != 1 || record.ownerRead[sourceFile] {
+			test.Errorf("%s was read %d times, by its owner: %t; no walk shared the files out", sourceFile.FileName(),
+				len(record.readOn[sourceFile]), record.ownerRead[sourceFile])
+		}
+	}
 	if record.asked != 2 || record.readers != 1 {
 		test.Errorf("%d asks were answered by %d readers, not 2 by 1", record.asked, record.readers)
 	}

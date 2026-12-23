@@ -379,6 +379,9 @@ var (
 var ExhaustiveDeps = rule.Rule[ExhaustiveDepsOptions]{
 	Name:             "react-hooks/exhaustive-deps",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachContents,
+	TypeReachReason: "the React Compiler's model reads a function with its file's text, comments and places, " +
+		"through a record that doesn't say whose file it is",
 	// The compiler verdict reads next.config and the files it spreads, and the import graph, all reached through
 	// the project's tsconfig (compilerMemoizesConstruction).
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,

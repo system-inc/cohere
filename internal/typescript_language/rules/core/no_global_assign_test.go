@@ -215,6 +215,8 @@ func TestNoGlobalAssignPointsAtTheWrite(test *testing.T) {
 		{"an assignment inside a function", "function f() { Object = 1; }", []string{"Object"}},
 		{"a parenthesized target points at the name rather than the parentheses",
 			"(Object) = 1;", []string{"Object"}},
+		{"a target in a cast points at the name rather than the cast",
+			"(Object as unknown) = 1;", []string{"Object"}},
 		{"two writes point at their own sites", "Object = 1; Object = 2;",
 			[]string{"Object", "Object"}},
 	}

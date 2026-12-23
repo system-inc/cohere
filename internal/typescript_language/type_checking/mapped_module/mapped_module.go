@@ -3,6 +3,7 @@
 // program whose `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
 // nexus/correctness-require-narrow-catch reads its bug check's module this way, nexus/consistency-no-node-buffer the
 // byte encodings it sends a file to, nexus/import-no-node-builtin the File that says its nexus wraps Node,
+// nexus/import-require-path-alias where an alias it would write leads, whatever module that names,
 // nexus/correctness-require-literal-graphql the modules its gql comes from,
 // nexus/consistency-require-schema-name the schema types nexus exports,
 // nexus/correctness-require-schema-serialization the `Json` and schema types nexus exports,

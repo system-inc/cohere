@@ -24,6 +24,7 @@ func TestPathTextReadsAsTheReaderReachesThePart(test *testing.T) {
 			{Kind: StepProperty, Name: "next"},
 			{Kind: StepReturn, Index: -1},
 		},
+		".fill<T>":         {{Kind: StepProperty, Name: "fill"}, {Kind: StepBound, Name: "T", Index: 0}},
 		`["content-type"]`: {{Kind: StepProperty, Name: "content-type"}},
 	} {
 		if got := PathText(path); got != want {

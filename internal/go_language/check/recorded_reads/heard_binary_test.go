@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -47,7 +48,8 @@ func hear(test *testing.T, asked request) report {
 	if writeError := os.WriteFile(requestPath, encoded, 0o600); writeError != nil {
 		test.Fatal(writeError)
 	}
-	output, runError := runHeard(test, requestPath)
+	logPath := filepath.Join(directory, "reads.log")
+	output, runError := runHeard(test, requestPath, logPath)
 	if runError != nil {
 		test.Fatalf("the child that hears: %v\n%s", runError, output)
 	}
@@ -59,6 +61,11 @@ func hear(test *testing.T, asked request) report {
 	if decodeError := json.Unmarshal(written, &heard); decodeError != nil {
 		test.Fatal(decodeError)
 	}
+	log, logError := os.ReadFile(logPath)
+	if logError != nil {
+		test.Fatal(logError)
+	}
+	heard.ChildReads = strings.Split(string(log), "\n")
 	return heard
 }
 
@@ -76,15 +83,20 @@ func beforeDeadline(test *testing.T) (context.Context, context.CancelFunc) {
 	return context.WithDeadline(test.Context(), deadline.Add(-stackMargin))
 }
 
-// runHeard runs the child with the request at requestPath and returns what it wrote. A child that hangs is asked,
+// childTest is the test the child runs as, so go logs what the child reads as it logs what any test does.
+const childTest = "TestEachPlantedReadIsHeardWhole"
+
+// runHeard runs the child with the request at requestPath, go's log of what it reads written to logPath, and returns
+// what it wrote. A child that hangs is asked,
 // before the test's deadline, for where each goroutine stands, by the signal go answers with its stacks: a function of
 // go/types that fills in a type under the type's own lock and is heard doing it waits for itself, as one that a later
 // Go release adds would until it is among silencings.
-func runHeard(test *testing.T, requestPath string) ([]byte, error) {
+func runHeard(test *testing.T, requestPath string, logPath string) ([]byte, error) {
 	test.Helper()
 	running, cancel := beforeDeadline(test)
 	defer cancel()
-	child := exec.CommandContext(running, builtHeard.path)
+	child := exec.CommandContext(running, builtHeard.path, "-test.run=^"+childTest+"$",
+		"-test.testlogfile="+logPath)
 	child.Env = append(os.Environ(), childVariable+"="+requestPath)
 	child.Cancel = func() error { return child.Process.Signal(syscall.SIGQUIT) }
 	child.WaitDelay = stackMargin / 2

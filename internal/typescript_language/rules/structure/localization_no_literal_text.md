@@ -53,13 +53,12 @@ Pinned by `a look-alike provider's addNotification` and `a notification handed b
 file, so a project with no translations to read a word from isn't judged. The files that name maps to are the
 rule's program fingerprint. Pinned by the gate rows.
 
-**A test isn't judged.** A test file, by the one notion every rule asks (`test_material.IsTestFile`: `Slot.Test.tsx`,
-a tier's `Dialog.WebBrowser.Test.tsx`), holds fixtures the test runner renders and the test
-asserts on, and no person reads them, so putting their words behind keys would tie each test to a locale file and
-protect no reader. A name holding the marker in its middle, `Order.Test.Helpers.tsx`, or in lowercase, `Slot.test.tsx`, is no test and is
-judged. A
-web browser test's scenes file, `Dialog.WebBrowser.Test.Scenes.tsx`, is test support rather than a test, and is
-judged until that notion is lifted where this rule can ask it (#bkzsp8p). Pinned by
+**Test material isn't judged.** That is the one notion every rule asks (`test_material.IsTestMaterial`): a test,
+`Slot.Test.tsx` or a tier's `Dialog.WebBrowser.Test.tsx`; a web browser test's scenes file,
+`Dialog.WebBrowser.Scenes.tsx`; and any file in a `tests` folder, unless Next serves that folder as a page. They hold
+fixtures the test renders and asserts on, and no person reads them, so putting their words behind keys would tie each
+test to a locale file and protect no reader. A name holding the marker in its middle, `Order.Test.Helpers.tsx`, or in
+lowercase, `Slot.test.tsx`, is no test, and is judged outside a `tests` folder. Pinned by
 `TestLocalizationNoLiteralTextLeavesTestsAlone`.
 
 **Not a port of react/jsx-no-literals.** That rule has no attribute list, no notification position and no notion
@@ -80,4 +79,5 @@ On 2026-12-17, main against the branch, every other count unchanged:
 On 2026-12-18, leaving tests alone, main against the branch: Structure at a898fdb1f, read as its own root, drops
 from 888 to 848, the 40 in its tests (`Slot.test.tsx` 19, `ToggleButton.test.tsx` 6, `ApiFunctionHooks.test.tsx`,
 `Label.test.tsx` and `VisuallyHidden.test.tsx` 4 each, `Presence.test.tsx` 2, `InputCheckbox.test.tsx` 1), and
-nothing else moves. Its 122 in scenes files stay (#bkzsp8p). ahra, whose Structure holds no test file, is unchanged.
+nothing else moves. ahra, whose Structure holds no test file, is unchanged. The 122 in Structure's scenes files, still
+counted that day, are left alone too.

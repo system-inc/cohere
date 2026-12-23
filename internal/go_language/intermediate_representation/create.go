@@ -34,7 +34,6 @@ func NewProgram(fileSet *token.FileSet) *Program {
 		imported: make(map[string]*Package),
 		packages: make(map[*types.Package]*Package),
 		canon:    newCanonizer(),
-		ctxt:     types.NewContext(),
 	}
 }
 

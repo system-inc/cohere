@@ -226,6 +226,9 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 	// Symbol identity ties the chain's root to a parameter through shadowing, and says where each
 	// written property and each mutating method is declared.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachContents,
+	TypeReachReason: "a note names a contract's parameter as the file that declares it writes it, with the comment " +
+		"before it",
 
 	// Whether `Record` and its kin and the mutating methods are the default library's, through
 	// type_checking.
@@ -632,13 +635,12 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 			if resolved != symbol {
 				return false
 			}
-			parent := node.Parent
-			if parent == nil || parent.Kind != ast.KindBinaryExpression || parent.AsBinaryExpression().Left != node ||
-				parent.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken {
+			assigned := type_checking.AssignedValue(node)
+			if assigned == nil {
 				valid = false
 				return true
 			}
-			accept(parent.AsBinaryExpression().Right)
+			accept(assigned)
 		}
 		node.ForEachChild(visit)
 		return false

@@ -14,6 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/cache"
+	"github.com/system-inc/cohere/internal/go_language/type_predicates"
 )
 
 // FactLookup is one build's facts as a verdict asks them: the fact of type factType on the object at path in the
@@ -455,35 +456,7 @@ func typeNameLine(typeName *types.TypeName) string {
 	case *types.Alias:
 		line += renderedTypeParameters(declared.TypeParams()) + " alias of " + writtenType(declared.Rhs())
 	}
-	return line + " kind " + kindOf(types.Unalias(typeName.Type()).Underlying())
-}
-
-// kindOf is the kind of an underlying type, as a use of a type's name reads it, a basic type's by which basic type it
-// is: SA5008 judges a `json` tag's `string` option by the basic kind a field's pointer points to, through the pointed
-// type's name alone.
-func kindOf(underlying types.Type) string {
-	switch underlying := underlying.(type) {
-	case *types.Basic:
-		return "basic " + underlying.Name()
-	case *types.Pointer:
-		return "pointer"
-	case *types.Array:
-		return "array"
-	case *types.Slice:
-		return "slice"
-	case *types.Map:
-		return "map"
-	case *types.Chan:
-		return "channel"
-	case *types.Struct:
-		return "struct"
-	case *types.Signature:
-		return "function"
-	case *types.Interface:
-		return "interface"
-	default:
-		return "other"
-	}
+	return line + " kind " + type_predicates.KindOf(types.Unalias(typeName.Type()).Underlying())
 }
 
 // NamedTypesWritten are the named types and aliases typed names before a closure walk stops at each (directTypeNames),

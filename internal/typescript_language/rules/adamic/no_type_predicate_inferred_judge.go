@@ -12,9 +12,9 @@ import (
 // inferred claim's call whether the callee's claim stands. Each callee's answer is kept, since many forwarders call
 // one helper, and so is each other file's cell fixed point.
 type noTypePredicateInferredJudge struct {
-	ruleContext rule.Context
-	cellProofs  func() *predicateCellProofs
-	proven      map[*ast.Node]bool
+	scope      predicateScope
+	cellProofs func() *predicateCellProofs
+	proven     map[*ast.Node]bool
 
 	// programSource and describe read the program the constructor was handed, so the reads show at the rule's call
 	// site as ctx.Program handed to it: whether a file is the program's own source, not a declaration file, a
@@ -40,20 +40,20 @@ type noTypePredicateInferredJudge struct {
 // newNoTypePredicateInferredJudge is a judge for one file, with the program the rule reads and the cell verifier's
 // fixed point a written callee's proof in that file may ask for.
 func newNoTypePredicateInferredJudge(
-	ruleContext rule.Context,
+	scope predicateScope,
 	program rule.Program,
 	cellProofs func() *predicateCellProofs,
 ) *noTypePredicateInferredJudge {
 	return &noTypePredicateInferredJudge{
-		ruleContext: ruleContext,
-		cellProofs:  cellProofs,
+		scope:      scope,
+		cellProofs: cellProofs,
 		programSource: func(file *ast.SourceFile) bool {
 			return program != nil && predicateProgramSourceFile(program, file)
 		},
 		describe: func(signature *checker.Signature) rule.SignatureDeclaration {
 			return rule.SignatureDeclarationOf(program, signature)
 		},
-		trustsBuiltin: newPredicateBuiltinTrust(ruleContext.TypeChecker, program),
+		trustsBuiltin: newPredicateBuiltinTrust(scope.typeChecker, program),
 		proven:        map[*ast.Node]bool{},
 		otherCells:    map[*ast.SourceFile]*predicateCellProofs{},
 		visiting:      map[*ast.Node]bool{},
@@ -69,35 +69,16 @@ func predicateProgramSourceFile(program rule.Program, file *ast.SourceFile) bool
 		!program.IsSourceFileFromExternalLibrary(file)
 }
 
-// frame is the rule context a proof of a function in file runs in: this run's, with file as its own, so the callee's
-// helpers and never-calls are read from its own file as its own run reads them. A proof reports nothing, so a frame
-// for another file reports nowhere, and has no file cache.
-func (judge *noTypePredicateInferredJudge) frame(file *ast.SourceFile) rule.Context {
-	if file == judge.ruleContext.SourceFile {
-		return judge.ruleContext
-	}
-	framed := judge.ruleContext
-	framed.SourceFile = file
-	framed.Report = func(rule.Diagnostic) {
-		// A proof only answers; nothing it finds in another file is this file's finding.
-	}
-	framed.RecordNote = func(string) {
-		// A note belongs to the file the run is walking, not the one a callee is proven in.
-	}
-	framed.FileCache = nil
-	return framed
-}
-
 // cells is the cell verifier's fixed point over file's predicates, run the first time it is asked.
 func (judge *noTypePredicateInferredJudge) cells(file *ast.SourceFile) func() *predicateCellProofs {
-	if file == judge.ruleContext.SourceFile {
+	if file == judge.scope.sourceFile {
 		return judge.cellProofs
 	}
 	return func() *predicateCellProofs {
 		if proofs, known := judge.otherCells[file]; known {
 			return proofs
 		}
-		proofs := predicateCellFixedPoint(judge.frame(file), judge.trustsBuiltin)
+		proofs := predicateCellFixedPoint(judge.scope.in(file), judge.trustsBuiltin)
 		judge.otherCells[file] = proofs
 		return proofs
 	}
@@ -117,10 +98,10 @@ func (judge *noTypePredicateInferredJudge) refusal(function *ast.Node, claim *ch
 		return errors.New("the predicate must name an unchanged plain parameter")
 	}
 	proof := &noTypePredicateFlowProof{
-		ruleContext:   judge.frame(ast.GetSourceFileOfNode(function)),
+		scope:         judge.scope.in(ast.GetSourceFileOfNode(function)),
 		function:      function,
 		parameter:     parameter,
-		declared:      judge.ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name()),
+		declared:      judge.scope.typeChecker.GetTypeAtLocation(parameter.Name()),
 		target:        claim.Type(),
 		inferred:      true,
 		trustsCallee:  judge.trustsCallee,
@@ -132,7 +113,7 @@ func (judge *noTypePredicateInferredJudge) refusal(function *ast.Node, claim *ch
 // trustsCallee reports whether an inferred claim's call to a predicate counts as proof, by what the call reaches:
 //
 //   - a function declaration of the program, named bare or through a namespace, whose claim the gate proves on its
-//     body, in its own file's frame, wherever that file is and whatever settings it has (programFunction,
+//     body, in its own file's scope, wherever that file is and whatever settings it has (programFunction,
 //     provenCallee);
 //   - a `value is T` claim in a type position of the program's own source, a function type, an interface's or a
 //     type literal's method or call signature, or an abstract method, which stands as the type position's silence
@@ -144,7 +125,7 @@ func (judge *noTypePredicateInferredJudge) trustsCallee(call *ast.Node) bool {
 	if declaration := judge.programFunction(callee); declaration != nil {
 		return judge.provenCallee(declaration)
 	}
-	described := judge.describe(judge.ruleContext.TypeChecker.GetResolvedSignature(call))
+	described := judge.describe(judge.scope.typeChecker.GetResolvedSignature(call))
 	if !described.InProgramSource {
 		return false
 	}
@@ -181,7 +162,7 @@ func (judge *noTypePredicateInferredJudge) programFunction(callee *ast.Node) *as
 	if !ast.IsIdentifier(named) {
 		return nil
 	}
-	symbol := predicateSymbol(judge.ruleContext.TypeChecker, named)
+	symbol := predicateSymbol(judge.scope.typeChecker, named)
 	otherMeanings := (ast.SymbolFlagsValue | ast.SymbolFlagsType | ast.SymbolFlagsNamespace) &^ ast.SymbolFlagsFunction
 	if symbol == nil ||
 		symbol.Flags()&ast.SymbolFlagsFunction == 0 ||
@@ -202,7 +183,7 @@ func (judge *noTypePredicateInferredJudge) programFunction(callee *ast.Node) *as
 }
 
 // provenCallee reports whether a function declaration of the program proves the claim it makes: its written predicate
-// by units 1 and 2's proof, or the one tsc infers for it by the inferred proof, each in its own file's frame. A `this`
+// by units 1 and 2's proof, or the one tsc infers for it by the inferred proof, each in its own file's scope. A `this`
 // claim, an assertion and a callee on a cycle of calls back to itself are not proven. A disable never enters it: a
 // callee a disable silences is still refused by its proof, so it is not proven and its forwarders keep reporting. Nor
 // does the rule's setting for the callee's file: the proof is computed here, and a setting can't change what a body
@@ -232,17 +213,17 @@ func (judge *noTypePredicateInferredJudge) proveCallee(declaration *ast.Node) bo
 			return false
 		}
 		return predicateRefusal(
-			judge.frame(file), judge.trustsBuiltin, written, judge.cells(file), judge.provenFunction,
+			judge.scope.in(file), judge.trustsBuiltin, written, judge.cells(file), judge.provenFunction,
 		) == nil
 	}
 	if !predicateInferenceCandidate(declaration) {
 		return false
 	}
-	signature := judge.ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
+	signature := judge.scope.typeChecker.GetSignatureFromDeclaration(declaration)
 	if signature == nil {
 		return false
 	}
-	claim := judge.ruleContext.TypeChecker.GetTypePredicateOfSignature(signature)
+	claim := judge.scope.typeChecker.GetTypePredicateOfSignature(signature)
 	if claim == nil || claim.Kind() != checker.TypePredicateKindIdentifier || claim.Type() == nil {
 		return false
 	}

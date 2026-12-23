@@ -177,6 +177,7 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's time folder is declined by the name its files are imported by.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

@@ -312,6 +312,12 @@ func TestNoImportAssignFiresOnCasesUpstreamOmits(test *testing.T) {
 		{"a logical assignment to an import", "import mod from 'mod'; mod ||= 0",
 			[]string{"mod"}, "readonly"},
 
+		// Through a cast, which typescript-eslint's scope manager unwraps, so ESLint reports both.
+		{"a write to a named import through a cast",
+			"import {named} from 'mod'; (named as unknown) = 0", []string{"named"}, "readonly"},
+		{"a write to a namespace import through a cast",
+			"import * as mod from 'mod'; (mod as unknown) = 0", []string{"mod"}, "readonly"},
+
 		// A prefix update. The corpus has `mod3++` and never `--mod`.
 		{"a prefix decrement of an import", "import mod from 'mod'; --mod", []string{"mod"}, "readonly"},
 

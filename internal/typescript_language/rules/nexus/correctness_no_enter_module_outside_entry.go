@@ -95,6 +95,7 @@ var CorrectnessNoEnterModuleOutsideEntry = rule.Rule[WorkersOptions]{
 	// and whether the file it names enters is read through the checker, in the file's import closure.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: enterModuleOutsideEntryFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// It judges the file's top-level imports in Run.
 	NoListener: rule.NoListenerAnswersInRun,

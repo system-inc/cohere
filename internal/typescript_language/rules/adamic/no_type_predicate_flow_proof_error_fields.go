@@ -72,7 +72,7 @@ func (proof *noTypePredicateFlowProof) errorBrand(node *ast.Node) bool {
 	if callee.Kind != ast.KindPropertyAccessExpression {
 		return false
 	}
-	member := proof.ruleContext.TypeChecker.GetSymbolAtLocation(callee.Name())
+	member := proof.scope.typeChecker.GetSymbolAtLocation(callee.Name())
 	return member != nil && member.Name() == "isError" && proof.builtinPredicate(node)
 }
 
@@ -108,7 +108,7 @@ func (proof *noTypePredicateFlowProof) errorFieldBranch(written *ast.Node) (erro
 // for the field absent, `!('code' in value)`, or the type of the present values it answers true for. An empty name
 // when it is no such test.
 func (proof *noTypePredicateFlowProof) errorFieldDisjunct(node *ast.Node) (string, bool, *checker.Type) {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	if node.Kind == ast.KindPrefixUnaryExpression &&
 		node.AsPrefixUnaryExpression().Operator == ast.KindExclamationToken {
 		operand := ast.SkipParentheses(node.AsPrefixUnaryExpression().Operand)
@@ -179,7 +179,7 @@ func (proof *noTypePredicateFlowProof) errorFieldRead(node *ast.Node) string {
 
 // errorFieldsRefusal is why the claim isn't the brand's Error with fields tests prove, or nil when it is.
 func (proof *noTypePredicateFlowProof) errorFieldsRefusal(brand *ast.Node, fields []errorFieldTest) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	claim := typeChecker.GetTypePredicateOfSignature(typeChecker.GetResolvedSignature(brand))
 	if claim == nil || claim.Type() == nil {
 		return errors.New("`Error.isError` has no claim to build on")

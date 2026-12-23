@@ -286,6 +286,7 @@ func TestTrackerDoesNotFollowAWrittenGlobal(test *testing.T) {
 	cases := map[string]int{
 		"JSON = 1; JSON();":                       0,
 		"JSON(); [JSON] = [1];":                   0,
+		"(JSON as unknown) = 1; JSON();":          0,
 		"globalThis = 1; globalThis.JSON();":      0,
 		"globalThis.JSON = 1; globalThis.JSON();": 1,
 		"const JSON = 1; JSON();":                 0,
@@ -359,6 +360,7 @@ func TestConstantStringIn(test *testing.T) {
 		{`probe(/a\1/g);`, `/a\1/g`, true},
 		{`const a = /x/; probe(a + '');`, "/x/", true},
 		{`let a = 'x'; a = 'y'; probe(a);`, "", false},
+		{`let a = 'x'; (a as unknown) = 'y'; probe(a);`, "", false},
 		{`let a = 'x'; function g() { a = 'z'; } probe(a);`, "", false},
 		{`let a = 'x'; [a] = ['y']; probe(a);`, "", false},
 		{`let a = 'x'; function g() { let a = 'q'; a = 'z'; } probe(a);`, "x", true},

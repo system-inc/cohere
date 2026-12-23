@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "structure/react-element-require-accessible-name"
+    },
+    "messages": {
+        "unnamedControl": {
+            "text": "This <{{element}}> holds no words, so a screen reader can't say what it does. Give it an aria-label that says what it does, or put words inside it. If a tip around it already says so, the aria-label can hold the same words: a tip describes a control and doesn't name it."
+        },
+        "unnamedComponent": {
+            "text": "This <{{element}}> holds no words, so a screen reader can't say what it does. Give it an aria-label that says what it does, put words inside it, or give it a {{properties}} that is plain text. An element there names nothing."
+        }
+    }
+}

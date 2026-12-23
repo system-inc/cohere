@@ -449,13 +449,12 @@ func firstStatementInsertion(ruleContext rule.Context) int {
 // lines over it, below a blank line that sets a comment above apart from it, the way a file's description sits apart
 // from its code. A nil statement is the end of the file.
 func insertionAboveStatement(ruleContext rule.Context, statement *ast.Node) int {
-	sourceFile := ruleContext.SourceFile
-	sourceText := sourceFile.Text()
+	sourceText := ruleContext.SourceFile.Text()
 	floor := 0
 	if strings.HasPrefix(sourceText, "#!") {
 		floor = lineEnd(sourceText, 0) + 1
 	}
-	for _, earlier := range sourceFile.Statements.Nodes {
+	for _, earlier := range ruleContext.SourceFile.Statements.Nodes {
 		if earlier == statement {
 			break
 		}
@@ -463,7 +462,7 @@ func insertionAboveStatement(ruleContext rule.Context, statement *ast.Node) int 
 	}
 	start := len(sourceText)
 	if statement != nil {
-		start = rule.TokenRange(sourceFile, statement).Pos()
+		start = rule.TokenRange(ruleContext.SourceFile, statement).Pos()
 	}
 	floor = min(floor, len(sourceText))
 	trivia := sourceText[floor:start]

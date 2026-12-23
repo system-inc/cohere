@@ -115,6 +115,7 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 	// where next.config's imports resolve, this file's own when it is next.config.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: importNoNodeBuiltinFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// Nexus's own source is declined by its path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

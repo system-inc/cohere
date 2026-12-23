@@ -307,6 +307,11 @@ function recast(byKey: Readonly<Record<string, ExactType<{ a: number }>>>, key: 
 	(byKey as unknown) = { [key]: loose };
 	return { ...base, ...byKey[key] };
 }`, []string{"laterSpread"}, []string{"...byKey[key]"}},
+		"a read of a record whose member its function writes through a cast": {strictPrelude + `
+function recastMember(records: Readonly<Record<string, ExactType<{ a: number }>>>): object {
+	(records['x'] as unknown) = loose;
+	return strict(records['x']);
+}`, []string{"inexactArgument"}, []string{"records['x']"}},
 		"a wider annotation on a read": {`
 function wider(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): object {
 	const value: {} = byKey['k'];

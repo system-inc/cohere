@@ -3,6 +3,7 @@ package adamic
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether values an
@@ -248,8 +249,8 @@ func (reading *exactReading) heldFieldDeclaration(declaration *ast.Node) bool {
 
 // heldFieldWrites is whether every write of the field declaration in its class is `this.field = value` with an exact
 // value that fits the declared type. tsc lets a readonly field be written only in its own class's constructor, so the
-// class holds every write; any other form of write, an element access, a destructuring target or a compound
-// assignment, is one this can't judge.
+// class holds every write; any other form of write, an element access, a destructuring target, a compound assignment
+// or one through a cast, is one this can't judge.
 func (reading *exactReading) heldFieldWrites(class *ast.Node, declaration *ast.Node, declaredType *checker.Type) bool {
 	name := declaration.Name().Text()
 	held := true
@@ -261,7 +262,7 @@ func (reading *exactReading) heldFieldWrites(class *ast.Node, declaration *ast.N
 		switch node.Kind {
 		case ast.KindPropertyAccessExpression:
 			access := node.AsPropertyAccessExpression()
-			if access.Name().Text() == name && ast.IsWriteAccess(node) {
+			if access.Name().Text() == name && type_checking.IsWriteTarget(node) {
 				written := reading.typeChecker.GetSymbolAtLocation(access.Name())
 				if written != nil && written.ValueDeclaration() == declaration &&
 					!reading.assignsExactly(node, declaredType) {
@@ -272,7 +273,7 @@ func (reading *exactReading) heldFieldWrites(class *ast.Node, declaration *ast.N
 		case ast.KindElementAccessExpression:
 			argument := node.AsElementAccessExpression().ArgumentExpression
 			if argument != nil && ast.IsStringOrNumericLiteralLike(argument) && argument.Text() == name &&
-				ast.IsWriteAccess(node) {
+				type_checking.IsWriteTarget(node) {
 				held = false
 				return true
 			}

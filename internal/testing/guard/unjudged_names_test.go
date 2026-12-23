@@ -58,7 +58,7 @@ var unjudgedFolderPlaces = []string{"notes", "internal/typescript_language/rules
 
 // judgedControls are names guard's walks act on, slash paths below the fixture's root, one for each pattern of its
 // NamesJudged (whole_tree_readers' NamesJudged, #83fbr26) the fixture can show acted on: a Go file; a file of each kind
-// go/build lists by name (whole_tree_readers.BuildSourceSuffixes), in the rule package, whose listing names it; a
+// go/build lists by name (package_closure.BuildSourceSuffixes), in the rule package, whose listing names it; a
 // go.mod, which makes its folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the
 // module and the workspace it lists through, and the root's go.work.sum, which it opens beside that go.work, planted
 // in a workspace's fixture (workspaceControls); a vendor directory, out of step with the go.mod's requirement, and a

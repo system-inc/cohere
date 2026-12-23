@@ -1,0 +1,92 @@
+# Builds the darwin-arm64 package on an Intel Mac and keeps only its caches, so the first release that builds it there
+# doesn't build it cold (#wb3mv9z): that took 39 and 52 minutes in rehearsals, and 7 over warm caches. Started by hand on
+# main, since a cache saved anywhere else is one release.yml can't read:
+#
+#     gh workflow run warm-arm64-on-intel.yml -R system-inc/cohere --ref main
+#
+# It publishes nothing, uploads nothing and holds no secret, so what it builds is unsigned and thrown away. The cache
+# keys are release.yml's build-mac's, so whatever changes there changes here.
+name: warm-arm64-on-intel
+
+on:
+    workflow_dispatch:
+
+concurrency:
+    group: warm-arm64-on-intel
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+env:
+    SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
+
+jobs:
+    warm:
+        runs-on: macos-26-intel
+        timeout-minutes: 80
+        steps:
+            - uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              timeout-minutes: 5
+              run: bash .github/scripts/check-out-compiler.sh
+
+            - name: Pick the version and the Go it is built with
+              id: plan
+              run: |
+                  picked=$(bash .github/scripts/release-version.sh)
+                  version=0.2.${picked%%$'\t'*}-warm.1
+                  go=$(bash .github/scripts/release-go-version.sh "$version")
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "go-version=$go" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.plan.outputs.go-version }}
+                  cache: false
+
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-darwin-arm64-on-intel-${{ steps.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-darwin-arm64-on-intel-${{ steps.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
+
+            - name: Name the Swift toolchain
+              id: swift-toolchain
+              run: |
+                  echo "image ${ImageVersion:-unnamed}"
+                  echo "id=$( (echo "${ImageVersion:-}"; xcode-select -p; swift --version; xcodebuild -version; xcrun --show-sdk-build-version; sw_vers -buildVersion) 2>&1 | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: ~/cohere-swift-scratch
+                  key: cohere-swift-darwin-arm64-on-intel-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-${{ github.sha }}
+                  restore-keys: |
+                      cohere-swift-darwin-arm64-on-intel-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
+
+            - name: Stage the package, unsigned
+              run: |
+                  go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output dist --only darwin/arm64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --defer-swift-contract --report "$RUNNER_TEMP/steward-release.json"
+
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune

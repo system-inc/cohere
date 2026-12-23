@@ -56,6 +56,7 @@ var BoundaryNoProductName = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/boundary-no-product-name",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
 		// A JSON file the program holds, imported under `resolveJsonModule`, is data, never the library's own
 		// TypeScript source, so none of its keys or values is read: Nexus's HTML character references hold

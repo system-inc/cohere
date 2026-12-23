@@ -858,7 +858,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 			}
 
 			if rtargs := function.subrtargs(method); len(rtargs) > 0 {
-				method = function.Program.canon.instantiateMethod(method, rtargs, function.Program.ctxt)
+				method = function.Program.canon.instantiateMethod(method, rtargs)
 			}
 
 			targs := function.subtargs(typed.Sel)

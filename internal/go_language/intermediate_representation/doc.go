@@ -17,6 +17,9 @@
 //     them all creates them first.
 //   - A blank in parentheses, `for key, (_) = range m`, is built as a blank, where go/ir asks for its type and
 //     panics (isBlankIdent).
+//   - An instance is shared by the calls that spell its type arguments alike (sameSpelling), and has a
+//     signature of its own, where go/ir shares one among all identical ones, as the first built
+//     spelled it, so what a rule reads of a function turned on the order of building (#bw5rz39).
 //   - Constant composite simplification, which go/ir has switched off and buildir never runs.
 //   - Monomorphized generics. A generic body is built once, in generic form, and a call to an
 //     instance goes through an instantiation wrapper, as go/ir does without InstantiateGenerics.

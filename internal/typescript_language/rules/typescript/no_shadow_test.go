@@ -400,3 +400,42 @@ func TestNoShadowTemporalDeadZone(test *testing.T) {
 		})
 	}
 }
+
+// twoScriptsTsconfig is a project whose files with no import or export are scripts, which share one global scope.
+const twoScriptsTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "auto",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
+// An enum merged across two scripts has the other's members on its symbol, and only the ones this file writes are
+// judged. Wherever the other script's `Large` sits, the range of this file's enum among them, it is no member here.
+func TestNoShadowJudgesOnlyThisFilesMembersOfAnEnumTwoScriptsShare(test *testing.T) {
+	test.Parallel()
+
+	source := "const Large = 1;\nenum Size {\n\tSmall = 1,\n\tMedium = 2,\n\tHuge = 3,\n}\n"
+	enumStart := strings.Index(source, "enum Size")
+	for name, padding := range map[string]int{"at the file's start": 0, "in the enum's range": enumStart} {
+		result := rule_testing.RunTypedVerbatimFilesBound(test, rule_testing.EntryOf(test, NoShadow).Unconfigured,
+			map[string]string{
+				"tsconfig.json": twoScriptsTsconfig,
+				"Other.ts":      strings.Repeat(" ", padding) + "enum Size {\n\tLarge = 4,\n}\n",
+				"Size.ts":       source,
+			}, "Size.ts")
+		if len(result.Diagnostics) != 0 {
+			test.Errorf("%s: %d findings, want none: %v", name, len(result.Diagnostics), result.MessageIds())
+		}
+	}
+	// The same member written here is a shadow, so the silence above is about the file it sits in.
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedVerbatimFilesBound(test,
+		rule_testing.EntryOf(test, NoShadow).Unconfigured,
+		map[string]string{
+			"tsconfig.json": twoScriptsTsconfig,
+			"Size.ts":       "const Large = 1;\nenum Size {\n\tLarge = 4,\n}\n",
+		}, "Size.ts"), "noShadow")
+}

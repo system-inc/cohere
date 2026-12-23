@@ -193,7 +193,14 @@ func stdinProposals(
 		firstPass = append(firstPass, edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes})
 	}
 
-	relint := newRelinter(graph, rules).proposals
+	crashes := &fixCrashes{}
+	relint := newRelinter(graph, rules, func(crash program.RuleCrash) {
+		// The save is answered with the other rules' fixes, since a crash of cohere's is no reason to refuse it.
+		if made, isNew := crashes.keep(crash); isNew {
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s: %s\n", made.Path, made.message())
+			showWarning(invocation)
+		}
+	}).proposals
 	used := false
 	return func(fileName string, current string) ([]edit.Proposal, error) {
 		if !used {

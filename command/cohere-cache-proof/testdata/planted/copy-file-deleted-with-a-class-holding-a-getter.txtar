@@ -1,0 +1,44 @@
+`Slow.ts`, the one file with a class holding a getter `width`, is deleted, so the unchanged copy of a StyleInterface in `Copy.ts` should no longer be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'adamic/no-prototype-member-copy': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Copy.ts --
+import type { StyleInterface } from './Style';
+
+export function copied(style: StyleInterface): object {
+    return { ...style };
+}
+-- before/Slow.ts --
+import type { StyleInterface } from './Style';
+
+export class Slow {
+    #width = 1;
+    get width(): number {
+        return this.#width;
+    }
+}
+export const slow: StyleInterface | Slow = new Slow();
+-- before/Style.ts --
+export interface StyleInterface {
+    width: number;
+}
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
+-- removed/Slow.ts --

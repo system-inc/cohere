@@ -144,6 +144,9 @@ func TestNoUnusedVariablesReportsAtTheLastWrite(test *testing.T) {
 		{"a write in a nested function is skipped",
 			"let v = 1;\nv = 2;\nfunction g() { v = 3; }\ng();",
 			"v = 2"},
+		{"a last write through a cast",
+			"let v: unknown = 1;\nv = 2;\n(v as unknown) = 3;",
+			"v as unknown) = 3"},
 		{"an initializer alone reports at the declaration",
 			"const forgotten = 1;",
 			"forgotten = 1"},
@@ -438,6 +441,17 @@ func TestNoUnusedVariablesDiscardedReads(test *testing.T) {
 		{"update fed back to itself", "let a = 0; a = ++a;", 1},
 		{"control, update fed to another binding", "let a = 0; let b = ++a; f(b);", 0},
 		{"update through a cast", "let a = 0; a = a++ as any;", 1},
+
+		// A plain write through a wrapper TypeScript erases reads nothing, and an update through one reads the value it
+		// hands on. Each want is ESLint's, but for `satisfies`, which its scope manager doesn't unwrap.
+		{"write through a cast", "let a: unknown = 0; (a as unknown) = 1;", 1},
+		{"write through satisfies", "let a: unknown = 0; (a satisfies unknown) = 1;", 1},
+		{"control, postfix update through a cast fed to a call", "let a: unknown = 0; f((a as number)++);", 0},
+		{"control, prefix update through a cast fed to a call", "let a: unknown = 0; f(--(a as number));", 0},
+		{"control, compound write through a cast fed to a call",
+			"let a: unknown = 0; f((<number>a) += 1);", 0},
+		{"control, update through a non-null assertion fed to a call", "let a: unknown = 0; f(a!++);", 0},
+		{"control, update through satisfies fed to a call", "let a = 0; f((a satisfies number)++);", 0},
 
 		// A closure assigned to the binding it reads.
 		{"closure assigned to itself",

@@ -338,10 +338,9 @@ func isPrivateMemberRead(name *ast.Node, isAccessor bool) bool {
 // `ast.IsWriteAccess` is deliberately not the predicate here, for two reasons that both point the
 // same way. It answers "does this store" rather than "does this *only* store", so it reports true
 // for `this.#x += 1` and for `this.#x++`, both of which read. And it is known to under-report: a
-// rest element in a destructuring target reads as no write at all, measured and documented on
-// `prefer_const`. Under-reporting a write is harmless for `prefer-const` and wrong here, since a
-// missed write becomes a phantom read and the member goes unreported. Enumerating the write forms
-// directly avoids inheriting either behavior.
+// rest element in a destructuring target reads as no write at all. A missed write becomes a phantom
+// read here, and the member goes unreported. Enumerating the write forms directly avoids inheriting
+// either behavior.
 func isWriteOnlyPrivateAccess(access *ast.Node) bool {
 	parent := access.Parent
 	if parent == nil {

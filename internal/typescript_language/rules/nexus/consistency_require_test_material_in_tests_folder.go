@@ -147,6 +147,8 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 	Name:               "nexus/consistency-require-test-material-in-tests-folder",
 	NoListener:         rule.NoListenerAnswersInRun,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	TypeReach:          rule.TypeReachContents,
+	TypeReachReason:    "its survey reads the paths other files write in their text, and the submodules named in .gitmodules",
 	ProgramFingerprint: testMaterialInTestsFolderFingerprint,
 	Run: func(
 		ruleContext rule.Context,

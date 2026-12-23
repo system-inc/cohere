@@ -31,6 +31,21 @@ func (part *readingWorker) await(reads *rule.FileReads, ruleName string, typeChe
 	}
 }
 
+// awaitUnheld is await for a worker that holds no checker, one asking about a file it may yet replay
+// (fileDispatcher.askBeforeWalk). It reads its share as it does between files, taking its checker for each read and
+// letting go of it after. It has made its first pass and still counts as walking, so all that ends await ends this.
+func (part *readingWorker) awaitUnheld(reads *rule.FileReads, ruleName string) {
+	reading := part.reading
+	reading.mutex.Lock()
+	defer reading.mutex.Unlock()
+	reading.ask(reads, ruleName)
+	for !reads.Ended() {
+		if !part.serveLocked() {
+			reading.changed.Wait()
+		}
+	}
+}
+
 // serve reads this worker's share of every unfinished ask. The walk calls it between files, holding no checker.
 func (part *readingWorker) serve() {
 	if part.reading.asking.Load() == 0 || part.reading.homeFiles[part.worker] == nil {

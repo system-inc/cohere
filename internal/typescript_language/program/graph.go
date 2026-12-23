@@ -115,6 +115,9 @@ type Graph struct {
 	// and records this run's for the next. Nil walks everything, exactly as before it existed.
 	FindingsReuse *FindingsReuse
 
+	// keptParts is what rules kept of each file, for the walk under way, nil when nothing is kept (walkKeptParts).
+	keptParts *walkKeptParts
+
 	// Readiness, when set, measures every walked file against cohere:adamic for the run's readiness, whatever
 	// the project's chain enables. Nil measures nothing and the walk is exactly as before. See Readiness.
 	Readiness *Readiness
@@ -138,9 +141,14 @@ type Graph struct {
 	typeGraphOnce  sync.Once
 	typeGraphParts typeGraphParts
 
-	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask.
+	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask with shapeComponents, which it adds each
+	// file's text to.
 	shapeFingerprintsOnce sync.Once
 	shapeFingerprints     map[tspath.PathKey][sha256.Size]byte
+	shapeComponents       ComponentFingerprints
+	// textComponents stands in for shapeComponents in a graph with no Shapes. See ComponentFingerprints.
+	textComponentsOnce sync.Once
+	textComponents     ComponentFingerprints
 
 	// WalkOnForeignCheckers walks every file on a checker other than its own: a test instrument, for holding a
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
@@ -159,6 +167,10 @@ type Graph struct {
 	// WithdrawnTrusts are then that graph's, which must have the same LintConfiguration and RegisteredRuleNames.
 	// Nil answers from this graph's own ProjectFiles.
 	RuleSettingsFrom *Graph
+
+	// askedLast, when set, says for a file whether it may be asked about before it replays (askBeforeWalk). Walk
+	// leaves every such file for last. See walkRounds.
+	askedLast func(sourceFile *ast.SourceFile) bool
 
 	// retired is set when the graph describes bytes the run has replaced, by Retire. See there.
 	retired atomic.Bool
@@ -762,6 +774,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			shapeFingerprints = graph.OwnShapeFingerprints()
 		}
 	}
+	// Nil when no findings cache keeps parts, and then a rule that does reads every file itself.
+	graph.keptParts = nil
+	if fingerprints != nil {
+		graph.keptParts = graph.FindingsReuse.keptPartsFor(graph)
+		if askedLast := graph.FindingsReuse.askedLast(); askedLast != nil {
+			graph.askedLast = askedLast
+		}
+	}
 	listeningCounts := make(map[string]int, len(rules))
 	reportingCounts := make(map[string]int, len(rules))
 	offeredCounts := make(map[string]int, len(rules))
@@ -811,6 +831,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	}
 	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
 	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
+	rounds := graph.walkRounds(files, queues)
 	// The process's CPU when the walk began, so the timing table can say what the rest of the process
 	// spent while the workers walked. Read only under --timing.
 	var processStart time.Duration
@@ -923,7 +944,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// keyed on the shape fingerprint, which a plain comment in an imported file does not move.
 				//
 				// Design-system rules replay while every path the design system read last time still holds and the
-				// entry was produced under that design system. See DesignSystemKey.
+				// entry was produced under that design system, and, when they read types, while the fingerprint those
+				// rest on is unchanged too. See DesignSystemKey and derivedTypesOfClass.
 				walkRules, walkSlots := selection.applicable, dispatcher.slotsFor(selection)
 				var replayed *LintCacheEntry
 				var replayedNotes RuleNotes
@@ -943,7 +965,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						shaped:           classes.shaped,
 						shapeFingerprint: shapeFingerprints[sourceFile.PathKey()],
 						design:           classes.design,
-						designReadsTypes: classes.designReadsTypes,
+						designTypes:      classes.designTypes,
 						derived:          classes.derived,
 
 						derivedTypes: classes.derivedTypes,
@@ -952,6 +974,15 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						classes,
 						graph.programFingerprints(selection, programFingerprints),
 					)
+					keys.keptParts, keys.keepsParts = graph.keptParts.ofRules(
+						selection,
+						classes.derivedRules,
+						keys.derivedFingerprints,
+					)
+					keys.ask = func(ruleName string, answer func(ruleContext rule.Context)) bool {
+						subject := classes.derivedRules[slices.Index(classes.derived, ruleName)]
+						return dispatcher.askBeforeWalk(sourceFile, subject, resolution, answer) != nil
+					}
 					if entry, found := reuse.lookup(
 						sourceFile.FileName().AsString(),
 						keys,
@@ -1114,6 +1145,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// A rule that crashed lost its verdict on this file and the rest of the file stands. The file
 				// is not recorded in the findings cache, so the next run walks it again and names the crash
 				// again rather than replaying a verdict with a hole in it.
+				if recording && len(ruleCrashes) == 0 {
+					ruleCrashes = takeQuestions(keys.keptParts, sourceFile.FileName().AsString())
+				}
 				localRuleCrashes = append(localRuleCrashes, ruleCrashes...)
 				if len(ruleCrashes) > 0 {
 					recording = false
@@ -1187,20 +1221,23 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			// on this worker's own checker. Without the second loop the walk ends when its heaviest group does:
 			// measured quiet on ahra (#zqsdzbq), workers ended between 0.89s and 1.59s, the last waiting 0.79s on
 			// a checker lock its own group's type check also wanted.
-			own := queues[worker]
-			if graph.WalkOnForeignCheckers {
-				own = foreignQueue(queues, homeFiles, worker)
-			}
-			for index, ok := own.next(); ok; index, ok = own.next() {
+			for _, round := range rounds {
+				own := round[worker]
 				if graph.WalkOnForeignCheckers {
-					walkFile(index, homeFiles[worker])
-				} else {
-					walkFile(index, files[index])
+					own = foreignQueue(round, homeFiles, worker)
 				}
-			}
-			// Off when every file is already on a foreign checker: stealing could hand a worker its own group.
-			if homeFiles[worker] != nil && !graph.WalkOnForeignCheckers {
-				for victim := busiestQueue(queues); victim != nil; victim = busiestQueue(queues) {
+				for index, ok := own.next(); ok; index, ok = own.next() {
+					if graph.WalkOnForeignCheckers {
+						walkFile(index, homeFiles[worker])
+					} else {
+						walkFile(index, files[index])
+					}
+				}
+				// Off when every file is already on a foreign checker: stealing could hand a worker its own group.
+				if homeFiles[worker] == nil || graph.WalkOnForeignCheckers {
+					continue
+				}
+				for victim := busiestQueue(round); victim != nil; victim = busiestQueue(round) {
 					if index, ok := victim.steal(); ok {
 						walkFile(index, homeFiles[worker])
 					}
@@ -1267,6 +1304,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		}()
 	}
 	waitGroup.Wait()
+	graph.keptParts.settle()
 	timings.closeAccount(processStart, processKnown)
 
 	// What the design system read, if any rule loaded it, so the cache can key this walk's design-system

@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"crypto/sha256"
 	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -55,21 +56,35 @@ type Context struct {
 	RuleSettings RuleSettings
 
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
-	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
+	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none. The
+	// walk leaves it nil for a rule that has no checker because it declares none.
 	ReadFiles func(reads *FileReads)
+
+	// KeptParts is what the rule kept of each file, for a rule that declares AnswerKept on a run with a findings cache.
+	// Nil otherwise, and then the rule reads every file itself and keeps nothing.
+	KeptParts KeptParts
+
+	// ComponentFingerprint is a hash of everything the types of a file can depend on: its own shape, that of each file
+	// it reaches, and what is global. A file outside the project has the one hash of everything outside. A rule that
+	// keeps a type's answer past the run keeps this beside it, for the file the type is declared in, and the answer
+	// holds while it does. It says nothing of the file's plain comments, spacing or positions, so an answer that read
+	// those is not held by it. Nil in a harness that builds a Context by hand.
+	ComponentFingerprint func(sourceFile *ast.SourceFile) [sha256.Size]byte
 }
 
-// RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it,
-// and whether another rule is on for every file the program lints, or else where it is off.
+// RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it, or
+// on and as severe as a rule it stands in for, and whether another rule is on for every file the program lints, or
+// else where it is off.
 //
 // It exists for a rule whose verdict is only sound while another rule guards what it trusts: a spread of an exact
-// const is safe only where the rule that keeps the const exact is on (#m9vy9pw). Both answers come from the resolved
+// const is safe only where the rule that keeps the const exact is on (#m9vy9pw). The answers come from the resolved
 // settings, overrides included, and never from which files a run walked, so a run scoped to one file answers as a
 // whole run does.
 //
 // The findings cache holds the answers, so a verdict that asks never replays under settings that would answer
-// otherwise. RuleOnFor reads the file's own resolution, which the fingerprint of its own repository's settings fixes,
-// and every cached entry holds that fingerprint (program.LintCacheEntry.Settings). RuleOnEverywhere and
+// otherwise. RuleOnFor and RuleAsSevereFor read the file's own resolution, which the fingerprint of its own
+// repository's settings fixes, each severity among them, and every cached entry holds that fingerprint
+// (program.LintCacheEntry.Settings). RuleOnEverywhere and
 // RuleOffSomewhere read every linted file's resolution, in every repository of the program, so the findings key holds
 // their whole answer: each rule off for some linted file, the first file it is off for, and the override or nested
 // settings file that turns it off there, since adding a file or turning a guard off in any repository can change it
@@ -77,6 +92,10 @@ type Context struct {
 type RuleSettings interface {
 	// RuleOnFor reports whether the configuration turns ruleName on for this file.
 	RuleOnFor(ruleName string) bool
+
+	// RuleAsSevereFor reports whether the configuration turns ruleName on for this file and gives it a severity here
+	// no lower than thanRuleName's.
+	RuleAsSevereFor(ruleName string, thanRuleName string) bool
 
 	// RuleOffSomewhere is where the configuration turns ruleName off for a file the program lints, the first such
 	// file in path order, and false when it turns ruleName on for every one.
@@ -94,6 +113,18 @@ func (ruleContext Context) RuleOnFor(ruleName string) bool {
 		return false
 	}
 	return ruleContext.RuleSettings.RuleOnFor(ruleName)
+}
+
+// RuleAsSevereFor reports whether another rule is on for this file and at least as severe here as thanRuleName, the
+// asking rule by its own name. It is what a rule asks before it leaves a finding to another: one that is on but only
+// warns would turn this rule's error into a warning, and a gate that was red would pass. A rule that leaves a finding
+// to a second rule may name that one instead, to ask what it leaves to a third in turn. It fails closed as RuleOnFor
+// does.
+func (ruleContext Context) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
+	if ruleContext.RuleSettings == nil {
+		return false
+	}
+	return ruleContext.RuleSettings.RuleAsSevereFor(ruleName, thanRuleName)
 }
 
 // RuleOnEverywhere reports whether the configuration turns another rule on for every file the program lints: the

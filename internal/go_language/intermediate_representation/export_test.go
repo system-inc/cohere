@@ -3,8 +3,8 @@ package intermediate_representation
 // What the package's tests reach of its unexported parts, compiled into the package's tests only. Most are the
 // lifting options the external tests set on a Program before building it (lifting.go): each entry is deleted when
 // the test that stored it ends, so the map holds nothing a finished test set. The rest are unaliasDeeply, for the
-// tests of the instance names it makes canonical, and the build of one function's body alone, on a builder that
-// takes no further turn.
+// tests of the instance names it makes canonical, sameSpelling, for the test of the instances it tells apart, and the
+// build of one function's body alone, on a builder that takes no further turn.
 
 import (
 	"go/types"
@@ -49,6 +49,9 @@ func DropDebugReferenceForTest(test testing.TB, program *Program) {
 
 // UnaliasDeeplyForTest is unaliasDeeply, for the tests of the instance names it makes canonical.
 func UnaliasDeeplyForTest(given types.Type) types.Type { return unaliasDeeply(given) }
+
+// SameSpellingForTest is sameSpelling, for the test of what the canonizer tells apart.
+func SameSpellingForTest(left, right types.Type) bool { return sameSpelling(left, right) }
 
 // BuildBodyAloneForTest builds function's own body, with the anonymous functions its syntax holds, on a builder that
 // takes no further turn, so the bound method wrappers and thunks the body queued stay unbuilt: what a second caller of

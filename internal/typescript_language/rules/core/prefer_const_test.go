@@ -87,15 +87,10 @@ func TestPreferConstStaysSilent(test *testing.T) {
 		// does not separate, because upstream's semantic layer classifies them all as is_write()
 		// and so never has to enumerate them.
 		//
-		// A rest element in a destructuring assignment target. `ast.IsWriteAccess` returns `false`
-		// for these, measured; without the spread arms in writesToBinding the rule reports `w` as
-		// never reassigned and offers a fix that produces a const it then writes to.
-		// These carry an initializer, and that is the whole point of them. With one the test is
-		// `len(writes) == 0` and nothing else runs, so the rest arm is the only thing standing
-		// between correct code and a finding that rewrites it into a const it then writes to. A
-		// mutation stubbing isRestTargetOfAssignment to false survived the whole suite until these
-		// existed. Without an initializer the same write is the one that initializes, and ESLint
-		// reports it: those shapes are in TestPreferConstReportsADestructuringWrite.
+		// A rest element in a destructuring assignment target. Each carries an initializer, so seeing the
+		// write is the only thing standing between correct code and a finding that rewrites it into a
+		// const it then writes to. Without an initializer the same write is the one that initializes, and
+		// ESLint reports it: those shapes are in TestPreferConstReportsADestructuringWrite.
 		{"an initialized array rest target", "let w = 1; [...w] = [];"},
 		{"an initialized object rest target", "let w = 1; ({...w} = {});"},
 		{"an initialized rest after another element", "let w = 1; [a, ...w] = [];"},
@@ -111,6 +106,19 @@ func TestPreferConstStaysSilent(test *testing.T) {
 		// this invisible: every fixture anyone thought to write used the bare form.
 		{"an initialized parenthesized array rest target", "let w = 1; [...(w)] = [];"},
 		{"an initialized parenthesized object rest target", "let w = 1; ({...(w)} = {});"},
+
+		// A name written through a wrapper TypeScript erases, where the fix would make a `const` that throws when it
+		// is written. ESLint with typescript-eslint's parser unwraps one `as`, `<T>` or `!`. It misses `satisfies` and
+		// a cast inside a cast, and its own fix breaks those two programs, so they are departures.
+		{"a write through a cast", "let count: unknown = 1; (count as unknown) = 2;"},
+		{"a write through an angle-bracket cast", "let count: unknown = 1; (<unknown>count) = 2;"},
+		{"a write through a non-null assertion", "let count: unknown = 1; count! = 2;"},
+		{"a write through satisfies", "let count: unknown = 1; (count satisfies unknown) = 2;"},
+		{"a write through a cast inside a cast", "let count: unknown = 1; ((count as unknown) as number) = 2;"},
+		{"an increment through a cast", "let count: unknown = 1; (count as number)++;"},
+		// A `let` with no initializer, whose one write is through a cast: ESLint is silent too, since the cast target
+		// can't become a declaration's name.
+		{"a first write through a cast", "let count: unknown; (count as unknown) = 2;"},
 
 		// Departures from ESLint, which reads only the pattern's top level and lets a same-scope `var`,
 		// function or import through, and an outer `let` nested below that level. Each fails toward
@@ -553,6 +561,20 @@ func TestPreferConstWithholdsTheFix(test *testing.T) {
 		}
 	})
 
+	// The same list, its other declarator written through a cast, which the shared keyword would break as surely.
+	test.Run("a list where another declarator is written through a cast", func(test *testing.T) {
+		test.Parallel()
+		source := "let x: unknown = 'x', y = 'y'; (x as unknown) = 1"
+		result := rule_testing.RunTyped(test, PreferConst, preferConstFile, source)
+		rule_testing.ExpectFindings(test, result, "preferConst")
+		if reported := reportedTextOf(test, result, 0); reported != "y" {
+			test.Fatalf("reported %q, want `y`, the one nothing writes", reported)
+		}
+		if len(result.Diagnostics[0].Fixes) != 0 {
+			test.Fatalf("offered a fix that would rewrite `x` into a const a cast then writes to")
+		}
+	})
+
 	// A list holding a declarator with no initializer. `const d;` does not parse.
 	test.Run("a list holding an uninitialized declarator", func(test *testing.T) {
 		test.Parallel()
@@ -675,13 +697,9 @@ func TestPreferConstUsesNodeIdentityNotDeclarationKind(test *testing.T) {
 	}
 }
 
-// TestPreferConstSeesRestTargets is the shelf-gap fixture.
-//
-// `ast.IsWriteAccess` returns false for an identifier under a KindSpreadElement or
-// KindSpreadAssignment in a destructuring assignment target, measured on this corpus. The sibling
-// rules built on that accessor under-report as a result; this rule would over-report, and the fix
-// it offered would rewrite correct code into a const that is then written to. This asserts the
-// patched detection directly so a revert to the bare accessor fails here rather than in production.
+// TestPreferConstSeesRestTargets: a rest element in a destructuring assignment target is a write, which
+// `ast.IsWriteAccess` reads as none. Missed, the fix would rewrite correct code into a const that is then
+// written to.
 func TestPreferConstSeesRestTargets(test *testing.T) {
 	test.Parallel()
 
