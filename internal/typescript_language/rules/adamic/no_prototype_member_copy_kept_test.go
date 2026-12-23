@@ -29,8 +29,8 @@ type keptCopyWalk struct {
 }
 
 // keptCopyCache is a cache table on disk, whether a walk reads its findings beside its parts, and whether the walk has
-// each file on a checker that doesn't own it. crashesGiving is the file whose questions panic as the walk takes them, ""
-// for none.
+// each file on a checker that doesn't own it. crashesGiving is the file whose questions panic as the walk takes them,
+// "" for none.
 type keptCopyCache struct {
 	directory              string
 	withoutFindings        bool
@@ -440,8 +440,8 @@ func TestARoadHoldsWhenItsFilesLoadInAnotherOrder(test *testing.T) {
 	copies.expect("and back", []string{"Copy.ts"}, []string{"First.ts", "Second.ts"}, []string{"First.ts", "Second.ts"})
 }
 
-// TestACopyWhoseQuestionsWereLostIsJudgedAgain: a walk that panics as it takes a file's questions keeps none of them, so
-// the next walk judges the file, whose finding came with the edit before the panic.
+// TestACopyWhoseQuestionsWereLostIsJudgedAgain: a walk that panics as it takes a file's questions keeps none of them,
+// so the next walk judges the file, whose finding came with the edit before the panic.
 func TestACopyWhoseQuestionsWereLostIsJudgedAgain(test *testing.T) {
 	test.Parallel()
 	copies := newKeptCopies(test, adamicConfiguration, keptCopyFiles(keptAccessor))

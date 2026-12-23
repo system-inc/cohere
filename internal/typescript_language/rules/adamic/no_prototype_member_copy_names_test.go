@@ -113,7 +113,9 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 		test.Fatalf("the program is on %d checkers, want %d", graph.Workers(), build.checkers)
 	}
 	var lines []string
-	line := func(held ...string) { lines = append(lines, strings.Join(held, "\t")) }
+	line := func(held ...string) {
+		lines = append(lines, strings.Join(held, "\t"))
+	}
 	walkProbe(test, graph, func(ruleContext rule.Context) {
 		flow := copyIndexOf(ruleContext.Program, nil, ruleContext.ReadEachFile).flow
 		for member, holding := range flow.classes {
@@ -293,8 +295,9 @@ func TestNoTwoDeclarationsShareAName(test *testing.T) {
 	test.Parallel()
 	graph := indexGraph(test, map[string]string{
 		"Case.ts": "export interface Shape {\n\tsize: number;\n}\nexport const Shape = { size: 1 };\n" +
-			"export function pick(first: boolean) {\n\tif(first) {\n\t\tclass Inner {}\n\t\treturn new Inner();\n" +
-			"\t}\n\tclass Inner {}\n\treturn new Inner();\n}\n" +
+			"export function pick(first: boolean) {\n" +
+			"\tif(first) {\n\t\tclass Inner {}\n\t\treturn new Inner();\n\t}\n" +
+			"\tclass Inner {}\n\treturn new Inner();\n}\n" +
 			"export const slashed = { 'a/b': { c: {} }, a: { b: { c: {} } }, 1: {}, '1.0': {} };\n" +
 			"export const paired = [{ x: {} }, { x: {} }, function() { return {}; }, () => ({})];\n" +
 			"export const { size, ...rest } = Shape;\nvoid { x: { x: {} } };\nvoid { x: {} };\n" +
