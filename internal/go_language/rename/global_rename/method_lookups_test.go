@@ -131,6 +131,20 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 				"func Use(given any) { find := reflect.ValueOf(given).MethodByName; _ = find }\n"),
 			reason: "reflect, at example.com/dependency/dependency.go:5,",
 		},
+		"a dependency that asserts to an interface it spells": {
+			code: importing, more: dependencyOf("func Use(given any) {\n" +
+				"\tif found, is := given.(interface{ RunHTTP() }); is {\n\t\tfound.RunHTTP()\n\t}\n}\n"),
+			reason: "an interface at example.com/dependency/dependency.go:4 names this method",
+		},
+		"a dependency that asserts to one a function declares": {
+			code: importing, more: dependencyOf("func Use(given any) {\n\ttype runner interface{ RunHTTP() }\n" +
+				"\t_, _ = given.(runner)\n}\n"),
+			reason: "an interface at example.com/dependency/dependency.go:4 names this method",
+		},
+		"a dependency that asserts to another method": {
+			code: importing, more: dependencyOf("// Use knows of RunHTTP and asks for Run.\n" +
+				"func Use(given any) { _, _ = given.(interface{ Run() }) }\n"),
+		},
 		"a dependency with a Method of its own": {
 			code: importing, more: dependencyOf("import \"reflect\"\n\n" +
 				"func Use(given any) (string, []string) {\n\t_ = reflect.TypeOf(given)\n" +
@@ -243,6 +257,57 @@ func TestADependencyThatCannotBeReadMayLookAMethodUp(test *testing.T) {
 		if want == "" && reason != "" || want != "" && !strings.Contains(reason, want) {
 			test.Errorf("%s: %q, want %q", name, reason, want)
 		}
+	}
+}
+
+// A package whose interfaces can't be read may name any method, the standard library's as much as a module's.
+func TestInterfacesThatCannotBeReadMayNameAnyMethod(test *testing.T) {
+	test.Parallel()
+	fixture := newFixture(test, map[string]string{
+		"broken.go": "package errors\n\ntype runner interface{ RunHTTP( }\n",
+	})
+	for name, want := range map[string]string{"broken.go": "expected", "absent.go": "no such file"} {
+		for path, module := range map[string]*packages.Module{
+			"errors": nil, "example.com/dependency": {Path: "example.com/dependency"},
+		} {
+			lookups := &methodLookups{
+				renaming: &renaming{candidates: map[Key]*candidate{
+					{}: {Rename: Rename{Kind: KindMethod, OldName: "RunHTTP"}},
+				}},
+				dependencies: map[string]*packages.Package{
+					path: {PkgPath: path, Module: module, GoFiles: []string{filepath.Join(fixture.root, name)}},
+				},
+				fileSet: token.NewFileSet(), declared: map[string]*types.Package{}, named: map[string]string{},
+			}
+			lookups.find()
+			unread := path + ", which cohere could not read"
+			if !strings.HasPrefix(lookups.any, unread) || !strings.Contains(lookups.any, want) {
+				test.Errorf("%s in %s: %q, want %q", name, path, lookups.any, want)
+			}
+		}
+	}
+}
+
+// The standard library asserts to interfaces it only spells where it uses them, as errors does to one with an Unwrap,
+// so a method of that name keeps it where a value goes through a door, and one of a type nobody hands on doesn't.
+func TestAMethodTheStandardLibraryAssertsToKeepsItsName(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\nimport \"errors\"\n\ntype joined struct{}\n\n" +
+			"func (joined) Unwrap() []error { return nil }\n\nfunc (joined) Error() string { return \"\" }\n\n" +
+			"type apart struct{}\n\nfunc (apart) Unwrap() []error { return nil }\n\n" +
+			"func Is(target error) bool { return errors.Is(joined{}, target) }\n",
+	}).load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "Unwrap", Kind: KindMethod, Owner: "joined", NewName: "Open"},
+		target{PackageSuffix: "internal/a", Name: "Unwrap", Kind: KindMethod, Owner: "apart", NewName: "Open"},
+	), Options{})
+	requireAccepted(test, result, 1)
+	if renamed := result.Accepted[0].Position; renamed.Line != 13 {
+		test.Errorf("renamed the Unwrap at %s, want the one at line 13, of the type nobody hands on", renamed)
+	}
+	if len(result.Rejections) != 1 || !strings.HasPrefix(result.Rejections[0].Reason, "an interface at errors/") {
+		test.Errorf("refused %+v, want the one errors names", result.Rejections)
 	}
 }
 

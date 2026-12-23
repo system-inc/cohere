@@ -168,6 +168,11 @@ func TestAFixingRunAsksADependencyWhatItLooksUp(test *testing.T) {
 			body: "func Call(given any, name string) { reflect.ValueOf(given).MethodByName(name).Call(nil) }\n",
 			want: "func (pages) FetchURL()",
 		},
+		"one that asserts to an interface it spells": {
+			body: "func Call(given any, name string) {\n\t_ = reflect.TypeOf(name)\n" +
+				"\tif found, is := given.(interface{ FetchURL() string }); is {\n\t\tfound.FetchURL()\n\t}\n}\n",
+			want: "func (pages) FetchURL()",
+		},
 		"one with a Method of its own": {
 			body: "type route struct{}\n\nfunc (route) Method(reflect.Kind) string { return \"\" }\n\n" +
 				"// Call is kept.\nfunc Call(given any, name string) { _ = route{}.Method(reflect.TypeOf(given).Kind()) }\n",
