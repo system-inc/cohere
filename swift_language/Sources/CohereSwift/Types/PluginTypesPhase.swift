@@ -40,12 +40,6 @@ struct PluginTypesPhase {
     /* SwiftPM's word for a plugin target. */
     static let targetKind = "plugin"
 
-    /* The kinds of target that hold nothing a build server could check, as `describe` names them. */
-    static let kindsWithoutArguments: Set<String> = [targetKind, "binary", "system-target"]
-
-    /* The words of a package whose every target is a plugin, or holds nothing to compile. */
-    static let noTargets = "a package whose only targets with source are plugins, so no other target was checked"
-
     /* The plugins' scratch under a run's, beside `plugins`, where SwiftPM keeps the plugins it compiled to run. */
     static func scratchPath(in scratch: URL) -> URL {
         scratch.appendingPathComponent("package-plugins", isDirectory: true)
