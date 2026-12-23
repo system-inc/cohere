@@ -280,3 +280,27 @@ func TestASetThatStopsLeavesWhatAnotherRunWrote(test *testing.T) {
 	requireContents(test, files[1], formattedSource)
 	requireContents(test, files[2], savedSource)
 }
+
+// A run that writes names the files another run formatted first, whose bytes on disk are what gofmt makes of the bytes
+// its caller holds, and no other: not one the disk holds as the caller does, nor one somebody saved with a change of
+// their own, formatted though it is. A check reads what its caller holds, so it names none.
+func TestARunNamesTheFilesAnotherRunFormattedFirst(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	alike := filepath.Join(root, "alike.go")
+	first := filepath.Join(root, "first.go")
+	saved := filepath.Join(root, "saved.go")
+	save(test, alike, unformattedSource)
+	save(test, first, reformattedSource)
+	save(test, saved, savedSource)
+	files := []string{alike, first, saved}
+	held := func(string) ([]byte, bool) { return []byte(unformattedSource), true }
+	if checked := Run(files, Options{Held: held}); len(checked.FormattedFirst) != 0 {
+		test.Fatalf("a check, which reads what is held, names %v", checked.FormattedFirst)
+	}
+	written := Run(files, Options{Write: true, Root: rootOf(test, root), Held: held})
+	if !slices.Equal(written.FormattedFirst, []string{first}) {
+		test.Fatalf("want the file another run formatted named alone, got %v", written.FormattedFirst)
+	}
+}

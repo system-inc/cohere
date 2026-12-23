@@ -63,7 +63,8 @@ type Options struct {
 
 	// Held is the bytes the run holds of a file, as load.Held gives them, false when it holds none, read in place of
 	// the disk by a run that does not write, so a check opens no file the run already read. A run that writes reads the
-	// disk, so a rewrite never starts from bytes older than the file it replaces. Nil reads every file from disk.
+	// disk, so a rewrite never starts from bytes older than the file it replaces, and asks this only whether another
+	// run formatted the file first (Result.FormattedFirst). Nil reads every file from disk.
 	Held func(file string) ([]byte, bool)
 
 	// Wrap is the long-line wrap RunWrap asks of each file, under Write only: a check leaves long lines to the lint
@@ -157,6 +158,12 @@ type Result struct {
 	// they are neither formatted nor reported.
 	Generated []string
 
+	// FormattedFirst is the files another run formatted before this one that writes reached them: each holds on disk
+	// what gofmt makes of the bytes Options.Held gives, so there was nothing left to write. A caller that goes on from
+	// the bytes it holds reads these again first, as it does the ones in Changed. A file somebody saved with anything
+	// else is not one: the caller read the tree before that save, and what it knows of the file is of what it read.
+	FormattedFirst []string
+
 	// Known counts the files answered from Options.Known rather than formatted, or for RunWrap rather than wrapped,
 	// each one the run left as it was, or skipped as generated, when it last saw the same bytes.
 	Known int
@@ -173,6 +180,9 @@ type outcome struct {
 
 	// known is a file answered from Options.Known.
 	known bool
+
+	// formattedFirst is a file another run formatted before this one reached it.
+	formattedFirst bool
 }
 
 // Run formats files, which are absolute paths, as many at once as there are cores unless
@@ -181,7 +191,13 @@ type outcome struct {
 func Run(files []string, options Options) Result {
 	outcomes := make([]outcome, len(files))
 	bounded.ForEach(len(files), options.SingleThreaded, func(index int) {
-		outcomes[index] = formatFile(files[index], options)
+		original, readError := readOriginal(files[index], options)
+		if readError != nil {
+			outcomes[index] = notFormatted(files[index], fmt.Sprintf("it cannot be read: %v", readError))
+			return
+		}
+		outcomes[index] = formatFile(files[index], original, options)
+		outcomes[index].formattedFirst = options.Write && formattedFirst(files[index], original, options.Held)
 	})
 	return collect(files, outcomes)
 }
@@ -213,6 +229,9 @@ func collect(files []string, outcomes []outcome) Result {
 		if outcomes[index].known {
 			result.Known++
 		}
+		if outcomes[index].formattedFirst {
+			result.FormattedFirst = append(result.FormattedFirst, file)
+		}
 		if outcomes[index].wrapDeclined != nil {
 			result.WrapDeclined = append(result.WrapDeclined, *outcomes[index].wrapDeclined)
 		}
@@ -240,15 +259,11 @@ var gofmtBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 // the pool never holds that much for every worker while the run formats ordinary files.
 const gofmtBufferKeptBytes = 256 << 10
 
-// formatFile formats one file, writing the result under options.Write and keeping it under options.KeepOutput, unless
-// options.Known says what the run made of the same bytes before. A run that does not write reads the file from
-// options.Held when that holds it. A write options.Root refuses leaves the file changed and not written, as a check
-// reports it, and withheld; it is never known, since gofmt would change it.
-func formatFile(file string, options Options) outcome {
-	original, readError := readOriginal(file, options)
-	if readError != nil {
-		return notFormatted(file, fmt.Sprintf("it cannot be read: %v", readError))
-	}
+// formatFile formats one file, whose bytes original is (readOriginal), writing the result under options.Write and
+// keeping it under options.KeepOutput, unless options.Known says what the run made of the same bytes before. A write
+// options.Root refuses leaves the file changed and not written, as a check reports it, and withheld; it is never
+// known, since gofmt would change it.
+func formatFile(file string, original []byte, options Options) outcome {
 	var digest [sha256.Size]byte
 	if options.Known != nil {
 		digest = sha256.Sum256(original)
@@ -374,7 +389,21 @@ func gofmtSettled(original []byte, output *bytes.Buffer) ([]byte, error) {
 	return formatted, formatError
 }
 
-// readOriginal is the bytes formatFile formats: the run's held bytes of file under a check, when it holds them, and
+// formattedFirst is whether onDisk, file's bytes on disk, are what gofmt makes of the bytes held gives for it, and not
+// those bytes themselves: another run read the same file and wrote it first. It formats only a file whose bytes differ.
+func formattedFirst(file string, onDisk []byte, held func(file string) ([]byte, bool)) bool {
+	if held == nil {
+		return false
+	}
+	contents, isHeld := held(file)
+	if !isHeld || bytes.Equal(contents, onDisk) {
+		return false
+	}
+	formatted, formatError := gofmtSettled(contents, new(bytes.Buffer))
+	return formatError == nil && bytes.Equal(formatted, onDisk)
+}
+
+// readOriginal is the bytes Run formats: the run's held bytes of file under a check, when it holds them, and
 // the disk's otherwise. A run that writes always reads the disk, the bytes its rewrite replaces.
 func readOriginal(file string, options Options) ([]byte, error) {
 	if !options.Write && options.Held != nil {
