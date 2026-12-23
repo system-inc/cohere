@@ -456,11 +456,12 @@ func applyProposedFixes(
 	}
 
 	if len(judged.files) > 0 {
+		guard.settleAgainWith(rules, propose)
 		holds, judgeError := guard.judge(results, judged, aliases, write)
 		if judgeError != nil {
 			return edit.Summary{}, program.Result{}, nil, nil, judgeError
 		}
-		held = append(held, guard.heldRepairs(holds, proposedBy)...)
+		held = append(held, guard.heldRepairs(holds, proposedBy, aliases)...)
 		if write {
 			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
 				edit.FileResult, error) {
