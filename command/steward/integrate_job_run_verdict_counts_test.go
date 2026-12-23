@@ -161,6 +161,41 @@ func TestSavingsTheRunnerDidNotNameAreUnread(test *testing.T) {
 	}
 }
 
+// The verdicts line ends on how many results Loom's snapshot held, by the runner's note, so an empty snapshot never
+// reads like one nothing was needed from. Whatever isn't a number, a missing note and an empty one still being written
+// among it, is unread, never an empty snapshot.
+func TestTheVerdictsLineSaysWhatTheSnapshotHeld(test *testing.T) {
+	test.Parallel()
+	const unread = "how many results the snapshot held unread: "
+	for _, row := range []struct {
+		name  string
+		note  string
+		noted bool
+		want  string
+	}{
+		{name: "results", note: "1824\n", noted: true, want: "the snapshot held 1824 results"},
+		{name: "none", note: "0", noted: true, want: "the snapshot was empty"},
+		{name: "a snapshot that didn't open", note: "unread", noted: true,
+			want: unread + `.loom-snapshot holds "unread"`},
+		{name: "a note being written", noted: true, want: unread + `.loom-snapshot holds ""`},
+		{name: "less than none", note: "-3", noted: true, want: unread + `.loom-snapshot holds "-3"`},
+		{name: "no note", want: unread + "open "},
+	} {
+		start := startedSaving(test, "/snapshots/main", "0 5 5\n", "")
+		if row.noted {
+			note := filepath.Join(filepath.Dir(start.counts.Path), ".loom-snapshot")
+			if writeError := os.WriteFile(note, []byte(row.note), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		said, counts := verdictsSaid(start, 3, true)
+		if !strings.Contains(said, ", no package run saved by Loom's snapshot, "+row.want) || counts == nil ||
+			strings.Contains(said, "empty") != (row.note == "0") {
+			test.Errorf("%s: the line says %q, want it to end on %q", row.name, said, row.want)
+		}
+	}
+}
+
 // The verdicts line counts as ran here every package go test ran rather than replayed, in the plain run and the -race
 // run both, as sayPackagesOf counts them, and says it on the account with the integrate job's marker.
 func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {

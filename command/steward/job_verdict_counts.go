@@ -26,6 +26,11 @@ const loomSavedName = ".loom-saved"
 // reader takes.
 const countVerdictsSavedSeconds = "VerdictsSavedSeconds"
 
+// loomSnapshotName is the file beside loomCountsName the runner writes how many results the snapshot it laid for the
+// job holds in: a number alone, or `unread` when the snapshot didn't open (#t2ph9m0). An empty file was still being
+// written.
+const loomSnapshotName = ".loom-snapshot"
+
 // loomSavedLine is a loomSavedName line: an import path with no space in it, one space, and seconds in decimals.
 var loomSavedLine = regexp.MustCompile(`^[^\s\x00]+ ([0-9]+(?:\.[0-9]+)?)$`)
 
@@ -92,6 +97,23 @@ func readVerdictsSaved(start gotest.VerdictCountsStart, snapshotGets uint64) (ve
 		saved.seconds += seconds
 	}
 	return saved, nil
+}
+
+// snapshotHeldSaid says how many results Loom's snapshot held, by the note at path, so a snapshot that held nothing
+// never reads like one nothing was needed from. Anything but a number, a missing note among it, is unread, never 0.
+func snapshotHeldSaid(path string) string {
+	contents, readError := os.ReadFile(path)
+	if readError != nil {
+		return fmt.Sprintf("how many results the snapshot held unread: %v", readError)
+	}
+	held, parseError := strconv.ParseUint(strings.TrimSpace(string(contents)), 10, 64)
+	switch {
+	case parseError != nil:
+		return fmt.Sprintf("how many results the snapshot held unread: %s holds %q", loomSnapshotName, contents)
+	case held == 0:
+		return "the snapshot was empty"
+	}
+	return fmt.Sprintf("the snapshot held %d results", held)
 }
 
 // verdictsSavedSaid says what Loom's snapshot saved, or why that is unread, as the verdicts line ends.
