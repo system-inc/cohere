@@ -201,10 +201,8 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 		visited[current] = true
 		switch typed := current.(type) {
 		case *types.Named:
-			for argument := range typed.TypeArgs().Types() {
-				pending = append(pending, argument)
-			}
 			// The generic declaration once, whatever its arguments, since an instance may hold a larger one of itself.
+			// Each argument is a door of its own, where it is given.
 			if typed.Origin() != typed {
 				pending = append(pending, typed.Origin())
 				continue

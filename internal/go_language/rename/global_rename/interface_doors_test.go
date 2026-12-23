@@ -86,7 +86,6 @@ var doorRows = []doorRow{
 	{name: "InAGenericsOwnConversion", code: "type box[Element any] struct{ T; more Element }\n" +
 		"func use() any { return box[int]{} }"},
 	{name: "Unsafely", code: "func use(held *T) unsafe.Pointer { return unsafe.Pointer(held) }"},
-	{name: "TakenWithNoBody", code: "func take(T)\nfunc use() { take(T{}) }"},
 	{name: "InACallback", code: "func use(do func(func())) { do(func() { var held any = T{}; _ = held }) }"},
 	{name: "InAnIterator", code: "func use(each func(func(T) bool)) { " +
 		"var held any; for held = range each { _ = held } }"},
@@ -168,6 +167,26 @@ func TestEveryWayAValueBecomesAnInterfaceRefusesItsNames(test *testing.T) {
 			case refused && !named:
 				test.Errorf("%s was refused as %q, want the door at %s", name, reason, place)
 			}
+		}
+	}
+}
+
+// A function with no Go body does what no load can read, so what it takes keeps its names.
+func TestWhatAFunctionWithNoBodyTakesKeepsItsNames(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype srcTaken struct{ srcField int }\n\nfunc take(srcTaken)\n",
+		// Its presence is what lets the compiler accept a function with no body.
+		"internal/a/a.s": "// take is written here.\n",
+	}).load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "srcTaken", Kind: KindType, NewName: "sourceTaken"},
+		target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, NewName: "sourceField"}), Options{})
+	requireRefused(test, result, "srcTaken", "encoding guard")
+	requireRefused(test, result, "srcField", "encoding guard")
+	for _, rejection := range result.Rejections {
+		if !strings.Contains(rejection.Reason, "is taken by a function with no Go body at internal/a/a.go:5") {
+			test.Errorf("%s was refused as %q", rejection.OldName, rejection.Reason)
 		}
 	}
 }
