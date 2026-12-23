@@ -157,7 +157,7 @@ const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a
 // tree may, and the warm and timeline rows, each with its fills, the reference's phase named by the tag Measure.jsonc
 // names. Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the
 // root and 95 at the reference, its summary counting the findings it printed, and takes 30 million instructions and 12
-// million cycles for each millisecond of its wall.
+// million cycles for each millisecond of its wall. Each reaches half of the 16 GB it may use, with 32 GB free.
 func shacklerSays(coldWalls []int64) string {
 	var said strings.Builder
 	say := func(format string, arguments ...any) {
@@ -173,6 +173,7 @@ func shacklerSays(coldWalls []int64) string {
 		}
 		say("run %s %s %s %d %d %d %d %d %d %d %d %d", mode, tree, round, wall, 4*wall, wall/10, exit, findings,
 			filesWalked, findings, wall*30_000_000, wall*12_000_000)
+		say("memory %s %s %s %d %d - %d", mode, tree, round, int64(16<<30), int64(32<<30), int64(8<<30))
 	}
 	said.WriteString("quiet: load 0.89 0.89 1.28\n")
 	say("phase mirror 312")
@@ -344,6 +345,9 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, box string, co
 			24_000_000_000, 24_000_000_000)},
 		{"cold reference wall", cold.Reference.Wall, performanceSpreadOf(4100, 4000, 4200)},
 		{"warm reference wall", warm.Reference.Wall, performanceSpreadOf(800, 800, 800)},
+		{"cold reference memory", cold.Reference.Memory, []performanceMemory{
+			{LimitBytes: 16 << 30, AvailableBytes: 32 << 30, PeakBytes: 8 << 30},
+			{LimitBytes: 16 << 30, AvailableBytes: 32 << 30, PeakBytes: 8 << 30}}},
 		{"cold root checked", cold.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"cold reference checked", cold.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
 		{"warm reference checked", warm.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
@@ -686,6 +690,19 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 				"so its rounds weren't all counted",
 		},
 		{
+			name: "a memory line that doesn't read",
+			run: strings.Replace(passing, "memory cold root 2 17179869184 34359738368 - 8589934592\n",
+				"memory cold root 2 17179869184 34359738368 8589934592\n", 1),
+			said: `Shackler's memory line "cold root 2 17179869184 34359738368 8589934592" doesn't read as a row`,
+		},
+		{
+			name: "a memory line of another run",
+			run: strings.Replace(passing, "memory cold root 2 17179869184 34359738368 - 8589934592\n",
+				"memory cold root 3 17179869184 34359738368 - 8589934592\n", 1),
+			said: `Shackler's memory line "cold root 3 17179869184 34359738368 - 8589934592" follows another run's ` +
+				`line`,
+		},
+		{
 			name: "a binary with no digest",
 			run:  strings.Replace(passing, "binary "+performanceFixtureBinary+"\n", "binary \n", 1),
 			said: `Shackler's measurement said the binary's digest as "", not a sha256`,
@@ -947,6 +964,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Errorf("the warm row was filled %d times before its rounds, want 2", warmFills)
 	}
 	for _, run := range measurement.runs {
+		// The limits and what was free are cohere's own records', and the peak /usr/bin/time's, of a small shell here.
+		if memory := run.memory; memory.LimitBytes != 16<<30 || memory.AvailableBytes != 32<<30 ||
+			(memory.RaisedToBytes != 0) != (run.tree == performanceReferenceTree) || memory.PeakBytes <= 0 ||
+			memory.PeakBytes >= 1<<30 {
+			test.Errorf("the %s run at %s, round %s, said its memory as %+v, want a limit of 16 GB, 32 GB free, a "+
+				"small peak, and a raised limit at the reference alone", run.mode, run.tree, run.round, memory)
+		}
 		filesWalked, findings := 2, 0
 		if run.tree == performanceReferenceTree {
 			filesWalked, findings = 1, 1
