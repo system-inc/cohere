@@ -63,6 +63,11 @@ func TestReactCompilerIsUndecidedWhereASecondImportCouldChangeIt(test *testing.T
 			shared, open, "again" + changed + "next.config.ts:2",
 		},
 		{
+			"another name, deleted from", "import { settings, again }" + fromShared +
+				"// @ts-ignore\ndelete again.reactCompiler;\n" + givesShared,
+			shared, open, "again" + changed + "next.config.ts:3",
+		},
+		{
 			"the default", "import other, { settings }" + fromShared + "other.reactCompiler = false;\n" + givesShared,
 			shared, open, "other" + changed + "next.config.ts:2",
 		},
@@ -113,6 +118,11 @@ func TestReactCompilerIsUndecidedWhereASecondImportCouldChangeIt(test *testing.T
 			shared, open, "Shared.settings" + changed + "next.config.ts:3",
 		},
 		{
+			"a namespace's member, deleted from", takesShared + "import * as Shared" + fromShared +
+				"// @ts-ignore\ndelete Shared.settings.reactCompiler;\n" + givesShared,
+			shared, open, "Shared.settings" + changed + "next.config.ts:4",
+		},
+		{
 			"a namespace, handed on", takesShared + "import * as Shared" + fromShared +
 				"const all = Shared;\nall.settings.reactCompiler = false;\n" + givesShared,
 			shared, open, "Shared" + changed + "next.config.ts:3",
@@ -151,6 +161,11 @@ func TestReactCompilerIsUndecidedWhereASecondImportCouldChangeIt(test *testing.T
 			"a `require()` with an extension", takesShared + "// @ts-ignore\n" +
 				"require('./libraries/structure/NextConfiguration.js').settings.reactCompiler = false;\n" + givesShared,
 			shared, open, loaded + "3",
+		},
+		{
+			"a `require()` of a file with a dot in its name", "import { settings } from './Shared.settings';\n" +
+				"// @ts-ignore\nrequire('./Shared.settings').settings.reactCompiler = false;\n" + givesShared,
+			map[string]string{"Shared.settings.ts": twoNames}, open, loaded + "3",
 		},
 		{
 			"an `import()` by a path of the project's", takesShared +

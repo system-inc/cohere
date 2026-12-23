@@ -87,14 +87,6 @@ func (reading *reactCompilerReading) followOut(name *ast.Node, scope *ast.Node) 
 	}
 }
 
-// absorb records what another reading rests on as resting this one too.
-func (reading *reactCompilerReading) absorb(other *reactCompilerReading) {
-	for _, file := range other.files {
-		reading.open(file)
-	}
-	reading.facts = append(reading.facts, other.facts...)
-}
-
 // note records a fact the answer rests on beyond the files' text.
 func (reading *reactCompilerReading) note(fact string) {
 	reading.facts = append(reading.facts, fact)

@@ -20,7 +20,7 @@ type secondImports struct {
 	program rule.Program
 
 	// reading is what the reader read, and comparison follows the other imports beside it, asking nothing of what it
-	// meets.
+	// meets. The fingerprint holds the answer they lead to, so the files comparison opens aren't in it.
 	reading    *reactCompilerReading
 	comparison *reactCompilerReading
 
@@ -37,14 +37,12 @@ func secondImportReason(program rule.Program, reading *reactCompilerReading) str
 		comparison: &reactCompilerReading{comparing: true},
 		files:      slices.Clone(reading.files),
 	}
-	reason := ""
 	for _, file := range second.files {
-		if reason = second.reasonIn(file); reason != "" {
-			break
+		if reason := second.reasonIn(file); reason != "" {
+			return reason
 		}
 	}
-	reading.absorb(second.comparison)
-	return reason
+	return ""
 }
 
 // reasonIn is secondImportReason for one file: its import declarations, then the calls that load a module.

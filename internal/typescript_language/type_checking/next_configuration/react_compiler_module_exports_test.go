@@ -18,6 +18,7 @@ func TestReactCompilerIsUndecidedWhereModuleExportsIsSetAgain(test *testing.T) {
 	expectCompilerRows(test, []compilerRow{
 		{"assigned twice", "", commonJavaScript(first + "module.exports = { reactCompiler: false };\n"), open, again},
 		{"a member assigned", "", commonJavaScript(first + "module.exports.reactCompiler = false;\n"), open, again},
+		{"a member deleted", "", commonJavaScript(first + "delete module.exports.reactCompiler;\n"), open, again},
 		{
 			"assigned in a condition", "",
 			commonJavaScript(first + "if (process.env.CI) { module.exports = { reactCompiler: false }; }\n"),
