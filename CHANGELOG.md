@@ -21,6 +21,11 @@ error was cohere's, not the package's, and no Swift file's types were checked, s
 them. Swift 6.4 was never affected. cohere now names the build system in the one form both take, and no setting changes
 (#4cvjh1a).
 
+A Go run no longer crashes on a generic method that returns its own type, which Go 1.27 allows (#3y3vs57). From 0.2.620,
+a package with `func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed]`, or one that
+hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in
+code `go vet` takes. Such code is now checked like any other.
+
 Two flags spell their names out: `--lint-config` is now `--lint-configuration`, and `--print-config` is now
 `--print-configuration`. The old spellings are refused in every form the flag package reads, bare or with a value,
 with one dash or two, naming the new one, and the run exits 2 before it starts. Scripts, editor settings and CI that
