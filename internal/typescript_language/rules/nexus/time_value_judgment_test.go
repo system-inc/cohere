@@ -90,11 +90,7 @@ func runInstantValueCases(test *testing.T, subject rule.Rule[rule.NoOptions], ca
 				return
 			}
 			rule_testing.ExpectFindings(test, result, valueCase.wantIds...)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 		})
 	}
 }

@@ -1,22 +1,22 @@
 {
     "rule": "nexus/correctness-no-date",
     "firing": {
-        "file": "libraries/nexus/source/time/Cron.ts",
-        "source": "export const invalid = new Date(Number.NaN);\n",
+        "file": "source/orders/Orders.ts",
+        "source": "export type Stamp = Date;\n",
         "findings": [
             {
                 "line": 1,
-                "column": 28,
+                "column": 21,
                 "endLine": 1,
-                "endColumn": 32,
-                "messageId": "dateValue",
-                "message": "Date is used only inside Instant ('@nexus/source/time/Instant'). Make and read instants through Instant's members, which answer an `InstantType`; a library's Date comes in through `Instant.fromDate(...)`, and one goes out through `Instant.toDate(...)`."
+                "endColumn": 25,
+                "messageId": "dateType",
+                "message": "An instant is held as `InstantType` from '@nexus/source/time/Instant', not as a Date, which reads the host's zone and changes under every holder. A Date exists only at a library's edge: `Instant.fromDate(...)` where one arrives, and nowhere else."
             }
         ]
     },
     "clean": {
-        "file": "libraries/nexus/source/time/tests/Instant.Test.ts",
-        "source": "export const invalid = new Date(Number.NaN);\n"
+        "file": "source/orders/Orders.ts",
+        "source": "export type Stamp = Date;\n"
     },
     "assertedMessageIds": ["dateHeld", "dateType", "dateValue", "toDateKept"]
 }

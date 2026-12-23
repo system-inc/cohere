@@ -1,22 +1,22 @@
 {
     "rule": "nexus/correctness-no-instant-operator",
     "firing": {
-        "file": "source/time/Cron.ts",
-        "source": "export const judge = (left: Date, right: Date): boolean => left < right;\n",
+        "file": "source/orders/Orders.ts",
+        "source": "export const first = (a: Date, b: Date): boolean => a < b;\n",
         "findings": [
             {
                 "line": 1,
-                "column": 60,
+                "column": 53,
                 "endLine": 1,
-                "endColumn": 72,
+                "endColumn": 58,
                 "messageId": "orderByOperator",
-                "message": "`<` orders two instants by the numbers they turn into, which an instant leaves unsaid. Ask Instant which comes first: `Instant.isBefore(left, right)`, `Instant.isAfter(left, right)`, or `Instant.compare(left, right)` for a sort, from '@nexus/source/time/Instant'."
+                "message": "`<` orders two Dates by the numbers they turn into, a unit this line leaves unsaid. Take each Date in with `Instant.fromDate(...)`, then use `left.isBefore(right)`, `left.isAfter(right)` or `left.compare(right)` from '@nexus/source/time/Instant' to order them."
             }
         ]
     },
     "clean": {
         "file": "source/orders/Orders.ts",
-        "source": "export const judge = (left: Date | null): boolean => left === null;\n"
+        "source": "export const first = (a: Date, b: Date): boolean => a < b;\n"
     },
     "assertedMessageIds": ["differenceByOperator", "identityComparison", "orderByOperator"]
 }

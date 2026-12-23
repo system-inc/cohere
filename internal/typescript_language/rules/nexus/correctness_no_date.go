@@ -10,13 +10,16 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// noDateHomeTestModule is the module of Instant's own test, the second of the rule's two homes, where
+// noDateHomes are the modules the rule leaves alone: those Instant may live in, and each one's own test, where
 // `Instant.fromDate` is shown refusing a Date that names no instant, which only `new Date(...)` can make.
-const noDateHomeTestModule = "@nexus/source/time/tests/Instant.Test"
+var noDateHomes = append([]string{
+	"@nexus/source/time/value/tests/Instant.Test",
+	"@nexus/source/time/tests/Instant.Test",
+}, instantModules...)
 
 // The members of nexus's Instant the rule's edges are, and its messages name: the member a library's Date comes in by,
-// and the one a Date leaves by for a library that demands one. Each is an edge only where the program's Instant has
-// it.
+// and the one a Date leaves by for a library that demands one, a member of the instant itself where Instant is a class.
+// Each is an edge only where the program's Instant has it.
 const (
 	noDateFromDate = "fromDate"
 	noDateToDate   = "toDate"
@@ -27,8 +30,8 @@ const (
 const noDateClockCapability = "Clock"
 
 // The rule's messages by id, whose wording lives in `policy/messages/typescript/correctness-no-date.json`: Date written
-// as a type, the global Date written as a value, a Date-typed value held anywhere but an edge, and `Instant.toDate`'s
-// Date kept rather than handed to a library.
+// as a type, the global Date written as a value, a Date-typed value held anywhere but an edge, and `toDate`'s Date kept
+// rather than handed to a library.
 const (
 	noDateType       = "dateType"
 	noDateValue      = "dateValue"
@@ -45,19 +48,38 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 	return texts
 }()
 
-// CorrectnessNoDate reports `Date` anywhere but nexus's Instant. An instant is held as `InstantType`, exact to the
-// nanosecond and readable only through Instant's members, and a Date exists only where a library hands one over or
-// demands one: `Instant.fromDate(date)` takes one in, and `Instant.toDate(instant)` makes one for the library's own
-// parameter. A Date held anywhere else carries the host's zone in its getters, a setter that changes it under every
-// holder, a millisecond floor and an invalid state, which is what InstantType exists to leave behind.
+// noDateWaysOut are what each message that says how a Date leaves says of it, by whether the program's Instant has
+// `toDate`, so a message never names a member that isn't there.
+var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
+	ways := map[string]map[bool]policy.MessageOption{}
+	for id, phrase := range map[string]string{
+		noDateType:  "demanded",
+		noDateValue: "goingOut",
+		noDateHeld:  "handedOver",
+	} {
+		ways[id] = map[bool]policy.MessageOption{
+			true:  noDateTexts[id].Option(phrase, "member"),
+			false: noDateTexts[id].Option(phrase, "none"),
+		}
+	}
+	return ways
+}()
+
+// CorrectnessNoDate reports `Date` anywhere but nexus's Instant. An instant is held as an `Instant`, exact to the
+// nanosecond and readable only through its members, and a Date exists only where a library hands one over or demands
+// one: `Instant.fromDate(date)` takes one in, and `instant.toDate()` makes one for the library's own parameter. A Date
+// held anywhere else carries the host's zone in its getters, a setter that changes it under every holder, a millisecond
+// floor and an invalid state, which is what Instant exists to leave behind. On a nexus whose Instant is an object of
+// functions, an instant is held as its `InstantType`, and `Instant.toDate(instant)` makes the Date. Where Instant has
+// no `toDate` nothing makes one, and the messages say so rather than name it.
 //
 //	invalid: export function stamp(at: Date): string { ... }               (`Date` as a type)
 //	invalid: const isDate = value instanceof Date;                          (`Date` as a value)
 //	invalid: const uploadedAt = object.uploaded;                            (a library's Date held)
 //	invalid: const parts = formatter.formatToParts(createdAt);              (a Date held, handed on)
-//	invalid: const date = Instant.toDate(renewedAt);                        (toDate's Date kept)
+//	invalid: const date = renewedAt.toDate();                               (toDate's Date kept)
 //	valid:   const uploadedAt = Instant.fromDate(object.uploaded);
-//	valid:   const parts = formatter.formatToParts(Instant.toDate(createdAt));
+//	valid:   const parts = formatter.formatToParts(createdAt.toDate());
 //
 // # What it reports
 //
@@ -77,47 +99,48 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // library callback's argument, an element of a library's array. It also reports every use of a Date we did write,
 // which is the cost of telling an edge from a use by types alone: a Date followed only from where it entered would
 // slip through every generic function, `first(libraryDates)` or `libraryDates.map(...)`, so each use is judged where
-// it stands. Those findings go as the Dates they read become InstantType.
+// it stands. Those findings go as the Dates they read become Instants.
 //
 // # The two edges
 //
 // A Date-typed value is left alone in exactly two places:
 //
 //   - In: the direct argument of `Instant.fromDate`, inside parentheses or a non-null assertion at most. The call is
-//     known by the symbol its callee resolves to, a member named fromDate declared in Instant's module, where the
-//     program's Instant has a member named fromDate.
-//   - Out: an `Instant.toDate(...)` call, known the same way, given straight to a library: an argument of a call or
-//     `new` whose resolved parameter, a rest one among them, an object literal's property whose contextual property,
-//     or a JSX attribute whose prop, is declared in a library's declaration file, the default library or a file the
-//     compiler found by searching node_modules, with a type written there that names the global Date. A parameter typed
-//     by the library's own type parameter names no Date, so `ourDates.push(Instant.toDate(at))` or a React state
-//     setter is a use, and so are the global Date's own signatures, since `new Date(Instant.toDate(at))` is no edge.
-//     A `toDate` anywhere else, returned from our function or bound to our variable, is reported as kept
+//     known by the symbol its callee resolves to, a member named fromDate declared in one of Instant's modules, where
+//     the program's Instant has a member named fromDate.
+//   - Out: an `instant.toDate()` or `Instant.toDate(...)` call, known the same way, given straight to a library: an
+//     argument of a call or `new` whose resolved parameter, a rest one among them, an object literal's property whose
+//     contextual property, or a JSX attribute whose prop, is declared in a library's declaration file, the default
+//     library or a file the compiler found by searching node_modules, with a type written there that names the global
+//     Date. A parameter typed by the library's own type parameter names no Date, so `ourDates.push(at.toDate())` or a
+//     React state setter is a use, and so are the global Date's own signatures, since `new Date(at.toDate())` is no
+//     edge. A `toDate` anywhere else, returned from our function or bound to our variable, is reported as kept
 //     (toDateKept).
 //
-// Each edge is a member of Instant's, asked of the checker by name off the type of the value Instant's module exports,
-// at the call. Where the program's Instant has no fromDate, or no toDate, that edge doesn't exist: a Date there is
-// reported as any other use is, never left alone, and a note names the missing member.
+// Each edge is a member of Instant's, asked of the checker by name off the type of the value Instant's module exports
+// and off the type of an instant, at the call. Where the program's Instant has no fromDate, or no toDate, that edge
+// doesn't exist: a Date there is reported as any other use is, never left alone, and a note names the missing member.
 //
 // # Which programs
 //
-// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
-// a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, however its
-// members are named. Those files, with Clock's module, whose capability says which adapters are the clock's, and
-// everything they import, are the rule's program fingerprint.
+// Only one whose nexus has instants: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
+// to a file in the program that exports the class `Instant`, or the second to one that exports a value named `Instant`
+// and a type named `InstantType`, each read through the checker by name. The gate asks nothing of Instant's members, so
+// a program is judged on every nexus that has either, however its members are named. Those files, with Clock's module,
+// whose capability says which adapters are the clock's, and everything they import, are the rule's program fingerprint.
 //
-// So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates.
-// cohere:system-inc/base and cohere:system-inc/structure turn the rule on at error. A project whose Dates Kirk's time
-// redo (#7hzpn92) has not yet brought to InstantType turns it off in its own Cohere.ts, with why under `departures`.
-// The library sets turn it off with why (library_sets.Offs) until the redo's wave moves the library's code, since a
-// library keeps no settings file to say its own debt in.
+// So a program on a nexus without either reads 0, and that 0 says nothing about its Dates. Where such a nexus has an
+// Instant module all the same, each file is counted as skipped, with why. cohere:system-inc/base and
+// cohere:system-inc/structure turn the rule on at error. A project that still holds a Date turns it off in its own
+// Cohere.ts for the files that do, with why. The library sets turn it off with why (library_sets.Offs) until the
+// library's code reads 0, since a library keeps no settings file to say its own debt in.
 //
 // # Which files
 //
-// Every file, tests among them, but two homes. They are Instant's module itself and Instant's own test, the modules
-// `@nexus/source/time/Instant` and `@nexus/source/time/tests/Instant.Test`, each told by the name the program's `paths`
-// give its file, exactly, so a sibling `InstantHelpers.ts` or another test of the time folder is judged.
+// Every file, tests among them, but Instant's homes: the modules Instant may live in,
+// `@nexus/source/time/value/Instant` and `@nexus/source/time/Instant`, and each one's own test, `tests/Instant.Test`
+// beside it, each told by the name the program's `paths` give its file, exactly, so a sibling `InstantHelpers.ts` or
+// another test of the time folder is judged.
 //
 // # The clock's own edge
 //
@@ -126,7 +149,7 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // read itself is an edge, `Date.now()` and `new Date()` given no argument, each the global Date by its symbol and
 // `now` the default library's, bare or through `globalThis`. Every other Date in the file, a field typed Date, a
 // `new Date(value)`, `Date.parse`, is judged as anywhere else, since types can't tell the native adapter from a manual
-// or simulated one, and those hold an InstantType. A file only named like an adapter, or one filling another
+// or simulated one, and those hold an Instant. A file only named like an adapter, or one filling another
 // capability's interface, has no such edge.
 var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-date",
@@ -150,15 +173,11 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		program := ruleContext.Program
-		fileName := ruleContext.SourceFile.FileName().AsString()
-		for _, home := range []string{instantCapabilityModule, noDateHomeTestModule} {
-			homePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), home)
-			if mapped_module.IsFile(homePaths, program.UseCaseSensitiveFileNames(), fileName) {
-				return nil
-			}
+		if isModuleFile(program, noDateHomes, ruleContext.SourceFile.FileName().AsString()) {
+			return nil
 		}
 		judgment := newNoDateJudgment(ruleContext, program)
-		if !judgment.programHasInstant() {
+		if !judgment.instants.judgesProgram() {
 			return nil
 		}
 		judgment.readsWallClock = adapter_interface.IsNexusCapabilityAdapterFile(ruleContext, noDateClockCapability)
@@ -174,8 +193,9 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// noDateFingerprint is the rule's program fingerprint: each file Instant's and Clock's module names map to, and
-// everything those files import.
+// noDateFingerprint is the rule's program fingerprint: each file the names of Instant's modules and of Clock's map to,
+// and everything those files import.
 func noDateFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, []string{instantCapabilityModule, clockCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program,
+		append([]string{clockCapabilityModule}, instantModules...))
 }

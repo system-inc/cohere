@@ -6,11 +6,13 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages by id: a number read off an instant, and an `InstantType` taken by an operator as the raw number
-// it holds. The operator has an id of its own, so a census weighs it apart.
+// The rule's messages by id: a number read off an instant, an `InstantType` taken by an operator as the raw number it
+// holds, and an Instant of nexus's class taken as a number, which is NaN. Each has an id of its own, so a census weighs
+// it apart.
 const (
 	unitlessInstantNumberId     = "unitlessNumber"
 	unitlessInstantArithmeticId = "instantArithmetic"
+	unitlessInstantNaNId        = "instantNotANumber"
 )
 
 // unitlessInstantNumberTexts are the rule's messages by id, whose wording lives in
@@ -20,7 +22,12 @@ var unitlessInstantNumberTexts = map[string]policy.MessageHandle{
 		unitlessInstantNumberId),
 	unitlessInstantArithmeticId: policy.MessageOf("nexus/correctness-no-unitless-instant-number",
 		unitlessInstantArithmeticId),
+	unitlessInstantNaNId: policy.MessageOf("nexus/correctness-no-unitless-instant-number", unitlessInstantNaNId),
 }
+
+// unitlessInstantUnits are Instant's members that answer a number in the unit they name, in the order a message names
+// them.
+var unitlessInstantUnits = []string{instantToMillisecondsSinceUnixEpoch, "toSecondsSinceUnixEpoch"}
 
 // unitlessInstantNumberMethods are the members that read an instant's number.
 var unitlessInstantNumberMethods = map[string]bool{"getTime": true, "valueOf": true}
@@ -64,67 +71,83 @@ var unitlessInstantUnaryOperators = map[ast.Kind]string{
 	ast.KindMinusMinusToken: "--",
 }
 
-// CorrectnessNoUnitlessInstantNumber reports a number taken off an instant by hand, in a unit nothing at the line
-// names. An instant is a moment, and the number it turns into is a count in one unit since the Unix epoch: a Date's
-// is milliseconds, and nexus's `InstantType` holds nanoseconds, so `Number(instant)`, `instant.valueOf()` and
-// `instant / 1_000_000n` answer a count in a unit the reader has to know. A number leaves an instant through a member
-// named for its unit, `Instant.toMillisecondsSinceUnixEpoch` or `Instant.toSecondsSinceUnixEpoch`, from
-// `@nexus/source/time/Instant`.
+// unitlessInstantUncheckedOperators are the unary operators TypeScript lets an Instant of nexus's class under, where it
+// refuses `++` and `--` (TS2356).
+var unitlessInstantUncheckedOperators = map[ast.Kind]bool{
+	ast.KindPlusToken:  true,
+	ast.KindMinusToken: true,
+	ast.KindTildeToken: true,
+}
+
+// CorrectnessNoUnitlessInstantNumber reports a number taken off an instant by hand. An instant is a moment, and a Date
+// turns into its milliseconds since the Unix epoch, a unit nothing at the line names, while nexus's Instant holds its
+// moment privately and turns into NaN, which no error says. A number leaves an instant through a member named for its
+// unit, `toMillisecondsSinceUnixEpoch` or `toSecondsSinceUnixEpoch`.
 //
-//	invalid: const renewedAtInMilliseconds = renewedAt.getTime();
-//	invalid: const stamp = order.placedAt.valueOf();
-//	invalid: const elapsed = Clock.nowInMilliseconds() - +startedAt;
 //	invalid: const stamp = Number(renewedAt);
-//	invalid: const stamp = renewedAt?.getTime();
-//	invalid: const read = renewedAt.getTime;
-//	invalid: const stamp = renewedAt['getTime']();
-//	invalid: const renewedAtInMilliseconds = renewedAt / 1_000_000n;
-//	valid:   const renewedAtInMilliseconds = Instant.toMillisecondsSinceUnixEpoch(renewedAt);
+//	invalid: const elapsed = Clock.nowInMilliseconds() - +startedAt;
+//	invalid: const renewedAtInMilliseconds = uploadedDate.getTime();
+//	invalid: const stamp = uploadedDate.valueOf();
+//	invalid: const stamp = uploadedDate?.getTime();
+//	invalid: const read = uploadedDate.getTime;
+//	invalid: const stamp = uploadedDate['getTime']();
+//	valid:   const renewedAtInMilliseconds = renewedAt.toMillisecondsSinceUnixEpoch();
 //	valid:   const total = price.valueOf();
 //	valid:   const stamp = stopwatch.getTime();
 //
 // # What it reports
 //
-// A read of an instant's `getTime` or `valueOf`, called or not, through a property access or an element access whose
-// key is a literal, so `renewedAt['getTime']()` and a method taken to call later are reported as `renewedAt.getTime()`
-// is. A write to one of them is no read and is left alone. Unary `+instant` and `Number(instant)` are reported, where
+// A read of a Date's `getTime` or `valueOf`, called or not, through a property access or an element access whose key is
+// a literal, so `uploadedDate['getTime']()` and a method taken to call later are reported as `uploadedDate.getTime()`
+// is. A write to one of them is no read and is left alone. Unary `+date` and `Number(date)` are reported, where
 // `Number` is the global by its symbol, written bare or through `globalThis`, all under one message.
 //
-// An instant is a value whose type is nexus's `InstantType`, where the program's Instant module exports one, or the
-// global `Date`, known by the symbol the checker resolves, which the default library declares: a local class named
-// Date, or one that has a method named `getTime`, is never an instant. `null` and `undefined` are taken off a type
-// first, so `renewedAt?.getTime()` is reported. A union is an instant when every member is, so a `Date | number` may
-// be no instant and is left alone, a type parameter when its constraint is, an intersection when one of its parts is,
-// and a class or an interface when it is Date or extends it. `valueOf()` on a number, a string or anything else that
-// isn't an instant is left alone.
+// An instant is a value whose type is nexus's Instant class, known by the class its module exports, the `InstantType`
+// of a nexus whose Instant is no class, or the global `Date`, known by the symbol the checker resolves, which the
+// default library declares: a local class named Date or Instant, or one that has a method named `getTime`, is never an
+// instant. `null` and `undefined` are taken off a type first, so `uploadedDate?.getTime()` is reported. A union is an
+// instant when every member is, so a `Date | number` may be no instant and is left alone, a type parameter when its
+// constraint is, an intersection when one of its parts is, and a class or an interface when it is Date or extends it.
+// `valueOf()` on a number, a string or anything else that isn't an instant is left alone.
+//
+// # An Instant as a number
+//
+// Under a message of its own, `Number(instant)` and unary `+instant`, `-instant` and `~instant` of nexus's class, the
+// four forms that make a number of one and that TypeScript lets through. The class has no `valueOf`, so each reads NaN.
+// Every other arithmetic or bitwise operator, `instant * 2`, `instant - 1`, `count += instant` and `instant++` among
+// them, is refused by TypeScript whatever the other operand is (TS2356, TS2362, TS2363, TS2365), so it is left to
+// TypeScript. So is an Instant joined to text or to a value typed `any` by `+`, which makes text and no number, and is
+// `@typescript-eslint/restrict-plus-operands`'s. `instant.valueOf()` answers the instant itself, and no number.
 //
 // # An InstantType as a raw number
 //
-// Under a message of its own, any arithmetic or bitwise operator given an `InstantType` operand, whatever the other
-// operand is: `+`, `-`, `*`, `/`, `%`, `**`, `&`, `|`, `^`, `<<`, `>>` and `>>>`, each alone or compounded with an
-// assignment, and unary `+`, `-`, `~`, `++` and `--`. Its nanoseconds are a number only Instant reads, so however the
-// type is held, `instant / 1_000_000n` is a unit the line leaves unsaid. A Date never reaches this arm, since
-// TypeScript refuses arithmetic on a Date, and unary `+` on a Date is reported as a read. `-` between two instants is
-// nexus/correctness-no-instant-operator's, so it is reported there alone.
+// On a nexus whose Instant is no class, an instant is a marked bigint, which TypeScript lets under any operator. Under
+// a message of its own, any arithmetic or bitwise operator given one is reported, whatever the other operand is: `+`,
+// `-`, `*`, `/`, `%`, `**`, `&`, `|`, `^`, `<<`, `>>` and `>>>`, each alone or compounded with an assignment, and unary
+// `+`, `-`, `~`, `++` and `--`. Its nanoseconds are a number only Instant reads, so `instant / 1_000_000n` is a unit
+// the line leaves unsaid. A Date never reaches this arm, since TypeScript refuses arithmetic on a Date, and unary `+`
+// on a Date is reported as a read. `-` between two instants is nexus/correctness-no-instant-operator's, so it is
+// reported there alone.
 //
 // # No fix
 //
-// The members take nexus's `InstantType`, and a `getTime()` today is mostly called on a Date, so rewriting the call
-// would hand a member a value of a type it doesn't take. Which member is the caller's, by the unit the number means.
+// Which member is the caller's, by the unit the number means, and a Date has neither until `Instant.fromDate` takes it
+// in.
 //
 // # Which programs
 //
-// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
-// a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
-// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, whatever its
-// members are named, and the message names the members as they are today. Those files, and everything they import, are
-// the rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one declared in
-// another file and exported through Instant's module is judged too.
+// Only one whose nexus has instants: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
+// to a file in the program that exports the class `Instant`, or the second to one that exports a value named `Instant`
+// and a type named `InstantType`, each read through the checker by name. The gate asks nothing of Instant's members,
+// and the message names a member only where the program's Instant has it. Those files, and everything they import, are
+// the rule's program fingerprint. `Instant` is read as the module exports it, so one declared in another file and
+// exported through Instant's module is judged too. Where the program has an Instant module that exports neither, each
+// file is counted as skipped, with why.
 //
 // # Which files
 //
-// Every file, tests and `tests` folders among them, but nexus's Instant module itself, where an instant's number is
-// read as the member's own work. The module is told by the name the program's `paths` give its file, the module's whole
+// Every file, tests and `tests` folders among them, but nexus's Instant modules themselves, where an instant's number
+// is read as the member's own work. Each is told by the name the program's `paths` give its file, the module's whole
 // name, never by a folder's name, so Instant's siblings and a project's own `Instant.ts` are judged.
 var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-unitless-instant-number",
@@ -132,13 +155,13 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 	// An instant is known by its type, and `Number` and `Date` by the symbols their names resolve to.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and what it exports is a read
-	// of that other file, so its import closure is the program fingerprint. Date is the default library's.
+	// The modules' files are where the program's `paths` map their names, a compiler option, and what they export is a
+	// read of those other files, so their import closure is the program fingerprint. Date is the default library's.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
 
-	// nexus's Instant module is declined by the name its file is imported by.
+	// nexus's Instant modules are declined by the names their files are imported by.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -146,10 +169,13 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		program := ruleContext.Program
-		if isInstantHome(program, ruleContext.SourceFile.FileName().AsString()) {
+		if isModuleFile(program, instantModules, ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
-		judgment := newInstantValueJudgment(ruleContext, program)
+		judgment := newTimeValueJudgment(ruleContext, program, timeKindInstant)
+		if !judgment.judgesProgram() {
+			return nil
+		}
 		return rule.Listeners{
 			ast.KindPropertyAccessExpression: func(node *ast.Node) {
 				name := node.Name()
@@ -185,9 +211,13 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 
 // unitlessInstantNumberCheckRead reports a read of member, `getTime` or `valueOf`, off an instant through access, on
 // the call that calls it where one does, so the finding spans what reads the number, and on the access where the
-// member is taken uncalled. A write to the member is left alone.
-func unitlessInstantNumberCheckRead(judgment *instantValueJudgment, access *ast.Node, member string) {
-	if ast.IsAssignmentTarget(access) || !judgment.isInstant(access.Expression()) {
+// member is taken uncalled. A write to the member is left alone, and so is an Instant of nexus's class, whose
+// `valueOf` is every object's and answers the instant itself.
+func unitlessInstantNumberCheckRead(judgment *timeValueJudgment, access *ast.Node, member string) {
+	if ast.IsAssignmentTarget(access) {
+		return
+	}
+	if kinds := judgment.kindsOf(access.Expression()); kinds == 0 || kinds&timeKindInstant != 0 {
 		return
 	}
 	parent := access.Parent
@@ -204,46 +234,53 @@ func unitlessInstantNumberCheckRead(judgment *instantValueJudgment, access *ast.
 
 // unitlessInstantNumberCheckNumberCall reports `Number(instant)`. The callee's spelling is read first, so the checker
 // is asked about no other call.
-func unitlessInstantNumberCheckNumberCall(judgment *instantValueJudgment, node *ast.Node) {
+func unitlessInstantNumberCheckNumberCall(judgment *timeValueJudgment, node *ast.Node) {
 	call := node.AsCallExpression()
 	callee := ast.SkipParentheses(call.Expression)
-	if call.Arguments == nil || len(call.Arguments.Nodes) == 0 || globalNameNode(callee, "Number") == nil {
+	if call.Arguments == nil || len(call.Arguments.Nodes) == 0 || globalNameNode(callee, "Number") == nil ||
+		!judgment.capability.isGlobal(callee, "Number") {
 		return
 	}
-	if judgment.capability.isGlobal(callee, "Number") && judgment.isInstant(call.Arguments.Nodes[0]) {
+	switch kinds := judgment.kindsOf(call.Arguments.Nodes[0]); {
+	case kinds&timeKindInstant != 0:
+		unitlessInstantNumberReport(judgment, node, unitlessInstantNaNId, "read", "`Number(...)`")
+	case kinds != 0:
 		unitlessInstantNumberReport(judgment, node, unitlessInstantNumberId, "read", "`Number(...)`")
 	}
 }
 
 // unitlessInstantNumberCheckUnary reports a unary operator on an instant: any of the raw-number operators on an
-// `InstantType`, and `+` on a Date, which reads its milliseconds.
-func unitlessInstantNumberCheckUnary(judgment *instantValueJudgment, node *ast.Node, operator ast.Kind,
+// `InstantType`, one TypeScript lets through on an Instant of nexus's class, and `+` on a Date, which reads its
+// milliseconds. The operator is read first, so the checker is asked about no other expression.
+func unitlessInstantNumberCheckUnary(judgment *timeValueJudgment, node *ast.Node, operator ast.Kind,
 	operand *ast.Node) {
 	text, raw := unitlessInstantUnaryOperators[operator]
 	if !raw {
 		return
 	}
-	if judgment.isInstantTypeValue(operand) {
+	switch kinds := judgment.kindsOf(operand); {
+	case kinds == timeKindInstantNumber:
 		unitlessInstantNumberReport(judgment, node, unitlessInstantArithmeticId, "operator", text)
-		return
-	}
-	if operator == ast.KindPlusToken && judgment.isInstant(operand) {
+	case kinds&timeKindInstant != 0 && unitlessInstantUncheckedOperators[operator]:
+		unitlessInstantNumberReport(judgment, node, unitlessInstantNaNId, "read", "Unary `"+text+"`")
+	case kinds != 0 && kinds&timeKindInstant == 0 && operator == ast.KindPlusToken:
 		unitlessInstantNumberReport(judgment, node, unitlessInstantNumberId, "read", "Unary `+`")
 	}
 }
 
 // unitlessInstantNumberCheckBinary reports an arithmetic or bitwise operator given an `InstantType` operand, but `-`
-// between two instants, which nexus/correctness-no-instant-operator reports.
-func unitlessInstantNumberCheckBinary(judgment *instantValueJudgment, node *ast.Node) {
+// between two instants, which nexus/correctness-no-instant-operator reports. In a program whose Instant is a class
+// there is none to report, so no operand is asked about.
+func unitlessInstantNumberCheckBinary(judgment *timeValueJudgment, node *ast.Node) {
 	expression := node.AsBinaryExpression()
 	operator := expression.OperatorToken.Kind
-	if !unitlessInstantBinaryOperators[operator] {
+	if !unitlessInstantBinaryOperators[operator] || !judgment.holdsInstantNumbers() {
 		return
 	}
-	if !judgment.isInstantTypeValue(expression.Left) && !judgment.isInstantTypeValue(expression.Right) {
-		return
-	}
-	if operator == ast.KindMinusToken && judgment.isInstant(expression.Left) && judgment.isInstant(expression.Right) {
+	left := judgment.kindsOf(expression.Left)
+	right := judgment.kindsOf(expression.Right)
+	if left != timeKindInstantNumber && right != timeKindInstantNumber ||
+		operator == ast.KindMinusToken && left&right != 0 {
 		return
 	}
 	unitlessInstantNumberReport(judgment, node, unitlessInstantArithmeticId, "operator",
@@ -251,13 +288,24 @@ func unitlessInstantNumberCheckBinary(judgment *instantValueJudgment, node *ast.
 }
 
 // unitlessInstantNumberReport reports one number taken off an instant on node under the message id, with the one
-// value it names, a read or an operator, under key.
-func unitlessInstantNumberReport(judgment *instantValueJudgment, node *ast.Node, id string, key string, value string) {
+// value it names, a read or an operator, under key, and the members that name their unit the program's Instant has.
+func unitlessInstantNumberReport(judgment *timeValueJudgment, node *ast.Node, id string, key string, value string) {
+	ways := []string{}
+	for _, unit := range unitlessInstantUnits {
+		if way, has := judgment.instantMember(unit, "instant"); has {
+			ways = append(ways, way)
+		}
+	}
+	members := eitherOf(ways)
+	if len(ways) == 0 {
+		members = "a member of `" + instantCapabilityName + "`"
+	}
 	judgment.capability.ruleContext.ReportNode(node, rule.Message{
 		Id: id,
 		Description: unitlessInstantNumberTexts[id].Render(map[string]string{
-			key:      value,
-			"module": instantCapabilityModule,
+			key:       value,
+			"members": members,
+			"module":  judgment.instantModule(),
 		}),
 	})
 }

@@ -587,11 +587,7 @@ func TestCorrectnessRequireClockReportsWithNoFix(test *testing.T) {
 			}
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, unfixedCase.subject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] != len(unfixedCase.wantIds) {
 				test.Fatalf("want the note %q on every finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -1098,6 +1094,13 @@ func TestCorrectnessRequireClockSendsAMeasureToStopWatch(test *testing.T) {
 				row.isStopWatchNamed || strings.Contains(description, "StopWatch") != row.isStopWatchNamed {
 				test.Fatalf("want StopWatch named %t, got %q", row.isStopWatchNamed, description)
 			}
+			// The finding names the reading either way, so a Clock the rule can't read never passes for a reserved one.
+			call := row.fixed
+			if call == "" {
+				call = "Clock.monotonicDuration().toMilliseconds()"
+				expectMessage(test, description, []string{"since one", "alone means nothing", "is a suggestion."}, nil)
+			}
+			expectMessage(test, description, []string{"`" + call + "`"}, nil)
 			want := source
 			if row.fixed != "" {
 				want = clockImport + "export const begun = " + row.fixed + ";\n"
@@ -1143,11 +1146,7 @@ func TestCorrectnessRequireClockReadsNodesGlobals(test *testing.T) {
 	files["tsconfig.json"] = clockNodeTsconfig
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
 	rule_testing.ExpectFindings(test, result, "timeout", "interval", "performanceNow")
-	for index, diagnostic := range result.Diagnostics[:2] {
-		if len(diagnostic.Fixes) != 0 {
-			test.Fatalf("timer %d carries a fix: %+v", index, diagnostic.Fixes)
-		}
-	}
+	expectNoRewrite(test, result.Diagnostics[:2])
 	want := clockImport + "export function begin(work: () => void): number {\n" +
 		"    setTimeout(work, 1).unref();\n    setInterval(work, 1).unref();\n" +
 		"    return Clock.elapsedInMilliseconds();\n}\n"

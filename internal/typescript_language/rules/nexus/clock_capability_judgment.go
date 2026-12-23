@@ -60,15 +60,10 @@ func (judgment *clockCapabilityJudgment) answerTo(read clockRead) (clockAnswer, 
 // answerTypes are the types an answer's call may return, read off the program's Clock.
 func (judgment *clockCapabilityJudgment) answerTypes(answer clockAnswer) []*checker.Type {
 	typeChecker := judgment.capability.ruleContext.TypeChecker
-	readTypes := memberReturnTypes(typeChecker, judgment.capability.capabilityType, answer.member)
 	if answer.answerMember == "" || answer.isInstant {
-		return readTypes
+		return memberReturnTypes(typeChecker, judgment.capability.capabilityType, answer.member)
 	}
-	answerTypes := []*checker.Type{}
-	for _, readType := range readTypes {
-		answerTypes = append(answerTypes, memberReturnTypes(typeChecker, readType, answer.answerMember)...)
-	}
-	return answerTypes
+	return chainedReturnTypes(typeChecker, judgment.capability.capabilityType, answer.member, answer.answerMember)
 }
 
 // report reports one read of the clock on node, with the read rewritten as its reading on the clock in effect, joined

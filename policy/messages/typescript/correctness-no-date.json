@@ -2,18 +2,32 @@
     "rules": {
         "TypeScript": "nexus/correctness-no-date"
     },
+    "phrases": {
+        "demanded": {
+            "member": "`{{toDate}}` where one is demanded",
+            "none": "and nowhere else"
+        },
+        "goingOut": {
+            "member": "and one goes out through `{{toDate}}`",
+            "none": "and Instant makes no Date"
+        },
+        "handedOver": {
+            "member": "a Date a library demands is `{{toDate}}` given straight to its parameter",
+            "none": "Instant makes no Date from it"
+        }
+    },
     "messages": {
         "dateType": {
-            "text": "An instant is held as `InstantType` from '{{module}}', not as a Date, which reads the host's zone and changes under every holder. A Date exists only at a library's edge: `Instant.fromDate(...)` where one arrives, `Instant.toDate(...)` where one is demanded."
+            "text": "An instant is held as `{{held}}` from '{{module}}', not as a Date, which reads the host's zone and changes under every holder. A Date exists only at a library's edge: `Instant.fromDate(...)` where one arrives, <<demanded>>."
         },
         "dateValue": {
-            "text": "Date is used only inside Instant ('{{module}}'). Make and read instants through Instant's members, which answer an `InstantType`; a library's Date comes in through `Instant.fromDate(...)`, and one goes out through `Instant.toDate(...)`."
+            "text": "Date is used only inside Instant ('{{module}}'). Make and read instants through Instant's members, which answer an `{{held}}`; a library's Date comes in through `Instant.fromDate(...)`, <<goingOut>>."
         },
         "dateHeld": {
-            "text": "A Date is held here. Take a library's Date in where it arrives, `Instant.fromDate(...)` from '{{module}}', and hold the `InstantType` it answers; a Date a library demands is `Instant.toDate(...)` given straight to its parameter."
+            "text": "A Date is held here. Take a library's Date in where it arrives, `Instant.fromDate(...)` from '{{module}}', and hold the `{{held}}` it answers; <<handedOver>>."
         },
         "toDateKept": {
-            "text": "`Instant.toDate(...)` makes a Date for a library alone, so it goes straight into a library's parameter, property or attribute typed Date. Hold the `InstantType` from '{{module}}' anywhere else."
+            "text": "`{{toDate}}` makes a Date for a library alone, so it goes straight into a library's parameter, property or attribute typed Date. Hold the `{{held}}` from '{{module}}' anywhere else."
         }
     }
 }

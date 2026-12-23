@@ -340,9 +340,7 @@ func TestCorrectnessRequireEnvironmentVariableReportsWithNoFix(test *testing.T) 
 				unfixedCase.subject,
 			)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantId)
-			if len(result.Diagnostics[0].Fixes) != 0 {
-				test.Fatalf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
-			}
+			expectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] != 1 {
 				test.Fatalf("want the note %q on the finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -707,11 +705,7 @@ func TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObj
 		"writeEnvironmentVariables",
 		"writeEnvironmentVariables",
 	)
-	for index, diagnostic := range result.Diagnostics {
-		if len(diagnostic.Fixes) != 0 {
-			test.Errorf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-		}
-	}
+	expectNoRewrite(test, result.Diagnostics)
 	if result.Notes["no fix: the file assigns process.env whole"] != 1 {
 		test.Errorf("want the note on the read once, got notes %v", result.Notes)
 	}
@@ -838,11 +832,7 @@ func TestCorrectnessRequireEnvironmentVariableDeclinesAVariableReadAgain(test *t
 				wantIds[index] = "repeatedEnvironmentVariable"
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Errorf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 			if result.Notes["no fix: a variable read more than once in its scope"] != repeatedCase.wantReads {
 				test.Errorf("want the note on each of %d reads, got notes %v", repeatedCase.wantReads, result.Notes)
 			}

@@ -9,19 +9,26 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// instantCapabilityModule is the module nexus's Instant lives in, as every file imports it.
+// instantCapabilityModule is the module nexus's Instant lives in, as every file imports it, but where the Instant class
+// has a module of its own (instantClassModule).
 const instantCapabilityModule = "@nexus/source/time/Instant"
 
-// instantCapabilityName is the object the module exports as nexus's Instant, and the name every fix calls through.
+// instantCapabilityName is what the module exports as nexus's Instant, the class or an object of functions, and the
+// name every fix calls through.
 const instantCapabilityName = "Instant"
 
 // The members of nexus's Instant the fixes write, each offered only where the program's Instant has it: a fixed instant
-// from RFC 3339 text naming its zone, one from milliseconds since the Unix epoch, and an instant's milliseconds.
+// from RFC 3339 text naming its zone, one from milliseconds since the Unix epoch, and an instant's milliseconds, a
+// member of the instant itself or of Instant.
 const (
 	instantFromRfc3339DateTime            = "fromRfc3339DateTime"
 	instantFromMillisecondsSinceUnixEpoch = "fromMillisecondsSinceUnixEpoch"
 	instantToMillisecondsSinceUnixEpoch   = "toMillisecondsSinceUnixEpoch"
 )
+
+// instantParse is the member that reads a value off the wire, which the message names only where the program's Instant
+// has it.
+const instantParse = "parse"
 
 // instantHomeModules begins the name of every module of nexus's time folder, Instant's own among them: the one place a
 // Date is made from a value, found by the name the program's `paths` give the file. NameOf compares names by their
@@ -55,13 +62,20 @@ var instantTexts = func() map[string]policy.MessageHandle {
 // have the type of the value it replaces.
 var instantReplacementTexts = newReplacementTexts("nexus/correctness-require-instant")
 
+// instantOtherWays are the ways to make an instant the message names after the two the fixes write, by whether the
+// program's Instant has `parse`.
+var instantOtherWays = map[bool]policy.MessageOption{
+	true:  instantTexts[instantMade.id].Option("otherWays", "parsed"),
+	false: instantTexts[instantMade.id].Option("otherWays", "zoned"),
+}
+
 // CorrectnessRequireInstant reports a Date made from a value anywhere but nexus's Instant. A Date made from text reads
 // that text as the platform's parser guesses, a zone-less time as the host's wall clock, and a Date made from parts
 // reads them in the host's zone, or in `Date.UTC` with a year below 100 as one in the 1900s and every part out of range
-// rolled into the next. `Instant` from `@nexus/source/time/Instant` is the one place a Date is made, each member named
-// for what it takes: `Instant.fromRfc3339DateTime` a fixed instant written in code, text naming its zone,
-// `Instant.fromMillisecondsSinceUnixEpoch` milliseconds, `Instant.parse` a value off the wire, strictly, and
-// `Instant.fromZonedDateTime` a date and time in a zone it names.
+// rolled into the next. nexus's `Instant` is the one place a Date is made, each member named for what it takes:
+// `Instant.fromRfc3339DateTime` a fixed instant written in code, text naming its zone,
+// `Instant.fromMillisecondsSinceUnixEpoch` milliseconds, `Instant.parse`, where Instant has it, a value off the wire,
+// strictly, and `Instant.fromZonedDateTime` a date and time in a zone it names.
 //
 //	invalid: const renewedAt = new Date('2026-01-16T09:00:00Z');
 //	         suggestion: Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')
@@ -70,7 +84,7 @@ var instantReplacementTexts = newReplacementTexts("nexus/correctness-require-ins
 //	invalid: const launch = new Date(Date.UTC(2026, 0, 16, 9));
 //	         suggestion: Instant.fromRfc3339DateTime('2026-01-16T09:00:00.000Z')
 //	invalid: const renewal = Date.parse('2026-01-16T09:00:00Z');
-//	         fix: Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'))
+//	         fix: Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z').toMillisecondsSinceUnixEpoch()
 //	invalid: const expiry = new Date(expiresAtInMilliseconds);     no fix
 //	invalid: const local = new Date('2026-01-16T09:00:00');        no fix
 //	invalid: const start = Date.UTC(year, month, day);             no fix
@@ -114,9 +128,9 @@ var instantReplacementTexts = newReplacementTexts("nexus/correctness-require-ins
 //     to 11, a day its month has, an hour to 23, a minute and a second to 59 and a millisecond to 999, and a year from
 //     100 to 9999. Date.UTC reads a year from 0 to 99 as one in the 1900s and rolls a part out of range into the next,
 //     and a year past 9999 has no RFC 3339 text, so each of those has no fix.
-//   - `Date.parse('<text>')` becomes
-//     `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('<text>'))` under the same condition as
-//     `new Date`, where the program's Instant has both members.
+//   - `Date.parse('<text>')` becomes `Instant.fromRfc3339DateTime('<text>').toMillisecondsSinceUnixEpoch()` under the
+//     same condition as `new Date`, where the instant Instant.fromRfc3339DateTime answers has that member, and
+//     `Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('<text>'))` where Instant itself does.
 //
 // # Which rewrites are fixes, and which are suggestions
 //
@@ -140,10 +154,12 @@ var instantReplacementTexts = newReplacementTexts("nexus/correctness-require-ins
 //
 // # Which programs
 //
-// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
-// a value named `Instant`, read through the checker by name. The gate asks nothing of Instant's members, so a program
-// is judged on every nexus whose Instant module exports it, whatever its members are named. Those files, and everything
-// they import, are the rule's program fingerprint.
+// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
+// to a file in the program that exports a value named `Instant`, read through the checker by name. The first of the two
+// that does is the one the fix imports and the message names, and an `Instant` a file imports from either is called as
+// it is. The gate asks nothing of Instant's members, so a program is judged on every nexus whose Instant module exports
+// it, whatever its members are named. Where the module is there and exports no such value, each file is counted as
+// skipped, with why. Both modules' files, and everything they import, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -178,15 +194,14 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		judgment := &instantCapabilityJudgment{
-			// The program is judged on the export alone, and each fix asks after the member it writes.
-			capability: newCapabilityJudgment(
-				ruleContext,
-				program,
-				instantCapabilityModule,
-				instantCapabilityName,
-			),
-			program: program,
-			members: map[string]bool{},
+			capability: newInstantCapability(ruleContext, program),
+			program:    program,
+		}
+		if !judgment.capability.programHasCapability() {
+			if judgment.capability.programHasModule() {
+				ruleContext.Skip("nexus's Instant module exports no value named Instant")
+			}
+			return nil
 		}
 		return rule.Listeners{
 			ast.KindCallExpression: judgment.checkCall,
@@ -195,8 +210,8 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// instantCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything
-// those files import.
+// instantCapabilityFingerprint is the rule's program fingerprint: each file the names of the modules Instant may live
+// in map to, and everything those files import.
 func instantCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, []string{instantCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program, instantModules)
 }

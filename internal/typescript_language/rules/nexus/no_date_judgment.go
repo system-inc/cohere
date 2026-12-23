@@ -5,20 +5,16 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
+	"github.com/system-inc/cohere/policy"
 )
 
-// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant module files and the type of
-// its Instant, the global Date, read once for the file, and the interfaces the global Date's own signatures are
-// declared in.
+// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant, the global Date, read once
+// for the file, and the interfaces the global Date's own signatures are declared in.
 type noDateJudgment struct {
 	ruleContext rule.Context
 	program     rule.Program
-	// instantFiles are the program's files `@nexus/source/time/Instant` maps to, whose exports say whether the program
-	// has Instant, and whose declarations are the members.
-	instantFiles []*ast.SourceFile
-	// instantType is the type of the value the module exports as `Instant`, read by programHasInstant, whose members
-	// say which members, and so which edges, the program has.
-	instantType *checker.Type
+	// instants is what the program holds an instant as, whose members say which edges the program has.
+	instants *timeValueJudgment
 	// globals are the global symbols asked about so far, Date's among them.
 	globals *globalSymbols
 	// dateRead, date and dateConstructor are whether the global Date was read yet, its symbol, and the symbol of the
@@ -31,28 +27,24 @@ type noDateJudgment struct {
 	readsWallClock bool
 }
 
-// newNoDateJudgment is a file's judgment, reading the program's Instant module files by its `paths`.
+// newNoDateJudgment is a file's judgment, reading the program's Instant modules by its `paths`.
 func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJudgment {
-	instantPaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), instantCapabilityModule)
 	return &noDateJudgment{
-		ruleContext:  ruleContext,
-		program:      program,
-		instantFiles: mapped_module.Files(program, instantPaths),
-		globals:      newGlobalSymbols(),
+		ruleContext: ruleContext,
+		program:     program,
+		instants:    newTimeValueJudgment(ruleContext, program, timeKindInstant),
+		globals:     newGlobalSymbols(),
 	}
 }
 
-// programHasInstant says whether the program's Instant module exports `Instant` as a value and `InstantType` as a
-// type, each read through the checker by name, through any alias, whatever Instant's members are. The value's type is
-// kept, which each edge asks after its member.
-func (judgment *noDateJudgment) programHasInstant() bool {
-	typeChecker := judgment.ruleContext.TypeChecker
-	judgment.instantType = moduleFilesExportType(typeChecker, judgment.instantFiles, instantCapabilityName, nil)
-	if judgment.instantType == nil {
-		return false
+// instantHas says whether the program has a member an edge is, whichever way it is called: a member of what its Instant
+// module exports as `Instant`, or of an instant itself, as the class's `toDate` is.
+func (judgment *noDateJudgment) instantHas(member string) bool {
+	if judgment.instants.instantHas(member) {
+		return true
 	}
-	return mapped_module.Export(judgment.program, typeChecker, instantCapabilityModule, instantTypeName,
-		instantTypeKinds) != nil
+	_, has := judgment.instants.instantMember(member, "instant")
+	return has
 }
 
 // dateSymbol is the global Date's symbol, nil where the program has none of the machine's, read once for the file
@@ -272,11 +264,11 @@ func (judgment *noDateJudgment) isMemberArgument(node *ast.Node, member string) 
 	return len(arguments) > 0 && arguments[0] == outer && judgment.isMemberCall(call, member)
 }
 
-// isMemberCall says whether a node is a call of the member of Instant's that member names: the program's Instant has a
-// member of that name, and the call's callee, a name or a member read inside any parentheses, resolves to a declaration
-// of that name in Instant's module. A member taken out of Instant under another name, or into a local, resolves to that
-// local, and its call is no call of Instant's. Where Instant has no such member there is nothing to call, and the call
-// is noted under the missing member's name.
+// isMemberCall says whether a node is a call of the member of Instant's that member names, on Instant or on an
+// instant: the program has a member of that name, and the call's callee, a name or a member read inside any
+// parentheses, resolves to a declaration of that name in one of Instant's modules. A member taken out of Instant under
+// another name, or into a local, resolves to that local, and its call is no call of Instant's. Where Instant has no
+// such member there is nothing to call, and the call is noted under the missing member's name.
 func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool {
 	if node.Kind != ast.KindCallExpression {
 		return false
@@ -289,7 +281,7 @@ func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool
 	if name.Kind != ast.KindIdentifier || name.Text() != member {
 		return false
 	}
-	if judgment.ruleContext.TypeChecker.GetPropertyOfType(judgment.instantType, member) == nil {
+	if !judgment.instantHas(member) {
 		judgment.ruleContext.Note("no edge: Instant has no " + member)
 		return false
 	}
@@ -298,8 +290,10 @@ func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		if mapped_module.IsDeclaredIn(judgment.program, instantCapabilityModule, declaration) {
-			return true
+		for _, module := range instantModules {
+			if mapped_module.IsDeclaredIn(judgment.program, module, declaration) {
+				return true
+			}
 		}
 	}
 	return false
@@ -441,10 +435,28 @@ func propertyNameText(name *ast.Node) (string, bool) {
 	return "", false
 }
 
-// report reports node under a message id, naming Instant's module.
+// report reports node under a message id, naming Instant's module, what the program holds an instant as, nexus's class
+// or the marked bigint its Instant's functions take, and the call that makes a library's Date of one, where the
+// program's Instant has it.
 func (judgment *noDateJudgment) report(node *ast.Node, id string) {
+	held, operand := instantCapabilityName, "instant"
+	if judgment.instants.holdsInstantNumbers() {
+		held, operand = instantTypeName, "..."
+	}
+	toDate, hasToDate := judgment.instants.instantMember(noDateToDate, operand)
+	options := []policy.MessageOption{}
+	if waysOut, says := noDateWaysOut[id]; says {
+		options = append(options, waysOut[hasToDate])
+	} else if !hasToDate {
+		// The Date was made by a function beside a class that has no such member of its own.
+		toDate, hasToDate = instantCapabilityName+"."+noDateToDate+"(...)", true
+	}
+	values := map[string]string{"module": judgment.instants.instantModule(), "held": held}
+	if hasToDate {
+		values["toDate"] = toDate
+	}
 	judgment.ruleContext.ReportNode(node, rule.Message{
 		Id:          id,
-		Description: noDateTexts[id].Render(map[string]string{"module": instantCapabilityModule}),
+		Description: noDateTexts[id].Render(values, options...),
 	})
 }
