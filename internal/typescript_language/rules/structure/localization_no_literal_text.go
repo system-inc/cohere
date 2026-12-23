@@ -154,6 +154,7 @@ var LocalizationNoLiteralText = rule.Rule[LocalizationNoLiteralTextOptions]{
 	// in the file the `paths` map its module to, which is compiler options alone.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: localizationNoLiteralTextFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// A file that holds no JSX, and every file of a program that doesn't read words through Structure, is declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
