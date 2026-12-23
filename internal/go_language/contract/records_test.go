@@ -29,10 +29,11 @@ var kindsNotWritten = map[Kind]string{
 }
 
 // fieldsNotWritten are contract fields cohere-go leaves out on purpose, by kind. ProvenanceRecord's
-// comment says why for its two, and LintRecord.FilesReplayed's for filesReplayed.
+// comment says why for its two, and LintRecord.FilesReplayed's for filesReplayed. `notJudged` is a file the typed rules
+// of cohere-swift could not judge (#qbwphz7), which cohere-go has no type for.
 var fieldsNotWritten = map[Kind][]string{
 	KindProvenance: {"swiftSyntax", "swiftFormat"},
-	KindLint:       {"filesReplayed"},
+	KindLint:       {"filesReplayed", "notJudged"},
 }
 
 // additiveFields are fields cohere-go writes beyond the contract, by kind: additive within contract 3, so the
@@ -591,6 +592,9 @@ func TestFixtureRecordsReencodeToTheSameJson(test *testing.T) {
 				if !strings.Contains(line, `"`+additive+`"`) {
 					delete(reencoded, additive)
 				}
+			}
+			if envelope.Kind == KindLint {
+				delete(original, "notJudged")
 			}
 			if !reflect.DeepEqual(reencoded, original) {
 				test.Errorf(

@@ -114,6 +114,11 @@ type runGaps struct {
 	// run checked compiles stays (#72n9mq0, #qqyq61s). A gap, not a failure.
 	// Each is named, never only counted: a gap nobody can find is half a gap.
 	Unchecked []uncheckedContractFile `json:"unchecked,omitempty"`
+	// NotJudged is the files a Swift run's typed rules did not judge where nothing of ours failed on them, each with why
+	// (#qbwphz7): under `--lint`, code that does not type-check or uses code that doesn't, and whatever the run, a check
+	// that never started and a module that may be the project's own. It fails the run, since a finding due in one was
+	// never looked for. Every other rule judged each, so they are among the checked files, and never in Crashes.
+	NotJudged []uncheckedContractFile `json:"notJudged,omitempty"`
 	// NotWritten is the files a child's fix phase would have written and did not, since each is reached through a
 	// symbolic link to a real path outside the root (#hwz114g). Each was checked, its findings stand, and its fixes
 	// were withheld, so a fix of this project never writes another's files. A gap that makes the run incomplete, named
@@ -242,6 +247,9 @@ func (gaps *runGaps) addExcluded(reason string, source string, files int) {
 	}
 	gaps.Excluded = append(gaps.Excluded, excludedReason{Reason: reason, Count: files, Source: source})
 }
+
+// notJudgedSentence is the run's account when every phase ran and its typed rules left files unjudged.
+const notJudgedSentence = "the notes above say what the typed rules did not judge"
 
 // notWrittenSentence is the run's account when every phase ran and its only gap is files whose fixes were not written,
 // each reached through a link outside the root. TypeScript's run and a child's say it in the same words.
