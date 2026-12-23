@@ -56,6 +56,12 @@ func (recorder *InputRecorder) note(path string, present bool, depended bool) {
 	recorder.mutex.Unlock()
 }
 
+// NoteDirectory notes a directory the run found there and asked nothing more of, such as one a rule's options name.
+// It does nothing on a nil recorder, which is a run that records none.
+func (recorder *InputRecorder) NoteDirectory(directory string) {
+	recorder.note(directory, true, false)
+}
+
 // Inputs reports what the build depended on: paths that existed, and paths it looked for and did not
 // find. Anything the build itself wrote is excluded. Sorted so two recordings of one tree compare equal.
 //

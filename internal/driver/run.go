@@ -847,7 +847,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		declareRunCacheInputs(invocation)
 	} else {
 		if runFix || runLint {
-			lintAhead = startLintConfigAhead(location)
+			lintAhead = startLintConfigAhead(invocation, location)
 		}
 		buildStart := time.Now()
 		contentPack := openContentPack(invocation, location.Root)
@@ -1892,7 +1892,7 @@ func configureLint(
 	); validateSelectorsError != nil {
 		return nil, fmt.Errorf("validating the lint config: %w", validateSelectorsError)
 	}
-	base := optionsBase(lintConfiguration, location.Root)
+	base := optionsBase(directoryNoter(invocation), lintConfiguration, location.Root)
 	if ahead != nil {
 		if ahead.settingsError != nil {
 			return nil, fmt.Errorf("validating the lint config: %w", ahead.settingsError)
@@ -1910,6 +1910,7 @@ func configureLint(
 		graph.RuleOptions = registry.OptionsAt(base)
 	}
 	if checkNestedConfigurationsError := checkNestedConfigurations(
+		invocation,
 		graph,
 		location,
 		lintConfiguration,
@@ -1924,8 +1925,23 @@ func configureLint(
 	return lintConfiguration, nil
 }
 
-func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) rule.OptionsBase {
-	base := rule.OptionsBase{ProjectRoot: projectRoot}
+// directoryNoter is what makes a directory an input of invocation's run (rule.OptionsBase.NoteDirectory), nil when the
+// run isn't recorded.
+func directoryNoter(invocation *cohereInvocation) func(directory string) {
+	if invocation.runCache == nil {
+		return nil
+	}
+	return invocation.runCache.recorder.NoteDirectory
+}
+
+// optionsBase is what the options in lintConfiguration are decoded against. noteDirectory is directoryNoter's, nil for
+// a command that runs no rule.
+func optionsBase(
+	noteDirectory func(directory string),
+	lintConfiguration *settings.Configuration,
+	projectRoot string,
+) rule.OptionsBase {
+	base := rule.OptionsBase{ProjectRoot: projectRoot, NoteDirectory: noteDirectory}
 	if lintConfiguration != nil {
 		base.ConfigurationDirectory = lintConfiguration.Root
 		base.Settings = lintConfiguration.Settings

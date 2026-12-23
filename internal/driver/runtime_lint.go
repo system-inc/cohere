@@ -273,8 +273,10 @@ func configureLintFrom(
 	invocation *cohereInvocation,
 ) {
 	graph.LintConfiguration = lintConfiguration
-	graph.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
-	graph.NestedRuleOptions = nestedRuleOptions(lintConfiguration, directory)
+	graph.RuleOptions = registry.OptionsAt(
+		optionsBase(directoryNoter(invocation), lintConfiguration, directory),
+	)
+	graph.NestedRuleOptions = nestedRuleOptions(invocation, lintConfiguration, directory)
 	graph.RegisteredRuleNames = directiveRuleNames()
 	graph.RuleAliases = registry.Aliases()
 	graph.Readiness = requestedReadiness(invocation)

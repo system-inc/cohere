@@ -296,6 +296,7 @@ func refusePlainFoldersTheRunReads(
 //
 // Mutates: graph its NestedRuleOptions are each nested repository's
 func checkNestedConfigurations(
+	invocation *cohereInvocation,
 	graph *program.Graph,
 	location projectLocation,
 	lintConfiguration *settings.Configuration,
@@ -314,18 +315,19 @@ func checkNestedConfigurations(
 			}
 		}
 		if checkSettingsError := registry.CheckSettings(
-			optionsBase(nested.Configuration, location.Root),
+			optionsBase(directoryNoter(invocation), nested.Configuration, location.Root),
 		); checkSettingsError != nil {
 			return fmt.Errorf("validating %s: %w", where, checkSettingsError)
 		}
 	}
-	graph.NestedRuleOptions = nestedRuleOptions(lintConfiguration, location.Root)
+	graph.NestedRuleOptions = nestedRuleOptions(invocation, lintConfiguration, location.Root)
 	return nil
 }
 
 // nestedRuleOptions is the options registry of each nested repository's configuration, by its settings file, nil for
 // a run with none.
 func nestedRuleOptions(
+	invocation *cohereInvocation,
 	lintConfiguration *settings.Configuration,
 	projectRoot string,
 ) map[string]settings.OptionsRegistry {
@@ -335,7 +337,9 @@ func nestedRuleOptions(
 	}
 	options := make(map[string]settings.OptionsRegistry, len(nested))
 	for _, repository := range nested {
-		options[repository.SettingsFile] = registry.OptionsAt(optionsBase(repository.Configuration, projectRoot))
+		options[repository.SettingsFile] = registry.OptionsAt(
+			optionsBase(directoryNoter(invocation), repository.Configuration, projectRoot),
+		)
 	}
 	return options
 }
