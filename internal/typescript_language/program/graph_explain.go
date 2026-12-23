@@ -155,6 +155,7 @@ func (graph *Graph) Explain(
 			FileCache:    fileCache,
 			Report:       report,
 			RuleSettings: graph.RuleSettingsFor(resolution),
+			Asking:       &subject.Traits,
 		})
 
 		if len(listeners) == 0 {

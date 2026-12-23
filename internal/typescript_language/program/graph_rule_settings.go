@@ -3,6 +3,7 @@ package program
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,9 +24,9 @@ type ruleSettingsMemo struct {
 	lintedOnce sync.Once
 	linted     []lintedResolution
 
-	// offSomewhere is RuleOffSomewhere's answer by rule name, filled as rules ask.
-	offSomewhereMutex sync.Mutex
-	offSomewhere      map[string]ruleOffAnswer
+	// weakest is each rule's weakest severity by name (weakestOf), filled as rules ask.
+	weakestMutex sync.Mutex
+	weakest      map[string]weakestSeverity
 }
 
 // lintedResolution is one distinct resolution of the files the program lints, with the first of its files in path
@@ -36,19 +37,20 @@ type lintedResolution struct {
 	resolution settings.Resolved
 }
 
-// ruleOffAnswer is RuleOffSomewhere's answer for one rule: where it is off, and whether it is off anywhere.
-type ruleOffAnswer struct {
-	where rule.RuleOff
-	off   bool
+// weakestSeverity is the weakest severity one rule has over the files the program lints, off the weakest of all, and
+// where it has it, which is empty when that is an error, and so the rule is one everywhere.
+type weakestSeverity struct {
+	severity settings.Severity
+	where    rule.RuleWeakened
 }
 
 // RuleSettingsFor is the rule.RuleSettings a rule is handed for a file the configuration resolved as resolution.
 //
 // RuleOnFor answers from resolution, the file's own settings with its overrides applied, and never from the rules
 // the walk selected: a rule run only to measure Adamic readiness is selected while the configuration has it off.
-// RuleOffSomewhere, and RuleOnEverywhere through it, answers from the resolution of every file the program lints
-// (lintedResolutions). With no configuration loaded both read every rule as off, since nothing has said any rule is
-// on.
+// RuleLessSevereSomewhere reads the asking rule's severity from it too, and the other rule's from the resolution of
+// every file the program lints (lintedResolutions). With no configuration loaded each reads every rule as off, since
+// nothing has said any rule is on.
 func (graph *Graph) RuleSettingsFor(resolution settings.Resolved) rule.RuleSettings {
 	return fileRuleSettings{graph: graph, resolution: resolution}
 }
@@ -82,7 +84,7 @@ func (graph *Graph) registersRule(question string, ruleName string) bool {
 // lintedResolutions is the resolution of every file the program lints, one for each distinct resolution, in path
 // order: each of ProjectFiles that no ignore pattern excludes, sorted by its path relative to the project root, with
 // a resolution kept at the first file that has it. The whole program's, never the files a run walks, so a run scoped
-// to one file answers RuleOffSomewhere as a whole run does, and in path order, so the file it names is the same
+// to one file answers RuleLessSevereSomewhere as a whole run does, and in path order, so the file it names is the same
 // whichever order the compiler lists the program in.
 func (graph *Graph) lintedResolutions() []lintedResolution {
 	if graph.RuleSettingsFrom != nil {
@@ -136,37 +138,51 @@ func (graph *Graph) resolveProjectFiles() {
 	waitGroup.Wait()
 }
 
-// ruleOffSomewhere is where ruleName is off for a file the program lints: the first such file in path order, with
-// the override whose setting is in force there when one is (settings.Configuration.OverrideDeciding). The
-// configuration must be loaded.
-func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
+// weakestOf is the weakest severity ruleName has over the files the program lints, off the weakest of all, with the
+// first file in path order that has it and the override whose setting is in force there when one is
+// (settings.Configuration.OverrideDeciding). The configuration must be loaded.
+func (graph *Graph) weakestOf(ruleName string) weakestSeverity {
 	if graph.RuleSettingsFrom != nil {
-		return graph.RuleSettingsFrom.ruleOffSomewhere(ruleName)
+		return graph.RuleSettingsFrom.weakestOf(ruleName)
 	}
-	graph.ruleSettings.offSomewhereMutex.Lock()
-	defer graph.ruleSettings.offSomewhereMutex.Unlock()
-	if answer, answered := graph.ruleSettings.offSomewhere[ruleName]; answered {
-		return answer.where, answer.off
+	graph.ruleSettings.weakestMutex.Lock()
+	defer graph.ruleSettings.weakestMutex.Unlock()
+	if answer, answered := graph.ruleSettings.weakest[ruleName]; answered {
+		return answer
 	}
-	answer := ruleOffAnswer{}
+	answer := weakestSeverity{severity: settings.SeverityError}
+	var weakest lintedResolution
 	for _, linted := range graph.lintedResolutions() {
-		if linted.resolution.Enabled(ruleName) {
-			continue
+		if severity := severityIn(linted.resolution, ruleName); severity < answer.severity {
+			answer.severity, weakest = severity, linted
 		}
-		answer = ruleOffAnswer{where: rule.RuleOff{File: linted.file}, off: true}
-		if override := graph.LintConfiguration.OverrideDeciding(linted.path, ruleName); override != nil {
+		if answer.severity == settings.SeverityOff {
+			break
+		}
+	}
+	if answer.severity < settings.SeverityError {
+		answer.where = rule.RuleWeakened{Warns: answer.severity != settings.SeverityOff, File: weakest.file}
+		if override := graph.LintConfiguration.OverrideDeciding(weakest.path, ruleName); override != nil {
 			answer.where.OverrideFiles = override.Files
 			answer.where.OverrideIn = graph.rootRelative(override.File)
-		} else if linted.resolution.SettingsFile != "" {
-			answer.where.SettingsIn = graph.rootRelative(linted.resolution.SettingsFile)
+		} else if weakest.resolution.SettingsFile != "" {
+			answer.where.SettingsIn = graph.rootRelative(weakest.resolution.SettingsFile)
 		}
-		break
 	}
-	if graph.ruleSettings.offSomewhere == nil {
-		graph.ruleSettings.offSomewhere = map[string]ruleOffAnswer{}
+	if graph.ruleSettings.weakest == nil {
+		graph.ruleSettings.weakest = map[string]weakestSeverity{}
 	}
-	graph.ruleSettings.offSomewhere[ruleName] = answer
-	return answer.where, answer.off
+	graph.ruleSettings.weakest[ruleName] = answer
+	return answer
+}
+
+// severityIn is the severity a resolution gives ruleName, off when it never names the rule.
+func severityIn(resolution settings.Resolved, ruleName string) settings.Severity {
+	status, setting := resolution.StatusOf(ruleName)
+	if status != settings.StatusEnabled {
+		return settings.SeverityOff
+	}
+	return setting.Severity
 }
 
 // rootRelative is path relative to the configuration's root, slash-separated, or path as it is when it has none.
@@ -178,39 +194,49 @@ func (graph *Graph) rootRelative(path string) string {
 	return filepath.ToSlash(relative)
 }
 
-// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with everything
-// RuleOffSomewhere's answer says of where: exactly the rules it answers off for, as `name file overrideIn patterns
-// settingsIn`, each part quoted (ruleOffSomewhereLine). It is what the findings cache's key holds of
-// RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or the first file one is
-// off for, which a finding may name, while no settings file and no asked file's bytes change. The words of where it
-// is off are here too, the override's file and patterns and the nested repository's settings file
-// (rule.RuleOff.Where): a withdrawn trust's finding names them, and they may come from a repository other than the
-// finding's own, whose settings no entry's own fingerprint holds (#r1wsj43). Nil with no configuration loaded, when
-// RuleOffSomewhere answers off for every rule whatever the key holds.
-func (graph *Graph) RulesOffSomewhere() []string {
+// RulesWeakenedSomewhere is every registered rule that some file the program lints has off, and every guard
+// (RegisteredGuardNames) some such file only warns with, sorted, each with everything RuleLessSevereSomewhere's answer
+// says of where, as `name severity file overrideIn patterns settingsIn`, each part quoted (ruleWeakenedLine). A guard
+// with no line is an error everywhere, so the lines hold each guard's weakest severity whole.
+//
+// It is what the findings cache's key holds of RuleLessSevereSomewhere, since a file added or removed can change a
+// guard's weakest severity, or the first file that has it, which a finding may name, while no settings file and no
+// asked file's bytes change. The words of where are here too, the override's file and patterns and the nested
+// repository's settings file (rule.RuleWeakened.Where): a withdrawn trust's finding names them, and they may come from
+// a repository other than the finding's own, whose settings no entry's own fingerprint holds (#r1wsj43). A rule no rule
+// asks about has a line only where it's off, or any warning raised to an error would judge every file again
+// (#pkjhz78). Nil with no configuration loaded, when every rule reads as off whatever the key holds.
+func (graph *Graph) RulesWeakenedSomewhere() []string {
 	if graph.LintConfiguration == nil {
 		return nil
 	}
-	off := []string{}
+	weakened := []string{}
 	for _, name := range graph.RegisteredRuleNames {
-		if where, isOff := graph.ruleOffSomewhere(name); isOff {
-			off = append(off, ruleOffSomewhereLine(name, where))
+		weakest := graph.weakestOf(name)
+		if weakest.severity == settings.SeverityOff ||
+			weakest.severity < settings.SeverityError && slices.Contains(graph.RegisteredGuardNames, name) {
+			weakened = append(weakened, ruleWeakenedLine(name, weakest.where))
 		}
 	}
-	sort.Strings(off)
-	return off
+	sort.Strings(weakened)
+	return weakened
 }
 
-// ruleOffSomewhereLine is one rule's line of RulesOffSomewhere: the rule's name, the file, the override's file, its
-// patterns and the nested settings file, each quoted, so no pattern holding a comma or a tab reads as two, and no two
-// answers share a line.
-func ruleOffSomewhereLine(name string, where rule.RuleOff) string {
+// ruleWeakenedLine is one rule's line of RulesWeakenedSomewhere: the rule's name, off or a warning, the file, the
+// override's file, its patterns and the nested settings file, each quoted, so no pattern holding a comma or a tab reads
+// as two, and no two answers share a line.
+func ruleWeakenedLine(name string, where rule.RuleWeakened) string {
+	severity := settings.SeverityOff
+	if where.Warns {
+		severity = settings.SeverityWarn
+	}
 	patterns := make([]string, 0, len(where.OverrideFiles))
 	for _, pattern := range where.OverrideFiles {
 		patterns = append(patterns, strconv.Quote(pattern))
 	}
 	return strings.Join([]string{
 		strconv.Quote(name),
+		strconv.Quote(severity.String()),
 		strconv.Quote(where.File),
 		strconv.Quote(where.OverrideIn),
 		"[" + strings.Join(patterns, ",") + "]",
@@ -218,30 +244,36 @@ func ruleOffSomewhereLine(name string, where rule.RuleOff) string {
 	}, "\t")
 }
 
-// WithdrawnTrust is a rule whose verdict trusts another rule, its guard, to be on for every file the program lints
-// (rule.Traits.Guards), and where the settings turn that guard off, which withdraws the trust in every file.
+// WithdrawnTrust is a rule whose verdict trusts another rule, its guard, to be as severe as itself in every file the
+// program lints (rule.Traits.Guards), and where the settings weaken that guard, which withdraws the trust in every file
+// the rule is more severe in.
 type WithdrawnTrust struct {
-	Rule  string
-	Guard string
-	Off   rule.RuleOff
+	Rule     string
+	Guard    string
+	Weakened rule.RuleWeakened
 }
 
 // WithdrawnTrusts is every trust withdrawn among rules: each guard of each rule the settings turn on for some linted
-// file, where some linted file has that guard off, sorted by rule and then in the order the rule names its guards.
-// `--verbose` lists them, so a count that grew after an override for one file reads as the trust it withdrew
-// (#pcdwwnr). None with no configuration loaded, when no rule is on anywhere to trust anything.
+// file, where some linted file has that guard off, or only warns with it while another has the rule at an error, sorted
+// by rule and then in the order the rule names its guards. `--verbose` lists them, so a count that grew after an
+// override for one file reads as the trust it withdrew (#pcdwwnr). None with no configuration loaded, when no rule is
+// on anywhere to trust anything.
 func (graph *Graph) WithdrawnTrusts(rules []rule.Entry) []WithdrawnTrust {
 	if graph.LintConfiguration == nil {
 		return nil
 	}
 	var withdrawn []WithdrawnTrust
 	for _, subject := range rules {
-		if len(subject.Guards) == 0 || !graph.ruleOnSomewhere(subject.Name) {
+		if len(subject.Guards) == 0 {
+			continue
+		}
+		strongest := graph.strongestOf(subject.Name)
+		if strongest == settings.SeverityOff {
 			continue
 		}
 		for _, guard := range subject.Guards {
-			if off, isOff := graph.ruleOffSomewhere(guard); isOff {
-				withdrawn = append(withdrawn, WithdrawnTrust{Rule: subject.Name, Guard: guard, Off: off})
+			if weakest := graph.weakestOf(guard); weakest.severity < strongest {
+				withdrawn = append(withdrawn, WithdrawnTrust{Rule: subject.Name, Guard: guard, Weakened: weakest.where})
 			}
 		}
 	}
@@ -249,12 +281,11 @@ func (graph *Graph) WithdrawnTrusts(rules []rule.Entry) []WithdrawnTrust {
 	return withdrawn
 }
 
-// ruleOnSomewhere reports whether some file the program lints has ruleName on. The configuration must be loaded.
-func (graph *Graph) ruleOnSomewhere(ruleName string) bool {
+// strongestOf is the most severe any file the program lints has ruleName. The configuration must be loaded.
+func (graph *Graph) strongestOf(ruleName string) settings.Severity {
+	strongest := settings.SeverityOff
 	for _, linted := range graph.lintedResolutions() {
-		if linted.resolution.Enabled(ruleName) {
-			return true
-		}
+		strongest = max(strongest, severityIn(linted.resolution, ruleName))
 	}
-	return false
+	return strongest
 }

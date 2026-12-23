@@ -184,7 +184,7 @@ type runtimeLint struct {
 }
 
 // lintRuntime walks the files runtime loads at run time in runtimeGraph, its program, with lint's rules, configured as
-// the base program, graph, is (configureLintFrom), and answering RuleOffSomewhere from the base's files. slot is the
+// the base program, graph, is (configureLintFrom), and answering RuleLessSevereSomewhere from the base's. slot is the
 // runtime's own, nil for none, whose findings section the walk replays and records on a recorded run. reach is what the
 // runtime loads at run time (runtimeReaches), scope the run's files by PathKey, and configuration the run's, which
 // says what governs each file and which ignores reach it. A runtime that loads no file to lint walks nothing, and its
@@ -278,6 +278,7 @@ func configureLintFrom(
 	)
 	graph.NestedRuleOptions = nestedRuleOptions(invocation, lintConfiguration, directory)
 	graph.RegisteredRuleNames = directiveRuleNames()
+	graph.RegisteredGuardNames = registry.GuardNames()
 	graph.RuleAliases = registry.Aliases()
 	graph.Readiness = requestedReadiness(invocation)
 }

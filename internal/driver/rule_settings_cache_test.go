@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// A rule may ask whether another rule is on for its file or for every linted file (rule.Context.RuleOnFor and
-// RuleOnEverywhere), so its cached verdict must not replay once the answer changes. The answers are carried by the
-// findings cache's key, and these hold the command's key to it. program's
+// A rule may ask whether another rule is on for its file, or as severe in every linted file (rule.Context.RuleOnFor
+// and RuleAsSevereEverywhere), so its cached verdict must not replay once the answer changes. The answers are carried
+// by the findings cache's key, and these hold the command's key to it. program's
 // TestAMovedKeyReRunsARuleWhoseGuardWasTurnedOff holds that a moved key gives the asking rule the new answer on a
 // warm run.
 

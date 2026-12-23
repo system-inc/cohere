@@ -8,8 +8,8 @@ import (
 )
 
 // GuardSetting is how a fixture's configuration has another rule, as the rule under test asks about it through
-// rule.Context.RuleOnFor, RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere. The rule under test is at an error
-// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere.
+// rule.Context.RuleOnFor, RuleAsSevereFor, RuleAsSevereEverywhere and RuleLessSevereSomewhere. The rule under test is
+// at an error unless the guards set it by its own name, and so is a guard that is on, unless its setting says it warns.
 type GuardSetting string
 
 const (
@@ -17,21 +17,25 @@ const (
 	GuardOnEverywhere GuardSetting = "OnEverywhere"
 
 	// GuardOnHereOffElsewhere is a rule on for the fixture's file and off for some other linted file, by an
-	// override there: RuleOnFor answers on and RuleOnEverywhere off. RuleOffSomewhere names that file as
+	// override there: RuleOnFor answers on and RuleAsSevereEverywhere no. RuleLessSevereSomewhere names that file as
 	// GuardElsewhereFile, turned off by an override naming it in GuardSettingsFile.
 	GuardOnHereOffElsewhere GuardSetting = "OnHereOffElsewhere"
 
-	// GuardWarnsHere is a rule on for every file the program lints and only a warning for the fixture's, so it is on
-	// to both questions and not as severe as a rule at an error.
+	// GuardOnHereWarnsElsewhere is a rule at an error for the fixture's file and only a warning for some other linted
+	// file, by an override there, which RuleLessSevereSomewhere names as it does GuardOnHereOffElsewhere's.
+	GuardOnHereWarnsElsewhere GuardSetting = "OnHereWarnsElsewhere"
+
+	// GuardWarnsHere is a rule on for every file the program lints and only a warning for the fixture's, so it is not
+	// as severe as a rule at an error, here or everywhere.
 	GuardWarnsHere GuardSetting = "WarnsHere"
 
-	// GuardOffHere is a rule off for the fixture's file, by an override or at the top: both answer off.
-	// RuleOffSomewhere names the fixture's file, turned off by an override naming it in GuardSettingsFile.
+	// GuardOffHere is a rule off for the fixture's file, by an override or at the top: every question answers off.
+	// RuleLessSevereSomewhere names the fixture's file, turned off by an override naming it in GuardSettingsFile.
 	GuardOffHere GuardSetting = "OffHere"
 )
 
-// GuardElsewhereFile is the linted file a GuardOnHereOffElsewhere guard is off for, and GuardSettingsFile the
-// settings file whose override turns a guard off, as RuleOffSomewhere names them to the rule under test.
+// GuardElsewhereFile is the linted file a guard set down elsewhere is off for or only warns in, and GuardSettingsFile
+// the settings file whose override does it, as RuleLessSevereSomewhere names them to the rule under test.
 const (
 	GuardElsewhereFile = "elsewhere/Elsewhere.ts"
 	GuardSettingsFile  = "Cohere.ts"
@@ -43,8 +47,8 @@ const (
 //
 // A name the fixture did not set panics, the way the walk panics under a test binary on a name the registry does not
 // hold: a fixture says how every guard its rule asks about is set, so a misspelled guard fails the fixture rather than
-// reading as a guard that is never on. So does a name the rule doesn't declare among its rule.Traits.Guards, which
-// `--verbose` reads to say which trusts a run withdrew.
+// reading as a guard that is never on. A name the rule doesn't declare among its rule.Traits.Guards panics whatever the
+// fixture sets (rule.Context.asksAbout).
 type Guards map[string]GuardSetting
 
 // settingOf is the setting the fixture gave ruleName.

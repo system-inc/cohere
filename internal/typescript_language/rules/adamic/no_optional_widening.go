@@ -123,8 +123,9 @@ func noOptionalWideningFingerprint(
  * (readonlyMadeWritable): `const view: { inner: Inner } = First; view.inner = hidden` swaps it as surely as a writable
  * member would. So a part, and a member path or a binding of one at the site's top (exactThroughMember), is trusted
  * only under the exact-const trust (trustsExactConsts), with this rule, adamic/no-hidden-key-write and
- * adamic/invariant-mutable on for every file the program lints, and a repository that turns one off anywhere has each
- * judged as any other source. A const named directly keeps its amendment either way, since no member holds it.
+ * adamic/invariant-mutable on for every file the program lints and nowhere less severe than this rule is here, and a
+ * repository that turns one off or down anywhere has each judged as any other source. A const named directly keeps its
+ * amendment either way, since no member holds it.
  *
  * A listed library function's readonly view, below, counts at an exact part as at the top. No entry's parameter is
  * reached through a member's step today, so no row pins that choice.

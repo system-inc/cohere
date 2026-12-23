@@ -21,21 +21,34 @@ const exactContractTagName = "exact"
 // field as written, so it stays a literal, and TestSingleSpreadNameIsOneName holds the two equal.
 const singleSpreadName = "adamic/single-spread"
 
-// The rule's messages, whose wording lives in `policy/messages/typescript/single-spread.json`, and each one's two ways
-// of saying whether the trust in an exact value held: nothing, or why it was withdrawn.
+// spreadTrust is whether a reported spread would pass with the trust in exact values held, and what withdrew it: a
+// guard off for some linted file, or one that only warns there.
+type spreadTrust int
+
+const (
+	spreadTrustHeld spreadTrust = iota
+	spreadTrustWithdrawn
+	spreadTrustWarned
+)
+
+// The rule's messages, whose wording lives in `policy/messages/typescript/single-spread.json`, and each one's ways of
+// saying whether the trust in an exact value held (spreadTrust): nothing, or why it was withdrawn, a guard off
+// somewhere or only a warning there.
 var (
 	singleSpreadText    = policy.MessageOf(singleSpreadName, "laterSpread")
 	hiddenUndefinedText = policy.MessageOf(singleSpreadName, "hiddenUndefined")
 	contractTagText     = policy.MessageOf(singleSpreadName, "contractTag")
 
-	singleSpreadTrust = map[string]map[bool]policy.MessageOption{
+	singleSpreadTrust = map[string]map[spreadTrust]policy.MessageOption{
 		"laterSpread": {
-			false: singleSpreadText.Option("trust", "held"),
-			true:  singleSpreadText.Option("trust", "withdrawn"),
+			spreadTrustHeld:      singleSpreadText.Option("trust", "held"),
+			spreadTrustWithdrawn: singleSpreadText.Option("trust", "withdrawn"),
+			spreadTrustWarned:    singleSpreadText.Option("trust", "warned"),
 		},
 		"hiddenUndefined": {
-			false: hiddenUndefinedText.Option("trust", "held"),
-			true:  hiddenUndefinedText.Option("trust", "withdrawn"),
+			spreadTrustHeld:      hiddenUndefinedText.Option("trust", "held"),
+			spreadTrustWithdrawn: hiddenUndefinedText.Option("trust", "withdrawn"),
+			spreadTrustWarned:    hiddenUndefinedText.Option("trust", "warned"),
 		},
 	}
 )
@@ -116,22 +129,23 @@ var (
  * value could be swapped for one hiding keys (Adamic's ruling on #wj299b1). Any file that reaches the const can
  * add one, so the trust is the whole program's: an exact const is trusted only where the configuration turns all
  * three on for every file the program lints (trustsExactConsts, which adamic/no-type-predicate shares for
- * `Object.hasOwn`), and otherwise its spread is reported as any value's is. A repository that turns any of them
- * off anywhere, by an override for some of its files, gets no trust in any file until that override goes.
+ * `Object.hasOwn`), nowhere less severe than this rule is in the spread's file, and otherwise its spread is reported
+ * as any value's is. A repository that turns any of them off or down to a warning anywhere, by an override for some of
+ * its files, gets no trust until that override goes, in any file this rule is more severe in.
  *
  * A disable directive on one of their findings doesn't take the trust back. The settings still say the rule
  * is on, and a stated suppression is the consumer's call, as for the trust in `instanceof` (#k4q0q9b).
  *
  * A withdrawn trust says so (#pcdwwnr). A spread the rule would accept with the trust held is reported with a
- * sentence naming the guard some linted file turns off, the first such file in path order, and the override
- * that does it, so a count that grew after one override for one file reads as what it is. Every other finding
+ * sentence naming the guard some linted file turns off or only warns with, the first such file in path order, and the
+ * override that does it, so a count that grew after one override for one file reads as what it is. Every other finding
  * reads as it does with the trust held, and `--verbose` lists each withdrawn trust once (rule.Traits.Guards).
  *
- * The answer is read from the settings, never from the files a run walks. The findings cache's key holds the rules
- * some linted file has off, in every repository of the program, each with the first file it is off for and the
- * override or nested settings file that turns it off there (findingsCacheKey in internal/driver/run_cache.go,
- * #r1wsj43). So turning any guard off anywhere, moving where it is off, or adding a file where one is off runs this
- * rule again on every file, and the file and override a finding names are current.
+ * The answer is read from the settings, never from the files a run walks. The findings cache's key holds each guard's
+ * weakest severity over the linted files of every repository of the program, with the first file that has it and the
+ * override or nested settings file that says so there (findingsCacheKey in internal/driver/run_cache.go, #r1wsj43). So
+ * turning any guard off or down anywhere, moving where it is, or adding a file where one is runs this rule again on
+ * every file, and the file and override a finding names are current.
  *
  * exactConst reads an imported const's initializer in the file that declares it, which that file's shape holds.
  *
@@ -194,7 +208,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		// `undefined` and condition 1 alone accepts a spread after fields.
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
-		// An exact const is trusted only while the rules that keep it exact are on for every linted file.
+		// An exact const is trusted only while the rules that keep it exact are as severe as this one everywhere.
 		trust := trustsExactConsts(ruleContext)
 		// Whether every class is nominal, which a call to a method declaring its result exact reads its receiver by.
 		nominalClasses := exactNominalClasses(ruleContext)
@@ -265,6 +279,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 				if verdict.id == "hiddenUndefined" {
 					handle, values = hiddenUndefinedText, map[string]string{}
 				}
+				held := spreadTrustHeld
 				if spared[verdict.member] {
 					// A spread of an exact const is spared by the exact-const trust, any other by the held one, whose
 					// guards begin with the exact-const trust's.
@@ -272,12 +287,16 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 					if !exactConst(typeChecker, verdict.member.Expression()) {
 						withdrawn, trusted = heldTrusted(), "`ExactType` contracts"
 					}
-					values["guard"], values["where"], values["trusted"] = withdrawn.guard, withdrawn.off.Where(),
+					values["guard"], values["where"], values["trusted"] = withdrawn.guard, withdrawn.weakened.Where(),
 						trusted
+					held = spreadTrustWithdrawn
+					if withdrawn.weakened.Warns {
+						held = spreadTrustWarned
+					}
 				}
 				ruleContext.ReportNode(verdict.member, rule.Message{
 					Id:          verdict.id,
-					Description: handle.Render(values, singleSpreadTrust[verdict.id][spared[verdict.member]]),
+					Description: handle.Render(values, singleSpreadTrust[verdict.id][held]),
 				})
 			}
 		}

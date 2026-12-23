@@ -32,11 +32,21 @@ func (ruleSettings fileRuleSettings) RuleAsSevereFor(ruleName string, thanRuleNa
 	return status == settings.StatusEnabled && setting.Severity >= thanSetting.Severity
 }
 
-// RuleOffSomewhere answers from every file the program lints (Graph.ruleOffSomewhere).
-func (ruleSettings fileRuleSettings) RuleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
-	if !ruleSettings.graph.registersRule("RuleOffSomewhere", ruleName) ||
+// RuleLessSevereSomewhere compares ruleName's weakest severity over every file the program lints (Graph.weakestOf)
+// with thanRuleName's in this file, where a rule that is off is the least severe, as RuleAsSevereFor has it.
+func (ruleSettings fileRuleSettings) RuleLessSevereSomewhere(
+	ruleName string,
+	thanRuleName string,
+) (rule.RuleWeakened, bool) {
+	if !ruleSettings.graph.registersRule("RuleLessSevereSomewhere", ruleName) ||
+		!ruleSettings.graph.registersRule("RuleLessSevereSomewhere", thanRuleName) ||
 		ruleSettings.graph.LintConfiguration == nil {
-		return rule.RuleOff{}, true
+		return rule.RuleWeakened{}, true
 	}
-	return ruleSettings.graph.ruleOffSomewhere(ruleName)
+	_, thanSetting := ruleSettings.resolution.StatusOf(thanRuleName)
+	weakest := ruleSettings.graph.weakestOf(ruleName)
+	if weakest.severity != settings.SeverityOff && weakest.severity >= thanSetting.Severity {
+		return rule.RuleWeakened{}, false
+	}
+	return weakest.where, true
 }

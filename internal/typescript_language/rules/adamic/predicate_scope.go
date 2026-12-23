@@ -15,10 +15,11 @@ type predicateScope struct {
 	typeChecker *checker.Checker
 	sourceFile  *ast.SourceFile
 
-	// ruleOffSomewhere is the judged file's rule.Context.RuleOffSomewhere, and trustsExact the exact-const trust read
-	// from it (trustsExactConsts). Both ask about every file the program lints, so they answer the same in each scope.
-	ruleOffSomewhere func(ruleName string) (rule.RuleOff, bool)
-	trustsExact      func() exactConstTrust
+	// ruleLessSevereSomewhere is the judged file's rule.Context.RuleLessSevereSomewhere, and trustsExact the exact-const
+	// trust read from it (trustsExactConsts). Both hold a guard's weakest severity over every file the program lints
+	// against this rule's in the judged file, whichever file the proof reads, so they answer the same in each scope.
+	ruleLessSevereSomewhere func(ruleName string) (rule.RuleWeakened, bool)
+	trustsExact             func() exactConstTrust
 
 	// quote is a node as the judged file writes it, for the reason a finding gives. A proof in another file only
 	// answers whether it holds, so nothing is quoted there.
@@ -28,10 +29,10 @@ type predicateScope struct {
 // predicateScopeOf is the scope of the file ruleContext is on.
 func predicateScopeOf(ruleContext rule.Context) predicateScope {
 	return predicateScope{
-		typeChecker:      ruleContext.TypeChecker,
-		sourceFile:       ruleContext.SourceFile,
-		ruleOffSomewhere: ruleContext.RuleOffSomewhere,
-		trustsExact:      func() exactConstTrust { return trustsExactConsts(ruleContext) },
+		typeChecker:             ruleContext.TypeChecker,
+		sourceFile:              ruleContext.SourceFile,
+		ruleLessSevereSomewhere: ruleContext.RuleLessSevereSomewhere,
+		trustsExact:             func() exactConstTrust { return trustsExactConsts(ruleContext) },
 		quote: func(node *ast.Node) string {
 			return ruleContext.SourceFile.Text()[node.Pos():node.End()]
 		},

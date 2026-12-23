@@ -57,8 +57,8 @@ func requireJudged(fixture *runCacheFixture, change string, checked string, cach
 	return warm
 }
 
-// Turning a guard off in the library re-judges every file of the program: whether a rule is on for every linted file
-// is one answer for the whole program (RuleOnEverywhere), so the findings key moves (#r1wsj43).
+// Turning a rule off in the library re-judges every file of the program: a rule's weakest severity over every linted
+// file is one answer for the whole program (RuleLessSevereSomewhere), so the findings key moves (#r1wsj43).
 func TestAGuardTurnedOffInANestedRepositoryReJudgesEveryFile(test *testing.T) {
 	test.Parallel()
 	fixture := librarySettingsFixture(test, libraryMaximum("50"))
@@ -86,7 +86,7 @@ func TestANestedSettingsEditMissesTheRunCache(test *testing.T) {
 
 // Moving where the library turns a guard off, from its top level to an override, for the same first file, moves the
 // findings key and re-judges every file: no file's own settings outside the library changed, but a withdrawn trust's
-// finding anywhere names where the guard is off (rule.RuleOff.Where), so those words are in the key (#r1wsj43).
+// finding anywhere names where the guard is off (rule.RuleWeakened), so those words are in the key (#r1wsj43).
 func TestMovingWhereANestedRepositoryTurnsAGuardOffMovesTheFindingsKey(test *testing.T) {
 	test.Parallel()
 	fixture := librarySettingsFixture(test, `{"rules":{"no-debugger":"off"}}`)

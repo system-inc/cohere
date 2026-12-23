@@ -7,6 +7,7 @@ package registry
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -29,6 +30,16 @@ func Names() []string {
 		names = append(names, registeredRule.Name)
 	}
 	return names
+}
+
+// GuardNames returns every rule some registered rule names among its Guards (rule.Traits.Guards), sorted, each once.
+func GuardNames() []string {
+	names := []string{}
+	for _, registeredRule := range All() {
+		names = append(names, registeredRule.Guards...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // Aliases maps each alias a rule declares (rule.Rule.Aliases) to the registered name it answers for, the
