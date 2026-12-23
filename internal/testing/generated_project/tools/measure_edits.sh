@@ -48,7 +48,7 @@ index=internal/typescript_language/rules/adamic/copy_index.go
 countsReads=0
 if [ -f $index ]; then
 	cp $index "$work/index.go"
-	sed -E -i 's/^func \(build \*copyIndexBuild\) join\(program rule\.Program\) \{$/&\n\tprintln("copy rule:", len(build.reads.Files), "files read")/' $index
+	sed -E -i 's/^func \(build \*copyIndexBuild\) join\([^)]*\) \{$/&\n\tprintln("copy rule:", len(build.reads.Files), "files read")/' $index
 	cmp -s $index "$work/index.go" || countsReads=1
 fi
 build head
@@ -71,7 +71,8 @@ echo "built __HEAD__ and its base __BASE__"
 # One CPU of each core, so no two runs share one.
 cpus=($(lscpu -p=CPU,CORE,SOCKET 2>/dev/null | grep -v '^#' | awk -F, '!seen[$2","$3]++{print $1}'))
 [ ${#cpus[@]} -ge 2 ] || gap "fewer than two cores on this box"
-[ $counts = instructions ] && unit="billions of user instructions" || unit="CPU seconds, user and system"
+[ $counts = instructions ] && unit="billions of user instructions" addsIn="millions of them" ||
+	{ unit="CPU seconds, user and system"; addsIn="milliseconds"; }
 echo "box: $(uname -r), ${#cpus[@]} cores, $(free -g | awk '/^Mem/{print $7}') GiB free, load $(cut -d' ' -f1 /proc/loadavg)"
 
 # field <name> <file>: a number of the run's JSON summary.
@@ -180,8 +181,9 @@ while read -r edit expected paths; do
 done <"$work/written/edits.txt"
 wait
 
-echo "$size files from seed $seed, $rounds rounds, one checker, in $unit; each cost and ratio is a median"
-printf '%-15s %6s %9s %9s %7s %6s %7s %7s %6s  %s\n' edit moved base head ratio bar spread reruns reads findings
+# What the head adds is printed beside the ratio, since a base that got cheaper raises the ratio of the same addition.
+echo "$size files from seed $seed, $rounds rounds, one checker, in $unit, and what the head adds in $addsIn; medians"
+printf '%-15s %6s %9s %9s %7s %7s %6s %7s %7s %6s  %s\n' edit moved base head adds ratio bar spread reruns reads findings
 failed=0 unsure=0
 while read -r edit expected paths; do
 	cat "$work/$edit.said"
@@ -205,8 +207,9 @@ while read -r edit expected paths; do
 	esac
 	awk -v r="$ratio" -v s="$spread" 'BEGIN{d = r-1; if (d < 0) d = -d; exit !(d <= s)}' &&
 		said="$said The two sides differ by no more than one build's runs do."
-	printf '%-15s %6s %9.3f %9.3f %7.3f %6s %7.4f %7s %6s  %s\n' "$edit" "$moved" "$base" "$head" "$ratio" "$bar" \
-		"$spread" "$reruns" "$reads" "base $foundBase, head $foundHead.$said"
+	adds=$(awk -v h="$head" -v b="$base" 'BEGIN{printf "%.1f", 1000 * (h - b)}')
+	printf '%-15s %6s %9.3f %9.3f %7s %7.3f %6s %7.4f %7s %6s  %s\n' "$edit" "$moved" "$base" "$head" "$adds" "$ratio" \
+		"$bar" "$spread" "$reruns" "$reads" "base $foundBase, head $foundHead.$said"
 done <"$work/written/edits.txt"
 [ -s "$work/colds" ] || gap "no edit was measured"
 awk '{b+=$1; h+=$2} END {printf "cold: base %.3f, head %.3f, ratio %.3f, over %d runs a side\n", b/NR, h/NR, h/b, NR}' \
