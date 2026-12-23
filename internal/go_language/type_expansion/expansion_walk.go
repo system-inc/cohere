@@ -34,7 +34,7 @@ const (
 // holds only instances its own package's checker made and recorded, walked from that package's Instances, or from its
 // export data (see ExpandReachable). An instance never stops it, since one is born lazily by expanding another.
 func ExpandInstances(instances map[*ast.Ident]types.Instance) {
-	walk := expansionWalk{seen: map[types.Type]bool{}, stop: StopAtDeclared}
+	walk := expansionWalk{seen: map[types.Type]bool{}, stop: StopAtDeclared, methods: map[*types.TypeParam]bool{}}
 	for _, instance := range instances {
 		walk.walkType(instance.Type)
 	}
@@ -58,7 +58,7 @@ func ExpandReachable(readPackage *types.Package) {
 //
 // Mutates: seen gains every type walked
 func ExpandFrom(declared *types.Package, seen map[types.Type]bool, stop Stop) {
-	walk := expansionWalk{home: declared, seen: seen, stop: stop}
+	walk := expansionWalk{home: declared, seen: seen, stop: stop, methods: map[*types.TypeParam]bool{}}
 	scope := declared.Scope()
 	for _, name := range scope.Names() {
 		walk.object(scope.Lookup(name))
@@ -66,11 +66,13 @@ func ExpandFrom(declared *types.Package, seen map[types.Type]bool, stop Stop) {
 }
 
 // expansionWalk is one walk: the package whose declarations it walks (nil for a walk from instances), the types
-// already walked, and which declared Named types stop it.
+// already walked, which declared Named types stop it, and the type parameters of the methods walked that have their
+// own (methodsOf).
 type expansionWalk struct {
-	home *types.Package
-	seen map[types.Type]bool
-	stop Stop
+	home    *types.Package
+	seen    map[types.Type]bool
+	stop    Stop
+	methods map[*types.TypeParam]bool
 }
 
 // object walks what a declaration names: a type name's type, a function's signature, a variable's or a constant's
@@ -93,9 +95,7 @@ func (walk expansionWalk) walkType(walked types.Type) {
 			return
 		}
 		walk.walkType(typed.Underlying())
-		for index := range typed.NumMethods() {
-			walk.walkType(typed.Method(index).Type())
-		}
+		walk.methodsOf(typed)
 		for index := range typed.TypeArgs().Len() {
 			walk.walkType(typed.TypeArgs().At(index))
 		}
@@ -136,6 +136,28 @@ func (walk expansionWalk) walkType(walked types.Type) {
 		walk.walkType(typed.Constraint())
 	default:
 		// A basic type holds no other type and nothing go/types expands later.
+	}
+}
+
+// methodsOf walks the signature of each method of named. A method may have type parameters of its own, as Map of
+// `func (List[Element]) Map[Result any](func(Element) Result) List[Result]` does, and go/types gives each instance's
+// method fresh ones: List[int] has a Map to a List[Result], whose own Map is to a List of another Result, and so on
+// without end, in code go/types takes. So of an instance made of a method's own type parameter, a method with its own
+// is left: the instance is a shape a signature writes, never the type of a value, so no checker asks that method of it.
+func (walk expansionWalk) methodsOf(named *types.Named) {
+	isShape := false
+	for index := range named.TypeArgs().Len() {
+		isShape = isShape || mentionsAny(named.TypeArgs().At(index), walk.methods)
+	}
+	for index := range named.NumMethods() {
+		signature := named.Method(index).Signature()
+		if signature.TypeParams().Len() > 0 && isShape {
+			continue
+		}
+		for own := range signature.TypeParams().TypeParams() {
+			walk.methods[own] = true
+		}
+		walk.walkType(signature)
 	}
 }
 

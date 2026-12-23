@@ -31,6 +31,19 @@ var sharedInstanceFiles = map[string]string{
 		"func Use() {\n\tfor range dep.F().Clone() {\n\t}\n\tfor range mid.W.Clone() {\n\t}\n}\n",
 }
 
+// genericMethodFiles are a module whose dep's G has a method To with a type parameter of its own, whose result is a G
+// of it, so each instance's To leads to another G, which the load must expand as far as an importer reads and no
+// further.
+var genericMethodFiles = map[string]string{
+	"go.mod": "module example.com/shared\n\ngo 1.27\n",
+	"dep/dep.go": "package dep\n\ntype G[T any] []T\n\nfunc F() (g G[int]) { return }\n\n" +
+		"func (G[T]) To[U any]() (c G[U]) { return }\n\nfunc (G[T]) Clone() (c G[T]) { return }\n",
+	"a/a.go": "package a\n\nimport \"example.com/shared/dep\"\n\n" +
+		"func Use() {\n\tx := dep.F().To[string]().Clone()\n\t_ = x\n}\n",
+	"b/b.go": "package b\n\nimport \"example.com/shared/dep\"\n\n" +
+		"func Use() {\n\tfor range dep.F().To[string]().Clone() {\n\t}\n}\n",
+}
+
 // dependencyRestorer restores dep alone from exportData, as a run restores a package from the findings cache or
 // the system cache.
 type dependencyRestorer struct {
@@ -85,17 +98,20 @@ func TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand(test *testing.T) {
 		name      string
 		restorer  func(test *testing.T) Restorer
 		typesOnly bool
+		files     map[string]string
 	}{
-		{"dependency checked from source", func(*testing.T) Restorer { return nil }, false},
-		{"dependency checked for its types alone", func(*testing.T) Restorer { return nil }, true},
+		{"dependency checked from source", func(*testing.T) Restorer { return nil }, false, sharedInstanceFiles},
+		{"dependency checked for its types alone", func(*testing.T) Restorer { return nil }, true, sharedInstanceFiles},
+		{"dependency's method with a type parameter of its own", func(*testing.T) Restorer { return nil }, false,
+			genericMethodFiles},
 		{"dependency restored from export data", func(test *testing.T) Restorer {
 			return &dependencyRestorer{exportData: dependencyExportData(test)}
-		}, false},
+		}, false, sharedInstanceFiles},
 	} {
 		test.Run(step.name, func(test *testing.T) {
 			test.Parallel()
 			directory := test.TempDir()
-			writeListingFiles(test, directory, sharedInstanceFiles)
+			writeListingFiles(test, directory, step.files)
 			restorer := step.restorer(test)
 			for range 20 {
 				loaded, loadError := PackagesCached(directory, []string{"./a", "./b"}, []string{"GOWORK=off"}, nil,
