@@ -1,5 +1,9 @@
 package driver
 
+import (
+	"github.com/system-inc/cohere/internal/go_language/contract"
+)
+
 // runGaps is every way a run fell short of checking everything. Each is said in the footer even when
 // the run is green.
 type runGaps struct {
@@ -33,6 +37,13 @@ type runGaps struct {
 	// once walked nothing. No count of the run accounts for such a file, SourceFiles included, so it fails the run,
 	// and the footer says so in place of a project with no file to check.
 	CensusMissed []censusMissedFile `json:"censusMissed,omitempty"`
+	// FindingsUnaccounted is each rule and file of a Go run whose findings don't add up (#p34jyy2): made by the rule
+	// and never written nor dropped for a reason the run gives, or, by a count below 0, written or dropped more often
+	// than made. A finding nobody sees fails the run, and the footer names the first of them.
+	FindingsUnaccounted []contract.UnaccountedFindings `json:"findingsUnaccounted,omitempty"`
+	// NoFindingsAccount is a Go run that linted and whose child never said what became of its findings. It fails the
+	// run, since nothing then says whether one was lost.
+	NoFindingsAccount bool `json:"noFindingsAccount,omitempty"`
 	// IndexFallback is why a format walk read no tracked path from its repository's index (#14skmqy): it decided by
 	// the ignore files alone, so a file git tracks under a pattern that matches it went unformatted, counted ignored.
 	// A gap, not a failure: which files those are is the index's to say, and it could not be read.

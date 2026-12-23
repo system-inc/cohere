@@ -388,6 +388,11 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   `storeSweep`, and the footer notes any path there that no store writes, which it leaves, as in
   `⚠ the findings cache holds 1 path no store writes`. It is neither a gap nor a failure: every finding stands, and the
   exit is unchanged.
+- A Go run accounts for every finding its rules make (#p34jyy2): each is printed, or counted under the reason it isn't,
+  such as an ignore comment, a generated or copied file, or a rule the settings turn off. One that is neither was lost
+  by cohere itself, which twice printed green over real findings, in assembly files and in files that import "C". Now
+  such a run fails and is never replayed, and the footer names the rule and the file, as in
+  `⚠ 1 finding lost: cohere-go/asmdecl in a_arm64.s`. `--json`'s summary carries each as `findingsUnaccounted`.
 
 ### Changed
 

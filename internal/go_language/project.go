@@ -191,6 +191,8 @@ func describeProject(request invocation) (described *describedProject, describeE
 		assemblyConstrained: map[string]bool{},
 		foreignInScope:      map[string]bool{},
 		placedInScope:       map[string]bool{},
+		placedUnchecked:     map[string]bool{},
+		exclusions:          map[string]string{},
 		contents:            map[string][]byte{},
 		children:            children,
 		started:             early,
@@ -207,6 +209,9 @@ func describeProject(request invocation) (described *describedProject, describeE
 		ScopeDescription: scopeDescription,
 		Targets:          targets(modules, census.Files),
 		Excluded:         []contract.ExcludedFile{},
+	}
+	for _, exclusion := range slices.Concat(census.Excluded, census.Assembly.Excluded, census.Foreign.Excluded) {
+		described.exclusions[exclusion.File] = exclusion.Reason
 	}
 	for _, exclusion := range slices.Concat(census.Excluded, census.Assembly.Excluded) {
 		described.record.Excluded = append(described.record.Excluded,
@@ -252,6 +257,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 	inScope := func(file string) bool {
 		return insideScope(file, scope) || overlaidInScope[file]
 	}
+	described.insidePaths = inScope
 	var readable []string
 	var unread []unreadFile
 	readable, contents, unread = readOurs(ours, reads, request.read, request.switches["single-threaded"])
@@ -350,6 +356,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 			reason := project.CheckedByPlaced(placedBy)
 			if why != "" {
 				reason = project.NotCheckedPlaced(placedBy, why)
+				described.placedUnchecked[file] = true
 			}
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})

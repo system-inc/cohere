@@ -36,11 +36,11 @@ const duplicatesRecord = `{"kind":"duplicates","ran":true,"floor":11,"files":1,"
 	`]}],"withheld":0,"belowFloor":0,"refused":[],"notRead":{},"deadSuppressions":[],"elapsedMilliseconds":1,` +
 	`"cache":{"unit":"packages","read":0,"hashed":1}}`
 
-// The Clean contract fixture with the duplicates record after its unused phase record and before its summary, the
+// The GoClean contract fixture with the duplicates record after its unused phase record and before its summary, the
 // one place the contract puts it.
 func streamWithDuplicates(test *testing.T) []string {
 	test.Helper()
-	clean := contractFixture(test, "Clean.jsonl")
+	clean := contractFixture(test, "GoClean.jsonl")
 	return slices.Insert(slices.Clone(clean), len(clean)-1, duplicatesRecord)
 }
 
@@ -64,7 +64,7 @@ func TestADuplicatesRecordPrintsTheReportAndMovesNoVerdict(test *testing.T) {
 // Not parallel: contractRun's record acceptors set testInvocation's summary
 func TestABrokenDuplicatesStreamIsRefused(test *testing.T) {
 	restorePackageStateAfter(test)
-	clean := contractFixture(test, "Clean.jsonl")
+	clean := contractFixture(test, "GoClean.jsonl")
 	withRecord := streamWithDuplicates(test)
 	twice := slices.Insert(slices.Clone(withRecord), len(withRecord)-1, duplicatesRecord)
 	early := slices.Insert(slices.Clone(clean), 2, duplicatesRecord)
