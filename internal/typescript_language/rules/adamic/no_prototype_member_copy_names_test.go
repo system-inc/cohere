@@ -336,6 +336,54 @@ func TestNoTwoDeclarationsShareAName(test *testing.T) {
 	})
 }
 
+// TestAFindingNamesASymbolAlikeInEveryRun: a finding about a member under a symbol, an accessor or a method, reads the
+// same in two builds of one text with the process's ids moved on between, naming the member as it is written.
+func TestAFindingNamesASymbolAlikeInEveryRun(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source string
+		says   string
+	}{
+		"an accessor under a well-known symbol": {
+			source: "export interface Held {\n\t[Symbol.toStringTag]: string;\n}\n" +
+				"export class Tagged {\n\tget [Symbol.toStringTag](): string {\n\t\treturn 'tagged';\n\t}\n}\n" +
+				"export const held: Held = new Tagged();\nexport const copy = { ...held };\n",
+			says: "whose '[toStringTag]' is an accessor",
+		},
+		"a method under a symbol of the program's": {
+			source: "export const tag: unique symbol = Symbol('tag');\n" +
+				"export interface Held {\n\t[tag](): string;\n}\n" +
+				"export function copied(held: Held): object {\n\treturn { ...held };\n}\n",
+			says: "declares '[tag]' as a function",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			said := func() string {
+				test.Helper()
+				graph := indexGraph(test, map[string]string{"Case.ts": row.source}, indexBuild{checkers: 1})
+				walked, walkError := graph.Walk(context.Background(), graph.ProjectFiles(),
+					[]rule.Entry{rule_testing.EntryOf(test, NoPrototypeMemberCopy)})
+				if walkError != nil {
+					test.Fatalf("walking: %v", walkError)
+				}
+				if len(walked.Diagnostics) != 1 {
+					test.Fatalf("the rule reported %d findings, want the one copy", len(walked.Diagnostics))
+				}
+				return walked.Diagnostics[0].Message.Description
+			}
+			first := said()
+			spendIds()
+			if again := said(); again != first {
+				test.Errorf("the finding reads otherwise the second time:\n%q\n\nfirst:\n%q", again, first)
+			}
+			if !strings.Contains(first, row.says) {
+				test.Errorf("the finding %q does not say %q", first, row.says)
+			}
+		})
+	}
+}
+
 // TestAnAccessorUnderASymbolIsKnownByTheSymbol: an accessor keyed by a unique symbol is lost by a copy whose type
 // declares a member under that symbol, however the type writes it, and not by one that declares a member under another
 // symbol of the same name.
