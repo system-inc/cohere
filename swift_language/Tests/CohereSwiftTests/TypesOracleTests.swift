@@ -64,4 +64,26 @@ struct TypesOracleTests {
         )
         #expect(!report.agrees)
     }
+
+    /*
+     A warning's group as each toolchain's sourcekitd gives it, so an edited file's warning keeps the name a whole check
+     gave it. Swift 6.3 gives a dropped result a category and no documentation link, where 6.4 gives a link and no
+     category, read in swift-6.3.3-RELEASE's and swift-6.4.2-RELEASE's `SwiftEditor.cpp` and shown by
+     `SourcekitdTests.aWarningCarriesItsPositionAndGroupLink` on each. Red under the link alone (#esapaab).
+     */
+    @Test(arguments: [
+        ("", ""),
+        (#", "key.categories": ["source.diagnostic.category.no_usage"]"#, "no-usage"),
+        (#", "key.educational_note_paths": ["https://docs.swift.org/compiler/diagnostics/no-usage"]"#, "NoUsage"),
+        (
+            #", "key.categories": ["source.diagnostic.category.deprecation"], "key.educational_note_paths": ["https://docs.swift.org/compiler/diagnostics/deprecated-declaration"]"#,
+            "DeprecatedDeclaration"
+        ),
+    ])
+    func aWarningsGroupIsReadAsEachToolchainGivesIt(fields: String, group: String) throws {
+        let answer =
+            #"{"key.line": 3, "key.column": 5, "key.filepath": "/Subject.swift", "key.severity": "source.diagnostic.severity.warning", "key.id": "unused", "key.description": "result is unused"\#(fields)}"#
+        let diagnostic = try JSONDecoder().decode(Sourcekitd.Diagnostic.self, from: Data(answer.utf8))
+        #expect(TypesOracle.group(of: diagnostic) == group)
+    }
 }

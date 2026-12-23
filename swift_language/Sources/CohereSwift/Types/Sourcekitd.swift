@@ -42,6 +42,8 @@ import Synchronization
         var message: String
         /* The diagnostic's documentation pages; the last path segment of one is its warning group, in kebab case. */
         var educationalNotes: [String]?
+        /* What kind of diagnostic it is, `source.diagnostic.category.no_usage`: all Swift 6.3 says of a warning whose category has no page. */
+        var categories: [String]?
 
         enum CodingKeys: String, CodingKey {
             case line = "key.line"
@@ -51,6 +53,7 @@ import Synchronization
             case identifier = "key.id"
             case message = "key.description"
             case educationalNotes = "key.educational_note_paths"
+            case categories = "key.categories"
         }
 
         var findingSeverity: FindingRecord.Severity? {

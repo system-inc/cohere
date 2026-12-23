@@ -236,13 +236,14 @@ public struct TypesOracle {
     /*
      The warning group sourcekitd implies: the last segment of the diagnostic's documentation link, kebab case
      made Pascal case, the spelling `.dia` records give (`variable-never-mutated` is `VariableNeverMutated`).
-     Empty when there is no link, as the build's is for a diagnostic in no group. The oracle checks the
-     mapping on every diagnostic both sides report, so a group the link does not spell this way shows up as
-     a difference rather than as a silent rename.
+     With no link, its category in kebab case, as those records give it (`no-usage`, on Swift 6.3), or empty when it
+     has none, as the build's is for a diagnostic in no group. The oracle checks the mapping on every diagnostic both
+     sides report, so a group the link does not spell this way shows up as a difference rather than as a silent rename.
      */
     static func group(of diagnostic: Sourcekitd.Diagnostic) -> String {
         guard let link = diagnostic.educationalNotes?.first, let last = link.split(separator: "/").last else {
-            return ""
+            let category = diagnostic.categories?.first?.split(separator: ".").last
+            return category?.replacingOccurrences(of: "_", with: "-") ?? ""
         }
         return last.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
