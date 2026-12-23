@@ -35,7 +35,7 @@ import "fmt"
 func Say() { fmt.Println() }
 `,
 	})
-	runOverNoted(test, filling, exitClean, systemCache, "--no-fix")
+	runOverExiting(test, filling, rules.All(), systemCache, "--no-fix")
 	root := writtenFixture(test, map[string]string{
 		"project/go.mod":         judgedModule,
 		"project/a/a_windows.go": judgedOnWindows,
