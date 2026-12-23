@@ -30,14 +30,6 @@ rules for shell commands and SQL text ask the same question. Expect findings the
 the name from the compiler's index, which holds every target, and when no record names a target's module, each file a
 rule had to ask about is reported as not checked by that rule, with why.
 
-When cohere can't read something in a Swift project, it now says which and why, in six places where it had gone on as if
-there were nothing there (#zbdbxpm). The one that could hide an error: a C or Objective-C file's error went missing, and
-the run came out clean, when the record of the last check was damaged and an edit elsewhere left that file alone. The
-file is now checked again. `--unused` reported an import or a declaration as unused when the only file that uses it, or
-its record in the index, couldn't be read. A folder that can't be listed is named as not checked, and an Xcode project
-with one among its sources is refused. And a file that can't be read back after its fixes is named, and not judged by
-its old text.
-
 A Go run no longer crashes on a generic method that returns its own type, which Go 1.27 allows (#3y3vs57). From 0.2.620,
 a package with `func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed]`, or one that
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in
@@ -47,6 +39,15 @@ A run over a project full of fixable findings no longer spends most of its time 
 file that has one is asked its rules again once the fix is in, and cohere did that one file at a time, reading every
 rule's options from the settings again each time. It now reads them once and works on as many files at once as the
 machine has cores. The findings and the fixed files are the same.
+
+When cohere can't read something in a Swift project, it now says which and why, in six places where it had gone on as if
+there were nothing there (#zbdbxpm). The one that could hide an error: a C or Objective-C file's error went missing, and
+the run came out clean, when the record of the last check was damaged and an edit elsewhere left that file alone. The
+file is now checked again. `--unused` reported an import or a declaration as unused when the only file that uses it, or
+its record in the index, couldn't be read. A folder that can't be listed is named as not checked, and an Xcode project
+with one among its sources is refused. And a file that can't be read back after its fixes is named, and not judged by
+its old text. Six more places where a damaged file, or a tool's answer that lacks a part, would have passed without a
+word are closed too. None of those is known to have happened.
 
 A run that fixes files needs much less memory (#a29cv84). Once its fixes are written, cohere checks the fixed code, which
 takes a second program, and the first one stayed in memory to the end. It is now freed as the second is built. On a

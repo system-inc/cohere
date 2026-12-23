@@ -164,26 +164,6 @@ struct CheckProofTests {
     }
 
     /*
-     A header edit reaches every Swift module that imports its C target: CCore.h renaming `ccore_answer` breaks Core's
-     Greeting.swift, which never changed, so Core is checked again because the build server lists the header as
-     CCore's and Core imports CCore, and the error comes back. A scope that only reran the C checks missed it.
-     */
-    @Test func aHeaderEditLooksAgainAtEverySwiftModuleImportingItsTarget() async throws {
-        let root = try CheckFixture.package()
-        defer { TemporaryFolder.remove(root) }
-        let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
-        #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
-
-        try CheckFixture.write("int ccore_reply(void);\n", to: "Sources/CCore/include/CCore.h", in: root)
-        let edited = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
-        #expect(
-            edited.compilerFindings.contains("Greeting.swift:11:error"),
-            "\(edited.typesBuild) \(edited.of("finding"))",
-        )
-        #expect(edited.filesWithoutRecord.isEmpty)
-    }
-
-    /*
      A C file an edit could not reach keeps the last check's record, its error said again from it with clang not run. The
      same record made unreadable is no record: clang checks the file again, and the error is still found. Red with the
      unreadable record read as one that holds nothing, which reported the package clean.
@@ -264,6 +244,26 @@ struct CheckProofTests {
             "\(partial.record.build)",
         )
         #expect(BuildInputSnapshot.stored(scratchPath: second) == nil)
+    }
+
+    /*
+     A header edit reaches every Swift module that imports its C target: CCore.h renaming `ccore_answer` breaks Core's
+     Greeting.swift, which never changed, so Core is checked again because the build server lists the header as
+     CCore's and Core imports CCore, and the error comes back. A scope that only reran the C checks missed it.
+     */
+    @Test func aHeaderEditLooksAgainAtEverySwiftModuleImportingItsTarget() async throws {
+        let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
+        let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
+        #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
+
+        try CheckFixture.write("int ccore_reply(void);\n", to: "Sources/CCore/include/CCore.h", in: root)
+        let edited = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
+        #expect(
+            edited.compilerFindings.contains("Greeting.swift:11:error"),
+            "\(edited.typesBuild) \(edited.of("finding"))",
+        )
+        #expect(edited.filesWithoutRecord.isEmpty)
     }
 
     /* When prepare last wrote a module's interface into `Products`, the newest of its files' times there. */
