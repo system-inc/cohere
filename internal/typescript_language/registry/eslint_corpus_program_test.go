@@ -191,6 +191,8 @@ func TestCorpusRowRunsAsItsSourceType(test *testing.T) {
 	for _, environment := range []string{"", "browser"} {
 		for sourceType, isScript := range map[string]bool{"": false, "script": true, "commonjs": false} {
 			test.Run(environment+"/"+sourceType, func(test *testing.T) {
+				test.Parallel()
+
 				row := eslintCorpusRow{Code: "var top = 0;", SourceType: sourceType, Environment: environment}
 				result := program.run(test, scriptProbe.Unconfigured, row)
 				if ranAsScript := len(result.Diagnostics) == 1; ranAsScript != isScript {
