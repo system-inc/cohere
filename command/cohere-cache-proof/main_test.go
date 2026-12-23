@@ -144,14 +144,31 @@ func TestAWalkStartsFromAWritingRunAndPutsTheTreeBack(test *testing.T) {
 func TestABareRunIsHeldToTheBytesItWrites(test *testing.T) {
 	test.Parallel()
 	exitCode, said, _ := proved(test, standInHonest, repositoryOf(test, "clean", "broken", "clean"), "--bare")
-	if exitCode != 0 || !strings.Contains(said, ", bare: ") || !strings.Contains(said, "4 steps") {
-		test.Errorf("an honest bare run: exit code %d, want 0 over 4 steps:\n%s", exitCode, said)
+	if exitCode != 0 || !strings.Contains(said, ", bare: ") || !strings.Contains(said, "6 steps") {
+		test.Errorf("an honest bare run: exit code %d, want 0 over 6 steps:\n%s", exitCode, said)
 	}
 	exitCode, said, _ = proved(test, standInMiswriting, repositoryOf(test, "clean", "clean"), "--bare")
-	if exitCode != 1 || strings.Count(said, "now holding sha256") != 2 ||
-		!strings.Contains(said, "1 cached runs differ") {
-		test.Errorf("a cached bare run that writes other bytes: exit code %d, want 1 on the bare road alone:\n%s",
+	if exitCode != 1 || strings.Count(said, "now holding sha256") != 4 ||
+		!strings.Contains(said, "2 cached runs differ") {
+		test.Errorf("a cached bare run that writes other bytes: exit code %d, want 1 on the two roads that write:\n%s",
 			exitCode, said)
+	}
+}
+
+// TestAWrongFixKeptInTheCacheIsWrittenAndSeen: only a run that checks keeps a file's fixes, so one road that writes has
+// one before each cached run, or a wrong fix in the cache would never be written and never be seen. The bare road has
+// none, since a check overwrites what a bare run kept.
+func TestAWrongFixKeptInTheCacheIsWrittenAndSeen(test *testing.T) {
+	test.Parallel()
+	exitCode, said, _ := proved(test, standInKeptFix, repositoryOf(test, "clean", "clean", "broken"), "--bare")
+	if exitCode != 1 || !strings.Contains(said, "2 cached runs differ") {
+		test.Errorf("exit code %d, want 1 with both steps differing on one road, the first among them:\n%s", exitCode,
+			said)
+	}
+	for line := range strings.Lines(said) {
+		if strings.HasPrefix(line, "Differs") && !strings.Contains(line, ", "+roadCheckThenFix+": ") {
+			test.Errorf("a road with no check before its fix wrote the kept one: %s", line)
+		}
 	}
 }
 
@@ -287,6 +304,14 @@ func TestTheLastLineSaysWhatDidNotAgree(test *testing.T) {
 		{"runs replayed whole", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, AgainWhole: true},
 			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, ReplayedWhole: true},
 				AgainWhole: true}}}, "1 replayed whole over a new tree and 2 over the same one again", "differ as"},
+		{"files fixed", walkEnd{steps: []step{{Outcome: outcomeAgrees, ColdMoved: true,
+			Account: account{FilesReplayed: 3, LintReached: true, FilesFixed: 5}},
+			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, FilesFixed: 1}}}},
+			"6 files fixed, ", "differ as"},
+		{"rules that read other files", walkEnd{steps: []step{{Outcome: outcomeAgrees, ColdMoved: true,
+			Account: account{FilesReplayed: 3, LintReached: true, RulesReplayed: 4}},
+			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, RulesReplayed: 4,
+				RulesRanAgain: 1}}}}, "1 with every rule that reads other files replayed", "differ as"},
 		{"commits passed over", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, ColdMoved: true}},
 			notLaid: 3}, "3 commits not laid", "no edit moved"},
 		{"no cold answer moved", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}},

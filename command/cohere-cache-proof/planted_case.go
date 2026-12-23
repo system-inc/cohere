@@ -46,6 +46,10 @@ type plantedCase struct {
 	// <road>`, one line a road, since a hole can show on one road alone. Its difference is said and doesn't fail, and
 	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
 	open map[string]string
+	// sometimes is the roads an open hole shows on in some runs and not in others, `open: <task> on <road>, sometimes`:
+	// agreeing there is no news. A hole has to show on another road every time, since that road's mark is what comes
+	// off when it closes, and a case of sometimes alone would excuse it for good.
+	sometimes map[string]bool
 	// shows is what the open hole's difference is made of, `shows`, one part a line (differencePart). Any other part is
 	// a hole of its own behind the known one, and fails.
 	shows []string
@@ -102,7 +106,7 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	archive := txtar.Parse(contents)
 	about, settings, _ := strings.Cut(strings.TrimSpace(string(archive.Comment)), "\n")
 	read := plantedCase{name: name, about: about, files: archive.Files, open: map[string]string{},
-		empty: map[string]string{}}
+		sometimes: map[string]bool{}, empty: map[string]string{}}
 	if about == "" {
 		return plantedCase{}, fmt.Errorf("%s says nothing of what it plants on its first line", name)
 	}
@@ -114,8 +118,9 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 		case "still":
 			read.still = value
 		case "open", "empty":
-			at := strings.LastIndex(value, " on ")
-			if at < 1 || !slices.Contains(roadNames, value[at+len(" on "):]) {
+			mark, isSometimes := strings.CutSuffix(value, ", sometimes")
+			at := strings.LastIndex(mark, " on ")
+			if at < 1 || !slices.Contains(roadNames, mark[at+len(" on "):]) || isSometimes && setting != "open" {
 				return plantedCase{}, fmt.Errorf("%s marks %q %s, and it needs the road it is so on, `... on <road>`, "+
 					"one of %s", name, value, setting, strings.Join(roadNames, ", "))
 			}
@@ -123,7 +128,10 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 			if setting == "empty" {
 				marked = read.empty
 			}
-			marked[value[at+len(" on "):]] = value[:at]
+			marked[mark[at+len(" on "):]] = mark[:at]
+			if isSometimes {
+				read.sometimes[mark[at+len(" on "):]] = true
+			}
 		case "shows":
 			read.shows = append(read.shows, value)
 		case "types":
@@ -144,6 +152,10 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	if (len(read.open) > 0) != (len(read.shows) > 0) {
 		return plantedCase{}, fmt.Errorf("%s needs open and shows together: a mark that doesn't say what it excuses "+
 			"would excuse anything", name)
+	}
+	if len(read.open) > 0 && len(read.sometimes) == len(read.open) {
+		return plantedCase{}, fmt.Errorf("%s has a hole open sometimes on every road it names, and it needs one road "+
+			"where the hole always shows, or nothing says when it has closed", name)
 	}
 	edits := 0
 	earlier := map[string]bool{}
@@ -402,12 +414,11 @@ func runPlantedRoads(
 			return nil, writeError
 		}
 		for _, each := range taken.roads {
-			settled, runError := taken.runAndRestore(each, modeCached)
+			settled, held, runError := taken.runBeforeEdit(each)
 			if runError != nil {
 				return nil, runError
 			}
-			taken.lastCold[each.name] = settled.answer
-			before[each.name] = settled.answer.account
+			taken.lastCold[each.name], before[each.name] = settled, held
 		}
 	}
 	if editError := planted.layAfter(project); editError != nil {
@@ -440,6 +451,9 @@ func (planted plantedCase) judge(made *step, by road) {
 	}
 	open, isOpen := planted.open[by.name]
 	if !isOpen {
+		return
+	}
+	if made.Outcome == outcomeAgrees && planted.sometimes[by.name] {
 		return
 	}
 	if made.Outcome == outcomeAgrees {

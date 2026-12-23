@@ -1,6 +1,8 @@
 In a second runtime with `incremental`, the reference drops `preserveConstEnums`, so `source/tools/Consumer.ts` should report the `const enum`.
 types: 23
 open: #4xc7d6v on bare
+open: #4xc7d6v on check then fix
+open: #4xc7d6v on one checker, sometimes
 shows: cold only: finding TS2748 Consumer.ts:1
 shows: cold only: finding TS2748 Consumer.ts:3
 shows: summary "." phases

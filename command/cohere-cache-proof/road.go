@@ -30,6 +30,8 @@ type road struct {
 	// verdictPipe hands the run the descriptor a dispatcher listens on, without which cohere never spends time after
 	// its answer on graduating its type shapes.
 	verdictPipe bool
+	// checksFirst ends each of the road's steps with a run that only checks (walk.keepFixes).
+	checksFirst bool
 	// cold says which cold run the road is held to, one shared by every road of the same kind.
 	cold coldKind
 }
@@ -44,18 +46,20 @@ type coldKind struct {
 
 // The roads' names, which steps carry and a planted case's open mark names.
 const (
-	roadInstalled  = "installed"
-	roadDispatched = "dispatched"
-	roadOneChecker = "one checker"
-	roadBare       = "bare"
+	roadInstalled    = "installed"
+	roadDispatched   = "dispatched"
+	roadOneChecker   = "one checker"
+	roadBare         = "bare"
+	roadCheckThenFix = "check then fix"
 )
 
 // roadNames is every road there is.
-var roadNames = []string{roadInstalled, roadDispatched, roadOneChecker, roadBare}
+var roadNames = []string{roadInstalled, roadDispatched, roadOneChecker, roadBare, roadCheckThenFix}
 
 // roads are the roads the flags name, the installed one always: the command as a person types it, its cache in the
 // tree. The dispatched one runs under cohere-dispatch when it is given, and otherwise under a verdict pipe as
-// cohere-dispatch opens one, and needs the binary itself, since npm's launcher passes no descriptor on.
+// cohere-dispatch opens one, and needs the binary itself, since npm's launcher passes no descriptor on. A bare run is
+// two roads, one after another bare run and one after a check, since each leaves in the cache what the other doesn't.
 func roads(options options, caches string) []road {
 	found := []road{{name: roadInstalled, command: []string{options.cohere}}}
 	if options.binary != "" {
@@ -73,7 +77,9 @@ func roads(options options, caches string) []road {
 	}
 	if options.bare {
 		found = append(found, road{name: roadBare, command: []string{options.cohere},
-			cacheFolder: filepath.Join(caches, "bare"), cold: coldKind{writes: true}})
+			cacheFolder: filepath.Join(caches, "bare"), cold: coldKind{writes: true}},
+			road{name: roadCheckThenFix, command: []string{options.cohere},
+				cacheFolder: filepath.Join(caches, "check-then-fix"), checksFirst: true, cold: coldKind{writes: true}})
 	}
 	return found
 }
@@ -111,12 +117,14 @@ const (
 	// modeFilling is modeCached that fixes and formats whatever the road, as the bare runs a person makes between
 	// others do. It keeps things a --no-fix run doesn't, the compiler's own build info among them.
 	modeFilling mode = "Filling"
+	// modeChecking is modeCached that writes nothing whatever the road, as the check a person's fix comes after.
+	modeChecking mode = "Checking"
 )
 
 // run runs cohere over the tree at root by the road, as ran says.
 func (taken road) run(root string, ran mode) (ranRun, error) {
 	arguments := append(slices.Clone(taken.command[1:]), "--json")
-	if ran != modeFilling && !taken.cold.writes {
+	if ran == modeChecking || ran != modeFilling && !taken.cold.writes {
 		arguments = append(arguments, "--no-fix")
 	}
 	cold := ran == modeCold
