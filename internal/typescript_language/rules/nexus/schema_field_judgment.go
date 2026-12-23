@@ -75,23 +75,11 @@ func (judgment *schemaFieldJudgment) readProgram() {
 	judgment.judged = map[*ast.Node]bool{}
 }
 
-// readFieldClasses reads the class a builder returns off each of its signatures, and the declarations of that class's
+// readFieldClasses reads the class an input's or an output's builder returns, and the declarations of that class's
 // `merge`, its own or one it inherits.
 func (judgment *schemaFieldJudgment) readFieldClasses(builder *ast.Symbol) {
 	typeChecker := judgment.ruleContext.TypeChecker
-	builderType := checker.CheckerGetTypeOfSymbol(typeChecker, builder)
-	if builderType == nil {
-		return
-	}
-	for _, signature := range typeChecker.GetSignaturesOfType(builderType, checker.SignatureKindCall) {
-		returned := typeChecker.GetReturnTypeOfSignature(signature)
-		if returned == nil {
-			continue
-		}
-		class := schemaClassSymbol(returned)
-		if class == nil || class.Flags()&ast.SymbolFlagsClass == 0 {
-			continue
-		}
+	for _, class := range classesReturned(typeChecker, builder) {
 		judgment.fieldClasses[class] = true
 		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, class)
 		if declaredType == nil {
