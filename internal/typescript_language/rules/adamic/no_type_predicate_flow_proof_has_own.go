@@ -76,7 +76,7 @@ func (proof *noTypePredicateFlowProof) hasOwnReturn(expression *ast.Node) (*chec
 // `Object.hasOwn` with the unchanged parameter as its key and a record the proof trusts, and nil otherwise. When the
 // call is lib's on the parameter and the record falls short, lyingTest names how, for the refusal to say.
 func (proof *noTypePredicateFlowProof) hasOwnKeys(call *ast.Node) *checker.Type {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	arguments := call.AsCallExpression().Arguments.Nodes
 	if len(arguments) != 2 ||
 		!proof.reference(ast.SkipParentheses(arguments[1])) ||
@@ -106,7 +106,7 @@ func (proof *noTypePredicateFlowProof) hasOwnKeys(call *ast.Node) *checker.Type 
 		keys = append(keys, typeChecker.GetStringLiteralType(property.Name()))
 	}
 	// Asked last, so the refusal names the trust only when it alone stands between the record and the proof.
-	if trust := trustsExactConsts(proof.ruleContext); !trust.held {
+	if trust := proof.scope.trustsExact(); !trust.held {
 		proof.lyingTest = "`Object.hasOwn` proves a key only on an exact const, trusted where " +
 			"adamic/no-optional-widening and adamic/no-hidden-key-write are on for every linted file, and the " +
 			"settings turn " + trust.guard + " off for " + trust.off.Where()
@@ -162,7 +162,7 @@ func (proof *noTypePredicateFlowProof) returnedHasOwn(
 	keys *checker.Type,
 	paths []predicateFlowPath,
 ) error {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	claimed := proof.mutableArrays(proof.target)
 	for _, path := range paths {
 		passed := path

@@ -41,11 +41,11 @@ func (proof *noTypePredicateFlowProof) provenCall(written *ast.Node) bool {
 		return false
 	}
 	call := node.AsCallExpression()
-	signature := proof.ruleContext.TypeChecker.GetResolvedSignature(node)
+	signature := proof.scope.typeChecker.GetResolvedSignature(node)
 	if signature == nil {
 		return false
 	}
-	claim := proof.ruleContext.TypeChecker.GetTypePredicateOfSignature(signature)
+	claim := proof.scope.typeChecker.GetTypePredicateOfSignature(signature)
 	if claim == nil || claim.Kind() != checker.TypePredicateKindIdentifier || claim.Type() == nil {
 		return false
 	}
@@ -69,7 +69,7 @@ func (proof *noTypePredicateFlowProof) provenCall(written *ast.Node) bool {
 // `let`, a mutable or accessor property,
 // and a value whose type is wider than one literal are refused.
 func (proof *noTypePredicateFlowProof) unitValue(written *ast.Node) bool {
-	typeChecker := proof.ruleContext.TypeChecker
+	typeChecker := proof.scope.typeChecker
 	node := ast.SkipParentheses(written)
 	switch node.Kind {
 	case ast.KindIdentifier:
@@ -107,7 +107,7 @@ func (proof *noTypePredicateFlowProof) unitValue(written *ast.Node) bool {
 func (proof *noTypePredicateFlowProof) constBinding(symbol *ast.Symbol) bool {
 	return symbol != nil &&
 		symbol.Flags()&ast.SymbolFlagsBlockScopedVariable != 0 &&
-		proof.ruleContext.TypeChecker.IsReadonlySymbol(symbol)
+		proof.scope.typeChecker.IsReadonlySymbol(symbol)
 }
 
 // predicateUnitLiteral reports whether a type is one string, number, bigint, boolean or enum literal.
@@ -141,7 +141,7 @@ func (proof *noTypePredicateFlowProof) mayBeUndefined(written *ast.Node) bool {
 		node.Kind == ast.KindFalseKeyword {
 		return false
 	}
-	far := proof.ruleContext.TypeChecker.GetTypeAtLocation(node)
+	far := proof.scope.typeChecker.GetTypeAtLocation(node)
 	members := []*checker.Type{far}
 	if far.Flags()&checker.TypeFlagsUnion != 0 {
 		members = far.Types()
@@ -172,10 +172,10 @@ func (proof *noTypePredicateFlowProof) booleanTag(written *ast.Node) bool {
 		if member.Flags()&checker.TypeFlagsObject == 0 {
 			return false
 		}
-		property := proof.ruleContext.TypeChecker.GetPropertyOfType(member, field)
+		property := proof.scope.typeChecker.GetPropertyOfType(member, field)
 		if property == nil ||
-			proof.ruleContext.TypeChecker.GetTypeOfSymbol(property).Flags()&checker.TypeFlagsBooleanLiteral == 0 ||
-			proof.ruleContext.TypeChecker.GetTypeOfSymbol(property).Flags()&checker.TypeFlagsUnion != 0 {
+			proof.scope.typeChecker.GetTypeOfSymbol(property).Flags()&checker.TypeFlagsBooleanLiteral == 0 ||
+			proof.scope.typeChecker.GetTypeOfSymbol(property).Flags()&checker.TypeFlagsUnion != 0 {
 			return false
 		}
 	}
@@ -191,7 +191,7 @@ func (proof *noTypePredicateFlowProof) objectPresence(binary *ast.BinaryExpressi
 		!proof.reference(ast.SkipParentheses(binary.Right)) {
 		return false
 	}
-	tested := proof.ruleContext.TypeChecker.GetTypeAtLocation(ast.SkipParentheses(binary.Right))
+	tested := proof.scope.typeChecker.GetTypeAtLocation(ast.SkipParentheses(binary.Right))
 	if tested.Flags()&checker.TypeFlagsNonPrimitive != 0 {
 		return true
 	}
