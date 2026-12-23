@@ -845,6 +845,7 @@ var names = []string{
 	"structure/react-component-require-properties-type-suffix",
 	"structure/react-element-no-anchor",
 	"structure/react-element-no-horizontal-rule",
+	"structure/react-element-require-accessible-name",
 	"structure/react-hook-no-any-type",
 	"structure/react-hook-no-destructuring",
 	"structure/react-hook-no-properties-in-dependencies",

@@ -876,6 +876,12 @@
         "reason": "This is a JSX element ban."
     },
     {
+        "typeScriptRule": "structure/react-element-require-accessible-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "It judges JSX elements by React's own types, and SwiftUI names a control by its label."
+    },
+    {
         "typeScriptRule": "structure/react-hook-no-any-type",
         "verdict": "NotApplicable",
         "swiftRule": null,
