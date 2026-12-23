@@ -105,6 +105,10 @@ func capabilityRows() map[string]capabilityRow {
 		"nexus/consistency-no-duration-at-name": capabilityRowOf(ConsistencyNoDurationAtName, instantCapabilityName,
 			instantCapabilityFile, durationAtNameFiles(instantSubject, durationAtNameDuration+
 				"export interface RowInterface { createdAt: Duration }\n"), instantSubject, durationAtNameId),
+		"nexus/correctness-no-time-round-trip": capabilityRowOf(CorrectnessNoTimeRoundTrip, instantCapabilityName,
+			instantCapabilityFile, timeRoundTripFiles(instantSubject, timeRoundTripCalendarDate+
+				"export const same = CalendarDate.fromIso8601Date(date.toIso8601Date());\n"), instantSubject,
+			timeRoundTripId),
 	}
 }
 

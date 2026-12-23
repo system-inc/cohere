@@ -275,6 +275,7 @@ func TestTimeRulesFingerprintTheModulesTheyRead(test *testing.T) {
 		{CorrectnessNoUnitlessInstantNumber, instantFiles},
 		{CorrectnessNoDate, instantFiles},
 		{CorrectnessRequireInstant, instantFiles},
+		{CorrectnessNoTimeRoundTrip, append([]string{calendarDateFile}, instantFiles...)},
 	} {
 		test.Run(subject.rule.Name, func(test *testing.T) {
 			test.Parallel()
