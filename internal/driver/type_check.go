@@ -35,6 +35,9 @@ type typeCheck struct {
 	// how many files' semantic diagnostics the check took from it rather than checking.
 	reuse    *program.TypeDiagnosticsReuse
 	replayed int
+	// isReplay is whether the check went through that section, and so asked the project's files alone, where any other
+	// asks every file of the program.
+	isReplay bool
 
 	// elapsed is how long the checking itself took, and finished when it ended, both set as it finishes. The
 	// phase reports these rather than its wait.
@@ -73,7 +76,7 @@ func startTypeCheck(callerContext context.Context, graph *program.Graph, caches 
 			check.take(parts)
 			switch {
 			case graph.FusedCheck.Reused():
-				check.replayed = check.reuse.Replayed()
+				check.replayed, check.isReplay = check.reuse.Replayed(), true
 			case check.reuse != nil:
 				graph.RecordFull(checkContext, check.reuse, parts)
 			}
@@ -84,7 +87,7 @@ func startTypeCheck(callerContext context.Context, graph *program.Graph, caches 
 		if check.reuse != nil {
 			if parts, reused := graph.CheckReusing(checkContext, check.reuse); reused {
 				check.take(parts)
-				check.replayed = check.reuse.Replayed()
+				check.replayed, check.isReplay = check.reuse.Replayed(), true
 				return
 			}
 		}
