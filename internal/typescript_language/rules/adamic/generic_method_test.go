@@ -114,9 +114,10 @@ export const seen: <T extends Animal>(value: T) => string = dogs;`,
 	}
 }
 
-// TestNominalClassKeepsAPackagesGenericMethod: Adamic's i3 on #v3jnc6w. invariant-mutable goes into no class instance,
-// so a bound behind one is never offered it, and nominal-class reports the pair for its type arguments. The class is a
-// package's, which is where that rule leaves some calls unjudged.
+// TestNominalClassKeepsAPackagesGenericMethod: Adamic's i3 on #v3jnc6w. With nominal-class on invariant-mutable
+// goes into no class instance, so a bound behind one is never offered it, and nominal-class reports the pair for its
+// type arguments. With it off, invariant-mutable takes the pair over and reports the bound. The class is a package's,
+// which is where nominal-class leaves some calls unjudged.
 func TestNominalClassKeepsAPackagesGenericMethod(test *testing.T) {
 	test.Parallel()
 	source := `import { Kennel } from 'kennel';
@@ -136,7 +137,11 @@ export const seen: Kennel<{ readonly name: string }> = dogs;`
 		test.Fatalf("nominal-class found %d, want 1", len(nominal.Diagnostics))
 	}
 	expectSpans(test, source, nominal, "dogs")
-	rule_testing.ExpectClean(test, runAdamicIn(test, InvariantMutable, files, "Case.ts"))
+	rule_testing.ExpectClean(test,
+		runInvariantMutableBeside(test, files, rule_testing.GuardOnEverywhere, rule_testing.GuardOnEverywhere))
+	alone := runInvariantMutableBeside(test, files, rule_testing.GuardOffHere, rule_testing.GuardOnEverywhere)
+	rule_testing.ExpectFindings(test, alone, "typeParameterNarrowed")
+	expectSpans(test, source, alone, "dogs")
 }
 
 // schemaTypes is Zod's `pipe` with little else of Zod in it: what it returns holds the caller's own T's optout. The
@@ -151,11 +156,23 @@ declare const flag: Schema<boolean>;
 `
 
 // runIndexedAccessWriteBeside runs adamic/no-indexed-access-write over source with adamic/invariant-mutable set as
-// setting says, and no-unsafe-return off, so that every site is walked, the top of a file among them.
+// setting says, no-unsafe-return off, so that every site is walked, the top of a file among them, and
+// adamic/nominal-class on, so that invariant-mutable leaves a class instance to it.
 func runIndexedAccessWriteBeside(
 	test *testing.T,
 	source string,
 	setting rule_testing.GuardSetting,
+) rule_testing.Result {
+	test.Helper()
+	return runIndexedAccessWriteBesideBoth(test, source, setting, rule_testing.GuardOnEverywhere)
+}
+
+// runIndexedAccessWriteBesideBoth is runIndexedAccessWriteBeside with adamic/nominal-class set as classes says.
+func runIndexedAccessWriteBesideBoth(
+	test *testing.T,
+	source string,
+	setting rule_testing.GuardSetting,
+	classes rule_testing.GuardSetting,
 ) rule_testing.Result {
 	test.Helper()
 	files := map[string]string{"Case.ts": source}
@@ -165,6 +182,7 @@ func runIndexedAccessWriteBeside(
 	return rule_testing.RunTypedFilesGuarded(test, NoIndexedAccessWrite, files, "Case.ts",
 		rule.Given[rule.NoOptions]{}, rule_testing.Guards{
 			noIndexedAccessWriteGuard: rule_testing.GuardOffHere, noIndexedAccessWriteBoundGuard: setting,
+			invariantMutableClassGuard: classes,
 		})
 }
 
@@ -341,7 +359,7 @@ export const seen: Filler<Animal> | Taker<Animal> = dogs;`
 // (#bbtfx99) and leaves a class instance to nominal-class, so a bound that fails inside either is one it never reports,
 // and this rule still says what inferring finds there. The wide shelf's body asks a maker for a 'b' and is handed the
 // 'a' one, a TypeError in Node that tsc accepts and no other rule reports. The class is Adamic's i3 on #nxbvnaz with
-// what it returns written as T's own, which a project with nominal-class off would hear of from this rule alone.
+// what it returns written as T's own, which invariant-mutable reports only where nominal-class is off or less severe.
 func TestIndexedAccessWriteKeepsWhatInvariantMutableCannotSee(test *testing.T) {
 	test.Parallel()
 	const make = "make<T extends { readonly kind: K }>(from: T): { readonly kind: T['kind'] }"
@@ -362,7 +380,11 @@ export const seen: Maker<string> = held;`,
 			result := runIndexedAccessWriteBeside(test, source, rule_testing.GuardOnEverywhere)
 			rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
 			expectSpans(test, source, result, "held")
-			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+			if name == "inside a class instance" {
+				expectLeftToNominalClass(test, source, "typeParameterNarrowed", "held")
+				return
+			}
+			rule_testing.ExpectClean(test, runInvariantMutable(test, source))
 		})
 	}
 }

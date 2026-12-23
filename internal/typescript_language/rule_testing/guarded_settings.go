@@ -19,17 +19,28 @@ func (settings guardedSettings) RuleOnFor(ruleName string) bool {
 	return settings.asked(ruleName) != GuardOffHere
 }
 
-// RuleAsSevereFor reports whether the fixture set ruleName on for its file at an error, which is how it has the rule
-// under test, the only one a rule compares another with.
+// RuleAsSevereFor reports whether the fixture set ruleName on for its file and no less severe there than thanRuleName:
+// the rule under test, at an error unless the fixture's guards set it too, or another of its guards. A name that is
+// neither panics, so a rule that misspells its own fails its fixtures.
 func (settings guardedSettings) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
+	setting, than := settings.asked(ruleName), GuardOnEverywhere
 	if thanRuleName != settings.subject.Name {
-		// Invariant: a rule asks whether another can stand in for its own finding, so it compares it with itself, and
-		// the panic fails the fixture of a rule that misspells its own name.
-		panic(fmt.Sprintf("%s asked whether %q is as severe as %q, which isn't its own name", settings.subject.Name,
-			ruleName, thanRuleName))
+		than = settings.asked(thanRuleName)
+	} else if own, set := settings.guards[thanRuleName]; set {
+		than = own
 	}
-	setting := settings.asked(ruleName)
-	return setting == GuardOnEverywhere || setting == GuardOnHereOffElsewhere
+	return setting != GuardOffHere && severityHere(setting) >= severityHere(than)
+}
+
+// severityHere orders the settings by how severe the rule is for the fixture's own file: off, a warning, an error.
+func severityHere(setting GuardSetting) int {
+	switch setting {
+	case GuardOffHere:
+		return 0
+	case GuardWarnsHere:
+		return 1
+	}
+	return 2
 }
 
 // RuleOffSomewhere is where the fixture set ruleName off: GuardElsewhereFile, the fixture's own file, or nowhere.

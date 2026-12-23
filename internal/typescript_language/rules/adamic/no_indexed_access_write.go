@@ -20,7 +20,7 @@ const noIndexedAccessWriteName = "adamic/no-indexed-access-write"
 const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 
 // noIndexedAccessWriteBoundGuard is the rule that reports a generic function's bound where this one leaves it.
-const noIndexedAccessWriteBoundGuard = "adamic/invariant-mutable"
+const noIndexedAccessWriteBoundGuard = invariantMutableName
 
 // NoIndexedAccessWrite proves a generic body for every permitted instantiation (#xzpba0r,
 // Adamic step 16). A constraint permits number, but T['value'] may be 1 at the call.
@@ -41,8 +41,10 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	// as this one there, since a warning mustn't stand in for this rule's error. It's left whole, whatever this rule
 	// finds there (loosensAClosedBound), and once the bound is mended the rest is reported. Anywhere else what this
 	// rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
-	// too: whoever wrote it said the widening there is meant.
-	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard},
+	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
+	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
+	// (invariantMutableGoesInto).
+	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
@@ -52,6 +54,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
 		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
+		boundsGoInto := invariantMutableGoesInto(ruleContext)
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
@@ -89,7 +92,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			// certain, and invariant-mutable reports it, so the site stays reported without the guess. It's asked
 			// last, as a walk of its own at the few sites with something to report. This rule's own walk asks for no
 			// bounds: passing by the member of a union that has one would clear the site whole (flow's matchedTo).
-			if boundsAreReported && loosensAClosedBound(walker, site) {
+			if boundsAreReported && loosensAClosedBound(walker, site, boundsGoInto) {
 				return
 			}
 			constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, found.Target)

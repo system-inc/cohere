@@ -23,6 +23,7 @@ func runIndexedAccessWriteGuarded(
 	return rule_testing.RunTypedFilesGuarded(test, NoIndexedAccessWrite, files, "Case.ts",
 		rule.Given[rule.NoOptions]{}, rule_testing.Guards{
 			noIndexedAccessWriteGuard: setting, noIndexedAccessWriteBoundGuard: rule_testing.GuardOnEverywhere,
+			invariantMutableClassGuard: rule_testing.GuardOnEverywhere,
 		})
 }
 

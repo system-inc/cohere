@@ -68,14 +68,20 @@ func memberHome(declaration *ast.Node) *ast.Node {
 }
 
 // StablePropertyName prints a property's name as a member is written: bare when it's an identifier, quoted when
-// it isn't, and `[name]` for a member keyed by a symbol.
+// it isn't, `[name]` for a member keyed by a symbol, and `#name` for a private one.
 //
 // typescript-go names a symbol-keyed member with the raw byte 0xFE, which is not UTF-8 so no identifier can hold
 // it: `\xfe@name@id` for a unique symbol (getESSymbolLikeTypeForNode), whose id is the symbol's creation order and
 // moves from run to run, and `\xfe@name` for a known symbol the library doesn't declare. It is matched as bytes
 // (#z9jcxp1): a regexp reads the invalid byte as U+FFFD, and the pattern this replaced matched U+00FE, so no
-// name ever matched and the id was printed.
+// name ever matched and the id was printed. A private member is `\xfe#id@#name` (GetSymbolNameForPrivateIdentifier),
+// whose id is its class's and moves the same way.
 func StablePropertyName(name string) string {
+	if private, ok := strings.CutPrefix(name, ast.InternalSymbolNamePrefix+"#"); ok {
+		if _, written, found := strings.Cut(private, "@"); found {
+			return written
+		}
+	}
 	if symbolName, ok := strings.CutPrefix(name, ast.InternalSymbolNamePrefix+"@"); ok {
 		if at := strings.LastIndexByte(symbolName, '@'); at >= 0 && isDecimal(symbolName[at+1:]) {
 			symbolName = symbolName[:at]

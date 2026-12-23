@@ -228,8 +228,9 @@ export class Store { static readonly seen: ` + row.seenAs + ` = both; }`
 }
 
 // TestAClosedBoundIsLookedForWhereInvariantMutableLooks: a class instance and a method's parameter each hold the two
-// schemas before the field that holds them plainly. invariant-mutable goes into neither, so the first place it meets
-// the schemas is the field, where pipe's bound fails, and this rule leaves the site to it.
+// schemas before a field that holds them plainly. The bound that fails is found at the field all the same, where
+// invariant-mutable reports it, and this rule leaves the site to it. A bound that fails only inside one of the two is
+// TestIndexedAccessWriteKeepsWhatInvariantMutableCannotSee's.
 func TestAClosedBoundIsLookedForWhereInvariantMutableLooks(test *testing.T) {
 	test.Parallel()
 	for name, first := range map[string]string{

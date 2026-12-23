@@ -115,6 +115,39 @@ func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 	}
 }
 
+// A rule may compare a guard with itself, at whatever severity the fixture gives it, or with another of its guards, and
+// a rule that is off is as severe as none, itself off or not.
+func TestAGuardIsComparedAsSevereAsTheFixtureSaysTheOtherIs(test *testing.T) {
+	test.Parallel()
+	const second = "probe-second-guard"
+	for _, row := range []struct {
+		name    string
+		than    string
+		guard   GuardSetting
+		thanSet GuardSetting
+		want    bool
+	}{
+		{"an error beside the rule at a warning", guardProbeRuleName, GuardOnEverywhere, GuardWarnsHere, true},
+		{"two warnings, one the rule's own", guardProbeRuleName, GuardWarnsHere, GuardWarnsHere, true},
+		{"a warning beside the rule at an error", guardProbeRuleName, GuardWarnsHere, GuardOnEverywhere, false},
+		{"both off", guardProbeRuleName, GuardOffHere, GuardOffHere, false},
+		{"a warning beside another guard at an error", second, GuardWarnsHere, GuardOnEverywhere, false},
+		{"a warning beside another guard at a warning", second, GuardWarnsHere, GuardWarnsHere, true},
+		{"an error off for another file beside an error", second, GuardOnHereOffElsewhere, GuardOnEverywhere, true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			probe := guardProbe
+			probe.Guards = []string{guardProbeName, second}
+			guards := Guards{guardProbeName: row.guard, row.than: row.thanSet}
+			settings := guards.forFixture(rule.Bind(probe, rule.Given[rule.NoOptions]{}).Traits, "value.ts")
+			if got := settings.RuleAsSevereFor(guardProbeName, row.than); got != row.want {
+				test.Errorf("the guard is as severe: %t, want %t", got, row.want)
+			}
+		})
+	}
+}
+
 // A guard the fixture did not set panics, naming it, so a misspelled guard fails its fixture.
 func TestAGuardTheFixtureDidNotSetPanics(test *testing.T) {
 	test.Parallel()

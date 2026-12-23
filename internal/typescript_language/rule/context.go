@@ -104,7 +104,8 @@ func (ruleContext Context) RuleOnFor(ruleName string) bool {
 
 // RuleAsSevereFor reports whether another rule is on for this file and at least as severe here as thanRuleName, the
 // asking rule by its own name. It is what a rule asks before it leaves a finding to another: one that is on but only
-// warns would turn this rule's error into a warning, and a gate that was red would pass. It fails closed as RuleOnFor
+// warns would turn this rule's error into a warning, and a gate that was red would pass. A rule that leaves a finding
+// to a second rule may name that one instead, to ask what it leaves to a third in turn. It fails closed as RuleOnFor
 // does.
 func (ruleContext Context) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
 	if ruleContext.RuleSettings == nil {
