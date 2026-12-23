@@ -16,6 +16,10 @@ import (
 // faster while those rose is doubted (performanceRowDoubted). A landing that makes cohere wait longer, on a lock, a
 // disk or a core left idle, takes longer and still reads level, a limit we accept, since only its seconds could say so
 // and a Mac moves those too much to judge by.
+//
+// Work that was in a child process in both records rose in neither, so nothing doubts it, though the counts miss it all
+// the same. A row whose cycles are too few for its CPU time is therefore never compared (performanceRowHidden), and the
+// note always says so.
 
 // performanceBaselineOnlySchema is the schema of the records from before rows were counted. One read as a baseline
 // still vouches for its binary (baselineBinary), and has no counts to compare by.
@@ -53,6 +57,20 @@ const (
 // is doubted. It is above what a warm Mac does to CPU time, and not measured finely.
 const performanceDoubtPercent = 15.0
 
+// performanceLeastCyclesPerSecond is how many cycles a row takes for each second of its user and system time, at the
+// least, when the work is cohere's own: the counts are one process's and the times its children's too, so work in a
+// child brings it down.
+//
+// On an Apple M5, cohere's own runs took 2.65 to 2.83 billion, and 0.94 to 1.03 billion held to its slow cores, which
+// is honest work too. A program run by a shell took 0.05 billion. This is about half the slowest honest run, since the
+// Macs that land are other chips whose slow cores may be slower, and ten times the shell's.
+//
+// So it sees only work that is nearly all in a child, and is blind to the rest: a row on fast cores, at about 2.7
+// billion, falls under it once more than about four fifths of its CPU time is elsewhere, and with less than that moved
+// this shows nothing. Each landing's log says every row's rate (performanceRatesSaid), which shows what the landing
+// Macs take.
+const performanceLeastCyclesPerSecond = 500_000_000
+
 // performanceDecider is the count that decided a row's comparison, as a record's comparedBy names it, which Loom reads
 // as it is spelled here.
 type performanceDecider string
@@ -74,7 +92,8 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	read := current
 	read.Compared, read.ComparedBy, read.Level, read.Doubted = nil, nil, nil, nil
 	if unusable := performanceBaselineUnusable(current, baseline); unusable != "" {
-		read.Note = unusable
+		// Said though nothing is compared, so a Mac whose rows are never counted right can't go unnoticed.
+		read.Note = unusable + performanceHiddenRows(current)
 		return read
 	}
 	previous := baseline.record
@@ -101,6 +120,13 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 		// Another reference is another tree under the rows timed there alone: the root's ends before any of them runs.
 		if row.tree == performanceReferenceTree && referenceNamed(current) != referenceNamed(previous) {
 			problem = "ran at " + referenceNamed(current) + ", and main's at " + referenceNamed(previous)
+		}
+		// First among what stops a comparison, so no other reason keeps it from being said.
+		if hidden := performanceRowHidden(before, " in main's record"); hidden != "" {
+			problem = hidden
+		}
+		if hidden := performanceRowHidden(now, ""); hidden != "" {
+			problem = hidden
 		}
 		if problem != "" {
 			rows = append(rows, name+" "+problem+", so not compared, "+seconds)
@@ -210,6 +236,60 @@ func performanceRowUnlike(tree string, now performanceRow, before performanceRow
 		return "counts no work in main's record"
 	}
 	return ""
+}
+
+// performanceRowRate is how many cycles row took for each second of its user and system time, by their medians, and
+// whether that is known: a row with no cycles, or no CPU time to divide them by, says nothing of where its work was.
+func performanceRowRate(row performanceRow) (float64, bool) {
+	milliseconds := row.User.Median + row.System.Median
+	if row.Cycles == nil || row.Cycles.Median <= 0 || milliseconds <= 0 {
+		return 0, false
+	}
+	return float64(row.Cycles.Median) * 1000 / float64(milliseconds), true
+}
+
+// performanceRatesSaid is what the log says of a measured record on every landing, each row's rate (performanceRowRate)
+// in billions, hidden or not, so performanceLeastCyclesPerSecond can be set by what landings take. It is the log's and
+// not the note's, which the landing's message and its record carry.
+func performanceRatesSaid(record performanceFile) string {
+	said := make([]string, 0, len(performanceRows))
+	for _, row := range performanceRows {
+		rate := "unknown"
+		if perSecond, known := performanceRowRate(row.row(record.Checks)); known {
+			rate = fmt.Sprintf("%.2f", perSecond/1e9)
+		}
+		said = append(said, row.mode+" "+performanceTreeNamed(row.tree, referenceTagOf(record))+" "+rate)
+	}
+	return "billions of cycles for each second of CPU time: " + strings.Join(said, ", ")
+}
+
+// performanceRowHidden is why row's counts can't stand for its work, where naming the record it is of when it isn't the
+// landing's, empty when they can: it took fewer cycles for each second of its CPU time than
+// performanceLeastCyclesPerSecond, so most of that time was in processes the counts leave out. A row whose rate isn't
+// known is never read as hidden.
+func performanceRowHidden(row performanceRow, where string) string {
+	perSecond, known := performanceRowRate(row)
+	if !known || perSecond >= performanceLeastCyclesPerSecond {
+		return ""
+	}
+	return fmt.Sprintf("took %.2f billion cycles for each second of its CPU time%s, where cohere's own work takes at "+
+		"least %.2f: most of its CPU time was in processes these counts leave out", perSecond/1e9, where,
+		float64(performanceLeastCyclesPerSecond)/1e9)
+}
+
+// performanceHiddenRows is what the note says of each row of current whose work its counts miss (performanceRowHidden),
+// each after a semicolon, for a note that compares nothing, and empty when there is none.
+func performanceHiddenRows(current performanceFile) string {
+	if current.Checks == nil {
+		return ""
+	}
+	said := ""
+	for _, row := range performanceRows {
+		if hidden := performanceRowHidden(row.row(current.Checks), ""); hidden != "" {
+			said += "; " + row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current)) + " " + hidden
+		}
+	}
+	return said
 }
 
 // performanceFindingsMoved is what the note says of a compared row that found another number of things than main's,

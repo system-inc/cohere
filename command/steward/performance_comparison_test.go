@@ -458,6 +458,101 @@ func TestWhatCantBeComparedSaysWhy(test *testing.T) {
 	}
 }
 
+// A row whose cycles are too few for its CPU time did its work in a process the counts leave out, so it is never
+// compared, in either record or in both, where nothing rose to doubt it, and the note says so with its number, whatever
+// else keeps the row or the whole record from being compared. At the least a row may take, it is compared. A row with
+// no cycles, as an older record's, or no CPU time, is never read as hidden.
+func TestARowWhoseWorkIsHiddenIsNeverCompared(test *testing.T) {
+	test.Parallel()
+	reference := measuredReference(test)
+	current := previousPerformance(test, performanceFixtureCommit, performanceBox,
+		performanceSpreadOf(9800, 9700, 9900), performanceSpreadOf(39200, 38800, 39600))
+	current.Tools.Binary = performanceFixtureBinary
+	landed := copiedRecord(current)
+	landed.Commit, landed.Tools.Binary = performancePreviousCommit, performanceMainBinary
+	// The warm row takes 3,280 ms of CPU, so this many cycles are so many for each second of it.
+	warm := func(record performanceFile, perSecond int64) performanceFile {
+		changed := copiedRecord(record)
+		cycles := perSecond * 3280 / 1000
+		changed.Checks.Warm.Reference.Cycles = &performanceSpread{Median: cycles, Minimum: cycles, Maximum: cycles}
+		return changed
+	}
+	uncounted, unspent := copiedRecord(current), copiedRecord(current)
+	uncounted.Checks.Warm.Reference.Instructions, uncounted.Checks.Warm.Reference.Cycles = nil, nil
+	unspent.Checks.Warm.Reference.User, unspent.Checks.Warm.Reference.System = performanceSpread{}, performanceSpread{}
+	otherMac := copiedRecord(landed)
+	otherMac.Machine.Name = "Sun1"
+	const least = performanceLeastCyclesPerSecond
+	hidden := func(perSecond string, where string) string {
+		return "warm " + reference.Tag + " took " + perSecond + " billion cycles for each second of its CPU time" +
+			where + ", where cohere's own work takes at least 0.50: most of its CPU time was in processes these " +
+			"counts leave out"
+	}
+	for _, row := range []struct {
+		name              string
+		current, previous performanceFile
+		handed, compared  bool
+		// said is what the note ends with, and unsaid what it never says.
+		said, unsaid string
+	}{
+		{"hidden here", warm(current, 50_000_000), landed, true, false,
+			hidden("0.05", "") + ", so not compared, 0.80 s, was 0.80 s", ""},
+		{"hidden in main's record", current, warm(landed, 50_000_000), true, false,
+			hidden("0.05", " in main's record") + ", so not compared, 0.80 s, was 0.80 s", ""},
+		{"hidden in both, so nothing rose", warm(current, 50_000_000), warm(landed, 50_000_000), true, false,
+			hidden("0.05", "") + ", so not compared, 0.80 s, was 0.80 s", "doubted"},
+		{"just under the least", warm(current, least-10_000_000), warm(landed, least-10_000_000), true, false,
+			hidden("0.49", "") + ", so not compared, 0.80 s, was 0.80 s", ""},
+		{"at the least", warm(current, least), warm(landed, least), true, true,
+			"warm " + reference.Tag + " +0.0% by instructions (level), 0.80 s, was 0.80 s", "leave out"},
+		{"no cycles", uncounted, landed, true, false,
+			"warm " + reference.Tag + " counted no instructions here, so not compared, 0.80 s, was 0.80 s",
+			"leave out"},
+		{"no CPU time", unspent, landed, true, true,
+			"warm " + reference.Tag + " +0.0% by instructions (level), 0.80 s, was 0.80 s", "leave out"},
+		{"hidden, against another Mac's record", warm(current, 50_000_000), otherMac, true, false,
+			"another machine, so not compared; " + hidden("0.05", ""), ""},
+		{"hidden, with no baseline", warm(current, 50_000_000), landed, false, false,
+			"so nothing is compared; " + hidden("0.05", ""), ""},
+	} {
+		read := performanceCompared(row.current, performanceBaseline{record: row.previous, found: row.handed})
+		if _, compared := read.Compared["warm.reference"]; compared != row.compared {
+			test.Errorf("%s: the warm row is compared %t, want %t:\n%s", row.name, compared, row.compared, read.Note)
+		}
+		if !strings.HasSuffix(read.Note, row.said) {
+			test.Errorf("%s: the note reads\n%s\nwant it to end\n%s", row.name, read.Note, row.said)
+		}
+		if row.unsaid != "" && strings.Contains(read.Note, row.unsaid) {
+			test.Errorf("%s: the note says %q:\n%s", row.name, row.unsaid, read.Note)
+		}
+	}
+}
+
+// The log says every row's rate, far above the least a row may take or under it, each row's own, and says one with no
+// cycles or no CPU time is unknown, never zero.
+func TestEveryRowsRateIsSaid(test *testing.T) {
+	test.Parallel()
+	reference := measuredReference(test)
+	record := previousPerformance(test, performanceFixtureCommit, performanceBox,
+		performanceSpreadOf(9800, 9700, 9900), performanceSpreadOf(39200, 38800, 39600))
+	said := func(cold string, coldReference string, warm string) string {
+		return "billions of cycles for each second of CPU time: cold root " + cold + ", cold " + reference.Tag + " " +
+			coldReference + ", warm " + reference.Tag + " " + warm
+	}
+	if rates, want := performanceRatesSaid(record), said("2.93", "2.93", "2.93"); rates != want {
+		test.Errorf("the rates read\n%s\nwant\n%s", rates, want)
+	}
+	changed := copiedRecord(record)
+	// 3,280 ms of CPU at 50 million cycles for each second of it.
+	changed.Checks.Warm.Reference.Cycles = &performanceSpread{Median: 164_000_000, Minimum: 164_000_000,
+		Maximum: 164_000_000}
+	changed.Checks.Cold.Root.Cycles = nil
+	changed.Checks.Cold.Reference.User, changed.Checks.Cold.Reference.System = performanceSpread{}, performanceSpread{}
+	if rates, want := performanceRatesSaid(changed), said("unknown", "unknown", "0.05"); rates != want {
+		test.Errorf("the rates read\n%s\nwant\n%s", rates, want)
+	}
+}
+
 // A schema 4 record, from before rows were counted, still vouches for its binary on its own box, and never on another.
 func TestABaselineFromBeforeTheCountsVouchesForItsBinary(test *testing.T) {
 	test.Parallel()

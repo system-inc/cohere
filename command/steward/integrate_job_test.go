@@ -695,6 +695,12 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			if !strings.HasPrefix(record.Note, row.note) {
 				test.Errorf("the note reads\n%s\nwant it to open\n%s", record.Note, row.note)
 			}
+			// The log says each row's rate whether or not anything was compared, and the landing's message never does.
+			rates := "steward: Shackler took " + performanceRatesSaid(record) + "\n"
+			if !strings.Contains(ran.errors, rates) || strings.Contains(said.message, "billions of cycles") {
+				test.Errorf("the log alone should say %q; it says\n%s\nand the message\n%s", rates, ran.errors,
+					said.message)
+			}
 			if !strings.Contains(said.message, "Measured on Shackler: "+record.Note+".") {
 				test.Errorf("the landing's message doesn't say the note:\n%s", said.message)
 			}

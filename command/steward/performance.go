@@ -793,6 +793,7 @@ func landMeasurement(
 	}
 	fmt.Fprintf(streams.Errors, "steward: %s measured %s in %s: %s\n", box, shortCommit(gating),
 		time.Since(taken.started).Round(time.Second), strings.Join(measurement.phases, ", "))
+	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", box, performanceRatesSaid(record))
 	record = performanceCompared(record, baseline)
 	return record, fmt.Sprintf("Measured on %s: %s.", box, record.Note), 0
 }
@@ -1032,6 +1033,7 @@ func measure(arguments []string) int {
 		performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}, time.Now())
 	baseline := readPerformanceBaseline(baselineSetting)
 	current.Against = baselineAgainst(baseline)
+	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", performanceBox, performanceRatesSaid(current))
 	current = performanceCompared(current, baseline)
 	contents, renderError := renderPerformance(current)
 	if renderError != nil {

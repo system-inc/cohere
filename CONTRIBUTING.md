@@ -185,12 +185,14 @@ instructions under 1%, 5% for the warm row, reads "level", and any other "slower
 it. `compared` holds each row's percent change by name, `comparedBy` what decided it and `level` that count's bound
 for the row. The counts are cohere's own process's, never those of the go commands it starts, so a row that reads
 level or faster while its user plus system time rose by more than 15% is `doubted`, by that percent: its work may have
-moved to a child process, or the Mac ran slower. Time spent waiting is in no count and reads level. Another machine,
-the reference's row at another commit, a row that wasn't counted, one that checked other files than main's, or a
-root's that found otherwise, is never compared and says why: a run that checks less reads faster. The reference's tree
-never changes, so its findings move only with cohere's own rules: a row there that finds more or fewer is compared,
-the note saying both counts, unless it finds nothing where main's found something. A measurement whose box wasn't
-quiet takes no numbers, and its record says
+moved to a child process, or the Mac ran slower. A row that took under half a billion cycles for each second of its
+CPU time did nearly all its work in processes the counts leave out, so it's never compared, and the note always says
+so. The landing's log says every row's rate. Time spent waiting is in no count and reads level. Another machine, the
+reference's row at another commit, a row that wasn't counted, one that checked other files than main's, or a root's
+that found otherwise, is never compared and says why: a run that checks less reads faster. The reference's tree never
+changes, so its findings move only with cohere's own rules: a row there that finds more or fewer is compared, the note
+saying both counts, unless it finds nothing where main's found something. A measurement whose box wasn't quiet takes
+no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
 binary, so does one that builds that binary again, `steward measure` always measuring. A baseline that measured
 nothing, was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted.

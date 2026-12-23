@@ -465,6 +465,10 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			if found == nil {
 				test.Fatalf("the gap's remote is not the encoded script and its arguments:\n%s", remote)
 			}
+			if rates := "steward: Shackler took billions of cycles for each second of CPU time: cold root 2.93, cold " +
+				reference.Tag + " 2.93, warm " + reference.Tag + " 2.93\n"; !strings.Contains(output, rates) {
+				test.Errorf("the log does not say the rates %q:\n%s", rates, output)
+			}
 			if !strings.Contains(output, testCase.note) {
 				test.Errorf("the record does not say the note %q:\n%s", testCase.note, output)
 			}
@@ -1225,6 +1229,30 @@ func TestTheWarmRowReadsOnlyTheStoreItsOwnFillsLeft(test *testing.T) {
 		}
 		if contents := string(readMaybeMissing(test, filepath.Join(named, "store"))); contents != "another run's\n" {
 			test.Errorf("%s wrote %q to the store the environment names", landing, contents)
+		}
+	}
+}
+
+// Each run's instructions and cycles are cohere's own: the script has /usr/bin/time start cohere itself, never a shell
+// around it, whose own few cycles it would then count against all of cohere's CPU time. The rate is held to half of
+// the least a row may take, so a Mac that runs this test slowly still tells the two apart.
+func TestTheScriptCountsCoheresOwnProcess(test *testing.T) {
+	test.Parallel()
+	fixture := newPerformanceScriptFixture(test)
+	output, measurement, problem := fixture.read("PERFORMANCE_COHERE_WORKS=1")
+	if problem != "" {
+		test.Fatalf("the script's measurement didn't read: %s\n%s", problem, output)
+	}
+	for _, run := range measurement.runs {
+		milliseconds := run.user + run.system
+		if milliseconds < 20 || run.cycles <= 0 {
+			test.Errorf("the %s run at %s, round %s, took %d ms of CPU and %d cycles, too little to tell", run.mode,
+				run.tree, run.round, milliseconds, run.cycles)
+			continue
+		}
+		if perSecond := run.cycles * 1000 / milliseconds; perSecond < performanceLeastCyclesPerSecond/2 {
+			test.Errorf("the %s run at %s, round %s, took %d cycles a second of CPU, so they aren't its own", run.mode,
+				run.tree, run.round, perSecond)
 		}
 	}
 }

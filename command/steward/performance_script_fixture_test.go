@@ -32,10 +32,11 @@ type performanceScriptFixture struct {
 // fixture's own path is put into: whether it found a project store, the folder it keeps one in, its directory, its
 // system store, whether it ran as a Go child, and its arguments. It walks 2 files at the root and finds 1 thing in 1
 // file at the reference, exiting 1 there as the real one does, its lint and summary records saying so, and unless it is
-// told --no-cache leaves a project store, as the real one does. With PERFORMANCE_COHERE_UNLINTED set it prints no lint
-// record, with PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run
-// whose types bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on
-// stderr (J-2gcpc6k).
+// told --no-cache leaves a project store, as the real one does. With PERFORMANCE_COHERE_WORKS set it counts for a tenth
+// of a second or so first, so its CPU time reads. With PERFORMANCE_COHERE_UNLINTED set it prints no lint record, with
+// PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run whose types
+// bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on stderr
+// (J-2gcpc6k).
 const standInCohere = `#!/bin/sh
 directory="${COHERE_CACHE_DIRECTORY:-$PWD/.cache/cohere}"
 store=none; [ ! -e "$directory/store" ] || store=kept
@@ -45,6 +46,8 @@ while [ "$#" -gt 0 ]; do
   case "$1" in --root) root="$2"; shift ;; --timeline) timeline=1 ;; --no-cache) cached='' ;; esac; shift
 done
 [ -z "$cached" ] || { mkdir -p "$directory"; echo kept > "$directory/store"; }
+[ -z "$PERFORMANCE_COHERE_WORKS" ] || {
+  counted=0; while [ "$counted" -lt 60000 ]; do counted=$((counted + 1)); done; }
 [ -z "$timeline" ] || echo '{"kind":"timeline","stamps":[{"label":"host.listing.end","wallMicroseconds":1500,` +
 	`"userMicroseconds":0,"systemMicroseconds":0},{"label":"run.end","wallMicroseconds":4000,"userMicroseconds":0,` +
 	`"systemMicroseconds":0}]}'
