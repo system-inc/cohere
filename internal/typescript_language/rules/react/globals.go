@@ -245,6 +245,7 @@ var Globals = rule.Rule[CompilerRuleOptions]{
 	// half, established by probe: `GetSymbolAtLocation` answers a module-scope `KindVariableDeclaration`
 	// for the reporting case and a `KindParameter` inside the component for the silent one.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[CompilerRuleOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -634,13 +635,9 @@ func declaredOutsideCompilationRoot(ruleContext rule.Context, identifier *ast.No
 		symbol = ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(identifier.Parent)
 	}
 
-	// No binding anywhere in the program. `someUnknownGlobal = true` is upstream's own first
-	// corpus case and it lands here.
-	if symbol == nil || len(symbol.Declarations()) == 0 {
-		return true
-	}
-
-	for _, declaration := range symbol.Declarations() {
+	// A name with no binding anywhere in the program is outside, and so is one only another file declares, so this
+	// file's declarations are all that is read. `someUnknownGlobal = true` is upstream's own first corpus case.
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 		if declarationIsInsideRoot(declaration, root) {
 			return false
 		}
