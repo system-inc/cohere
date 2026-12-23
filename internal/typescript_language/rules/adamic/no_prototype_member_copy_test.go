@@ -298,11 +298,11 @@ func TestAStructuredCloneOriginIsJudgedByItsOwnType(test *testing.T) {
 	}
 }
 
-// TestTheFingerprintMovesWithEachAccessorClass: the findings cache keys the rule on its fingerprint beside the file's
-// import closure, and an accessor class, a site carrying one of its values, or a package's manifest in a file the copy
-// never imports is in no closure, so the fingerprint is what walks the copy again when one is added or changed. The
-// same program twice holds it, so an unchanged tree replays.
-func TestTheFingerprintMovesWithEachAccessorClass(test *testing.T) {
+// TestTheCopyRulesFingerprintMovesWithAManifestAlone: the findings cache keys the rule on its fingerprint beside the
+// file's import closure, so a package's manifest, which no question covers, moves it. An accessor class and a site
+// carrying one of its values, in files the copy never imports, hold it: each is a question's to say, and moving the
+// fingerprint would judge every file again.
+func TestTheCopyRulesFingerprintMovesWithAManifestAlone(test *testing.T) {
 	test.Parallel()
 	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
 		test.Helper()
@@ -323,30 +323,14 @@ func TestTheFingerprintMovesWithEachAccessorClass(test *testing.T) {
 	if again := fingerprintOf(map[string]string{"Case.ts": copying}); again != alone {
 		test.Error("the same program twice moved the fingerprint, so an unchanged tree never replays")
 	}
-	added := fingerprintOf(map[string]string{
-		"Case.ts":   copying,
-		"Getter.ts": "export class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\n",
-	})
-	if added == alone {
-		test.Error("an accessor class added in a file the copy never imports held the fingerprint, so the quiet " +
-			"copy would replay")
-	}
-	inherited := fingerprintOf(map[string]string{
-		"Case.ts":   copying,
-		"Getter.ts": "export class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\n",
-		"Child.ts":  "import { Getter } from './Getter.ts';\nexport class Child extends Getter {}\n",
-	})
-	if inherited == added {
-		test.Error("a class inheriting an accessor, added in another file, held the fingerprint")
-	}
 	carried := fingerprintOf(map[string]string{
 		"Case.ts":   copying,
 		"Getter.ts": "export class Getter {\n\tget x(): number {\n\t\treturn 7;\n\t}\n}\n",
 		"Site.ts": "import { Getter } from './Getter.ts';\nimport type { Data } from './Case.ts';\n" +
 			"export const carried: Data = new Getter();\n",
 	})
-	if carried == added {
-		test.Error("a site carrying a Getter to Data, added in a file the copy never imports, held the fingerprint")
+	if carried != alone {
+		test.Error("a class in another file and a site carrying it moved the fingerprint, so every file is judged again")
 	}
 	held := "import type { Lazy } from 'lazy-lib';\nexport type Held = Lazy;\n"
 	manifest := map[string]string{
