@@ -29,8 +29,11 @@ const (
 const timeKindsOfClasses = timeKindInstant | timeKindDuration | timeKindCalendarDate | timeKindCalendarMonth |
 	timeKindCalendarDateTime | timeKindCalendarTimeOfDay
 
-// durationModule is the module nexus's Duration lives in.
-const durationModule = "@nexus/source/time/Duration"
+// durationModule is the module nexus's Duration lives in, and durationClassName the class it exports.
+const (
+	durationModule    = "@nexus/source/time/Duration"
+	durationClassName = "Duration"
+)
 
 // timeClass is one of nexus's time classes: its kind, the name it is exported as, and the module it lives in.
 type timeClass struct {
@@ -45,7 +48,7 @@ type timeClass struct {
 // TimeInterval has `equals` and no order, so it is none of these.
 var timeClasses = []timeClass{
 	{kind: timeKindInstant, name: instantCapabilityName, module: instantCapabilityModule},
-	{kind: timeKindDuration, name: "Duration", module: durationModule},
+	{kind: timeKindDuration, name: durationClassName, module: durationModule},
 	{kind: timeKindCalendarDate, name: "CalendarDate", module: "@nexus/source/time/CalendarDate"},
 	{kind: timeKindCalendarMonth, name: "CalendarMonth", module: "@nexus/source/time/CalendarMonth"},
 	{kind: timeKindCalendarDateTime, name: "CalendarDateTime", module: "@nexus/source/time/CalendarDateTime"},

@@ -1,0 +1,26 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-duration-at-name"
+    },
+    "phrases": {
+        "holds": {
+            "alone": "holds a `Duration`, a length of time",
+            "beside": "can hold a `Duration`, a length of time, as well as an `{{instant}}`"
+        },
+        "moment": {
+            "none": "Hold the moment it names",
+            "program": "Hold the moment it names, an `{{instant}}` from '{{instantModule}}'"
+        },
+        "reading": {
+            "both": "A reading of a monotonic clock is a length too: time work with `StopWatch` from '{{stopWatchModule}}', wait with `Deadline` from '{{deadlineModule}}', or name it a reading, as `startedReading` does.",
+            "deadline": "A reading of a monotonic clock is a length too: wait with `Deadline` from '{{deadlineModule}}', or name it a reading, as `startedReading` does.",
+            "neither": "A reading of a monotonic clock is a length too: name it a reading, as `startedReading` does.",
+            "stopWatch": "A reading of a monotonic clock is a length too: time work with `StopWatch` from '{{stopWatchModule}}', or name it a reading, as `startedReading` does."
+        }
+    },
+    "messages": {
+        "durationAtName": {
+            "text": "\"{{name}}\" ends in At, so it reads as a moment, and it <<holds>>. <<moment>>, or name the length for what it measures, as `age` does for the time since `createdAt`. <<reading>>"
+        }
+    }
+}

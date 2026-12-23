@@ -5,8 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -79,48 +77,37 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
-		judge := func(node *ast.Node) {
-			// Cheapest first: where the name is declared, then whether its words say a time. Nearly every name stops
-			// at one of the two, so most declarations cost the checker nothing.
-			if !declaresHeldValue(node) {
-				return
-			}
-			name := declaredNameText(node)
-			// A quoted key no identifier could spell, `'max-age'`, names something outside the language.
-			if node.Kind == ast.KindStringLiteral && !scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
-				return
-			}
-			word, found := timeWordOfName(name)
-			if !found {
-				return
-			}
-			property, declared := ownership.declares(node, name)
-			if !declared || !isTimeNumberType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
-				return
-			}
-			if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) ||
-				!ownership.confirms(node, property) {
-				return
-			}
-			// Each message takes the values its text names and no others.
-			values := map[string]string{"name": name}
-			text := timeUnitInstantText
-			if source := timePositionSource(ruleContext, node); source != "" {
-				text = timeUnitPositionText
-				values["source"] = source
-			} else if word.UnitExample != "" {
-				text = timeUnitUnitOrDurationText
-				values["example"] = word.UnitExample
-			} else if word.Kind == policy.TimeKindDuration {
-				text = timeUnitDurationText
-			}
-			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
-				Id:          text.Id,
-				Description: text.Render(values),
-			})
-		}
-		return declaredNameListeners(judge)
+		return declaredTimeNameListeners(ruleContext, declaredTimeName{
+			saysTime: func(name string) bool {
+				_, found := timeWordOfName(name)
+				return found
+			},
+			holdsWrongType: func(node *ast.Node) bool {
+				return isTimeNumberType(ruleContext.TypeChecker.GetTypeAtLocation(node))
+			},
+			report: func(node *ast.Node, name string) {
+				word, found := timeWordOfName(name)
+				if !found {
+					return
+				}
+				// Each message takes the values its text names and no others.
+				values := map[string]string{"name": name}
+				text := timeUnitInstantText
+				if source := timePositionSource(ruleContext, node); source != "" {
+					text = timeUnitPositionText
+					values["source"] = source
+				} else if word.UnitExample != "" {
+					text = timeUnitUnitOrDurationText
+					values["example"] = word.UnitExample
+				} else if word.Kind == policy.TimeKindDuration {
+					text = timeUnitDurationText
+				}
+				ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
+					Id:          text.Id,
+					Description: text.Render(values),
+				})
+			},
+		})
 	},
 }
 

@@ -192,6 +192,7 @@
             }
         ],
         "nexus/consistency-no-answer-in-outcome-name": "error",
+        "nexus/consistency-no-duration-at-name": "error",
         "nexus/consistency-no-repeated-module-path-name": "error",
         "nexus/consistency-no-replaced-word": "error",
         "nexus/consistency-no-uppercase-initialism": "error",
