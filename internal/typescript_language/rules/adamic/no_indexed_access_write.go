@@ -37,14 +37,14 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
-	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A site where the wider type loosens
-	// a generic function's bound is left to invariant-mutable while that rule is on for the file and at least as severe
-	// as this one there, since a warning mustn't stand in for this rule's error. It's left whole, whatever this rule
-	// finds there (loosensAClosedBound), and once the bound is mended the rest is reported. Anywhere else what this
-	// rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
-	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
-	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
-	// (invariantMutableSitesOf).
+	// and nowhere less severe than this rule is here (outOfTypeParameterScope), so `--verbose` names it where a file
+	// weakens it. A site where the wider type loosens a generic function's bound is left to invariant-mutable while
+	// that rule is on for the file and at least as severe as this one there, since a warning mustn't stand in for this
+	// rule's error. It's left whole, whatever this rule finds there (loosensAClosedBound), and once the bound is mended
+	// the rest is reported. Anywhere else what this rule's walk finds is reported. A comment that disables that rule on
+	// a line silences this one at the same site too: whoever wrote it said the widening there is meant. That rule
+	// reports a bound inside a class instance only where it takes the pair over from nominal-class, so this rule asks
+	// about that guard as that rule does (invariantMutableSitesOf).
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -53,7 +53,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		walker := flow.WalkerFor(ruleContext)
 		// Outside any type parameter's scope, the walk can meet one only as a generic signature's own (#r6vr7em),
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
-		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
+		passesOutOfScope := ruleContext.RuleAsSevereEverywhere(noIndexedAccessWriteGuard)
 		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
 		boundSites := invariantMutableSitesOf(ruleContext, walker)
 		var sourceRoot *checker.Type
@@ -130,7 +130,8 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by Adamic and
  * system_cohere_lint). tsc admits only three sources there: `T[keyof T]` itself, which the walk passes too; `never`,
  * which writes nothing; and `any`, which @typescript-eslint/no-unsafe-return reports. So the site is passed by only
- * while that rule is on for every linted file (RuleOnEverywhere), and walked as before anywhere else.
+ * while that rule is on for every linted file and nowhere less severe than this one is here (RuleAsSevereEverywhere),
+ * and walked as before anywhere else.
  *
  * Measured on ahra, the walk judged 788,324 pairs at 248,134 sites to find 4 such slots, nearly all of its cost
  * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved.

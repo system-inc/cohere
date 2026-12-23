@@ -83,6 +83,10 @@ type Graph struct {
 	// expects: without a registry every name would read as unknown.
 	RegisteredRuleNames []string
 
+	// RegisteredGuardNames is every rule some registered rule names among its Guards, the only ones a rule may ask
+	// about. RulesWeakenedSomewhere holds where each only warns, which it says of no other rule.
+	RegisteredGuardNames []string
+
 	// RuleAliases maps each alias a registered rule declares to that rule's name: the other spellings a
 	// directive may name it by, such as `nexus/require-await` for `require-await`. Nil declares none, so a
 	// directive names a rule only by its registered name or a key the configuration resolves onto it.
@@ -151,11 +155,11 @@ type Graph struct {
 	// ruleSettings is what the answers RuleSettingsFor hands a rule read once per graph. See ruleSettingsMemo.
 	ruleSettings ruleSettingsMemo
 
-	// RuleSettingsFrom, when set, is the graph whose files RuleOffSomewhere and RuleOnEverywhere answer from, in
-	// place of this one's own: a runtime's program (#zbed9xx) holds only the files its roots reach, and a guard off
-	// in a file it doesn't hold is still off somewhere in the project. Its answers, its memo, RulesOffSomewhere and
-	// WithdrawnTrusts are then that graph's, which must have the same LintConfiguration and RegisteredRuleNames.
-	// Nil answers from this graph's own ProjectFiles.
+	// RuleSettingsFrom, when set, is the graph whose files RuleLessSevereSomewhere answers from, in place of this one's
+	// own: a runtime's program (#zbed9xx) holds only the files its roots reach, and a guard off in a file it doesn't
+	// hold is still off somewhere in the project. Its answers, its memo, RulesWeakenedSomewhere and WithdrawnTrusts are
+	// then that graph's, which must have the same LintConfiguration, RegisteredRuleNames and RegisteredGuardNames. Nil
+	// answers from this graph's own ProjectFiles.
 	RuleSettingsFrom *Graph
 
 	// askedLast, when set, says for a file whether it may be asked about before it replays (askBeforeWalk). Walk

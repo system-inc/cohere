@@ -191,6 +191,21 @@ var settingsKeyRows = []settingsKeyRow{
 		edited: map[string]string{"Cohere.ts": settingsKeyGuards(
 			`"overrides":[{"files":["source/Other.ts"],"rules":{"adamic/invariant-mutable":"off"}}],`)},
 	},
+	{
+		rule:     "adamic/no-optional-widening",
+		data:     "a rule it trusts turned down to a warning for another file",
+		settings: settingsKeyGuards(""),
+		files: map[string]string{
+			"tsconfig.json":   settingsKeyTypeScript("", settingsKeySource),
+			"source/Other.ts": settingsKeyThing,
+			"source/Wide.ts": "const First = { inner: { a: 1 } } as const;\n" +
+				"export const wide: { readonly a: number; readonly y?: number } = First.inner;\n",
+		},
+		judged:   "source/Wide.ts",
+		reported: true,
+		edited: map[string]string{"Cohere.ts": settingsKeyGuards(
+			`"overrides":[{"files":["source/Other.ts"],"rules":{"adamic/invariant-mutable":"warn"}}],`)},
+	},
 }
 
 // settingsKeyGuards is a settings object with adamic/no-optional-widening and the rules it trusts an exact const under

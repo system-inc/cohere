@@ -28,9 +28,9 @@ type nestedOffs struct {
 }
 
 // nestedOffsOf is the offs of every nested repository the configuration dispatches to, sorted by repository, over the
-// whole program's files whatever the run walks, as RuleOffSomewhere reads them. A repository whose own chain turns
-// nothing off, one that keeps no Cohere.ts among them, has no entry: its sets line says what judges it. Nil with no
-// configuration or no nested repository.
+// whole program's files whatever the run walks, as RuleLessSevereSomewhere reads them. A repository whose own chain
+// turns nothing off, one that keeps no Cohere.ts among them, has no entry: its sets line says what judges it. Nil with
+// no configuration or no nested repository.
 func nestedOffsOf(graph *program.Graph, lintConfiguration *settings.Configuration) []nestedOffs {
 	nested := lintConfiguration.Nested()
 	if len(nested) == 0 {

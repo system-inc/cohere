@@ -342,6 +342,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			Report:       slot.report,
 			RecordNote:   slot.recordNote,
 			RuleSettings: ruleSettings,
+			Asking:       &rules[ruleIndex].Traits,
 			KeptParts:    dispatcher.graph.keptParts.handed(boundIn(ruleOptions, subject)),
 
 			ComponentFingerprint: dispatcher.componentFingerprint,

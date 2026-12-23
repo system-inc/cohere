@@ -64,7 +64,7 @@ type fingerprintRow struct {
 	// option is the rule's one option element as JSON, empty for a bare severity.
 	option string
 	// alsoOn names the rules the settings turn on beside the row's, which a rule can ask after
-	// (rule.Context.RuleOnEverywhere). None of them runs.
+	// (rule.Context.RuleAsSevereEverywhere). None of them runs.
 	alsoOn []string
 	// nested is a folder holding a repository of its own, whose settings write the rule's option as the root's do and
 	// resolve it against that folder, and whose project is a library. Empty for a project of one repository.
