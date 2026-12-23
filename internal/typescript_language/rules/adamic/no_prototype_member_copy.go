@@ -137,6 +137,12 @@ var (
  * namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a rest, or read by a key
  * that is not written out.
  *
+ * A method or an accessor of a value no class is seen behind: one a package hands out as an interface while it declares
+ * no class, as moment does its `Moment`; one of the default library's own seen through another type, a Map as
+ * `{ clear(): void }`; one typed `any`, or cast from `unknown`; one whose prototype `Object.create` was given; and one
+ * only a caller outside the program passes, to a function it exports. A class's value written, through another object,
+ * into a record whose type is inferred. A class whose methods are declared by an interface merged with it.
+ *
  * # No fix
  *
  * The way out is a choice: build the copy from the members by name, or keep the instance.

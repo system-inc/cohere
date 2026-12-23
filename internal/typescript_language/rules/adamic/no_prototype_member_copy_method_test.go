@@ -99,6 +99,9 @@ func TestACopiedMethodNoClassHoldsIsQuiet(test *testing.T) {
 			"export const copy = { ...runs };\n",
 		"missed, a value typed unknown and cast": runner + "declare const loose: unknown;\n" +
 			"const runs = loose as Runs;\nexport const copy = { ...runs };\n",
+		"missed, a class whose method a merged interface declares": "export declare class Merged {}\n" +
+			"export interface Merged {\n\trun(): void;\n}\nconst runs: Runs = new Merged();\n" +
+			"export const copy = { ...runs };\n",
 		"missed, a value typed any": runner + "declare const loose: any;\nconst runs: Runs = loose;\n" +
 			"export const copy = { ...runs };\n",
 	} {
