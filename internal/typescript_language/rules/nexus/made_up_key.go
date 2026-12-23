@@ -50,7 +50,7 @@ func isNamedAndHandedToUndeclared(ruleContext rule.Context, value *ast.Node) boo
 }
 
 // isHandedToUndeclared reports an expression that is an argument whose parameter, as the function it is handed to
-// writes it, is `unknown` or a type parameter with no constraint.
+// writes it, is `unknown`, `any`, as the library writes JSON.stringify's, or a type parameter with no constraint.
 func isHandedToUndeclared(typeChecker *checker.Checker, value *ast.Node) bool {
 	call := value.Parent
 	if call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression {
@@ -81,7 +81,7 @@ func isHandedToUndeclared(typeChecker *checker.Checker, value *ast.Node) bool {
 	}
 	declared := typeChecker.GetTypeFromTypeNode(annotation)
 	if declared.Flags()&checker.TypeFlagsTypeParameter == 0 {
-		return declared.Flags()&checker.TypeFlagsUnknown != 0
+		return declared.Flags()&(checker.TypeFlagsUnknown|checker.TypeFlagsAny) != 0
 	}
 	return slices.ContainsFunc(declared.Symbol().Declarations(), func(declaration *ast.Node) bool {
 		return declaration.Kind == ast.KindTypeParameter && declaration.AsTypeParameterDeclaration().Constraint == nil
