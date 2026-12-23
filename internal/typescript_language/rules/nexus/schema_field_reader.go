@@ -11,8 +11,8 @@ import (
 )
 
 // A field of a schema, `timeout: Schema.number()`, names a value as a member of an interface does, `timeout: number`,
-// but its own type is the schema's, so nexus/consistency-require-time-unit and nexus/consistency-require-boolean-name
-// ask this reader what the field holds (#ykwha9y).
+// but its own type is the schema's, so nexus/consistency-require-time-unit, nexus/consistency-no-duration-at-name and
+// nexus/consistency-require-boolean-name ask this reader what the field holds (#ykwha9y).
 //
 // A schema is told by what its class is declared to be, Nexus's SchemaInterface as the program's `paths` map its
 // module, and what it holds is that interface's first type argument. So any schema class counts, through whatever
@@ -33,8 +33,7 @@ func newSchemaFieldReader(program rule.Program, typeChecker *checker.Checker) *s
 }
 
 // holds reports whether node names a schema's field and every type of value it can hold, undefined and null among it
-// where its schema admits them, is one isAsked says yes to. A field is a key of an object literal whose every key holds
-// a schema, so a `schema` beside a case's other columns is no field.
+// where its schema admits them, is one isAsked says yes to.
 func (reader *schemaFieldReader) holds(node *ast.Node, isAsked func(held *checker.Type) bool) bool {
 	member := objectLiteralMember(node)
 	if member == nil {
@@ -44,6 +43,27 @@ func (reader *schemaFieldReader) holds(node *ast.Node, isAsked func(held *checke
 	if len(held) == 0 || slices.ContainsFunc(held, func(each *checker.Type) bool { return !isAsked(each) }) {
 		return false
 	}
+	return reader.isAmongSchemas(member)
+}
+
+// typesHeld is every type of value the field node names can hold, one for each schema it may be, and none where node
+// names no field. A rule that judges a union by all its parts together asks this, and one that judges each part alone
+// asks holds.
+func (reader *schemaFieldReader) typesHeld(node *ast.Node) []*checker.Type {
+	member := objectLiteralMember(node)
+	if member == nil {
+		return nil
+	}
+	held := reader.heldBy(reader.valueType(member))
+	if len(held) == 0 || !reader.isAmongSchemas(member) {
+		return nil
+	}
+	return held
+}
+
+// isAmongSchemas reports a key of an object literal whose every key holds a schema, which is what makes one that holds
+// a schema a field, so a `schema` beside a case's other columns is none.
+func (reader *schemaFieldReader) isAmongSchemas(member *ast.Node) bool {
 	for _, sibling := range member.Parent.AsObjectLiteralExpression().Properties.Nodes {
 		if sibling.Kind != ast.KindSpreadAssignment && !reader.isSchema(reader.valueType(sibling)) {
 			return false
