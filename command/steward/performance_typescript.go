@@ -28,12 +28,15 @@ const (
 	performanceTypeEditMode = "type-edit"
 )
 
-// The timed rounds of the project's rows, after performanceFills untimed runs with no cache and as many that fill one.
-// The edit rows' are an even number, since each makes its edit and the next takes it back, so the hub ends as it was
+// The timed rounds of the project's rows, the cold row's after performanceFills untimed runs. The comment edit's come
+// after one that fills the cache and performanceTypeScriptEditFills edits untimed, since the first edit after a run that
+// found nothing changed takes 5% more instructions than the ones after it. The edit rows' are an even number, the
+// untimed edits too, since each makes its edit and the next takes it back, so the hub ends as it was
 // written. Taking an edit back is the same edit the other way and costs the same: the five runs that took the type edit
 // back took 82.3 to 82.5 billion instructions and the five that made it 82.4 to 82.5.
 const (
 	performanceTypeScriptColdRounds = 3
+	performanceTypeScriptEditFills  = 2
 	performanceTypeScriptEditRounds = 4
 )
 
@@ -88,16 +91,15 @@ phase typescript-project
 // Nothing here is a here-document: the Mac's bash writes one to a file in the folder it stands in, which in the project
 // would be an edit of its own.
 func performanceTypeScriptRuns() string {
-	return `# edits runs the row $1's $2 untimed runs, which fill the project's cache, and then its rounds,
-# each after an edit: the hub as $1 leaves it, and then as it was written.
+	return `# edits runs the row $1's edits, $2 untimed and then its rounds: the hub as $1 leaves it, and then as it was
+# written, in turn.
 edits() {
-  round=1
-  while [ "$round" -le "$2" ]; do run "$1" typescript fill; round=$((round + 1)); done
-  round=1
-  while [ "$round" -le ` + strconv.Itoa(performanceTypeScriptEditRounds) + ` ]; do
-    edited=typescript.generated; [ $((round % 2)) -eq 0 ] || edited="typescript.$1"
+  edit=1
+  while [ "$edit" -le $(($2 + ` + strconv.Itoa(performanceTypeScriptEditRounds) + `)) ]; do
+    edited=typescript.generated; [ $((edit % 2)) -eq 0 ] || edited="typescript.$1"
+    round=fill; [ "$edit" -le "$2" ] || round=$((edit - $2))
     cp "$edited" "$typeScriptHub" || refuse "the $1 edit of round $round wasn't made"
-    run "$1" typescript "$round"; round=$((round + 1))
+    run "$1" typescript "$round"; edit=$((edit + 1))
   done
   phase "$1-typescript"
 }
@@ -108,7 +110,8 @@ else
   (
     refuse() { say "typescript-refused $*"; exit 1; }
     rounds cold typescript "$fills" ` + strconv.Itoa(performanceTypeScriptColdRounds) + ` --no-cache
-    edits ` + performanceEditMode + ` "$fills"
+    run ` + performanceEditMode + ` typescript fill
+    edits ` + performanceEditMode + ` ` + strconv.Itoa(performanceTypeScriptEditFills) + `
     edits ` + performanceTypeEditMode + ` 0
   ) || true
 fi

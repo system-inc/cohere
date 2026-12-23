@@ -178,7 +178,7 @@ and 3 rounds, the reference's, 2 and 2, a warm row at the reference, 2 and 3, an
 it runs `cohere --json` over a TypeScript project a small program writes for it
 (`command/steward/internal/typescript_timing_project`, #tsspeed), so no repository is copied there: cold, 2 fills and 3
 rounds, after a comment is added to the file most others import, and after an optional member is added to an interface
-there, 4 rounds each, every second one taking the edit back. Swift isn't measured. What it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
+there, 4 rounds each, every second one taking the edit back, 2 edits untimed before the first. Swift isn't measured. What it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
 whole and the measurement under `checks` and the reference's tag and commit (schema 6), the `instructions` and `cycles` each row took, what each row `checked` by cohere-go's own records (its lint
 record's files walked and its findings, which every round of the row must agree on, or the landing refuses), her cpu,
 cores and load before and after, that she was held quiet, the build, the timeline's wall areas, the commit measured
