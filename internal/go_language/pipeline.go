@@ -168,6 +168,8 @@ type pipeline struct {
 	// before the build makes its session or reads anything of the run's stores, so a test can hold a build there until
 	// another has ended, and so decide which of two builds side by side asks first for what the run reads once, as a
 	// shard's stamp (cache.ShardStamps).
+	// writesRenamed, a test's alone too, writes a rename's set in place of format.WriteAllAtomically, so a test can
+	// leave one half written.
 	// lintSteps, a test's alone too, is told each step of an extra build's lint at the gate with the weight it takes
 	// (lintStep), on the build's own goroutine, so a test can count the lints holding weight and hold a build at a
 	// step.
@@ -189,6 +191,7 @@ type pipeline struct {
 	buildsWidthAtGateForced int
 	buildsWidthUnguarded    bool
 	extraBuildStarts        func(extra project.Build)
+	writesRenamed           func(root write_root.WriteRoot, rewrites map[string]format.Rewrite) ([]string, error)
 	// placedLoaded is a test's hold on each placed package's load before its files are held to what it compiled
 	// (lintOnePlaced), nil in every run but a test's.
 	placedLoaded   func(loaded *load.Loaded)
@@ -258,10 +261,9 @@ type pipeline struct {
 	// walks are the package directories each pattern's walk finds, which every load of the run shares, the host's and
 	// each extra build's, each pattern walked once (#tb538na, #vnb7btx). They start over with the fingerprints, at
 	// every change to the bytes the run holds (heldChanged), so the builds take the walks read since the run last
-	// changed those bytes: the host's last load's, but after a rename, whose load of what it wrote shares nothing
-	// (runRename), and but where the host listed nothing, its listing kept, and in both the builds walk among
-	// themselves. That is the stricter of two reasons, each enough: a walk reads directory names and the presence of a
-	// go.mod alone, which no write of the run changes (reads' invariant).
+	// changed those bytes: the host's last load's, but where the host listed nothing, its listing kept, and the builds
+	// walk among themselves. That is the stricter of two reasons, each enough: a walk reads directory names and the
+	// presence of a go.mod alone, which no write of the run changes (reads' invariant).
 	//
 	// Each build reads this field as its run starts (extraBuildRun), and every heldChanged is on the pipeline's own
 	// goroutine before any extra build starts, so no build meets a swap. A unit that starts a build's listing before

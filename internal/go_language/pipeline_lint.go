@@ -387,8 +387,7 @@ func (pipeline *pipeline) lintPackages(
 	}
 	// Under `--timeline` the host's check stamps its analysis and its save, and its end below, in the round of the load
 	// it runs over, as a build's check does, so a reader joins a check to its load by round: the host's last load, the
-	// one a pass beside the load is begun inside and every other pass follows, a rename's counted though it stamps
-	// nothing (hostLoads).
+	// one a pass beside the load is begun inside and every other pass follows (hostLoads).
 	options.Timeline = pipeline.request.timeline.Hook(nil, int(pipeline.hostLoads.Load()-1), "host.")
 	result, checkError := check.Run(analyzed, enabled, options)
 	timeline.Tell(options.Timeline, "lint.check.end")

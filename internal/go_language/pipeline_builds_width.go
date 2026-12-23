@@ -53,8 +53,8 @@ const markPollInterval = time.Millisecond
 //     plain run's width, as on 6a06be201 (#f9br7sg).
 //   - A host that mostly missed its store, a cold fill, keeps every package it checked, so it keeps none only when
 //     its builds read nothing of it, the restore off: they check every package, and stay one at a time.
-//   - A run without a store whose builds restore nothing, after a rename that wrote or with the restore off, never
-//     regressed: it read one at a time before #syscache too, and nothing has measured that it should widen.
+//   - A run without a store whose builds restore nothing, the restore off, never regressed: it read one at a time
+//     before #syscache too, and nothing has measured that it should widen.
 func (pipeline *pipeline) fixedBuildsWidth(extras int, host *check.HostRun, hostMostlyHit bool) (int, bool) {
 	if !hostMostlyHit && !pipeline.buildsWidthUnguarded && !pipeline.wouldRestoreFromHost(host) {
 		return 1, true
