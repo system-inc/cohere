@@ -265,8 +265,8 @@ func InstalledPackageManifestsFingerprint(program Program) [sha256.Size]byte {
 
 // installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint and
 // InstalledPackageManifestsFingerprint: from the program's directory when it is under it, else from the real path of
-// the program's directory when it is under that, as a package reached through a link is, else as FingerprintPath names a
-// path outside the tree.
+// the program's directory when it is under that, as a package reached through a link is, else as FingerprintPath names
+// a path outside the tree.
 func installedPackagePath(program Program, directory string) string {
 	if inside, relative := fingerprintPathFrom(
 		program.GetCurrentDirectory(),

@@ -330,7 +330,8 @@ func TestTheCopyRulesFingerprintMovesWithAManifestAlone(test *testing.T) {
 			"export const carried: Data = new Getter();\n",
 	})
 	if carried != alone {
-		test.Error("a class in another file and a site carrying it moved the fingerprint, so every file is judged again")
+		test.Error("a class in another file and a site carrying it moved the fingerprint, so every file is judged " +
+			"again")
 	}
 	held := "import type { Lazy } from 'lazy-lib';\nexport type Held = Lazy;\n"
 	manifest := map[string]string{
