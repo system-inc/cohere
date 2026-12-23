@@ -72,8 +72,8 @@ func TestAnEditThatDeclaresNoAliasRerunsTheAliasRuleNowhere(test *testing.T) {
 	fixture.commit()
 	ruleSettingsCacheRecord(fixture)
 
-	// Every other rule with a program fingerprint is off (settingsKeyRule), so these count this rule alone, over the four
-	// files the edit leaves replaying.
+	// Every other rule with a program fingerprint is off (settingsKeyRule), so these count this rule alone, over the
+	// four files the edit leaves replaying.
 	const nowhere = `"projectWideRules":{"replayed":4,"ranAgain":0}`
 	const everywhere = `"projectWideRules":{"replayed":0,"ranAgain":4}`
 	for _, step := range []struct {
