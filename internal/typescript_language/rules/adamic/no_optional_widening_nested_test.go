@@ -11,6 +11,7 @@ import (
 
 // runWideningGuarded runs no-optional-widening over files, Case.ts the subject, under Adamic's options and told guards
 // about the exact-const trust's rules, which a part of an exact source and a member path are trusted under.
+// nominal-class is at an error unless guards set it.
 func runWideningGuarded(test *testing.T, files map[string]string, guards rule_testing.Guards) rule_testing.Result {
 	test.Helper()
 	withSupport := map[string]string{}
@@ -20,8 +21,12 @@ func runWideningGuarded(test *testing.T, files map[string]string, guards rule_te
 	for name, contents := range files {
 		withSupport[name] = contents
 	}
+	withClasses := rule_testing.Guards{NominalClass.Name: rule_testing.GuardOnEverywhere}
+	for name, setting := range guards {
+		withClasses[name] = setting
+	}
 	return rule_testing.RunTypedFilesGuarded(test, NoOptionalWidening, withSupport, "Case.ts",
-		rule.Given[NoOptionalWideningOptions]{}, guards)
+		rule.Given[NoOptionalWideningOptions]{}, withClasses)
 }
 
 // TestNoOptionalWideningNameIsOneName: the name exactConstGuards and the messages use is the rule's own.

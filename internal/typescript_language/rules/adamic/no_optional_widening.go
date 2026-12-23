@@ -2,6 +2,7 @@ package adamic
 
 import (
 	"crypto/sha256"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -74,8 +75,15 @@ func noOptionalWideningFingerprint(
  *
  * # What is exempt
  *
- * A fresh literal carries exactly its keys, and nobody else holds it. A class instance target is
- * nominal-class's.
+ * A fresh literal carries exactly its keys, and nobody else holds it.
+ *
+ * A class instance target is nominal-class's while that rule is on for the file and at least as severe there. A value
+ * that is no instance, `wide` seen as `class Options { x = 1; y?: number }`, and an instance with other type arguments,
+ * `Box<{ x: number }>` as a `Box<{ x: number; y?: number }>`, are both its to report. Where it's off nobody else would,
+ * and where it only warns its warning would stand in for this rule's error, so there this rule judges the class as any
+ * object (classSites, #pkjhz78). It does too where nominal-class finds nothing wrong at the site, as in a union whose
+ * other member only this rule reports. A subclass seen as its base, which nominal-class accepts, isn't gone into at any
+ * severity, as invariant-mutable has it, so turning that rule off adds no finding there.
  *
  * # A key the source's index signature types (#wpgc9jy)
  *
@@ -186,8 +194,9 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		rule.ReadsOtherFiles,
 	ProgramFingerprint: noOptionalWideningFingerprint,
 	TypeReach:          rule.TypeReachShapes,
-	// A part of an exact source is trusted only while the exact-const trust's guards are on everywhere.
-	Guards: exactConstGuards,
+	// A part of an exact source is trusted only while the exact-const trust's guards are as severe everywhere, and a
+	// class instance is left to nominal-class only where that rule is on for the file and as severe there.
+	Guards: append(slices.Clone(exactConstGuards), classSitesGuard),
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoOptionalWideningOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -195,6 +204,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		}
 		typeChecker := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
+		sites := classSitesOf(ruleContext, walker, noOptionalWideningName, flow.WalkOptions{})
 		settings, _ := options.Read()
 		// unchecked is whether a missing optional key is one the options name, asked only of a missing one.
 		unchecked := func(property *ast.Symbol) bool {
@@ -228,7 +238,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			return partsTrust.held
 		}
 		judge := func(pair flow.Pair) (bool, bool) {
-			if flow.IsClassInstance(pair.Target) {
+			if !sites.goesInto(pair) {
 				return false, false
 			}
 			if pair.Target.Flags()&checker.TypeFlagsObject == 0 ||
@@ -301,7 +311,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			exactSource, exactMissing = site.Source, false
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			indexTyped = false
-			found, wrong := walker.Walk(site, judge)
+			found, wrong := sites.walk(site, judge)
 			if !wrong {
 				if indexTyped {
 					ruleContext.Note(SourceIndexNote)
