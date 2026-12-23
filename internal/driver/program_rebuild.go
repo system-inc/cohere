@@ -20,16 +20,11 @@ type programRebuild struct {
 
 // after is the program over what was written since over was read: the one over's guard checked when that is what the
 // disk holds, or one built now. writtenSince is how many files were written that the guard never judged, and changed
-// how many were written in all, for the reader. landed is whether a fix was among them (standOn).
+// how many were written in all, for the reader.
 //
 // The program before is retired, so its check, of text just replaced, records nothing, and let go before another is
 // built, so the two are never in memory together.
-func (rebuild programRebuild) after(
-	over fixedProgram,
-	writtenSince int,
-	changed int,
-	landed bool,
-) (fixedProgram, error) {
+func (rebuild programRebuild) after(over fixedProgram, writtenSince int, changed int) (fixedProgram, error) {
 	over.graph.Retire()
 	letGoOf(rebuild.invocation, over.graph, "walked")
 	graph, took, buildError := over.guard.graphOr(writtenSince, rebuild.build)
@@ -60,17 +55,17 @@ func (rebuild programRebuild) after(
 	fmt.Fprintf(accountOutput(rebuild.invocation, rebuild.invocation.streams.output), "graph rebuilt in %s: %s\n",
 		round(took), rebuiltFor(changed))
 	guard := rebuild.guardOf(graph)
-	guard.standOn(over.guard, landed)
+	guard.standOn(over.guard)
 	return fixedProgram{graph: graph, files: files, guard: guard}, nil
 }
 
-// next is the program for the round after over's, which wrote written files, a fix among them or not: over's own when
-// nothing was written and nothing let go of it, and after's otherwise.
-func (rebuild programRebuild) next(over fixedProgram, written int, landed bool) (fixedProgram, error) {
+// next is the program for the round after over's, which wrote written files: over's own when nothing was written and
+// nothing let go of it, and after's otherwise.
+func (rebuild programRebuild) next(over fixedProgram, written int) (fixedProgram, error) {
 	if written == 0 && !over.graph.IsLetGo() {
 		guard := rebuild.guardOf(over.graph)
-		guard.standOn(over.guard, landed)
+		guard.standOn(over.guard)
 		return fixedProgram{graph: over.graph, files: over.files, guard: guard}, nil
 	}
-	return rebuild.after(over, 0, written, landed)
+	return rebuild.after(over, 0, written)
 }

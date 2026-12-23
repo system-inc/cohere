@@ -1349,8 +1349,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 					over.guard,
 				)
 			},
-			func(over fixedProgram, written int, landed bool) (fixedProgram, error) {
-				next, rebuildError := rebuilding.next(over, written, landed)
+			func(over fixedProgram, written int) (fixedProgram, error) {
+				next, rebuildError := rebuilding.next(over, written)
 				if rebuildError != nil {
 					return next, rebuildError
 				}
@@ -1498,8 +1498,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		walkedGraph := graph
 		if (mutate && writtenSince > 0 || graph.IsLetGo()) &&
 			(runTypes || runLint || runUnused || duplicatesRequested) {
-			rebuilt, rebuildGraphError := rebuilding.after(fixed, writtenSince-outcome.writtenLast, filesChanged,
-				outcome.writtenLast > 0)
+			rebuilt, rebuildGraphError := rebuilding.after(fixed, writtenSince-outcome.writtenLast, filesChanged)
 			if rebuildGraphError != nil {
 				report.markRemainingNotReachedFor(
 					phaseFix,
