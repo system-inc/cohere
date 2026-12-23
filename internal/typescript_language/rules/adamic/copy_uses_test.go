@@ -93,6 +93,16 @@ func TestAComponentRenderedInOtherFilesHasPlainProperties(test *testing.T) {
 			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
 				"export default memo(Card) as typeof Card;\n",
 		}},
+		"through memo's result under a cast, as a const": {others: map[string]string{
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export const Memo = memo(Card) as typeof Card;\n",
+			"Page.tsx": "import { Memo } from './Memo.ts';\nexport const page = <Memo title=\"t\" />;\n",
+		}},
+		"through forwardRef's result under a cast, as a const": {others: map[string]string{
+			"Forwarded.ts": "import { forwardRef } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export const Forwarded = forwardRef(Card) as typeof Card;\n",
+			"Page.tsx": "import { Forwarded } from './Forwarded.ts';\nexport const page = <Forwarded title=\"t\" />;\n",
+		}},
 		"through a const read by a written key": {others: map[string]string{
 			"Shown.ts": "import * as UI from './Case.tsx';\nexport const Shown = UI['Card'];\n",
 			"Page.tsx": "import { Shown } from './Shown.ts';\nexport const page = <Shown title=\"t\" />;\n",
@@ -301,8 +311,8 @@ func TestAComponentAConditionPicksIsUsedAsTheConditionIs(test *testing.T) {
 			reported: true,
 		},
 		"a side of &&": {
-			picked: "const Element = flag && Card;\nexport const page = [Element && <Element title=\"t\" />, " +
-				"<Card title=\"t\" />];\n",
+			picked: "const Element = (flag as true) && Card;\n" + rendered +
+				"export const other = <Card title=\"t\" />;\n",
 			reported: true,
 		},
 	} {
