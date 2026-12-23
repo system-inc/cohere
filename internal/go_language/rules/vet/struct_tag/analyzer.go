@@ -7,9 +7,9 @@
 // It is translated, not copied, from golang.org/x/tools@v0.50.0 go/analysis/passes/structtag/structtag.go, whose
 // logic it keeps and whose messages it reports word for word, at the same position. The registry runs the port in the
 // original's place, and the original stays the oracle: the parity tests beside this file run both over the same
-// packages. The two agree everywhere, so there is no differences fixture. The code differs in one place that changes
+// packages. The two agree everywhere, so there is no differences fixture. The code differs in two places that change
 // no finding: whether the package is under encoding/, which the original asks of every field, is asked once, on the
-// package's first struct type.
+// package's first struct type, and a repeat tells the engine the place its message names (rule.NamedPlace).
 package struct_tag
 
 import (
@@ -217,5 +217,8 @@ func checkTagDuplicates(
 		Pos:     nearest.Pos(),
 		End:     nearest.Pos() + token.Pos(len(nearest.Name())),
 		Message: fmt.Sprintf("struct field %s repeats %s tag %q also at %s", field.Name(), namespace, name, also),
+		// Either field may be embedded from another package, so the other place is a file the message alone would leave
+		// the engine to guess, its path being relative to neither the finding's directory nor the module.
+		Related: []analysis.RelatedInformation{rule.NamedPlace(claimedAt)},
 	})
 }

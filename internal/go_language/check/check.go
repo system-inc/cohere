@@ -277,6 +277,10 @@ type Finding struct {
 	// it.
 	WrittenByCgo bool
 
+	// NamedFiles are the files of the places the rule says its message names (rule.NamedPlace), nil for most, so a
+	// finding that names another package's file is known without reading its words (namesForeignFile).
+	NamedFiles []string
+
 	Suggestions []Suggestion
 }
 
@@ -1081,6 +1085,11 @@ func newFinding(
 	if diagnostic.End.IsValid() {
 		end := fileSet.PositionFor(diagnostic.End, false)
 		found.EndLine, found.EndColumn = end.Line, end.Column
+	}
+	for _, related := range diagnostic.Related {
+		if rule.IsNamedPlace(related) {
+			found.NamedFiles = append(found.NamedFiles, fileSet.PositionFor(related.Pos, false).Filename)
+		}
 	}
 	if isTranslated {
 		found.Message = cgo_translation.AuthorsNames(found.Message)

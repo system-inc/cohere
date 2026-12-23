@@ -54,8 +54,10 @@ import (
 // every identity shares (cache.Open, #h3dxwph): the entry's shape is 18's, and the new number makes every entry
 // written before it a clean miss, whose files the store's sweep removes. At 20, what an entry holds of a file that
 // imports "C" is placed in the file as its author wrote it, where an entry of 19 names the cgo tool's translation in
-// the build cache, and a finding of the tool's making says so (Finding.WrittenByCgo, #w2xpvh4).
-const CacheFormatVersion = "go-language-cache-20"
+// the build cache, and a finding of the tool's making says so (Finding.WrittenByCgo, #w2xpvh4). At 21, a finding holds
+// the files its rule says its message names (Finding.NamedFiles), which an entry of 20 has none of, so one that names
+// another package's line would be kept past the line's moving (#ep64eg1).
+const CacheFormatVersion = "go-language-cache-21"
 
 // errorUnstorable is a package an entry cannot hold, a fact gob refuses or factValueDigest cannot read, or types export
 // data cannot carry, so it gets no entry, and is counted.

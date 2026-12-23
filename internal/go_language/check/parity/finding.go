@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/rule"
 )
 
 // Finding is one finding as the comparison sees it: where it starts and ends, its message, the positions it relates,
@@ -27,7 +29,8 @@ type Finding struct {
 
 	Message string
 
-	// Related are the diagnostic's related entries, and Fixes its suggested fixes, each in the order it gave them.
+	// Related are the diagnostic's related entries, but for those that tell the engine alone what the message names
+	// (rule.NamedPlace), and Fixes its suggested fixes, each in the order it gave them.
 	Related []Related `json:",omitempty"`
 	Fixes   []Fix     `json:",omitempty"`
 }
@@ -70,6 +73,10 @@ func newFinding(fileSet *token.FileSet, diagnostic analysis.Diagnostic) Finding 
 		Message:   diagnostic.Message,
 	}
 	for _, related := range diagnostic.Related {
+		if rule.IsNamedPlace(related) {
+			// The engine's alone, about a place the message has in it already, and no original has one.
+			continue
+		}
 		position := fileSet.Position(related.Pos)
 		relatedEnd := endOf(fileSet, related.End)
 		finding.Related = append(finding.Related, Related{
