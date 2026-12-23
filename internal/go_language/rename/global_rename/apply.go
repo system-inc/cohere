@@ -3,14 +3,13 @@ package global_rename
 import (
 	"bufio"
 	"fmt"
-	"go/ast"
-	"go/types"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 
+	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
@@ -24,154 +23,31 @@ import (
 // with no source under it, as cgo's _cgo_gotypes.go, is keyed by package path, kind, owner and name: no rename
 // edits such a file. Anything else by package path, kind, owner, name and file, which no rename here changes. Every
 // record of one key holds one string: a whole tree's fingerprint spells a declaration's key once per identifier
-// naming it, about 2.5 million records on cohere, so each key is kept once per call and shared.
+// naming it, about 2.5 million records on cohere, so each key is kept once per call and shared. The files are read
+// and the packages recorded on every core, since each package's records are its own.
 func Fingerprint(
 	loaded *workspace.Workspace,
 ) (map[string]map[string][]local_rename.IdentifierRecord, map[string]map[string][]int) {
-	type position struct {
-		filename     string
-		line, column int
+	if len(loaded.Roots) == 0 {
+		return map[string]map[string][]local_rename.IdentifierRecord{}, map[string]map[string][]int{}
 	}
-	ordinals := map[position]string{}
-	seenFiles := map[string]bool{}
-	// leftOut are the files FileKey keeps no key for, by the name they were read under.
-	leftOut := map[string]bool{}
-	for _, rootsPackage := range loaded.Roots {
-		for _, file := range rootsPackage.Syntax {
-			read := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
-			if seenFiles[read] {
-				continue
-			}
-			seenFiles[read] = true
-			filename, kept := local_rename.FileKey(rootsPackage.Fset, file, loaded.Root, rootsPackage.GoFiles)
-			if !kept {
-				leftOut[read] = true
-				continue
-			}
-			ordinal := 0
-			ast.Inspect(file, func(node ast.Node) bool {
-				if identifier, isIdentifier := node.(*ast.Ident); isIdentifier {
-					where := rootsPackage.Fset.PositionFor(identifier.Pos(), false)
-					ordinals[position{
-						where.Filename,
-						where.Line,
-						where.Column,
-					}] = fmt.Sprintf("%s#%d", filename, ordinal)
-					ordinal++
-				}
-				return true
-			})
-		}
+	spelling := &fingerprintSpelling{
+		fileSet:      loaded.Roots[0].Fset,
+		declarations: declarationsOf(loaded),
+		shared:       map[string]string{},
 	}
-	keyOf := func(object types.Object) string {
-		if object == nil {
-			return "-"
-		}
-		declared := origin(object)
-		if declared.Pkg() == nil {
-			return "universe:" + declared.Name()
-		}
-		if declared.Pos().IsValid() {
-			where := loaded.Roots[0].Fset.PositionFor(declared.Pos(), false)
-			if ordinal, found := ordinals[position{where.Filename, where.Line, where.Column}]; found {
-				return "declared:" + ordinal
-			}
-			if leftOut[where.Filename] {
-				return fmt.Sprintf("generated:%s:%s:%s%s", declared.Pkg().Path(), kindOf(declared), ownerOf(declared),
-					declared.Name())
-			}
-			// Outside the root files, a declaration is named by kind, owner, name and its file's base name, never
-			// by line, column or full path: export data spells them one way (module-relative, column 1) and a
-			// source load, which an overlay reload can turn to, another, for the same declaration. No rename here
-			// moves a declaration outside the root files. The base name is the one the file's //line directives
-			// give: a cgo package such as runtime/cgo is read from cgo's translation in the build cache by one load
-			// and from its source by another, and the translation names its source file in those directives.
-			return fmt.Sprintf(
-				"other:%s:%s:%s%s@%s",
-				declared.Pkg().Path(),
-				kindOf(declared),
-				ownerOf(declared),
-				declared.Name(),
-				filepath.Base(loaded.Roots[0].Fset.PositionFor(declared.Pos(), true).Filename),
-			)
-		}
-		return fmt.Sprintf(
-			"other:%s:%s:%s%s",
-			declared.Pkg().Path(),
-			kindOf(declared),
-			ownerOf(declared),
-			declared.Name(),
-		)
-	}
-	// interned holds each key once, so every record of one key shares its string.
-	interned := map[string]string{}
-	intern := func(key string) string {
-		if held, found := interned[key]; found {
-			return held
-		}
-		interned[key] = key
-		return key
-	}
-	fingerprints := map[string]map[string][]local_rename.IdentifierRecord{}
-	offsets := map[string]map[string][]int{}
-	for _, rootsPackage := range loaded.Roots {
-		selections := map[*ast.Ident]*types.Selection{}
-		for selector, selection := range rootsPackage.TypesInfo.Selections {
-			selections[selector.Sel] = selection
-		}
-		byFile := map[string][]local_rename.IdentifierRecord{}
-		offsetsByFile := map[string][]int{}
-		for _, file := range rootsPackage.Syntax {
-			filename, kept := local_rename.FileKey(rootsPackage.Fset, file, loaded.Root, rootsPackage.GoFiles)
-			if !kept {
-				continue
-			}
-			ast.Inspect(file, func(node ast.Node) bool {
-				identifier, isIdentifier := node.(*ast.Ident)
-				if !isIdentifier {
-					return true
-				}
-				key := keyOf(rootsPackage.TypesInfo.Defs[identifier]) +
-					"|" +
-					keyOf(rootsPackage.TypesInfo.Uses[identifier])
-				if implicit := rootsPackage.TypesInfo.Implicits[identifier]; implicit != nil {
-					key += "|implicit " + keyOf(implicit)
-				}
-				if selection, selected := selections[identifier]; selected {
-					// The path through embedded fields is kept whole. A method's own index, the last, is its place
-					// in its type's method list, which export data and a source load order differently for one
-					// type, and the key already names the method.
-					path := selection.Index()
-					if selection.Kind() != types.FieldVal {
-						path = path[:len(path)-1]
-					}
-					key += fmt.Sprintf("|selection %d %v %t", selection.Kind(), path, selection.Indirect())
-				}
-				byFile[filename] = append(byFile[filename], local_rename.IdentifierRecord{
-					Name: identifier.Name,
-					Key:  intern(key),
-				})
-				offsetsByFile[filename] = append(
-					offsetsByFile[filename],
-					rootsPackage.Fset.PositionFor(identifier.Pos(), false).Offset,
-				)
-				return true
-			})
-		}
-		fingerprints[rootsPackage.ID] = byFile
-		offsets[rootsPackage.ID] = offsetsByFile
+	records := make([]map[string][]local_rename.IdentifierRecord, len(loaded.Roots))
+	recordOffsets := make([]map[string][]int, len(loaded.Roots))
+	bounded.ForEach(len(loaded.Roots), false, func(index int) {
+		records[index], recordOffsets[index] = spelling.recordsOf(loaded.Roots[index], loaded.Root)
+	})
+	fingerprints := make(map[string]map[string][]local_rename.IdentifierRecord, len(loaded.Roots))
+	offsets := make(map[string]map[string][]int, len(loaded.Roots))
+	for index, rootsPackage := range loaded.Roots {
+		fingerprints[rootsPackage.ID] = records[index]
+		offsets[rootsPackage.ID] = recordOffsets[index]
 	}
 	return fingerprints, offsets
-}
-
-// ownerOf is a method's receiver type without its package, and a dot, so two methods of one name in one file
-// stay apart; empty for anything else.
-func ownerOf(object types.Object) string {
-	function, isFunction := object.(*types.Func)
-	if !isFunction || function.Signature().Recv() == nil {
-		return ""
-	}
-	return types.TypeString(function.Signature().Recv().Type(), func(*types.Package) string { return "" }) + "."
 }
 
 // Expectation is what a plan's rewrite must read back: every root package's fingerprint, by package ID and then
