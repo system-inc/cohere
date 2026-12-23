@@ -69,6 +69,17 @@ type Program interface {
 	// a file the run took no shape of.
 	FileShape(file *ast.SourceFile) (string, bool)
 
+	// ReadsOtherFiles, for any file, one parsed outside the program included: where moduleName would resolve if file
+	// wrote it in place of specifier, by the compiler's own resolver under the program's options, for a fix that writes
+	// a name the file doesn't import yet.
+	// Nothing in the program holds the answer, since no import asked it, so a rule asking keys on it in its
+	// ProgramFingerprint. Each path it tries is asked of the program's own file system, so a run records it.
+	ResolveModuleNameInPlaceOf(
+		file *ast.SourceFile,
+		specifier *ast.StringLiteralLike,
+		moduleName string,
+	) ResolvedModule
+
 	// ReadsOtherFiles.
 	GetSourceFileForResolvedModule(fileName string) *ast.SourceFile
 	SourceFiles() []*ast.SourceFile

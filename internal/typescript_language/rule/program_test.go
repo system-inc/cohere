@@ -76,6 +76,11 @@ func TestAProgramViewAdmitsExactlyTheDeclaredReads(test *testing.T) {
 			ReadsOtherFiles,
 			func(view Program) { view.FileResolutions(new(ast.SourceFile)) },
 		},
+		{
+			methodName(Program.ResolveModuleNameInPlaceOf),
+			ReadsOtherFiles,
+			func(view Program) { view.ResolveModuleNameInPlaceOf(new(ast.SourceFile), nil, "other") },
+		},
 		{methodName(Program.FileShape), ReadsOtherFiles, func(view Program) { view.FileShape(new(ast.SourceFile)) }},
 		{methodName(Program.SourceFiles), ReadsOtherFiles, func(view Program) { view.SourceFiles() }},
 		{methodName(Program.GetSourceFile), ReadsOtherFiles, func(view Program) { view.GetSourceFile("other.ts") }},

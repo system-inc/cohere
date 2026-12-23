@@ -2,18 +2,26 @@
     "rules": {
         "TypeScript": "nexus/import-no-forbidden-source"
     },
+    "phrases": {
+        "reach": {
+            "found": ".",
+            "missing": ". TypeScript finds no types for it from this file, so add {{provider}} to the project before you change this import.",
+            "lacking": ". It doesn't export {{names}}, which this code takes, so change what the code takes along with this import.",
+            "unread": ". Before you change this import, check that it exports each name this code takes, which can't be read here."
+        }
+    },
     "messages": {
         "forbiddenImageImport": {
-            "text": "Importing from 'next/image' is not allowed. Use '@structure/source/components/images/Image' instead, so an image renders the same way whichever framework is underneath it."
+            "text": "Importing from 'next/image' is not allowed. Use '@structure/source/components/images/Image' instead, so an image renders the same way whichever framework is underneath it<<reach>>"
         },
         "forbiddenLinkImport": {
-            "text": "Importing from 'next/link' is not allowed. Use '@structure/source/components/navigation/Link' instead, so a link renders the same way whichever framework is underneath it."
+            "text": "Importing from 'next/link' is not allowed. Use '@structure/source/components/navigation/Link' instead, so a link renders the same way whichever framework is underneath it<<reach>>"
         },
         "forbiddenMotionImport": {
-            "text": "Importing from 'framer-motion' is not allowed. Use 'motion/react', which is the same library under the name it ships as now."
+            "text": "Importing from 'framer-motion' is not allowed. Use 'motion/react', which is the same library under the name it ships as now<<reach>>"
         },
         "forbiddenNavigationImport": {
-            "text": "Importing from 'next/navigation' is not allowed. Use '@structure/source/router/Navigation', which is the same navigation without binding the file to one framework's router."
+            "text": "Importing from 'next/navigation' is not allowed. Use '@structure/source/router/Navigation', which is the same navigation without binding the file to one framework's router<<reach>>"
         }
     }
 }

@@ -406,6 +406,7 @@ var programReadsByMethod = map[string]programRead{
 	programMethodName(rule.Program.IsSourceFileDefaultLibrary):      readsDefaultLibrary,
 	programMethodName(rule.Program.DefaultLibraryPath):              readsDefaultLibrary,
 	programMethodName(rule.Program.ResolveModule):                   readsModuleResolution,
+	programMethodName(rule.Program.ResolveModuleNameInPlaceOf):      readsOtherFiles,
 	programMethodName(rule.Program.FileResolutions):                 readsModuleResolution | readsOtherFiles,
 	programMethodName(rule.Program.FileShape):                       readsOtherFiles,
 	programMethodName(rule.Program.IsSourceFileFromExternalLibrary): readsModuleResolution,

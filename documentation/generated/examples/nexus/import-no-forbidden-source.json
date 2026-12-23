@@ -1,7 +1,7 @@
 {
     "rule": "nexus/import-no-forbidden-source",
     "firing": {
-        "file": "/repository/libraries/structure/source/components/navigation/NavigationMenu.tsx",
+        "file": "libraries/structure/source/components/navigation/NavigationMenu.tsx",
         "source": "import Link from 'next/link';\n",
         "findings": [
             {

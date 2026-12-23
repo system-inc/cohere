@@ -104,6 +104,29 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 	}
 }
 
+func (view *programView) ResolveModuleNameInPlaceOf(
+	file *ast.SourceFile,
+	specifier *ast.StringLiteralLike,
+	moduleName string,
+) ResolvedModule {
+	view.require(ReadsOtherFiles, "ResolveModuleNameInPlaceOf")
+	// The error is always nil in the compiler's own resolver, whose failed lookup answers an unresolved module.
+	resolved, _, resolveError := compiler.ProgramNewResolver(view.program).ResolveModuleName(
+		moduleName,
+		file.FileName(),
+		view.program.GetModeForUsageLocation(file, specifier),
+		nil,
+	)
+	if resolveError != nil || resolved == nil || !resolved.IsResolved() {
+		return ResolvedModule{}
+	}
+	return ResolvedModule{
+		ResolvedFileName:        resolved.ResolvedFileName.AsString(),
+		IsExternalLibraryImport: resolved.IsExternalLibraryImport,
+		PackageName:             resolved.PackageId.Name,
+	}
+}
+
 func (view *programView) FileResolutions(file *ast.SourceFile) ([sha256.Size]byte, []*ast.SourceFile) {
 	view.require(ReadsOtherFiles, "FileResolutions")
 	if view.sourceFile != nil && file.FileName() == view.sourceFile.FileName() {
