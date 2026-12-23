@@ -1,11 +1,11 @@
-# Runs a release again when GitHub gave one of its jobs no runner (#sre66t7), and a published release's install on
-# Apple silicon when that got none (#tzzyj3b).
+# Runs a release again when GitHub gave one of its jobs no runner (#sre66t7) or the runner died under one (#1pc6gwf),
+# and a published release's install on Apple silicon when that got none (#tzzyj3b).
 #
 # GitHub ends a job no runner takes after 15 minutes, before any step, and its macOS arm64 runners are short of
 # capacity: four releases ended that way on Dec 3 and 4, each with build-mac never started and its merge's change left
-# for the next release. No setting makes GitHub wait longer, so when a release on main fails, this reads why, and
-# re-runs its failed jobs only when every one of them got no runner and no newer release has started. The script says
-# each condition and why it holds the line where it does.
+# for the next release. No setting makes GitHub wait longer, so when a release on main ends without publishing, this
+# reads why, and re-runs its failed jobs only when a missing or a lost runner is all that ended them and no newer
+# release has started. The script says each condition and why it holds the line where it does.
 #
 # A re-run started with this workflow's token starts this workflow again when it ends (run 47907149975's second
 # attempt did, on Dec 7), and the script stops at the sixth attempt.
@@ -52,10 +52,12 @@ jobs:
               with:
                   sparse-checkout: .github/scripts
 
-            - name: Run the release again if no runner was the only failure
+            - name: Run the release again if a missing or lost runner was the only failure
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: bash .github/scripts/release-retry.sh "${{ github.event.workflow_run.id || 'newest' }}"
+              run: |
+                  bash .github/scripts/release-retry.sh check
+                  bash .github/scripts/release-retry.sh run "${{ github.event.workflow_run.id || 'newest' }}"
 
             - name: Run one install that waits for an Apple silicon Mac again
               # Whatever the step above made of the release: one that needs a person is no reason to leave another one's

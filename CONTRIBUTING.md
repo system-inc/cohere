@@ -690,11 +690,12 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
    that job again until it passes or fails (#tzzyj3b). A run that fails any proof publishes nothing, and the publish refuses a version, a tag
    or an N another release has already taken.
 
-Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next
-push waits as the one pending run, and a newer push replaces it before it checks anything out, so merges B, C and D
-arriving during A's release build D alone. D carries B's and C's changes, since the gate compares with the last
-release tag. A run in progress is never cancelled. There is no button and no rehearsal (#cxm3z2q, Kirk's ruling):
-a change to `release.yml` is proven by the first release after it lands.
+Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next push
+waits as the one pending run, and a newer push replaces it before it checks anything out, so merges B, C and D arriving
+during A's release build D alone. D carries B's and C's changes, since the gate compares with the last release tag. A
+run in progress is never cancelled. A download that hangs is cut at five minutes and tried once more, and a run that
+lost a machine, or never got one, is run again by `release-retry.yml` (#1pc6gwf). There is no button and no rehearsal
+(#cxm3z2q, Kirk's ruling): a change to `release.yml` is proven by the first release after it lands.
 
 **Keys.** None is stored. The GitHub release and the attestations use the run's own token. npm uses trusted
 publishing: GitHub proves to npm which repository and workflow are running, so no npm key exists to leak, and
