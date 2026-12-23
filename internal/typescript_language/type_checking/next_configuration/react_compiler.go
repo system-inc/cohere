@@ -35,10 +35,11 @@ import (
 // with the reason and where. It never guesses.
 //
 // What it can't see, and says so: `__NEXT_ENABLE_REACT_COMPILER`, an environment variable that turns the compiler on
-// where next.config sets no `reactCompiler`; a change to the configuration from a file it isn't read from, or through a
-// module loaded there by anything but an import, `import()` or `require()` of its name; a change to one object placed
-// under two keys, through a key the reader doesn't read; and how turbopack wires the plugin, beyond its per-file
-// prefilter. The per-file answer follows Next's webpack loader and the plugin's `sources`.
+// where next.config sets no `reactCompiler`; a change to the configuration made in a file it isn't read from, or
+// through a value such a file made out of the configuration's, a namespace it exports again or an object holding one; a
+// change through a module loaded by anything but an import, `import()` or `require()` of its name; and how turbopack
+// wires the plugin, beyond its per-file prefilter. The per-file answer follows Next's webpack loader and the plugin's
+// `sources`.
 
 // ReactCompilerState is whether Next runs the React Compiler.
 type ReactCompilerState string

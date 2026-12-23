@@ -168,6 +168,11 @@ func TestReactCompilerIsUndecidedWhereASecondImportCouldChangeIt(test *testing.T
 			map[string]string{"Shared.settings.ts": twoNames}, open, loaded + "3",
 		},
 		{
+			"a `require()` of a folder", "import { settings } from './shared';\n" +
+				"// @ts-ignore\nrequire('./shared').settings.reactCompiler = false;\n" + givesShared,
+			map[string]string{"shared/index.ts": twoNames}, open, loaded + "3",
+		},
+		{
 			"an `import()` by a path of the project's", takesShared +
 				"void import('@shared/NextConfiguration').then((all) => { all.settings.reactCompiler = false; });\n" +
 				givesShared,
@@ -243,6 +248,34 @@ func TestReactCompilerReadsOnPastAnImportThatChangesNothing(test *testing.T) {
 			"a function that makes a new object, called twice", "import { fresh, fresh as other }" + fromShared +
 				"other().reactCompiler = false;\nexport default fresh;\n",
 			secondImportFiles(handingBack, nil), on, "",
+		},
+	})
+}
+
+// TestReactCompilerReadsPastAValueAnotherFileMadeOfTheSettings: a file the configuration isn't read from can hold the
+// settings in a value of its own, a namespace it exports again or an object, and a change through that value isn't
+// seen. The reader answers On for each, a limit ReactCompilerOf's file names among what it can't see.
+func TestReactCompilerReadsPastAValueAnotherFileMadeOfTheSettings(test *testing.T) {
+	test.Parallel()
+	const on = ReactCompilerOn
+	beside := func(text string) map[string]string {
+		return secondImportFiles(twoNames, map[string]string{"Other.ts": text})
+	}
+	expectCompilerRows(test, []compilerRow{
+		{
+			"a namespace it exports again", takesShared + "import { shared } from './Other';\n" +
+				"shared.settings.reactCompiler = false;\n" + givesShared,
+			beside("export * as shared" + fromShared), on, "",
+		},
+		{
+			"its own namespace, of all it exports again", takesShared + "import * as all from './Other';\n" +
+				"declare function change(all: object): void;\nchange(all);\n" + givesShared,
+			beside("export *" + fromShared), on, "",
+		},
+		{
+			"an object of its own", takesShared + "import { all } from './Other';\n" +
+				"all.settings.reactCompiler = false;\n" + givesShared,
+			beside(takesShared + "export const all = { settings };\n"), on, "",
 		},
 	})
 }

@@ -211,13 +211,13 @@ func loadedSpecifier(node *ast.Node) *ast.Node {
 
 // loadsRead says whether a specifier file loads is a file the configuration was read from. The compiler resolves no
 // `require()` of a TypeScript file, so a path is also compared with those files' own, by what it says before an
-// extension.
+// extension, or as the folder of an index file.
 func (second reactCompilerSecondImport) loadsRead(file *ast.SourceFile, specifier *ast.Node) bool {
 	target, _ := resolvedFile(second.program, second.comparison, file, specifier)
 	path := tspath.ResolvePath(tspath.GetDirectoryPath(file.FileName().AsString()), specifier.Text())
 	return slices.ContainsFunc(second.files, func(read *ast.SourceFile) bool {
 		named := extensionless(read.FileName().AsString())
-		return read == target || named == path || named == extensionless(path)
+		return read == target || named == path || named == extensionless(path) || named == path+"/index"
 	})
 }
 

@@ -147,6 +147,19 @@ func TestReactCompilerIsUndecidedWhereASecondNameCouldChangeIt(test *testing.T) 
 			nil, open, "settings is handed on at next.config.ts:2",
 		},
 		{
+			"one object under two keys", "const options = { compilationMode: 'infer' };\n" +
+				"const settings = { reactCompiler: options, other: options };\n" +
+				"settings.other.compilationMode = 'annotation';\nexport default settings;\n",
+			nil, open, "options is handed on at next.config.ts:2",
+		},
+		{
+			"one object under two keys, the first for something else",
+			"const options = { compilationMode: 'infer' };\n" +
+				"const settings = { other: options, reactCompiler: options };\n" +
+				"settings.other.compilationMode = 'annotation';\nexport default settings;\n",
+			nil, open, "options is handed on at next.config.ts:2",
+		},
+		{
 			"a copy that shares a nested object", nestedSettings + "const other = { ...settings };\n" +
 				"other.experimental.reactCompiler = false;\nexport default settings;\n",
 			nil, open, "settings is handed on at next.config.ts:2",
