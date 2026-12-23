@@ -335,8 +335,8 @@ func (summary runSummary) phasesNotRun() []string {
 	return missing
 }
 
-// failed is whether errors, required rewrites, crashes, files the typed rules did not judge, a missing generated file, a
-// finding unaccounted for or a phase that never ran fail the run. A phase recorded not reached, or named in
+// failed is whether errors, required rewrites, crashes, files the typed rules did not judge, a missing generated file,
+// a finding unaccounted for or a phase that never ran fail the run. A phase recorded not reached, or named in
 // Gaps.PhasesNotRun, would have run and did not, so the run exits nonzero and the footer and `--json` agree with the
 // exit. A phase nobody asked for is recorded skipped and stays a warning. Warnings stay in the finding total without
 // failing it, including when the summary is replayed from the run cache.

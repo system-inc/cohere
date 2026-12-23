@@ -214,8 +214,8 @@ type contractLintRecord struct {
 	} `json:"crashes"`
 	// NotJudged is cohere-swift's, additive within contract 4 (#qbwphz7): each file its typed rules did not judge where
 	// nothing of its own failed, and why, a clause that follows "since" and never names the file, so equal reasons are
-	// one line. A file is here or in Crashes, never both. It is still in FilesWalked and counted as checked, since every
-	// other rule judged it. Absent when there are none, and cohere-go sends none.
+	// one line. A file is here or in Crashes, never both. It is still in FilesWalked and counted as checked, since
+	// every other rule judged it. Absent when there are none, and cohere-go sends none.
 	NotJudged []struct {
 		File   string `json:"file"`
 		Reason string `json:"reason"`

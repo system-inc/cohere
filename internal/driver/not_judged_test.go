@@ -39,8 +39,9 @@ func TestASwiftRunSaysWhatItsTypedRulesDidNotJudge(test *testing.T) {
 	const several = "  2 Swift files not judged by the typed rules, since " + typeErrorReason + "\n"
 	const one = "  1 Swift file not judged by the typed rules, since " + ownershipReason + "\n"
 	const marker = "⚠ 3 Swift files not judged by the typed rules"
-	const broken, clock, user = "/project/Sources/Sample/Broken.swift", "/project/Sources/Sample/Clock.swift",
-		"/project/Sources/Sample/User.swift"
+	const broken = "/project/Sources/Sample/Broken.swift"
+	const clock = "/project/Sources/Sample/Clock.swift"
+	const user = "/project/Sources/Sample/User.swift"
 
 	human, invocation := renderNotJudged(test, outputHuman, stream)
 	requireLines(test, human, several+one, marker, "✗", "4 checked")
@@ -148,8 +149,8 @@ func TestAStreamThatContradictsItsFilesNotJudgedIsRefused(test *testing.T) {
 					strings.Count(stream, given.replace))
 			}
 			lines := strings.Split(strings.Replace(stream, given.replace, given.with, 1), "\n")
-			output, _, renderError := renderRecordsOwn(test, isolatedInvocation(), swiftLanguage, contractModeCheck, lines,
-				1, nil)
+			output, _, renderError := renderRecordsOwn(test, isolatedInvocation(), swiftLanguage, contractModeCheck,
+				lines, 1, nil)
 			if renderError == nil || !strings.Contains(renderError.Error(), given.want) {
 				test.Errorf("the stream was not refused for %q: %v\n%s", given.want, renderError, output)
 			}
