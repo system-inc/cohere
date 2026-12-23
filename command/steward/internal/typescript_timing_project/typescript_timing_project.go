@@ -33,6 +33,11 @@ import (
 // comment at its end. Without the blank line the fifth edit makes five comment lines together, which is a finding.
 const HubPath = "source/foundation/Foundation.ts"
 
+// PinnedDigest is the project's digest, which every landing's record of its TypeScript times names. A change to the
+// project starts those times over, since two landings compare only over the same project, so it is always on purpose:
+// whoever makes one writes the new digest here.
+const PinnedDigest = "67e28cbd4b0e78c2709139843511114135823167"
+
 // templateFiles are the project's sources as templates. They end in .template so that nothing reads them as TypeScript
 // of this repository's own.
 //

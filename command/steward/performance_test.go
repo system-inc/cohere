@@ -269,6 +269,10 @@ func previousPerformance(test *testing.T, commit string, machine string, wall pe
 // copiedRecord is record with checks of its own, so a test changing them leaves record's as they were.
 func copiedRecord(record performanceFile) performanceFile {
 	checks := *record.Checks
+	if checks.TypeScript != nil {
+		typeScript := *checks.TypeScript
+		checks.TypeScript = &typeScript
+	}
 	record.Checks = &checks
 	return record
 }
@@ -981,8 +985,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 				run.findingsSummarized, filesWalked, findings)
 		}
 	}
-	// Ten phases: mirror, copy, toolchain, modules, build, settle, and the four rows.
-	if fmt.Sprintf("%s %d", measurement.timeline.Stamps[0].Label, len(measurement.phases)) != "host.listing.end 10" ||
+	// Eleven phases: mirror, copy, toolchain, modules, build, the TypeScript project, settle, and the four Go rows.
+	if fmt.Sprintf("%s %d", measurement.timeline.Stamps[0].Label, len(measurement.phases)) != "host.listing.end 11" ||
 		measurement.cores <= 0 || measurement.cpu == "" {
 		test.Errorf("the measurement read %d phases, cpu %q with %d cores and stamps %+v", len(measurement.phases),
 			measurement.cpu, measurement.cores, measurement.timeline.Stamps)
