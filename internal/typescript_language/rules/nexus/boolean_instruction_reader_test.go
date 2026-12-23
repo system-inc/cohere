@@ -211,10 +211,10 @@ func TestConsistencyRequireBooleanNameReadsAMarkedFieldAsAnOption(test *testing.
 			want: []string{"instructionPlain isPaused"},
 		},
 		{
-			name: "a refused word on a marked field",
+			name: "a refused word on a marked field, and on one with no mark",
 			source: `export const BillingFields = { shouldPause: Schema.boolean().instruction() };
 export const StateFields = { shouldPause: Schema.boolean() };`,
-			want: []string{"refusedWord shouldPause"},
+			want: []string{"refusedWord shouldPause", "refusedWord shouldPause"},
 		},
 		{
 			name: "modifiers before and after the mark, quoted and in parentheses",
@@ -486,7 +486,7 @@ export interface RunInterface {
 			source: `import { BillingFields } from './BillingFields';
 const PauseSchema = Schema.input({ ...BillingFields, pause: Schema.boolean() });
 export interface RunInterface { isHeld: SchemaOutputType<typeof PauseSchema>['pause'] }`,
-			want: []string{},
+			want: []string{"fieldQuestion pause"},
 		},
 		{
 			name: "a union of two schemas' fields, marked in both and in one",
@@ -496,7 +496,7 @@ const ThirdSchema = Schema.input({ pause: Schema.boolean() });
 type BothType = SchemaOutputType<typeof FirstSchema> | SchemaOutputType<typeof SecondSchema>;
 type OneType = SchemaOutputType<typeof FirstSchema> | SchemaOutputType<typeof ThirdSchema>;
 export interface RunInterface { isHeld: BothType['pause']; isStopped: OneType['pause'] }`,
-			want: []string{"instructionPlain isHeld"},
+			want: []string{"fieldQuestion pause", "instructionPlain isHeld"},
 		},
 		{
 			name: "a boolean a mapped type says of each field is state",
@@ -522,8 +522,8 @@ export interface RunInterface { isHeld: HeldType['heldNotifyUser'] }`,
 	})
 }
 
-// A member typed from an unmarked field is state, and where it is asked for a question the message names the mark,
-// the remedy for a field that says what to do.
+// An unmarked field and a member typed from one are state, and where either is asked for a question the message names
+// the mark, the remedy for a field that says what to do.
 func TestConsistencyRequireBooleanNameNamesTheMarkForAnUnmarkedField(test *testing.T) {
 	test.Parallel()
 	source := `const JobEntitySchema = Schema.entity('Job', { notifyUser: Schema.boolean(), isDone: Schema.boolean() });
@@ -534,7 +534,9 @@ export interface RunInterface { tellUser: JobType['notifyUser']; notifyUser: Not
 		{
 			name:   "by reference and by an alias, a bare boolean beside them",
 			source: source,
-			want:   []string{"fieldQuestion tellUser", "fieldQuestion notifyUser", "stateQuestion done"},
+			want: []string{
+				"fieldQuestion notifyUser", "fieldQuestion tellUser", "fieldQuestion notifyUser", "stateQuestion done",
+			},
 		},
 		{
 			name: "a field's key and a member written in brackets",
@@ -545,23 +547,32 @@ export interface RunInterface { tellUser: JobType['notifyUser']; notifyUser: Not
 type JobType = SchemaOutputType<typeof JobEntitySchema>;
 export const BillingFields = { ['isHeld']: Schema.boolean().instruction(), ['hold']: Schema.boolean().instruction() };
 export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused']: JobType['pause'] }`,
-			want: []string{"instructionPlain 'isHeld'", "fieldQuestion 'tellUser'", "instructionPlain 'isPaused'"},
+			want: []string{
+				"fieldQuestion notifyUser", "instructionPlain 'isHeld'", "fieldQuestion 'tellUser'",
+				"instructionPlain 'isPaused'",
+			},
 		},
 		{
 			name: "a boolean a mapped type says of each field takes no mark",
 			source: `const FormFields = { pause: Schema.boolean() };
 type RefusedType = { [Key in keyof typeof FormFields]: boolean };
 export interface FormInterface { pauseRefused: RefusedType['pause'] }`,
-			want: []string{"stateQuestion pauseRefused"},
+			want: []string{"fieldQuestion pause", "stateQuestion pauseRefused"},
 		},
 	})
 	test.Run("the message", func(test *testing.T) {
 		test.Parallel()
 		result := rule_testing.RunTypedFiles(
 			test, ConsistencyRequireBooleanName, instructionFixture(instructionBoolean, source), "subject.ts")
-		if len(result.Diagnostics) == 0 || !strings.Contains(result.Diagnostics[0].Message.Description,
-			"mark it `.instruction()` and name it plainly") {
-			test.Fatalf("the finding at an unmarked field's member names no mark: %+v", result.Diagnostics)
+		if len(result.Diagnostics) != 4 {
+			test.Fatalf("expected 4 findings, got %d", len(result.Diagnostics))
+		}
+		// The field's own finding and its member's name the mark, and the bare boolean's doesn't.
+		for index, isMarkNamed := range []bool{true, true, true, false} {
+			description := result.Diagnostics[index].Message.Description
+			if strings.Contains(description, "mark it `.instruction()` and name it plainly") != isMarkNamed {
+				test.Errorf("finding %d names the mark: %t is wrong: %s", index, !isMarkNamed, description)
+			}
 		}
 	})
 }
@@ -582,7 +593,7 @@ export interface RunInterface { tellUser: JobType['notifyUser']; isTold: JobType
 		}
 		files := instructionFixture(older, source)
 		delete(files, "BillingFields.ts")
-		expectInstructionReports(test, files, []string{"stateQuestion tellUser"})
+		expectInstructionReports(test, files, []string{"stateQuestion notifyUser", "stateQuestion tellUser"})
 	})
 	test.Run("a schema class of the project's own", func(test *testing.T) {
 		test.Parallel()

@@ -40,6 +40,12 @@ func declaresHeldValue(node *ast.Node) bool {
 	return false
 }
 
+// opensWithCapital reports a name spelled as a type is, `Boolean` or `ArrayUnique`. On a member it is another
+// vocabulary's word, a scalar's or a registered rule's, since none of ours is spelled so.
+func opensWithCapital(name string) bool {
+	return name != "" && name[0] >= 'A' && name[0] <= 'Z'
+}
+
 // namedDeclaration is the declaration that node names, which a key written `['timeout']` names through its brackets.
 func namedDeclaration(node *ast.Node) *ast.Node {
 	if node.Parent.Kind == ast.KindComputedPropertyName {

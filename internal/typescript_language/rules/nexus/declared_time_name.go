@@ -17,6 +17,9 @@ type declaredTimeName struct {
 	saysTime func(name string) bool
 	// holdsWrongType is whether the declaration node names has the type the rule refuses.
 	holdsWrongType func(node *ast.Node) bool
+	// holdsWrongField is whether node names a schema's field that holds the type the rule refuses, or nil for a rule
+	// that reads no schema.
+	holdsWrongField func(node *ast.Node) bool
 	// report reports the name, once both hold and the declaration is this file's own.
 	report func(node *ast.Node, name string)
 }
@@ -46,11 +49,18 @@ func declaredTimeNameListeners(
 			return
 		}
 		property, declared := ownership.declares(node, name)
-		if !declared || !asks.holdsWrongType(node) {
+		if !declared || (property && opensWithCapital(name)) {
 			return
 		}
-		if repeatsJudgedDeclaration(ruleContext, program, node) || namesRecordEntry(ruleContext, node) ||
-			!ownership.confirms(node, property) {
+		// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
+		// field's name is no record entry's.
+		isField := asks.holdsWrongField != nil && asks.holdsWrongField(node)
+		if !isField && !asks.holdsWrongType(node) {
+			return
+		}
+		if repeatsJudgedDeclaration(ruleContext, program, node) ||
+			(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
+			isMadeUpTestKey(ruleContext, node) {
 			return
 		}
 		asks.report(node, name)

@@ -13,8 +13,8 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, one per way a boolean's name misses its kind, and for a member typed from a schema field, one
-// that says so, whose wording lives in `policy/messages/typescript/consistency-require-boolean-name.json`.
+// The rule's messages, one per way a boolean's name misses its kind, and for a schema field and a member typed from
+// one, one that says so, whose wording lives in `policy/messages/typescript/consistency-require-boolean-name.json`.
 var (
 	booleanStateQuestionText    = policy.MessageOf("nexus/consistency-require-boolean-name", "stateQuestion")
 	booleanChangeHandlerText    = policy.MessageOf("nexus/consistency-require-boolean-name", "changeHandler")
@@ -53,6 +53,9 @@ var (
 	booleanQuestionWords = map[string]bool{"is": true, "has": true, "can": true}
 	booleanRefusedWords  = map[string]bool{"should": true, "did": true, "was": true}
 )
+
+// booleanValueName is a member that holds whatever its container does, as a JSON node's does, and says nothing of it.
+const booleanValueName = "value"
 
 // booleanOptionBagSuffixes end the name of an option bag's type, before the role suffix the house's type names carry,
 // so `RpcCallOptionsInterface`, `ServingSettingsInterface`, `PoolOptionsType` and a class `PoolSettings` are bags.
@@ -106,6 +109,9 @@ const (
 //	invalid: const shouldRun = queue.length > 0
 //	valid:   const BillingFields = { pause: Schema.boolean().instruction() }
 //	invalid: const BillingFields = { isPaused: Schema.boolean().instruction() }
+//	invalid: const JobFields = { done: Schema.boolean() }
+//	valid:   interface JsonBooleanInterface { value: boolean }
+//	valid:   interface ScalarTypesInterface { Boolean: boolean }
 //
 // What a name is judged by is where it is declared. A property, a private field, a getter, a member of a type, and a
 // key of an object literal nothing types are state, and open with is, has or can as a whole word, read by the house's
@@ -128,15 +134,16 @@ const (
 // those by reading. A component's inline properties are no option bag either (react.IsComponentPropertiesParameter), so
 // `isLoading` there is right.
 //
-// A schema field stores or serves an instruction as well as state, and its type can't say which, so Nexus's
-// `Schema.boolean().instruction()` marks the field that says what to do, a subscription's `rebillNow`, and the marked
-// field is an option (boolean_instruction_reader.go). Its key is judged where the field is written, and a field taken
-// from another under the same name, `pause: BillingFields.pause`, is judged at that one. A literal's key the field's
-// type gives follows it, as any key follows its declaration. A member typed from the field, by
-// `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too, and
-// one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus without
-// the method are as they would be with no mark at all. Where a member typed from an unmarked field is asked for a
-// question, the message names the mark as the remedy for one that says what to do.
+// A schema's field that holds a boolean, `isDone: Schema.boolean()`, is state as a member is, read through whatever
+// modifiers follow it (schema_field_reader.go). It stores or serves an instruction as well, and its type can't say
+// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, a subscription's
+// `rebillNow`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the field is
+// written, and a field taken from another under the same name, `pause: BillingFields.pause`, is judged at that one. A
+// literal's key the field's type gives follows it, as any key follows its declaration. A member typed from the field,
+// by `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too,
+// and one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus
+// without the method are state. Where an unmarked field, or a member typed from one, is asked for a question, the
+// message names the mark as the remedy for one that says what to do.
 //
 // Whose a name is, it never decides itself: it asks the judgment the word rules ask (declared_name_ownership.go), so a
 // member a library or lib's DOM declares, one an External type or schema declares, one implementing, overriding or
@@ -156,8 +163,16 @@ const (
 // declaration may give the name once it exists. A result envelope's flag, `success` beside `error`, is
 // nexus/consistency-no-boolean-outcome's, whose repair is a named outcome rather than a better name, so it is left to
 // that rule (booleanOutcomeFlagOf). That rule's allowedTypeNames option is its own: a type a consumer lists there is
-// still met by this rule, which reads no other rule's options. Data under test gets no exemption: a test's payload is
-// typed from the shape it stands for, and a case table's column is a name of ours.
+// still met by this rule, which reads no other rule's options. Data under test is judged
+// too, since a test's payload is typed from the shape it stands for and a case table's column is a name of ours, but
+// for a key no type can name: one of a value a test file hands to a parameter typed `unknown` or to a type parameter
+// with no constraint, `extra` in `frame.isValid({ extra: true })`, straight or by a const only ever handed over
+// (isMadeUpTestKey).
+//
+// Two members' names are no words about their container. One named exactly `value` holds whatever the container holds,
+// as a JSON node's does; `defaultValue` is judged. One that opens with a capital, `Boolean` in a map of scalars or a
+// validation rule's `ArrayUnique`, is another vocabulary's word. A schema's field under either name is left alone too,
+// and an exported const, which the house spells with a capital, is still judged.
 //
 // The type is the checker's, declared or inferred: boolean, true or false, alone or with undefined or null, and for a
 // `let` with no annotation and no initializer, the type its assignments give it (isBooleanName). A name whose words
@@ -178,6 +193,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 		instructions := newBooleanInstructionReader(ruleContext.Program, ruleContext.TypeChecker)
 		isComponentFile := react.IsComponentFileName(ruleContext.SourceFile.FileName().AsString())
 		components := newBooleanComponentReader(ruleContext, isComponentFile)
+		fields := newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
 		judge := func(node *ast.Node) {
 			// Cheapest first: where the name is declared, then whether its words fit that kind. Nearly every name
 			// stops at one of the two.
@@ -206,14 +222,25 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			property, declared := ownership.declares(node, name)
+			if !declared || (property && (name == booleanValueName || opensWithCapital(name))) {
+				return
+			}
 			isField := declaration.isInstruction && objectLiteralMember(node) != nil
-			if !declared || (!isField && !isBooleanName(ruleContext, node)) {
+			if !isField && fields.holds(node, isBooleanNameType) {
+				// A marked field's plain name is right, and one taken from another of its name is judged there.
+				if fieldInstruction(instructions, node, name) != booleanInstructionNone || fields.repeatsSource(node) {
+					return
+				}
+				isField = true
+			}
+			if !isField && !isBooleanName(ruleContext, node) {
 				return
 			}
 			// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
 			// field's name is no record entry's.
 			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
-				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) {
+				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
+				isMadeUpTestKey(ruleContext, node) {
 				return
 			}
 			text := finding.text
@@ -231,7 +258,9 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			case text.Id == booleanOptionPlainText.Id && declaration.isInstruction:
 				text = booleanInstructionPlainText
 			case text.Id == booleanStateQuestionText.Id && isTypedMember(namedDeclaration(node)) &&
-				instructions.fieldCanBeMarked(namedDeclaration(node).Type()):
+				instructions.fieldCanBeMarked(namedDeclaration(node).Type()),
+				text.Id == booleanStateQuestionText.Id && isField &&
+					instructions.takesInstruction(declaredNameType(ruleContext, node)):
 				text = booleanFieldQuestionText
 			}
 			// Each message takes the values its text names and no others.
@@ -313,13 +342,18 @@ func isInstructionFieldKey(instructions *booleanInstructionReader, node *ast.Nod
 	if _, found := booleanNameFinding(name, booleanOption); !found {
 		return false
 	}
-	if member.Kind == ast.KindShorthandPropertyAssignment {
-		value := instructions.typeChecker.GetShorthandAssignmentValueSymbol(member)
-		return instructions.ofConst(value, name) == booleanInstructionMarked
-	}
 	// Most literals' values are booleans, so the value's type is asked before its chain is followed.
-	return instructions.isBooleanSchema(member.Initializer()) &&
-		instructions.ofValue(member.Initializer(), name) == booleanInstructionMarked
+	return (member.Kind == ast.KindShorthandPropertyAssignment || instructions.isBooleanSchema(member.Initializer())) &&
+		fieldInstruction(instructions, node, name) == booleanInstructionMarked
+}
+
+// fieldInstruction is what the value of a literal's key, node, written out or a shorthand, says of the key.
+func fieldInstruction(instructions *booleanInstructionReader, node *ast.Node, name string) booleanInstruction {
+	member := objectLiteralMember(node)
+	if member.Kind == ast.KindShorthandPropertyAssignment {
+		return instructions.ofConst(instructions.typeChecker.GetShorthandAssignmentValueSymbol(member), name)
+	}
+	return instructions.ofValue(member.Initializer(), name)
 }
 
 // booleanMemberDeclaration is the kind of a member whose owner, an interface, a class, or a type literal, is given.
