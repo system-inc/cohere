@@ -448,7 +448,9 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 			report(node, functionSeenAsUnmarkedText, map[string]string{"target": target})
 			return
 		}
-		report(node, seenAsUnmarkedText, map[string]string{"name": unmarked.name, "target": target})
+		report(node, seenAsUnmarkedText, map[string]string{
+			"name": type_checking.StablePropertyName(unmarked.name), "target": target,
+		})
 	}
 
 	if !marked {

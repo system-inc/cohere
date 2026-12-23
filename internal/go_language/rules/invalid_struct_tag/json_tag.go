@@ -14,6 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules/staticcheck_report"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // stringOptionMessage is what a `string` option on a field of a type it does not serve is told.
@@ -255,8 +256,8 @@ func consumeTagOption(tag string) (string, int, error) {
 			quoted = append(quoted, tag[length:][:characterLength]...)
 			length += characterLength
 		}
-		// The error quotes at most ten bytes of the string, and the ellipsis says it was cut.
-		length = min(length, 10)
+		// The error quotes at most ten bytes of the string, to a whole character, and the ellipsis says it was cut.
+		length = len(text.Shorten(tag[:length], 10))
 		//cohere:ignore consistency-require-error-clause keeps upstream's text word for word, its ellipsis included
 		return tag[:end], end, fmt.Errorf("single-quoted string not terminated: %s...", tag[:length])
 	case len(tag) == 0:

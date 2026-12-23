@@ -89,6 +89,13 @@ formatter that could not start, has an empty `path` and 0 for both. One thing pr
 finding's `severity` is `warn`, as every other warning's is, where it was `warning`, in the text views too.
 `schemaVersion` stays 1 (#zx292bn).
 
+Every rule's message is whole characters. The `adamic` rules that print a type said a mapped type nested deep in another
+as TypeScript's internal name for it, which starts with a byte a terminal shows as a broken character, and now say
+`...`, as they do for any type nested that deep. A class with no name prints as `(Anonymous class)`, a private static
+member as `#name`, and a property keyed by a symbol as `[name]`, where some of these also carried a number that changed
+from run to run. A message that quotes the start of a longer text, as `nexus/localization-no-untranslated-value` does,
+ends the quote on a whole character. No finding is new or gone (#axxqedq).
+
 `cohere --fix [--format] --stdin-files` answers many editor saves in one process. Standard input is a header, `CHSTDIN` and
 a version byte, then records of the working directory, the path and the text of one `--stdin-filepath` save, each field
 a length of 8 bytes, big endian, and its bytes, and standard output is the same header and one answer per record, in

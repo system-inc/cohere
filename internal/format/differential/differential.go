@@ -8,6 +8,8 @@ package differential
 import (
 	"fmt"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // FirstDifference names the first line where two outputs diverge.
@@ -49,5 +51,5 @@ func truncate(line string) string {
 	if len(line) <= limit {
 		return line
 	}
-	return line[:limit] + "…"
+	return text.Shorten(line, limit) + "…"
 }

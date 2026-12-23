@@ -582,6 +582,7 @@ func runTypedFilesOnce(
 
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
+	expectMessagesInWholeCharacters(test, diagnostics)
 	return fixtureRun{
 		result: Result{
 			Diagnostics: diagnostics,

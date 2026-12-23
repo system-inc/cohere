@@ -535,3 +535,13 @@ func TestTheRealStackSamplerReadsABlockedRead(test *testing.T) {
 	}
 	test.Logf("the real sampler's stacks of pid %d:\n%s", blocked.Process.Pid, stacks)
 }
+
+// TestALongCommandIsCutAtAWholeCharacter: a command line shown in part ends before the character its limit falls in.
+func TestALongCommandIsCutAtAWholeCharacter(test *testing.T) {
+	test.Parallel()
+	start := strings.Repeat("a", processCommandShown-1)
+	tree := &processTree{readCommand: func(int) string { return start + "語" }}
+	if got := tree.commandOf(1); got != start+"..." {
+		test.Errorf("got %q", got)
+	}
+}

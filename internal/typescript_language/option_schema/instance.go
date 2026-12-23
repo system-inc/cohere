@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/json_value"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // Extension is a shape cohere accepts on purpose beyond upstream's schema: one key of one option
@@ -697,7 +698,7 @@ func writeMarshaled[T json.Number | string](encoded *bytes.Buffer, value T) erro
 func describe(value json_value.Value) string {
 	encoded := encode(value)
 	if len(encoded) > 60 {
-		encoded = encoded[:57] + "..."
+		encoded = text.Shorten(encoded, 57) + "..."
 	}
 	return encoded
 }

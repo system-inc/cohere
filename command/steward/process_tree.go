@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // While `swift test` runs, steward reads the process table and keeps every process under swift's pid (#e0nbrqs). On
@@ -237,7 +239,7 @@ func (tree *processTree) see(sighting processSighting, at time.Duration) {
 func (tree *processTree) commandOf(pid int) string {
 	command := tree.readCommand(pid)
 	if len(command) > processCommandShown {
-		return command[:processCommandShown] + "..."
+		return text.Shorten(command, processCommandShown) + "..."
 	}
 	return command
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/settings/settings_file/typescript_literal"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // SourcesOfLayers is settings_chain.SourcesOf for a chain already read.
@@ -278,10 +279,11 @@ func CheckOverrideKeys(contents []byte, path string) error {
 	return nil
 }
 
-// Truncate is value cut to its first 60 bytes, so a message quoting what a file wrote stays one line.
+// Truncate is value cut to at most its first 60 bytes, at a whole character, so a message quoting what a file wrote
+// stays one line.
 func Truncate(value string) string {
 	if len(value) <= 60 {
 		return value
 	}
-	return value[:60] + "..."
+	return text.Shorten(value, 60) + "..."
 }
