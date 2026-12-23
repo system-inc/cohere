@@ -70,12 +70,16 @@ type outsideFile struct {
 	directory   string
 	packageName string
 	imports     map[string]bool
+	// dotImports holds each package whose exported names are among the file's own.
+	dotImports map[string]bool
 	// declarations maps a name to the identifiers of the file's top-level declarations of it, by kind.
 	declarations map[string][]outsideDeclaration
 	// spellings counts each name's identifiers in the file, declarations included.
 	spellings map[string]int
 	// wanted holds each name an interface written in the file gives a method.
 	wanted map[string]bool
+	// isJoining is whether a struct in the file embeds more than one type, and so gives the nearest of their methods.
+	isJoining bool
 	// why is what keeps the file out of the load, as a clause.
 	why string
 	// isBroken is whether it does not parse, so nothing says what it spells or imports.
@@ -161,7 +165,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		described := &outsideFile{
 			filename: filename, directory: filepath.Dir(filename), packageName: file.Name.Name,
 			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
-			why: whyOutside(file, ignored[filename]), wanted: map[string]bool{}, isBroken: parseError != nil,
+			why: whyOutside(file, ignored[filename]), wanted: map[string]bool{}, dotImports: map[string]bool{},
+			isBroken: parseError != nil,
 		}
 		if described.isBroken {
 			described.why = "which does not parse"
@@ -174,6 +179,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 				continue
 			}
 			described.imports[path] = true
+			described.dotImports[path] = spec.Name != nil && spec.Name.Name == "."
 			if renaming.workspacePaths[path] {
 				continue
 			}
@@ -230,6 +236,15 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 					foreignSelections[selector.Sel] = true
 				}
 			}
+			if structure, isStruct := node.(*ast.StructType); isStruct {
+				embedded := 0
+				for _, field := range structure.Fields.List {
+					if len(field.Names) == 0 {
+						embedded++
+					}
+				}
+				described.isJoining = described.isJoining || embedded > 1
+			}
 			if written, isInterface := node.(*ast.InterfaceType); isInterface {
 				for _, field := range written.Methods.List {
 					for _, name := range field.Names {
@@ -279,13 +294,13 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
 		if entry.Type()&fs.ModeSymlink != 0 {
 			if target, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
 				outside.links[target] = append(outside.links[target], renaming.relative(path))
 			}
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
 		}
 		readFile(filepath.Clean(path), true)
 		return nil
