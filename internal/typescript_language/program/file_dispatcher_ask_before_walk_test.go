@@ -130,6 +130,7 @@ func TestAnAskBeforeTheWalkKeepsNoProgram(test *testing.T) {
 }
 
 // Files left for last are walked once every other file has been taken, by any worker, and each is still walked once.
+// On foreign checkers no worker takes from another, so there each leaves its own for last and the others' may be going.
 func TestTheWalkLeavesFilesForLast(test *testing.T) {
 	test.Parallel()
 	for name, onForeignCheckers := range map[string]bool{"on their owners": false, "on foreign checkers": true} {
@@ -157,7 +158,7 @@ func TestTheWalkLeavesFilesForLast(test *testing.T) {
 					begun[ruleContext.SourceFile]++
 					if !left[ruleContext.SourceFile] {
 						others--
-					} else if others >= graph.Workers() {
+					} else if !onForeignCheckers && others >= graph.Workers() {
 						// Each other worker may have taken one it has not begun, and no more.
 						test.Errorf("%s was walked with %d other files left", ruleContext.SourceFile.FileName(), others)
 					}
