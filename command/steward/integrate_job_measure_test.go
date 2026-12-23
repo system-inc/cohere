@@ -98,7 +98,8 @@ func TestAnIntegrateJobsMeasurementNamesTheBoxItRanOn(test *testing.T) {
 		measured string
 	}{
 		{name: "measured", said: quiet, baseline: baseline, measured: "Measured",
-			wants: []string{"steward: Sun1 measured ", "Measured on Sun1: against 11111111: cold root wall level "}},
+			wants: []string{"steward: Sun1 measured ", "Measured on Sun1: against 11111111: cold root +0.0% by " +
+				"instructions (level), 9.80 s, was 9.85 s; "}},
 		{name: "a box that wasn't quiet", said: busy, baseline: baseline, measured: "NotQuiet",
 			wants: []string{"steward: Not measured: Sun1 wasn't quiet, other processes used "}},
 		{name: "the baseline's own binary", said: performanceMarker + "tested COMMIT on darwin/arm64\n" +
@@ -132,7 +133,7 @@ func TestAnIntegrateJobsMeasurementNamesTheBoxItRanOn(test *testing.T) {
 				fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a change to a test alone"))
 			}
 			ran := fixture.integrateJob(fixture.merged(), integrateJobBoxVariable+"=Sun1",
-				baselineSetting(test, row.baseline))
+				baselineSetting(test, fixture.besideItsReference(row.baseline)))
 			if ran.exit != 0 || ran.integrated == "" {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}

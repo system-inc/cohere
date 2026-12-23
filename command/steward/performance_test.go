@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
-	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	measuresettings "github.com/system-inc/cohere/steward"
 )
@@ -157,7 +156,8 @@ const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a
 // the cold rounds at the root with walls coldWalls, the reference's, which find 7 things there and exit 1, as an older
 // tree may, and the warm and timeline rows, each with its fills, the reference's phase named by the tag Measure.jsonc
 // names. Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the
-// root and 95 at the reference, its summary counting the findings it printed.
+// root and 95 at the reference, its summary counting the findings it printed, and takes 30 million instructions and 12
+// million cycles for each millisecond of its wall.
 func shacklerSays(coldWalls []int64) string {
 	var said strings.Builder
 	say := func(format string, arguments ...any) {
@@ -171,8 +171,8 @@ func shacklerSays(coldWalls []int64) string {
 		if tree == performanceReferenceTree {
 			filesWalked = 95
 		}
-		say("run %s %s %s %d %d %d %d %d %d %d", mode, tree, round, wall, 4*wall, wall/10, exit, findings,
-			filesWalked, findings)
+		say("run %s %s %s %d %d %d %d %d %d %d %d %d", mode, tree, round, wall, 4*wall, wall/10, exit, findings,
+			filesWalked, findings, wall*30_000_000, wall*12_000_000)
 	}
 	said.WriteString("quiet: load 0.89 0.89 1.28\n")
 	say("phase mirror 312")
@@ -201,11 +201,12 @@ func shacklerSays(coldWalls []int64) string {
 	// naming why (measuredReference), as a measurement refuses at its reference before it reads what Shackler said.
 	reference, _ := measuresettings.MeasureReference()
 	say("phase cold-%s 17100", reference.Tag)
-	run("warm", "root", "fill", 9000, 0, 0)
+	run("warm", performanceReferenceTree, "fill", 9000, 1, 7)
+	run("warm", performanceReferenceTree, "fill", 900, 1, 7)
 	for round := 1; round <= performanceWarmRounds; round++ {
-		run("warm", "root", fmt.Sprint(round), 800, 0, 0)
+		run("warm", performanceReferenceTree, fmt.Sprint(round), 800, 1, 7)
 	}
-	say("phase warm-root 9800")
+	say("phase warm-%s 9800", reference.Tag)
 	run("timeline", "root", "1", 9900, 0, 0)
 	say("phase timeline-root 9900")
 	say(`timeline {"kind":"timeline","stamps":[{"label":"main.begin","wallMicroseconds":12,` +
@@ -293,7 +294,7 @@ func uncountedPerformance(test *testing.T, record performanceFile) performanceFi
 	test.Helper()
 	uncounted := copiedRecord(record)
 	uncounted.Checks.Cold.Root.Checked, uncounted.Checks.Cold.Reference.Checked = nil, nil
-	uncounted.Checks.Warm.Root.Checked = nil
+	uncounted.Checks.Warm.Reference.Checked = nil
 	rendered, renderError := renderPerformance(uncounted)
 	if renderError != nil {
 		test.Fatal(renderError)
@@ -315,6 +316,9 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, box string, co
 		test.Fatalf("the record holds no checks: %+v", record)
 	}
 	cold, warm := record.Checks.Cold, record.Checks.Warm
+	if cold.Root.Instructions == nil || cold.Root.Cycles == nil || warm.Reference.Instructions == nil {
+		test.Fatalf("the record's rows hold no counts: %+v", record.Checks)
+	}
 	// The stand-in's samples say half a core of others, read to the whole percent iostat says, so within a fifth.
 	if others := record.Machine.OthersCores; others == nil || *others < 0.3 || *others > 0.7 {
 		test.Errorf("the record's others are %v, want about half a core", others)
@@ -332,11 +336,17 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, box string, co
 		{"cold root wall", cold.Root.Wall, performanceSpreadOf(9800, 9700, 9900)},
 		{"cold root user", cold.Root.User, performanceSpreadOf(39200, 38800, 39600)},
 		{"cold root sys", cold.Root.System, performanceSpreadOf(980, 970, 990)},
+		{"cold root instructions", *cold.Root.Instructions, performanceSpreadOf(294_000_000_000, 291_000_000_000,
+			297_000_000_000)},
+		{"cold root cycles", *cold.Root.Cycles, performanceSpreadOf(117_600_000_000, 116_400_000_000,
+			118_800_000_000)},
+		{"warm reference instructions", *warm.Reference.Instructions, performanceSpreadOf(24_000_000_000,
+			24_000_000_000, 24_000_000_000)},
 		{"cold reference wall", cold.Reference.Wall, performanceSpreadOf(4100, 4000, 4200)},
-		{"warm root wall", warm.Root.Wall, performanceSpreadOf(800, 800, 800)},
+		{"warm reference wall", warm.Reference.Wall, performanceSpreadOf(800, 800, 800)},
 		{"cold root checked", cold.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"cold reference checked", cold.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
-		{"warm root checked", warm.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
+		{"warm reference checked", warm.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
 		{"rounds", record.Checks.Rounds, performanceRounds{Cold: performanceColdRounds,
 			Reference: performanceReferenceRounds, Warm: performanceWarmRounds}},
 		{"reference", record.Reference, &performanceReferenceRecord{Tag: measuredReference(test).Tag,
@@ -349,7 +359,7 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, box string, co
 		{"tools", record.Tools, performanceTools{Cohere: shortCommit(commit) +
 			" CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w', darwin/arm64, on a cache " +
 			"the box kept", Go: "go1.27.1", Binary: performanceFixtureBinary}},
-		{"schema", record.Schema, 4},
+		{"schema", record.Schema, 6},
 	} {
 		if fmt.Sprint(check.got) != fmt.Sprint(check.want) {
 			test.Errorf("the record's %s is %+v, want %+v", check.what, check.got, check.want)
@@ -372,9 +382,10 @@ func plantRecordFile(fixture *repositoryFixture) string {
 }
 
 // A measurement (#6wnsnq2): the push puts the commit in Loom's feed, Shackler's gap runs the script on it, and its note
-// reads against the baseline performanceBaselineVariable holds: none says none was handed, overlapping ranges read
-// level, disjoint ones moved, another machine is a line of its own, never compared, and a record with no checked counts
-// says so and compares its times. The record says the note, and what each phase cost is said beside it.
+// reads against the baseline performanceBaselineVariable holds: none says none was handed, the same instructions read
+// level however far apart the seconds are, fewer read faster, another machine is a line of its own, never compared, and
+// a record with no checked counts says so and compares nothing. The record says the note, and what each phase cost is
+// said beside it.
 func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 	test.Parallel()
 	reference := measuredReference(test)
@@ -382,7 +393,10 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 	moved := previousPerformance(test, performancePreviousCommit, performanceBox,
 		performanceSpreadOf(12000, 11900, 12100), performanceSpreadOf(48000, 47600, 48400))
-	sameBinary, uncounted := sameBinaryPerformance(moved), uncountedPerformance(test, level)
+	fewer := copiedRecord(moved)
+	fewer.Checks.Cold.Root.Instructions = &performanceSpread{Median: 360_000_000_000, Minimum: 357_000_000_000,
+		Maximum: 363_000_000_000}
+	sameBinary, uncounted := sameBinaryPerformance(fewer), uncountedPerformance(test, level)
 	otherMachine := previousPerformance(test, performancePreviousCommit, "Marin",
 		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 	for _, testCase := range []struct {
@@ -392,26 +406,29 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 	}{
 		{name: "no baseline", note: noBaselineNote},
 		{
-			name:     "overlapping ranges read level",
+			name:     "the same instructions read level",
 			previous: &level,
-			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold " + reference.Tag + " wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
-				"warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)",
+			note: "against 11111111: cold root +0.0% by instructions (level), 9.80 s, was 9.85 s; cold " +
+				reference.Tag + " +0.0% by instructions (level), 4.10 s, was 4.10 s; warm " + reference.Tag +
+				" +0.0% by instructions (level), 0.80 s, was 0.80 s",
 		},
 		{
-			name:     "disjoint ranges read moved",
+			name:     "the same instructions read level at other seconds",
 			previous: &moved,
-			note: "against 11111111: cold root wall faster by 2200 ms, 18%, ranges apart (9800 ms, was 12000), " +
-				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold " + reference.Tag + " wall " +
-				"level",
+			note:     "against 11111111: cold root +0.0% by instructions (level), 9.80 s, was 12.00 s; cold ",
+		},
+		{
+			name:     "fewer instructions read faster",
+			previous: &fewer,
+			note: "against 11111111: cold root -18.3% by instructions (faster), 9.80 s, was 12.00 s; cold " +
+				reference.Tag + " +0.0% by instructions (level)",
 		},
 		{
 			name:     "the same binary reads as the box's drift",
 			previous: &sameBinary,
 			note: "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change to cohere and any " +
-				"difference is the box's: cold root wall drifted down by 2200 ms, 18%, the box's ranges apart " +
-				"(9800 ms, was 12000), user drifted down by 8800 ms, 18%, the box's ranges apart (39200 ms, was " +
-				"48000); cold " + reference.Tag + " wall level",
+				"difference is the box's: cold root -18.3% by instructions (drifted down), 9.80 s, was 12.00 s; " +
+				"cold " + reference.Tag + " +0.0% by instructions (level)",
 		},
 		{
 			name:     "another machine reads as its own line",
@@ -420,10 +437,10 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 				"8 cores): another machine, so not compared",
 		},
 		{
-			name:     "a record with no checked counts says so and compares",
+			name:     "a record with no checked counts says so and compares nothing",
 			previous: &uncounted,
-			note: "against 11111111: main's record holds no checked counts; cold root wall level (9800 ms, was " +
-				"9850), user level (39200 ms, was 39000); cold " + reference.Tag + " wall level",
+			note: "against 11111111: cold root doesn't say in both records what it checked, so not compared, 9.80 s, " +
+				"was 9.85 s; cold " + reference.Tag + " doesn't say in both records what it checked, so not compared",
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -457,7 +474,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, copy 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
-					"cold-root 54.8s, cold-"+reference.Tag+" 17.1s, warm-root 9.8s, timeline-root 9.9s") {
+					"cold-root 54.8s, cold-"+reference.Tag+" 17.1s, warm-"+reference.Tag+" 9.8s, timeline-root 9.9s") {
 				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
 			for _, want := range []string{
@@ -573,8 +590,8 @@ func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T
 // A measurement that fails is refused in the box's words: the script's own refusal, a run at the root that found
 // something the gate never did, named finding by finding when the script said them, a finding line that doesn't read,
 // a run at the reference that crashed, a gap that ended badly with no refusal said, a row whose rounds checked
-// different files or findings, a run whose summary counts other findings than it printed, and a run line that doesn't
-// say what it checked.
+// different files or findings, a run whose summary counts other findings than it printed, a run line that doesn't say
+// what it checked, a run counted by its instructions and not its cycles, and a row counted in some of its rounds.
 func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	test.Parallel()
 	tag := measuredReference(test).Tag
@@ -593,16 +610,16 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 		},
 		{
 			name: "a finding at the root",
-			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
-				"run cold root 2 9700 38800 970 1 3 120 3\n", 1),
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
+				"run cold root 2 9700 38800 970 1 3 120 3 291000000000 116400000000\n", 1),
 			said: "Shackler's cold run at root, round 2, exited 1 with 3 findings",
 		},
 		{
 			// The refusal names each finding the script said, its path from the tree's root, and counts the rest
 			// (#4s7cnhq), so the owner never rebuilds the merge to see them.
 			name: "a finding at the root, named",
-			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
-				"run cold root 2 9700 38800 970 1 3 120 3\n"+
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
+				"run cold root 2 9700 38800 970 1 3 120 3 291000000000 116400000000\n"+
 					performanceMarker+`finding cold root 2 {"kind":"finding","file":"/scratch/root/command/a.go",`+
 					`"line":12,"rule":"cohere-go/SA4006","message":"this value of x is never used"}`+"\n"+
 					performanceMarker+`finding cold root 2 {"kind":"finding","file":"/scratch/root/internal/b.go",`+
@@ -613,41 +630,56 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 		},
 		{
 			name: "a finding line that doesn't read",
-			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
-				"run cold root 2 9700 38800 970 1 1 120 1\n"+performanceMarker+"finding cold root 2 {not json\n", 1),
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
+				"run cold root 2 9700 38800 970 1 1 120 1 291000000000 116400000000\n"+
+					performanceMarker+"finding cold root 2 {not json\n", 1),
 			said: `Shackler's finding line "cold root 2 {not json" doesn't read as a run and a finding record`,
 		},
 		{
 			name: "the reference crashed",
-			run: strings.Replace(passing, "run cold reference 1 4200 16800 420 1 7 95 7\n",
-				"run cold reference 1 4200 16800 420 3 0 95 0\n", 1),
+			run: strings.Replace(passing, "run cold reference 1 4200 16800 420 1 7 95 7 126000000000 50400000000\n",
+				"run cold reference 1 4200 16800 420 3 0 95 0 126000000000 50400000000\n", 1),
 			said: "Shackler's cold run at " + tag + ", round 1, exited 3 with 0 findings",
 		},
 		{
 			name: "rounds that walked different files",
-			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
-				"run cold root 2 9700 38800 970 0 0 118 0\n", 1),
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
+				"run cold root 2 9700 38800 970 0 0 118 0 291000000000 116400000000\n", 1),
 			said: "Shackler's cold row at root checked 120 files and 0 findings in round 1, and 118 files and 0 " +
 				"findings in round 2, so its rounds measured different things",
 		},
 		{
 			name: "rounds that found different things",
-			run: strings.Replace(passing, "run cold reference 2 4000 16000 400 1 7 95 7\n",
-				"run cold reference 2 4000 16000 400 1 6 95 6\n", 1),
+			run: strings.Replace(passing, "run cold reference 2 4000 16000 400 1 7 95 7 120000000000 48000000000\n",
+				"run cold reference 2 4000 16000 400 1 6 95 6 120000000000 48000000000\n", 1),
 			said: "Shackler's cold row at " + tag + " checked 95 files and 7 findings in round 1, and 95 " +
 				"files and 6 findings in round 2, so its rounds measured different things",
 		},
 		{
 			name: "a summary that counts other findings",
-			run: strings.Replace(passing, "run warm root 1 800 3200 80 0 0 120 0\n",
-				"run warm root 1 800 3200 80 0 0 120 2\n", 1),
-			said: "Shackler's warm run at root, round 1, printed 0 findings and its summary counts 2",
+			run: strings.Replace(passing, "run warm reference 1 800 3200 80 1 7 95 7 24000000000 9600000000\n",
+				"run warm reference 1 800 3200 80 1 7 95 2 24000000000 9600000000\n", 1),
+			said: "Shackler's warm run at " + tag + ", round 1, printed 7 findings and its summary counts 2",
 		},
 		{
 			name: "a run line that doesn't say what it checked",
-			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0\n",
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
 				"run cold root 2 9700 38800 970 0 0\n", 1),
 			said: `Shackler's run line "cold root 2 9700 38800 970 0 0" doesn't read as a row`,
+		},
+		{
+			name: "a run that counts instructions and no cycles",
+			run: strings.Replace(passing, "run cold root 2 9700 38800 970 0 0 120 0 291000000000 116400000000\n",
+				"run cold root 2 9700 38800 970 0 0 120 0 291000000000 -\n", 1),
+			said: "Shackler's cold run at root, round 2, counted 291000000000 instructions and - cycles, and its " +
+				"report says both or neither",
+		},
+		{
+			name: "a row counted in one round alone",
+			run: strings.Replace(passing, "run warm reference 1 800 3200 80 1 7 95 7 24000000000 9600000000\n",
+				"run warm reference 1 800 3200 80 1 7 95 7 - -\n", 1),
+			said: "Shackler's warm row at " + tag + " counted 0 instructions in round 1 and 24000000000 in round 2, " +
+				"so its rounds weren't all counted",
 		},
 		{
 			name: "a binary with no digest",
@@ -727,11 +759,11 @@ func TestAMeasurementsWaitIsASetting(test *testing.T) {
 	}
 }
 
-// The note's other lines: another build and another shape of measurement are each a line of their own, a row that
-// checked other files or findings than main's same row is a line of its own while the rows that checked the same
-// compare, a baseline that doesn't read is named, never compared, and so is one that measured nothing, one of another
-// schema, even with no checks, and one taken on a box that wasn't quiet, as the seed was, or that says no load. A
-// level range touching the old one at its edge is level, and moved says by how much of the old median.
+// The note's other lines: another shape of measurement is a line of its own, a row that checked other files or findings
+// than main's same row says so while the rows that checked the same compare, a baseline that doesn't read is named,
+// never compared, and so is one that measured nothing, one of another schema, even with no checks, and one taken on a
+// box that wasn't quiet, as the seed was, or that says no load. A landing that built main's own binary drifts, and is
+// never called slower or faster.
 func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	test.Parallel()
 	reference := measuredReference(test)
@@ -741,9 +773,8 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 		test.Fatal(problem)
 	}
 	current := performanceFileOf(measurement, performancePreviousCommit, "", reference, time.Unix(0, 0))
-	otherBuild, otherShape, otherChecked := copiedRecord(current), copiedRecord(current), copiedRecord(current)
+	otherShape, otherChecked := copiedRecord(current), copiedRecord(current)
 	sameBinary, otherBinary := copiedRecord(current), copiedRecord(current)
-	otherBuild.Tools.Go = "go1.27.2"
 	otherShape.Checks.Rounds.Cold = 5
 	// A baseline that measured nothing, as a landing on a loaded box records, has no numbers to compare.
 	skipped := current
@@ -762,9 +793,10 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	unloaded.Machine.LoadBefore, unloaded.Machine.LoadAfter = nil, nil
 	otherChecked.Checks.Cold.Reference.Checked = &performanceChecked{Files: 2210, Findings: 1100}
 	otherChecked.Tools.Binary = performanceMainBinary
-	// main's record measured the same binary a little faster at the root, and another binary just the same.
-	sameBinary.Checks.Cold.Root.Wall = performanceSpreadOf(9500, 9450, 9550)
-	otherBinary.Checks.Cold.Root.Wall = sameBinary.Checks.Cold.Root.Wall
+	// main's record counted fewer instructions of the same binary at the root, and of another binary just the same.
+	sameBinary.Checks.Cold.Root.Instructions = &performanceSpread{Median: 285_000_000_000, Minimum: 284_000_000_000,
+		Maximum: 286_000_000_000}
+	otherBinary.Checks.Cold.Root.Instructions = sameBinary.Checks.Cold.Root.Instructions
 	otherBinary.Tools.Binary = performanceMainBinary
 	for _, row := range []struct {
 		name     string
@@ -772,11 +804,7 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 		unread   string
 		want     string
 	}{
-		{"another build", otherBuild, "", "built as CGO_ENABLED=0 go build -trimpath -buildvcs=false " +
-			"-ldflags='-s -w', darwin/arm64, on a cache the box kept with go1.27.1, and main's at 11111111 as " +
-			"CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w', darwin/arm64, on a cache the box " +
-			"kept with go1.27.2: another build, so not compared"},
-		{"another shape", otherShape, "", fmt.Sprintf("main's at 11111111 was measured in another shape (schema 4, "+
+		{"another shape", otherShape, "", fmt.Sprintf("main's at 11111111 was measured in another shape (schema 6, "+
 			"rounds 5/2/%d), so not compared", performanceWarmRounds)},
 		{"the old spelling", oldSpelling, "", fmt.Sprintf("main's at 11111111 was measured in another shape "+
 			"(schema 1, rounds %d/%d/%d), so not compared", performanceColdRounds, performanceReferenceRounds,
@@ -793,37 +821,21 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 			"cores, so she can't be read as quiet), so nothing is compared"},
 		{"a baseline that measured nothing", skipped, "", "main's record at 11111111 measured nothing (Shackler " +
 			"wasn't quiet), so nothing is compared"},
-		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root wall level (9800 ms, was " +
-			"9800), user level (39200 ms, was 39200); cold " + reference.Tag + " checked 95 files and 7 findings, " +
-			"and main's 2210 and 1100, so not compared; warm root wall level (800 ms, was 800), user level (3200 ms, " +
-			"was 3200)"},
+		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root +0.0% by " +
+			"instructions (level), 9.80 s, was 9.80 s; cold " + reference.Tag + " checked 95 files and 7 " +
+			"findings, and main's 2210 and 1100, so not compared, 4.10 s, was 4.10 s; warm " + reference.Tag +
+			" +0.0% by instructions (level), 0.80 s, was 0.80 s"},
 		{"the same binary", sameBinary, "", "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change " +
-			"to cohere and any difference is the box's: cold root wall drifted up by 300 ms, 3%, the box's " +
-			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold " + reference.Tag + " wall " +
-			"level (4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), " +
-			"user level (3200 ms, was 3200)"},
-		{"another binary", otherBinary, "", "against 11111111: cold root wall slower by 300 ms, 3%, ranges apart " +
-			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold " + reference.Tag + " wall level " +
-			"(4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user " +
-			"level (3200 ms, was 3200)"},
+			"to cohere and any difference is the box's: cold root +3.2% by instructions (drifted up), 9.80 s, was " +
+			"9.80 s; cold " + reference.Tag + " +0.0% by instructions (level), 4.10 s, was 4.10 s; warm " +
+			reference.Tag + " +0.0% by instructions (level), 0.80 s, was 0.80 s"},
+		{"another binary", otherBinary, "", "against 11111111: cold root +3.2% by instructions (slower), 9.80 s, " +
+			"was 9.80 s; cold " + reference.Tag + " +0.0% by instructions (level), 4.10 s, was 4.10 s; warm " +
+			reference.Tag + " +0.0% by instructions (level), 0.80 s, was 0.80 s"},
 	} {
-		if note := performanceNote(current, performanceBaseline{record: row.previous, found: true,
-			unread: row.unread}); note != row.want {
+		if note := performanceCompared(current, performanceBaseline{record: row.previous, found: true,
+			unread: row.unread}).Note; note != row.want {
 			test.Errorf("%s: the note reads\n%s\nwant\n%s", row.name, note, row.want)
-		}
-	}
-	for _, row := range []struct {
-		now, before performanceSpread
-		want        string
-	}{
-		{performanceSpreadOf(100, 90, 110), performanceSpreadOf(120, 110, 130), "level (100 ms, was 120)"},
-		{performanceSpreadOf(100, 90, 109), performanceSpreadOf(120, 110, 130),
-			"faster by 20 ms, 17%, ranges apart (100 ms, was 120)"},
-		{performanceSpreadOf(150, 140, 160), performanceSpreadOf(120, 110, 130),
-			"slower by 30 ms, 25%, ranges apart (150 ms, was 120)"},
-	} {
-		if said := spreadCompared(row.now, row.before); said != row.want {
-			test.Errorf("%+v against %+v reads %q, want %q", row.now, row.before, said, row.want)
 		}
 	}
 }
@@ -850,7 +862,8 @@ func TestARecordNamingShacklerWithSun1sCoresIsAnotherMachineOnEither(test *testi
 		{"on Shackler", machine("Shackler", "Apple M3 Max", 16), "measured on Shackler (Apple M3 Max, 16 cores), and " +
 			"main's at 11111111 on Shackler (Apple M4 Pro, 14 cores): another machine, so not compared"},
 	} {
-		if note := performanceNote(row.current, performanceBaseline{record: misnamed, found: true}); note != row.want {
+		if note := performanceCompared(row.current, performanceBaseline{record: misnamed,
+			found: true}).Note; note != row.want {
 			test.Errorf("%s: the note reads\n%s\nwant\n%s", row.name, note, row.want)
 		}
 	}
@@ -867,148 +880,15 @@ func TestARecordNamingShacklerWithSun1sCoresIsAnotherMachineOnEither(test *testi
 // A run whose cohere printed no lint record or no summary refuses, naming its row and cohere's last words.
 func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	test.Parallel()
-	needs.Platform(test, "darwin", "the script reads a Mac's sysctl and /usr/bin/time -l, and Shackler is one")
-	needs.Tool(test, "bash", "the script is a bash script")
-	directory := test.TempDir()
-	// The test's own process may run under a runner's Go cache program, which the script reads, so it starts from none
-	// and the row that is the runner's names a stand-in.
-	environment := append(slices.DeleteFunc(withoutModuleCache(os.Environ()), func(entry string) bool {
-		return strings.HasPrefix(entry, "GOCACHEPROG=")
-	}), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com")
-	git := func(where string, arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir, command.Env = where, environment
-		output, gitError := command.CombinedOutput()
-		if gitError != nil {
-			test.Fatalf("git %v in %s: %v\n%s", arguments, where, gitError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	// TypeScript, its one commit the pin, and cohere, whose commits record it as a gitlink.
-	typeScript := filepath.Join(directory, "TypeScript")
-	writeFixtureFile(test, filepath.Join(typeScript, "README.md"), "TypeScript\n")
-	git(typeScript, "init", "-q", "-b", "main")
-	git(typeScript, "add", ".")
-	git(typeScript, "commit", "-q", "-m", "TypeScript")
-	pin := git(typeScript, "rev-parse", "HEAD")
-	source := filepath.Join(directory, "cohere")
-	writeFixtureFile(test, filepath.Join(source, "command", "cohere", "main.go"), "package main\n")
-	git(source, "init", "-q", "-b", "main")
-	git(source, "add", ".")
-	git(source, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
-	git(source, "commit", "-q", "-m", "the older cohere")
-	reference := git(source, "rev-parse", "HEAD")
-	writeFixtureFile(test, filepath.Join(source, "command", "cohere", "landed.go"), "package main\n")
-	git(source, "add", "command")
-	git(source, "commit", "-q", "-m", "the cohere being landed")
-	commit := git(source, "rev-parse", "HEAD")
-	mirrors := filepath.Join(directory, "mirrors")
-	for name, from := range map[string]string{"cohere.git": source, "TypeScript.git": typeScript} {
-		git(directory, "init", "-q", "--bare", filepath.Join(mirrors, name))
-		git(from, "push", "-q", filepath.Join(mirrors, name), "HEAD:refs/heads/main")
-	}
-
-	// A toolchain whose go answers what the script asks, records each go mod with the tree it ran in, its module cache
-	// and its proxy, records each build, and builds a stand-in for cohere that records each run, walks 2 files at the
-	// root and finds 1 thing in 1 file at the reference, exiting 1 there as the real one does, its lint and summary
-	// records saying so. With PERFORMANCE_COHERE_UNLINTED set it prints no lint record, with
-	// PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run whose types
-	// bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on stderr
-	// (J-2gcpc6k).
-	builds := filepath.Join(directory, "builds")
-	modules := filepath.Join(directory, "modules")
-	runs := filepath.Join(directory, "runs")
-	binary := filepath.Join(directory, "stand-in-cohere")
-	binaryScript := "#!/bin/sh\necho \"$PWD $COHERE_SYSTEM_CACHE $COHERE_GO_CHILD $*\" >> '" + runs + "'\n" +
-		"root=''; timeline=''\n" +
-		"while [ \"$#\" -gt 0 ]; do case \"$1\" in --root) root=\"$2\"; shift ;; --timeline) timeline=1 ;; esac; " +
-		"shift; done\n" +
-		"[ -z \"$timeline\" ] || echo '{\"kind\":\"timeline\",\"stamps\":[{\"label\":\"host.listing.end\"," +
-		"\"wallMicroseconds\":1500,\"userMicroseconds\":0,\"systemMicroseconds\":0},{\"label\":\"run.end\"," +
-		"\"wallMicroseconds\":4000,\"userMicroseconds\":0,\"systemMicroseconds\":0}]}'\n" +
-		"[ -z \"$PERFORMANCE_COHERE_UNLINTED\" ] || { echo 'the lint phase never ran' >&2; " +
-		"echo '{\"kind\":\"summary\",\"findings\":0,\"complete\":false,\"exitCode\":0}'; exit 0; }\n" +
-		"[ -z \"$PERFORMANCE_COHERE_TYPES_BAILED\" ] || { " +
-		"echo '{\"kind\":\"finding\",\"source\":\"compiler\",\"file\":\"'\"$root\"'/a.go\",\"line\":71,' " +
-		"'\"column\":58,\"message\":\"not enough arguments in call to CompiledModules\\n\\thave (string)\"}'; " +
-		"echo '{\"kind\":\"phase\",\"name\":\"lint\",\"outcome\":\"notReached\",\"elapsedMilliseconds\":0,' " +
-		"'\"detail\":\"types bailed: 1 type errors\"}'; " +
-		"echo '{\"kind\":\"summary\",\"findings\":1,\"complete\":false,\"exitCode\":1}'; exit 1; }\n" +
-		"[ -z \"$PERFORMANCE_COHERE_UNSUMMARIZED\" ] || { echo 'cohere was killed' >&2; " +
-		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'; " +
-		"exit 0; }\n" +
-		"case \"$root\" in */" + performanceReferenceTree + ") echo '{\"kind\":\"finding\"}'; " +
-		"echo '{\"kind\":\"lint\",\"findings\":1,\"rulesRun\":237,\"filesWalked\":1,\"nodesVisited\":40}'; " +
-		"echo '{\"kind\":\"summary\",\"findings\":1,\"complete\":true,\"exitCode\":1}'; exit 1 ;; esac\n" +
-		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'\n" +
-		"echo '{\"kind\":\"summary\",\"findings\":0,\"complete\":true,\"exitCode\":0}'\n"
-	writeFixtureFile(test, binary, binaryScript)
-	goroot := filepath.Join(directory, "go")
-	goScript := "#!/bin/sh\ncase \"$1\" in\n" +
-		"mod) echo \"$2 ${PWD##*/} GOMODCACHE=${GOMODCACHE:-} GOPROXY=${GOPROXY:-} GOSUMDB=${GOSUMDB:-}\" >> '" +
-		modules +
-		"'; exit 0 ;;\n" +
-		"env) case \"$2\" in GOOS) echo darwin ;; GOARCH) echo arm64 ;; GOVERSION) echo go1.27.1 ;; esac; exit 0 ;;\n" +
-		"build) echo \"GOCACHE=$GOCACHE CGO_ENABLED=$CGO_ENABLED $*\" >> '" +
-		builds +
-		"'\n" +
-		"  while [ \"$#\" -gt 0 ]; do [ \"$1\" != -o ] || output=\"$2\"; shift; done\n" +
-		"  cp '" +
-		binary +
-		"' \"$output\"; chmod +x \"$output\"; exit 0 ;;\nesac\n" +
-		"echo \"the stand-in go has no answer for: $*\" >&2; exit 2\n"
-	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(goScript),
-		0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	// The script names the reference by the tag Measure.jsonc names, and copies it at the test's own older commit.
-	tag := measuredReference(test).Tag
-	copied := performanceReferenceRecord{Tag: tag, Commit: reference}
-	script := strings.Replace(performanceScript(tag), macBoxMirrorLine, "mirrors="+mirrors+"; tries=2; pause=0", 1)
-	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"; digest="`+macBoxToolchainDigest+`"`,
-		`goroot="`+goroot+`"; digest="`+toolchainDigestOf(test, goroot)+`"`, 1)
-	// Her CPU as a stand-in says it, never the machine running the test: an idle share of 90, a sample every tenth of
-	// a second, so the samples are read whatever this box is doing.
-	script = strings.Replace(script, performanceCpuSampleLine, `cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`,
-		1)
-	if strings.Count(script, mirrors) != 1 ||
-		strings.Count(script, goroot) != 1 ||
-		strings.Contains(script, "iostat -n") {
-		test.Fatal("the script's mirror line, toolchain or cpu sample was not found to replace")
-	}
-	home := filepath.Join(directory, "home")
-	scratch := filepath.Join(home, "scratch", "system_cohere_tools", "performance")
-	// readScript runs text, the script as the test wrote it or as the integrate job sets it, once, with extra in its
-	// environment, and reads what it said; read runs the script as the test wrote it.
-	readScript := func(text string, extra ...string) ([]byte, performanceMeasurement, string) {
-		test.Helper()
-		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
-			"TypeScript", "TypeScript")
-		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(text)
-		// One sample of her CPU, never a wait for it to settle: the stand-in's sample is quiet, and a sampler that
-		// gives no report would otherwise wait to the bound.
-		bash.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"}, extra)
-		output, bashError := bash.CombinedOutput()
-		measurement, problem := readPerformance(performanceBox, output, commit, tag, bashError)
-		return output, measurement, problem
-	}
-	read := func(extra ...string) ([]byte, performanceMeasurement, string) {
-		test.Helper()
-		return readScript(script, extra...)
-	}
+	fixture := newPerformanceScriptFixture(test)
+	copied := performanceReferenceRecord{Tag: fixture.tag, Commit: fixture.reference}
 	measure := func() performanceMeasurement {
 		test.Helper()
-		output, measurement, problem := read()
+		output, measurement, problem := fixture.read()
 		if problem != "" {
 			test.Fatalf("the script's measurement didn't read: %s\n%s", problem, output)
 		}
-		if _, statError := os.Stat(filepath.Join(scratch, macBoxSafeSettings)); !os.IsNotExist(statError) {
+		if _, statError := os.Stat(filepath.Join(fixture.scratch, macBoxSafeSettings)); !os.IsNotExist(statError) {
 			test.Errorf("the script left its configuration file behind: %v", statError)
 		}
 		return measurement
@@ -1021,35 +901,46 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			measurement.cpuIdle)
 	}
 	// Her stand-in samples read quiet, so the settle settled at its one look and the record says no give-up.
-	if record := performanceFileOf(measurement, commit, "", copied, time.Now()); record.Machine.Unsampled ||
+	if record := performanceFileOf(measurement, fixture.commit, "", copied, time.Now()); record.Machine.Unsampled ||
 		record.Machine.OthersCores == nil || record.Machine.Unsettled != nil {
 		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v, settle %s",
 			record.Machine.Unsampled, record.Machine.OthersCores, settleNamed(record.Machine.Unsettled))
 	}
-	for tree, want := range map[string]string{"root": commit, performanceReferenceTree: reference} {
-		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
+	for tree, want := range map[string]string{"root": fixture.commit, performanceReferenceTree: fixture.reference} {
+		if at := fixture.git(filepath.Join(fixture.scratch, tree), "rev-parse", "HEAD"); at != want {
 			test.Errorf("%s is copied at %s, want %s", tree, at, want)
 		}
-		if at := git(filepath.Join(scratch, tree, "TypeScript"), "rev-parse", "HEAD"); at != pin {
-			test.Errorf("%s's TypeScript is at %s, want the pin %s", tree, at, pin)
+		if at := fixture.git(filepath.Join(fixture.scratch, tree, "TypeScript"), "rev-parse",
+			"HEAD"); at != fixture.pin {
+			test.Errorf("%s's TypeScript is at %s, want the pin %s", tree, at, fixture.pin)
 		}
 	}
-	if built := strings.TrimSpace(string(readMaybeMissing(test, builds))); built != "GOCACHE="+
-		filepath.Join(scratch, "gocache")+" CGO_ENABLED=0 build -trimpath -buildvcs=false -ldflags=-s -w -o "+
-		filepath.Join(scratch, "cohere")+" ./command/cohere" {
+	if built := strings.TrimSpace(string(readMaybeMissing(test, fixture.builds))); built != "GOCACHE="+
+		filepath.Join(fixture.scratch, "gocache")+" CGO_ENABLED=0 build -trimpath -buildvcs=false -ldflags=-s -w -o "+
+		filepath.Join(fixture.scratch, "cohere")+" ./command/cohere" {
 		test.Errorf("the binary was built as %q, want the release's Go build on the cache the scratch keeps", built)
 	}
-	ran := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, runs))), "\n")
-	// Each cold row's fills and rounds, the warm row's one fill and rounds, and the timeline run.
-	want := performanceFills + performanceColdRounds + performanceFills + performanceReferenceRounds + 1 +
-		performanceWarmRounds + 1
+	ran := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, fixture.runs))), "\n")
+	// Each row's fills and rounds, and the timeline run.
+	want := performanceFills + performanceColdRounds + performanceFills + performanceReferenceRounds +
+		performanceFills + performanceWarmRounds + 1
 	if len(ran) != want {
 		test.Errorf("cohere ran %d times, want %d, fills included:\n%s", len(ran), want, strings.Join(ran, "\n"))
 	}
 	for _, line := range ran {
-		if !strings.Contains(line, " "+filepath.Join(scratch, "system")+" 1 go-language --contract 4 --root ") {
+		if !strings.Contains(line, " "+filepath.Join(fixture.scratch, "system")+" 1 go-language --contract 4 --root ") {
 			test.Errorf("a run was not cohere over the binary's own system store: %s", line)
 		}
+	}
+	// The warm row's first fill leaves the next run more to do than those after it, so it is filled twice.
+	warmFills := 0
+	for _, run := range measurement.runs {
+		if run.mode == "warm" && run.round == "fill" {
+			warmFills++
+		}
+	}
+	if warmFills != 2 {
+		test.Errorf("the warm row was filled %d times before its rounds, want 2", warmFills)
 	}
 	for _, run := range measurement.runs {
 		filesWalked, findings := 2, 0
@@ -1079,7 +970,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	} {
 		phases := measurement.phases
 		if len(row.extra) > 0 {
-			output, underRunner, problem := read(row.extra...)
+			output, underRunner, problem := fixture.read(row.extra...)
 			if problem != "" {
 				test.Fatalf("the script's measurement under a runner's cache didn't read: %s\n%s", problem, output)
 			}
@@ -1092,28 +983,28 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}
 
 	for _, tree := range []string{"root", performanceReferenceTree} {
-		writeFixtureFile(test, filepath.Join(scratch, tree, ".cache", "left"), "a store a run before left\n")
+		writeFixtureFile(test, filepath.Join(fixture.scratch, tree, ".cache", "left"), "a store a run before left\n")
 	}
-	writeFixtureFile(test, filepath.Join(scratch, performanceReferenceTree, "kept"), "copied once\n")
+	writeFixtureFile(test, filepath.Join(fixture.scratch, performanceReferenceTree, "kept"), "copied once\n")
 	measure()
 	for _, tree := range []string{"root", performanceReferenceTree} {
-		if _, statError := os.Stat(filepath.Join(scratch, tree, ".cache")); !os.IsNotExist(statError) {
+		if _, statError := os.Stat(filepath.Join(fixture.scratch, tree, ".cache", "left")); !os.IsNotExist(statError) {
 			test.Errorf("%s keeps the store the runs before left: %v", tree, statError)
 		}
 	}
-	if _, statError := os.Stat(filepath.Join(scratch, performanceReferenceTree, "kept")); statError != nil {
+	if _, statError := os.Stat(filepath.Join(fixture.scratch, performanceReferenceTree, "kept")); statError != nil {
 		test.Errorf("the reference was copied again rather than kept: %v", statError)
 	}
 
 	// A sampler whose iostat gives no report: the script still says its cpu line, empty, and the record says so.
-	_, unsampled, unsampledProblem := readScript(strings.Replace(script,
+	_, unsampled, unsampledProblem := fixture.readScript(strings.Replace(fixture.script,
 		`cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`, `cpuSample() { sleep 0.1; return 1; }`, 1))
 	if unsampledProblem != "" {
 		test.Fatalf("a measurement with no samples didn't read: %s", unsampledProblem)
 	}
 	// Its settle read nothing either, and gave up at settleMost, 0 here, saying so with no busy cores. Its seconds are
 	// the real clock's, which may pass a second under load, so they are left unread.
-	if record := performanceFileOf(unsampled, commit, "", copied, time.Now()); !record.Machine.Unsampled ||
+	if record := performanceFileOf(unsampled, fixture.commit, "", copied, time.Now()); !record.Machine.Unsampled ||
 		record.Machine.OthersCores != nil || record.Machine.Unsettled == nil ||
 		record.Machine.Unsettled.BusyCores != nil {
 		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v, settle %s",
@@ -1128,13 +1019,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		{"PERFORMANCE_COHERE_TYPES_BAILED", "no lint record: exit 1; lint notReached: types bailed: 1 type errors; " +
 			"first finding a.go:71 not enough arguments in call to CompiledModules; its last words: none"},
 	} {
-		output, _, problem := read(unrecorded.variable + "=1")
+		output, _, problem := fixture.read(unrecorded.variable + "=1")
 		if want := "Shackler refused to measure it: the cold run at root, round fill, printed " +
 			unrecorded.want; problem != want {
 			test.Errorf("a run with %s read as %q, want %q:\n%s", unrecorded.variable, problem, want, output)
 		}
 		// A refusal mid-runs stops the sampler too: its stop file is there once the script has ended.
-		if _, statError := os.Stat(filepath.Join(scratch, "cpu.stop")); statError != nil {
+		if _, statError := os.Stat(filepath.Join(fixture.scratch, "cpu.stop")); statError != nil {
 			test.Errorf("a run with %s left the sampler without its stop: %v", unrecorded.variable, statError)
 		}
 	}
@@ -1144,11 +1035,12 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	// confirming each module is there; anywhere else, as on main, a cache of the measurement's own under the scratch,
 	// filled from the proxy as Go sets it, an account's `GOMODCACHE` never read, and so in an integrate job with no set
 	// named.
-	integrateJobScript, integrateJobError := replacedOnce(script, integrateJobLine, integrateJobSetting)
+	integrateJobScript, integrateJobError := replacedOnce(fixture.script, integrateJobLine, integrateJobSetting)
 	if integrateJobError != nil {
 		test.Fatal(integrateJobError)
 	}
-	ownCache, installed := filepath.Join(scratch, "gomodcache"), filepath.Join(directory, "installed modules")
+	ownCache := filepath.Join(fixture.scratch, "gomodcache")
+	installed := filepath.Join(fixture.directory, "installed modules")
 	ownSaid := "modules this measurement's own cache at " + ownCache + ", from the proxy"
 	for _, modulesCase := range []struct {
 		name                                   string
@@ -1174,18 +1066,18 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		// Not parallel: each case runs the script in the one scratch the cases before it filled, and reads the one
 		// record of go mod's calls.
 		test.Run(modulesCase.name, func(test *testing.T) {
-			if removeError := os.Remove(modules); removeError != nil && !os.IsNotExist(removeError) {
+			if removeError := os.Remove(fixture.modules); removeError != nil && !os.IsNotExist(removeError) {
 				test.Fatal(removeError)
 			}
 			extra := []string{"GOPROXY=https://proxy.example.com"}
 			if modulesCase.named != "" {
 				extra = append(extra, "GOMODCACHE="+modulesCase.named)
 			}
-			text := script
+			text := fixture.script
 			if modulesCase.integrateJob {
 				text = integrateJobScript
 			}
-			output, _, problem := readScript(text, extra...)
+			output, _, problem := fixture.readScript(text, extra...)
 			if problem != "" {
 				test.Fatalf("the script's measurement didn't read: %s\n%s", problem, output)
 			}
@@ -1196,8 +1088,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 						" GOSUMDB="+modulesCase.sumDatabase)
 				}
 			}
-			if asked := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, modules))), "\n"); !slices.Equal(
-				asked, want) {
+			if asked := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, fixture.modules))),
+				"\n"); !slices.Equal(asked, want) {
 				test.Errorf("go mod was asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
 			}
 			if !strings.Contains(string(output), performanceMarker+modulesCase.said+"\n") {
@@ -1206,20 +1098,134 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		})
 	}
 
+	// The counts are /usr/bin/time's own, read from its report as it prints them, here by a stand-in time: both make
+	// each row's instructions and cycles, neither leaves both keys out of the record, never a zero, and one without
+	// the other refuses.
+	standInTime := filepath.Join(fixture.directory, "stand-in-time")
+	if writeError := executable_testing.WriteFile(standInTime, []byte("#!/bin/sh\nshift\n\"$@\"; ended=$?\n"+
+		"echo '        0.10 real         0.30 user         0.02 sys' >&2\n"+
+		"[ -z \"$PERFORMANCE_INSTRUCTIONS\" ] ||\n"+
+		"  echo \"        $PERFORMANCE_INSTRUCTIONS  instructions retired\" >&2\n"+
+		"[ -z \"$PERFORMANCE_CYCLES\" ] || echo \"        $PERFORMANCE_CYCLES  cycles elapsed\" >&2\n"+
+		"exit \"$ended\"\n"),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	const timedRun = `/usr/bin/time -l "$base/cohere" `
+	if strings.Count(fixture.script, timedRun) != 1 {
+		test.Fatalf("the script doesn't time its runs by %q once", timedRun)
+	}
+	timedScript := strings.Replace(fixture.script, timedRun, standInTime+` -l "$base/cohere" `, 1)
+	for _, counted := range []struct{ instructions, cycles, problem string }{
+		{"311523252912", "125254026012", ""},
+		{"", "", ""},
+		{"311523252912", "", "Shackler's cold run at root, round fill, counted 311523252912 instructions and - " +
+			"cycles, and its report says both or neither"},
+		{"", "125254026012", "Shackler's cold run at root, round fill, counted - instructions and 125254026012 " +
+			"cycles, and its report says both or neither"},
+	} {
+		output, measurement, problem := fixture.readScript(timedScript,
+			"PERFORMANCE_INSTRUCTIONS="+counted.instructions, "PERFORMANCE_CYCLES="+counted.cycles)
+		if problem != counted.problem {
+			test.Errorf("a time that counts %+v reads as %q, want %q:\n%s", counted, problem, counted.problem, output)
+		}
+		if counted.problem != "" || problem != "" {
+			continue
+		}
+		contents, renderError := renderPerformance(performanceFileOf(measurement, fixture.commit, "", copied,
+			time.Now()))
+		if renderError != nil {
+			test.Fatal(renderError)
+		}
+		// Three rows, each a median, a minimum and a maximum of the one count the stand-in prints.
+		for key, count := range map[string]string{"instructions": counted.instructions, "cycles": counted.cycles} {
+			keys, numbers := 3, 9
+			if count == "" {
+				keys, numbers, count = 0, 0, "311523252912"
+			}
+			if strings.Count(string(contents), `"`+key+`"`) != keys ||
+				strings.Count(string(contents), ": "+count) != numbers {
+				test.Errorf("a time that counts %+v leaves a record holding %s %d times, want %d, and %s %d times, "+
+					"want %d:\n%s", counted, key, strings.Count(string(contents), `"`+key+`"`), keys, count,
+					strings.Count(string(contents), ": "+count), numbers, contents)
+			}
+		}
+	}
+
 	// Handed main's binary, which is the one it builds here, the script says so after its build, and the platform it
 	// tested on, and stops before any run, as the integrate job reads it (#6ex523f).
-	sum := sha256.Sum256([]byte(binaryScript))
+	sum := sha256.Sum256([]byte(fixture.binaryScript))
 	mainBinary := hex.EncodeToString(sum[:])
-	ranBefore := len(readMaybeMissing(test, runs))
-	same := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
-		"TypeScript", "TypeScript", mainBinary)
-	same.Dir, same.Stdin = test.TempDir(), strings.NewReader(script)
-	same.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"})
+	ranBefore := len(readMaybeMissing(test, fixture.runs))
+	same := exec.Command("bash", append([]string{"-s", "--"}, append(fixture.arguments(), mainBinary)...)...)
+	same.Dir, same.Stdin = test.TempDir(), strings.NewReader(fixture.script)
+	same.Env = slices.Concat(fixture.environment, []string{"HOME=" + fixture.home, "settleMost=0"})
 	output, sameError := same.CombinedOutput()
-	isSame, platform, problem := sameBinaryAsMain(performanceBox, output, commit, mainBinary, sameError)
-	if !isSame || platform != "darwin/arm64" || problem != "" || len(readMaybeMissing(test, runs)) != ranBefore {
+	isSame, platform, problem := sameBinaryAsMain(performanceBox, output, fixture.commit, mainBinary, sameError)
+	if !isSame || platform != "darwin/arm64" || problem != "" ||
+		len(readMaybeMissing(test, fixture.runs)) != ranBefore {
 		test.Errorf("handed main's binary, the script read as the same binary %t on %q (%s), cohere running after "+
-			"it %t:\n%s", isSame, platform, problem, len(readMaybeMissing(test, runs)) != ranBefore, output)
+			"it %t:\n%s", isSame, platform, problem, len(readMaybeMissing(test, fixture.runs)) != ranBefore, output)
+	}
+}
+
+// The warm row runs at the reference, after its cold rounds, over the project store its own fills left there and no
+// other: its first fill finds none, in a second landing's measurement as in the first, every run after it finds that
+// one, and no other row finds or leaves any. An environment that names a folder for cohere's project cache, as a job
+// started inside another run's may, moves none of it: nothing is read or written there.
+func TestTheWarmRowReadsOnlyTheStoreItsOwnFillsLeft(test *testing.T) {
+	test.Parallel()
+	fixture := newPerformanceScriptFixture(test)
+	named := filepath.Join(fixture.directory, "a cache the environment names")
+	writeFixtureFile(test, filepath.Join(named, "store"), "another run's\n")
+	reference := filepath.Join(fixture.scratch, performanceReferenceTree)
+	for _, landing := range []string{"the first landing", "the next landing"} {
+		if removeError := os.Remove(fixture.runs); removeError != nil && !os.IsNotExist(removeError) {
+			test.Fatal(removeError)
+		}
+		output, measurement, problem := fixture.read("COHERE_CACHE_DIRECTORY=" + named)
+		if problem != "" {
+			test.Fatalf("%s's measurement didn't read: %s\n%s", landing, problem, output)
+		}
+		order := []string{}
+		for _, run := range measurement.runs {
+			order = append(order, performanceRunKey(run.mode, run.tree, run.round))
+		}
+		want := []string{"cold root fill", "cold root fill", "cold root 1", "cold root 2", "cold root 3",
+			"cold reference fill", "cold reference fill", "cold reference 1", "cold reference 2",
+			"warm reference fill", "warm reference fill", "warm reference 1", "warm reference 2", "warm reference 3",
+			"timeline root 1"}
+		if !slices.Equal(order, want) {
+			test.Fatalf("%s's runs were\n%s\nwant\n%s", landing, strings.Join(order, "\n"), strings.Join(want, "\n"))
+		}
+		ran := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, fixture.runs))), "\n")
+		if len(ran) != len(want) {
+			test.Fatalf("%s's cohere recorded %d runs, want %d", landing, len(ran), len(want))
+		}
+		filled := false
+		for index, line := range ran {
+			tree := filepath.Join(fixture.scratch, "root")
+			if strings.Contains(want[index], " "+performanceReferenceTree+" ") {
+				tree = reference
+			}
+			store := "none"
+			if filled && tree == reference {
+				store = "kept"
+			}
+			if prefix := "store=" + store + " directory=" + filepath.Join(tree, ".cache", "cohere") + " " + tree +
+				" "; !strings.HasPrefix(line, prefix) {
+				test.Errorf("%s's run %s read %q, want it to open %q", landing, want[index], line, prefix)
+			}
+			warm := strings.HasPrefix(want[index], "warm ")
+			if strings.Contains(line, " --no-cache") == warm {
+				test.Errorf("%s's run %s was asked %q, want --no-cache of every row but the warm one", landing,
+					want[index], line)
+			}
+			filled = filled || warm
+		}
+		if contents := string(readMaybeMissing(test, filepath.Join(named, "store"))); contents != "another run's\n" {
+			test.Errorf("%s wrote %q to the store the environment names", landing, contents)
+		}
 	}
 }
 
