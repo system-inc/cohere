@@ -194,6 +194,7 @@
                 "frameworkParameterScopeSuffixes": ["PageRoute"]
             }
         ],
+        "nexus/consistency-no-answer-in-outcome-name": "error",
         "nexus/consistency-no-repeated-module-path-name": "error",
         "nexus/consistency-no-replaced-word": "error",
         "nexus/consistency-no-uppercase-initialism": "error",
@@ -227,7 +228,7 @@
         "nexus/consistency-require-kebab-case-folder-name": "error",
         "nexus/consistency-require-pascal-case-file-name": "error",
         "nexus/consistency-require-pascal-case-string-literal": "error",
-        "nexus/consistency-require-schema-field-by-reference": "off",
+        "nexus/consistency-require-schema-field-by-reference": "error",
         "nexus/consistency-require-schema-name": "error",
         "nexus/consistency-require-time-unit": "off",
         "nexus/correctness-no-call-through-current-capability": "error",
@@ -235,7 +236,7 @@
         "nexus/correctness-no-enter-module-outside-entry": "error",
         "nexus/correctness-no-instant-operator": "off",
         "nexus/correctness-no-load-time-import-meta-path": "error",
-        "nexus/correctness-no-load-time-work": "off",
+        "nexus/correctness-no-load-time-work": "error",
         "nexus/correctness-no-raw-json": "off",
         "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-no-write-only-collection": "error",
@@ -251,7 +252,7 @@
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
-        "nexus/correctness-require-schema-serialization": "off",
+        "nexus/correctness-require-schema-serialization": "error",
         "nexus/correctness-require-standard-streams": "error",
         "nexus/correctness-require-working-directory": "error",
         "nexus/import-no-forbidden-source": "error",
@@ -457,14 +458,11 @@
     },
     "reasons": {
         "nexus/consistency-require-boolean-name": "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/consistency-require-schema-field-by-reference": "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and forms to fields taken by reference from their entity or a named home. #m38k0rn turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
         "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-no-load-time-work": "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements that do work at its top level to 0: phi's Nexus holds one, in the test reporter node loads by `--test-reporter`, whose default export makes it no script, and the copies ahra vendors still hold work in modules. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
         "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
-        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-require-schema-serialization": "Off in Nexus's and Structure's sets until each library's crossings between a schema and JSON text are written with the schema's own `serialize` and `deserialize` (#schtxt1): Nexus holds 5 in its source and 12 in its tests, and Structure 1 in its source and 1 in its tests. #schtxt1 turns it on here once the library reads 0. Phi's nexus-project reads 0 and has it on, and Base holds 3 in its tests, which are its own Cohere.ts's to say."
+        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
     },
     "overrides": [
         {

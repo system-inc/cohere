@@ -179,45 +179,24 @@ type Rule[Options any] struct {
 
 	// NeedsTypeChecker declares that this rule reads ctx.TypeChecker.
 	//
-	// The checker is handed out under an exclusive per-file lock, so acquiring it serializes the
-	// whole walk of that file against every other file's walk. Declaring the need lets the walk skip
-	// the acquisition entirely on files where no applicable rule wants types.
-	//
-	// Measured before this field existed: the exclusive lock cost the lint phase about 50%, 366-417ms
-	// against 557-575ms on the same tree, paid on every file for rules that never asked a type
-	// question.
-	//
-	// # How much the skip is still worth, as a dated measurement rather than a standing claim
-	//
-	// **2026-08-25: 44 of 216 registered rules declare this, roughly a fifth.** So the acquisition
-	// is skipped on a file only when none of that fifth applies to it, which is a real saving and is
-	// nothing like the blanket one this comment used to describe.
-	//
-	// The share is what the claim rests on rather than either count, and
-	// `TestCheckerDeclarationShareStillSupportsTheConclusion` asserts it as a band for that reason.
-	// A porting wave moves the total on every commit without touching what this paragraph concludes;
-	// a shift in the ratio is what would make it false.
-	//
-	// It previously read "every file in the current catalog: of 112 rule files exactly one reads the
-	// checker, and it is the tsgolint adapter, which registers no rules yet." That was true when it
-	// was written and false the moment the adapter registered, and nothing announced the change. It
-	// is quoted here rather than deleted because it is the evidence for the rule underneath: **a rule
-	// count in a comment decays silently, so write it with a date and treat it as a measurement that
-	// expires.**
+	// A file is walked with a checker only when a rule that applies to it declares this, and a walk
+	// where no rule does asks for none. Each worker walks the files of one checker (see the
+	// program package's assignFilesToWorkers), so taking one waits on no other worker. What a
+	// declaration costs is the work the checker then does.
 	//
 	// A rule that leaves this false and then reads ctx.TypeChecker gets nil, which is the same thing
 	// it gets when the program fails to build. That is deliberate: a rule silently reading a checker
-	// it did not declare would reintroduce the data race this lock exists to prevent, and a nil
-	// dereference is a loud failure where a race is a quiet one.
+	// it did not declare would reintroduce the data race the checker's lock exists to prevent, and a
+	// nil dereference is a loud failure where a race is a quiet one.
 	//
 	// # Why there is no shared references-to-a-binding helper
 	//
 	// Several rules want to know whether an identifier refers to a particular binding, and the
-	// obvious move is a shelf helper that answers it. We decided against one, and the cost above is
-	// the reason: a helper whose cost is a 50% serialization of the file walk is not a helper, it is
-	// a decision, and putting it on the shelf hides the decision behind an import. A helper also has
-	// to be correct for every caller, so it would have to be scope-aware, so it would have to take
-	// the checker, so every caller would pay whether or not its own rule could be shadowed.
+	// obvious move is a shelf helper that answers it. We decided against one, because whether to ask
+	// the checker is each rule's decision, and a helper on the shelf hides that decision behind an
+	// import. A helper also has to be correct for every caller, so it would have to be scope-aware,
+	// so it would have to take the checker, so every caller would pay whether or not its own rule
+	// could be shadowed.
 	//
 	// So the question is answered per rule, at the cheapest tier that is correct for that rule:
 	//

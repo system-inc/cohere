@@ -273,6 +273,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-no-abbreviated-file-name", Arity: rule.OptionArityAt},
 		{Name: "nexus/consistency-no-abbreviated-identifier", Arity: rule.OptionArityOne},
 		{Name: "nexus/consistency-no-ambiguous-identifier"},
+		{Name: "nexus/consistency-no-answer-in-outcome-name"},
 		{Name: "nexus/consistency-no-boolean-outcome", Arity: rule.OptionArityOne},
 		{Name: "nexus/consistency-no-constants-file-name", Arity: rule.OptionArityAt},
 		{Name: "nexus/consistency-no-enum"},

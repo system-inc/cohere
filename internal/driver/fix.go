@@ -958,11 +958,11 @@ func walkNode(node *ast.Node, listeners rule.Listeners) {
 
 // speculateFormat starts formatting every candidate at once, on its own workers, and returns at once.
 //
-// The walk leaves cores idle: its workers wait on their checker's lock about half the time (#zqsdzbq), and
-// the type check shares those checkers. Formatting needs no checker and no program, only each file's text
-// and the options its directory resolves to, so it can fill that idle time rather than run after the walk.
-// Measured on ahra (#679s763), the pass after the walk was 0.5 to 0.6s of a 3.2s cold run, and starting it
-// early takes about 0.17s off: the rest is the type check, which then sets the run (speculationWorkers).
+// Formatting needs no checker and no program, only each file's text and the options its directory resolves
+// to, so it waits on neither the walk nor the type check and can run beside them, on a quarter of the cores
+// (speculationWorkers), rather than after the walk. Measured on ahra in October 2026 (#679s763), the pass
+// after the walk was 0.5 to 0.6s of a 3.2s cold run, and starting it early takes about 0.17s off: the rest is
+// the type check, which then sets the run.
 //
 // It never writes. Each attempt goes through edit.CheckFile, and a file its formatting left unchanged is kept,
 // which is the common case: on a cold run nearly every file is already formatted. A file the printer changed is

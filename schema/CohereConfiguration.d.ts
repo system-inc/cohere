@@ -354,6 +354,7 @@ export type CohereRuleName =
     | 'nexus/consistency-no-abbreviated-file-name'
     | 'nexus/consistency-no-abbreviated-identifier'
     | 'nexus/consistency-no-ambiguous-identifier'
+    | 'nexus/consistency-no-answer-in-outcome-name'
     | 'nexus/consistency-no-boolean-outcome'
     | 'nexus/consistency-no-constants-file-name'
     | 'nexus/consistency-no-enum'

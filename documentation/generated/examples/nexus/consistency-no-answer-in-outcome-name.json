@@ -1,0 +1,38 @@
+{
+    "rule": "nexus/consistency-no-answer-in-outcome-name",
+    "firing": {
+        "file": "subject.ts",
+        "source": "import { serve } from './outcomes';\nexport const answers = [serve('/')];\nexport const lastAnsweredCall = serve('/');\nexport const ANSWER_OF_SERVER = serve('/');\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 14,
+                "endLine": 2,
+                "endColumn": 21,
+                "messageId": "valueNamedAnswer",
+                "message": "\"answers\" holds what a request came back as, and a request is responded to, not answered. Name it with \"response\" for what the other side sent back, or \"outcome\" for how the request ended. A form, a ticket or a prompt is what has an answer."
+            },
+            {
+                "line": 3,
+                "column": 14,
+                "endLine": 3,
+                "endColumn": 30,
+                "messageId": "valueNamedAnswer",
+                "message": "\"lastAnsweredCall\" holds what a request came back as, and a request is responded to, not answered. Name it with \"response\" for what the other side sent back, or \"outcome\" for how the request ended. A form, a ticket or a prompt is what has an answer."
+            },
+            {
+                "line": 4,
+                "column": 14,
+                "endLine": 4,
+                "endColumn": 30,
+                "messageId": "valueNamedAnswer",
+                "message": "\"ANSWER_OF_SERVER\" holds what a request came back as, and a request is responded to, not answered. Name it with \"response\" for what the other side sent back, or \"outcome\" for how the request ended. A form, a ticket or a prompt is what has an answer."
+            }
+        ]
+    },
+    "clean": {
+        "file": "subject.ts",
+        "source": "import { serve } from './outcomes';\nexport const response = serve('/');\nexport const unanswered = serve('/');\nexport const answerer = serve('/');\n"
+    },
+    "assertedMessageIds": ["valueNamedAnswer"]
+}

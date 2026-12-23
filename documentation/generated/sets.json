@@ -1441,7 +1441,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 363,
+        "rulesOn": 364,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1594,6 +1594,7 @@
                 "nexus/consistency-no-abbreviated-file-name",
                 "nexus/consistency-no-abbreviated-identifier",
                 "nexus/consistency-no-ambiguous-identifier",
+                "nexus/consistency-no-answer-in-outcome-name",
                 "nexus/consistency-no-boolean-outcome",
                 "nexus/consistency-no-constants-file-name",
                 "nexus/consistency-no-enum",
@@ -2186,13 +2187,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 454,
+        "rulesOn": 455,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 155,
+            "written": 156,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2249,13 +2250,13 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 499,
+        "rulesOn": 502,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 208,
+            "written": 209,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2355,13 +2356,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 501,
+        "rulesOn": 503,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 207,
+            "written": 208,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2458,7 +2459,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 366,
+        "rulesOn": 367,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2597,6 +2598,7 @@
                 "nexus/consistency-no-abbreviated-file-name",
                 "nexus/consistency-no-abbreviated-identifier",
                 "nexus/consistency-no-ambiguous-identifier",
+                "nexus/consistency-no-answer-in-outcome-name",
                 "nexus/consistency-no-boolean-outcome",
                 "nexus/consistency-no-constants-file-name",
                 "nexus/consistency-no-enum",
@@ -3166,13 +3168,13 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 484,
+        "rulesOn": 488,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 193,
+            "written": 194,
             "consumers": [
                 {
                     "chain": "the Structure chain",
