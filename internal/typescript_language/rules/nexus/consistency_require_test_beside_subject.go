@@ -45,6 +45,7 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 	Name:         "nexus/consistency-require-test-beside-subject",
 	NoListener:   rule.NoListenerAnswersInRun,
 	ProgramReads: rule.ReadsModuleResolution,
+	TypeReach:    rule.TypeReachShapes,
 	Run: func(
 		ruleContext rule.Context,
 		options rule.Given[ProjectRootOptions],
