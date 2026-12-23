@@ -47,7 +47,7 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 		return copyPart{classes: reading.accessorClassesIn(sourceFile)}
 	}
 	typeChecker := reading.typeChecker
-	reading.handover = newPackageHandover(reading.names, reading.packages)
+	reading.handover = newPackageHandover(reading.names, reading.packages, sourceFile)
 	var part copyPart
 	carry := func(sources []flowKey, targets []flowKey) {
 		for _, source := range sources {

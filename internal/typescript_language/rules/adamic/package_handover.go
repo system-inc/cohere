@@ -50,6 +50,8 @@ const (
  */
 type packageHandover struct {
 	names *flowTypeNames
+	// bareNames is which of the file's bare names may read a package's value.
+	bareNames *packageNames
 	// packages is each file's installed package, and the zero package for any other file.
 	packages map[*ast.SourceFile]flowPackage
 	// seen is each package declaration already read, by the way the file takes a value from it. It is one file's, since
@@ -59,14 +61,20 @@ type packageHandover struct {
 	taken map[flowPackage][]flowKey
 }
 
-// newPackageHandover is one file's, read through names, with nothing taken yet. packages is kept from file to file.
-func newPackageHandover(names *flowTypeNames, packages map[*ast.SourceFile]flowPackage) *packageHandover {
-	return &packageHandover{
+// newPackageHandover is sourceFile's, read through names, with nothing taken yet. packages is kept from file to file.
+func newPackageHandover(
+	names *flowTypeNames,
+	packages map[*ast.SourceFile]flowPackage,
+	sourceFile *ast.SourceFile,
+) *packageHandover {
+	handover := &packageHandover{
 		names:    names,
 		packages: packages,
 		seen:     map[packageTaking]bool{},
 		taken:    map[flowPackage][]flowKey{},
 	}
+	handover.bareNames = newPackageNames(handover, sourceFile)
+	return handover
 }
 
 // handed is what the file takes from every package, in no order (copyPart.settle).
@@ -101,14 +109,16 @@ func (handover *packageHandover) read(node *ast.Node) {
 			}
 		}
 	case ast.KindIdentifier:
+		// A member's name is resolved from its object, and an element's may be a prop's of JSX.IntrinsicElements, so
+		// neither is a bare name.
+		if !handover.bareNames.mayRead(node.Text()) && !ast.IsRightSideOfQualifiedNameOrPropertyAccess(node) &&
+			!ast.IsJsxTagName(node) {
+			return
+		}
 		if !ast.IsExpression(node) || !ast.IsExpressionNode(node) {
 			return
 		}
-		symbol := typeChecker.GetSymbolAtLocation(node)
-		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-			symbol = checker.SkipAlias(symbol, typeChecker)
-		}
-		handover.takeValue(symbol)
+		handover.takeValue(handover.aliased(typeChecker.GetSymbolAtLocation(node)))
 	case ast.KindPropertyAccessExpression:
 		handover.takeValue(typeChecker.GetSymbolAtLocation(node.AsPropertyAccessExpression().Name()))
 	case ast.KindElementAccessExpression:
@@ -130,9 +140,24 @@ func (handover *packageHandover) read(node *ast.Node) {
 	}
 }
 
+// aliased is what symbol stands for where it is an alias, an import's or a global's (`export as namespace`), and symbol
+// itself where it is none.
+func (handover *packageHandover) aliased(symbol *ast.Symbol) *ast.Symbol {
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsAlias == 0 {
+		return symbol
+	}
+	return checker.SkipAlias(symbol, handover.names.typeChecker)
+}
+
+// isReadValue is whether symbol names a value a read of it takes: a variable, a property or an accessor.
+func isReadValue(symbol *ast.Symbol) bool {
+	return symbol != nil &&
+		symbol.Flags()&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty|ast.SymbolFlagsAccessor) != 0
+}
+
 // takeValue adds what reading the value symbol names takes, when a package declares it.
 func (handover *packageHandover) takeValue(symbol *ast.Symbol) {
-	if symbol == nil || symbol.Flags()&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty|ast.SymbolFlagsAccessor) == 0 {
+	if !isReadValue(symbol) {
 		return
 	}
 	for _, declaration := range symbol.Declarations() {
