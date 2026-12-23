@@ -12,6 +12,12 @@ func TestConsistencyRequireTimeUnitLeavesATimersHandle(test *testing.T) {
 	test.Parallel()
 	runTimeUnitCases(test, []timeUnitCase{
 		{
+			// The shortest clean source of the rule's rows, which the documentation shows as good code.
+			name:   "one handle in one line",
+			source: `export const openTimeout = window.setTimeout(() => undefined, 5);`,
+			want:   []string{},
+		},
+		{
 			name: "a const given what a timer, a frame or an idle moment answers, bare or read off the page",
 			source: timerSource + `export const openTimeout = setTimeout(work, 5);
 export const closeTimeout = window.setTimeout(work, 5);

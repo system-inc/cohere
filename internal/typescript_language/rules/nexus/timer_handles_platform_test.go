@@ -140,8 +140,11 @@ export function stop(fadeTimeout: number): void { clearTimeout(fadeTimeout); }`,
 			want:   []string{"duration timeout"},
 		},
 		{
-			name:   "the known limit: a global setTimeout of the project's own, described in a declaration file",
-			source: `export const openTimeout = setTimeout(() => undefined);`,
+			name: "the known limit: a global setTimeout of the project's own, described in a declaration file",
+			source: `declare function work(): void;
+// How long the work took, which this program's setTimeout answers.
+export const openTimeout = setTimeout(work);
+export const closeTimeout = setTimeout(work);`,
 			others: map[string]string{
 				"tsconfig.json": withoutTypes,
 				"own.d.ts":      "/** Answers how long the work took. */\ndeclare function setTimeout(work: () => void): number;\n",

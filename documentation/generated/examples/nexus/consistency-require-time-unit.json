@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "subject.ts",
-        "source": "export const openTimeout = setTimeout(() => undefined);\n"
+        "source": "export const openTimeout = window.setTimeout(() => undefined, 5);\n"
     },
     "assertedMessageIds": ["duration", "instant", "position", "unitOrDuration"]
 }
