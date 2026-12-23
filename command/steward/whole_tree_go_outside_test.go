@@ -77,7 +77,9 @@ func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 // A raced-apart reader, ForRace's for one whose -race run reads apart from the tree, keys the witness that holds its
 // go out of the tree and finds go as that witness alone (#8036dsv): its key holds `go held out of the tree` and the
 // template's digest where its plain reader's holds none, and its `PATH` is the witness's folder, holding the script
-// made for the copied tree and the real go, and never the real go's bin, which its plain run's `PATH` is.
+// made for the copied tree and the real go, and never the real go's bin, which its plain run's `PATH` is. Its proof
+// allows what go_root.Find reads to ask that witness for go's root, and not the witness folder's parent, which is no
+// root (#dfrzt8p).
 func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	test.Parallel()
 	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"go.mod"},
@@ -125,5 +127,25 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	}
 	if plainPath := job.readers.wholeTreePath(reader, false); plainPath != filepath.Join(child.root, "bin") {
 		test.Errorf("its plain run's PATH is %q, want the real go's bin", plainPath)
+	}
+	keyed := job.readers.keyedBinaryOf(raced, true)
+	outside := wholeTreeOutside{temporary: keyed + wholeTreeTemporaryName, binary: keyed, child: child,
+		tools: []string{filepath.Join(witness, "go")}}
+	for _, read := range []struct {
+		path    string
+		stat    bool
+		refused bool
+	}{
+		{path: filepath.Join(witness, "go"), stat: true},
+		{path: filepath.Join(witness, "go")},
+		{path: "/", stat: true},
+		{path: filepath.Join(child.root, "bin", "go"), stat: true},
+		{path: filepath.Join(child.root, "src", "runtime"), stat: true},
+		{path: filepath.Join(filepath.Dir(witness), "bin", "go"), stat: true, refused: true},
+	} {
+		if why := outside.vouched(read.path, read.stat); (why != "") != read.refused {
+			test.Errorf("a read of %s, a stat %t, is refused as %q, want it refused %t", read.path, read.stat, why,
+				read.refused)
+		}
 	}
 }

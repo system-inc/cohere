@@ -5,32 +5,13 @@ package executable_testing
 
 import (
 	"io/fs"
-	"os"
-	"syscall"
+
+	"github.com/system-inc/cohere/internal/executable_file"
 )
 
-// WriteFile writes contents to path as os.WriteFile does, creating the file with mode or truncating it, with no fork
-// in this process while the file is open for writing, so the file can be run as soon as it returns.
-//
-// Linux refuses to exec a file any process holds open for writing (`ETXTBSY`). A fork elsewhere in this process
-// between the open and the close hands the child a copy of the descriptor, which it keeps until its own exec closes it
-// under `O_CLOEXEC`, so a run of the file in that window fails. macOS enforces no such rule, which is why only Linux
-// sees it. Writing elsewhere and renaming into place is no cure: the child's copy is of the same inode, which a rename
-// keeps. Every fork holds syscall.ForkLock for writing, so holding it for reading across the open, the write and the
-// close keeps any fork from starting until the descriptor is gone. Reading, not writing: the lock's documentation
-// gives reading to code that makes a descriptor, and on Linux a writer here would wait as long as forks overlap,
-// while the runtime lets a waiting reader in.
+// WriteFile writes contents to path with executable_file.Write, creating the file with mode or truncating it, so the
+// file can be run as soon as it returns, whatever processes other tests start meanwhile. What code outside a test
+// writes and then starts, it writes with executable_file itself.
 func WriteFile(path string, contents []byte, mode fs.FileMode) error {
-	syscall.ForkLock.RLock()
-	defer syscall.ForkLock.RUnlock()
-	file, openError := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
-	if openError != nil {
-		return openError
-	}
-	if _, writeError := file.Write(contents); writeError != nil {
-		// Ignored: the write's failure is the one that says what went wrong, and the close only lets the descriptor go.
-		_ = file.Close()
-		return writeError
-	}
-	return file.Close()
+	return executable_file.Write(path, contents, mode)
 }

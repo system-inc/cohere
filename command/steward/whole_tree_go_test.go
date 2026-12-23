@@ -5,6 +5,8 @@ package main
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"go/build"
 	"maps"
 	"os"
 	"os/exec"
@@ -14,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/go_root"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -400,6 +403,83 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 		}
 		if _, statError := os.Stat(temporary); !errors.Is(statError, os.ErrNotExist) {
 			test.Errorf("%s: its temporary root %s was left after the run (%v)", row.name, temporary, statError)
+		}
+	}
+}
+
+// goRootReportVariable makes this test binary a reader's: it writes the `GOROOT` it was handed and the root it finds to
+// the file named.
+const goRootReportVariable = "COHERE_DEV_GO_ROOT_REPORT"
+
+// No reader is handed its job's `GOROOT`, and each finds go's root by the go on its `PATH` (#dfrzt8p): in a job with
+// none and in one with a wrong one, its plain run, whose `PATH` is the go's bin, and its -race run, whose `PATH` is the
+// witness that holds go out of the tree, both see no `GOROOT` and find the root of the go that built the binary,
+// standing in the tree as every reader does. One that declares `GOROOT` is keyed as having none, though the build of
+// the readers had one.
+func TestAReaderFindsGosRootWhateverItsJobsGoRoot(test *testing.T) {
+	test.Parallel()
+	if report := os.Getenv(goRootReportVariable); report != "" {
+		// As in a reader's binary, which is built with -trimpath and so holds no root but the one `GOROOT` names.
+		build.Default.GOROOT = os.Getenv("GOROOT")
+		root, findError := go_root.Find()
+		writeFixtureFile(test, report, fmt.Sprintf("GOROOT %q\n%s\n%v", os.Getenv("GOROOT"), root, findError))
+		return
+	}
+	needsTools(test, "sh", "sha256sum")
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	goRoot := go_root.GoRoot(test)
+	jobs := slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		return strings.HasPrefix(variable, "GOROOT=")
+	})
+	ownName := test.Name()
+	stage := &wholeTreeStage{goTool: &wholeTreeGo{root: goRoot, variables: map[string]string{"GOROOT": goRoot}}}
+	declaring := whole_tree_readers.Reader{Directory: "consumer", Environment: []string{"GOROOT"},
+		StartsGo: "a fixture that lists its packages"}
+	if keyed := stage.wholeTreeValue(declaring, "GOROOT", false); keyed != "" {
+		test.Errorf("a reader that declares GOROOT is keyed as handed %q, and its wrapper hands it none", keyed)
+	}
+	for _, job := range []struct {
+		name string
+		had  []string
+	}{{name: "no GOROOT"}, {name: "a wrong GOROOT", had: []string{"GOROOT=/another/go"}}} {
+		for _, race := range []bool{false, true} {
+			test.Run(job.name+raceSaid(race), func(test *testing.T) {
+				test.Parallel()
+				binaries, tree := resolvedTemporary(test), resolvedTemporary(test)
+				directory := filepath.Join(tree, "consumer")
+				if makeError := os.Mkdir(directory, 0o755); makeError != nil {
+					test.Fatal(makeError)
+				}
+				keyed, wrapping := keyedBinary(binaries, directory), stage.wholeTreeWrapper()
+				path := filepath.Join(goRoot, "bin")
+				if race {
+					keyed, wrapping = keyedRaceBinary(binaries, directory), stage.wholeTreeRaceWrapper()
+					path = keyed + wholeTreeGoOutsideName
+					writeExecutableFixture(test, filepath.Join(path, "go"), wholeTreeGoOutside(tree, goRoot))
+				}
+				reader := "#!/bin/sh\nexec " + shellQuoted(executable) + " '-test.run=^" + ownName + "$'\n"
+				writeExecutableFixture(test, keyed, reader)
+				writeFixtureFile(test, keyed+".sum", textDigest(reader)+"\n")
+				writeFixtureFile(test, keyed+wholeTreePathName, path)
+				wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
+				writeExecutableFixture(test, wrapper, strings.ReplaceAll(wrapping, "BINARIES", binaries))
+				report := filepath.Join(resolvedTemporary(test), "report")
+				command := exec.Command(wrapper, filepath.Join(resolvedTemporary(test), "the.test"))
+				command.Dir = directory
+				command.Env = slices.Concat(jobs, job.had, []string{"PWD=" + directory,
+					goRootReportVariable + "=" + report})
+				if output, runError := command.CombinedOutput(); runError != nil {
+					test.Fatalf("the wrapper ended %v:\n%s", runError, output)
+				}
+				said := strings.SplitN(string(readMaybeMissing(test, report)), "\n", 3)
+				if len(said) != 3 || said[0] != `GOROOT ""` || resolvedPath(said[1]) != resolvedPath(goRoot) ||
+					said[2] != "<nil>" {
+					test.Errorf("the reader saw and found %q, want no GOROOT and the root %s", said, goRoot)
+				}
+			})
 		}
 	}
 }

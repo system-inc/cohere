@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/executable_file"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
@@ -62,11 +63,14 @@ const wholeTreeTestLogName = "whole-tree-testlog.txt"
 // under (wholeTreeOutside). Every `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`,
 // `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what
 // configuration it takes past the script's seal (#tbhxvrw), and so are `COHERE_VERDICT_STORE` and
-// `COHERE_VERDICT_PENDING`, so a reader is handed a store by its job alone. It asks for its test log beside go's
-// binary, as go test would have without -exec, under a name of its own (wholeTreeTestLogName), where gotest.TestReads
-// reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own `PATH`, go
-// test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the directory's hash in the binary's
-// name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
+// `COHERE_VERDICT_PENDING`, so a reader is handed a store by its job alone, and `GOROOT`, which a test binary reads
+// with no line in its log, so no proof could show which one a job had handed it. The runner's test-exec never passes it
+// (wholeTreeThroughRunner), so a reader finds go's root the same way behind it and without it, by the go on its `PATH`
+// (go_root.Find, #dfrzt8p). It asks for its test log beside go's binary, as go test would have without -exec, under a
+// name of its own (wholeTreeTestLogName), where gotest.TestReads reads each. printf, sha256sum, cut, cat, dirname,
+// mkdir, rm, sed and env are found on the wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder,
+// and `SUFFIX` for what follows the directory's hash in the binary's name (wholeTreeBinarySuffix,
+// wholeTreeRaceBinarySuffix).
 const wholeTreeWrapperTemplate = `#!/bin/sh
 log="$(dirname "$1")/` + wholeTreeTestLogName + `"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16)SUFFIX"
@@ -93,7 +97,7 @@ if [ -e "$keyed.gate" ]; then
   run="-test.run=$(cat "$keyed.run")" || exit 1
 fi
 for variable in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variable"; done
-unset COHERE_VERDICT_STORE COHERE_VERDICT_PENDING
+unset GOROOT COHERE_VERDICT_STORE COHERE_VERDICT_PENDING
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "steward: no temporary root at $temporary" >&2; exit 1; }
 env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} \
@@ -490,8 +494,8 @@ func (stage *wholeTreeStage) plan(
 	// comes before the exec prefix, so a prefix word spelling it stays as it is.
 	for place, text := range map[string]string{stage.wholeTreeWrapperPath(false): stage.wholeTreeWrapper(),
 		stage.wholeTreeWrapperPath(true): stage.wholeTreeRaceWrapper()} {
-		if writeError := os.WriteFile(place, []byte(strings.Replace(text, "BINARIES", stage.wholeTreeBinaries(), 1)),
-			0o755); writeError != nil {
+		contents := []byte(strings.Replace(text, "BINARIES", stage.wholeTreeBinaries(), 1))
+		if writeError := executable_file.Write(place, contents, 0o755); writeError != nil {
 			return nil, nil, nil, fmt.Errorf("writing the whole tree readers' wrapper: %w", writeError)
 		}
 	}
@@ -790,6 +794,9 @@ func (stage *wholeTreeStage) wholeTreeValue(reader whole_tree_readers.Reader, na
 			roles = append(roles, each.role)
 		}
 		return strings.Join(roles, string(os.PathListSeparator))
+	case "GOROOT":
+		// Its wrapper hands it none, whatever the build of the readers had.
+		return ""
 	}
 	if stage.goTool == nil {
 		return ""
@@ -907,8 +914,8 @@ func (stage *wholeTreeStage) writeWholeTreeChildren(
 		}
 	}
 	for tool, script := range stage.wholeTreeTools(reader, race) {
-		if writeError := errors.Join(os.MkdirAll(filepath.Dir(tool), 0o755), os.WriteFile(tool, []byte(script),
-			0o755)); writeError != nil {
+		if writeError := errors.Join(os.MkdirAll(filepath.Dir(tool), 0o755),
+			executable_file.Write(tool, []byte(script), 0o755)); writeError != nil {
 			return writeError
 		}
 	}

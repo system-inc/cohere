@@ -12,9 +12,9 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
-// wholeTreeWrapperBefore is the plain wrapper every pass kept before the exec prefix was keyed through, byte for byte:
-// its runner, which each key holds, is the script's line and these bytes, so a stage with no prefix must write and hash
-// exactly these, or every pass kept so far reruns.
+// wholeTreeWrapperBefore is the plain wrapper of a stage with no exec prefix, byte for byte: its runner, which each key
+// holds, is the script's line and these bytes, so a change to any of them reruns every pass kept so far, and is written
+// here as well to say it is meant.
 const wholeTreeWrapperBefore = `#!/bin/sh
 log="$(dirname "$1")/whole-tree-testlog.txt"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16).test"
@@ -41,7 +41,7 @@ if [ -e "$keyed.gate" ]; then
   run="-test.run=$(cat "$keyed.run")" || exit 1
 fi
 for variable in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variable"; done
-unset COHERE_VERDICT_STORE COHERE_VERDICT_PENDING
+unset GOROOT COHERE_VERDICT_STORE COHERE_VERDICT_PENDING
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "steward: no temporary root at $temporary" >&2; exit 1; }
 env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} \
