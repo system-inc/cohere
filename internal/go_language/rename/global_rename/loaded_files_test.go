@@ -1123,9 +1123,9 @@ func Separators() string {
 // A string literal refuses a rename only where something reading Go names at run time can reach the declaration.
 // "t", "T" and the dotted "div.p" as CSS do not, nor "props" there, nor "u" and "Count" in a test that reads no
 // source, nor "w" in a reflect reader that cannot see package a, nor "Limit" in one that can, since reflect reads
-// no constant. "v" in the reflect reader that sees package a does; "*a.config" does, the shape %T prints; and
-// "Sum" in a test that reads a.go does. "size" does not, though Probed reaches reflect: reflect calls no unexported
-// method, and an exported one is the method guard's to keep.
+// no constant. "v" and the exported method "Weight" in the reflect reader that sees package a do; "*a.config" does,
+// the shape %T prints; and "Sum" in a test that reads a.go does. "size" does not, though Probed reaches reflect, since
+// reflect calls no unexported method.
 func TestStringLiteralRefusesOnlyWhereANameReaderCanReachTheName(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
@@ -1148,7 +1148,9 @@ type Probed struct{ q int }
 
 func (probed Probed) size() int { return probed.q }
 
-func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.size() > 0 }
+func (probed Probed) Weight() int { return probed.size() }
+
+func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.Weight() > 0 }
 
 type config struct{ depth int }
 
@@ -1204,7 +1206,7 @@ import (
 )
 
 // Fields are the names Describe is asked about.
-var Fields = []string{"v", "Limit"}
+var Fields = []string{"v", "Weight", "Limit"}
 
 func Describe(value any) string { return reflect.TypeOf(value).Name() + reflect.TypeOf(a.Count()).Name() }
 `,
@@ -1219,6 +1221,7 @@ func Describe(value any) string { return reflect.TypeOf(value).Name() + reflect.
 		target{PackageSuffix: "internal/a", Name: "T", Kind: KindField, NewName: "Total"},
 		target{PackageSuffix: "internal/a", Name: "q", Kind: KindField, NewName: "quantity"},
 		target{PackageSuffix: "internal/a", Name: "size", Kind: KindMethod, NewName: "measure"},
+		target{PackageSuffix: "internal/a", Name: "Weight", Kind: KindMethod, NewName: "Heft"},
 		target{PackageSuffix: "internal/a", Name: "config", Kind: KindType, NewName: "configuration"},
 		target{PackageSuffix: "internal/a", Name: "props", Kind: KindType, NewName: "properties"},
 		target{PackageSuffix: "internal/a", Name: "Limit", Kind: KindConst, NewName: "Ceiling"},
@@ -1226,6 +1229,7 @@ func Describe(value any) string { return reflect.TypeOf(value).Name() + reflect.
 		target{PackageSuffix: "internal/a", Name: "Count", Kind: KindFunction, NewName: "Tally"},
 	), Options{RenameUnproven: true})
 	requireRefused(test, result, "v", "string literal")
+	requireRefused(test, result, "Weight", "string literal")
 	requireRefused(test, result, "config", "string literal")
 	requireRefused(test, result, "Sum", "string literal")
 	requireAccepted(test, result, 10)
@@ -1252,7 +1256,9 @@ type Probed struct{ quantity int }
 
 func (probed Probed) measure() int { return probed.quantity }
 
-func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.measure() > 0 }
+func (probed Probed) Weight() int { return probed.measure() }
+
+func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.Weight() > 0 }
 
 type config struct{ depth int }
 
