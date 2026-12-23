@@ -276,6 +276,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-no-answer-in-outcome-name"},
 		{Name: "nexus/consistency-no-boolean-outcome", Arity: rule.OptionArityOne},
 		{Name: "nexus/consistency-no-constants-file-name", Arity: rule.OptionArityAt},
+		{Name: "nexus/consistency-no-duration-at-name"},
 		{Name: "nexus/consistency-no-enum"},
 		{Name: "nexus/consistency-no-for-in"},
 		{Name: "nexus/consistency-no-hand-rolled-delay"},
