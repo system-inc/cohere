@@ -20,7 +20,7 @@ import (
 )
 
 // A stopped speculation finishes the files its workers are on and begins no more, so every file it did not
-// reach is left to formatInParallel, which computes it as it always did, and the run's output is the same
+// reach is left to settleInParallel, which computes it as it always did, and the run's output is the same
 // (#679s763). Never stopped, it keeps every file it leaves unchanged: the control, without which a
 // speculation that attempted nothing would pass.
 func TestAStoppedSpeculationBeginsNoMoreFiles(test *testing.T) {
@@ -74,13 +74,16 @@ func TestAStoppedSpeculationBeginsNoMoreFiles(test *testing.T) {
 
 	// What the run reports is the same whether speculation was stopped or never ran: the pass after the walk
 	// computes every file the stopped speculation did not keep.
-	process := func(fileName string) (edit.FileResult, error) {
-		return edit.CheckFile(fileName, func(string, string) ([]edit.Proposal, error) { return nil, nil }, format, 1)
+	newSettler := func() fileSettler {
+		return fileSettler{settle: func(fileName string) (edit.SettledFile, error) {
+			unproposed := func(string, string) ([]edit.Proposal, error) { return nil, nil }
+			return edit.SettleFile(fileName, unproposed, format, 1)
+		}}
 	}
-	withStop := formatInParallel(candidates, nil, stopped.keepable(nil, nil), process)
-	without := formatInParallel(candidates, nil, nil, process)
+	withStop := settleInParallel(candidates, stopped.keepable(nil, nil), false, newSettler)
+	without := settleInParallel(candidates, nil, false, newSettler)
 	for index, fileName := range candidates {
-		if withStop[index].done != without[index].done || withStop[index].result.Text != without[index].result.Text ||
+		if withStop[index].result.Text != without[index].result.Text ||
 			withStop[index].result.Changed != without[index].result.Changed {
 			test.Errorf(
 				"%s: after a stopped speculation %+v, without one %+v",
@@ -104,13 +107,13 @@ func TestAStoppedSpeculationBeginsNoMoreFiles(test *testing.T) {
 }
 
 // A run with no program, `--format-only`'s, has no walk for the speculation to overlap and no type check beside
-// it, so the fix phase stops the speculation once the plan is taken and formatInParallel formats the rest on
+// it, so the fix phase stops the speculation once the plan is taken and settleInParallel formats the rest on
 // every core (#9h6g0s3). Left running, it formatted a copy of adamic on a quarter of the cores while the rest
 // sat idle. A run with a walk and no fused check keeps its speculation to the end, since its type check is still
 // running: the control, and the half a stop on every run would break.
 //
 // Seen as how many files are formatted at once: the speculation never has more than speculationWorkers on
-// them, and formatInParallel, given four workers more, does only once the speculation is stopped.
+// them, and settleInParallel, given four workers more, does only once the speculation is stopped.
 // Not parallel: it sets the package-level parallelFormatWorkers, which the fix phase's format pass reads
 func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 	files := map[string]string{
@@ -189,7 +192,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 	}
 	if peak := run(test, nil, noProgram); peak <= speculating {
 		test.Errorf("with no walk, at most %d files were formatted at once, the speculation's %d: it was never "+
-			"stopped, so formatInParallel's %d workers had nothing left", peak, speculating, speculating+4)
+			"stopped, so settleInParallel's %d workers had nothing left", peak, speculating, speculating+4)
 	}
 
 	graph, directory := buildNarrowFixtureGraph(test, files)

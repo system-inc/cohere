@@ -1,0 +1,250 @@
+package driver
+
+import (
+	"fmt"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
+)
+
+// relinter asks the rules about text the fix pass has rewritten. It keeps the rules each settings result selects, with
+// their options decoded, as the walk does for its files (program.Graph's rulesFor): decoding them anew for every pass
+// over every file was half of what the fix phase cost on a project with 2,500 files to fix (#par687b).
+//
+// One goroutine's at a time, as a walk worker's selections are: a decoded option may keep state of its own.
+type relinter struct {
+	graph *program.Graph
+	rules []rule.Entry
+	// selections holds what each resolution selects, by its identity.
+	selections map[*settings.ResolutionIdentity]relintSelection
+}
+
+// relintSelection is the rules a relint runs over a file, for every file that resolved the same way.
+type relintSelection struct {
+	// applicable is the rules the settings enable that need no type checker, bound to their options.
+	applicable []rule.Bound
+	// names is every enabled rule's name, the skipped type-aware ones included, since a directive naming one of them
+	// may be live for it however the config keys the name (program.TurnedOffFor).
+	names []string
+	// complete is whether applicable leaves no enabled rule out.
+	complete bool
+}
+
+func newRelinter(graph *program.Graph, rules []rule.Entry) *relinter {
+	return &relinter{graph: graph, rules: rules, selections: map[*settings.ResolutionIdentity]relintSelection{}}
+}
+
+// selectionFor is the rules to run over a file that resolved as resolution, made once for each distinct one and kept
+// for later files that resolve the same way.
+func (asked *relinter) selectionFor(fileName string, resolution settings.Resolved) (relintSelection, error) {
+	// Nil for a resolution with no identity, which is made each time, and for a run with no configuration, whose one
+	// selection is every rule's.
+	identity := resolution.Identity()
+	isShared := identity != nil || asked.graph.LintConfiguration == nil
+	if isShared {
+		if selection, made := asked.selections[identity]; made {
+			return selection, nil
+		}
+	}
+	/*
+	 * Options are resolved here, not left nil, and the omission was a real defect rather than a
+	 * simplification.
+	 *
+	 * A rule handed nil options falls back to whatever it does unconfigured, and for several rules
+	 * that is to decline entirely: `import-require-path-alias` reads its alias map from options, so
+	 * with nil it proposes nothing. That made every pass after the first blind to it. The visible
+	 * symptom was a file needing two separate `--fix` invocations to settle, because the first pass
+	 * applied one fix and the second pass could no longer see the other one to apply it.
+	 *
+	 * It hid because the first pass reuses the proposals the lint phase already collected, which do
+	 * have options. Only passes two and later go through here, and only a file with two overlapping
+	 * fixes ever needs a second pass at all.
+	 */
+	enabled := make([]rule.Bound, 0, len(asked.rules))
+	for _, subject := range asked.rules {
+		if asked.graph.LintConfiguration == nil {
+			// No configuration decodes nothing, so every rule runs as a bare severity would.
+			enabled = append(enabled, subject.Unconfigured)
+			continue
+		}
+		if !resolution.Enabled(subject.Name) {
+			continue
+		}
+		bound, bindError := asked.graph.Bind(subject, resolution, resolution.RawOptionsFor(subject.Name))
+		if bindError != nil {
+			return relintSelection{}, fmt.Errorf("decoding options for %s on %s: %w", subject.Name, fileName, bindError)
+		}
+		enabled = append(enabled, bound)
+	}
+
+	/*
+	 * A rule that needs the type checker cannot run here, and running it anyway crashed the whole
+	 * command.
+	 *
+	 * This pass re-lints text that has just been rewritten, which by definition is not the text the
+	 * program was built from, so no checker in the graph describes it: `ctx.TypeChecker` is nil and
+	 * a rule declaring `NeedsTypeChecker` dereferences it on its first question.
+	 * `react/no-danger-with-children` is the one that found it, at `resolvedDeclaration`.
+	 *
+	 * It stayed hidden because reaching this code takes two things at once: a fix that lands, and a
+	 * second pass to check it. Every fixable rule in the tree happened to be syntactic, so until a
+	 * fixer landed on a file that also carries a checker-needing rule, the pass simply never ran
+	 * with one in the list.
+	 *
+	 * Skipping is the honest answer rather than a workaround. A type-aware rule has nothing true to
+	 * say about text no program contains, so its verdict here would be a guess whichever way it
+	 * came out. The cost is bounded and worth naming: a fix that introduces a type-aware violation
+	 * is not caught by the pass that applied it, and is caught by the next real lint run.
+	 */
+	selection := relintSelection{names: make([]string, 0, len(enabled))}
+	for _, subject := range enabled {
+		selection.names = append(selection.names, subject.Name)
+		if !subject.NeedsTypeChecker {
+			selection.applicable = append(selection.applicable, subject)
+		}
+	}
+	selection.complete = len(selection.applicable) == len(enabled)
+	if isShared {
+		asked.selections[identity] = selection
+	}
+	return selection, nil
+}
+
+// proposals re-runs the rules against rewritten text.
+//
+// The file is re-parsed rather than re-read, because the text in hand is the candidate that has not
+// been written yet. This pass has no type information: a re-parse produces a standalone file rather
+// than a member of the program, and building a whole new program per pass would cost seconds. A
+// type-aware rule that proposes a fix will therefore contribute on the first pass, where the real
+// checker was present, and not on later ones. That is a real limitation and it is stated rather than
+// hidden. The alternative is a fix run that rebuilds a 9,530-file program once per pass per file,
+// which is precisely the cost this tool exists to remove.
+func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal, error) {
+	// No rules propose nothing, and need no graph to say so: `--format-only` has neither.
+	if len(asked.rules) == 0 {
+		return nil, nil
+	}
+	rooted := fileName
+	if !tspath.IsRootedDiskPath(rooted) {
+		rooted = "/" + rooted
+	}
+	rooted = tspath.NormalizePath(rooted)
+
+	// The kind the program parsed the file as: an Adamic `.a` name is read as `.ts`, as the program reads it
+	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(rooted),
+		PathKey:  tspath.PathKey(rooted),
+	}, text, core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
+	if sourceFile == nil {
+		return nil, fmt.Errorf("re-parsing %s produced nothing", fileName)
+	}
+
+	// resolution stays empty with no configuration, where no rule is turned off.
+	resolution := settings.Resolved{}
+	if asked.graph.LintConfiguration != nil {
+		resolution = asked.graph.LintConfiguration.Resolve(fileName)
+		if resolution.Ignored {
+			return nil, nil
+		}
+	}
+	selection, selectError := asked.selectionFor(fileName, resolution)
+	if selectError != nil {
+		return nil, selectError
+	}
+
+	/*
+	 * The same suppression index the lint path builds, for the same reason.
+	 *
+	 * `internal/typescript_language/program/walk.go:500` filters a diagnostic through `directives.Suppresses`
+	 * before reporting it. This path did not, so a rule's finding was correctly withheld and its
+	 * fix was applied anyway: both linters reported nothing on a disabled line and both fixers
+	 * rewrote it. That is worse than either half alone, because the file changes with no diagnostic
+	 * explaining why and the only evidence is in `git diff`.
+	 *
+	 * Demonstrated rather than theorised. `libraries/structure/source/router/hooks/useRouter.ts`
+	 * carries a deliberate `eslint-disable-next-line nexus/import-no-forbidden-source`, and a fixer
+	 * run reverted it, reintroducing a circular import worth 108 findings across five rules.
+	 */
+	directives := suppression.Build(sourceFile.Text())
+	spelling := program.RuleSpelling(asked.graph.RuleAliases, resolution)
+	directives.SetSpelling(spelling)
+
+	/*
+	 * One file cache for every rule re-linting this text, as the lint walk keeps one per file.
+	 *
+	 * Without it rule.Cached recomputes on every ask, and a derivation meant to be paid once per file is
+	 * paid wherever a rule asks: no-invalid-this asks for the file's comments at each function, so the
+	 * whole-file comment scan ran once per function. On a 2.8 MB esbuild bundle in angular/angular, which
+	 * the format pass printed and this path then re-linted, `--no-fix` took 26 minutes and 19 GB on one
+	 * core while each half of it finished in seconds (#xn1k1gz).
+	 */
+	fileCache := rule.NewFileCache()
+
+	// What a rule may ask about other rules, answered from this file's resolution as the walk answers it, so a rule
+	// whose trust hangs on a guard judges the rewritten text as it judged the text before.
+	ruleSettings := asked.graph.RuleSettingsFor(resolution)
+
+	var diagnostics []rule.Diagnostic
+	for _, subject := range selection.applicable {
+		currentRule := subject
+		context := rule.Context{
+			SourceFile:   sourceFile,
+			Program:      rule.ViewProgram(asked.graph.Program, sourceFile, currentRule.Traits),
+			FileCache:    fileCache,
+			RuleSettings: ruleSettings,
+			Report: func(diagnostic rule.Diagnostic) {
+				diagnostic.RuleName = currentRule.Name
+				if diagnostic.SourceFile == nil {
+					diagnostic.SourceFile = sourceFile
+				}
+				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range.Pos()) {
+					return
+				}
+				diagnostics = append(diagnostics, diagnostic)
+			},
+		}
+
+		listeners := currentRule.Run(context)
+		if len(listeners) == 0 {
+			continue
+		}
+		walkNode(sourceFile.AsNode(), listeners)
+	}
+
+	if len(directives.Directives()) > 0 &&
+		unusedDisableSeverity(asked.graph.LintConfiguration, fileName) != settings.SeverityOff {
+		ran := make([]string, 0, len(selection.applicable))
+		for _, subject := range selection.applicable {
+			ran = append(ran, subject.Name)
+		}
+		turnedOff := program.TurnedOffFor(resolution, selection.names, spelling)
+		report := func(diagnostic rule.Diagnostic) {
+			diagnostics = append(diagnostics, diagnostic)
+		}
+		program.ReportDeadDirectives(sourceFile, directives, ran, selection.complete, turnedOff, report)
+	}
+	return edit.ProposalsFrom(diagnostics), nil
+}
+
+// walkNode visits every node, calling any listener registered for its kind.
+func walkNode(node *ast.Node, listeners rule.Listeners) {
+	if node == nil {
+		return
+	}
+	if listener, isListening := listeners[node.Kind]; isListening {
+		listener(node)
+	}
+	node.ForEachChild(func(child *ast.Node) bool {
+		walkNode(child, listeners)
+		return false
+	})
+}

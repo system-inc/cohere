@@ -3,58 +3,60 @@
 package driver
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
-	"sync"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// The pass's own sorting: a file with proposals is never attempted, a file whose attempt asked for its
-// rules is left to the serial path, a file that failed keeps its failure for the serial loop to report in
-// order, and every other file is done.
-func TestFormatInParallelLeavesTheRulesToTheSerialPath(test *testing.T) {
-	test.Parallel()
-	fileNames := []string{"/a.ts", "/b.ts", "/c.ts", "/d.md"}
-	byFileName := map[string][]edit.Proposal{"/a.ts": {{RuleName: "no-debugger"}}}
-	failure := errors.New("does not parse")
-	attempted := map[string]bool{}
-	var mutex sync.Mutex
-
-	attempts := formatInParallel(fileNames, byFileName, nil, func(fileName string) (edit.FileResult, error) {
-		mutex.Lock()
-		attempted[fileName] = true
-		mutex.Unlock()
-		switch fileName {
-		case "/b.ts":
-			return edit.FileResult{}, fmt.Errorf(
-				"collecting fixes for %s after formatting: %w",
-				fileName,
-				errorRelintRefused,
-			)
-		case "/c.ts":
-			return edit.FileResult{FileName: fileName}, failure
+// Files whose fixes take several passes come out the same settled one at a time and eight at once, in what the run says
+// and in every byte it writes. One string joined with `+` sits inside another, so their two fixes overlap and the inner
+// one waits for a second pass: each file asks its rules again, which is what runs side by side here. Under -race it is
+// the race test of that.
+//
+// Not parallel: it sets the package-level parallelFormatWorkers, which the fix phase reads
+func TestFixesOfSeveralPassesAreTheSameOnOneWorkerAndEight(test *testing.T) {
+	files := map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { " +
+				"\"object-shorthand\": \"error\", \"prefer-template\": \"error\" }, " +
+				"\"overrides\": [{ \"files\": [\"loose/**\"], \"rules\": { \"object-shorthand\": [\"error\", \"never\"] } }] }\n",
+		),
+		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
+	}
+	for index := range 40 {
+		contents := fmt.Sprintf("export function probe%d(given: number) {\n  const kept = given + %d;\n"+
+			"  return   { kept: kept, said: 'at ' + (kept > 2 ? 'past ' + kept : '') + '!' };\n}\n",
+			index, index)
+		files[fmt.Sprintf("source/Probe%02d.ts", index)] = contents
+		files[fmt.Sprintf("loose/Probe%02d.ts", index)] = contents
+	}
+	for _, write := range []bool{false, true} {
+		one, oneDisk := fixTreeOn(test, files, 1, write)
+		eight, eightDisk := fixTreeOn(test, files, 8, write)
+		if one != eight {
+			test.Errorf("write=%v: eight at once reported differently:\n--- one\n%s\n--- eight\n%s", write, one, eight)
 		}
-		return edit.FileResult{FileName: fileName, Converged: true}, nil
-	})
-
-	if attempted["/a.ts"] {
-		test.Error("a file with proposals was attempted off the serial path")
-	}
-	if attempts[0].done || attempts[1].done {
-		test.Errorf(
-			"a file with proposals or one that asked for its rules was marked done: %+v %+v",
-			attempts[0],
-			attempts[1],
-		)
-	}
-	if !attempts[2].done || !errors.Is(attempts[2].formatError, failure) {
-		test.Errorf("a failure was not kept for the serial loop to report: %+v", attempts[2])
-	}
-	if !attempts[3].done || attempts[3].result.FileName != "/d.md" || attempts[3].formatError != nil {
-		test.Errorf("a file with nothing to ask was not done: %+v", attempts[3])
+		for name := range files {
+			if oneDisk[name] != eightDisk[name] {
+				test.Errorf("write=%v: %s differs on disk:\n--- one\n%s--- eight\n%s", write, name, oneDisk[name],
+					eightDisk[name])
+			}
+		}
+		if !write {
+			continue
+		}
+		// The controls: a second pass ran, and each folder's files were judged by its own options.
+		strict, loose := eightDisk["source/Probe07.ts"], eightDisk["loose/Probe07.ts"]
+		if !strings.Contains(strict, "`past ${kept}`") || !strings.Contains(strict, "`at ${") {
+			test.Errorf("the fixes of a second pass never landed, so nothing asked its rules again:\n%s", strict)
+		}
+		if strings.Contains(strict, "kept: kept") || !strings.Contains(loose, "kept: kept") {
+			test.Errorf("the two folders' options were not each kept:\n--- source\n%s--- loose\n%s", strict, loose)
+		}
 	}
 }
 
@@ -72,7 +74,7 @@ func TestASpeculativeFormatResultStandsOnlyForTheWalksBytes(test *testing.T) {
 		return &formatSpeculation{
 			done: done,
 			attempts: map[string]formatAttempt{
-				fileName: {result: edit.FileResult{FileName: fileName, Text: read}, done: true},
+				fileName: {result: edit.FileResult{FileName: fileName, Text: read}},
 			},
 			read: map[string]string{fileName: read},
 		}

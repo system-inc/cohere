@@ -193,13 +193,14 @@ func stdinProposals(
 		firstPass = append(firstPass, edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes})
 	}
 
+	relint := newRelinter(graph, rules).proposals
 	used := false
 	return func(fileName string, current string) ([]edit.Proposal, error) {
 		if !used {
 			used = true
 			return firstPass, nil
 		}
-		return proposalsForText(fileName, current, graph, rules)
+		return relint(fileName, current)
 	}, held, nil
 }
 

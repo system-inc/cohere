@@ -26,6 +26,11 @@ a package with `func (option Option[Value]) Map[Changed any](change func(Value) 
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in
 code `go vet` takes. Such code is now checked like any other.
 
+A run over a project full of fixable findings no longer spends most of its time working out the fixes (#par687b). Each
+file that has one is asked its rules again once the fix is in, and cohere did that one file at a time, reading every
+rule's options from the settings again each time. It now reads them once and works on as many files at once as the
+machine has cores. The findings and the fixed files are the same.
+
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong

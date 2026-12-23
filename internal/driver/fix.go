@@ -16,9 +16,6 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/parser"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
@@ -26,8 +23,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
-	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // slowFixNotice is how long one file may spend in the fix phase before the run names it. A healthy file takes
@@ -178,7 +173,7 @@ func applyProposedFixes(
 		speculation = early.speculationOf()
 	}
 	// Nothing else wants the cores now on a run whose walk did the type check, and on a run with no program, which
-	// has no walk to overlap and no type check beside it, so formatInParallel takes what the speculation has not
+	// has no walk to overlap and no type check beside it, so settleInParallel takes what the speculation has not
 	// begun on every core. Left running, a quarter of them set the run's end: on a copy of adamic,
 	// `--no-fix --no-cache --format-only` spent 61 CPU-seconds in 28 to 38s of wall (#9h6g0s3). A run with a
 	// program and no fused check keeps its speculation, since its type check is still running beside it.
@@ -319,17 +314,6 @@ func applyProposedFixes(
 		return summary, result, lineEndings, held, nil
 	}
 
-	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
-	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
-	// where it really is (#td3zta2). A run that writes nothing never asks.
-	process := func(fileName string, propose edit.Propose, transform edit.Transform, maximumPasses int) (
-		edit.FileResult, error) {
-		return edit.FixAndTransformFile(writeRoot, fileName, propose, transform, maximumPasses)
-	}
-	if !write {
-		process = edit.CheckFile
-	}
-
 	// Sorted so a run is reproducible and a diff of two runs is readable.
 	fileNames := make([]string, 0, len(candidates))
 	for fileName := range candidates {
@@ -349,8 +333,7 @@ func applyProposedFixes(
 	// first pass is what keeps offsets honest: a proposal is valid exactly against the text it was
 	// computed from.
 	//
-	// relint is how a later pass gets its proposals: the rules on the serial path, or, on the parallel
-	// one, a refusal that sends the file back to the serial path.
+	// relint is how a later pass gets its proposals: the rules, asked by the worker that settles the file.
 	propose := func(fileName string, relint edit.Propose) edit.Propose {
 		firstPass := byFileName[fileName]
 		used := false
@@ -392,44 +375,47 @@ func applyProposedFixes(
 			return proposals, relintError
 		}
 	}
-	serially := func(fileName string, text string) ([]edit.Proposal, error) {
-		return proposalsForText(fileName, text, graph, rules)
-	}
-
 	// A speculative result stands for a file only where the parallel pass below would have computed the
 	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
 	speculated := speculation.keepable(byFileName, graph)
 	// A file's stall notice writes to the terminal itself, from a timer of its own, so what this run said first
 	// is delivered first. See watchedFile.
 	streams.Show(invocation.streams.errors)
-	attempts := formatInParallel(fileNames, byFileName, speculated, func(fileName string) (edit.FileResult, error) {
+	watched := func(fileName string, process func() (edit.FileResult, error)) (edit.FileResult, error) {
 		return watchedFile(
 			invocation.streams.errorsFile,
 			&invocation.streams.delivery,
 			slowFixNotice,
 			fileName,
-			func() (edit.FileResult, error) {
-				return process(fileName, propose(fileName, refuseToRelint), transform, maximumPasses)
-			},
+			process,
 		)
+	}
+	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
+	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
+	// where it really is (#td3zta2). A run that writes nothing never asks.
+	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
+		relint := newRelinter(graph, rules).proposals
+		return fileSettler{
+			settle: func(fileName string) (edit.SettledFile, error) {
+				var settled edit.SettledFile
+				_, settleError := watched(fileName, func() (edit.FileResult, error) {
+					var fileError error
+					settled, fileError = edit.SettleFile(fileName, propose(fileName, relint), transform, maximumPasses)
+					return settled.Result, fileError
+				})
+				return settled, settleError
+			},
+			write: func(settled edit.SettledFile) (edit.FileResult, error) {
+				return watched(settled.Result.FileName, func() (edit.FileResult, error) {
+					return settled.Write(writeRoot)
+				})
+			},
+		}
 	})
 
 	results := make([]edit.FileResult, 0, len(fileNames))
 	for index, fileName := range fileNames {
 		fileResult, processError := attempts[index].result, attempts[index].formatError
-		if !attempts[index].done {
-			// Again for each file this loop formats, since a file before it may have failed and said so.
-			streams.Show(invocation.streams.errors)
-			fileResult, processError = watchedFile(
-				invocation.streams.errorsFile,
-				&invocation.streams.delivery,
-				slowFixNotice,
-				fileName,
-				func() (edit.FileResult, error) {
-					return process(fileName, propose(fileName, serially), transform, maximumPasses)
-				},
-			)
-		}
 		if processError != nil {
 			// One file failing must not abandon the rest. The failure is reported rather than
 			// swallowed, and the tree is left in a state where every other fix still landed.
@@ -491,51 +477,55 @@ func watchedFile(
 	return process()
 }
 
-// errorRelintRefused is what the parallel format pass's proposer answers when a file would need its
-// rules run again, which sends the file back to the serial path.
-var errorRelintRefused = errors.New("re-linting is left to the serial path")
+// errorRelintRefused is what the format speculation's proposer answers when a file would need its rules run, which
+// leaves the file to the pass after the walk.
+var errorRelintRefused = errors.New("re-linting is left to the pass after the walk")
 
-// refuseToRelint is the parallel pass's answer to a later fix pass: no rule runs off the serial path.
+// refuseToRelint is the speculation's answer to a later fix pass: it runs beside the walk, and runs no rule.
 func refuseToRelint(string, string) ([]edit.Proposal, error) {
 	return nil, errorRelintRefused
 }
 
-// parallelFormatWorkers is how many files the parallel pass formats at once. A variable so a test can
-// set it to zero, which leaves every file to the serial path, and compare the two runs.
+// parallelFormatWorkers is how many files the fix phase settles at once. A variable so a test can set it to zero, which
+// settles one file at a time with nothing formatted ahead (speculationWorkers), and compare the two runs.
 var parallelFormatWorkers = func() int { return runtime.GOMAXPROCS(0) }
 
-// formatAttempt is one file's result from the parallel pass. done is false when the file is left to the
-// serial path, because it had proposals or its formatting led back to the rules.
+// formatAttempt is what one file came to.
 type formatAttempt struct {
 	result      edit.FileResult
 	formatError error
-	done        bool
 }
 
-// formatInParallel runs the fix phase's own processing, in parallel, over the candidates no rule proposed
-// anything for, and returns one attempt per file name, in the same order.
+// fileSettler is one worker's way to settle a file and to write what it settled. Only that worker calls it, so what it
+// keeps between files, the rules' decoded options among them (relinter), needs no lock.
+type fileSettler struct {
+	settle func(fileName string) (edit.SettledFile, error)
+	write  func(settled edit.SettledFile) (edit.FileResult, error)
+}
+
+// settleInParallel fixes and formats every candidate, many at once, and returns one attempt per file name, in the same
+// order.
 //
-// A first run with no format record visits every file the formatter handles: 5,090 on ahra, one at a
-// time, took 84.6s. Almost all of them have no proposals and are already formatted, and for those the
-// whole of the work is a parse and a print, both pure per file. So they are done here at once.
+// Every file is settled in memory before any is written. A rule may read other files than the one it judges, so a file
+// settled beside one that had already been written would be judged against whichever happened to be done. Settled
+// first, each is judged against what the run found, however many workers there are, and as a run that writes nothing
+// judges it.
 //
-// The rules are another matter: a rule may keep state of its own, and nothing has shown that every one
-// of them can run beside itself. So nothing here runs one. A file whose formatting changed its text
-// would be re-linted next, and its proposer refuses instead (refuseToRelint), which discards the attempt
-// before anything is written and leaves the file to the serial loop. That loop then does exactly what it
-// always did, in the same order, so the run's findings, its summary and what it writes are the serial
-// run's, and only the already-formatted majority moved.
+// The rules run here side by side, each worker on a file of its own, as the walk runs them over the program's files
+// (TestEveryRegisteredRuleLintsAMixedTreeInParallel). One at a time, on a project with 2,500 files to fix, they held a
+// run for 45 of its 76 seconds with the other cores idle (#par687b).
 //
-// speculated holds what speculateFormat already computed for some of those files, which is taken as their
-// attempt rather than computed again.
-func formatInParallel(fileNames []string, byFileName map[string][]edit.Proposal, speculated map[string]formatAttempt,
-	process func(string) (edit.FileResult, error)) []formatAttempt {
+// speculated holds what speculateFormat already computed for some of the files, which is taken as their attempt rather
+// than computed again.
+func settleInParallel(
+	fileNames []string,
+	speculated map[string]formatAttempt,
+	write bool,
+	newSettler func() fileSettler,
+) []formatAttempt {
 	attempts := make([]formatAttempt, len(fileNames))
 	next := make(chan int, len(fileNames))
 	for index, fileName := range fileNames {
-		if len(byFileName[fileName]) != 0 {
-			continue
-		}
 		if attempt, found := speculated[fileName]; found {
 			attempts[index] = attempt
 			continue
@@ -544,19 +534,29 @@ func formatInParallel(fileNames []string, byFileName map[string][]edit.Proposal,
 	}
 	close(next)
 
+	workerCount := max(min(parallelFormatWorkers(), len(next)), 1)
 	var workers sync.WaitGroup
-	for range parallelFormatWorkers() {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+	// settling holds every worker back from writing until the last file is settled.
+	var settling sync.WaitGroup
+	settling.Add(workerCount)
+	for range workerCount {
+		workers.Go(func() {
+			settler := newSettler()
+			toWrite := map[int]edit.SettledFile{}
 			for index := range next {
-				result, processError := process(fileNames[index])
-				if errors.Is(processError, errorRelintRefused) {
-					continue
+				settled, settleError := settler.settle(fileNames[index])
+				attempts[index] = formatAttempt{result: settled.Result, formatError: settleError}
+				if write && settleError == nil && settled.Result.Changed {
+					toWrite[index] = settled
 				}
-				attempts[index] = formatAttempt{result: result, formatError: processError, done: true}
 			}
-		}()
+			settling.Done()
+			settling.Wait()
+			for index, settled := range toWrite {
+				result, writeError := settler.write(settled)
+				attempts[index] = formatAttempt{result: result, formatError: writeError}
+			}
+		})
 	}
 	workers.Wait()
 	return attempts
@@ -761,203 +761,6 @@ func reportOutsideRepository(out *bufio.Writer, fixesByRepository map[string]int
 	}
 }
 
-// proposalsForText re-runs the rules against rewritten text.
-//
-// The file is re-parsed rather than re-read, because the text in hand is the candidate that has not
-// been written yet. This pass has no type information: a re-parse produces a standalone file rather
-// than a member of the program, and building a whole new program per pass would cost seconds. A
-// type-aware rule that proposes a fix will therefore contribute on the first pass, where the real
-// checker was present, and not on later ones. That is a real limitation and it is stated rather than
-// hidden. The alternative is a fix run that rebuilds a 9,530-file program once per pass per file,
-// which is precisely the cost this tool exists to remove.
-func proposalsForText(
-	fileName string,
-	text string,
-	graph *program.Graph,
-	rules []rule.Entry,
-) ([]edit.Proposal, error) {
-	// No rules propose nothing, and need no graph to say so: `--format-only` has neither.
-	if len(rules) == 0 {
-		return nil, nil
-	}
-	rooted := fileName
-	if !tspath.IsRootedDiskPath(rooted) {
-		rooted = "/" + rooted
-	}
-	rooted = tspath.NormalizePath(rooted)
-
-	// The kind the program parsed the file as: an Adamic `.a` name is read as `.ts`, as the program reads it
-	// (#6mhafvb). Unknown, which the bare name gives, is a parser panic.
-	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
-		FileName: tspath.RootedFilePath(rooted),
-		PathKey:  tspath.PathKey(rooted),
-	}, text, core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
-	if sourceFile == nil {
-		return nil, fmt.Errorf("re-parsing %s produced nothing", fileName)
-	}
-
-	/*
-	 * Options are resolved here, not left nil, and the omission was a real defect rather than a
-	 * simplification.
-	 *
-	 * A rule handed nil options falls back to whatever it does unconfigured, and for several rules
-	 * that is to decline entirely: `import-require-path-alias` reads its alias map from options, so
-	 * with nil it proposes nothing. That made every pass after the first blind to it. The visible
-	 * symptom was a file needing two separate `--fix` invocations to settle, because the first pass
-	 * applied one fix and the second pass could no longer see the other one to apply it.
-	 *
-	 * It hid because the first pass reuses the proposals the lint phase already collected, which do
-	 * have options. Only passes two and later go through here, and only a file with two overlapping
-	 * fixes ever needs a second pass at all.
-	 */
-	applicable := make([]rule.Bound, 0, len(rules))
-	// resolution stays empty with no configuration, where no rule is turned off.
-	resolution := settings.Resolved{}
-	if graph.LintConfiguration == nil {
-		// No configuration decodes nothing, so every rule runs as a bare severity would.
-		for _, subject := range rules {
-			applicable = append(applicable, subject.Unconfigured)
-		}
-	} else {
-		resolution = graph.LintConfiguration.Resolve(fileName)
-		if resolution.Ignored {
-			return nil, nil
-		}
-		for _, subject := range rules {
-			if !resolution.Enabled(subject.Name) {
-				continue
-			}
-			bound, bindError := graph.Bind(subject, resolution, resolution.RawOptionsFor(subject.Name))
-			if bindError != nil {
-				return nil, fmt.Errorf("decoding options for %s on %s: %w", subject.Name, fileName, bindError)
-			}
-			applicable = append(applicable, bound)
-		}
-	}
-
-	/*
-	 * A rule that needs the type checker cannot run here, and running it anyway crashed the whole
-	 * command.
-	 *
-	 * This pass re-lints text that has just been rewritten, which by definition is not the text the
-	 * program was built from, so no checker in the graph describes it: `ctx.TypeChecker` is nil and
-	 * a rule declaring `NeedsTypeChecker` dereferences it on its first question.
-	 * `react/no-danger-with-children` is the one that found it, at `resolvedDeclaration`.
-	 *
-	 * It stayed hidden because reaching this code takes two things at once: a fix that lands, and a
-	 * second pass to check it. Every fixable rule in the tree happened to be syntactic, so until a
-	 * fixer landed on a file that also carries a checker-needing rule, the pass simply never ran
-	 * with one in the list.
-	 *
-	 * Skipping is the honest answer rather than a workaround. A type-aware rule has nothing true to
-	 * say about text no program contains, so its verdict here would be a guess whichever way it
-	 * came out. The cost is bounded and worth naming: a fix that introduces a type-aware violation
-	 * is not caught by the pass that applied it, and is caught by the next real lint run.
-	 */
-	// Every applicable rule's name, the skipped type-aware ones included, since a directive naming one of them
-	// may be live for it however the config keys the name (program.TurnedOffFor).
-	applicableNames := make([]string, 0, len(applicable))
-	for _, subject := range applicable {
-		applicableNames = append(applicableNames, subject.Name)
-	}
-	withoutTypeChecker := applicable[:0:0]
-	for _, subject := range applicable {
-		if subject.NeedsTypeChecker {
-			continue
-		}
-		withoutTypeChecker = append(withoutTypeChecker, subject)
-	}
-	complete := len(withoutTypeChecker) == len(applicable)
-	applicable = withoutTypeChecker
-
-	/*
-	 * The same suppression index the lint path builds, for the same reason.
-	 *
-	 * `internal/typescript_language/program/walk.go:500` filters a diagnostic through `directives.Suppresses`
-	 * before reporting it. This path did not, so a rule's finding was correctly withheld and its
-	 * fix was applied anyway: both linters reported nothing on a disabled line and both fixers
-	 * rewrote it. That is worse than either half alone, because the file changes with no diagnostic
-	 * explaining why and the only evidence is in `git diff`.
-	 *
-	 * Demonstrated rather than theorised. `libraries/structure/source/router/hooks/useRouter.ts`
-	 * carries a deliberate `eslint-disable-next-line nexus/import-no-forbidden-source`, and a fixer
-	 * run reverted it, reintroducing a circular import worth 108 findings across five rules.
-	 */
-	directives := suppression.Build(sourceFile.Text())
-	spelling := program.RuleSpelling(graph.RuleAliases, resolution)
-	directives.SetSpelling(spelling)
-
-	/*
-	 * One file cache for every rule re-linting this text, as the lint walk keeps one per file.
-	 *
-	 * Without it rule.Cached recomputes on every ask, and a derivation meant to be paid once per file is
-	 * paid wherever a rule asks: no-invalid-this asks for the file's comments at each function, so the
-	 * whole-file comment scan ran once per function. On a 2.8 MB esbuild bundle in angular/angular, which
-	 * the format pass printed and this path then re-linted, `--no-fix` took 26 minutes and 19 GB on one
-	 * core while each half of it finished in seconds (#xn1k1gz).
-	 */
-	fileCache := rule.NewFileCache()
-
-	// What a rule may ask about other rules, answered from this file's resolution as the walk answers it, so a rule
-	// whose trust hangs on a guard judges the rewritten text as it judged the text before.
-	ruleSettings := graph.RuleSettingsFor(resolution)
-
-	var diagnostics []rule.Diagnostic
-	for _, subject := range applicable {
-		currentRule := subject
-		context := rule.Context{
-			SourceFile:   sourceFile,
-			Program:      rule.ViewProgram(graph.Program, sourceFile, currentRule.Traits),
-			FileCache:    fileCache,
-			RuleSettings: ruleSettings,
-			Report: func(diagnostic rule.Diagnostic) {
-				diagnostic.RuleName = currentRule.Name
-				if diagnostic.SourceFile == nil {
-					diagnostic.SourceFile = sourceFile
-				}
-				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range.Pos()) {
-					return
-				}
-				diagnostics = append(diagnostics, diagnostic)
-			},
-		}
-
-		listeners := currentRule.Run(context)
-		if len(listeners) == 0 {
-			continue
-		}
-		walkNode(sourceFile.AsNode(), listeners)
-	}
-
-	if len(directives.Directives()) > 0 &&
-		unusedDisableSeverity(graph.LintConfiguration, fileName) != settings.SeverityOff {
-		ran := make([]string, 0, len(applicable))
-		for _, subject := range applicable {
-			ran = append(ran, subject.Name)
-		}
-		turnedOff := program.TurnedOffFor(resolution, applicableNames, spelling)
-		report := func(diagnostic rule.Diagnostic) {
-			diagnostics = append(diagnostics, diagnostic)
-		}
-		program.ReportDeadDirectives(sourceFile, directives, ran, complete, turnedOff, report)
-	}
-	return edit.ProposalsFrom(diagnostics), nil
-}
-
-// walkNode visits every node, calling any listener registered for its kind.
-func walkNode(node *ast.Node, listeners rule.Listeners) {
-	if node == nil {
-		return
-	}
-	if listener, isListening := listeners[node.Kind]; isListening {
-		listener(node)
-	}
-	node.ForEachChild(func(child *ast.Node) bool {
-		walkNode(child, listeners)
-		return false
-	})
-}
-
 // speculateFormat starts formatting every candidate at once, on its own workers, and returns at once.
 //
 // Formatting needs no checker and no program, only each file's text and the options its directory resolves
@@ -971,9 +774,9 @@ func walkNode(node *ast.Node, listeners rule.Listeners) {
 // discarded where it came back refused (a TypeScript file, whose rules would be asked about the printed text),
 // and, on a run that writes, where it simply changed (a markdown, css or json file, which has none), since the
 // path after the walk is what writes it. On a run that writes nothing, write false, that changed file is kept:
-// the path after the walk would only check it again, as edit.CheckFile, to the same result. A file the walk then
+// the path after the walk would only settle it again, to the same result. A file the walk then
 // proposes a fix for, or whose bytes are not the ones the walk read, is discarded too (keepable), so what is kept
-// is exactly what formatInParallel would have computed, and everything else is computed as it always was.
+// is exactly what settleInParallel would have computed, and everything else is computed as it always was.
 //
 // A TypeScript file is formatted from the program's own tree where the program has one of exactly the bytes read,
 // already bound, rather than parsed twice more, once by the fix pass's guard and once by the printer (#dk2502g).
@@ -1072,7 +875,7 @@ func speculateFormatOn(
 				// A changed result is final this early only where the path after the walk would compute it
 				// again and do nothing else with it. On a run that writes, that path writes it, and keeping it
 				// would report a rewrite that this check, which writes nothing, never made, so it is left
-				// there. On a run that writes nothing, that path is edit.CheckFile too, and for a markdown,
+				// there. On a run that writes nothing, that path writes nothing either, and for a markdown,
 				// css or json file, which has no rules to re-lint, it formats the same bytes to the same
 				// result. On a copy of adamic, where about 4,900 such files would change, keeping them took
 				// `--no-fix --format-only` from 115 to 61 CPU-seconds. A TypeScript file's changed result is
@@ -1083,7 +886,7 @@ func speculateFormatOn(
 					continue
 				}
 				mutex.Lock()
-				speculation.attempts[fileName] = formatAttempt{result: result, formatError: checkError, done: true}
+				speculation.attempts[fileName] = formatAttempt{result: result, formatError: checkError}
 				// A changed result's text is what the printer made, not what was read, so it has no entry,
 				// and keepable discards it wherever the program holds the file and could tell.
 				if !result.Changed {
