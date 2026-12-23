@@ -78,6 +78,7 @@ func DecodeNoImplicitGlobalsOptions(raw []byte) (NoImplicitGlobalsSettings, erro
 //	valid:   { let a = 1; }
 //	valid:   var foo = 1;                    in a module, which has no global scope
 //	invalid: var foo = 1;                    in a script
+//	invalid: for (var foo of []);            in a script, since a var belongs to no block
 //	invalid: function foo() {}               in a script
 //	invalid: foo = 1;                        in sloppy code, since nothing declared foo
 //	invalid: Array = 1;                      a read-only global, in any code
@@ -163,65 +164,68 @@ var NoImplicitGlobals = rule.Rule[NoImplicitGlobalsSettings]{
 	},
 }
 
-// reportGlobalDeclarations reports every top-level declaration that lands in the global scope.
+// reportGlobalDeclarations reports every declaration in a script that lands in the global scope, in source order.
 //
-// Only the file's own statements are considered, deliberately: a declaration inside a function or a
-// block is not global, which is exactly what upstream tells the reader to do about one. So this does
-// not descend, and the absence of a recursive walk here is the rule rather than an omission.
-func reportGlobalDeclarations(ruleContext rule.Context, node *ast.Node, lexicalBindings bool) {
-	for _, statement := range node.AsSourceFile().Statements.Nodes {
-		switch statement.Kind {
+// Which ones do is a question of scope and not of how deep a declaration is written. A `var` belongs to the nearest
+// function, static block or namespace around it, so one in a block or a loop's head is as global as one at the top.
+// Every other declaration belongs to its nearest block, so it is global only where that is the file:
+// `if (x) function foo() {}` and a labelled function have no block of their own, and are. ESLint 10.8.1 draws the same
+// lines. It leaves out a function in a block, though a browser makes that one a global too in a sloppy script.
+func reportGlobalDeclarations(ruleContext rule.Context, file *ast.Node, lexicalBindings bool) {
+	var visit func(*ast.Node) bool
+	visit = func(current *ast.Node) bool {
+		switch current.Kind {
 		case ast.KindFunctionDeclaration:
 			// A function expression assigned to a global var is reported through the var rather
 			// than here, which is why upstream's `var foo = function foo() {};` is one finding and
 			// not two: the inner name is scoped to the expression itself.
-			name := statement.Name()
-			if name != nil {
-				ruleContext.ReportNode(statement, messageGlobalNonLexicalBinding)
+			if current.Name() != nil && ast.GetEnclosingBlockScopeContainer(current) == file {
+				ruleContext.ReportNode(current, messageGlobalNonLexicalBinding)
 			}
 
 		case ast.KindClassDeclaration:
-			if lexicalBindings && statement.Name() != nil {
-				ruleContext.ReportNode(statement, messageGlobalLexicalBinding)
+			if lexicalBindings && current.Name() != nil && ast.GetEnclosingBlockScopeContainer(current) == file {
+				ruleContext.ReportNode(current, messageGlobalLexicalBinding)
 			}
 
-		case ast.KindVariableStatement:
-			list := statement.AsVariableStatement().DeclarationList
-			if list == nil {
-				break
-			}
-			declarationList := list.AsVariableDeclarationList()
-			if declarationList == nil {
-				break
-			}
-			// `var` is the non-lexical binding; `let` and `const` are lexical and gated on the
-			// option. The distinction is not cosmetic: a global `var` becomes a property of the
-			// global object while a global `let` does not, which is why upstream words the two
-			// messages differently and offers different advice.
-			isLexical := declarationList.Flags&(ast.NodeFlagsLet|ast.NodeFlagsConst) != 0
-			if isLexical && !lexicalBindings {
-				break
-			}
-			message := messageGlobalNonLexicalBinding
-			if isLexical {
-				message = messageGlobalLexicalBinding
-			}
-			for _, declaration := range declarationList.Declarations.Nodes {
-				// A destructuring pattern binds several names and upstream reports each one, so
-				// `const [a, b, ...c] = [];` is three findings rather than one.
-				//
-				// A plain identifier reports on the whole declarator rather than on the name,
-				// because upstream reports `def.node`, which is the VariableDeclarator. Measured
-				// against the installed rule: `var foo = 1;` reports columns 5 to 12, which is
-				// `foo = 1` and not `foo`. Every message-id fixture is satisfied by either reading,
-				// so the span assertion is the only thing that records which one was ported.
-				if name := declaration.Name(); name != nil && name.Kind == ast.KindIdentifier {
-					ruleContext.ReportNode(declaration, message)
-					continue
-				}
-				reportEachBoundName(ruleContext, declaration.Name(), message)
-			}
+		case ast.KindVariableDeclarationList:
+			reportGlobalVariables(ruleContext, file, current, lexicalBindings)
 		}
+		if !ast.IsFunctionLikeOrClassStaticBlockDeclaration(current) && current.Kind != ast.KindModuleDeclaration {
+			current.ForEachChild(visit)
+		}
+		return false
+	}
+	file.ForEachChild(visit)
+}
+
+// reportGlobalVariables reports the names a declaration list binds, where they are global.
+//
+// `var` is the non-lexical binding, and any other keyword is lexical and gated on the option. The distinction is not
+// cosmetic: a global `var` becomes a property of the global object while a global `let` does not, which is why upstream
+// words the two messages differently and offers different advice.
+func reportGlobalVariables(ruleContext rule.Context, file *ast.Node, list *ast.Node, lexicalBindings bool) {
+	message := messageGlobalNonLexicalBinding
+	if list.Flags&ast.NodeFlagsBlockScoped != 0 {
+		if !lexicalBindings || ast.GetEnclosingBlockScopeContainer(list) != file {
+			return
+		}
+		message = messageGlobalLexicalBinding
+	}
+	for _, declaration := range list.AsVariableDeclarationList().Declarations.Nodes {
+		// A destructuring pattern binds several names and upstream reports each one, so
+		// `const [a, b, ...c] = [];` is three findings rather than one.
+		//
+		// A plain identifier reports on the whole declarator rather than on the name,
+		// because upstream reports `def.node`, which is the VariableDeclarator. Measured
+		// against the installed rule: `var foo = 1;` reports columns 5 to 12, which is
+		// `foo = 1` and not `foo`. Every message-id fixture is satisfied by either reading,
+		// so the span assertion is the only thing that records which one was ported.
+		if name := declaration.Name(); name != nil && name.Kind == ast.KindIdentifier {
+			ruleContext.ReportNode(declaration, message)
+			continue
+		}
+		reportEachBoundName(ruleContext, declaration.Name(), message)
 	}
 }
 
