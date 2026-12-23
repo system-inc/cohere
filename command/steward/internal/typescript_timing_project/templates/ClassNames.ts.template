@@ -1,0 +1,10 @@
+// Joins the class names that are given, leaving out the ones that aren't
+export function mergeClassNames(...classNames: readonly (string | undefined)[]): string {
+    const kept: string[] = [];
+    for(const className of classNames) {
+        if(className !== undefined && className !== '') {
+            kept.push(className);
+        }
+    }
+    return kept.join(' ');
+}
