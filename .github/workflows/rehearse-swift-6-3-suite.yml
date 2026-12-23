@@ -1,0 +1,47 @@
+# cohere's Swift suite on Xcode 26.6 (Swift 6.3), which only GitHub's Macs have (#esapaab). On a branch alone and never
+# merged. No secret, nothing published or uploaded, no cache written.
+name: rehearse-swift-6-3-suite
+
+on:
+    push:
+        branches: [rehearse/swift-6-3-parts-esapaab]
+
+permissions:
+    contents: read
+
+jobs:
+    suite:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - part: one
+                      select: --filter '^CohereSwiftTests\.(B|CheckProof|Con)'
+                    - part: two
+                      select: --filter '^CohereSwiftTests\.(Cor|Cov|Com|CS|D|E|F|I)'
+                    - part: three
+                      select: --filter '^CohereSwiftTests\.(L|N|O|P|R)'
+                    - part: rest
+                      select: --skip '^CohereSwiftTests\.(B|CheckProof|Con|Cor|Cov|Com|CS|D|E|F|I|L|N|O|P|R)'
+        runs-on: macos-26-intel
+        timeout-minutes: 120
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install xcodegen
+              run: |
+                  curl --fail --silent --show-error --location --max-time 120 --output "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+                  echo "090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+                  mkdir "$RUNNER_TEMP/xcodegen-release" && unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-release"
+                  echo "$RUNNER_TEMP/xcodegen-release/xcodegen/bin" >> "$GITHUB_PATH"
+            - name: Build the tests
+              run: |
+                  swift --version; xcodegen --version
+                  swift build --build-tests --package-path swift_language 2>&1 | grep -E "error:|Build complete" | tail -20
+            - name: Run this part
+              run: |
+                  log="$RUNNER_TEMP/suite.log"
+                  status=0
+                  swift test --skip-build --package-path swift_language ${{ matrix.select }} > "$log" 2>&1 || status=$?
+                  echo "== issues"; grep -nE "recorded an issue" -A6 "$log" | cut -c1-600 | head -200
+                  echo "== end"; tail -4 "$log" | cut -c1-300; echo "suite exit=$status"
+                  exit "$status"
