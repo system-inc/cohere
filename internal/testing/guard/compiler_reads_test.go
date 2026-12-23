@@ -287,7 +287,7 @@ var compilerReads = map[string]compilerRead{
 	"checker.Checker.TypeToString": {readsSyntax, "a type as the checker prints it, with comments stripped; the one " +
 		"text it copies is a " +
 		"declaration's name as written, and a shape keeps that whole (isSpelledOutName)"},
-	"checker.Checker.TypeToStringEx":      {readsSyntax, "what TypeToString prints, under the caller's own flags"},
+	"checker.Checker.TypeToStringEx":      {readsSyntax, "what TypeToString prints, with the caller's flags and place"},
 	"checker.IntrinsicType.IntrinsicName": {readsSyntax, "`string`, `any` and the like"},
 	"checker.TemplateLiteralType.Texts": {
 		readsSyntax,
