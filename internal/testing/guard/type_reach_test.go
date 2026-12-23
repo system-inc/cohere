@@ -16,26 +16,27 @@ import (
 	"github.com/system-inc/cohere/internal/testing/go_types"
 )
 
-// A rule claims TypeReach Shapes only where nothing it can run reads into an imported function's body, and
-// this is what makes the claim checked rather than trusted.
+// A rule claims TypeReach Shapes only where nothing it can run reads an imported declaration's text, and this is
+// what makes the claim checked rather than trusted.
 //
 // A shape-keyed rule's findings on a file replay while the shapes of the files it imports are unchanged:
 // all their text but its plain comments and spacing (program.FileShape). A rule that reaches an imported
 // declaration through the checker (a symbol's declarations, a signature's declaration) and then reads the text
 // under it reads what no shape covers, and keyed on shapes it would replay a finding after the comment it read
-// had changed: zero findings, forever, indistinguishable from a clean tree. The scan refuses a rule that descends
-// into the declaration at all (a body, its children, its statements), which is more than that: a shape holds
-// every node.
+// had changed: zero findings, forever, indistinguishable from a clean tree. Reading the declaration's nodes, a body
+// among them, is safe: a shape holds every node.
 //
 // So this loads the rule packages with their types, and for each rule file follows every function the
-// file refers to, across packages and through helpers, to a fixed point. A rule that can reach both an
-// imported-declaration accessor and a descent accessor may not claim Shapes. The scan cannot tell an
-// imported declaration from one in the rule's own file, so it refuses more than it must: a refused claim
-// costs re-runs, an admitted wrong one costs a stale verdict.
+// file refers to, across packages and through helpers, to a fixed point. A rule that can reach both another file, by
+// an imported-declaration accessor or one of rule.Program's, and a text accessor may not claim Shapes. The scan cannot
+// tell an imported declaration from one in the rule's own file, so it refuses more than it must: a refused claim costs
+// re-runs, an admitted wrong one costs a stale verdict.
 //
-// Descent includes reading text. A rule can take a declaration's file and slice its text across the
-// declaration's range, body and all, so `.Text()` on any source file but the rule context's own counts,
-// and so do the helpers that read a node's text out of its file (@system_cohere_lint found this way in).
+// A rule can take a declaration's file and slice its text across the declaration's range, so `.Text()` on any
+// source file but the rule context's own counts, and so do the helpers that read a node's text out of its file
+// (@system_cohere_lint found this way in). A node's own Text, an identifier's name or a literal's value, is syntax.
+// What a rule's ProgramFingerprint reads is left out: a hash of a file's text moves whenever the file does, so text
+// read there can only judge again.
 //
 // A trusted reader (ownFileDeclarationReaders) is where the scan stops following a rule, so a reader is held to
 // more than a rule: from its own body, through everything it calls, it may reach no descent accessor and no
@@ -44,7 +45,9 @@ import (
 // file's nodes is their job, and none reads its text.
 //
 // A rule that reaches the program's other files directly (rule.Program's ReadsOtherFiles methods) may not
-// claim Shapes either: no shape covers a file read whole.
+// claim Shapes either, unless it has a program fingerprint: its file's key covers what the file imports, and only the
+// fingerprint covers the rest. That one holds a file by its shape for a rule claiming Shapes (Program.FileShape), so
+// the claim is the same one for the files read that way, and the text refusal and the rows below hold it for them too.
 //
 // A call through an interface cannot be followed, since its target is not known here. Rather than trust
 // that no helper is called that way, any rule that reaches an interface method taking an *ast.Node fails:
@@ -57,13 +60,13 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 	loaded := lintPackages(test, rulesTree, guardOverlay(test))
 	requireEveryRulePackage(test, loaded)
 	scan := scanTypeReach(test, rulesTree, loaded)
-	if len(scan.claims) == 0 && len(scan.mayReadImportedBodies) == 0 {
+	if len(scan.claims) == 0 && len(scan.mayReadImportedText) == 0 {
 		test.Fatal("the scan found no rules at all, so this test proved nothing")
 	}
-	if len(scan.mayReadImportedBodies) == 0 {
-		// Dozens of rules reach a declaration and descend today. Zero would mean the scan stopped seeing
+	if len(scan.mayReadImportedText) == 0 {
+		// Several rules reach a declaration and a file's text today. Zero would mean the scan stopped seeing
 		// the accessors, which would admit every claim.
-		test.Fatal("no rule reaches both an imported declaration and a body, which is implausible: the scan is blind")
+		test.Fatal("no rule reaches both an imported declaration and text, which is implausible: the scan is blind")
 	}
 	for _, path := range scan.callsNodeInterfaces {
 		test.Errorf("%s reaches a call through an interface that takes an *ast.Node, which this scan cannot follow, "+
@@ -78,24 +81,25 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 			"read only files, kinds and identities there, or stop trusting it", name)
 	}
 	for _, name := range scan.claims {
-		if scan.readsOtherFiles[name] != "" {
+		if scan.readsOtherFiles[name] != "" && !scan.fingerprinted[name] {
 			test.Errorf("rule %q claims TypeReach Shapes and reaches the program's other files (%s), which no "+
-				"shape covers; leave it on Contents", name, scan.readsOtherFiles[name])
+				"shape of what its file imports covers; leave it on Contents, or give it a ProgramFingerprint of them",
+				name, scan.readsOtherFiles[name])
 		}
-		if scan.mayReadImportedBodies[name] {
-			test.Errorf("rule %q claims TypeReach Shapes and can reach both an imported declaration and a body "+
-				"(%s), so a shape-keyed replay could serve a finding computed against a body that changed; "+
-				"leave it on Contents", name, scan.reason[name])
+		if scan.mayReadImportedText[name] {
+			test.Errorf("rule %q claims TypeReach Shapes and can reach both another file and a file's text (%s), so a "+
+				"shape-keyed replay could serve a finding computed against a comment that changed; read the other "+
+				"file's nodes in place of its text, or leave it on Contents", name, scan.reason[name])
 		}
 	}
 	requireShapesClaimRows(test, scan)
 }
 
 // requireShapesClaimRows requires a row in shapesClaimRows of every rule that claims Shapes and can reach another
-// file's declaration (#posgrd1).
+// file, by a declaration of it or by the program (#posgrd1).
 //
-// This scan sees that such a rule reaches the declaration, and not what it does there: whether it reads where the
-// declaration sits, or compares that with a place in its own file, which no shape covers. The rule harness sees that by
+// This scan sees that such a rule reaches the file, and not what it does there: whether it reads where a declaration
+// sits, or compares that with a place in its own file, which no shape covers. The rule harness sees that by
 // running the rule, and only on a fixture where its verdict rests on another file, which is what a row is.
 func requireShapesClaimRows(test *testing.T, scan typeReachScan) {
 	test.Helper()
@@ -105,7 +109,7 @@ func requireShapesClaimRows(test *testing.T, scan typeReachScan) {
 	rows := shapesClaimRowNames(test)
 	for _, name := range slices.Sorted(maps.Keys(scan.readsDeclarationsOnShapes)) {
 		if !rows[name] {
-			test.Errorf("rule %q claims TypeReach Shapes and can reach another file's declaration (%s), and has no "+
+			test.Errorf("rule %q claims TypeReach Shapes and can reach another file (%s), and has no "+
 				"row in shapesClaimRows to hold the claim; write one, or read the declaration with "+
 				"rule.DeclarationsIn when only this file's is wanted", name, scan.readsDeclarationsOnShapes[name])
 		}
@@ -148,9 +152,12 @@ func shapesClaimRowNames(test *testing.T) map[string]bool {
 }
 
 type typeReachScan struct {
-	claims                []string
-	mayReadImportedBodies map[string]bool
-	reason                map[string]string
+	claims              []string
+	mayReadImportedText map[string]bool
+	reason              map[string]string
+
+	// fingerprinted is each rule that has a program fingerprint, by name.
+	fingerprinted map[string]bool
 
 	// callsNodeInterfaces is every rule file that reaches a call through an interface taking an *ast.Node,
 	// which the scan cannot follow.
@@ -160,8 +167,8 @@ type typeReachScan struct {
 	// its rule file.
 	readsOtherFiles map[string]string
 
-	// readsDeclarationsOnShapes is each rule that claims Shapes and can reach another file's declaration, by name,
-	// with its rule file.
+	// readsDeclarationsOnShapes is each rule that claims Shapes and can reach another file, by a declaration of it or
+	// by the program, by name, with its rule file and the way there.
 	readsDeclarationsOnShapes map[string]string
 
 	// trustedReadersReachingBodies is every trusted reader whose body reaches a descent accessor or an
@@ -223,6 +230,14 @@ var ownFileDeclarationReaders = map[string]bool{
 	"rule.SignatureDeclarationOf":                 true,
 }
 
+// ownFileTextReaders read the text of the file they are handed first, so a call handing one the rule's own file reads
+// no other file's, and the scan does not follow it. Handed any other file, the call is a read of that file's text:
+//
+//   - doc_tags.InFile finds the tags of one name in a file's doc comments, and hands them back.
+var ownFileTextReaders = map[string]bool{
+	"doc_tags.InFile": true,
+}
+
 // shapeReaders read other files' declarations, and only what a shape covers, and hand back no syntax at
 // all, so the scan does not follow into them either. Each holds that two ways, neither of them this scan's
 // trust: TestShapeReadersHandBackNoSyntax checks that no result can carry a node, a symbol or any other
@@ -232,13 +247,16 @@ var ownFileDeclarationReaders = map[string]bool{
 //   - rule.ExportNameIn follows imports and re-exports through other files' export syntax to the export
 //     of a module an expression names, the React compiler lowering's callee origin;
 //   - rule.ImportBindingOf reads how a name is bound in its own file, the lowering's global loads;
+//   - rule.FileNamesIdentifierHolding answers whether a file's code spells a name that holds a word. Its text only
+//     rules out a file no token of which could, which its test holds.
 //   - rule.IsReactPragmaBinding checks that the identifier is in its home file, and reads how each declaration
 //     of it takes its binding. The scan also requires ctx.SourceFile as its home argument. Wrong-file and
 //     cache-invalidation tests hold both.
 var shapeReaders = map[string]bool{
-	"rule.IsReactPragmaBinding": true,
-	"rule.ExportNameIn":         true,
-	"rule.ImportBindingOf":      true,
+	"rule.IsReactPragmaBinding":       true,
+	"rule.ExportNameIn":               true,
+	"rule.FileNamesIdentifierHolding": true,
+	"rule.ImportBindingOf":            true,
 }
 
 // A shape reader's answer is plain data. A result that could carry a compiler value would let a caller
@@ -404,8 +422,28 @@ func isCompilerType(subject types.Type, packageName string, typeName string) boo
 		named.Obj().Name() == typeName
 }
 
-// isDescentAccessor reports the ways a rule reads below a node it was handed: its body, its children, its
-// statements, or its text.
+// isRuleName reports a read of a rule's own Name.
+func isRuleName(selection *types.Selection) bool {
+	if selection.Obj().Name() != "Name" {
+		return false
+	}
+	named, ok := types.Unalias(selection.Recv()).(*types.Named)
+	return ok && named.Obj().Name() == "Rule" && named.Obj().Pkg() != nil &&
+		strings.HasSuffix(named.Obj().Pkg().Path(), "/internal/typescript_language/rule")
+}
+
+// isTextAccessor reports the ways a rule reads a node's text out of its file, or a file's text or size off the disk,
+// comments and all.
+func isTextAccessor(name string) bool {
+	return name == "ReadFile" ||
+		name == "Stat" ||
+		name == "GetTextOfNode" ||
+		name == "GetSourceTextOfNodeFromSourceFile" ||
+		name == "GetTextOfNodeFromSourceText"
+}
+
+// isDescentAccessor reports the ways a trusted reader could read below a node it was handed: its body, its children,
+// its statements, or its text.
 func isDescentAccessor(name string) bool {
 	return name == "Body" ||
 		name == "FunctionBody" ||
@@ -415,9 +453,7 @@ func isDescentAccessor(name string) bool {
 		name == "IterChildren" ||
 		name == "VisitEachChild" ||
 		strings.HasPrefix(name, "ForEachChild") ||
-		name == "GetTextOfNode" ||
-		name == "GetSourceTextOfNodeFromSourceFile" ||
-		name == "GetTextOfNodeFromSourceText"
+		isTextAccessor(name)
 }
 
 // isOwnSourceFile reports whether an expression is the rule context's own file, `<context>.SourceFile`,
@@ -428,16 +464,69 @@ func isOwnSourceFile(expression ast.Expr, typeInformation *types.Info) bool {
 		return false
 	}
 	selection := typeInformation.Selections[selector]
-	if selection == nil {
-		return false
+	return selection != nil && isRuleContext(selection.Recv())
+}
+
+// isRuleContext reports the rule package's Context, or a pointer to one.
+func isRuleContext(subject types.Type) bool {
+	pointed := subject
+	if pointer, ok := subject.(*types.Pointer); ok {
+		pointed = pointer.Elem()
 	}
-	receiver := selection.Recv()
-	if pointer, ok := receiver.(*types.Pointer); ok {
-		receiver = pointer.Elem()
-	}
-	named, ok := receiver.(*types.Named)
+	named, ok := pointed.(*types.Named)
 	return ok && named.Obj().Name() == "Context" && named.Obj().Pkg() != nil &&
 		strings.HasSuffix(named.Obj().Pkg().Path(), "/internal/typescript_language/rule")
+}
+
+// setsContextFile reports a rule context given a file, by an assignment to its SourceFile or by a literal that sets
+// one: what isOwnSourceFile takes for the rule's own file may be any other from there on.
+func setsContextFile(node ast.Node, typeInformation *types.Info) bool {
+	switch typed := node.(type) {
+	case *ast.AssignStmt:
+		return slices.ContainsFunc(typed.Lhs, func(target ast.Expr) bool {
+			return isOwnSourceFile(target, typeInformation)
+		})
+	case *ast.CompositeLit:
+		if !isRuleContext(typeInformation.TypeOf(typed)) {
+			return false
+		}
+		return slices.ContainsFunc(typed.Elts, func(element ast.Expr) bool {
+			pair, isPair := element.(*ast.KeyValueExpr)
+			if !isPair {
+				return true
+			}
+			key, isIdentifier := pair.Key.(*ast.Ident)
+			return isIdentifier && key.Name == "SourceFile"
+		})
+	}
+	return false
+}
+
+// nodeText names what the scan matched, for a refusal to say: a call by its callee, an assignment by its target.
+func nodeText(node ast.Node) string {
+	switch typed := node.(type) {
+	case *ast.CallExpr:
+		return types.ExprString(typed.Fun)
+	case *ast.AssignStmt:
+		return types.ExprString(typed.Lhs[0])
+	case ast.Expr:
+		return types.ExprString(typed)
+	}
+	return "a statement"
+}
+
+// callsOwnFileTextReader reports a call of one of ownFileTextReaders, and whether it hands over the rule context's own
+// file.
+func callsOwnFileTextReader(call *ast.CallExpr, typeInformation *types.Info) (isReader bool, isOwnFile bool) {
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false, false
+	}
+	object := typeInformation.Uses[selector.Sel]
+	if object == nil || object.Pkg() == nil || !ownFileTextReaders[object.Pkg().Name()+"."+object.Name()] {
+		return false, false
+	}
+	return true, len(call.Args) != 0 && isOwnSourceFile(call.Args[0], typeInformation)
 }
 
 // scanTypeReach reads the rule files of loaded, the packages lintPackages read of tree with an overlay in place of
@@ -492,79 +581,114 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	compiler := func(object types.Object) bool {
 		return object != nil && object.Pkg() != nil && strings.Contains(object.Pkg().Path(), "TypeScript/tsc")
 	}
-	// reaches answers, for one predicate, whether a node or anything it refers to touches a matching
-	// compiler accessor, memoized per object and safe on recursion. matchesSelector, when set, decides a
-	// selector on its own, for a match that depends on the receiver as well as the accessor.
+	// reaches answers, for one predicate, how a node or anything it refers to touches a matching compiler accessor: the
+	// functions on the way and the accessor, or "" when nothing does. matchesSelector, when set, decides a selector on
+	// its own, for a match that depends on the receiver as well as the accessor.
+	//
+	// What each function touches and refers to is read once and kept. What it reaches is not: two functions that call
+	// each other each reach what the other does, and an answer kept for one while the other was half walked would say
+	// it reaches nothing, to every rule asked after.
+	//
+	// It never follows a rule literal's ProgramFingerprint, since what the rule judges by is what the scan is after,
+	// nor a rule another names, `NominalClass.Name` in its Guards, since reading a name runs nothing.
 	reaches := func(
 		matches func(types.Object) bool,
 		matchesSelector func(*ast.SelectorExpr, *types.Selection, *types.Info) bool,
-		matchesCall func(*ast.CallExpr, *types.Info) bool,
-	) func(ast.Node, *types.Info) bool {
-		memo := map[types.Object]int{} // 1 visiting, 2 no, 3 yes
-		var walk func(ast.Node, *types.Info) bool
-		follow := func(object types.Object) bool {
-			switch memo[object] {
-			case 1, 2:
-				return false
-			case 3:
-				return true
-			}
-			if object.Pkg() != nil && (ownFileDeclarationReaders[object.Pkg().Name()+"."+object.Name()] ||
-				shapeReaders[object.Pkg().Name()+"."+object.Name()]) {
-				return false
-			}
-			target, known := bodies[object]
-			if !known {
-				return false
-			}
-			memo[object] = 1
-			found := walk(target.node, target.typeInformation)
-			memo[object] = 2
-			if found {
-				memo[object] = 3
-			}
-			return found
+		matchesNode func(ast.Node, *types.Info) bool,
+	) func(ast.Node, *types.Info) string {
+		type touching struct {
+			accessor string
+			refersTo []types.Object
 		}
-		walk = func(node ast.Node, typeInformation *types.Info) bool {
-			found := false
-			ast.Inspect(node, func(child ast.Node) bool {
-				if found {
+		read := func(node ast.Node, typeInformation *types.Info) touching {
+			touches := touching{}
+			var visit func(child ast.Node) bool
+			visit = func(child ast.Node) bool {
+				if touches.accessor != "" {
+					return false
+				}
+				if matchesNode != nil && child != nil && matchesNode(child, typeInformation) {
+					touches.accessor = nodeText(child)
 					return false
 				}
 				switch typed := child.(type) {
+				case *ast.KeyValueExpr:
+					if key, isIdentifier := typed.Key.(*ast.Ident); isIdentifier && key.Name == "ProgramFingerprint" {
+						return false
+					}
 				case *ast.CallExpr:
-					if matchesCall != nil && matchesCall(typed, typeInformation) {
-						found = true
+					if isReader, isOwnFile := callsOwnFileTextReader(typed, typeInformation); isReader && isOwnFile {
+						for _, argument := range typed.Args {
+							ast.Inspect(argument, visit)
+						}
+						return false
 					}
 				case *ast.SelectorExpr:
 					selection := typeInformation.Selections[typed]
-					if selection != nil &&
-						matchesSelector != nil &&
-						matchesSelector(typed, selection, typeInformation) {
-						found = true
-					} else if selection != nil && compiler(selection.Obj()) && matches(selection.Obj()) {
-						found = true
+					if selection == nil {
+						return true
+					}
+					if isRuleName(selection) {
+						return false
+					}
+					if matchesSelector != nil && matchesSelector(typed, selection, typeInformation) ||
+						compiler(selection.Obj()) && matches(selection.Obj()) {
+						touches.accessor = types.ExprString(typed)
 					}
 				case *ast.Ident:
 					object := typeInformation.Uses[typed]
 					if compiler(object) && matches(object) {
-						found = true
-					} else if object != nil && follow(object) {
-						found = true
+						touches.accessor = object.Name()
+					} else if object != nil {
+						touches.refersTo = append(touches.refersTo, object)
 					}
 				}
-				return !found
-			})
-			return found
+				return touches.accessor == ""
+			}
+			ast.Inspect(node, visit)
+			return touches
 		}
-		return walk
+		kept := map[types.Object]touching{}
+		return func(node ast.Node, typeInformation *types.Info) string {
+			seen := map[types.Object]bool{}
+			var routeFrom func(touches touching) string
+			routeFrom = func(touches touching) string {
+				if touches.accessor != "" {
+					return touches.accessor
+				}
+				for _, object := range touches.refersTo {
+					if seen[object] || object.Pkg() != nil &&
+						(ownFileDeclarationReaders[object.Pkg().Name()+"."+object.Name()] ||
+							shapeReaders[object.Pkg().Name()+"."+object.Name()]) {
+						continue
+					}
+					seen[object] = true
+					target, known := bodies[object]
+					if !known {
+						continue
+					}
+					if _, isRead := kept[object]; !isRead {
+						kept[object] = read(target.node, target.typeInformation)
+					}
+					if route := routeFrom(kept[object]); route != "" {
+						return object.Name() + ", " + route
+					}
+				}
+				return ""
+			}
+			return routeFrom(read(node, typeInformation))
+		}
 	}
 	reachesDeclaration := reaches(isImportedDeclarationAccessor,
 		func(_ *ast.SelectorExpr, selection *types.Selection, _ *types.Info) bool {
 			return isImportedDeclarationField(selection)
 		},
 		// The trusted reader is trusted only when handed the rule's own file.
-		func(call *ast.CallExpr, typeInformation *types.Info) bool {
+		func(node ast.Node, typeInformation *types.Info) bool {
+			call, isCall := node.(*ast.CallExpr)
+			if !isCall {
+				return false
+			}
 			selector, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok {
 				return false
@@ -579,14 +703,38 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 			return len(call.Args) == 0 || !isOwnSourceFile(call.Args[0], typeInformation)
 		})
 	readsForeignText := func(selector *ast.SelectorExpr, selection *types.Selection, typeInformation *types.Info) bool {
-		return selector.Sel.Name == "Text" &&
-			compiler(selection.Obj()) &&
-			selection.Kind() == types.MethodVal &&
-			strings.Contains(types.TypeString(selection.Recv(), nil), "SourceFile") &&
-			!isOwnSourceFile(selector.X, typeInformation)
+		if types.IsInterface(selection.Recv()) {
+			// A file handed on as an interface with a Text method is still that file.
+			return selector.Sel.Name == "Text" && selection.Kind() == types.MethodVal
+		}
+		if !compiler(selection.Obj()) || isOwnSourceFile(selector.X, typeInformation) {
+			return false
+		}
+		receiver := types.TypeString(selection.Recv(), nil)
+		switch selector.Sel.Name {
+		case "Text":
+			return selection.Kind() == types.MethodVal &&
+				(strings.Contains(receiver, "SourceFile") || strings.HasSuffix(receiver, ".Scanner"))
+		case "Hash":
+			return strings.Contains(receiver, "SourceFile")
+		}
+		return false
 	}
-	reachesDescent := reaches(func(object types.Object) bool { return isDescentAccessor(object.Name()) },
-		readsForeignText, nil)
+	reachesText := reaches(func(object types.Object) bool { return isTextAccessor(object.Name()) },
+		readsForeignText,
+		func(node ast.Node, typeInformation *types.Info) bool {
+			switch typed := node.(type) {
+			case *ast.CallExpr:
+				isReader, isOwnFile := callsOwnFileTextReader(typed, typeInformation)
+				return isReader && !isOwnFile
+			case *ast.Ident:
+				// The disk read past the program's file system.
+				_, isFunction := typeInformation.Uses[typed].(*types.Func)
+				return isFunction && typeInformation.Uses[typed].Pkg() != nil &&
+					typeInformation.Uses[typed].Pkg().Path() == "os"
+			}
+			return setsContextFile(node, typeInformation)
+		})
 	// A trusted reader is held to descent and to initializers too: the declarations it reads may be another
 	// file's, and an initializer can hold a function body.
 	reachesReaderDescent := reaches(
@@ -618,9 +766,10 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	)
 
 	scan := typeReachScan{
-		mayReadImportedBodies: map[string]bool{},
-		reason:                map[string]string{},
-		readsOtherFiles:       map[string]string{},
+		mayReadImportedText: map[string]bool{},
+		reason:              map[string]string{},
+		fingerprinted:       map[string]bool{},
+		readsOtherFiles:     map[string]string{},
 
 		readsDeclarationsOnShapes: map[string]string{},
 	}
@@ -629,48 +778,66 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		switch {
 		case !found:
 			scan.missingTrustedReaders = append(scan.missingTrustedReaders, name)
-		case reachesReaderDescent(reader.node, reader.typeInformation):
+		case reachesReaderDescent(reader.node, reader.typeInformation) != "":
 			scan.trustedReadersReachingBodies = append(scan.trustedReadersReachingBodies, name)
 		}
 	}
 	sort.Strings(scan.missingTrustedReaders)
 	sort.Strings(scan.trustedReadersReachingBodies)
 	for _, entry := range ruleFiles {
-		name, claimsShapes := ruleLiteralTypeReach(entry.file)
+		literal := readRuleLiteral(entry.file)
+		name := literal.name
 		if name == "" {
 			continue
 		}
-		if claimsShapes {
-			scan.claims = append(scan.claims, name)
-			if reachesDeclaration(entry.file, entry.typeInformation) {
-				scan.readsDeclarationsOnShapes[name] = filepath.Base(filepath.Dir(entry.path)) + "/" +
-					filepath.Base(entry.path)
+		scan.fingerprinted[name] = literal.isFingerprinted
+		// A fingerprint's own functions can sit in the rule's file, so a rule that has one is read from its literal,
+		// which names everything it judges by.
+		var judging ast.Node = entry.file
+		if literal.isFingerprinted {
+			judging = literal.node
+		}
+		path := filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
+		// The way the rule reaches another file: a declaration the checker hands it, or a file the program does.
+		otherFileRoute := reachesDeclaration(entry.file, entry.typeInformation)
+		if route := reachesOtherFiles(entry.file, entry.typeInformation); route != "" {
+			scan.readsOtherFiles[name] = path + ", by " + route
+			if otherFileRoute == "" {
+				otherFileRoute = reachesOtherFiles(judging, entry.typeInformation)
 			}
 		}
-		if reachesDeclaration(entry.file, entry.typeInformation) && reachesDescent(entry.file, entry.typeInformation) {
-			scan.mayReadImportedBodies[name] = true
-			scan.reason[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
+		if literal.claimsShapes {
+			scan.claims = append(scan.claims, name)
+			if otherFileRoute != "" {
+				scan.readsDeclarationsOnShapes[name] = path + ", by " + otherFileRoute
+			}
 		}
-		if reachesOtherFiles(entry.file, entry.typeInformation) {
-			scan.readsOtherFiles[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
+		if textRoute := reachesText(judging, entry.typeInformation); textRoute != "" && otherFileRoute != "" {
+			scan.mayReadImportedText[name] = true
+			scan.reason[name] = path + ", the other file by " + otherFileRoute + " and the text by " + textRoute
 		}
-		if reachesNodeInterface(entry.file, entry.typeInformation) {
-			scan.callsNodeInterfaces = append(
-				scan.callsNodeInterfaces,
-				filepath.Base(filepath.Dir(entry.path))+"/"+filepath.Base(entry.path),
-			)
+		if reachesNodeInterface(entry.file, entry.typeInformation) != "" {
+			scan.callsNodeInterfaces = append(scan.callsNodeInterfaces, path)
 		}
 	}
 	sort.Strings(scan.claims)
 	return scan
 }
 
-// ruleLiteralTypeReach returns the Name of the first rule.Rule literal in a file, and whether it sets
-// TypeReach to rule.TypeReachShapes. Only a key in the literal counts, never a comment.
-func ruleLiteralTypeReach(file *ast.File) (string, bool) {
-	name, shapes := "", false
+// ruleLiteral is the first rule.Rule literal in a file, as readRuleLiteral reads it: its Name, empty when the file has
+// none, whether it sets TypeReach to rule.TypeReachShapes, and whether it sets a ProgramFingerprint.
+type ruleLiteral struct {
+	node            *ast.CompositeLit
+	name            string
+	claimsShapes    bool
+	isFingerprinted bool
+}
+
+// readRuleLiteral reads a file's first rule.Rule literal. Only a key in the literal counts, never a comment.
+func readRuleLiteral(file *ast.File) ruleLiteral {
+	read := ruleLiteral{}
 	ast.Inspect(file, func(node ast.Node) bool {
-		if name != "" {
+		if read.name != "" {
 			return false
 		}
 		literal, ok := node.(*ast.CompositeLit)
@@ -680,6 +847,7 @@ func ruleLiteralTypeReach(file *ast.File) (string, bool) {
 		if _, isRule := ruleLiteralSelector(literal.Type); !isRule {
 			return true
 		}
+		read.node = literal
 		for _, element := range literal.Elts {
 			pair, ok := element.(*ast.KeyValueExpr)
 			if !ok {
@@ -694,16 +862,18 @@ func ruleLiteralTypeReach(file *ast.File) (string, bool) {
 				// A Name that is not a string literal names nothing, and the scan goes on as if it were unset.
 				if nameLiteral, ok := pair.Value.(*ast.BasicLit); ok {
 					if unquoted, unquoteError := strconv.Unquote(nameLiteral.Value); unquoteError == nil {
-						name = unquoted
+						read.name = unquoted
 					}
 				}
 			case "TypeReach":
 				if value, ok := pair.Value.(*ast.SelectorExpr); ok && value.Sel.Name == "TypeReachShapes" {
-					shapes = true
+					read.claimsShapes = true
 				}
+			case "ProgramFingerprint":
+				read.isFingerprinted = true
 			}
 		}
 		return false
 	})
-	return name, shapes
+	return read
 }
