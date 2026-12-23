@@ -79,9 +79,9 @@ type LintCache struct {
 	DesignSystem *DesignSystemKey
 
 	// PartsKeys is, for each rule that keeps parts, the hash of every project file's path and key that every entry's
-	// Answers were given under, so a run where none moved knows they all hold and opens no part. A rule is left out
-	// when the run that recorded this didn't have every part (keptRuleParts.recorded).
-	PartsKeys map[string][sha256.Size]byte
+	// Answers were given under, one for each value its options decoded to, so a run where none moved knows they all
+	// hold and opens no part. One is left out when the run that recorded this didn't have every part (keptRecord).
+	PartsKeys map[string][][sha256.Size]byte
 
 	// index maps path to position in Entries, built lazily on the first Lookup. Not serialized:
 	// it is derived from Entries and rebuilding it costs less than storing it.

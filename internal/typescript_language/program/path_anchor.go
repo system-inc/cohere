@@ -87,6 +87,17 @@ func (anchor PathAnchor) Stable(path string) string {
 	return path
 }
 
+// withoutRoot is text with the root taken out of each path in it, as Stable stores one, for text that quotes paths
+// among other things (rule.Bound.OptionsText), so it reads alike wherever the tree sits.
+func (anchor PathAnchor) withoutRoot(text string) string {
+	anchored := text
+	for _, prefix := range anchor.prefixes {
+		anchored = strings.ReplaceAll(anchored, prefix, stablePrefix)
+		anchored = strings.ReplaceAll(anchored, `"`+prefix[:len(prefix)-1]+`"`, `"`+stablePrefix+`"`)
+	}
+	return anchored
+}
+
 // Spelled is a stored path as this run spells it: one below the root joined to the root as given, and any
 // other as it was stored.
 func (anchor PathAnchor) Spelled(stored string) string {

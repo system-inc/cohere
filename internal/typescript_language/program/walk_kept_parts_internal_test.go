@@ -7,9 +7,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// A rule that arrives under a second value of its options, as in a folder with settings of its own, is handed no parts
-// there. A file's part is kept under one value, and one read under the other would be another rule's.
-func TestARuleKeepsPartsUnderOneValueOfItsOptions(test *testing.T) {
+// A rule that arrives under a second value of its options, as in a folder with settings of its own, has parts of its
+// own there, since one read under the other value would be another rule's. Under equal options it has the same.
+func TestARuleKeepsPartsForEachValueOfItsOptions(test *testing.T) {
 	test.Parallel()
 	type options struct{ Depth int }
 	subject := rule.Rule[options]{
@@ -20,17 +20,90 @@ func TestARuleKeepsPartsUnderOneValueOfItsOptions(test *testing.T) {
 	}
 	parts := &walkKeptParts{
 		reuse: &FindingsReuse{loadParts: func() *KeptPartsSection { return nil }},
-		rules: map[string]*keptRuleParts{},
+		rules: map[string][]*keptRuleParts{},
 	}
-	first := rule.Bind(subject, rule.Configured(options{Depth: 1}))
-	second := rule.Bind(subject, rule.Configured(options{Depth: 2}))
-	if parts.of(first, "1") == nil || parts.handed(first) == nil {
-		test.Error("the rule has no parts under its first options")
+	programFingerprint := [sha256.Size]byte{1}
+	first := parts.of(rule.Bind(subject, rule.Configured(options{Depth: 1})), programFingerprint)
+	second := parts.of(rule.Bind(subject, rule.Configured(options{Depth: 2})), programFingerprint)
+	again := rule.Bind(subject, rule.Configured(options{Depth: 1}))
+	switch {
+	case first == nil || second == nil:
+		test.Fatal("the rule has no parts under one of its two options")
+	case first == second || first.key == second.key:
+		test.Error("the rule's two options share parts, or a key the next run would find them by")
+	case parts.of(again, programFingerprint) != first || parts.handed(again) != rule.KeptParts(first):
+		test.Error("the rule bound again under its first options has other parts")
+	case parts.of(again, [sha256.Size]byte{}) != nil:
+		test.Error("a rule with no fingerprint this run, whose findings never replay, keeps parts")
 	}
-	if parts.of(second, "2") != nil || parts.handed(second) != nil {
-		test.Error("the rule has parts under its second options, which were kept for its first")
+}
+
+// Options are spelled the same wherever the tree sits, so a copy finds the parts it came with, and a path outside the
+// tree stays as it is.
+func TestOptionsAreSpelledWithoutTheRoot(test *testing.T) {
+	test.Parallel()
+	type options struct{ Root, File, Outside string }
+	spelled := func(root string) string {
+		return NewPathAnchor(root).withoutRoot(rule.Bind(rule.Rule[options]{Name: "test/kept"}, rule.Configured(options{
+			Root:    root,
+			File:    root + "/source/Color.ts",
+			Outside: "/elsewhere/Color.ts",
+		})).OptionsText())
 	}
-	if again := rule.Bind(subject, rule.Configured(options{Depth: 1})); parts.of(again, "1") != parts.of(first, "1") {
-		test.Error("the rule bound again under its first options has parts of its own")
+	if here, there := spelled("/one/Tree"), spelled("/two/deeper/Copy"); here != there {
+		test.Errorf("a tree's options are spelled\n%s\nand its copy's\n%s", here, there)
+	}
+	if one, other := spelled("/one/Tree"), NewPathAnchor("/other").withoutRoot("\"/one/Tree/source\""); one == "" ||
+		other != "\"/one/Tree/source\"" {
+		test.Errorf("a path of another tree is spelled %s", other)
+	}
+}
+
+// A part is found again only under the settings and the program fingerprint it was read under, whatever the options.
+func TestPartsRestOnTheSettingsAndTheProgramFingerprint(test *testing.T) {
+	test.Parallel()
+	keep := rule.Bind(rule.Rule[rule.NoOptions]{
+		Name: "test/kept",
+		AnswerKept: func(rule.Context, rule.Given[rule.NoOptions], []byte) ([sha256.Size]byte, bool) {
+			return [sha256.Size]byte{}, false
+		},
+	}, rule.Given[rule.NoOptions]{})
+	keyUnder := func(settings byte, programFingerprint byte) [sha256.Size]byte {
+		parts := &walkKeptParts{
+			reuse:    &FindingsReuse{loadParts: func() *KeptPartsSection { return nil }},
+			settings: [sha256.Size]byte{settings},
+			rules:    map[string][]*keptRuleParts{},
+		}
+		return parts.of(keep, [sha256.Size]byte{programFingerprint}).key
+	}
+	first, again := keyUnder(1, 1), keyUnder(1, 1)
+	if first != again {
+		test.Error("a rule's key differs between two runs alike")
+	}
+	if first == keyUnder(2, 1) || first == keyUnder(1, 2) {
+		test.Error("a rule's key holds under other settings or another program fingerprint")
+	}
+}
+
+// An index that couldn't be joined panics for every file that asks for it, and is never handed out as nothing.
+func TestAnIndexThatPanicsPanicsForEveryFile(test *testing.T) {
+	test.Parallel()
+	parts := &keptRuleParts{}
+	joins := 0
+	for range 2 {
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != "no index" {
+					test.Errorf("asked for an index that couldn't be joined, and it panicked with %v", recovered)
+				}
+			}()
+			parts.Index(func() rule.KeptIndex {
+				joins++
+				panic("no index")
+			})
+		}()
+	}
+	if joins != 1 {
+		test.Errorf("joined %d times, want once", joins)
 	}
 }
