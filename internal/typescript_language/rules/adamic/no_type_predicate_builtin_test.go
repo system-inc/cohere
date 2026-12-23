@@ -19,6 +19,7 @@ func runAdamicWithDom[Options any](test *testing.T, subject rule.Rule[Options], 
 		test.Fatal("adamicConfiguration no longer names its lib as this setup expects")
 	}
 	expectSteadyParts(test, subject.Name, map[string]string{"Case.ts": source}, configuration)
+	expectKeptFindings(test, subject.Name, map[string]string{"Case.ts": source}, configuration)
 	return rule_testing.RunTypedFilesWithSetup(test, subject, map[string]string{"Case.ts": source}, "Case.ts",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)

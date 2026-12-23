@@ -219,6 +219,7 @@ func runAdamicJsx(test *testing.T, source string) rule_testing.Result {
 		files[name] = contents
 	}
 	expectSteadyParts(test, NoPrototypeMemberCopy.Name, files, jsxConfiguration(test))
+	expectKeptFindings(test, NoPrototypeMemberCopy.Name, files, jsxConfiguration(test))
 	return rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy, files, "Case.tsx",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)
