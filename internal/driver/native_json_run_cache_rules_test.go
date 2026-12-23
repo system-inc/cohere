@@ -43,7 +43,8 @@ func TestAnImportOfRawJsonsHomeIsJudgedAgainWhenItsReasonMoves(test *testing.T) 
 			edited: map[string]string{early: byPath}, first: []string{pathRule, jsonRule}},
 		{name: "the path becomes the alias", before: byPath, edited: map[string]string{early: byAlias},
 			second: []string{jsonRule}},
-		// An import that resolves to nothing is the compiler's to report, and a run holds the file's lint until it does.
+		// An import that resolves to nothing is the compiler's to report, and a run holds the file's lint until it
+		// resolves.
 		{name: "the home goes", before: byPath, edited: map[string]string{home: ""}, isHeld: true},
 		{name: "the home goes, beside an alias", before: clock + byPath, edited: map[string]string{home: ""},
 			first: []string{pathRule, jsonRule}, isHeld: true},

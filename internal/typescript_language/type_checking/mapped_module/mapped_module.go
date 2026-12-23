@@ -183,16 +183,15 @@ func Paths(options *core.CompilerOptions, currentDirectory string, moduleName st
 // IsReachedThroughPaths says whether the compiler reached the file a name resolved to through a key of the program's
 // `paths`: a key matches the name, and the file sits where that key maps it, as the mapped file itself, whatever
 // extension either is written with, or inside a mapped folder. A package's file doesn't, though a key as wide as `*`
-// matches the package's name, since the compiler found it by searching node_modules. It compares the two names alone,
-// so it reads the compiler options.
+// matches the package's name, since the compiler found it by searching node_modules. resolvedFileName is the compiler's
+// own, normalized already. Two names are all it compares, so it reads the compiler options.
 func IsReachedThroughPaths(program rule.Program, moduleName string, resolvedFileName string) bool {
 	if program == nil {
 		return false
 	}
-	resolved := slashed(resolvedFileName)
 	for _, mappedPath := range Paths(program.Options(), program.GetCurrentDirectory(), moduleName) {
 		// What follows the mapped path is the file's extension, or the rest of its path inside a mapped folder.
-		rest, isUnder := strings.CutPrefix(resolved, tspath.RemoveFileExtension(mappedPath))
+		rest, isUnder := strings.CutPrefix(resolvedFileName, tspath.RemoveFileExtension(mappedPath))
 		if isUnder && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, "/")) {
 			return true
 		}
