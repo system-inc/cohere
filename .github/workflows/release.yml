@@ -1555,7 +1555,10 @@ jobs:
             - name: Prove the launcher runs an intact install and refuses every tamper
               # The launcher's cases on macOS, with its verdicts under ~/Library/Caches and the two cases only a
               # package shipping cohere-swift holds, on the oldest Node a consumer is likely to run it with.
-              run: bash .github/scripts/check-launcher.sh
+              # First, under macOS's own bash, that a run whose temporary folder never came removes nothing (#kjaj3e6).
+              run: |
+                  /bin/bash .github/scripts/check-launcher.sh check
+                  bash .github/scripts/check-launcher.sh
 
             # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
             - name: Prune the Go cache to what this run read
