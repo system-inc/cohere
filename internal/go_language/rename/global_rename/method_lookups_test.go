@@ -92,6 +92,11 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 				"func Use(from finder, name string) { from.MethodByName(name) }\n",
 			reason: "reflect, at internal/b/b.go:7,",
 		},
+		"an interface of its own that reflect's value is": {
+			code: "import \"reflect\"\n\ntype finder interface{ MethodByName(string) reflect.Value }\n\n" +
+				"func Use(from finder, name string) { from.MethodByName(name) }\n",
+			reason: "reflect, at internal/b/b.go:7,",
+		},
 		"a standard package that imports one": {
 			code:   "import \"html/template\"\n\nvar Use = template.New\n",
 			reason: "text/template, which this workspace uses,",
