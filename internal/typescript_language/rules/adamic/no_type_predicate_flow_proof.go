@@ -229,7 +229,7 @@ func (proof *noTypePredicateFlowProof) proveParameterAndBody() error {
 	visit = func(current *ast.Node) bool {
 		if current.Kind == ast.KindIdentifier &&
 			predicateValueSymbol(proof.ruleContext.TypeChecker, current) == parameterSymbol &&
-			ast.IsAssignmentTarget(current) {
+			type_checking.IsWriteTarget(current) {
 			assigned = true
 		}
 		current.ForEachChild(visit)

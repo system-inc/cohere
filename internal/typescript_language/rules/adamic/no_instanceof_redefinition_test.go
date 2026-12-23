@@ -44,6 +44,18 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "globalThis['Date'] = class {} as unknown as DateConstructor;",
 			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis['Date']"}},
 		},
+		"an assignment through globalThis and a cast": {
+			source: "(globalThis.Date as unknown) = class {};",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"an assignment through globalThis by a string key and a cast": {
+			source: "(globalThis['Date'] as unknown) = class {};",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis['Date']"}},
+		},
+		"an assignment to a function's prototype through a cast": {
+			source: "function Fake(): void {}\n(Fake.prototype as unknown) = Date.prototype;",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
+		},
 		"an assignment through window": {
 			source: "window.File = class {} as unknown as typeof File;",
 			dom:    true,
@@ -508,6 +520,9 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 			source: "const original = globalThis.Date;\n" +
 				"Reflect.set(globalThis, 'Date', class extends Date {});\n" +
 				"globalThis.Date = original;",
+		},
+		"a restore from a const, through a cast": {
+			source: "const original = globalThis.Date;\n(globalThis.Date as unknown) = original;",
 		},
 		"a restore from a const read from the bare global": {
 			source: "const original = Date;\nDate = original;",

@@ -133,7 +133,7 @@ func (asked *askedDate) isReadOfAsked(value *ast.Node) bool {
 	parent := outer.Parent
 	isAskedAgain := asked.valueAsked(parent) != nil && parent.AsBinaryExpression().Left == outer
 	isMemberRead := ast.IsAccessExpression(parent) && parent.Expression() == outer &&
-		!ast.IsAssignmentTarget(parent) && parent.Parent.Kind != ast.KindDeleteExpression
+		!type_checking.IsWriteTarget(parent) && parent.Parent.Kind != ast.KindDeleteExpression
 	if !isAskedAgain && !isMemberRead {
 		return false
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // noLoadTimeWorkStylesheetExtensions are the extensions of a stylesheet a bare import may load, which a bundler takes
@@ -274,7 +275,7 @@ func (judgment noLoadTimeWorkJudgment) writesTo(symbols []*ast.Symbol) map[*ast.
 	writes := map[*ast.Symbol]int{}
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		if node.Kind == ast.KindIdentifier && names[node.Text()] && noLoadTimeWorkIsWritten(node) {
+		if node.Kind == ast.KindIdentifier && names[node.Text()] && type_checking.IsWriteTarget(node) {
 			symbol := judgment.symbolWritten(node)
 			if slices.Contains(symbols, symbol) {
 				writes[symbol]++
@@ -294,24 +295,6 @@ func (judgment noLoadTimeWorkJudgment) symbolWritten(name *ast.Node) *ast.Symbol
 		return judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(name.Parent)
 	}
 	return judgment.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-}
-
-// noLoadTimeWorkAssertionKinds are the expressions a written name may stand inside and still be the write's target:
-// parentheses and the type and non-null assertions, `(name as Maker) = make` and `name! = make`.
-var noLoadTimeWorkAssertionKinds = []ast.Kind{
-	ast.KindParenthesizedExpression, ast.KindAsExpression, ast.KindSatisfiesExpression,
-	ast.KindTypeAssertionExpression, ast.KindNonNullExpression,
-}
-
-// noLoadTimeWorkIsWritten says whether a name in the file's tree, which always has a parent up to the file, is written
-// where it stands: an assignment target once the expressions of noLoadTimeWorkAssertionKinds around it are stepped
-// out of.
-func noLoadTimeWorkIsWritten(name *ast.Node) bool {
-	outermost := name
-	for slices.Contains(noLoadTimeWorkAssertionKinds, outermost.Parent.Kind) {
-		outermost = outermost.Parent
-	}
-	return ast.IsAssignmentTarget(outermost)
 }
 
 // judgeComputedName judges a computed name's expression, which runs when its object or class is made.

@@ -118,7 +118,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 		judgment.report(user, environmentVariableDelete, nil, "")
 		return
 	}
-	if target := ast.GetAssignmentTarget(access); target != nil {
+	if target := type_checking.WriteOf(access); target != nil {
 		judgment.checkAssignment(access, target, key)
 		return
 	}
@@ -193,7 +193,7 @@ func (judgment *environmentVariableCapabilityJudgment) readOf(node *ast.Node) (*
 		return nil, false
 	}
 	if ast.WalkUpParenthesizedExpressions(holder.Parent).Kind == ast.KindDeleteExpression ||
-		ast.GetAssignmentTarget(holder) != nil {
+		type_checking.IsWriteTarget(holder) {
 		return nil, false
 	}
 	if !judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
@@ -273,9 +273,15 @@ func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *a
 		return
 	}
 	binary := target.AsBinaryExpression()
-	if environmentVariableSkipWrappers(binary.Left) != access {
+	if ast.SkipOuterExpressions(binary.Left, ast.OEKParentheses|ast.OEKAssertions) != access {
 		ruleContext.Note("no fix: a destructured write")
 		judgment.report(access, environmentVariableSet, nil, "")
+		return
+	}
+	if environmentVariableSkipWrappers(binary.Left) != access {
+		// A cast lets the value be anything, where `EnvironmentVariables.set` takes text alone.
+		ruleContext.Note("no fix: a write through a cast")
+		judgment.report(target, environmentVariableSet, nil, "")
 		return
 	}
 	if binary.OperatorToken.Kind != ast.KindEqualsToken {
@@ -326,7 +332,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *a
 	if judgment.isBuildInlinedNameTest(environment) {
 		return
 	}
-	if ast.IsAssignmentTarget(environment) {
+	if type_checking.IsWriteTarget(environment) {
 		judgment.report(environment, environmentVariableWriteAll, nil, "")
 		return
 	}
@@ -375,7 +381,7 @@ func (judgment *environmentVariableCapabilityJudgment) assignsWholeObject() bool
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		if node.Kind == ast.KindPropertyAccessExpression && node.Name().Kind == ast.KindIdentifier &&
-			node.Name().Text() == "env" && ast.IsAssignmentTarget(node) &&
+			node.Name().Text() == "env" && type_checking.IsWriteTarget(node) &&
 			judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
 			judgment.swapsWhole = true
 			return true

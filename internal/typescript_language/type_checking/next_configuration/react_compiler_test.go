@@ -325,6 +325,18 @@ export default {
 			open, "is changed or handed to a call at next.config.ts:2",
 		},
 		{
+			"a binding changed through a cast",
+			compilerFiles("const settings = { reactCompiler: true };\n"+
+				"(settings as { reactCompiler: unknown }).reactCompiler = 'off';\nexport default settings;\n", nil), "",
+			open, "is changed or handed to a call at next.config.ts:2",
+		},
+		{
+			"a member of a binding changed through a cast of the member",
+			compilerFiles("const settings = { reactCompiler: true };\n(settings.reactCompiler as unknown) = 'off';\n"+
+				"export default settings;\n", nil), "",
+			open, "is changed or handed to a call at next.config.ts:2",
+		},
+		{
 			"a binding handed to a call",
 			compilerFiles("const settings = { reactCompiler: true };\nObject.assign(settings, {});\n"+
 				"export default settings;\n", nil), "",

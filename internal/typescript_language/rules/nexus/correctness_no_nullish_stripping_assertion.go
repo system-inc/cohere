@@ -155,6 +155,7 @@ func correctnessNoNullishStrippingAssertionStrips(
 	if expression == nil || typeNode == nil {
 		return false
 	}
+	// The cast is the target here, not a name inside one, so the compiler's own answer is the whole of it.
 	if ast.IsAssignmentTarget(node) {
 		return false
 	}

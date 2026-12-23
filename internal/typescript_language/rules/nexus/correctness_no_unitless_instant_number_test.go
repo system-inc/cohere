@@ -74,6 +74,8 @@ func unitlessNumberCases() []instantValueCase {
 
 		{name: "a write to getTime",
 			source: "export const patch = (date: Date): void => {\n    date.getTime = (): number => 0;\n};\n"},
+		{name: "a write to getTime through a cast",
+			source: "export const patch = (date: Date): void => {\n    (date.getTime as unknown) = 0;\n};\n"},
 		{name: "an element access whose key isn't a literal",
 			source: "export const read = (date: Date, key: 'getTime'): number => date[key]();\n"},
 		{name: "getTime through an element access on our own class",

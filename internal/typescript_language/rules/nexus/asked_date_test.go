@@ -219,6 +219,7 @@ func TestKeepingADateThatWasAskedIsReported(test *testing.T) {
 		{name: "as a key", source: inAsked("return ({} as any)[value];"), wantDates: held},
 		{name: "a member written", source: inAsked("(value as any).lap = 1;\n    value.getTime = () => 0;"),
 			wantDates: []string{noDateHeld, noDateHeld}},
+		{name: "a member written through a cast", source: inAsked("(value.getTime as unknown) = 0;"), wantDates: held},
 		{name: "a member deleted", source: inAsked("delete (value as any).lap;\n    delete value.getTime;"),
 			wantDates: []string{noDateHeld, noDateHeld}, wantUnitless: 1},
 		{name: "kept from the condition", source: "export const read = (value: unknown): unknown => " +

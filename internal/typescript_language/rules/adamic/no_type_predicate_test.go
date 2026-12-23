@@ -12,6 +12,34 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
+// TestNoTypePredicateRefusesAParameterWrittenThroughACast: a write of the parameter ends its proof through a cast as it
+// does by its name, and a cast that only reads it doesn't.
+func TestNoTypePredicateRefusesAParameterWrittenThroughACast(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		statement string
+		isRefused bool
+	}{
+		"written by its name":        {"value = 'text';", true},
+		"written through a cast":     {"(value as unknown) = 'text';", true},
+		"written through a loop":     {"for ((value as unknown) of ['text']) {}", true},
+		"another name, through one":  {"let other: unknown;\n    (other as unknown) = value;", false},
+		"nothing written":            {"", false},
+		"read through a cast itself": {"const other = (value as unknown);", false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoTypePredicate, "export function isText(value: unknown): value is string {\n"+
+				"    "+row.statement+"\n    return typeof value === 'string';\n}\n")
+			if !row.isRefused {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "unprovenPredicate")
+		})
+	}
+}
+
 // TestNoTypePredicateFiresOnEveryUnprovenPredicate: adamic's refusal 4, and each place a predicate can be
 // written with nothing proving it. A body that doesn't prove its claim is reported as unproven, and a claim
 // with no body to prove it outside a type position, or on `this`, as a written predicate. A body that does is in

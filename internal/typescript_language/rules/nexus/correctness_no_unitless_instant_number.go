@@ -3,6 +3,7 @@ package nexus
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -227,7 +228,7 @@ func unitlessInstantNumberCheckRead(
 	access *ast.Node,
 	member string,
 ) {
-	if ast.IsAssignmentTarget(access) {
+	if type_checking.IsWriteTarget(access) {
 		return
 	}
 	if kinds := judgment.kindsOf(access.Expression()); kinds == 0 || kinds&timeKindInstant != 0 ||

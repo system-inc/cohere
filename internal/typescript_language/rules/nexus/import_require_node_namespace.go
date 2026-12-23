@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -471,7 +472,7 @@ func strictAssertDefaultFixOf(ruleContext rule.Context, node *ast.Node, alias st
 		// refuses here with any other use.
 		parent := use.Parent
 		isRecordedMemberRead := parent.Kind == ast.KindPropertyAccessExpression && parent.Expression() == use &&
-			strictAssertMembers[parent.Name().Text()] && !ast.IsAssignmentTarget(parent) &&
+			strictAssertMembers[parent.Name().Text()] && !type_checking.IsWriteTarget(parent) &&
 			parent.Parent.Kind != ast.KindDeleteExpression
 		if !isRecordedMemberRead {
 			return rule.Fix{}, false
@@ -636,7 +637,7 @@ func shapeOfUse(use *ast.Node) useShape {
 		}
 		return useShorthand
 	}
-	if ast.IsJsxTagName(use) || ast.IsDeclarationName(use) || ast.IsAssignmentTarget(use) {
+	if ast.IsJsxTagName(use) || ast.IsDeclarationName(use) || type_checking.IsWriteTarget(use) {
 		return refuse()
 	}
 	return useReference

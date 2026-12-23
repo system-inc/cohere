@@ -15,13 +15,19 @@ const valueKeepers = ast.OEKParentheses | ast.OEKAssertions
 // it counts as assigned when it narrows, so code the checker says is a string may hold anything after such a write.
 //
 // A cast around a whole pattern, `([value] as unknown[]) = other`, is refused by TypeScript (TS2364), so it isn't
-// followed.
+// followed, and a rule asking whether an array or an object literal is a pattern asks ast.IsAssignmentTarget itself.
 func IsWriteTarget(expression *ast.Node) bool {
+	return WriteOf(expression) != nil
+}
+
+// WriteOf is what writes an expression where it stands (IsWriteTarget), the assignment, the increment or the loop, and
+// nil where nothing does. It is ast.GetAssignmentTarget past the same wrappers.
+func WriteOf(expression *ast.Node) *ast.Node {
 	target := expression
 	for ast.IsOuterExpression(target.Parent, valueKeepers) {
 		target = target.Parent
 	}
-	return ast.IsAssignmentTarget(target)
+	return ast.GetAssignmentTarget(target)
 }
 
 // SymbolWrittenUnder reports whether anything under node writes symbol's binding: an assignment of any kind to a name
