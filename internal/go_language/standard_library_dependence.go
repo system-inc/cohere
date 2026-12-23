@@ -41,10 +41,10 @@ type standardLibraryDependence struct {
 
 // holds waits for the graph and reports whether it holds every standard-library package a later load of the run
 // restored, restored and recorded by path. One the first load checked from source, for want of an entry in the system
-// cache, was in the host's graph then and never in this one, and the load after the rename restores it from the entry
-// that check wrote, so a graph that lacks it would answer for none of its objects and call every unit that reads one
-// dependent. A side load that failed holds nothing, and would fail again, so it is as good as another. A nil side holds
-// nothing.
+// cache, was in the host's graph then and never in this one. Under `--no-cache`, which keeps no record of it, the load
+// after the rename restores it from the entry that check wrote, so a graph that lacks it would answer for none of its
+// objects and call every unit that reads one dependent. A side load that failed holds nothing, and would fail again, so
+// it is as good as another. A nil side holds nothing.
 func (side *standardLibraryDependence) holds(
 	restored []string,
 	recorded map[string]*build_dependence.Record,

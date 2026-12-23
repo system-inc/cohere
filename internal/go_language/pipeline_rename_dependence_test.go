@@ -20,6 +20,8 @@ const (
 // alone, so it leaves the cache without text/tabwriter. The renaming run's first load then checks that package from
 // source and the load after its rename restores it, so the standard library's graph, made for the first load, has none
 // of it. Used again as it is, it answers for no object of the package, and the unit that reads it is called dependent.
+// Both runs are under `--no-cache`: with a findings cache the first load's check leaves the package's record in the
+// project's store, and the second reads it from there.
 func TestARunThatRenamedJudgesItsBuildsAsTheRunAfterIt(test *testing.T) {
 	test.Parallel()
 
@@ -58,14 +60,12 @@ func Say(output io.Writer) error {
 `,
 	})
 
-	renaming, renamingStream, _, _ := runOverExiting(test, root, rules.All(), systemCache, recordsSwitches...)
+	switches := append(slices.Clone(recordsSwitches), "--no-cache")
+	renaming, renamingStream, _, _ := runOverExiting(test, root, rules.All(), systemCache, switches...)
 	if !renaming.renamed {
 		test.Fatal("the run renamed nothing, so it shows nothing of a renamed run")
 	}
-	// Without the findings cache, so it checks the project from source, as the run that renamed did, and reads no
-	// record.
-	after, afterStream, _, _ := runOverExiting(test, root, rules.All(), systemCache,
-		append(slices.Clone(recordsSwitches), "--no-cache")...)
+	after, afterStream, _, _ := runOverExiting(test, root, rules.All(), systemCache, switches...)
 	if after.renamed {
 		test.Fatal("the run after the rename renamed again, so it is not the answer a renamed run must give")
 	}
