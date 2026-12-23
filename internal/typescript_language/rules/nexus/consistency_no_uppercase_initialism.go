@@ -97,6 +97,7 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	NeedsTypeChecker: true,
 	// Whether a contract's declaration is a package's is the program's answer (rule.IsDeclaredByAContract).
 	ProgramReads: rule.ReadsModuleResolution,
+	TypeReach:    rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
