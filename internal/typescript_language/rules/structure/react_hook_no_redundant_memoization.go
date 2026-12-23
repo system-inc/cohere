@@ -125,10 +125,10 @@ type reactHookNoRedundantMemoizationSite struct {
 //
 // Unwrapping one memo can change what the compiler does with another in the same function, so each fix retains the
 // whole compiled function (rule.Context.RetainRange): of two fixes in one function the fix pass applies one, and the
-// next run judges the other against the code that landed. A fix that edits an import retains the import too, and so
+// next round judges the other against the code that landed. A fix that edits an import retains the import too, and so
 // does every fix that would leave it unused together with another, so the fix that removes it is the last one, and
-// never lands beside a call still reading it. A rule that needs the type checker proposes on a run's first pass only,
-// so the next memo is unwrapped on the next run.
+// never lands beside a call still reading it. A rule that needs the type checker proposes on a round's first pass
+// only, so each memo of a chain takes a round of the run.
 //
 // # What it reads
 //

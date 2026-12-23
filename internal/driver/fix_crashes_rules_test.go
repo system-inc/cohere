@@ -36,6 +36,8 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 		marker    string
 		body      string
 		arguments []string
+		// isClean is whether neither file has anything to fix.
+		isClean bool
 		// isFixed is whether the run writes the fix the rule crashed after.
 		isFixed bool
 		// said is the words of the one crash line.
@@ -49,12 +51,24 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 			marker: "cohere-test: panic once fixed", arguments: []string{"--no-fix"}, said: whileFixing},
 		{name: "the same where a type error stops the run before lint", marker: "cohere-test: panic once fixed",
 			body: "export const wrong: number = 'text';\n", arguments: []string{"--no-fix"}, said: whileFixing},
+		{name: "one on the file as found where the run only fixes", marker: "cohere-test: panic here",
+			arguments: []string{"--fix"}, isFixed: true, said: onTheFile},
+		{name: "the same where the run checks types too", marker: "cohere-test: panic here",
+			arguments: []string{"--fix", "--types"}, isFixed: true, said: onTheFile},
+		{name: "one on the file as found where a type error stops the run before lint",
+			marker: "cohere-test: panic here", body: "export const wrong: number = 'text';\n", isFixed: true,
+			said: onTheFile},
+		{name: "one on the file as found with nothing to fix", marker: "cohere-test: panic here",
+			arguments: []string{"--fix"}, isClean: true, isFixed: true, said: onTheFile},
 	} {
 		for _, view := range []string{"", "--verbose", "--json"} {
 			test.Run(strings.TrimSpace(fixture.name+" "+view), func(test *testing.T) {
 				test.Parallel()
 				root := test.TempDir()
-				const fixable = "export function check(flag: boolean): boolean {\n\tdebugger;\n\treturn !flag;\n}\n"
+				fixable := "export function check(flag: boolean): boolean {\n\tdebugger;\n\treturn !flag;\n}\n"
+				if fixture.isClean {
+					fixable = strings.Replace(fixable, "\tdebugger;\n", "", 1)
+				}
 				writeTree(test, root, map[string]string{
 					"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"crashes.ts", "survives.ts"`, 1),
 					"Cohere.ts": settings_fixture.CohereTypeScript(
@@ -110,6 +124,61 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 			})
 		}
 	}
+}
+
+// A rule that crashes on what the first round of fixes leaves, and on nothing a later round does, is named once and
+// fails the run (#51yf0eg). The rounds after it ask the rule about the file again and hear no crash, so a run that kept
+// only its last round's would end green.
+func TestARuleThatCrashesInTheFirstRoundOnlyIsNamed(test *testing.T) {
+	test.Parallel()
+	const planted = "cohere-test/panics-on-marked-file"
+	const marked = "// cohere-test: panic between two rounds\n"
+	binary := buildPlantedPanicCohere(test)
+	for _, arguments := range [][]string{{"--json"}, {"--json", "--fix"}} {
+		test.Run(strings.Join(arguments, " "), func(test *testing.T) {
+			test.Parallel()
+			root := roundsProject(test, map[string]string{
+				"crashes.ts": marked + uncoveredReturn,
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"` + planted + `":"error",` +
+					`"nexus/consistency-require-matching-return-type":"error","no-useless-return":"error"}}`),
+			})
+			command := exec.Command(binary, append([]string{"--no-cache"}, arguments...)...)
+			command.Dir = root
+			combined, runError := command.CombinedOutput()
+			var exitError *exec.ExitError
+			if !errors.As(runError, &exitError) || childExitCode(test, exitError) != 1 {
+				test.Fatalf("the run ended with %v, want exit 1:\n%s", runError, combined)
+			}
+			requireOneCrashInJson(test, string(combined), planted, filepath.Join(root, "crashes.ts"))
+			contents, readError := os.ReadFile(filepath.Join(root, "crashes.ts"))
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			if string(contents) != marked+uncoveredReturnFixed {
+				test.Errorf("the file is left as %q, want both rounds' fixes in it", contents)
+			}
+		})
+	}
+}
+
+// A rule that crashes only on a file as the type guard settles it again, with a fix held, is named as well (#2srp9gn).
+// Nothing is written, so lint never meets that text and only the guard can say it.
+func TestARuleThatCrashesOnceAFixIsHeldIsNamed(test *testing.T) {
+	test.Parallel()
+	const planted = "cohere-test/panics-on-marked-file"
+	root := writeGuardedProject(test, map[string]string{
+		"crashes.ts": "// cohere-test: panic with one fix held\n" + guardedCounter + guardedOwns,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"` + planted + `":"error","prefer-const":"error","prefer-object-has-own":"error"}}`),
+	})
+	command := exec.Command(buildPlantedPanicCohere(test), "--no-fix", "--no-cache", "--json")
+	command.Dir = root
+	combined, runError := command.CombinedOutput()
+	var exitError *exec.ExitError
+	if !errors.As(runError, &exitError) || childExitCode(test, exitError) != 1 {
+		test.Fatalf("the run ended with %v, want exit 1:\n%s", runError, combined)
+	}
+	requireOneCrashInJson(test, string(combined), planted, filepath.Join(root, "crashes.ts"))
 }
 
 // A save is answered with the other rules' fixes, exit 0, and the crash is said once on stderr.

@@ -81,8 +81,9 @@ type cohereInvocation struct {
 	// formatIgnores gathers the format transform's findings about format-ignore directives, nil until the run
 	// decides whether it writes (see format_ignores.go).
 	formatIgnores *formatIgnores
-	// fixCrashes are the rules that crashed on text the fix phase had rewritten and the files the formatter failed on
-	// (reportFormatFailures), until the run's end names those lint didn't (nameFixCrashes).
+	// fixCrashes are the crashes of the fix phase, on the files as found and on what its fixes made of them, and the
+	// files the formatter failed on (reportFormatFailures), until the run's end names those lint didn't
+	// (nameFixCrashes).
 	fixCrashes []runCrash
 	// stdinCheckers is how many checkers the graph of an editor's save is built with, zero for the build's default of
 	// one per core. A batch of saves (stdin_files.go) sets it to one while several records run at once, so the records

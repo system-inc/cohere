@@ -50,6 +50,18 @@ func newRelinter(graph *program.Graph, rules []rule.Entry, crashed func(crash pr
 	}
 }
 
+// typedRules is the name of each of rules that needs the type checker, which a relint can't ask, so its repairs have
+// the first pass alone (edit.Proposal's AskedOnce).
+func typedRules(rules []rule.Entry) map[string]bool {
+	typed := map[string]bool{}
+	for _, subject := range rules {
+		if subject.NeedsTypeChecker {
+			typed[subject.Name] = true
+		}
+	}
+	return typed
+}
+
 // selectionFor is the rules to run over a file that resolved as resolution, made once for each distinct one and kept
 // for later files that resolve the same way.
 func (asked *relinter) selectionFor(fileName string, resolution settings.Resolved) (relintSelection, error) {
@@ -110,7 +122,7 @@ func (asked *relinter) selectionFor(fileName string, resolution settings.Resolve
 	 * Skipping is the honest answer rather than a workaround. A type-aware rule has nothing true to
 	 * say about text no program contains, so its verdict here would be a guess whichever way it
 	 * came out. The cost is bounded and worth naming: a fix that introduces a type-aware violation
-	 * is not caught by the pass that applied it, and is caught by the next real lint run.
+	 * is not caught by the pass that applied it, and is caught by the run's next round (settleFixes).
 	 */
 	selection := relintSelection{names: make([]string, 0, len(enabled))}
 	for _, subject := range enabled {
@@ -132,9 +144,9 @@ func (asked *relinter) selectionFor(fileName string, resolution settings.Resolve
 // been written yet. This pass has no type information: a re-parse produces a standalone file rather
 // than a member of the program, and building a whole new program per pass would cost seconds. A
 // type-aware rule that proposes a fix will therefore contribute on the first pass, where the real
-// checker was present, and not on later ones. That is a real limitation and it is stated rather than
-// hidden. The alternative is a fix run that rebuilds a 9,530-file program once per pass per file,
-// which is precisely the cost this tool exists to remove.
+// checker was present, and not on later ones. The run asks it again in its next round, over one program
+// that holds what every file's passes made (settleFixes), where a program per pass per file would be
+// precisely the cost this tool exists to remove.
 func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal, error) {
 	// No rules propose nothing, and need no graph to say so: `--format-only` has neither.
 	if len(asked.rules) == 0 {
