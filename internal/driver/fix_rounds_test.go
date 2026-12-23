@@ -1,0 +1,207 @@
+package driver
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/edit"
+)
+
+// errorStopHere ends a test's rounds where the test wants to look.
+var errorStopHere = errors.New("stop here")
+
+// sourceFilesOf is an empty source file of each of names.
+func sourceFilesOf(names ...string) []*ast.SourceFile {
+	files := make([]*ast.SourceFile, 0, len(names))
+	for _, name := range names {
+		files = append(files, parser.ParseSourceFile(ast.SourceFileParseOptions{
+			FileName: tspath.RootedFilePath(name), PathKey: tspath.PathKey(name),
+		}, "", core.ScriptKindTS))
+	}
+	return files
+}
+
+// landed is a file ruleName's fix changed to text.
+func landed(fileName string, text string, ruleName string) edit.FileResult {
+	return edit.FileResult{
+		FileName: fileName, Text: text, Changed: true, Converged: true, Passes: 1,
+		Applied: []edit.Proposal{{RuleName: ruleName}},
+	}
+}
+
+// The fix phase goes over the project until a round lands no fix, and no further than it must: once for a run that
+// writes nothing or only formats, and FixRoundLimit times for rules that undo each other, whose files it names.
+func TestFixesGoRoundUntilNoneLands(test *testing.T) {
+	test.Parallel()
+	formatted := edit.FileResult{FileName: "a.ts", Text: "formatted", Changed: true, Converged: true, Transformed: true}
+	untouched := edit.FileResult{FileName: "a.ts", Text: "as it was", Converged: true}
+	for _, testCase := range []struct {
+		name  string
+		write bool
+		// rounds is what each round finds, the last one again for every round after it.
+		rounds      [][]edit.FileResult
+		wantRounds  int
+		writtenLast int
+		unsettled   []string
+	}{
+		{"nothing to do", true, [][]edit.FileResult{nil}, 1, 0, nil},
+		{"only formatting", true, [][]edit.FileResult{{formatted}}, 1, 1, nil},
+		{"a repair that didn't land", true, [][]edit.FileResult{{untouched}}, 1, 0, nil},
+		{"a run that writes nothing", false, [][]edit.FileResult{{landed("a.ts", "1", "one")}}, 1, 1, nil},
+		{"one fix", true, [][]edit.FileResult{{landed("a.ts", "1", "one")}, nil}, 2, 0, nil},
+		{
+			"a fix that uncovers another", true,
+			[][]edit.FileResult{{landed("a.ts", "1", "one")}, {landed("a.ts", "2", "two")}, nil}, 3, 0, nil,
+		},
+		{
+			"two rules that undo each other", true, [][]edit.FileResult{{landed("a.ts", "1", "one")}},
+			FixRoundLimit, 1, []string{"a.ts"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			applied, rebuilt := 0, 0
+			joined, _, settleError := settleFixes(
+				fixedProgram{},
+				testCase.write,
+				func(_ fixedProgram, round int) (fixOutcome, error) {
+					applied++
+					if round != applied {
+						test.Errorf("round %d was called round %d", applied, round)
+					}
+					return fixOutcome{results: testCase.rounds[min(round, len(testCase.rounds))-1]}, nil
+				},
+				func(over fixedProgram, _ int) (fixedProgram, error) { rebuilt++; return over, nil },
+			)
+			if settleError != nil {
+				test.Fatal(settleError)
+			}
+			if applied != testCase.wantRounds || rebuilt != testCase.wantRounds-1 {
+				test.Errorf("%d rounds and %d rebuilds, want %d and %d", applied, rebuilt, testCase.wantRounds,
+					testCase.wantRounds-1)
+			}
+			if joined.writtenLast != testCase.writtenLast {
+				test.Errorf("the last round wrote %d files, want %d", joined.writtenLast, testCase.writtenLast)
+			}
+			var unsettled []string
+			for _, file := range joined.unsettled {
+				unsettled = append(unsettled, file.FileName)
+			}
+			if !slices.Equal(unsettled, testCase.unsettled) {
+				test.Errorf("still changing: %q, want %q", unsettled, testCase.unsettled)
+			}
+		})
+	}
+}
+
+// A program no guard checked is walked whole after a fix, since that walk is what type-checks it, and walking part
+// of it would leave the rest unchecked.
+func TestARoundOverAnUncheckedProgramWalksItWhole(test *testing.T) {
+	test.Parallel()
+	files := sourceFilesOf("/a.ts", "/b.ts")
+	rounds := 0
+	_, _, settleError := settleFixes(fixedProgram{files: files}, true,
+		func(over fixedProgram, round int) (fixOutcome, error) {
+			rounds = round
+			if walked := len(over.toWalk()); walked != len(files) {
+				test.Errorf("round %d walks %d files, want all %d", round, walked, len(files))
+			}
+			if round > 1 {
+				return fixOutcome{}, nil
+			}
+			return fixOutcome{results: []edit.FileResult{landed(filepath.Clean("/a.ts"), "1", "one")}}, nil
+		},
+		func(fixedProgram, int) (fixedProgram, error) {
+			return fixedProgram{files: files, guard: &typeGuard{}}, nil
+		})
+	if settleError != nil {
+		test.Fatal(settleError)
+	}
+	if rounds != 2 {
+		test.Errorf("%d rounds, want 2", rounds)
+	}
+}
+
+// What the rounds did adds up by file, and what is left to say is the last round's.
+func TestTheRoundsAreJoinedByFile(test *testing.T) {
+	test.Parallel()
+	rounds := []fixOutcome{
+		{
+			results:  []edit.FileResult{landed("a.ts", "a1", "one"), landed("c.ts", "c1", "one")},
+			failures: map[string]error{"gone.css": errors.New("gone"), "b.ts": errors.New("busy")},
+			held:     []heldRepair{{fileName: "a.ts"}},
+		},
+		{results: []edit.FileResult{landed("b.ts", "b2", "two"), landed("c.ts", "c2", "two")}},
+		{
+			results: []edit.FileResult{{FileName: "a.ts", Text: "a1", Converged: true}},
+			held:    []heldRepair{{fileName: "b.ts"}},
+		},
+	}
+	joined, _, settleError := settleFixes(fixedProgram{}, true,
+		func(_ fixedProgram, round int) (fixOutcome, error) { return rounds[round-1], nil },
+		func(over fixedProgram, _ int) (fixedProgram, error) { return over, nil })
+	if settleError != nil {
+		test.Fatal(settleError)
+	}
+	texts := map[string]string{}
+	for _, result := range joined.results {
+		texts[result.FileName] = result.Text
+	}
+	if len(joined.results) != 3 || texts["a.ts"] != "a1" || texts["b.ts"] != "b2" || texts["c.ts"] != "c2" {
+		test.Errorf("the files hold %v, want a1, b2 and c2", texts)
+	}
+	summary := edit.Summarize(joined.results)
+	if summary.FilesChanged != 3 || summary.FixesApplied != 4 {
+		test.Errorf("%d files changed by %d fixes, want 3 by 4", summary.FilesChanged, summary.FixesApplied)
+	}
+	if len(joined.held) != 1 || joined.held[0].fileName != "b.ts" {
+		test.Errorf("held %v, want the last round's: b.ts", joined.held)
+	}
+	// b.ts was written on the second round, and nothing asked about gone.css again.
+	if len(joined.failures) != 1 || joined.failures["gone.css"] == nil {
+		test.Errorf("failed %v, want gone.css alone", joined.failures)
+	}
+}
+
+// A repair of a file no round could write is counted once, however many rounds asked for it.
+func TestARepairNoRoundCouldWriteIsCountedOnce(test *testing.T) {
+	test.Parallel()
+	unwritten := landed("a.ts", "1", "one")
+	unwritten.Changed, unwritten.NotWritten = false, "/elsewhere/a.ts"
+	if joined := unwritten.Then(unwritten).Then(unwritten); len(joined.Applied) != 1 {
+		test.Errorf("%d repairs, want 1", len(joined.Applied))
+	}
+}
+
+// What a round held in a file with no finding to name it stands for the rest of the run, as its other holds do, and a
+// round that held the file again says so for its own reason.
+func TestAnUnnamedHoldStandsWithTheOthers(test *testing.T) {
+	test.Parallel()
+	first := &typeGuard{unnamed: []unnamedHold{{fileName: "b.ts", reason: "first"}}}
+	second := &typeGuard{}
+	second.standOn(first)
+	second.unnamed = []unnamedHold{{fileName: "a.ts", reason: "second"}}
+	third := &typeGuard{}
+	third.standOn(second)
+	names := func() string {
+		var held []string
+		for _, hold := range third.unnamedHolds() {
+			held = append(held, hold.fileName+" "+hold.reason)
+		}
+		return strings.Join(held, ", ")
+	}
+	if got := names(); got != "a.ts second, b.ts first" {
+		test.Errorf("after two rounds, %q stands", got)
+	}
+	third.unnamed = []unnamedHold{{fileName: "a.ts", reason: "third"}}
+	if got := names(); got != "a.ts third, b.ts first" {
+		test.Errorf("held again in one file, %q stands", got)
+	}
+}
