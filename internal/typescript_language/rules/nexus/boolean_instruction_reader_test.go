@@ -418,6 +418,26 @@ export interface RunInterface {
 			want: []string{"instructionPlain isTold", "instructionPlain isHeld", "instructionPlain isNoted"},
 		},
 		{
+			name: "the field's type with null taken away, by the field's name and by its own",
+			source: instructionJob + `type HeldType = NonNullable<JobType['holdSend']>;
+export interface RunInterface {
+    holdSend: NonNullable<JobType['holdSend']>;
+    pauseSend: NonNullable<JobType['holdSend']>;
+    isHeld: NonNullable<JobType['holdSend']>;
+    isPaused: HeldType;
+}`,
+			want: []string{"instructionPlain isHeld", "instructionPlain isPaused"},
+		},
+		{
+			name: "a NonNullable of our own around the field's type is state",
+			source: instructionJob + `type NonNullable<Value> = Value & {};
+export interface RunInterface {
+    pauseSend: NonNullable<JobType['notifyUser']>;
+    isHeld: NonNullable<JobType['notifyUser']>;
+}`,
+			want: []string{"stateQuestion pauseSend"},
+		},
+		{
 			name: "the output of a schema's type, and aliases that name each other, reach no field",
 			source: `import type { BooleanSchema } from '@nexus/source/schema/BooleanSchema';
 type FirstType = SecondType;

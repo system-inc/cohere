@@ -1,0 +1,43 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-time-round-trip"
+    },
+    "phrases": {
+        "value": {
+            "calendarDate": "a `CalendarDate`",
+            "instant": "an `Instant`"
+        },
+        "form": {
+            "days": "a number of days",
+            "iso8601Date": "ISO 8601 text",
+            "milliseconds": "a number of milliseconds",
+            "nanoseconds": "a number of nanoseconds",
+            "rfc3339DateTime": "RFC 3339 text",
+            "seconds": "a number of seconds"
+        },
+        "effect": {
+            "exact": "which changes nothing",
+            "milliseconds": "which either changes nothing or quietly drops the digits past the millisecond, and a reader can't tell which was meant",
+            "seconds": "which either changes nothing or quietly drops the digits past the second, and a reader can't tell which was meant"
+        },
+        "hold": {
+            "const": "Keep the `{{class}}` itself in place of `{{name}}`",
+            "direct": "Use the `{{class}}` you hold"
+        },
+        "cut": {
+            "none": ".",
+            "round": ", or say the cut with `instant.round({ smallestUnit: '{{unit}}', roundingMode: 'Floor' })`."
+        }
+    },
+    "messages": {
+        "timeRoundTrip": {
+            "text": "This turns <<value>> into <<form>> and straight back, <<effect>>. <<hold>><<cut>>"
+        },
+        "useHeld": {
+            "text": "Use the `{{class}}` you hold, just as it is."
+        },
+        "sayCut": {
+            "text": "Say the cut with `round({ smallestUnit: '{{unit}}', roundingMode: 'Floor' })`, which gives the instant this round trip gives."
+        }
+    }
+}

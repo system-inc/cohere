@@ -76,30 +76,38 @@ func IsComponentPropertiesParameter(parameter *ast.Node) bool {
 	return false
 }
 
-// ForEachComponentPropertiesType calls visit with the name and the annotation of each type a component in the rule's
-// file takes as its properties, wherever the component is declared, inside a function among them. Its properties type
-// is the annotation of the parameter ComponentPropertiesParameter finds, where it is a reference to a type named by a
-// plain identifier, which the program declares itself (IsUnownedPropertiesType). The file's extension is not read: a
-// caller asks IsComponentFileName first, as the React rule does.
-func ForEachComponentPropertiesType(ruleContext rule.Context, visit func(typeName string, typeNode *ast.Node)) {
+// ForEachComponentPropertiesParameter calls visit with the parameter each component in sourceFile takes its properties
+// in (ComponentPropertiesParameter), wherever the component is declared, inside a function among them. The file's
+// extension is not read: a caller asks IsComponentFileName first, as the React rule does.
+func ForEachComponentPropertiesParameter(sourceFile *ast.SourceFile, visit func(parameter *ast.Node)) {
 	var walk func(*ast.Node)
 	walk = func(node *ast.Node) {
 		if node == nil {
 			return
 		}
 		if parameter := ComponentPropertiesParameter(node); parameter != nil {
-			typeNode := parameter.AsParameterDeclaration().Type
-			if typeName := plainTypeReferenceName(typeNode); typeName != "" &&
-				!IsUnownedPropertiesType(ruleContext, typeNode) {
-				visit(typeName, typeNode)
-			}
+			visit(parameter)
 		}
 		node.ForEachChild(func(child *ast.Node) bool {
 			walk(child)
 			return false
 		})
 	}
-	walk(ruleContext.SourceFile.AsNode())
+	walk(sourceFile.AsNode())
+}
+
+// ForEachComponentPropertiesType calls visit with the name and the annotation of each type a component in the rule's
+// file takes as its properties (ForEachComponentPropertiesParameter). Its properties type is the parameter's
+// annotation, where it is a reference to a type named by a plain identifier, which the program declares itself
+// (IsUnownedPropertiesType).
+func ForEachComponentPropertiesType(ruleContext rule.Context, visit func(typeName string, typeNode *ast.Node)) {
+	ForEachComponentPropertiesParameter(ruleContext.SourceFile, func(parameter *ast.Node) {
+		typeNode := parameter.AsParameterDeclaration().Type
+		if typeName := plainTypeReferenceName(typeNode); typeName != "" &&
+			!IsUnownedPropertiesType(ruleContext, typeNode) {
+			visit(typeName, typeNode)
+		}
+	})
 }
 
 // plainTypeReferenceName is the name of a type reference written as a plain identifier, and empty for anything else:

@@ -18,5 +18,12 @@
         "file": "subject.ts",
         "source": "export interface LookupResultInterface { success: boolean; error: string }\n"
     },
-    "assertedMessageIds": ["fieldQuestion", "instructionPlain", "optionPlain", "refusedWord", "stateQuestion"]
+    "assertedMessageIds": [
+        "changeHandler",
+        "fieldQuestion",
+        "instructionPlain",
+        "optionPlain",
+        "refusedWord",
+        "stateQuestion"
+    ]
 }

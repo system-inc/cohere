@@ -28,6 +28,15 @@ export interface ButtonAttributesInterface {
     autoFocus?: boolean;
 }
 `,
+		// A dialog library's own properties, which name their state plainly and report its changes.
+		"node_modules/dialog-kit/index.d.ts": `export interface DialogKitProperties {
+    open?: boolean;
+    onOpenChange?(open: boolean): void;
+}
+export interface DialogKitHandlersInterface {
+    onOpenChange?(open: boolean): void;
+}
+`,
 		// Stand-ins for Next's config type, better-sqlite3's constructor options and Node's overloaded https.get, the
 		// shapes the loom census met (#986p9jm, J-xzwftvx).
 		"node_modules/config-kit/index.d.ts": `export interface BuildConfigInterface {
@@ -163,19 +172,6 @@ func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing
 			want:   []string{"stateQuestion isolated", "stateQuestion hashed", "stateQuestion cancel"},
 		},
 		{
-			name:     "a component's properties interface",
-			fileName: "Button.tsx",
-			source: `export interface ButtonPropertiesInterface { loading: boolean }
-export function Button(properties: ButtonPropertiesInterface): null { return properties.loading ? null : null; }`,
-			want: []string{"stateQuestion loading"},
-		},
-		{
-			name:     "a component's inline properties, its own disabled among them",
-			fileName: "Button.tsx",
-			source:   `export const Button = (properties: { loading: boolean; disabled: boolean }): null => null;`,
-			want:     []string{"stateQuestion loading", "stateQuestion disabled"},
-		},
-		{
 			name:     "a test's untyped payload",
 			fileName: "Verifier.test.ts",
 			source:   `export const cases = [{ input: 'a', valid: true }];`,
@@ -301,7 +297,7 @@ func TestConsistencyRequireBooleanNameReportsOptionsAskedAsQuestions(test *testi
 	})
 }
 
-// An option named plainly, and a component's inline properties, which are state, give nothing.
+// An option named plainly, and a component's inline properties, which are no option bag, give nothing.
 func TestConsistencyRequireBooleanNameLeavesPlainOptions(test *testing.T) {
 	test.Parallel()
 	runBooleanNameCases(test, []booleanNameCase{
@@ -316,10 +312,227 @@ func TestConsistencyRequireBooleanNameLeavesPlainOptions(test *testing.T) {
 			want:   []string{},
 		},
 		{
-			name:     "a component's inline properties are state",
+			name:     "a component's inline properties are no option bag",
 			fileName: "Button.tsx",
 			source:   `export function Button(properties: { isLoading: boolean }): null { return null; }`,
 			want:     []string{},
+		},
+	})
+}
+
+// A component's boolean property with a change handler of its own beside it is state, so it asks, and the message names
+// the handler (#5j9ataw).
+func TestConsistencyRequireBooleanNameReportsAComponentsStateWithAChangeHandler(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:     "a handler in the same interface",
+			fileName: "Panel.tsx",
+			source: `export interface PanelPropertiesInterface { open: boolean; onOpenChange(open: boolean): void }
+export function Panel(properties: PanelPropertiesInterface): null { return null; }`,
+			want: []string{"changeHandler open"},
+		},
+		{
+			name:     "a handler taking a boolean among others, or a setter's update",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    checked?: boolean;
+    onCheckedChange?: (checked: boolean | 'Indeterminate') => void;
+    visible?: boolean;
+    onVisibleChange?: (update: boolean | ((previous: boolean) => boolean)) => void;
+}
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{"changeHandler checked", "changeHandler visible"},
+		},
+		{
+			name:     "a handler that takes nothing, unknown or any",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    open: boolean;
+    onOpenChange: () => void;
+    pinned: boolean;
+    onPinnedChange: (value: unknown) => void;
+    muted: boolean;
+    // eslint-disable-next-line
+    onMutedChange: (value: any) => void;
+}
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{"changeHandler open", "changeHandler pinned", "changeHandler muted"},
+		},
+		{
+			name:     "a handler inherited from an interface it extends",
+			fileName: "Panel.tsx",
+			source: `interface DismissablePropertiesInterface { onOpenChange?(open: boolean): void }
+export interface PanelPropertiesInterface extends DismissablePropertiesInterface { open: boolean }
+export function Panel(properties: PanelPropertiesInterface): null { return null; }`,
+			want: []string{"changeHandler open"},
+		},
+		{
+			name:     "a handler a library's type brings",
+			fileName: "Panel.tsx",
+			source: `import type { DialogKitHandlersInterface } from 'dialog-kit';
+export type PanelProperties = DialogKitHandlersInterface & { open?: boolean };
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{"changeHandler open"},
+		},
+		{
+			name:     "an inline type",
+			fileName: "Panel.tsx",
+			source: `type HandlerType = (open: boolean) => void;
+export const Panel = (properties: { open: boolean; onOpenChange: HandlerType }): null => null;`,
+			want: []string{"changeHandler open"},
+		},
+		{
+			name:     "a type a component takes through an Omit, whatever it is called",
+			fileName: "Panel.tsx",
+			source: `export interface PanelShapeInterface { label: string; open: boolean; onOpenChange(open: boolean): void }
+export function Panel(properties: Omit<PanelShapeInterface, 'label'>): null { return null; }`,
+			want: []string{"changeHandler open"},
+		},
+		{
+			name:     "a type named as a component's properties are, whose component sits in another file",
+			fileName: "PanelTypes.tsx",
+			source:   `export interface PanelProperties { open: boolean; onOpenChange(open: boolean): void }`,
+			want:     []string{"changeHandler open"},
+		},
+	})
+}
+
+// Any other boolean property of a component may be plain or a question, since an instruction to it sits beside its
+// state and nothing in the type tells the two apart. A starting value is one of them: nothing changes it, so it has no
+// handler.
+func TestConsistencyRequireBooleanNameLeavesAComponentsPlainProperties(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:     "instructions, the DOM's own word, a question, and a state with no handler",
+			fileName: "Panel.tsx",
+			source: `export interface PanelPropertiesInterface {
+    showHeader?: boolean;
+    closeOnSelect: boolean;
+    submitOnEnter?: boolean | undefined;
+    disabled?: boolean;
+    isOpen: boolean;
+    loading: boolean;
+}
+export function Panel(properties: PanelPropertiesInterface): null { return null; }
+export const Card = (properties: { loading: boolean; disabled: boolean }): null => null;`,
+			want: []string{},
+		},
+		{
+			name:     "a question with its handler, and the starting value beside it, asked or plain",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    isOpen?: boolean;
+    onOpenChange?: (isOpen: boolean) => void;
+    defaultIsOpen?: boolean;
+    defaultOpen?: boolean;
+}
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "a handler for another property",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties { showHeader: boolean; onOpenChange(isOpen: boolean): void }
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "a handler of its name that reports something else",
+			fileName: "Menu.tsx",
+			source: `export interface MenuProperties { search?: boolean; onSearchChange?: (searchTerm: string) => void }
+export function Menu(properties: MenuProperties): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "a member named like a handler that is no function",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties { open: boolean; onOpenChange: string }
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "one alternative of a union",
+			fileName: "Button.tsx",
+			source: `export type ButtonLinkVariantType = { label: string } & (
+    | { asChild: true; href?: never }
+    | { asChild?: never; href: string; skipLocalePrefix?: boolean }
+);
+export function Button(properties: ButtonLinkVariantType): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "a component whose properties are generic",
+			fileName: "Table.tsx",
+			source: `export interface TableShapeInterface<Row> { rows: Row[]; fillViewport?: boolean }
+export function Table<Row,>(properties: TableShapeInterface<Row>): null { return null; }`,
+			want: []string{},
+		},
+		{
+			name:     "a type named as a component's properties are, whose component sits in another file",
+			fileName: "PanelTypes.tsx",
+			source: `export interface PanelPropertiesInterface { showHeader: boolean }
+export type CardPropertiesType = { showBorder: boolean };`,
+			want: []string{},
+		},
+		{
+			name:     "a library's own open and onOpenChange, taken whole and declared again",
+			fileName: "Dialog.tsx",
+			source: `import type { DialogKitProperties } from 'dialog-kit';
+export interface DialogProperties extends DialogKitProperties { open?: boolean }
+export function Dialog(properties: DialogProperties): null { return null; }
+export function Sheet(properties: DialogKitProperties): null { return null; }`,
+			want: []string{},
+		},
+	})
+}
+
+// What is no component's own property is judged as it is anywhere: a member of an object handed to a component, a type
+// no component takes, a file that can hold no component. The refused words are refused in a component's too.
+func TestConsistencyRequireBooleanNameJudgesWhatIsNoComponentsOwnProperty(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name:     "refused words",
+			fileName: "Panel.tsx",
+			source: `export interface PanelProperties {
+    shouldShow: boolean;
+    wasOpened: boolean;
+    onWasOpenedChange(opened: boolean): void;
+}
+export function Panel(properties: PanelProperties): null { return null; }`,
+			want: []string{"refusedWord shouldShow", "refusedWord wasOpened"},
+		},
+		{
+			name:     "members of the objects handed to it, in a list, inline, or as a type argument",
+			fileName: "Table.tsx",
+			source: `export interface TableColumnInterface { sortable: boolean }
+export interface TableRowInterface { selected: boolean }
+export interface TableProperties<Row> { columns: TableColumnInterface[]; rows: Row[]; footer: { sticky: boolean } }
+export function Table(properties: TableProperties<TableRowInterface>): null { return null; }`,
+			want: []string{"stateQuestion sortable", "stateQuestion selected", "stateQuestion sticky"},
+		},
+		{
+			name:     "a member of an object handed to it that shares the name of its own property",
+			fileName: "Menu.tsx",
+			source: `export interface MenuItemInterface { selected: boolean }
+export interface MenuProperties { selected?: boolean; items: MenuItemInterface[]; footer: { selected: boolean } }
+export function Menu(properties: MenuProperties): null { return null; }`,
+			want: []string{"stateQuestion selected", "stateQuestion selected"},
+		},
+		{
+			name:     "a type no component takes, a context's value among them",
+			fileName: "Panel.tsx",
+			source: `export interface PanelContextValueInterface { open: boolean; onOpenChange(open: boolean): void }
+export function Panel(properties: { label: string }): null { return null; }
+export function usePanel(value: PanelContextValueInterface): boolean { return value.open; }`,
+			want: []string{"stateQuestion open"},
+		},
+		{
+			name:   "a plain module's type named Properties",
+			source: `export interface RequestParameterProperties { required: boolean }`,
+			want:   []string{"stateQuestion required"},
 		},
 	})
 }
@@ -848,6 +1061,41 @@ export class Mailer { constructor(private readonly hasNotice: JobOptionsInterfac
 				"optionPlain isRecursive",
 				"optionPlain hasNotice",
 			},
+		},
+		{
+			name: "NonNullable under its source's name, around a union, in parentheses and nested",
+			source: variant + `export function update(input: {
+    readonly isVirtual: NonNullable<VariantInterface['isVirtual']>;
+    readonly isListed: (NonNullable<(VariantInterface['isListed']) | null>);
+}): void { void input; }
+export class OrderRun {
+    constructor(readonly notifyUser: NonNullable<NonNullable<JobOptionsInterface['notifyUser']> | undefined>) {}
+}`,
+			want: []string{"stateQuestion archived"},
+		},
+		{
+			name: "NonNullable under a name of its own takes the source's kind",
+			source: variant + `export function show(input: {
+    readonly virtual: NonNullable<VariantInterface['isVirtual']>;
+    readonly listed: (NonNullable<(VariantInterface['isListed']) | null>);
+}): void { void input; }
+export interface CopyStateInterface {
+    readonly isRecursive: NonNullable<NonNullable<JobOptionsInterface['recursive']> | undefined>;
+}`,
+			want: []string{
+				"stateQuestion archived",
+				"stateQuestion virtual",
+				"stateQuestion listed",
+				"optionPlain isRecursive",
+			},
+		},
+		{
+			name: "a NonNullable of our own, and another of the library's types, are not followed",
+			source: variant + `type NonNullable<Value> = Value;
+export interface JobStateInterface { readonly notifyUser: NonNullable<JobOptionsInterface['notifyUser']> }
+export interface CopyStateInterface { readonly isRecursive: NonNullable<JobOptionsInterface['recursive']> }
+export interface SyncStateInterface { readonly notifyUser: Awaited<JobOptionsInterface['notifyUser']> }`,
+			want: []string{"stateQuestion archived", "stateQuestion notifyUser", "stateQuestion notifyUser"},
 		},
 		{
 			name: "a source the checker couldn't resolve",

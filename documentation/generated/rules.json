@@ -15,7 +15,7 @@
         "typeScriptRules": "swift_language/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 850,
+    "count": 852,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -9974,7 +9974,14 @@
             "origin": "own",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["fieldQuestion", "instructionPlain", "optionPlain", "refusedWord", "stateQuestion"],
+            "messageIds": [
+                "changeHandler",
+                "fieldQuestion",
+                "instructionPlain",
+                "optionPlain",
+                "refusedWord",
+                "stateQuestion"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
@@ -11168,6 +11175,29 @@
             }
         },
         {
+            "name": "nexus/correctness-no-time-round-trip",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "own",
+            "category": "correctness",
+            "typeAware": true,
+            "messageIds": ["timeRoundTrip"],
+            "fixKind": "suggestion",
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
             "name": "nexus/correctness-no-uncleared-race-timeout",
             "language": "TypeScript",
             "namespace": "nexus",
@@ -11204,6 +11234,44 @@
             "swift": {
                 "verdict": "Ported",
                 "swiftRule": "cohere-swift/correctness-no-uncleared-race-timeout"
+            }
+        },
+        {
+            "name": "nexus/correctness-no-undeclared-component-key",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "own",
+            "category": "correctness",
+            "typeAware": true,
+            "messageIds": ["undeclaredKey", "undeclaredSpreadKey"],
+            "sets": [
+                {
+                    "set": "cohere:next",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:tailwind",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
             }
         },
         {

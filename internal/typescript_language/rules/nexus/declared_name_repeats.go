@@ -42,9 +42,15 @@ func declaresHeldValue(node *ast.Node) bool {
 
 // repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
 // setter beside its getter, a member redeclaring one its class or interface inherits, and a key its literal's
-// contextual type gives, a mapped type's among them.
-func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
+// contextual type gives, a mapped type's among them. So is a member typed by reference to another of the same name,
+// `timeout: RetryInterface['timeout']` (referencedMemberName). program is the rule's own, handed in by name so each
+// rule declares what this reads of it: which declarations are the default library's.
+func repeatsJudgedDeclaration(ruleContext rule.Context, program rule.Program, node *ast.Node) bool {
 	member := node.Parent
+	source, isReference := referencedMemberName(program, ruleContext.TypeChecker, member)
+	if isReference && source == declaredNameText(node) {
+		return true
+	}
 	if member.Kind == ast.KindComputedPropertyName {
 		member = member.Parent
 	}
@@ -70,6 +76,90 @@ func repeatsJudgedDeclaration(ruleContext rule.Context, node *ast.Node) bool {
 		return keyFollowsContextualType(ruleContext, member, node)
 	}
 	return false
+}
+
+// referencedMemberName is the name of the member another one's declared type is taken from by reference, `timeout` in
+// `waitTime: RetryInterface['timeout']`, alone, beside undefined or null or with them taken away (typeAlone), and false
+// for any other type. The name is read off the reference as written, so it asks nothing of the file that declares the
+// source.
+func referencedMemberName(program rule.Program, typeChecker *checker.Checker, member *ast.Node) (string, bool) {
+	if !isTypedMember(member) {
+		return "", false
+	}
+	return indexedAccessName(typeAlone(program, typeChecker, member.Type()))
+}
+
+// isTypedMember reports a member that may take another's type: a property signature, a class's property, a getter or a
+// parameter property. A lone parameter is a binding, whose name is its function's to choose whatever its type.
+func isTypedMember(member *ast.Node) bool {
+	return member.Kind == ast.KindPropertySignature || member.Kind == ast.KindPropertyDeclaration ||
+		member.Kind == ast.KindGetAccessor ||
+		(member.Kind == ast.KindParameter && ast.IsParameterPropertyDeclaration(member, member.Parent))
+}
+
+// indexedAccessName is the key of an indexed access by a string literal, `Source['key']`, and false for any other
+// type, or none.
+func indexedAccessName(typeNode *ast.Node) (string, bool) {
+	if typeNode == nil || typeNode.Kind != ast.KindIndexedAccessType {
+		return "", false
+	}
+	index := typeNode.AsIndexedAccessTypeNode().IndexType
+	if index.Kind != ast.KindLiteralType || index.AsLiteralTypeNode().Literal.Kind != ast.KindStringLiteral {
+		return "", false
+	}
+	return index.AsLiteralTypeNode().Literal.Text(), true
+}
+
+// typeAlone is the type a member's annotation is, through parentheses and TypeScript's NonNullable, alone or in a union
+// whose other members are undefined or null, and nil for no annotation or a union of more. Adding undefined or null to
+// a type, or taking them away, leaves it the same member's.
+func typeAlone(program rule.Program, typeChecker *checker.Checker, annotation *ast.Node) *ast.Node {
+	unwrapped := annotation
+	for unwrapped != nil && unwrapped.Kind == ast.KindParenthesizedType {
+		unwrapped = unwrapped.AsParenthesizedTypeNode().Type
+	}
+	if unwrapped == nil {
+		return nil
+	}
+	if argument := nonNullableArgument(program, typeChecker, unwrapped); argument != nil {
+		return typeAlone(program, typeChecker, argument)
+	}
+	if unwrapped.Kind != ast.KindUnionType {
+		return unwrapped
+	}
+	var alone *ast.Node
+	for _, alternative := range unwrapped.AsUnionTypeNode().Types.Nodes {
+		switch {
+		case alternative.Kind == ast.KindUndefinedKeyword:
+		case alternative.Kind == ast.KindLiteralType &&
+			alternative.AsLiteralTypeNode().Literal.Kind == ast.KindNullKeyword:
+		case alone == nil:
+			alone = typeAlone(program, typeChecker, alternative)
+			if alone == nil {
+				return nil
+			}
+		default:
+			return nil
+		}
+	}
+	return alone
+}
+
+// nonNullableArgument is the type TypeScript's own NonNullable is handed, and nil for any other type. It is told by its
+// symbol, the default library's, so a type of ours named NonNullable is none.
+func nonNullableArgument(program rule.Program, typeChecker *checker.Checker, typeNode *ast.Node) *ast.Node {
+	if typeNode.Kind != ast.KindTypeReference {
+		return nil
+	}
+	typeArguments := typeNode.TypeArguments()
+	if len(typeArguments) != 1 {
+		return nil
+	}
+	symbol := typeChecker.GetSymbolAtLocation(typeNode.AsTypeReferenceNode().TypeName)
+	if symbol == nil || symbol.Name() != "NonNullable" || !rule.IsSymbolFromDefaultLibrary(program, symbol) {
+		return nil
+	}
+	return typeArguments[0]
 }
 
 // keyFollowsContextualType reports a key, member's name, whose literal's contextual type has a property of that name,

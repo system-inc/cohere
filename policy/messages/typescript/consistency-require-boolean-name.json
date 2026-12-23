@@ -6,6 +6,9 @@
         "stateQuestion": {
             "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do."
         },
+        "changeHandler": {
+            "text": "Boolean \"{{name}}\" has a change handler of its own, `{{handler}}`, so it is state rather than an instruction to the component, and it reads as a question: start it with is, has or can, as `isOpen` beside `onOpenChange` does."
+        },
         "fieldQuestion": {
             "text": "Boolean \"{{name}}\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. Its type comes from a schema field: if the field says what to do, mark it `.instruction()` and name it plainly."
         },

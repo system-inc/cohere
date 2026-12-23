@@ -1,0 +1,24 @@
+{
+    "rule": "nexus/correctness-no-time-round-trip",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "import { Instant } from '@nexus/source/time/Instant';\ndeclare const at: Instant;\nexport const same = Instant.fromRfc3339DateTime(at.toJSON());\n",
+        "findings": [
+            {
+                "line": 3,
+                "column": 21,
+                "endLine": 3,
+                "endColumn": 61,
+                "messageId": "timeRoundTrip",
+                "message": "This turns an `Instant` into RFC 3339 text and straight back, which changes nothing. Use the `Instant` you hold.",
+                "suggestions": 1
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "import { Instant } from '@nexus/source/time/Instant';\nexport const same = (at: Instant): Instant => at;\n"
+    },
+    "assertedMessageIds": ["timeRoundTrip"],
+    "assertsSuggestion": true
+}

@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-undeclared-component-key"
+    },
+    "messages": {
+        "undeclaredKey": {
+            "text": "\"{{key}}\" is given to {{component}} through \"{{property}}\", and the component's type doesn't declare it, so the component can't read it. TypeScript refuses an unknown key only in an object written in place, so this one passes in silence. Write the declared type on this object, or on the return of the callback that makes it, so a wrong name is refused. If the component is meant to take the key, add it to the component's type."
+        },
+        "undeclaredSpreadKey": {
+            "text": "\"{{key}}\" is given to {{component}} through a spread, and the component's type doesn't declare it, so the component can't read it. TypeScript doesn't refuse an unknown key in a spread, so this one passes in silence. Write the component's own type on this object, so a wrong name is refused. If the component is meant to take the key, add it to the component's type."
+        }
+    }
+}

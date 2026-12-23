@@ -90,6 +90,7 @@
         "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-raw-json": "error",
+        "nexus/correctness-no-time-round-trip": "error",
         "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",

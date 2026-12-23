@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/correctness-no-undeclared-component-key",
+    "firing": {
+        "file": "subject.tsx",
+        "source": "import * as Kit from './Kit';\nexport const menu = <Kit.Menu {...{ items: [], open: true }} />;\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 48,
+                "endLine": 2,
+                "endColumn": 52,
+                "messageId": "undeclaredSpreadKey",
+                "message": "\"open\" is given to Kit.Menu through a spread, and the component's type doesn't declare it, so the component can't read it. TypeScript doesn't refuse an unknown key in a spread, so this one passes in silence. Write the component's own type on this object, so a wrong name is refused. If the component is meant to take the key, add it to the component's type."
+            }
+        ]
+    },
+    "clean": {
+        "file": "subject.tsx",
+        "source": "import * as Kit from './Kit';\nexport const menu = <Kit.Menu items={Kit.rows} />;\n"
+    },
+    "assertedMessageIds": ["undeclaredKey", "undeclaredSpreadKey"]
+}
