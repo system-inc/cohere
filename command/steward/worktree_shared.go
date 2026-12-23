@@ -364,16 +364,12 @@ func retireSharedSubmodule(repository string, shared string) error {
 	return nil
 }
 
-// retireUnlinkedSharedSubmodules retires each shared checkout of the submodules worktree's .gitmodules names that no
-// worktree of the checkout of main's repository links, and each making folder a make left, once it is
-// sharedRetireAfter old. It reads worktree's .gitmodules, never the checkout of main's, which may be at an older main
-// that holds the submodule at another path, and says, never fails, what it couldn't retire: an old checkout costs
-// disk, never a worktree its submodule.
-func retireUnlinkedSharedSubmodules(mainCheckout string, worktree string) {
-	repositories, repositoriesError := submoduleRepositories(mainCheckout, worktree)
-	if repositoriesError != nil {
-		return
-	}
+// retireUnlinkedSharedSubmodules retires each shared checkout of the submodules in repositories, by the path a
+// worktree's own .gitmodules names each at (submoduleRepositories), that no worktree of the checkout of main's
+// repository links, and each making folder a make left, once it is sharedRetireAfter old. The checkout of main's
+// .gitmodules isn't read, since it may be at an older main that holds the submodule at another path. It says, never
+// fails, what it couldn't retire: an old checkout costs disk, never a worktree its submodule.
+func retireUnlinkedSharedSubmodules(mainCheckout string, repositories map[string]string) {
 	common, commonError := commonGitDirectory(mainCheckout)
 	if commonError != nil {
 		return

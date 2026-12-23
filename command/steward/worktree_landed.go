@@ -1,9 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,26 +96,6 @@ func changedFiles(listing string) map[string]bool {
 		files[fields[1]+" "+fields[3]+"\t"+path] = true
 	}
 	return files
-}
-
-// clearEmptyModules takes out the folder of submodule repositories in the git directory of the worktree at path when it
-// is empty: git refuses to remove a worktree whose git directory holds one, whatever is in it, and an old checkout can
-// leave it behind. os.Remove takes only an empty folder, so one that holds a repository stays, and git's refusal with
-// it.
-func clearEmptyModules(path string) error {
-	gitDirectory, gitDirectoryError := worktreeGitDirectory(path)
-	if gitDirectoryError != nil {
-		return gitDirectoryError
-	}
-	modules := filepath.Join(gitDirectory, "modules")
-	entries, readError := os.ReadDir(modules)
-	if errors.Is(readError, fs.ErrNotExist) || readError == nil && len(entries) > 0 {
-		return nil
-	}
-	if readError != nil {
-		return readError
-	}
-	return os.Remove(modules)
 }
 
 // stewardUnlandedMarker is the file steward writes in a named worktree's own git directory when a make's retiring finds

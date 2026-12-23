@@ -448,14 +448,12 @@ func restoreFiles(directory string, folder string, archived archivedCheckout) er
 			return fmt.Errorf("applying %s in %s: %w\n%s", patch, directory, applyError, output)
 		}
 	}
-	return restoreUntracked(directory, folder, archived, false)
+	return restoreUntracked(directory, folder, archived)
 }
 
 // restoreUntracked puts archived's untracked files from folder into directory, each made new. Something already where
-// one goes is refused, or, when keeping, left as it is: in a worktree that is put back it is the file itself, never
-// deleted, or somebody's newer one. Every path is opened beneath directory, so none
-// can write through a link that leads out of it.
-func restoreUntracked(directory string, folder string, archived archivedCheckout, keeping bool) error {
+// one goes is refused. Every path is opened beneath directory, so none can write through a link that leads out of it.
+func restoreUntracked(directory string, folder string, archived archivedCheckout) error {
 	place, held := archivedPlace(folder, archived, archivedUntracked)
 	if !held {
 		return nil
@@ -481,23 +479,19 @@ func restoreUntracked(directory string, folder string, archived archivedCheckout
 		if nextError != nil {
 			return fmt.Errorf("reading %s: %w", place, nextError)
 		}
-		if restoreError := restoreFromTar(root, header, reader, keeping); restoreError != nil {
+		if restoreError := restoreFromTar(root, header, reader); restoreError != nil {
 			return fmt.Errorf("restoring %s from %s: %w", header.Name, place, restoreError)
 		}
 	}
 }
 
-// restoreFromTar puts the file or link header names beneath root, its bytes from contents, or, when keeping, leaves
-// what already stands there.
-func restoreFromTar(root *os.Root, header *tar.Header, contents io.Reader, keeping bool) error {
+// restoreFromTar puts the file or link header names beneath root, its bytes from contents.
+func restoreFromTar(root *os.Root, header *tar.Header, contents io.Reader) error {
 	name := filepath.FromSlash(header.Name)
 	if folderError := root.MkdirAll(filepath.Dir(name), 0o755); folderError != nil {
 		return folderError
 	}
 	if _, statError := root.Lstat(name); statError == nil {
-		if keeping {
-			return nil
-		}
 		return errors.New("something already stands there")
 	}
 	if header.Typeflag == tar.TypeSymlink {

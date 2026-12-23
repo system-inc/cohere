@@ -183,32 +183,6 @@ func restoreSubmodule(repository string, path string, folder string, checkout ar
 	return restoreFiles(directory, folder, checkout)
 }
 
-// putBackArchived gives the worktree at path back what taking it out had deleted when it stopped: its untracked files,
-// and a submodule's own copy that held work, gone or replaced by a link. A file that still stands there is left as it
-// is, one somebody changed as the worktree was being taken out among them.
-func putBackArchived(mainCheckout string, path string, folder string, archive worktreeArchive) error {
-	repositories, repositoriesError := submoduleRepositories(mainCheckout, path)
-	if repositoriesError != nil {
-		return repositoriesError
-	}
-	for _, checkout := range archive.Submodules {
-		directory := filepath.Join(path, filepath.FromSlash(checkout.Path))
-		if holdsFiles(directory) {
-			if restoreError := restoreUntracked(directory, folder, checkout, true); restoreError != nil {
-				return restoreError
-			}
-			continue
-		}
-		if restoreError := restoreSubmodule(repositories[checkout.Path], path, folder, checkout); restoreError != nil {
-			return restoreError
-		}
-		if markError := markLinkedSubmodule(path, project.Gitlink{Path: checkout.Path}); markError != nil {
-			return markError
-		}
-	}
-	return restoreUntracked(path, folder, archive.archivedCheckout, true)
-}
-
 // keepNamedWorktree keeps a named worktree standing for a reason, or ends that.
 func keepNamedWorktree(arguments []string) int {
 	if len(arguments) < 2 {
@@ -284,7 +258,43 @@ func listNamedWorktrees(arguments []string) int {
 		fmt.Fprintf(streams.Output, "  %s  git last touched it %s%s\n", worktreeName(path), gitTouched(path),
 			strings.Join(append([]string{""}, markedReasons(path)...), "; "))
 	}
+	listStoppedRemovals(mainCheckout)
 	return listArchives(mainCheckout, "")
+}
+
+// listStoppedRemovals prints each worktree that is out of its place and not deleted yet, by whether a steward is at
+// work on it now or was stopped.
+func listStoppedRemovals(mainCheckout string) {
+	leaving := filepath.Join(filepath.Dir(mainCheckout), leavingFolderName)
+	entries, readError := os.ReadDir(leaving)
+	if readError != nil {
+		if !errors.Is(readError, fs.ErrNotExist) {
+			fmt.Fprintf(streams.Output, "the removals that were stopped can't be read: %v\n", readError)
+		}
+		return
+	}
+	for _, entry := range entries {
+		if entry.Name() == folderNotes {
+			continue
+		}
+		attempt := filepath.Join(leaving, entry.Name())
+		// Ignored: what can't be read is listed by its folder.
+		names, _ := attemptNames(attempt)
+		release, held, holdError := holdAttempt(attempt)
+		switch {
+		case holdError == nil && !held:
+			fmt.Fprintf(streams.Output, "being removed now: %s, in %s\n", strings.Join(names, ", "), attempt)
+			continue
+		case holdError == nil:
+			release()
+		}
+		if len(names) == 0 && holdError == nil {
+			// Only its folder is left, which says nothing.
+			continue
+		}
+		fmt.Fprintf(streams.Output, "a removal of %s was stopped, in %s; the next steward worktree finishes it\n",
+			strings.Join(names, ", "), attempt)
+	}
 }
 
 // gitTouched is when git last touched the worktree at path (worktreeLastActive), as a line says it.
