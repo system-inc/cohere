@@ -15,6 +15,7 @@ import (
 func sampleLintCache() *program.LintCache {
 	return &program.LintCache{
 		Key: program.HashRuleSet([]string{"no-debugger", "no-empty"}),
+		PartsKeys: map[string][sha256.Size]byte{"test/parts": {4}},
 		DesignSystem: &program.DesignSystemKey{
 			Reads: []program.DesignSystemKeyRead{
 				{Path: "/project/theme.css", Present: true, Hash: program.HashContent("@theme {}")},
@@ -43,6 +44,7 @@ func sampleLintCache() *program.LintCache {
 				DerivedRules:      []string{"structure/boundary-no-project-theme-value", "nexus/correctness-no-date"},
 				// Not zero, not any other fingerprint and not each other, for the same reason, and two of them, so
 				// an encoder that kept one or swapped them could not match.
+				Answers: []program.LintCacheAnswer{{Rule: "test/parts", Digest: [sha256.Size]byte{5}}},
 				DerivedFingerprints: [][sha256.Size]byte{
 					program.HashContent("the derived debugger; was keyed on"),
 					program.HashContent("the second derived debugger; was keyed on"),
@@ -210,6 +212,9 @@ func TestLintCacheRoundTripsEveryField(test *testing.T) {
 		}
 		if strings.Join(got.DerivedRules, ",") != strings.Join(want.DerivedRules, ",") {
 			test.Errorf("entry %d DerivedRules: %v against %v", index, got.DerivedRules, want.DerivedRules)
+		}
+		if !slices.Equal(got.Answers, want.Answers) {
+			test.Errorf("entry %d Answers: %v against %v", index, got.Answers, want.Answers)
 		}
 		if !slices.Equal(got.DerivedFingerprints, want.DerivedFingerprints) {
 			test.Errorf(
@@ -450,6 +455,7 @@ func TestLintCacheEntryHasNoUncheckedFields(test *testing.T) {
 		"DesignFingerprint":   {},
 		"DerivedRules":        {},
 		"DerivedFingerprints": {},
+		"Answers":             {},
 		"Notes":               {},
 		"Adamic":              {},
 		"Directives":          {},
