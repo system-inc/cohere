@@ -956,8 +956,10 @@ func (walk *useWalk) reaches(typed types.Type) {
 	case *types.Named:
 		if walk.isForeign(typed) {
 			walk.use(typed, UseDeclared)
-			// A named pointer declares nothing of its own to ask: a selector and a rule both look through it.
-			if pointer, isPointer := typed.Underlying().(*types.Pointer); isPointer {
+			// A named pointer declares nothing of its own to ask: a selector and a rule both look through it. It is
+			// entered as its generic declares it, its type arguments apart: one that points to a larger instance of
+			// itself would never end.
+			if pointer, isPointer := typed.Origin().Underlying().(*types.Pointer); isPointer {
 				walk.reaches(pointer)
 			}
 		}
@@ -1050,14 +1052,15 @@ type looker interface {
 // enters. printf looks through a pointer only at the top, but a marshaller follows every one, so every pointer is
 // followed. A channel's element is entered as a slice's is: staticcheck's SA1003 judges the data given to
 // binary.Write by the element of a channel and then by the element's fields. A named type's type arguments are looked
-// through whether or not its declaration is.
+// through whether or not its declaration is, which is entered as its generic writes it: an instance holds nothing more,
+// and one that holds a larger instance of itself would never end.
 //
 // Both grains of the reads look by this one walk, so neither looks through a kind of type the other does not.
 func lookThrough(looked types.Type, reader looker) {
 	switch looked := types.Unalias(looked).(type) {
 	case *types.Named:
 		if reader.looksInto(looked) {
-			lookThrough(looked.Underlying(), reader)
+			lookThrough(looked.Origin().Underlying(), reader)
 		}
 		for argument := range looked.TypeArgs().Types() {
 			lookThrough(argument, reader)

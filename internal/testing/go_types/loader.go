@@ -165,7 +165,7 @@ func (loader *loader) check(
 	// Ignored: the error handler has every error, so Check's own return adds nothing.
 	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, typeInformation)
 	// Expanded before an importer is handed it, since importers are checked beside each other (#v42qbm3).
-	type_expansion.ExpandInstances(typeInformation.Instances)
+	type_expansion.ExpandInstances(typeInformation.Instances, len(checked.Errors) > 0)
 	parsed := checked.Syntax
 	if !loader.roots[listedPackage.ImportPath] || variant {
 		// A dependency's or a test variant's syntax and type information is read by no test, so it is not held.

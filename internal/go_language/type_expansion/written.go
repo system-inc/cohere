@@ -35,6 +35,10 @@ func eachWritten(typed types.Type, visit func(written types.Type)) {
 	case *types.Chan:
 		eachWritten(typed.Elem(), visit)
 	case *types.Signature:
+		// A method writes the constraints of its own type parameters beside them, and the walk enters those too.
+		for own := range typed.TypeParams().TypeParams() {
+			eachWritten(own.Constraint(), visit)
+		}
 		eachWritten(typed.Params(), visit)
 		eachWritten(typed.Results(), visit)
 	case *types.Tuple:

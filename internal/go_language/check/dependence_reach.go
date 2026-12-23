@@ -332,7 +332,9 @@ func embeddedTypeNames(walked types.Type) []*types.TypeName {
 			walk(current.Elem())
 		case *types.Named:
 			add(current.Origin().Obj())
-			walk(current.Underlying())
+			// As its generic declares it: what an instance embeds is named there, and one that embeds a larger instance
+			// of itself would never end.
+			walk(current.Origin().Underlying())
 		case *types.Struct:
 			for field := range current.Fields() {
 				if field.Embedded() {
