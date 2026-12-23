@@ -52,6 +52,9 @@ const (
 	standInOrderedReplay = "OrderedReplay"
 	// standInCounting names a gap in its summary when it is cached, its lines and exit code a cold run's.
 	standInCounting = "Counting"
+	// standInThemed answers what theme.txt says, and replays its last answer whole while answer.ts and made.txt are
+	// files it has seen, by their times: a run cache that forgot it had read theme.txt.
+	standInThemed = "Themed"
 	// standInFailing answers until answer.ts says broken, and then ends without a summary.
 	standInFailing = "Failing"
 	// standInSilent ends without a summary.
@@ -98,6 +101,13 @@ func standIn(behavior string, arguments []string) int {
 		panic(readError)
 	}
 	said, words := strings.TrimSpace(string(contents)), "as made"
+	if behavior == standInThemed {
+		theme, themeError := os.ReadFile("theme.txt")
+		if themeError != nil {
+			panic(themeError)
+		}
+		said = strings.TrimSpace(string(theme))
+	}
 	isCold := slices.Contains(arguments, "--no-cache")
 	if behavior == standInFailing && said == "broken" {
 		return standIn(standInSilent, arguments)
@@ -122,11 +132,15 @@ func standIn(behavior string, arguments []string) int {
 			folder = arguments[index+1]
 		}
 		place := filepath.Join(folder, "kept.txt")
+		if behavior == standInThemed {
+			place = filepath.Join(folder, "kept-"+standInTimes("answer.ts", "made.txt"))
+		}
 		if kept, keptError := os.ReadFile(place); keptError == nil {
 			replayed = 9
 			isWhole = behavior == standInOrderedReplay && string(kept) == said
-			if behavior == standInStale {
+			if behavior == standInStale || behavior == standInThemed {
 				said = string(kept)
+				isWhole = behavior == standInThemed
 			}
 			if (behavior == standInSecond || behavior == standInOrderedSecond) && string(kept) == said {
 				words = "as the run cache made it"
@@ -170,6 +184,17 @@ func standIn(behavior string, arguments []string) int {
 	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, gaps, os.Getpid(), 10-replayed, replayed, replayed,
 		isCold))
 	return exitCode
+}
+
+// standInTimes is when each of names last changed, and nothing for one that isn't there.
+func standInTimes(names ...string) string {
+	times := ""
+	for _, name := range names {
+		if information, statError := os.Stat(name); statError == nil {
+			times += fmt.Sprintf("%s-%d-", name, information.ModTime().UnixNano())
+		}
+	}
+	return times
 }
 
 // standInWrites is a bare run's own part: it rewrites answer.ts, which a walk that left it so would answer for in the

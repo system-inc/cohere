@@ -16,8 +16,8 @@ import (
 // runBound is how long one run of cohere may take before the command ends it and says so.
 const runBound = 15 * time.Minute
 
-// road is one way cohere is started, with a cache of its own carried from commit to commit. The roads of a walk share
-// one tree and, where their answers are the same question, one cold run.
+// road is one way cohere is started, with a cache of its own carried from commit to commit. The roads that only read
+// share one tree and, where their answers are the same question, one cold run (roadsApart).
 type road struct {
 	name string
 	// command is the program and its first arguments.
@@ -76,6 +76,13 @@ func roads(options options, caches string) []road {
 			cacheFolder: filepath.Join(caches, "bare"), cold: coldKind{writes: true}})
 	}
 	return found
+}
+
+// roadsApart are the roads that write, or those that only read. The two never share a tree: putting back what one wrote
+// moves those files' times, and then no run of another road replays whole, so a whole replay that should have noticed
+// an edit would never be seen.
+func roadsApart(options options, caches string, writes bool) []road {
+	return slices.DeleteFunc(roads(options, caches), func(each road) bool { return each.cold.writes != writes })
 }
 
 // checkersVariable is cohere's own instrument for how many checkers a run has.

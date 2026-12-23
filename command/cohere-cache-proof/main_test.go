@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // proved runs the command over repository with the stand-in behaving as named, and returns its exit code, what it
@@ -281,6 +282,9 @@ func TestTheLastLineSaysWhatDidNotAgree(test *testing.T) {
 			"0 agree, 1 differ as another cold run does", everyRun},
 		{"an open hole", walkEnd{steps: []step{{Outcome: outcomeOpen, Account: proves, ColdMoved: true}},
 			planted: true}, "1 by a hole known and open", everyRun},
+		{"runs replayed whole", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, AgainWhole: true},
+			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, ReplayedWhole: true},
+				AgainWhole: true}}}, "1 replayed whole over a new tree and 2 over the same one again", "differ as"},
 		{"commits passed over", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, ColdMoved: true}},
 			notLaid: 3}, "3 commits not laid", "no edit moved"},
 		{"no cold answer moved", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}},
@@ -316,6 +320,112 @@ func TestEachCommitIsPreparedOnce(test *testing.T) {
 		contents, readError := os.ReadFile(filepath.Join(work, "tree", name))
 		if readError != nil || string(contents) != want {
 			test.Errorf("%s holds %q (%v), want %q", name, contents, readError, want)
+		}
+	}
+}
+
+// TestAStaleWholeReplayIsSeenBesideWhatWrites: a run cache that forgot a file it read replays whole at the commit that
+// edits it alone, and the walk says so, whether or not a bare run writes beside it or a command makes files again at
+// every commit. Either would move a file's time in a tree they shared, and the replay would never happen.
+func TestAStaleWholeReplayIsSeenBesideWhatWrites(test *testing.T) {
+	test.Parallel()
+	repository := repositoryOf(test, "clean")
+	for _, theme := range []string{"clean", "broken"} {
+		if writeError := writePlanted(repository, "theme.txt", []byte(theme)); writeError != nil {
+			test.Fatal(writeError)
+		}
+		for _, arguments := range [][]string{{"add", "theme.txt"}, {"-c", "user.name=test", "-c",
+			"user.email=test@test.invalid", "commit", "--quiet", "--message", theme}} {
+			if _, gitError := gitOutput(repository, arguments...); gitError != nil {
+				test.Fatal(gitError)
+			}
+		}
+	}
+	for name, more := range map[string][]string{
+		"alone":             {},
+		"beside a bare run": {"--bare"},
+		"beside a command":  {"--prepare", "echo made > made.txt"},
+	} {
+		exitCode, said, _ := proved(test, standInThemed, repository, append(more, "--commits", "1")...)
+		if exitCode != 1 || !strings.Contains(said, "Differs") || !strings.Contains(said, ", installed: ") ||
+			!strings.Contains(said, "1 replayed whole over a new tree and 1 over the same one again") {
+			test.Errorf("%s: exit code %d, want 1 for a stale whole replay:\n%s", name, exitCode, said)
+		}
+	}
+}
+
+// TestAWholeReplayIsCountedByTheTreeItIsOver: a run cache that answers only for a tree it has seen replays none whole
+// at a new commit, and one when that commit is run again.
+func TestAWholeReplayIsCountedByTheTreeItIsOver(test *testing.T) {
+	test.Parallel()
+	_, said, _ := proved(test, standInOrderedReplay, repositoryOf(test, "clean", "broken"))
+	if !strings.Contains(said, "0 replayed whole over a new tree and 1 over the same one again") {
+		test.Errorf("the last line miscounts the whole replays:\n%s", said)
+	}
+}
+
+// TestWhatACommandNoLongerMakesIsTakenOut: a file the command made at one commit and not at the next is gone from the
+// tree the runs read, and one it makes the same again keeps its time.
+func TestWhatACommandNoLongerMakesIsTakenOut(test *testing.T) {
+	test.Parallel()
+	made, tree := laidTree{root: test.TempDir()}, laidTree{root: test.TempDir()}
+	for name, text := range map[string]string{"same.txt": "same", "moved.txt": "after", "link -> same.txt": "",
+		"led/inside.txt": "inside"} {
+		if writeError := writePlanted(made.root, name, []byte(text)); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	long := time.Unix(1_000_000_000, 0)
+	for name, text := range map[string]string{"same.txt": "same", "moved.txt": "before", "gone.txt": "gone"} {
+		if writeError := errors.Join(writePlanted(tree.root, name, []byte(text)),
+			os.Chtimes(filepath.Join(tree.root, name), long, long)); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	if takeError := tree.take(made, []string{"link", "moved.txt", "same.txt"}, []string{"gone.txt"}); takeError != nil {
+		test.Fatal(takeError)
+	}
+	for name, want := range map[string]string{"same.txt": "same", "moved.txt": "after", "link": "same",
+		"gone.txt": ""} {
+		if held, readError := os.ReadFile(filepath.Join(tree.root, name)); string(held) != want ||
+			(readError != nil) != (want == "") {
+			test.Errorf("%s holds %q (%v), want %q", name, held, readError, want)
+		}
+	}
+	information, statError := os.Stat(filepath.Join(tree.root, "same.txt"))
+	if statError != nil || !information.ModTime().Equal(long) {
+		test.Errorf("a file made the same again was written: %v (%v)", information, statError)
+	}
+	if target, linkError := os.Readlink(filepath.Join(tree.root, "link")); linkError != nil || target != "same.txt" {
+		test.Errorf("a made link leads to %q (%v), want it to stay a link to same.txt", target, linkError)
+	}
+	outside := test.TempDir()
+	if linkError := os.Symlink(outside, filepath.Join(tree.root, "led")); linkError != nil {
+		test.Fatal(linkError)
+	}
+	takeError := tree.take(made, []string{"led/inside.txt"}, nil)
+	if _, statError := os.Lstat(filepath.Join(outside, "inside.txt")); takeError == nil ||
+		!errors.Is(statError, fs.ErrNotExist) {
+		test.Errorf("a made file was laid through a link: %v (%v)", takeError, statError)
+	}
+}
+
+// TestWhatACommandMakesIsWhatEveryRunReads: a made file a bare run writes over is put back, and one the command stops
+// making partway through a walk is gone from both trees.
+func TestWhatACommandMakesIsWhatEveryRunReads(test *testing.T) {
+	test.Parallel()
+	exitCode, said, work := proved(test, standInHonest, repositoryOf(test, "clean", "broken"), "--bare", "--prepare",
+		`echo made > written.txt; if [ "$(cat number.json)" = 0 ]; then echo once > once.txt; else rm once.txt; fi`)
+	if exitCode != 0 {
+		test.Fatalf("exit code %d, want 0:\n%s", exitCode, said)
+	}
+	for _, folder := range []string{"tree", "writing-tree"} {
+		held, readError := os.ReadFile(filepath.Join(work, folder, "written.txt"))
+		if readError != nil || string(held) != "made\n" {
+			test.Errorf("%s holds %q for a made file (%v), want it as it was made", folder, held, readError)
+		}
+		if _, statError := os.Lstat(filepath.Join(work, folder, "once.txt")); !errors.Is(statError, fs.ErrNotExist) {
+			test.Errorf("%s still holds a file no longer made (%v)", folder, statError)
 		}
 	}
 }

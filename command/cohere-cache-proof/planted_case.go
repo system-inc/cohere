@@ -310,8 +310,7 @@ func walkPlanted(given options, cases []plantedCase, record io.Writer, output io
 // to a file nothing imports too, and then over each of the case's earlier edits, so the planted edit meets a cache that
 // has already answered in part.
 //
-// The roads that write have a project of their own. Putting back what one wrote moves those files' times, and then no
-// run of another road replays whole, so a whole replay that should have noticed the edit would never be seen.
+// The roads that write have a project of their own (roadsApart).
 func runPlanted(given options, planted plantedCase, record io.Writer, shown io.Writer) ([]step, error) {
 	steps := []step{}
 	for _, group := range []struct {
@@ -337,9 +336,7 @@ func runPlantedRoads(
 	shown io.Writer,
 ) ([]step, error) {
 	work := filepath.Join(given.work, "planted", planted.name, folder)
-	taking := slices.DeleteFunc(roads(given, filepath.Join(work, "caches")), func(each road) bool {
-		return each.cold.writes != writes
-	})
+	taking := roadsApart(given, filepath.Join(work, "caches"), writes)
 	if len(taking) == 0 {
 		return nil, nil
 	}
