@@ -1,0 +1,67 @@
+# A rehearsal of release.yml's darwin-arm64 package cross-built on GitHub's Intel Mac with warm caches, on a branch
+# alone and never merged (#gk8vs28). It builds one main commit cold, then one 11 merges later over what the first left,
+# as a release builds over the last one's caches, and says how long each took. It publishes nothing, uploads nothing,
+# writes no cache and holds no secret, so the binaries are unsigned: signing and Apple's notarization come on top.
+name: rehearse-arm64-warm
+
+on:
+    push:
+        branches: ['rehearse/arm64-warm-gk8vs28*']
+
+permissions:
+    contents: read
+
+env:
+    EARLIER: 35084e1af88b52290722480f6d1697a6468c3ac5
+    LATER: f1d66f7285c596a31a1ed26a86868ca8e985fa0a
+
+jobs:
+    warm:
+        runs-on: macos-26-intel
+        timeout-minutes: 120
+        steps:
+            - uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  ref: ${{ env.EARLIER }}
+                  fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              timeout-minutes: 5
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            - name: Pick the version and the Go it is built with
+              id: plan
+              run: |
+                  picked=$(bash .github/scripts/release-version.sh)
+                  version=0.2.${picked%%$'\t'*}-rehearsal.1
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "go-version=$(bash .github/scripts/release-go-version.sh "$version")" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.plan.outputs.go-version }}
+                  cache: false
+
+            - name: Stage the earlier commit, cold
+              run: |
+                  time go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output dist --only darwin/arm64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --defer-swift-contract --report "$RUNNER_TEMP/earlier.json"
+
+            - name: Move to the later commit, with every file as new as a fresh checkout's
+              run: |
+                  git checkout --quiet --detach "$LATER"
+                  git submodule update --init --depth 1 libraries/typescript_go
+                  git ls-files -z swift_language | xargs -0 touch
+                  mv dist "$RUNNER_TEMP/dist-earlier"
+                  git status --porcelain | head
+
+            - name: Stage the later commit, over the caches the earlier one left
+              run: |
+                  time go run ./command/steward release --stage build --version "${{ steps.plan.outputs.version }}" \
+                      --output dist --only darwin/arm64 --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --defer-swift-contract --report "$RUNNER_TEMP/later.json"
+                  lipo -archs dist/cohere-darwin-arm64/bin/cohere dist/cohere-darwin-arm64/bin/cohere-swift || lipo -info dist/cohere-darwin-arm64/bin/*
