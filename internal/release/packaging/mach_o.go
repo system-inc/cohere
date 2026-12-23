@@ -57,12 +57,12 @@ func readMachOHeaders(path string) (machOHeaders, error) {
 
 // machOArchitecture names a processor as `lipo -archs` does for the two a package is for, and any other by its numbers.
 func machOArchitecture(processor macho.Cpu, subtype uint32) string {
-	switch subtype &^= machOSubtypeFlags; {
-	case processor == macho.CpuArm64 && subtype == machOSubtypeArm64:
+	switch unflagged := subtype &^ machOSubtypeFlags; {
+	case processor == macho.CpuArm64 && unflagged == machOSubtypeArm64:
 		return "arm64"
-	case processor == macho.CpuAmd64 && subtype == machOSubtypeAmd64:
+	case processor == macho.CpuAmd64 && unflagged == machOSubtypeAmd64:
 		return "x86_64"
 	default:
-		return fmt.Sprintf("processor %d, subtype %d", uint32(processor), subtype)
+		return fmt.Sprintf("processor %d, subtype %d", uint32(processor), unflagged)
 	}
 }

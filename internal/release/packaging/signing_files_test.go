@@ -14,8 +14,9 @@ import (
 // Signing from files runs rcodesign and reaches Apple, which no test does, so these hold what a release gives rcodesign
 // and how it reads the answers, against what rcodesign 0.29.0 printed on GitHub's Linux on 2026-12-23 (rehearsal
 // 51425965775). It read a Go program, `func main() {}`, built for darwin/arm64 and signed with a Developer ID
-// certificate made there and thrown away (developer_id.yml), signed with no certificate (ad_hoc.yml), and as Go's linker
-// leaves it (linker_signed.yml); and the same program for darwin/amd64, which the linker doesn't sign (unsigned.yml).
+// certificate made there and thrown away (developer_id.yml), signed with no certificate (ad_hoc.yml), and as Go's
+// linker leaves it (linker_signed.yml); and the same program for darwin/amd64, which the linker doesn't sign
+// (unsigned.yml).
 
 // recordedSignatureReport is one of those reports, byte for byte.
 func recordedSignatureReport(test *testing.T, name string) string {
@@ -204,7 +205,11 @@ func TestABuildRefusesTwoSigningRoadsAndHalfOfOne(test *testing.T) {
 			test.Errorf("%s: git was asked about %s before the refusal", refused.name, answer.askedCommit)
 		}
 	}
-	for _, signing := range []Signing{{}, {Identity: "Developer ID", KeychainProfile: "notary"}, {Files: filesToSignWith}} {
+	for _, signing := range []Signing{
+		{},
+		{Identity: "Developer ID", KeychainProfile: "notary"},
+		{Files: filesToSignWith},
+	} {
 		if requireOneSigningRoadError := requireOneSigningRoad(signing); requireOneSigningRoadError != nil {
 			test.Errorf("%+v is one road or none, and was refused: %v", signing, requireOneSigningRoadError)
 		}
@@ -217,10 +222,12 @@ func TestSigningFromFilesCountsAsSigning(test *testing.T) {
 
 	unnotarized := filesToSignWith
 	unnotarized.NotaryKey = ""
-	if state := DescribeSigningState(Signing{Files: filesToSignWith}); !strings.Contains(state, "signed and notarized") {
+	state := DescribeSigningState(Signing{Files: filesToSignWith})
+	if !strings.Contains(state, "signed and notarized") {
 		test.Errorf("a release signed and notarized from files says %q", state)
 	}
-	if state := DescribeSigningState(Signing{Files: unnotarized}); !strings.Contains(state, "signed but not notarized") {
+	state = DescribeSigningState(Signing{Files: unnotarized})
+	if !strings.Contains(state, "signed but not notarized") {
 		test.Errorf("a release signed from files with no notary key says %q", state)
 	}
 }
