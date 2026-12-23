@@ -17,6 +17,14 @@ type accessibleNameJudgment struct {
 	program    rule.Program
 	components []AccessibleNameComponent
 	reader     accessibleWordsReader
+	// known is what each component's name in this file was found to be, since a page draws the same one many times.
+	known map[*ast.Symbol]knownComponent
+}
+
+// knownComponent is the settings entry a name was found to be, or that it is none.
+type knownComponent struct {
+	component AccessibleNameComponent
+	isListed  bool
 }
 
 // check judges one element, given the node that writes its tag and attributes.
@@ -108,24 +116,41 @@ func isInsideLabel(element *ast.Node) bool {
 	return false
 }
 
-// componentOf is the settings entry a tag names, by the module and export its symbol comes from. The chain of imports
-// is walked once for all the entries, since a page draws many components and few of them are listed.
+// componentOf is the settings entry a tag names, by the module and export its symbol comes from.
 func (judgment accessibleNameJudgment) componentOf(tagName *ast.Node) (AccessibleNameComponent, bool) {
 	if len(judgment.components) == 0 || isIntrinsicTagName(tagName) {
 		return AccessibleNameComponent{}, false
 	}
+	symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(tagName)
+	if symbol == nil || tagName.Kind != ast.KindIdentifier {
+		return judgment.findComponent(tagName, symbol)
+	}
+	known, isKnown := judgment.known[symbol]
+	if !isKnown {
+		known.component, known.isListed = judgment.findComponent(tagName, symbol)
+		judgment.known[symbol] = known
+	}
+	return known.component, known.isListed
+}
+
+// findComponent looks a tag and its symbol up among the settings entries. The chain of imports is walked once for all
+// of them, since a page draws many components and few of them are listed.
+func (judgment accessibleNameJudgment) findComponent(
+	tagName *ast.Node,
+	symbol *ast.Symbol,
+) (AccessibleNameComponent, bool) {
 	typeChecker := judgment.ruleContext.TypeChecker
 	module, name := rule.ExportMatching(typeChecker, tagName, func(module string, name string) bool {
 		return slices.ContainsFunc(judgment.components, func(component AccessibleNameComponent) bool {
 			return component.Module == module && component.Export == name
 		})
 	})
-	symbol := typeChecker.GetSymbolAtLocation(tagName)
+	declared := symbol
 	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
+		declared = checker.SkipAlias(symbol, typeChecker)
 	}
 	for _, component := range judgment.components {
-		if component.Module == module && component.Export == name || judgment.isDeclaredAs(symbol, component) {
+		if component.Module == module && component.Export == name || judgment.isDeclaredAs(declared, component) {
 			return component, true
 		}
 	}

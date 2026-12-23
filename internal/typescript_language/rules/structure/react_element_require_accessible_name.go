@@ -176,6 +176,7 @@ var ReactElementRequireAccessibleName = rule.Rule[ReactElementRequireAccessibleN
 			ruleContext: ruleContext,
 			program:     ruleContext.Program,
 			components:  configured.Components,
+			known:       map[*ast.Symbol]knownComponent{},
 			reader:      accessibleWordsReader{typeChecker: ruleContext.TypeChecker},
 		}
 		judgment.noteMissingExports()
