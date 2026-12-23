@@ -73,8 +73,8 @@ func expectSteadyParts(test *testing.T, ruleName string, files map[string]string
 	for _, name := range slices.Sorted(maps.Keys(parts)) {
 		part, other := parts[name], again[name]
 		if !bytes.Equal(part.encode(), other.encode()) {
-			test.Errorf("%s's part moved with a comment, a folder or the order the files were read in:\n%+v\nfirst:\n%+v",
-				name, other, part)
+			test.Errorf("%s's part moved with a comment, a folder or the order the files were read in:\n%+v\n"+
+				"first:\n%+v", name, other, part)
 		}
 	}
 	if len(again) != len(parts) {
@@ -271,8 +271,9 @@ func TestTheClassesOfAnIndexAreInTheirFilesOrder(test *testing.T) {
 }
 
 // TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame: a settled type's road to itself is left out of a part,
-// so an instantiation with no other road is none the index follows an open type to. Whether a class is admitted to it is
-// the same with that road and without, whether a class reaches the open type, every class does by a narrowing, or none.
+// so an instantiation with no other road is none the index follows an open type to. Whether a class is admitted to it
+// is the same with that road and without, whether a class reaches the open type, every class does by a narrowing, or
+// none.
 func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.T) {
 	test.Parallel()
 	number := flowKey{declaration: "Case.ts#265:Box", text: "number"}

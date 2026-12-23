@@ -286,20 +286,6 @@ func (names *flowTypeNames) structureName(object *checker.Type, depth int) flowS
 	return structure
 }
 
-// flowStructure is what an object type no declaration names is written as, and whether each part of it is settled.
-type flowStructure struct {
-	text    string
-	settled bool
-}
-
-// add writes one more part of the structure.
-func (structure *flowStructure) add(parts []string, before string, name string, settled bool, after string) []string {
-	if !settled {
-		name, structure.settled = "_", false
-	}
-	return append(parts, before+name+after)
-}
-
 // tupleName writes a tuple by its elements in their places, each with what makes it optional, a rest or a variadic one,
 // and whether the tuple is readonly. An element's label is left out, since the compiler lets a value of one tuple go
 // wherever one that differs in its labels alone does.
@@ -337,7 +323,7 @@ func (names *flowTypeNames) tupleName(tuple *checker.Type, depth int) flowStruct
 // membersName writes an object by its members and index signatures, in the order of what is written. Their types are
 // read no deeper than flowTypeDepth more, since each member of an inferred object is inferred when it is asked for.
 func (names *flowTypeNames) membersName(object *checker.Type, depth int) flowStructure {
-	depth = max(depth+1, flowNameDepth-flowTypeDepth)
+	memberDepth := max(depth+1, flowNameDepth-flowTypeDepth)
 	structure := flowStructure{settled: true}
 	var members []string
 	for _, property := range names.typeChecker.GetPropertiesOfType(object) {
@@ -349,12 +335,12 @@ func (names *flowTypeNames) membersName(object *checker.Type, depth int) flowStr
 			before = "readonly " + before
 		}
 		name, settled := names.argumentName(
-			checker.CheckerGetNonMissingTypeOfSymbol(names.typeChecker, property), depth)
+			checker.CheckerGetNonMissingTypeOfSymbol(names.typeChecker, property), memberDepth)
 		members = structure.add(members, before+":", name, settled, "")
 	}
 	for _, index := range names.typeChecker.GetIndexInfosOfType(object) {
-		key, keySettled := names.argumentName(index.KeyType(), depth)
-		value, valueSettled := names.argumentName(index.ValueType(), depth)
+		key, keySettled := names.argumentName(index.KeyType(), memberDepth)
+		value, valueSettled := names.argumentName(index.ValueType(), memberDepth)
 		before := "["
 		if index.IsReadonly() {
 			before = "readonly ["

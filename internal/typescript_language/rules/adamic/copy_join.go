@@ -1,12 +1,10 @@
 package adamic
 
-import "encoding/binary"
-
 /*
- * copyJoin makes adamic/no-prototype-member-copy's index of the files' parts, the same whether each was read just now or
- * kept from an earlier run, since it takes their bytes (copyPart.encode) and asks no checker and no file. The parts may
- * come in any order: the classes are put in their files' order at the end, and a query asks only what is reached, which
- * no order of the roads changes.
+ * copyJoin makes adamic/no-prototype-member-copy's index of the files' parts, the same whether each was read just now
+ * or kept from an earlier run, since it takes their bytes (copyPart.encode) and asks no checker and no file. The parts
+ * may come in any order: the classes are put in their files' order at the end, and a query asks only what is reached,
+ * which no order of the roads changes.
  *
  * A run that moves one file joins every other file's part again, so nothing is made of a part but the lists here: each
  * name is looked up once (copyNumbers), and each entry is a few numbers in one slice of its kind.
@@ -146,46 +144,4 @@ func (join *copyJoin) flow() *flowAdmissions {
 		}
 	}
 	return admissions
-}
-
-/*
- * joinReader reads a part's bytes as copyPartReader does, a name by its number in the whole index. Once a read finds
- * what no part's bytes hold it has failed, and every later read gives a zero.
- */
-type joinReader struct {
-	rest   []byte
-	names  []uint32
-	failed bool
-}
-
-func (reader *joinReader) number() uint32 {
-	if len(reader.rest) > 0 && reader.rest[0] < 0x80 && !reader.failed {
-		value := reader.rest[0]
-		reader.rest = reader.rest[1:]
-		return uint32(value)
-	}
-	value, size := binary.Uvarint(reader.rest)
-	if reader.failed || size <= 0 || value > 1<<31 {
-		reader.failed = true
-		return 0
-	}
-	reader.rest = reader.rest[size:]
-	return uint32(value)
-}
-
-func (reader *joinReader) name() uint32 {
-	number := int(reader.number())
-	if reader.failed || number >= len(reader.names) {
-		reader.failed = true
-		return 0
-	}
-	return reader.names[number]
-}
-
-func (reader *joinReader) key() numberedKey {
-	key := numberedKey{declaration: reader.name(), text: reader.name()}
-	open := reader.number()
-	reader.failed = reader.failed || open > 1
-	key.isOpen = open == 1
-	return key
 }

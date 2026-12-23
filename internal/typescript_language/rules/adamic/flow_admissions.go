@@ -51,9 +51,9 @@ import (
  * checker's files, and a copy that asks waits until all are read (rule.Context.ReadEachFile), so no file is checked a
  * second time for the index. Each file is walked from the top as the checker's own check does: each call's and each JSX
  * element's signature is asked before its arguments, and a function or class written in place is never asked, so no
- * context-sensitive argument is typed before inference. A site whose slot names no type carries no road, so its value is
- * asked about only where a narrowing may show. No contextual type is asked at all (flowSlotOf), and a query reads only
- * the index, never a checker. Each class's reach is walked when first asked about, and kept.
+ * context-sensitive argument is typed before inference. A site whose slot names no type carries no road, so its value
+ * is asked about only where a narrowing may show. No contextual type is asked at all (flowSlotOf), and a query reads
+ * only the index, never a checker. Each class's reach is walked when first asked about, and kept.
  *
  * It is read through checkers, not from declarations alone, because what a site carries is its value's type, which
  * a call's result, an unannotated binding's inferred type or a narrowing gives, and no declaration says; an index of

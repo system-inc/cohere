@@ -92,8 +92,8 @@ func (part *copyPart) settle() {
 	})
 	part.narrowedFromAnything = sortedOnce(part.narrowedFromAnything, flowKey.compare)
 	part.handed = sortedOnce(part.handed, func(one copyHanded, other copyHanded) int {
-		return cmp.Or(cmp.Compare(one.from.name, other.from.name), cmp.Compare(one.from.directory, other.from.directory),
-			one.key.compare(other.key))
+		return cmp.Or(cmp.Compare(one.from.name, other.from.name),
+			cmp.Compare(one.from.directory, other.from.directory), one.key.compare(other.key))
 	})
 	part.uses = sortedOnce(part.uses, func(one copyUse, other copyUse) int {
 		return cmp.Or(cmp.Compare(one.of, other.of), cmp.Compare(one.way, other.way), cmp.Compare(one.into, other.into))
@@ -106,16 +106,43 @@ func sortedOnce[Entry comparable](entries []Entry, compare func(one Entry, other
 	return slices.Compact(entries)
 }
 
-// compare orders two keys, by declaration, then text, then a settled one before an open one.
-func (key flowKey) compare(other flowKey) int {
-	if order := cmp.Or(cmp.Compare(key.declaration, other.declaration), cmp.Compare(key.text, other.text)); order != 0 {
-		return order
+// encode is the part's bytes (copyPartWriter), once settle has put it in the form they are made from.
+func (part *copyPart) encode() []byte {
+	writer := &copyPartWriter{numbers: map[string]int{}}
+	writer.number(len(part.classes))
+	for _, class := range part.classes {
+		writer.name(class.file)
+		writer.name(class.name)
+		writer.number(len(class.accessors))
+		for _, accessor := range class.accessors {
+			writer.name(accessor)
+		}
 	}
-	switch {
-	case key.open == other.open:
-		return 0
-	case other.open:
-		return -1
+	writer.number(len(part.roads))
+	for _, road := range part.roads {
+		writer.key(road.from)
+		writer.key(road.to)
 	}
-	return 1
+	writer.number(len(part.seeds))
+	for _, seed := range part.seeds {
+		writer.name(seed.class)
+		writer.key(seed.to)
+	}
+	writer.number(len(part.narrowedFromAnything))
+	for _, key := range part.narrowedFromAnything {
+		writer.key(key)
+	}
+	writer.number(len(part.handed))
+	for _, handed := range part.handed {
+		writer.name(handed.from.name)
+		writer.name(handed.from.directory)
+		writer.key(handed.key)
+	}
+	writer.number(len(part.uses))
+	for _, use := range part.uses {
+		writer.name(use.of)
+		writer.number(int(use.way))
+		writer.name(use.into)
+	}
+	return writer.withNames(writer.lists)
 }

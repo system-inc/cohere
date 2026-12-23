@@ -3,8 +3,8 @@ package adamic
 /*
  * copyNumbers numbers the names and the keys of adamic/no-prototype-member-copy's index in the order the join meets
  * them. A project's files write tens of thousands of names, most of them once, so a name is looked up once for each
- * file that writes it, and a road, a seed or a use is a few numbers from there on. A question's names are looked up when
- * it is asked.
+ * file that writes it, and a road, a seed or a use is a few numbers from there on. A question's names are looked up
+ * when it is asked.
  */
 type copyNumbers struct {
 	// names is each name by its number. The first is "", which a key with no declaration or no arguments holds.
