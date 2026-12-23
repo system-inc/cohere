@@ -248,13 +248,33 @@ the fetch fails, since main moves only through GitHub's merge queue and the chec
 falls behind. The checkout of main's own TypeScript is never moved or linked. A name is per hand, not per
 member, so a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
+A worktree steward removes is whole or gone: it is moved out of its place in one rename, into
+`.cohere-wt-leaving` beside it, and deleted there (`command/steward/worktree_removal.go`). When that was
+stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so.
 Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
 `assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
+A removal and a retirement refuse one holding a file git ignores that isn't a cache, such as a log, for the same reason,
+and say which file and what deletes it. A make says it once, and `worktree list` every time.
 Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a
 commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Untouched
 means by git and by `steward`, which marks a worktree active at every command run in it. When 20 worktrees `steward`
 made stand on the machine (`COHERE_DEV_WORKTREE_CEILING`), it refuses to make another, naming the oldest idle ones to
 remove; worktrees made before it marked them don't count, and a move of one that stands is never refused.
+
+`steward worktree archive <name>` archives a worktree nobody has touched for a week, whoever's it is, and takes it out
+once the archive is proven to restore it: its commits, its changes and its untracked files, compared file by file
+(`command/steward/worktree_archive.go`). One in use, or holding what an archive can't, such as a file git ignores that
+isn't a cache or an edit git was told to pass by, is left standing, saying why, and so is one whose archive and
+restored copy would leave the disk under the pool's floor of free space (`COHERE_DEV_FREE_FLOOR_GB`). No make archives
+one by itself. `worktree <name>` brings it back, once: after that the name makes a new worktree at `origin/main`
+again, though the archive is kept, and removing the `settled.json` in its folder has the name bring it back once more.
+A worktree a stopped restore left holding part of its draft is never moved, removed or archived, and asking for it
+says how to get the whole draft. `worktree list` shows what stands, why each is kept or was left, and what is
+archived, and `worktree list <name>` reads one whole and says whether it could be archived. `worktree keep <name>
+<reason>` keeps one standing, and `worktree keep <name> --end` ends that. The archives are in
+`~/.ahraos/branch-archives/cohere-worktrees`. One ends once it is past 90 days and all of them weigh over 5 GB, the
+oldest first, and only when somebody runs `worktree archive`. `worktree list` says how many are due, which can't end
+and why, and what keeps any from ending: an archive or a worktree's marker that can't be read stops them all.
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
 When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the

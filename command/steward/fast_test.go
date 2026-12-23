@@ -88,6 +88,9 @@ func TestTheFastTierListsPackagesInTheRunsEnvironment(test *testing.T) {
 // Not parallel: run is the whole command, writing the package-wide streams, which only one goroutine may write; run
 // beside another test that writes them, it raced on Home under -race (#bnabymg, Nov 12).
 func TestTheFastTierRefusesCountOnce(test *testing.T) {
+	// run marks the worktree it's run in as in use (markStewardActive), and here that would be the one these tests are
+	// run from: a read of the live tree, and a write beside it.
+	test.Chdir(test.TempDir())
 	for _, arguments := range [][]string{
 		{"-count=1"},
 		{"-count", "1"},

@@ -1,0 +1,342 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/system-inc/cohere/internal/command_line/streams"
+)
+
+// A worktree nobody has touched for a week can be archived, and only once the archive is proven to restore it is it
+// taken out (#51bjpvt). The retirement of landed worktrees (retireLandedWorktrees) leaves every worktree holding a
+// draft that never reached main, so those stood forever. An archive proven to restore isn't a deletion, so steward may
+// do this to any member's worktree. The files here are other people's, so every step below that finds something it
+// doesn't expect, or can't read something, leaves the worktree standing and says why.
+//
+// steward worktree archive <name> takes one worktree a hand names through these steps. No make, move, removal or list
+// archives anything.
+//
+//  1. Hold the lock over the archives. Refuses when another steward holds it or files can't be locked here. What a
+//     stopped run left half written goes, and archives end when they are due (expireArchives), which nothing else does.
+//  2. Look at it, and refuse one that any of these gates keeps (checkArchiveGates):
+//     - it holds only part of an earlier archive (checkWhole), or is kept (keptReason);
+//     - a process works in it, or the kernel can't be asked of every process (worksIn);
+//     - a file or folder in it or its git folder was touched within worktreeArchivedAfter, or can't be read, or a
+//     repository of its own stands inside it (touchedSince);
+//     - it holds something an archive can't (checkArchivable, submoduleCheckouts): a git folder that is locked, in the
+//     middle of a merge or a rebase, or holding refs or a repository of its own; staged content its files don't have;
+//     a submodule pinned at a commit no remote branch holds, or checked out by another road than ours, or two whose
+//     files in an archive would share their names; a file git ignores that isn't a cache; a file git was told to
+//     pass changes to by; anything neither file nor link;
+//     - its work has landed, which steward worktree remove takes.
+//  3. Read it whole: its head, the mode and bytes of every tracked and untracked file, and the patch of its changes
+//     (readCheckout).
+//  4. Look whether the disk has room for the archive and a restored copy of the worktree over the pool's floor of free
+//     space (archiveRoom.beforeWriting). Refuses, with the numbers, when it hasn't, or when a size can't be read.
+//  5. Write the archive into a making folder beside its place, on the disk before going on (writeCheckout).
+//  6. Look again whether the disk has room for the restored copy (archiveRoom.beforeCopies), and prove the archive:
+//     restore it in a scratch repository from the archive's files alone, and compare every file with what step 3 read
+//     (proveCheckout). Refuses on any difference.
+//  7. Look at it and read it again, steps 2 and 3, and compare (checkUnchanged). Refuses when anything changed, or
+//     somebody kept it, while the archive was being proven. Then the making folder is renamed into its place.
+//  8. Take it out in one step, its own copies of submodules with it (takeOutWorktree, worktreeRemoval). Once it is out
+//     of its place, where nobody reaches it by its path, ask again whether a program stands in it, and then look at it
+//     a last time (stillAsArchived): each head, the mode and bytes of every untracked file, that no other is there, the
+//     patch, that git was told to pass nothing by, and that it ignores none but caches. A program in it, one that can't
+//     be asked, or anything that isn't as archived puts it back whole, and the archive stays too. Only then is it
+//     deleted.
+//
+// An archive leaves out what git ignores in the caches (unarchivedCaches), and two things more. A commit that only a
+// reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And a program that holds a
+// file or a folder of the worktree open without standing in it isn't seen (nobodyIn): what it writes there after the
+// last look of step 8, in the seconds the deletion takes, is lost.
+
+// worktreeArchivedAfter is how long a worktree stands with nobody in it and nothing in it touched before it is
+// archived.
+const worktreeArchivedAfter = 7 * 24 * time.Hour
+
+// archiveManifest is the file that says what an archive is, a worktreeArchive in JSON, written after its others.
+const archiveManifest = "archive.json"
+
+// archiveStamp is how an archive's folder is named, by when it was made in UTC.
+const archiveStamp = "20060102-150405"
+
+// worktreeArchive is what an archive says of itself: the worktree's name, when it was archived, the branch it was on,
+// empty when on none, what it holds of the worktree, and of each submodule the worktree had a copy of its own of that
+// held work.
+type worktreeArchive struct {
+	Name     string    `json:"name"`
+	Archived time.Time `json:"archived"`
+	Branch   string    `json:"branch,omitempty"`
+	archivedCheckout
+	Submodules []archivedCheckout `json:"submodules,omitempty"`
+}
+
+// checkouts is everything the archive holds: the worktree itself, then its submodules' own copies.
+func (archive worktreeArchive) checkouts() []archivedCheckout {
+	return append([]archivedCheckout{archive.archivedCheckout}, archive.Submodules...)
+}
+
+// archiveNamedWorktree archives the worktree a hand names and takes it out, or says why it was left standing. Its exit
+// code is 2 for a refusal and 1 for a failure once the archive was being made.
+func archiveNamedWorktree(arguments []string) int {
+	if len(arguments) != 1 {
+		fmt.Fprintf(streams.Errors, "steward: worktree archive takes one name\n%s\n", worktreeUsage)
+		return 2
+	}
+	name := arguments[0]
+	if nameError := checkWorktreeName(name); nameError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n%s\n", nameError, worktreeUsage)
+		return 2
+	}
+	mainCheckout, path, code := namedWorktreePath(name)
+	if code != 0 {
+		return code
+	}
+	if code := checkSharedSubmodules(mainCheckout); code != 0 {
+		return code
+	}
+	finishRemovals(mainCheckout)
+	if registered, registeredError := isWorktreeOf(mainCheckout, path); registeredError != nil || !registered {
+		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to archive%s\n", name, path,
+			unlessNil(registeredError))
+		return 2
+	}
+	base, code := fetchOriginMain(mainCheckout)
+	if code != 0 {
+		return code
+	}
+	archives, archivesError := worktreeArchives()
+	if archivesError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", archivesError)
+		return 1
+	}
+	release, holdError := holdArchives(archives)
+	if holdError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %s isn't archived: %v\n", name, holdError)
+		return 1
+	}
+	if release == nil {
+		fmt.Fprintf(streams.Errors, "steward: %s isn't archived: another steward is archiving or bringing one back; "+
+			"ask again once it is done\n", name)
+		return 2
+	}
+	defer release()
+	expireArchives(mainCheckout, archives, time.Now())
+	checkouts, branch, gateError := checkArchiveGates(mainCheckout, path, base)
+	if gateError != nil {
+		leaveStanding(path, gateError)
+		return 2
+	}
+	room, roomError := newArchiveRoom(archives, checkouts)
+	if roomError == nil {
+		roomError = room.beforeWriting()
+	}
+	if roomError != nil {
+		leaveStanding(path, roomError)
+		return 2
+	}
+	fmt.Fprintf(streams.Errors, "steward: archiving %s, and proving the archive restores it\n", path)
+	streams.Show(streams.Errors)
+	place, archiveError := archiveWorktree(mainCheckout, base, path, room, checkouts, branch)
+	if archiveError != nil {
+		leaveStanding(path, archiveError)
+		return 1
+	}
+	fmt.Fprintf(streams.Errors, "steward: archived %s to %s; steward worktree %s brings it back\n", name, place, name)
+	return 0
+}
+
+// unlessNil is ": " and what failed, or nothing.
+func unlessNil(failure error) string {
+	if failure == nil {
+		return ""
+	}
+	return ": " + failure.Error()
+}
+
+// leaveStanding says why the worktree at path wasn't archived, and keeps it for the list.
+func leaveStanding(path string, reason error) {
+	fmt.Fprintf(streams.Errors, "steward: left %s standing, not archived: %v\n", path, reason)
+	keepLeftReason(path, reason)
+}
+
+// worktreeName is the name of the named worktree at path.
+func worktreeName(path string) string {
+	return strings.TrimPrefix(filepath.Base(path), worktreePrefix)
+}
+
+// holdArchives makes the folder archives and takes the lock over it, and returns what lets it go: nil when another
+// steward holds it, whose own archiving is enough for now.
+func holdArchives(archives string) (func(), error) {
+	if !filesLock {
+		return nil, errors.New("files can't be locked here, so two stewards could archive one worktree at once")
+	}
+	if makeError := os.MkdirAll(archives, 0o700); makeError != nil {
+		return nil, makeError
+	}
+	lock, openError := os.OpenFile(filepath.Join(archives, registrationsLockName), os.O_CREATE|os.O_RDWR, 0o600)
+	if openError != nil {
+		return nil, openError
+	}
+	taken, lockError := tryLockFile(lock)
+	if lockError != nil || !taken {
+		return nil, errors.Join(lockError, lock.Close())
+	}
+	return func() {
+		unlockFile(lock)
+		// Ignored: the lock file is never written, and its lock is let go above.
+		_ = lock.Close()
+	}, nil
+}
+
+// readWorktree reads the worktree at path and each copy of a submodule in it as it stands, the worktree first, and the
+// branch it is on, empty for none, refusing one that holds anything an archive can't.
+func readWorktree(mainCheckout string, path string, base string) ([]standingCheckout, string, error) {
+	common, commonError := commonGitDirectory(path)
+	if commonError != nil {
+		return nil, "", commonError
+	}
+	if archivableError := checkArchivable(path); archivableError != nil {
+		return nil, "", archivableError
+	}
+	left, leftError := gitOutput(path, "merge-base", base, "HEAD")
+	if leftError != nil {
+		return nil, "", fmt.Errorf("it shares no commit with origin/main for an archive to stand on: %w", leftError)
+	}
+	reading, readError := readCheckout(path)
+	if readError != nil {
+		return nil, "", readError
+	}
+	copies, copiesError := submoduleCheckouts(mainCheckout, path, base)
+	if copiesError != nil {
+		return nil, "", copiesError
+	}
+	// Ignored: git answers an error for a head on no branch, which leaves the branch empty.
+	branch, _ := gitOutput(path, "symbolic-ref", "--quiet", "--short", "HEAD")
+	return append([]standingCheckout{{directory: path, repository: common, left: left, reading: reading,
+		holdsWork: true}}, copies...), branch, nil
+}
+
+// archiveWorktree writes an archive of the worktree at path, read as checkouts on branch, into room's archives,
+// proves it, reads the worktree again, and takes it out. It returns the archive's folder, or why the worktree was left
+// standing.
+func archiveWorktree(mainCheckout string, base string, path string, room archiveRoom, checkouts []standingCheckout,
+	branch string) (string, error) {
+	name := worktreeName(path)
+	now := time.Now().UTC()
+	place := filepath.Join(room.archives, name, now.Format(archiveStamp))
+	making := filepath.Join(room.archives, name, sharedMakingPrefix+now.Format(archiveStamp))
+	if makeError := os.MkdirAll(making, 0o700); makeError != nil {
+		return "", makeError
+	}
+	_, writeError := writeArchive(making, worktreeArchive{Name: name, Archived: now, Branch: branch},
+		checkouts, room)
+	if writeError != nil {
+		return "", errors.Join(writeError, removeMakingFolder(making))
+	}
+	if changedError := checkUnchanged(mainCheckout, path, base, checkouts); changedError != nil {
+		return "", errors.Join(fmt.Errorf("it changed while its archive was being proven: %w", changedError),
+			removeMakingFolder(making))
+	}
+	if renameError := os.Rename(making, place); renameError != nil {
+		return "", errors.Join(renameError, removeMakingFolder(making))
+	}
+	if flushError := flushToDisk(filepath.Dir(place)); flushError != nil {
+		return "", flushError
+	}
+	if takeOutError := takeOutWorktree(mainCheckout, path, true, stillAsArchived(checkouts)); takeOutError != nil {
+		return "", fmt.Errorf("its archive is kept, at %s: %w", place, takeOutError)
+	}
+	return place, nil
+}
+
+// writeArchive writes checkouts into making, then proves every one of them restores once room has space for the copies,
+// and writes the manifest last. It returns what the archive says of itself: named, and what it holds of each checkout.
+func writeArchive(making string, named worktreeArchive, checkouts []standingCheckout,
+	room archiveRoom) (worktreeArchive, error) {
+	written := map[string]archivedCheckout{}
+	for _, checkout := range checkouts {
+		if !checkout.holdsWork {
+			continue
+		}
+		archived, writeError := writeCheckout(making, checkout)
+		if writeError != nil {
+			return named, fmt.Errorf("writing its archive: %w", writeError)
+		}
+		written[checkout.path] = archived
+	}
+	if roomError := room.beforeCopies(); roomError != nil {
+		return named, roomError
+	}
+	scratch, scratchError := os.MkdirTemp(room.scratch, "steward-archive-proof-")
+	if scratchError != nil {
+		return named, scratchError
+	}
+	// Ignored: a scratch folder of this proof's own, which costs only its space if it stays.
+	defer func() { _ = os.RemoveAll(scratch) }()
+	archive := named
+	for _, checkout := range checkouts {
+		archived, holdsWork := written[checkout.path]
+		if !holdsWork {
+			continue
+		}
+		if proofError := proveCheckout(making, archived, checkout, scratch); proofError != nil {
+			return named, fmt.Errorf("its archive doesn't restore it: %w", proofError)
+		}
+		if checkout.path == "" {
+			archive.archivedCheckout = archived
+		} else {
+			archive.Submodules = append(archive.Submodules, archived)
+		}
+	}
+	return archive, errors.Join(writeManifest(making, archive), flushToDisk(making))
+}
+
+// checkUnchanged looks at the worktree at path and reads it once more, right before it is taken out, and is why it
+// isn't as checkouts read it, or a gate keeps it now, or nil when it is as it was and nobody is there.
+func checkUnchanged(mainCheckout string, path string, base string, checkouts []standingCheckout) error {
+	now, _, gateError := checkArchiveGates(mainCheckout, path, base)
+	if gateError != nil {
+		return gateError
+	}
+	return checkoutsDiffer(checkouts, now)
+}
+
+// checkoutsDiffer is why now isn't the checkouts read before, or nil when they are the same.
+func checkoutsDiffer(before []standingCheckout, now []standingCheckout) error {
+	if len(before) != len(now) {
+		return fmt.Errorf("it holds %d checkouts, not %d", len(now), len(before))
+	}
+	for index, checkout := range before {
+		if differError := readingsDiffer(checkout.reading, now[index].reading); differError != nil {
+			return differError
+		}
+		if checkout.path != now[index].path || checkout.holdsWork != now[index].holdsWork ||
+			checkout.left != now[index].left || !bytes.Equal(checkout.reading.patch, now[index].reading.patch) ||
+			!slices.Equal(checkout.reading.untracked, now[index].reading.untracked) {
+			return fmt.Errorf("%s doesn't hold the changes it held", now[index].directory)
+		}
+	}
+	return nil
+}
+
+// stillAsArchived is the last look at a worktree whose archive is proven: whether each of checkouts, the worktree
+// first, is where it was moved to as it was read.
+func stillAsArchived(checkouts []standingCheckout) func(moved string) error {
+	return func(moved string) error {
+		for _, checkout := range checkouts {
+			checkout.directory = filepath.Join(moved, filepath.FromSlash(checkout.path))
+			if asReadError := checkout.stillAsRead(); asReadError != nil {
+				return asReadError
+			}
+		}
+		return nil
+	}
+}

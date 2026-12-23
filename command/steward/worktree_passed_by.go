@@ -22,10 +22,9 @@ import (
 // flags every file it leaves out, is refused by that name, with the one command that ends it.
 //
 // A submodule's place is flagged by steward itself while it is a link to the shared checkout (markLinkedSubmodule), so
-// one that is a link is passed over, by the test that sets the mark, and so is one with nothing in it, as steward
-// leaves it for git right before a removal. A copy of its own there is not: the flag would hide that it is at another
-// commit than its pin. Which paths are submodules is asked only once something is flagged, so a checkout with nothing
-// flagged costs one git command.
+// one that is a link is passed over, by the test that sets the mark, and so is one with nothing in it. A copy of its
+// own there is not: the flag would hide that it is at another commit than its pin. Which paths are submodules is asked
+// only once something is flagged, so a checkout with nothing flagged costs one git command.
 func checkNothingPassedBy(directory string) error {
 	// Each file with a letter before it: S for skip-worktree, and any in lowercase for assume-unchanged.
 	listed, listError := gitOutput(directory, "ls-files", "-v", "-z")

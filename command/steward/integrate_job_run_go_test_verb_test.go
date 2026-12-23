@@ -237,7 +237,7 @@ func TestTheRecordedRunsGoThroughTheRunnersGoTestVerbOneAtATime(test *testing.T)
 			if replaceError != nil {
 				test.Fatal(replaceError)
 			}
-			verbGate, verbError := throughGoTestVerb(gate, runner, ownGoLaneThreadsFor("", 0))
+			verbGate, verbError := throughGoTestVerb(gate, runner)
 			if verbError != nil {
 				test.Fatal(verbError)
 			}
@@ -378,7 +378,7 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	// Nothing of the account's lane beside the verb (#m69cgj3) is in it either: no lane, no join, no threads beside the
 	// verb, and none of the lines any rewrite puts in.
 	for _, verb := range []string{goTestFileVariable, "go-test", "goTestVerb", "shardsFailedInSeries", "ownGo",
-		"own-go", ownGoLaneThreadsFor("", 0).why} {
+		"own-go", ownGoLaneWhy} {
 		if strings.Contains(script, verb) {
 			test.Errorf("without the verb the script names %s", verb)
 		}
@@ -398,8 +398,7 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 		test.Fatal(swiftError)
 	}
 	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage, swiftShard,
-		goTestVerbUncarriedPackages(), ownGoLaneThreadsFor(job.options.RunReason, macBoxCores()))+
-		sharedBoxRunnerVariablesBlock) {
+		goTestVerbUncarriedPackages())+sharedBoxRunnerVariablesBlock) {
 		test.Errorf("through the verb the script keeps no end aside before the runner's variables go")
 	}
 	// A rewrite that puts its lines in before its from keeps it, the line it was put in before.
@@ -496,7 +495,7 @@ func TestARefusalOfTheRunnersVerbReadsAsTheBoxRefusingNotAsARedTest(test *testin
 	if replaceError != nil {
 		test.Fatal(replaceError)
 	}
-	verbGate, verbError := throughGoTestVerb(gate, runner, ownGoLaneThreadsFor("", 0))
+	verbGate, verbError := throughGoTestVerb(gate, runner)
 	if verbError != nil {
 		test.Fatal(verbError)
 	}

@@ -267,8 +267,9 @@ func TestAWorktreeFoundUnlandedIsReadAgainADayLaterOrOnceItsHeadMoves(test *test
 	}
 }
 
-// A landed worktree whose git directory holds an empty folder of submodule repositories, which git refuses to remove a
-// worktree over, is removed (#51bjpvt). One whose folder holds a repository stays, in git's words.
+// A landed worktree whose git directory holds an empty folder of submodule repositories, as an old checkout leaves one,
+// is removed (#51bjpvt). One whose folder holds a repository stays, by its name, since that may hold commits of its
+// own.
 func TestRemoveTakesAWorktreeWithAnEmptyFolderOfSubmoduleRepositories(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -284,9 +285,9 @@ func TestRemoveTakesAWorktreeWithAnEmptyFolderOfSubmoduleRepositories(test *test
 		test.Errorf("removing the worktree with an empty folder exited %d:\n%s", code, standardError)
 	}
 	fixture.standsAfter("empty", false, "")
-	if _, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "holding"); code != 1 ||
-		!strings.Contains(standardError, "containing submodules") {
-		test.Errorf("removing the worktree whose folder holds one exited %d, want 1 in git's words:\n%s", code,
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "holding"); code != 2 ||
+		!strings.Contains(standardError, "holds a repository of its own under modules, library") {
+		test.Errorf("removing the worktree whose folder holds one exited %d, want 2 naming it:\n%s", code,
 			standardError)
 	}
 	fixture.standsAfter("holding", true, "")
@@ -380,14 +381,12 @@ func TestAWorktreeStewardRanInIsNotRetiredAsIdle(test *testing.T) {
 // on disk by a make: one with a tracked file changed and one with a file git doesn't track, which the retiring's own
 // status read passes by; one whose copied submodule checkout holds a change, which that read leaves out and only
 // retireWorktree's check sees; one whose copied submodule checkout holds a commit on its detached head that no ref
-// holds, which git's own removal would pass; and one whose only commit is a merge holding a conflict's resolution,
+// holds; and one whose only commit is a merge holding a conflict's resolution,
 // which has no patch id for origin/main to hold.
 //
-// The first three are each kept by three guards: the retiring's status read, retireWorktree's check, and git's own
-// `worktree remove`, run without `--force` for the worktree and for its copied submodule, which refuses a checkout with
-// a file changed or untracked. Losing any of them takes all three failing, so one guard dropped alone leaves this test
-// green, and the three dropped together turn it red. Stubbing git's refusal out to pin each guard alone would test a
-// git that doesn't exist.
+// Each is kept by more than one guard: the retiring's own read, retireWorktree's checks, and the same checks again once
+// the worktree is out of its place (stillHoldsNoWork). So one guard dropped alone leaves this test green. The last is
+// pinned alone by TestWorkWrittenAsAWorktreeLeavesPutsItBack.
 func TestRetiringNeverTakesAWorktreeHoldingWork(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)

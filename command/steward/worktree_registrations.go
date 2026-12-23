@@ -104,17 +104,31 @@ func registeredGitOutput(common string, directory string, arguments ...string) (
 
 // addRegisteredWorktree adds a detached worktree at path, at commit, of the repository whose common git directory is
 // common, run as git in directory with leading before `worktree add` (a --git-dir, or nothing), and with --force
-// when force. It registers the worktree holding the registrations, then checks it out with them let go, as git's own
-// add does after registering one: `git reset --hard --no-recurse-submodules` in it. It returns what git said.
+// when force. It registers the worktree holding the registrations (registerWorktree), then checks it out with them let
+// go (checkOutRegistered). It returns what git said.
 func addRegisteredWorktree(common string, directory string, leading []string, path string, commit string,
+	force bool) (string, error) {
+	if output, registerError := registerWorktree(common, directory, leading, path, commit,
+		force); registerError != nil {
+		return output, registerError
+	}
+	return checkOutRegistered(path)
+}
+
+// registerWorktree registers a worktree as addRegisteredWorktree does and checks nothing out, so a caller can mark it
+// in its git directory before it holds a file.
+func registerWorktree(common string, directory string, leading []string, path string, commit string,
 	force bool) (string, error) {
 	arguments := append(slices.Clone(leading), "worktree", "add", "--quiet", "--no-checkout")
 	if force {
 		arguments = append(arguments, "--force")
 	}
 	arguments = append(arguments, "--detach", path, commit)
-	if output, gitCombinedError := registeredGitCombined(common, directory, arguments...); gitCombinedError != nil {
-		return output, gitCombinedError
-	}
+	return registeredGitCombined(common, directory, arguments...)
+}
+
+// checkOutRegistered checks out the head of the worktree at path that registerWorktree registered, as git's own add
+// does after registering one: `git reset --hard --no-recurse-submodules` in it.
+func checkOutRegistered(path string) (string, error) {
 	return gitCombined(path, "reset", "--hard", "--quiet", "--no-recurse-submodules")
 }
