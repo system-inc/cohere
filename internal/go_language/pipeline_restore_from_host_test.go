@@ -156,11 +156,12 @@ func TestTheMergeIsTheSameWhetherTheBuildsRestoreFromTheHostOrNot(test *testing.
 const restoreInferrer = "example.com/restoreinstance/inferrer"
 
 // An extra build declines a package whose instance of another package's generic has a type argument it inferred and
-// never named, when that type's definition differs in the build: inferrer passes platform.Get's Handle through
-// generic.Identity, and only windows' Handle holds a lock, so only windows finds copylocks' copy of it. Get itself is
-// read as a member, by its own line, which every build writes alike; the copy of its result into handle, and the
-// instance's type argument, are uses of Handle whole (#mjdf7ah), so windows declines inferrer at its load by Handle,
-// finds the copy, and the merge is the one a run checking every package itself writes (#b2t9xmf).
+// never named, when what that type holds differs in the build: inferrer passes platform.Get's Handle through
+// generic.Identity, and only the state windows' Handle holds has a lock, so only windows finds copylocks' copy of it,
+// though every build declares Handle alike. Get itself is read as a member, by its own line, which every build writes
+// alike; the copy of its result into handle, and the instance's type argument, are uses of Handle whole (#mjdf7ah), so
+// windows declines inferrer at its load by Handle, finds the copy, and the merge is the one a run checking every
+// package itself writes (#b2t9xmf).
 func TestAnExtraBuildDeclinesAnInstanceWhoseInferredTypeArgumentDiffers(test *testing.T) {
 	test.Parallel()
 

@@ -2,5 +2,5 @@
 
 package platform
 
-// Handle holds a value.
-type Handle struct{ Value int }
+// state is a value.
+type state struct{ value int }

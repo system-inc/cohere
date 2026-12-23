@@ -1,0 +1,152 @@
+package check
+
+import (
+	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/build_reads"
+	"github.com/system-inc/cohere/internal/go_language/cache"
+)
+
+// declaredPath is the path of the declared reads fixture's package.
+const declaredPath = "example.com/declared"
+
+// declaredReads are what a use of a type's name, or of what it declares, must read past the type's own line, by what
+// tells the two builds apart: the declarations both hold, and Word or Inner as the host and the build declare it. Word
+// is a slice in both, so a line that writes only its name, or its kind, reads alike.
+var declaredReads = map[string]struct {
+	declared string
+	host     string
+	build    string
+	kind     build_reads.UseKind
+}{
+	"an interface an interface embeds": {
+		declared: "type Outer interface{ Inner }\n",
+		host:     "type Inner interface{ Open() }\n",
+		build:    "type Inner interface{ Close() }\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"a method of an embedded type": {
+		declared: "type Outer struct{ Inner }\n\ntype Inner struct{}\n",
+		host:     "func (Inner) Open() {}\n",
+		build:    "func (Inner) Close() {}\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an exported field of an embedded type": {
+		declared: "type Outer struct{ Inner }\n",
+		host:     "type Inner struct{ Opened bool }\n",
+		build:    "type Inner struct{ Closed bool }\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an exported field two types down": {
+		declared: "type Outer struct{ *Middle }\n\ntype Middle struct{ Inner }\n",
+		host:     "type Inner struct{ Opened bool }\n",
+		build:    "type Inner struct{ Closed bool }\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"the kind of an embedded type": {
+		declared: "type Outer struct{ Inner }\n",
+		host:     "type Inner struct{}\n",
+		build:    "type Inner int\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a field writes": {
+		declared: "type Outer struct{ Held Word }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias an unexported field writes": {
+		declared: "type Outer struct{ held Word }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a method writes": {
+		declared: "type Outer struct{}\n\nfunc (Outer) Get() Word { return nil }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a promoted method writes": {
+		declared: "type Outer struct{ Inner }\n\ntype Inner struct{}\n\nfunc (Inner) Get() Word { return nil }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a promoted field writes": {
+		declared: "type Outer struct{ Inner }\n\ntype Inner struct{ Held Word }\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a field writes beside an embedded type": {
+		declared: "type Outer struct {\n\tInner\n\tHeld Word\n}\n\ntype Inner struct{}\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a constraint writes beside an embedded type": {
+		declared: "type Outer[Value interface{ Get() Word }] struct{ Inner }\n\ntype Inner struct{}\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseDeclared,
+	},
+	"an alias a type's constraint writes": {
+		declared: "type Outer[Value interface{ Get() Word }] struct{}\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseName,
+	},
+	"an alias an alias's constraint writes": {
+		declared: "type Outer[Value interface{ Get() Word }] = int\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseName,
+	},
+	"an alias of an alias": {
+		declared: "type Outer = []Word\n",
+		host:     "type Word = []int32\n",
+		build:    "type Word = []int64\n",
+		kind:     build_reads.UseName,
+	},
+}
+
+// A use of a type reads what each row names, though the type's own line, which writes the name of what differs, is the
+// same in both builds: Outer digests apart as a use of the row's kind, and alike against the host's own twin, so what
+// tells them apart is the difference and nothing else.
+func TestAUseOfATypeReadsPastTheNamesItsLineWrites(test *testing.T) {
+	test.Parallel()
+
+	for name, read := range declaredReads {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			digest := func(differing string) cache.Key {
+				checked := checkedInMemory(test, declaredPath, "package declared\n\n"+read.declared+"\n"+differing, nil)
+				return measuredReadsBuild().useDigest(checked.Scope().Lookup("Outer"), read.kind)
+			}
+			host := digest(read.host)
+			if digest(read.build) == host {
+				test.Error("Outer reads alike in both builds")
+			}
+			if digest(read.host) != host {
+				test.Error("Outer reads apart from the host's own twin")
+			}
+		})
+	}
+}
+
+// What an importer can't select of an embedded type is no part of what a type declares: os.File embeds a struct of
+// unexported fields laid out by target, and every package that holds a *os.File would be checked again in each build.
+func TestAnEmbeddedTypesUnexportedFieldsAreNoPartOfWhatATypeDeclares(test *testing.T) {
+	test.Parallel()
+
+	digest := func(field string) cache.Key {
+		checked := checkedInMemory(test, declaredPath,
+			"package declared\n\ntype File struct{ *file }\n\ntype file struct{ "+field+" }\n", nil)
+		return measuredReadsBuild().useDigest(checked.Scope().Lookup("File"), build_reads.UseDeclared)
+	}
+	if digest("descriptor int32") != digest("handle uintptr") {
+		test.Error("File reads apart by a field no importer can select")
+	}
+}

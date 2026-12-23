@@ -16,10 +16,9 @@ import (
 
 // useDiffers is what a reason says of a use of each kind but the whole that does not hold.
 var useDiffers = map[build_reads.UseKind]string{
-	build_reads.UseName:       "its name or kind differs",
-	build_reads.UseMember:     "its own line differs",
-	build_reads.UseUnderlying: "its underlying type differs",
-	build_reads.UseMethodSet:  "its method set differs",
+	build_reads.UseName:     "its name or kind differs",
+	build_reads.UseMember:   "its own line differs",
+	build_reads.UseDeclared: "what it declares differs",
 }
 
 // verdict is one package's reads judged in another build: the host's memo and the build's, the packages the judged

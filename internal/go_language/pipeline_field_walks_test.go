@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
@@ -92,15 +93,16 @@ func foundBy(run buildRun, file string, upstream string) bool {
 	})
 }
 
-// Every rule that walks another package's type past what the type checker records starts its walk from a use the
-// reads judge by the whole type, or, for a walk by name through embedded fields, by the selection of that name: so a
-// package whose rule's finding hangs on a type windows declares its own way is declined on windows and checked from
-// source there, and each finding is the one its own build's check finds, never the host's restored (#mjdf7ah). Each
-// row's finding differs between the builds where windows' type differs where the rule looks, which is what restoring
-// it would have got wrong. A value handed to a non-empty interface is read for the interface's method set alone: no
+// Every rule that walks another package's type past what the type checker records starts its walk from a use the reads
+// judge by the whole type, or, for a walk by name through embedded fields, by the selection of that name: so a package
+// whose rule's finding hangs on a type windows declares its own way is declined on windows and checked from source
+// there, and each finding is the one its own build's check finds, never the host's restored (#mjdf7ah). Each row's
+// finding differs between the builds where windows' type differs where the rule looks, which is what restoring it
+// would have got wrong. A value handed to a non-empty interface is read for what its type declares and no deeper: no
 // rule that walks a type's fields walks one that flows into a non-empty interface, so sized, which hands every type of
-// the rows to one, finds nothing in either build by any of the rows' rules, reads each type's method set and none
-// whole, and holds on windows, though every type it hands over differs there.
+// the rows to one, finds nothing in either build by any of the rows' rules, and reads what each type declares and none
+// whole. Windows declares each with other fields, so it checks sized itself: a rule handed the value could ask for
+// them.
 func TestEveryWalkOfAnotherPackagesTypeStartsFromAWholeRead(test *testing.T) {
 	test.Parallel()
 
@@ -137,8 +139,8 @@ func TestEveryWalkOfAnotherPackagesTypeStartsFromAWholeRead(test *testing.T) {
 
 		lines := readLines(readsOfUser(test, pipeline, "sized"))
 		for _, typeName := range []string{"Printed", "Locked", "Encoded", "Hidden", "Channeled"} {
-			if !slices.Contains(lines, typeName+" MethodSet") || slices.Contains(lines, typeName+" Whole") {
-				test.Errorf("want sized to read %s's method set and not the whole of it, got %q", typeName, lines)
+			if !slices.Contains(lines, typeName+" Declared") || slices.Contains(lines, typeName+" Whole") {
+				test.Errorf("want sized to read what %s declares and not the whole of it, got %q", typeName, lines)
 			}
 		}
 		for _, row := range fieldWalkRows {
@@ -146,12 +148,10 @@ func TestEveryWalkOfAnotherPackagesTypeStartsFromAWholeRead(test *testing.T) {
 				test.Errorf("%s walked a value sized hands to a non-empty interface", row.rule)
 			}
 		}
-		// Its reads are the method sets alone, the same on windows, and the rule's Method lookup of Size is judged
-		// by whether a method of another package could fix the name there (#qqzg1w8), which nothing windows declares
-		// differently can, so windows restores it.
-		if !slices.Contains(windows.result.FromHost.Restored, fieldWalksModule+"/sized") {
-			test.Errorf("windows did not restore sized, whose reads are the same there: %q",
-				windows.result.FromHost.Declined[fieldWalksModule+"/sized"])
+		const declaredDiffers = ": what it declares differs"
+		if why := windows.result.FromHost.Declined[fieldWalksModule+"/sized"]; !strings.HasPrefix(why,
+			"T object "+fieldWalksModule+"/platform.") || !strings.HasSuffix(why, declaredDiffers) {
+			test.Errorf("windows declined sized for %q, want by what a type it hands over declares", why)
 		}
 	})
 }
