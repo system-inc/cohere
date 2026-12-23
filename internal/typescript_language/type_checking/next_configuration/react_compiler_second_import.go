@@ -15,8 +15,8 @@ import (
 // once the configuration is read, every import of those files is followed to the value it names, whatever its
 // specifier or its export is called, and one that names a value the reader followed is asked what becomes of it.
 
-// secondImports follows the imports the reader didn't take.
-type secondImports struct {
+// reactCompilerSecondImport follows the imports the reader didn't take.
+type reactCompilerSecondImport struct {
 	program rule.Program
 
 	// reading is what the reader read, and comparison follows the other imports beside it, asking nothing of what it
@@ -31,7 +31,7 @@ type secondImports struct {
 // secondImportReason is why the configuration can't be read when a file it was read from holds one of its values by
 // another import, and could change it there. Empty when none could.
 func secondImportReason(program rule.Program, reading *reactCompilerReading) string {
-	second := secondImports{
+	second := reactCompilerSecondImport{
 		program:    program,
 		reading:    reading,
 		comparison: &reactCompilerReading{comparing: true},
@@ -46,7 +46,7 @@ func secondImportReason(program rule.Program, reading *reactCompilerReading) str
 }
 
 // reasonIn is secondImportReason for one file: its import declarations, then the calls that load a module.
-func (second secondImports) reasonIn(file *ast.SourceFile) string {
+func (second reactCompilerSecondImport) reasonIn(file *ast.SourceFile) string {
 	for _, statement := range file.Statements.Nodes {
 		if statement.Kind != ast.KindImportDeclaration {
 			continue
@@ -82,7 +82,7 @@ func (second secondImports) reasonIn(file *ast.SourceFile) string {
 
 // nameReason is why a name file imports, taken's, of target's exportName is a second name for a value the reader
 // followed, and changed or handed on in file.
-func (second secondImports) nameReason(
+func (second reactCompilerSecondImport) nameReason(
 	file *ast.SourceFile,
 	target *ast.SourceFile,
 	taken *ast.Node,
@@ -107,7 +107,11 @@ func (second secondImports) nameReason(
 }
 
 // namespaceReason is nameReason for a namespace import, by the member of the module each read of it names.
-func (second secondImports) namespaceReason(file *ast.SourceFile, target *ast.SourceFile, namespace *ast.Node) string {
+func (second reactCompilerSecondImport) namespaceReason(
+	file *ast.SourceFile,
+	target *ast.SourceFile,
+	namespace *ast.Node,
+) string {
 	reason := ""
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -121,7 +125,7 @@ func (second secondImports) namespaceReason(file *ast.SourceFile, target *ast.So
 }
 
 // namespaceReadReason is namespaceReason for one read. One that names no member holds everything the module exports.
-func (second secondImports) namespaceReadReason(target *ast.SourceFile, read *ast.Node) string {
+func (second reactCompilerSecondImport) namespaceReadReason(target *ast.SourceFile, read *ast.Node) string {
 	_, keys := memberReached(read)
 	if len(keys) == 0 || keys[0] == "" {
 		if !slices.Contains(second.files, target) || keepsNothing(read, read) {
@@ -141,7 +145,7 @@ func (second secondImports) namespaceReadReason(target *ast.SourceFile, read *as
 
 // placeReason is why a second name for held can't be passed over, given the place it is changed or handed on, or empty
 // when there is no place. A function's use is noted, as handedOnReason notes one, since only what it returns matters.
-func (second secondImports) placeReason(name string, held *ast.Node, place *ast.Node) string {
+func (second reactCompilerSecondImport) placeReason(name string, held *ast.Node, place *ast.Node) string {
 	if place == nil {
 		return ""
 	}
@@ -155,7 +159,7 @@ func (second secondImports) placeReason(name string, held *ast.Node, place *ast.
 
 // followedExport is the value target exports under exportName, followed through the names that hold it, when it is one
 // the reader followed, and nil otherwise.
-func (second secondImports) followedExport(target *ast.SourceFile, exportName string) *ast.Node {
+func (second reactCompilerSecondImport) followedExport(target *ast.SourceFile, exportName string) *ast.Node {
 	held, reason := exportedValue(second.program, second.comparison, target, exportName, 0)
 	for followed := 0; reason == "" && followed <= maximumDepth; followed++ {
 		held = ast.SkipOuterExpressions(held, ast.OEKAll)
@@ -172,7 +176,7 @@ func (second secondImports) followedExport(target *ast.SourceFile, exportName st
 
 // loadIn is the first `import()`, `require()` or `import ... = require()` in file of a file the configuration was read
 // from, or nil. What becomes of the module there isn't followed.
-func (second secondImports) loadIn(file *ast.SourceFile) *ast.Node {
+func (second reactCompilerSecondImport) loadIn(file *ast.SourceFile) *ast.Node {
 	var load *ast.Node
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -208,7 +212,7 @@ func loadedSpecifier(node *ast.Node) *ast.Node {
 // loadsRead says whether a specifier file loads is a file the configuration was read from. The compiler resolves no
 // `require()` of a TypeScript file, so a path is also compared with those files' own, by what it says before an
 // extension.
-func (second secondImports) loadsRead(file *ast.SourceFile, specifier *ast.Node) bool {
+func (second reactCompilerSecondImport) loadsRead(file *ast.SourceFile, specifier *ast.Node) bool {
 	target, _ := resolvedFile(second.program, second.comparison, file, specifier)
 	path := tspath.ResolvePath(tspath.GetDirectoryPath(file.FileName().AsString()), specifier.Text())
 	return slices.ContainsFunc(second.files, func(read *ast.SourceFile) bool {

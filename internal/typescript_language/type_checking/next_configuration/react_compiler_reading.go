@@ -30,8 +30,8 @@ type reactCompilerReading struct {
 	// each of its callers.
 	handedBack []handedBack
 
-	// comparing says the reading is made only to tell which value a name holds (secondImports), so nothing is asked of
-	// what else its file does with it.
+	// comparing says the reading is made only to tell which value a name holds (reactCompilerSecondImport), so nothing
+	// is asked of what else its file does with it.
 	comparing bool
 }
 
