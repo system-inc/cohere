@@ -1596,6 +1596,45 @@ func TestContractRunSaysTheGoVersionsWhenTheyDiffer(test *testing.T) {
 	forbidLines(test, summaryJsonOf(test, cleanJson), "goVersionsDiffer")
 }
 
+// A Go run that swept its findings store says what the sweep did in the account `--verbose` prints and in `--json`'s
+// summary, and in the footer only what it left since no store writes it (#6vbh4x0). It is no gap and fails nothing, a
+// replay of the run, which swept nothing, says none of it, and a run whose summary says no sweep says nothing.
+func TestContractRunSaysTheStoreSweep(test *testing.T) {
+	test.Parallel()
+	const field = `"storeSweep":{"removedFiles":26800,"milliseconds":1412,"identitiesLeft":12,` +
+		`"flatLayoutLeft":true,"unrecognized":1}`
+	swept := contractFixture(test, "GoClean.jsonl")
+	summaryIndex := slices.IndexFunc(swept, func(line string) bool {
+		return strings.HasPrefix(line, `{"kind":"summary"`)
+	})
+	if summaryIndex < 0 {
+		test.Fatal("GoClean.jsonl holds no summary record")
+	}
+	swept[summaryIndex] = strings.TrimSuffix(swept[summaryIndex], "}") + "," + field + "}"
+
+	// renderGoStreamAs holds every rendering to exit 0, so the sweep moving the exit fails there.
+	verbose, summary := renderGoStreamOwn(test, outputVerbose, swept)
+	requireLines(test, verbose, "  store sweep: removed 26,800 files of other executables in 1.4s, 12 sets left, an "+
+		"older cohere's files left, 1 path no store writes left\n")
+	clean, cleanRun := renderGoStreamOwn(test, outputVerbose, contractFixture(test, "GoClean.jsonl"))
+	if summary.failed() || !reflect.DeepEqual(summary.Gaps, cleanRun.Gaps) {
+		test.Errorf("the sweep failed the run or read as a gap: %+v", summary.Gaps)
+	}
+	human, _ := renderGoStreamOwn(test, outputHuman, swept)
+	requireLines(test, human, " • ⚠ the findings cache holds 1 path no store writes")
+	forbidLines(test, human, "✗", "26,800")
+	jsonOutput, _ := renderGoStreamOwn(test, outputJson, swept)
+	requireLines(test, summaryJsonOf(test, jsonOutput), field, `"verdict":"pass"`)
+
+	if replayed := replayedSummary(summary, 0); summary.StoreSweep == nil || replayed.StoreSweep != nil {
+		test.Errorf("want the run to carry its sweep and its replay none, got %+v and %+v", summary.StoreSweep,
+			replayed.StoreSweep)
+	}
+	forbidLines(test, clean, "store sweep", "no store writes")
+	cleanJson, _ := renderGoStreamOwn(test, outputJson, contractFixture(test, "GoClean.jsonl"))
+	forbidLines(test, summaryJsonOf(test, cleanJson), "storeSweep")
+}
+
 // swiftStreamSeeded is the clean Swift stream with these fields added to its types record.
 func swiftStreamSeeded(test *testing.T, seedFields string) []string {
 	test.Helper()

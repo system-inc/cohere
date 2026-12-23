@@ -204,6 +204,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if segment := summary.GoVersionsDiffer.segment(); segment != "" {
 		line += " • " + segment
 	}
+	// A Go run whose sweep of the findings store met what no store writes says how many paths, which stderr names. A
+	// warning, as a problem of the findings cache is, since every run meets them again until someone moves them.
+	if segment := summary.StoreSweep.segment(); segment != "" {
+		line += " • " + segment
+	}
 	// Said apart from the time, which leaves them out, so a build is never read as checking (#ket0hrp).
 	for _, segment := range programBuildSegments(summary.ProgramBuilds) {
 		line += " • " + segment
