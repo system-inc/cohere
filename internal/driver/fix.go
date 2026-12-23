@@ -81,6 +81,7 @@ func applyProposedFixes(
 ) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
+	typed := typedRules(rules)
 	for _, subject := range rules {
 		if subject.NeedsTypeChecker || subject.ProgramReads != 0 {
 			readsProgram[subject.Name] = true
@@ -219,6 +220,7 @@ func applyProposedFixes(
 			RuleName:   diagnostic.RuleName,
 			Fixes:      diagnostic.Fixes,
 			MeasuredOn: digest,
+			AskedOnce:  typed[diagnostic.RuleName] || heldForRuntimes(fileName, diagnostic.RuleName),
 		})
 		proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
 	}

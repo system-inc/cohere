@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,5 +152,48 @@ func TestARepairThatLosesAnEditLandsInTheNextPass(test *testing.T) {
 	}
 	if len(seen) < 2 || seen[1] != "let one = 1;\nlet middle = 2;\nlet z = end;\n" {
 		test.Errorf("the second pass was asked about %q, want the first repair whole and none of the second", seen)
+	}
+}
+
+// A repair whose rule can't be asked again lands before one whose rule can, wherever each starts, since the loser's
+// rule must be asked again for its repair to land at all (#etfvdq9).
+func TestARepairThatCannotBeAskedForAgainGoesFirst(test *testing.T) {
+	test.Parallel()
+	once := func(asked Proposal) Proposal {
+		asked.AskedOnce = true
+		return asked
+	}
+	for _, testCase := range []struct {
+		name      string
+		proposals []Proposal
+		want      string
+		applied   []string
+	}{
+		{
+			"one inside a wider repair that starts first",
+			[]Proposal{proposal("wide", 0, 9, "x"), once(proposal("typed", 4, 5, "y"))},
+			"0123y56789", []string{"typed"},
+		},
+		{
+			"two of them are still told apart by position",
+			[]Proposal{once(proposal("later", 3, 6, "x")), once(proposal("earlier", 2, 4, "y"))},
+			"01y456789", []string{"earlier"},
+		},
+		{
+			"one apart from the rest changes nothing, and what lands is listed in the order of the text",
+			[]Proposal{once(proposal("typed", 8, 9, "y")), proposal("first", 1, 2, "x")},
+			"0x234567y9", []string{"first", "typed"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			got, plan := Apply("0123456789", testCase.proposals)
+			if got != testCase.want {
+				test.Errorf("wrote %q, want %q", got, testCase.want)
+			}
+			if applied := ruleNamesOf(plan.Applied); !slices.Equal(applied, testCase.applied) {
+				test.Errorf("landed %q, want %q", applied, testCase.applied)
+			}
+		})
 	}
 }
