@@ -1,7 +1,6 @@
 package adamic
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -69,13 +68,8 @@ func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 func (reach *packageReach) dependencyClosure(name string, directory string) (map[string]bool, bool) {
 	program := reach.copies.program
 	if reach.directories == nil {
-		reach.directories = map[string][]string{}
-		for _, file := range program.SourceFiles() {
-			if each, eachDirectory, installed := rule.InstalledPackageOf(program, file); installed &&
-				!slices.Contains(reach.directories[each], eachDirectory) {
-				reach.directories[each] = append(reach.directories[each], eachDirectory)
-			}
-		}
+		// The list the fingerprint hashes the manifests of (prototypeMemberCopyFingerprint), so none is read unhashed.
+		reach.directories = rule.InstalledPackageDirectories(program)
 	}
 	reachable := map[string]bool{name: true, strings.TrimPrefix(name, "@types/"): true}
 	queue := []string{directory}
