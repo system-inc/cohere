@@ -1361,9 +1361,10 @@ jobs:
     darwin-x64:
         needs: [plan, build-mac, steward-darwin-x64]
         runs-on: macos-26-intel
-        # Four times the slowest of the last 13 good runs, 310 seconds, so a lost Mac costs 30 minutes with GitHub's 10
-        # on top, and one hung download still fits.
-        timeout-minutes: 20
+        # The slowest of 80 good runs took 310 seconds, its wait for assemble included, so 12 minutes holds that and one
+        # download hung for its five. It's kept near them because a lost Mac costs all of it and 5 to 10 minutes more:
+        # one that died setting up Node held a release for 25 (51340114516).
+        timeout-minutes: 12
         permissions:
             actions: read
             contents: read
