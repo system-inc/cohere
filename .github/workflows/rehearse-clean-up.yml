@@ -1,0 +1,88 @@
+# A rehearsal on a branch alone, never merged: the package checks leave nothing in the temporary folder, passing or
+# stopped partway (#kjaj3e6). It checks the packages npm serves, writes nothing anywhere else and holds no secret.
+name: rehearse-clean-up
+
+on:
+    push:
+        branches: ['rehearse/clean-up-kjaj3e6*']
+
+permissions:
+    contents: read
+
+jobs:
+    clean-up:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - runner: ubuntu-latest
+                      platform: linux-x64
+                    - runner: macos-26-intel
+                      platform: darwin-x64
+                    - runner: windows-latest
+                      platform: win32-x64
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 25
+        defaults:
+            run:
+                shell: bash
+        steps:
+            - uses: actions/checkout@v4
+              timeout-minutes: 5
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - uses: actions/setup-go@v5
+              timeout-minutes: 5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+            - name: Lay out what npm serves as a release stages it
+              run: |
+                  mkdir -p dist
+                  for package in cohere "cohere-${{ matrix.platform }}"; do
+                      tar=$(npm pack --silent "@system-inc/$package@latest")
+                      mkdir -p "dist/$package"
+                      tar -xzf "$tar" -C "dist/$package" --strip-components 1
+                  done
+            - name: Run each check, and read what it left
+              run: |
+                  bad=0
+                  held() {
+                      local name=$1 wanted=$2 seconds=$3 left status=0
+                      shift 3
+                      scratch="$RUNNER_TEMP/scratch-$name"
+                      mkdir -p "$scratch"
+                      TMPDIR="$scratch" "$@" > "$name.log" 2>&1 &
+                      pid=$!
+                      if [ "$seconds" -gt 0 ]; then
+                          sleep "$seconds"
+                          kill -TERM "$pid"
+                      fi
+                      wait "$pid" || status=$?
+                      sleep 2
+                      left=$(find "$scratch" -mindepth 1 -maxdepth 1 -name 'tmp.*' | wc -l | tr -d ' ')
+                      if [ "$left" -eq 0 ] && { [ "$wanted" = any ] || [ "$status" -eq "$wanted" ]; }; then
+                          echo "PASS $name exited $status and left nothing"
+                      else
+                          echo "FAIL $name exited $status and left $left folders"
+                          tail -5 "$name.log"
+                          bad=1
+                      fi
+                  }
+                  held platform 0 0 bash .github/scripts/check-platform-package.sh ${{ matrix.platform }}
+                  held engine 0 0 bash .github/scripts/check-go-engine.sh ${{ matrix.platform }}
+                  if [ "$RUNNER_OS" != Windows ]; then
+                      held launcher 0 0 bash .github/scripts/check-launcher.sh
+                      held launcher-stopped any 4 bash .github/scripts/check-launcher.sh
+                  fi
+                  if [ "$RUNNER_OS" = macOS ]; then
+                      mkdir -p "$RUNNER_TEMP/a-checkout"
+                      cp .github/scripts/check-swift-packages.sh "$RUNNER_TEMP/swift.sh"
+                      held swift 0 0 bash "$RUNNER_TEMP/swift.sh" "$RUNNER_TEMP/a-checkout" darwin-x64:--no-fix
+                      ls "$RUNNER_TEMP/a-checkout" && echo "PASS the checkout is readable again"
+                  fi
+                  # A failing check keeps its exit code: the package's checksums are gone, so the launcher refuses it.
+                  mv dist/cohere/SHA256SUMS "$RUNNER_TEMP/"
+                  held platform-refused 1 0 bash .github/scripts/check-platform-package.sh ${{ matrix.platform }}
+                  exit "$bad"
