@@ -192,10 +192,6 @@ func answerAgain(asked []byte, answers copyAnswers) (digest [sha256.Size]byte, i
 		if kind == copyQuestionReach {
 			reader.each(func() { keys = append(keys, reader.key()) })
 		}
-		// Bytes that read as no question give empty names, which are nothing to ask about.
-		if reader.failed {
-			return
-		}
 		switch kind {
 		case copyQuestionHolding:
 			questions.classesHolding(name)
@@ -205,17 +201,12 @@ func answerAgain(asked []byte, answers copyAnswers) (digest [sha256.Size]byte, i
 			questions.asksFit(name)
 		case copyQuestionUse:
 			questions.usesOf(name)
-		default:
-			reader.failed = true
 		}
-		reader.failed = reader.failed || questions.isUnanswered
 	})
-	if reader.failed {
-		return digest, false
-	}
-	// Asked in the same order, the same questions make the same bytes, so any others were damaged.
+	// The same questions in the same order make the same bytes, so bytes that come out otherwise are damaged, those the
+	// reader failed on among them.
 	again, digest := questions.kept()
-	if len(again) == 0 || !bytes.Equal(again, asked) {
+	if len(again) == 0 || questions.isUnanswered || !bytes.Equal(again, asked) {
 		return [sha256.Size]byte{}, false
 	}
 	return digest, true

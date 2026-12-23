@@ -168,7 +168,7 @@ func TestNoTwoListsOfCopyQuestionsSpellAlike(test *testing.T) {
 		"one name asked about in two ways": {
 			one: writtenCopyAnswers{}, other: writtenCopyAnswers{},
 			askOne:      func(questions *copyQuestions) { questions.classesHolding(cardName) },
-			askTheOther: func(questions *copyQuestions) { questions.reaches(cardName, nil) },
+			askTheOther: func(questions *copyQuestions) { questions.usesOf(cardName) },
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
