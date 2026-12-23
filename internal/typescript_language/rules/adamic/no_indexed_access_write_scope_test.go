@@ -21,7 +21,10 @@ func runIndexedAccessWriteGuarded(
 		files[name] = contents
 	}
 	return rule_testing.RunTypedFilesGuarded(test, NoIndexedAccessWrite, files, "Case.ts",
-		rule.Given[rule.NoOptions]{}, rule_testing.Guards{noIndexedAccessWriteGuard: setting})
+		rule.Given[rule.NoOptions]{}, rule_testing.Guards{
+			noIndexedAccessWriteGuard: setting, noIndexedAccessWriteBoundGuard: rule_testing.GuardOnEverywhere,
+			invariantMutableClassGuard: rule_testing.GuardOnEverywhere,
+		})
 }
 
 // getterInterface is a generic signature met from outside any type parameter's scope: the slot `T[keyof T]` is the

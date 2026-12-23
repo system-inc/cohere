@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -46,10 +47,11 @@ func onlySignature(
 	return signatures[0]
 }
 
-// TestAMethodIsMatchedToItselfWhereItsBoundsAllow: one declaration seen twice is matched, with no type parameter of its
-// own left, unless a bound of the target's lets in an argument the source's doesn't. Two declarations never are, nor
-// is one declaration already given its type arguments.
-func TestAMethodIsMatchedToItselfWhereItsBoundsAllow(test *testing.T) {
+// TestOneDeclarationIsMatchedToItself: one declaration seen twice is matched, with no type parameter of its own left,
+// and hands back each type parameter whose bound the target loosened. One whose own name is in its bound is open, and
+// so is inferred where it fails. A walk that isn't offered the bounds is told to infer wherever a bound fails. Two
+// declarations are never matched, nor is one already given its type arguments.
+func TestOneDeclarationIsMatchedToItself(test *testing.T) {
 	test.Parallel()
 	const dogs = "Filler<Dog>"
 	const animals = "Filler<Animal>"
@@ -57,18 +59,19 @@ func TestAMethodIsMatchedToItselfWhereItsBoundsAllow(test *testing.T) {
 		source, sourceMethod string
 		target, targetMethod string
 		matched              bool
+		failed               []string
 	}{
-		"no bound":                             {dogs, "free", animals, "free", true},
-		"a narrower bound":                     {dogs, "bounded", animals, "bounded", false},
-		"a wider bound":                        {animals, "bounded", dogs, "bounded", true},
-		"a narrower bound behind another":      {dogs, "chained", animals, "chained", false},
-		"a wider bound behind another":         {animals, "chained", dogs, "chained", true},
-		"a bound that is another's name":       {animals, "crossed", dogs, "crossed", true},
-		"a narrower bound of the second alone": {dogs, "crossed", animals, "crossed", false},
-		"a narrower bound that names itself":   {dogs, "selfBound", animals, "selfBound", false},
-		"a wider bound that names itself":      {animals, "selfBound", dogs, "selfBound", true},
-		"two declarations":                     {"Bounds", "animal", "Bounds", "dog", false},
-		"a declaration given its arguments":    {"typeof box", "", "typeof box<'a'>", "", false},
+		"no bound":                             {dogs, "free", animals, "free", true, nil},
+		"a narrower bound":                     {dogs, "bounded", animals, "bounded", true, []string{"A"}},
+		"a wider bound":                        {animals, "bounded", dogs, "bounded", true, nil},
+		"a narrower bound behind another":      {dogs, "chained", animals, "chained", true, []string{"A"}},
+		"a wider bound behind another":         {animals, "chained", dogs, "chained", true, nil},
+		"a bound that is another's name":       {animals, "crossed", dogs, "crossed", true, nil},
+		"a narrower bound of the second alone": {dogs, "crossed", animals, "crossed", true, []string{"B"}},
+		"a narrower bound that names itself":   {dogs, "selfBound", animals, "selfBound", false, nil},
+		"a wider bound that names itself":      {animals, "selfBound", dogs, "selfBound", true, nil},
+		"two declarations":                     {"Bounds", "animal", "Bounds", "dog", false, nil},
+		"a declaration given its arguments":    {"typeof box", "", "typeof box<'a'>", "", false, nil},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -79,12 +82,26 @@ func TestAMethodIsMatchedToItselfWhereItsBoundsAllow(test *testing.T) {
 					if len(source.TypeParameters()) == 0 || source == target {
 						test.Fatal("the source is not a generic signature of its own")
 					}
-					matched := NewWalker(typeChecker).matchedTo(source, target)
+					walker := NewWalker(typeChecker)
+					walker.bounds = true
+					matched, bounds := walker.matchedTo(source, target)
 					if row.matched != (matched != nil) {
 						test.Fatalf("matched %t, want %t", matched != nil, row.matched)
 					}
 					if matched != nil && len(matched.TypeParameters()) != 0 {
 						test.Error("the matched signature still has type parameters of its own")
+					}
+					var failed []string
+					for _, bound := range bounds {
+						failed = append(failed, bound.name)
+					}
+					if !slices.Equal(failed, row.failed) {
+						test.Errorf("the bounds of %v failed, want %v", failed, row.failed)
+					}
+					infers := !row.matched || len(row.failed) != 0
+					walker.bounds = false
+					if unasked, _ := walker.matchedTo(source, target); infers != (unasked == nil) {
+						test.Errorf("offered no bounds, the walk infers: %t, want %t", unasked == nil, infers)
 					}
 				})
 		})
@@ -98,10 +115,10 @@ func TestAMissingBoundIsUnknown(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
 		source, target string
-		holds          bool
+		fails          bool
 	}{
-		"no bound on the source": {"none", "dog", true},
-		"no bound on the target": {"dog", "none", false},
+		"no bound on the source": {"none", "dog", false},
+		"no bound on the target": {"dog", "none", true},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -109,8 +126,8 @@ func TestAMissingBoundIsUnknown(test *testing.T) {
 				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
 					source := onlySignature(test, typeChecker, named("bounds"), row.source)
 					target := onlySignature(test, typeChecker, named("bounds"), row.target)
-					if holds := NewWalker(typeChecker).boundsHold(source, target); holds != row.holds {
-						test.Errorf("the bounds hold: %t, want %t", holds, row.holds)
+					if _, hold := NewWalker(typeChecker).failedBounds(source, target); row.fails == hold {
+						test.Errorf("the bounds hold: %t, want a failure: %t", hold, row.fails)
 					}
 				})
 		})

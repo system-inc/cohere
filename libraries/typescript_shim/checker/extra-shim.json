@@ -51,6 +51,7 @@
             "getCanonicalSignature",
             "instantiateSignatureInContextOf",
             "getSignatureInstantiation",
+            "getPermissiveInstantiation",
             "isSignatureAssignableTo",
             "newSignature",
             "getFlowTypeOfReferenceEx"

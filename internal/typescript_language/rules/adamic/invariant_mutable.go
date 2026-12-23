@@ -16,7 +16,21 @@ var (
 	invariantMutableText     = policy.MessageOf("adamic/invariant-mutable", "mutableWidening")
 	readonlyMadeWritableText = policy.MessageOf("adamic/invariant-mutable", "readonlyMadeWritable")
 	methodParameterText      = policy.MessageOf("adamic/invariant-mutable", "methodParameterNarrowed")
+	typeParameterText        = policy.MessageOf("adamic/invariant-mutable", "typeParameterNarrowed")
 )
+
+// invariantMutableName is the rule's name for what its own value can't name: its Run, which asks whether
+// invariantMutableClassGuard is as severe as this rule. The registry reads the Name field as written, so it stays a
+// literal, and every guarded fixture panics if the two differ.
+const invariantMutableName = "adamic/invariant-mutable"
+
+// invariantMutableClassGuard is the rule that reports a class instance of other type arguments, where this one leaves
+// it.
+const invariantMutableClassGuard = "adamic/nominal-class"
+
+// invariantMutableWalk is how InvariantMutable walks a site, and how another rule asks what it finds there
+// (loosensAClosedBound). Object intersections are this rule's to pair, and no other's (#b9a0wgy).
+var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true}
 
 /*
  * InvariantMutable reports a value seen through a wider type at a place that type lets you write (#drbrp8c).
@@ -66,17 +80,56 @@ var (
  * (flow.ListenOptions.AwaitedReturns, #12qds7t): `async (): Promise<Animal[]> => dogs` hands the caller the dogs array
  * as a wider one, through the promise, as `(): Animal[] => dogs` does directly.
  *
+ * A generic function seen under two types has one more slot a caller fills, its type argument (#v3jnc6w): where
+ * `interface Filler<X> { fill<T extends X>(box: { value: T }): string }` is a Filler<Dog> seen as a Filler<Animal>, a
+ * caller may pick Animal for the T the dogs' body barks at. tsc compares two views of one declaration with every type
+ * parameter erased, bounds and all, and as a property no less than as a method. So the walk offers each bound the
+ * wider type has loosened (flow.WalkOptions.Bounds), and the rule reports it by the type parameter's name.
+ *
  * It began as identity, by the checker's identity relation, and the four consumers measured why not: an
  * `HTMLElement` seen as an `Element` reported its event handler slots, which differ only in `this` and are
  * safe to write back. `{ x }` against `{ x; y?: number }` is mutually assignable, and that hole is
  * no-optional-widening's.
  *
- * A class instance is nominal-class's: it requires identical type arguments, which covers every mutable
- * part, so this rule does not descend into one. The slot that holds one is this rule's (#5y54eyj): nominal-class
- * rightly accepts a Dog as an Animal, which is the value, and `Dog[]` seen as `Animal[]` is still a cat written
- * into the dogs, a TypeError in Node whether the animals are interfaces or classes. Where nominal-class reports
- * the pair itself, a value that is no instance or one with other type arguments, this rule leaves it, so the
- * two rules never report one hole twice.
+ * # A class instance (#pkjhz78)
+ *
+ * A class instance is nominal-class's while that rule is on for the file and at least as severe there: it requires
+ * identical type arguments, which covers every mutable part, so this rule does not descend into one. The slot that
+ * holds one is this rule's (#5y54eyj): nominal-class rightly accepts a Dog as an Animal, which is the value, and
+ * `Dog[]` seen as `Animal[]` is still a cat written into the dogs, a TypeError in Node whether the animals are
+ * interfaces or classes. Where nominal-class reports the pair itself, a value that is no instance or one with other
+ * type arguments, this rule leaves it, so the two rules never report one hole twice. It leaves a pair only while
+ * nominal-class finds the site wrong (invariantMutableSites.walk), and otherwise judges it itself: in a union, a
+ * method's return, an object intersection or a spread. A finding there has this rule's severity.
+ *
+ * Where nominal-class is off for the file, nobody else reports that pair, and where it's less severe than this rule its
+ * warning would stand in for this rule's error. So there this rule takes over the pairs nominal-class would report,
+ * except in a value made in place (invariantMutableSites.goesInto): it judges the slot holding one, and goes into one
+ * as into any object, beside nominal-class's warning if there is one. It reads the private, protected and `#` members
+ * too, as Adamic ruled: a method of the class writes another instance's through its parameter, and `animals['held']`
+ * reaches a private or protected one from outside. A `#` member only ever reached through `this` runs right and is
+ * reported all the same, as nominal-class reports it. A class instance inside is a pair of its own.
+ *
+ * A value made in place is a known gap there. The walk spares the slots of a `new` or a literal, since nobody else
+ * holds what was just built. An instance can hold itself, though, through a function its constructor made, and no type
+ * shows it: `new Closing<Dog>(rex, (dog) => dog.bark())` seen as a `Closing<Animal>` takes a Cat and then barks it.
+ * Through a const it's reported. A literal given to a class is spared whole, so `{ admit: (dog: Dog) => dog.bark() }`
+ * passes as an AnimalShelter. Reporting every `new` would also report the many where nothing goes wrong.
+ *
+ * It asks what that rule makes of the pair, and can't see what else silences it: a call its uncheckedCalls option
+ * names, or a comment that disables it on the line. So where nominal-class only warns, a pair it was told to leave is
+ * this rule's error, until a comment there disables this rule too.
+ *
+ * A pair nominal-class accepts, a subclass seen as its base, is gone into at no severity, so turning that rule off adds
+ * no finding there: Node's Socket is a Duplex, whose `destroyed` its types declare readonly in the one and writable in
+ * the other, though a write lands in both. One with nothing in it to write, a class of readonly fields alone, is
+ * nominal-class's to report and no hole of this rule's.
+ *
+ * # A union
+ *
+ * A value seen as a union passes when it's fine as one member, though code can narrow to another: `if('held' in seen)`
+ * reaches a member that isn't. That is a choice, kept for the noise the stricter reading makes, and not a proof that
+ * the site is safe (#rp2kjeg).
  *
  * # No fix
  *
@@ -88,6 +141,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 	TypeReach:        rule.TypeReachShapes,
+	Guards:           []string{invariantMutableClassGuard},
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -95,11 +149,9 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 		}
 		typeChecker := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
+		sites := invariantMutableSitesOf(ruleContext, walker)
 		// Made once per file, not per site: a judge made per site was a closure per site (#m6tyg79).
 		judge := func(pair flow.Pair) (bool, bool) {
-			// What a class instance is, is nominal-class's, so the walk does not go into one. The slot holding it
-			// is still judged here, as any slot is (#5y54eyj).
-			descend := !flow.IsClassInstance(pair.Target)
 			// A method's parameter is written by the caller, so whatever the wider type passes must be something
 			// the method reads: the target's parameter type (the pair's Source) assignable to the source's. tsc
 			// compares a method's parameters both ways (#gvzdft9 shape 5); a function's it already checks one way
@@ -108,9 +160,18 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			// called with, and Promise's `then` read every promise's value as a slot written through the wider type,
 			// about a hundred findings on fresh values, an async function's literal or `Promise.resolve([])`
 			// (#bbtfx99).
+			if pair.Bound {
+				// The walk offers only a bound that fails: a caller through the wider type may pick a type argument
+				// this function never allowed.
+				return true, false
+			}
 			if pair.MethodParameter {
 				return !walker.IsAssignableToParameter(pair.Source, pair.Target, pair.Defaulted), false
 			}
+			// What a class instance is, is nominal-class's, so the walk goes only into one this rule takes over from
+			// it. The slot holding it is judged here either way, as any slot is (#5y54eyj). A pair judged whole above
+			// is this rule's own and left to nobody, so it isn't asked of.
+			descend := sites.goesInto(pair)
 			if !pair.Mutable {
 				return false, descend
 			}
@@ -129,17 +190,14 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			return wrong, descend
 		}
 		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
-			// Object intersections are this rule's to pair, and no other's (#b9a0wgy).
-			found, wrong := walker.WalkWith(
-				site,
-				judge,
-				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
-			)
+			found, wrong := sites.walk(site, judge)
 			if !wrong {
 				return
 			}
 			handle, id := invariantMutableText, "mutableWidening"
 			switch {
+			case found.Bound:
+				handle, id = typeParameterText, "typeParameterNarrowed"
 			case found.MethodParameter:
 				handle, id = methodParameterText, "methodParameterNarrowed"
 			case readonlyMadeWritable(ruleContext.Program, found) && walker.IsAssignable(found.Target, found.Source):
@@ -157,6 +215,24 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
+}
+
+/*
+ * loosensAClosedBound is whether InvariantMutable reports a site where the wider type loosens a generic function's
+ * bound, one with no type parameter left open (#3hqeabv). It walks the site as that rule does, and finds nothing wrong
+ * but such a bound. That rule finds each of those wrong too, so it reports every site this says yes of. Which part it
+ * names may be another: it stops at the first it finds wrong, and in a Zod schema that is the mutable `def`.
+ *
+ * It goes no further than that rule into a class instance or a method's parameter: sites is that rule's own for the
+ * file, which says which of the first it goes into, and walks a site a second time where that rule does. That rule
+ * reports no bound where it doesn't go, so a yes for one in there would leave the site to a rule that says nothing of
+ * it.
+ */
+func loosensAClosedBound(sites *invariantMutableSites, site flow.Site) bool {
+	_, loosened := sites.walk(site, func(pair flow.Pair) (bool, bool) {
+		return pair.Bound, !pair.MethodParameter && sites.goesInto(pair)
+	})
+	return loosened
 }
 
 /*
