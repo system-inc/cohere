@@ -38,14 +38,18 @@ const (
 	nestedSettings = "const settings = { experimental: { reactCompiler: true } };\n"
 )
 
-// twoNames is a shared module that exports one object under two names, beside another object and a function that hands
-// the first one back.
+// twoNames is a shared module that exports one object under two names, beside another object.
 const twoNames = `
 const settings = { reactCompiler: true };
 export { settings, settings as again };
 export const other = { reactCompiler: true };
-export function made() { return settings; }
 export default settings;
+`
+
+// handingBack is a shared module whose function hands every caller the same object.
+const handingBack = `
+const settings = { reactCompiler: true };
+export function made() { return settings; }
 `
 
 // serverConfiguration is a shared configuration with names of its own around it, read by key and listed in an error.
@@ -236,7 +240,7 @@ func TestReactCompilerIsUndecidedWhereASecondNameCouldChangeIt(test *testing.T) 
 		{
 			"a function imported twice", "import { made, made as other }" + from +
 				"other().reactCompiler = false;\nexport default made;\n",
-			shared, open, "settings comes from a function also used at next.config.ts:1",
+			map[string]string{sharedConfigurationFile: handingBack}, open, "settings comes from a function also used at next.config.ts:1",
 		},
 	})
 }
@@ -328,7 +332,7 @@ func TestReactCompilerReadsOnPastWhatChangesNothing(test *testing.T) {
 				"} satisfies Shape;\n",
 			map[string]string{sharedConfigurationFile: serverConfiguration,
 				"Shape.ts": "export type Shape = Record<string, unknown>;\n"},
-			on, "libraries/structure/NextConfiguration.ts:16",
+			on, "libraries/structure/NextConfiguration.ts:15",
 		},
 		{
 			"a project that exports a shared function after a call", "import { nextConfiguration }" + from +

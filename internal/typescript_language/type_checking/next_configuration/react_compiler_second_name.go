@@ -179,11 +179,13 @@ func isObjectKey(key string) bool {
 }
 
 // memberAt is what the member at keys of an object holds, as its literal is written, nil when the literal holds none,
-// and false when the literal doesn't settle it: a value that is no literal, or one with a spread or a computed key.
+// and false when the syntax doesn't settle it: a value that is no literal, one with a spread or a computed key, or an
+// empty key, which memberReached couldn't read.
 func memberAt(value *ast.Node, keys []string) (*ast.Node, bool) {
 	held := value
 	for _, key := range keys {
-		if held = ast.SkipOuterExpressions(held, ast.OEKAll); held.Kind != ast.KindObjectLiteralExpression {
+		if held = ast.SkipOuterExpressions(held, ast.OEKAll); key == "" ||
+			held.Kind != ast.KindObjectLiteralExpression {
 			return nil, false
 		}
 		var member *ast.Node
