@@ -30,7 +30,16 @@ type Index struct {
 	// File is the path the run's findings name this file by.
 	File string
 
+	// RulesRan are the rules that judged this file, where the run's others did not, as a file a build leaves out is
+	// judged by those that read such files alone. Nil is every rule Apply is told ran. Build leaves it nil.
+	RulesRan []string
+
 	directives []directive
+}
+
+// JudgedBy is index with the rules that judged its file, which may be none, in place of all the run's.
+func (index *Index) JudgedBy(rulesRan []string) *Index {
+	return &Index{File: index.File, RulesRan: append([]string{}, rulesRan...), directives: index.directives}
 }
 
 // directive is one comment that is, or reads as an attempt at, a suppression.

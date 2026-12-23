@@ -83,7 +83,7 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 		files = append(files, slices.Collect(maps.Keys(ours))...)
 	}
 	slices.Sort(files)
-	outcome.suppressed = pipeline.suppress(ran, found, files)
+	outcome.suppressed = pipeline.suppress(ran, found, files, nil)
 	// A run writes no placed file: its fix phase wrote the workspace's files before any placed load. A placed finding
 	// of a kind that phase fixes in the workspace's own files, a rename the naming rules ask for or a long line the
 	// wrap would wrap, stays a finding, and is said here, never left silent. No other finding is counted, since no run

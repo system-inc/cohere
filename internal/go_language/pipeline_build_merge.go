@@ -21,15 +21,17 @@ type buildOutcome struct {
 	// kept are its findings in scope that no directive withheld, and withheld those a directive did.
 	kept     []check.Finding
 	withheld []check.Finding
-	// directiveFindings are what is wrong with the directives of the files it has a say on, as it saw them.
+	// directiveFindings are what is wrong with the directives of the files it has a say on, and of those it leaves out
+	// and judged all the same, as it saw them.
 	directiveFindings []suppression.DirectiveFinding
 	crashes           []check.Crash
 	typeErrors        []load.Diagnostic
 }
 
 // outcomeOf is run's findings in scope (writesFindingsIn) after its own //cohere:ignore comments, with only the
-// readable files run has a say on indexed, so a directive is judged only by the builds that compiled and analyzed its
-// file. ran are the analyzer rules that ran, the same for every build.
+// readable files run has a say on indexed whole, so a directive is judged only by the builds that compiled and analyzed
+// its file, and those it leaves out indexed for the rules that judged them there (suppress). ran are the analyzer rules
+// that ran, the same for every build.
 func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
 	inScope := pipeline.described.writesFindingsIn
 	var files []string
@@ -45,7 +47,7 @@ func (pipeline *pipeline) outcomeOf(run buildRun, ran []string) buildOutcome {
 			found = append(found, each)
 		}
 	}
-	suppressed := pipeline.suppress(ran, found, files)
+	suppressed := pipeline.suppress(ran, found, files, run.leftOut)
 	return buildOutcome{
 		said:              run.said,
 		kept:              suppressed.kept,
@@ -116,8 +118,9 @@ func identityOf(found check.Finding) findingIdentity {
 //     a say on, a `//line` directive's target, has none to disagree, so what any build kept there stands.
 //   - A directive is unused only if every build with a say on its file found it unused, so a directive one build
 //     needed stays, even over a mergeIfAll finding the merge drops: removing it would bring the finding back in that
-//     build's own run. What else is wrong with a directive, a missing reason, a malformed comment or an unknown rule,
-//     reads the same in every build, and is written once.
+//     build's own run. In a file no build has a say on, as one no build compiles, only the rules that judge a file
+//     left out are asked after, and every build that judged it agrees. What else is wrong with a directive, a missing
+//     reason, a malformed comment or an unknown rule, reads the same in every build, and is written once.
 //   - A finding withheld in any build counts once toward its rule's withheld count.
 //   - Crashes and type errors are every build's, each once.
 func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds {
@@ -165,6 +168,10 @@ func mergeBuilds(builds []buildOutcome, mergeIfAll map[string]bool) mergedBuilds
 			}
 		}
 		for _, directiveFinding := range build.directiveFindings {
+			// A build with a say judged the file by every rule, so what one that leaves the file out says is no more.
+			if sayers[directiveFinding.File] > 0 && !build.said[directiveFinding.File] {
+				continue
+			}
 			if directiveFinding.MessageId == suppression.MessageIdUnused {
 				if unusedBy[directiveFinding] == 0 {
 					unused = append(unused, directiveFinding)

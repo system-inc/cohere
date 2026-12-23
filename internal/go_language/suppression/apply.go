@@ -93,7 +93,8 @@ type directiveState struct {
 //
 // A directive naming a known rule that did not run, because the settings turned it off, is neither used nor
 // unused for that rule: nothing was there to withhold, and calling it dead would push its author to delete an
-// exemption the next run with the rule on still needs.
+// exemption the next run with the rule on still needs. A file whose Index names the rules that judged it (RulesRan) is
+// held to those alone.
 //
 // The unused findings mean what they say only when findings holds every ran rule's results for the files
 // indexed: a run filtered to one rule would call every other rule's directives dead.
@@ -102,10 +103,7 @@ func Apply(knownRules []string, rulesRan []string, indexes []*Index, findings []
 	for _, ruleName := range knownRules {
 		known[ruleName] = true
 	}
-	ran := map[string]bool{RuleRequireIgnoreReason: true, RuleNoUnusedIgnore: true}
-	for _, ruleName := range rulesRan {
-		ran[ruleName] = true
-	}
+	ran := ranSet(rulesRan)
 
 	// One index per file, the first: a second copy's directives would be built as states of their own, and a
 	// finding credits only one of them, so the other would be reported unused for withholding what its twin did. Most
@@ -142,9 +140,13 @@ func Apply(knownRules []string, rulesRan []string, indexes []*Index, findings []
 	// The files come in the map's order, which the sort below sets right: a file's states are in its index's order,
 	// and the findings of one directive, all at its comment's start, stay in the order it reported them, since no two
 	// directives of a file start at one place.
-	for _, states := range statesByFile {
+	for file, states := range statesByFile {
+		ranOnFile := ran
+		if narrowed := firstIndexes[file].RulesRan; narrowed != nil {
+			ranOnFile = ranSet(narrowed)
+		}
 		for _, state := range states {
-			outcome.DirectiveFindings = append(outcome.DirectiveFindings, directiveFindings(state, ran)...)
+			outcome.DirectiveFindings = append(outcome.DirectiveFindings, directiveFindings(state, ranOnFile)...)
 		}
 	}
 	slices.SortStableFunc(outcome.DirectiveFindings, func(left DirectiveFinding, right DirectiveFinding) int {
@@ -155,6 +157,15 @@ func Apply(knownRules []string, rulesRan []string, indexes []*Index, findings []
 		)
 	})
 	return outcome
+}
+
+// ranSet is rulesRan as a set, with this package's own two rules, which always run.
+func ranSet(rulesRan []string) map[string]bool {
+	ran := map[string]bool{RuleRequireIgnoreReason: true, RuleNoUnusedIgnore: true}
+	for _, ruleName := range rulesRan {
+		ran[ruleName] = true
+	}
+	return ran
 }
 
 func resolveDirective(file string, indexed directive, known map[string]bool) *directiveState {
