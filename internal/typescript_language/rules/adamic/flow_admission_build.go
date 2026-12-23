@@ -39,9 +39,13 @@ type flowSite struct {
 	targets []flowKey
 }
 
-// flowAdmissionsOf is the program's index for the accessor classes in classes, every file read.
-func flowAdmissionsOf(ruleContext rule.Context, classes map[*ast.Node]bool) *flowAdmissions {
-	program := ruleContext.Program
+// flowAdmissionsOf is the program's index for the accessor classes in classes, every file read by readEachFile, the
+// asking file's rule.Context.ReadEachFile.
+func flowAdmissionsOf(
+	program rule.Program,
+	classes map[*ast.Node]bool,
+	readEachFile func(reads *rule.FileReads),
+) *flowAdmissions {
 	cache := &flowAdmissionIndexes
 	cache.Lock()
 	if cache.build == nil || cache.program != program.Identity() {
@@ -75,7 +79,7 @@ func flowAdmissionsOf(ruleContext rule.Context, classes map[*ast.Node]bool) *flo
 	// accessorClassAdmitted reads first lets go of its own before it answers (accessorClassesOf). The walk of a class's
 	// reach takes the index's lock only once this has returned, and asks for no read (flowAdmissions.admits).
 	cache.Unlock()
-	ruleContext.ReadEachFile(&build.reads)
+	readEachFile(&build.reads)
 	return build.admissions
 }
 
