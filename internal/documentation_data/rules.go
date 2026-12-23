@@ -95,8 +95,9 @@ var ruleSourceNotes = map[string]string{
 		"\"fix\" when a run without --no-fix fixes the rule's findings (internal/go_language's FixingRules)",
 	"sets": "each carried rule set as the loader resolves it, at warn or error, top-level rules only; a generated " +
 		"set (internal/settings/library_sets) is left out, since its rules are its consumers'",
-	"swift":           "swift_language/SwiftPortVerdicts.json",
-	"typeScriptRules": "swift_language/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
+	"swift": "internal/documentation_data/SwiftPortVerdicts.json",
+	"typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the " +
+		"TypeScript rules whose verdict names this rule",
 }
 
 // ownOrigin is the origin of a rule this organization wrote rather than ported.

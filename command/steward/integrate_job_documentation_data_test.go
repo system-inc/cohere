@@ -3,6 +3,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +73,42 @@ func TestTheDocumentationCheckReplaysWhenNothingItReadsChanged(test *testing.T) 
 					!row.replayed, report.Verify)
 			}
 		})
+	}
+}
+
+// The documentation check's key moves with the Swift verdicts it renders into rules.json, a file it reads by path from
+// outside swift_language (#554g9kj), and holds for a file in a folder it reads nothing of. The key function is
+// asked itself, since the jobs above run a steward built apart from this test.
+func TestTheDocumentationKeyMovesWithTheSwiftVerdicts(test *testing.T) {
+	test.Parallel()
+	const verdicts = "internal/documentation_data/SwiftPortVerdicts.json"
+	tree := map[string]string{
+		"go.mod":                            "module example.com/fixture\n\ngo 1.27\n",
+		capture.Root + "/rule/rule_test.go": "package rule\n",
+		verdicts:                            "[]\n",
+		"internal/alpha/Alpha.md":           "Alpha.\n",
+		// There, since a path the tree lacks is keyed by the directory above it, internal for this one.
+		"internal/rule_names/Names.txt": "alpha\n",
+	}
+	keyOf := func(changed string) string {
+		test.Helper()
+		edited := maps.Clone(tree)
+		if changed != "" {
+			edited[changed] += "changed\n"
+		}
+		root, _ := committedTree(test, edited)
+		key, _, keyError := documentationKey(root)
+		if keyError != nil || key == "" {
+			test.Fatalf("no key: %q, %v", key, keyError)
+		}
+		return key
+	}
+	base := keyOf("")
+	if keyOf(verdicts) == base {
+		test.Errorf("a change to %s left the documentation check's key where it was", verdicts)
+	}
+	if keyOf("internal/alpha/Alpha.md") != base {
+		test.Error("a file the documentation check reads nothing of moved its key")
 	}
 }
 

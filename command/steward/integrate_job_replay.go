@@ -23,10 +23,11 @@ import (
 
 // documentationFiles are the paths the documentation data reads by path rather than by import
 // (internal/documentation_data, its sources.go and rules.go), each compared whole: what it writes, and checks against,
-// the change log, the Swift engine's rules and verdicts, the benchmark results, the rule names, and the TypeScript pin
-// its packages build on.
-var documentationFiles = []string{"documentation", "CHANGELOG.md", "swift_language", "bench/results",
-	"internal/rule_names", typescript_submodule.Path}
+// the change log, the Swift engine's rules, the Swift verdicts on ours, the benchmark results, the rule names, and the
+// TypeScript pin its packages build on.
+var documentationFiles = []string{"documentation", "CHANGELOG.md", "swift_language",
+	"internal/documentation_data/SwiftPortVerdicts.json", "bench/results", "internal/rule_names",
+	typescript_submodule.Path}
 
 // documentationKey keys the documentation check (checkDocumentation) for the replay store by everything its -check
 // reads, from the tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took
