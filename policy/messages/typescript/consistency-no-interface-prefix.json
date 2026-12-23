@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-interface-prefix"
+    },
+    "messages": {
+        "interfacePrefix": {
+            "text": "\"{{name}}\" starts with an \"I\" that only says interface. Name it \"{{suggestedName}}\"."
+        }
+    }
+}
