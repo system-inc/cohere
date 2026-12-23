@@ -13,7 +13,7 @@ import (
 // assemblyFile is what one assembly file, with the headers it includes, can name of a package's declarations. The
 // assembler reads them from the `go_asm.h` the compiler writes, a constant as const_Name, a type's size as Name__size
 // and a field's offset as Type_field, and names a function or variable of its own package as ·Name and of another as
-// path∕of∕it·Name.
+// example·com∕path∕of∕it·Name.
 type assemblyFile struct {
 	relative string
 	// names holds each run of letters, digits and underscores outside its comments, and what one holds before and after
@@ -68,8 +68,10 @@ func (file *assemblyFile) add(text string) []string {
 	for _, token := range strings.FieldsFunc(text, func(character rune) bool {
 		return unicode.IsSpace(character) || strings.ContainsRune("$,()<>+*", character)
 	}) {
-		if path, name, isSymbol := strings.Cut(token, "·"); isSymbol && path != "" {
-			file.symbols = append(file.symbols, strings.ReplaceAll(path, "∕", "/")+"."+leadingIdentifier(name))
+		// The last dot is the name's own, and any before it the path's.
+		if last := strings.LastIndex(token, "·"); last > 0 {
+			path := strings.NewReplacer("·", ".", "∕", "/").Replace(token[:last])
+			file.symbols = append(file.symbols, path+"."+leadingIdentifier(token[last+len("·"):]))
 		}
 	}
 	var included []string
