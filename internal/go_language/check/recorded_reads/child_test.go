@@ -187,6 +187,7 @@ func (run *hearing) hearTrees(trees []tree) {
 	}
 	group.Wait()
 	slices.Sort(run.report.Failures)
+	run.report.Failures = slices.Compact(run.report.Failures)
 }
 
 // hearTree runs every rule over heardTree, loaded as a run with extra builds loads, each package with reads to record,
@@ -220,6 +221,13 @@ func (run *hearing) hearTree(heardTree tree) error {
 		}
 		actions := run.taken(owner.Types)
 		run.lock.Lock()
+		// Nothing type-checks unsafe. Any other package's check is heard as its own unless it ran inside another's
+		// (listener.Check), and then its reads were counted as the other's and held to nothing of its own.
+		if owner.Types != types.Unsafe && !slices.ContainsFunc(actions, func(gathered *collector) bool {
+			return gathered.by == byChecker
+		}) {
+			run.report.Failures = append(run.report.Failures, owner.PkgPath+": its own type check was never heard")
+		}
 		run.count(actions)
 		run.lock.Unlock()
 		if judgeError := run.judge(owner, result.Reads[owner], actions); judgeError != nil {

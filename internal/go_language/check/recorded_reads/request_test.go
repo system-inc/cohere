@@ -53,7 +53,7 @@ type report struct {
 	Kept     int
 	Unjudged []string
 
-	// Failures are each tree that could not be loaded or run or holds no package, and each rule that didn't finish on
-	// a package that type-checks, and why.
+	// Failures are each tree that could not be loaded or run or holds no package, each rule that didn't finish on a
+	// package that type-checks, and each package whose own type check wasn't heard, and why.
 	Failures []string
 }
