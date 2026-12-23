@@ -30,7 +30,13 @@ func flagsOverlayFiles(root string) map[string]string {
 // process's `GOFLAGS` to name it, as a run under `GOFLAGS='-overlay=<overlay.json>'` is started. It returns the file.
 func withFlagsOverlay(test *testing.T, root string) string {
 	test.Helper()
-	encoded, encodeError := json.Marshal(map[string]map[string]string{"Replace": flagsOverlayFiles(root)})
+	return setFlagsOverlay(test, flagsOverlayFiles(root))
+}
+
+// setFlagsOverlay is withFlagsOverlay for an overlay of replace, each virtual file by its replacement's path.
+func setFlagsOverlay(test *testing.T, replace map[string]string) string {
+	test.Helper()
+	encoded, encodeError := json.Marshal(map[string]map[string]string{"Replace": replace})
 	if encodeError != nil {
 		test.Fatal(encodeError)
 	}
