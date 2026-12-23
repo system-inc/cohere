@@ -27,6 +27,8 @@ const (
 	standInHonest = "Honest"
 	// standInStale answers from what it kept whatever has changed since.
 	standInStale = "Stale"
+	// standInThirdStale is standInStale in the third folder a case is run in, and honest in the others.
+	standInThirdStale = "ThirdStale"
 	// standInUncached says it replayed nothing.
 	standInUncached = "Uncached"
 	// standInUnkept says it replayed nothing while answer.ts says waiting, as over an answer cohere never keeps.
@@ -76,7 +78,7 @@ const (
 // command a test starts away from the machine's own configuration (sealed_git, own_go_cache).
 func TestMain(suite *testing.M) {
 	if behavior := os.Getenv(standInVariable); behavior != "" {
-		os.Exit(standIn(behavior, os.Args[1:]))
+		os.Exit(standIn(standInFor(behavior), os.Args[1:]))
 	}
 	if sealError := errors.Join(sealed_git.Seal(), own_go_cache.Seal()); sealError != nil {
 		panic(sealError)
@@ -91,6 +93,21 @@ func TestMain(suite *testing.M) {
 	}
 
 	os.Exit(code)
+}
+
+// standInFor is how the stand-in named behaves in the folder it runs in, which decides for standInThirdStale alone.
+func standInFor(named string) string {
+	if named != standInThirdStale {
+		return named
+	}
+	place, placeError := os.Getwd()
+	if placeError != nil {
+		panic(placeError)
+	}
+	if strings.Contains(place, "again-3") {
+		return standInStale
+	}
+	return standInHonest
 }
 
 // standInSays writes to a stream of the stand-in's, and panics when it can't, since the test would read a short answer.

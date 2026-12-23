@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -47,8 +48,8 @@ type plantedCase struct {
 	// once the road agrees the mark itself fails, so it comes off with the fix. On every other road a difference fails.
 	open map[string]string
 	// sometimes is the roads an open hole shows on in some runs and not in others, `open: <task> on <road>, sometimes`:
-	// agreeing there is no news. A hole has to show on another road every time, since that road's mark is what comes
-	// off when it closes, and a case of sometimes alone would excuse it for good.
+	// agreeing there is no news. A case whose hole comes and goes on every road it names is run again until it shows
+	// (runUntilShown), since nothing else would say that it has closed.
 	sometimes map[string]bool
 	// shows is what the open hole's difference is made of, `shows`, one part a line (differencePart). Any other part is
 	// a hole of its own behind the known one, and fails.
@@ -152,10 +153,6 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 	if (len(read.open) > 0) != (len(read.shows) > 0) {
 		return plantedCase{}, fmt.Errorf("%s needs open and shows together: a mark that doesn't say what it excuses "+
 			"would excuse anything", name)
-	}
-	if len(read.open) > 0 && len(read.sometimes) == len(read.open) {
-		return plantedCase{}, fmt.Errorf("%s has a hole open sometimes on every road it names, and it needs one road "+
-			"where the hole always shows, or nothing says when it has closed", name)
 	}
 	edits := 0
 	earlier := map[string]bool{}
@@ -321,7 +318,7 @@ func walkPlanted(given options, cases []plantedCase, record io.Writer, output io
 		workers.Go(func() {
 			for index := range next {
 				result := &results[index]
-				result.steps, result.failure = runPlanted(given, cases[index], &result.written, &result.shown)
+				result.steps, result.failure = runUntilShown(given, cases[index], &result.written, &result.shown)
 			}
 		})
 	}
@@ -342,6 +339,38 @@ func walkPlanted(given options, cases []plantedCase, record io.Writer, output io
 		failures = append(failures, recordError, showError)
 	}
 	return steps, errors.Join(failures...)
+}
+
+// showingRuns is how many times a case whose hole comes and goes is run before not seeing it says that it has closed.
+// The one it was made for shows on the bare road in 22 runs of 23 (#4xc7d6v), so five that miss it are no chance.
+const showingRuns = 5
+
+// runUntilShown runs one case, and runs it again, in a folder of its own, while a road it marks as open was run and
+// nothing showed on any, which only a hole that comes and goes allows (judge). One that never shows fails: its marks
+// come off.
+func runUntilShown(given options, planted plantedCase, record io.Writer, shown io.Writer) ([]step, error) {
+	steps := []step{}
+	for number := range showingRuns {
+		again := given
+		if number > 0 {
+			again.work = filepath.Join(given.work, fmt.Sprintf("again-%d", number+1))
+		}
+		made, runError := runPlanted(again, planted, record, shown)
+		steps = append(steps, made...)
+		hasNews := slices.ContainsFunc(made, func(each step) bool {
+			return slices.Contains([]outcome{outcomeOpen, outcomeDiffers, outcomeEmpty}, each.Outcome)
+		})
+		isLookedFor := slices.ContainsFunc(made, func(each step) bool { return planted.open[each.Road] != "" })
+		if runError != nil || hasNews || !isLookedFor {
+			return steps, runError
+		}
+	}
+	closed := step{Tree: planted.name, Road: strings.Join(slices.Sorted(maps.Keys(planted.open)), " and "),
+		Outcome: outcomeDiffers, Account: steps[len(steps)-1].Account, Differences: []string{fmt.Sprintf(
+			"a hole that comes and goes didn't show in %d runs: take the case's open marks off", showingRuns)}}
+	last := &walk{record: record, shown: shown}
+	recordError := last.recordStep(closed)
+	return append(steps, closed), recordError
 }
 
 // runPlanted lays one case, fills each road's cache, makes the edit and compares. The cache is filled over an edit
